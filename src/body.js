@@ -164,7 +164,8 @@
       else if (st === 'hang') { const k = pl.feet === 'none' ? 0 : 0.07; o.x = pl.hn.x * k; o.z = pl.hn.z * k; }
       else if (st === 'wallrun') { o.x = -pl.wr.nx * 0.06; o.z = -pl.wr.nz * 0.06; }
       else if (st === 'ground') {
-        const back = pl.sliding ? -0.12 : 0.24 * this.crouch; // crouched, the hips go back; in a slide they lead
+        // crouched, the hips go back, and further to walk, which lifts them enough for the legs to work; in a slide they lead
+        const back = pl.sliding ? -0.12 : (0.24 + 0.16 * clamp(this.speed / 1.5, 0, 1)) * this.crouch;
         o.x = -Fx * back - pl.vel.x * 0.012; o.z = -Fz * back - pl.vel.z * 0.012;
         o.len -= 0.05 * this.crouch; o.floor = this.groundY + 0.22;
       }
@@ -346,7 +347,7 @@
 
     // up: how far through its swing the gait has it. A swing begun late starts from there
     swingInTime(f, up, p, lift) {
-      if (!stepping(f)) { this.step(f, p, 1, lift); f.u0 = Math.min(up, 0.9); }
+      if (!stepping(f) || !f.paced) { this.step(f, p, 1, lift); f.u0 = Math.min(up, 0.9); } // a step in flight is taken over from where it is
       f.paced = true; put(f.to, p.x, p.y, p.z);
       f.u = Math.max(f.u, (up - f.u0) / (1 - f.u0));
     }

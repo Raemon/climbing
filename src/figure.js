@@ -6,6 +6,9 @@
   const HEAD_CLEAR = 0.42; // a camera nearer the head than this looks out of it
   let THREE, _m, _x, _z, _q;
 
+  const PART_R = 0.045; // how high a broken part's middle rests above the floor
+  const inWall = (world, x, y, z) => world.blocked(x - PART_R, y, z - PART_R, x + PART_R, y + 2 * PART_R, z + PART_R);
+
   const mesh = PA.shape.mesher(true);
   const ball = (r, sx, sy, sz) => { const g = new THREE.SphereGeometry(r, 20, 14); if (sx) g.scale(sx, sy, sz); return g; };
   // moves every vertex of g: to(x, y, z) returns where it goes
@@ -125,22 +128,34 @@
     shatter(dt, world, visible) {
       this.root.visible = visible;
       if (!this.broken) this.scatter(world);
-      for (const b of this.parts) this.settle(b, dt);
+      for (const b of this.parts) this.settle(b, dt, world);
     }
 
     scatter(world) {
       this.broken = true; this.showHead(true);
       for (const b of this.parts) {
-        const a = Math.random() * 6.283, sp = 0.3 + 1.5 * Math.random(), p = b.g.position, t = world.raycast(p.x, p.y + 0.3, p.z, 0, -200, 0);
-        b.floor = t <= 1 ? p.y + 0.3 - 200 * t : -1e9;
+        const a = Math.random() * 6.283, sp = 0.3 + 1.5 * Math.random(), p = b.g.position;
+        // a hand that was in the wall starts from outside it
+        for (let i = 0; i < 8 && inWall(world, p.x, p.y, p.z); i++) p.lerp(this.chest.position, 0.25);
+        b.floor = p.y - PART_R;
         b.v.set(Math.cos(a) * sp, 0.4 + 2.2 * Math.random(), Math.sin(a) * sp);
         b.w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14);
       }
     }
 
-    settle(b, dt) {
-      const g = b.g, p = g.position, rest = b.floor + 0.045;
-      b.v.y -= 22 * dt; p.addScaledVector(b.v, dt);
+    // a wall turns a part back, and past an edge its floor is the one below
+    fly(b, dt, world) {
+      const p = b.g.position, x = p.x + b.v.x * dt, z = p.z + b.v.z * dt;
+      if (inWall(world, x, p.y, z)) { b.v.x *= -0.3; b.v.z *= -0.3; } else { p.x = x; p.z = z; }
+      b.v.y -= 22 * dt; p.y += b.v.y * dt;
+      const t = world.raycast(p.x, p.y + 0.3, p.z, 0, -200, 0);
+      if (t > 0) b.floor = t <= 1 ? p.y + 0.3 - 200 * t : -1e9; // 0: from inside something, which says nothing
+    }
+
+    settle(b, dt, world) {
+      const g = b.g, p = g.position;
+      this.fly(b, dt, world);
+      const rest = b.floor + PART_R;
       if (p.y < rest) {
         p.y = rest; if (b.v.y < 0) b.v.y *= -0.32;
         const k = Math.exp(-9 * dt); b.v.x *= k; b.v.z *= k; b.w.multiplyScalar(k);

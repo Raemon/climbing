@@ -9,7 +9,7 @@ console.warn = warn;
 for (const f of ['body', 'hands']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const B = PA.BODY, { gap } = PA;
 
-const S = { frames: 0, bone: 0, wrist: 0, lean: 0, shoulder: 0, slid: 0, off: 0, lostFor: 0, nan: 0, hangFrames: 0, footed: 0, ledgeFrames: 0, onTop: 0, steps: 0, sunk: 0, kneeLow: 0, kneeBack: 0, where: {} };
+const S = { frames: 0, bone: 0, wrist: 0, lean: 0, shoulder: 0, slid: 0, off: 0, lostFor: 0, nan: 0, hangFrames: 0, footed: 0, ledgeFrames: 0, onTop: 0, steps: 0, sunk: 0, kneeLow: 0, kneeBack: 0, leap: 0, where: {} };
 const worst = (k, v, tag) => { if (v > S[k]) { S[k] = v; S.where[k] = tag; } };
 
 // keeps the wrists as hands.js left them, before the body had its say
@@ -24,7 +24,7 @@ class BodyBot extends Bot {
     this.every = every; this.dt = every * DT; this.tag = tag; this.n = 0;
     this.body = new PA.Body(); this.hands = new Hands({ uGlow: { value: 0 } });
     this.eye = new THREE.Vector3(); this.fwd = new THREE.Vector3();
-    this.was = [null, null]; this.lostFor = [0, 0];
+    this.was = [null, null]; this.lostFor = [0, 0]; this.footWas = [null, null]; this.eyeWas = null;
   }
   tick() {
     super.tick();
@@ -53,10 +53,15 @@ class BodyBot extends Bot {
       const K = b.knee[i], H = b.hip[i], A = b.ankle[i], ahead = (K.x - (H.x + A.x) / 2) * b.faceX + (K.z - (H.z + A.z) / 2) * b.faceZ;
       if (b.stance === 'ground' && ahead < -0.05) { S.kneeBack++; S.where.kneeBack = tag; }
       if (f.u < 1 && f.u <= this.dt / f.dur + 1e-9 && !f.paced) S.steps++;
+      // a foot in the air travels with the body, give or take a stride: it is not suddenly somewhere else
+      const fw = this.footWas[i], ew = this.eyeWas;
+      if (fw && pl.mode === 'loco' && pl.onGround) worst('leap', Math.hypot(f.x - fw.x - (pl.eye.x - ew.x), f.y - fw.y - (pl.eye.y - ew.y), f.z - fw.z - (pl.eye.z - ew.z)), tag);
+      this.footWas[i] = { x: f.x, y: f.y, z: f.z };
       // nor does one planted on a top sink into it
       if (f.on && f.kind === 'top' && pl.mode === 'hang' && this.W.blocked(f.x - 0.005, f.y + 0.02, f.z - 0.005, f.x + 0.005, f.y + 0.04, f.z + 0.005)) S.sunk++;
     }
     worst('lean', Math.hypot(b.lean.x, b.lean.y, b.lean.z), tag);
+    this.eyeWas = { x: pl.eye.x, y: pl.eye.y, z: pl.eye.z };
     if (pl.mode === 'hang' && pl.feet !== 'none') { S.hangFrames++; if (b.feet[0].kind || b.feet[1].kind) S.footed++; }
     if (pl.mode === 'hang' && pl.feet === 'ledge') { S.ledgeFrames++; if (b.feet[0].kind === 'top' || b.feet[1].kind === 'top') S.onTop++; }
   }
@@ -77,6 +82,7 @@ check('the leg ends at a planted foot', S.off < 1e-9, S.off.toExponential(1) + '
 check('a foot out of the leg\'s reach steps at once', S.lostFor <= 1, S.lostFor + ' frames  ' + (S.where.lostFor || ''));
 check('feet on footholds are on top of them', S.sunk === 0, S.sunk + ' frames');
 check('knees stay above the floor', S.kneeLow === 0, S.kneeLow + ' frames  ' + (S.where.kneeLow || ''));
+check('a foot on the ground does not leap', S.leap < 1, S.leap.toFixed(2) + ' m in a frame  ' + (S.where.leap || ''));
 check('knees never bend backward', S.kneeBack === 0, S.kneeBack + ' frames  ' + (S.where.kneeBack || ''));
 check('shoulders stay near the chest', S.shoulder < B.shrug + 0.05, S.shoulder.toFixed(3) + ' m  ' + (S.where.shoulder || ''));
 check('the trunk leans to its hands by no more than 0.2 m', S.lean < 0.2 + 1e-9, S.lean.toFixed(3) + ' m  ' + (S.where.lean || ''));

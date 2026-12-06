@@ -7,7 +7,8 @@
   const $ = (id) => document.getElementById(id);
   const KEY = 'onsight/1';
   // over the shoulder (m): where the camera goes from the eye, the gap it keeps, and how near behind is too near to look from
-  const OTS = { side: 0.55, up: 0.18, back: 3.0, margin: 0.22, minBack: 0.9 };
+  // meet: the crosshair's line meets the eye's no nearer the eye than this, or the head would be in its way
+  const OTS = { side: 0.55, up: 0.18, back: 3.0, margin: 0.22, minBack: 0.9, meet: 2 };
   const VIEW_PROBES = [[0, 0], [0.16, -0.1], [-0.16, 0.1], [0.16, 0.1], [-0.16, -0.1]]; // the view's centre, then toward its corners
   // Prompts are glyphs, not sentences: keys, a mouse with a button filled in, and a chevron for "then".
   const K = (k, cls) => '<kbd' + (cls ? ' class="' + cls + '"' : '') + '>' + k + '</kbd>';
@@ -52,10 +53,10 @@
       this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1);
       this.viewK = 0; // 0 in the eye … 1 over the shoulder
       // the share of each camera move there is room for, and where that leaves it right of, above and behind the eye
-      this.boom = { up: 1, side: 1, shoulder: 1, back: 1, roomToSee: true, r: 0, u: 0, b: 0 };
-      this.camOff = new root.THREE.Vector3();
+      this.boom = { up: 1, side: 1, shoulder: 1, back: 1, sloped: 1, roomToSee: true, toe: 0, r: 0, u: 0, b: 0 };
+      this.camOff = new root.THREE.Vector3(); this._aim = new root.THREE.Vector3();
       this._right = new root.THREE.Vector3(); this._up = new root.THREE.Vector3(); this._hit = {}; this._stop = { axis: -1 };
-      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0, camR: 0, camU: 0, camB: 0 };
+      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0, camR: 0, camU: 0, camB: 0, camToe: 0 };
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
@@ -274,7 +275,7 @@
         inp.grab[0] = inp.grab[1] = inp.grabPressed[0] = inp.grabPressed[1] = false;
       }
       for (const k in la) la[k] = false;
-      inp.yaw = this.yaw; inp.pitch = this.pitch; inp.camR = this.boom.r; inp.camU = this.boom.u; inp.camB = this.boom.b;
+      inp.yaw = this.yaw; inp.pitch = this.pitch; inp.camR = this.boom.r; inp.camU = this.boom.u; inp.camB = this.boom.b; inp.camToe = this.boom.toe;
       this.camPY = pl.eye.y + pl.stepOff;
       pl.tick(DT, inp);
       this.camY = pl.eye.y + pl.stepOff;
@@ -490,7 +491,8 @@
       this.fwd.set(-sy * cp, spt, -cy * cp); this._right.set(cy, 0, -sy); this._up.set(sy * spt, cp, cy * spt);
       this.shoulderCamera(outside, dt);
       cam.position.set(ex + cy * bobX * inside, ey + dy - bobY * outside, ez - sy * bobX * inside).add(this.camOff); // only the eye bobs
-      cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
+      const aim = this._aim.copy(this.fwd).addScaledVector(this.camOff, -this.boom.toe), turned = this.boom.toe > 0;
+      cam.rotation.set((turned ? Math.atan2(aim.y, Math.hypot(aim.x, aim.z)) : pitch) + fx.pit.x * 0.08, turned ? Math.atan2(-aim.x, -aim.z) : yaw, roll);
       const fov = this.set.fov + fx.fov.x;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
@@ -546,12 +548,21 @@
     shoulderCamera(outside, dt) {
       const bm = this.boom, e = this.eye, r = this._right, ease = 1 - Math.exp(-5 * dt);
       this.camOff.set(0, 0, 0); bm.r = bm.u = bm.b = 0;
-      if (outside <= 0) { bm.up = bm.back = 1; bm.side = bm.shoulder; bm.roomToSee = true; return; }
+      if (outside <= 0) { bm.up = bm.back = bm.sloped = 1; bm.side = bm.shoulder; bm.roomToSee = true; bm.toe = 0; return; }
       const up = OTS.up * this.roomAbove(e, ease);
       this.pickShoulder(e.x, e.y + up, e.z, ease);
       const side = OTS.side * bm.side;
       const sloped = this.roomBehind(e.x + r.x * side, e.y + up, e.z + r.z * side, ease, 1 - Math.exp(-16 * dt));
       this.swingBoomOut(outside, up, side, sloped);
+      this.lookInAtWhatTheEyeSees(1 - Math.exp(-8 * dt));
+    }
+
+    // the crosshair's line meets the eye's where the eye's meets the world, so the crosshair is on what the climber looks at
+    lookInAtWhatTheEyeSees(ease) {
+      const bm = this.boom, e = this.eye, f = this.fwd, far = 60;
+      const t = this.level.world.raycast(e.x, e.y, e.z, f.x * far, f.y * far, f.z * far);
+      const toe = t > 0 && t <= 1 ? 1 / Math.max(OTS.meet, t * far) : 0;
+      bm.toe += (toe - bm.toe) * ease;
     }
 
     roomAbove(e, ease) {
@@ -584,7 +595,7 @@
       // too near behind to see the climber from: it stays in the eye
       bm.roomToSee = total * OTS.back >= OTS.minBack + (bm.roomToSee ? 0 : 0.25);
       bm.back = Math.min(total, bm.back + ((bm.roomToSee ? total : 0) - bm.back) * (bm.roomToSee ? ease : fast));
-      return k;
+      return (bm.sloped = Math.min(k, bm.sloped + (k - bm.sloped) * ease));
     }
 
     hud(dt, low) {

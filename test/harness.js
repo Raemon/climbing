@@ -9,7 +9,7 @@ function mkInput() {
   return { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
 }
 
-// run the sim. ctrl(t, want, player) mutates `want` (mx,mz,jump,crouch,grab[],yaw,pitch,camR,camU,camB); edges are derived.
+// run the sim. ctrl(t, want, player) mutates `want` (mx,mz,jump,crouch,grab[],yaw,pitch,camR,camU,camB,camToe); edges are derived.
 function run(pl, seconds, ctrl, opts) {
   opts = opts || {};
   const inp = pl._inp || (pl._inp = mkInput());
@@ -21,7 +21,7 @@ function run(pl, seconds, ctrl, opts) {
     const t = i * DT;
     if (ctrl && ctrl(t, want, pl) === 'stop') break;
     inp.mx = want.mx; inp.mz = want.mz; inp.yaw = want.yaw; inp.pitch = want.pitch;
-    inp.camR = want.camR || 0; inp.camU = want.camU || 0; inp.camB = want.camB || 0;
+    inp.camR = want.camR || 0; inp.camU = want.camU || 0; inp.camB = want.camB || 0; inp.camToe = want.camToe || 0;
     inp.jumpPressed = want.jump && !inp.jump; inp.jump = want.jump;
     inp.crouchPressed = want.crouch && !inp.crouch; inp.crouch = want.crouch;
     for (let k = 0; k < 2; k++) { inp.grabPressed[k] = want.grab[k] && !inp.grab[k]; inp.grab[k] = want.grab[k]; }

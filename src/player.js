@@ -54,6 +54,7 @@
       this.prevEye = { x: 0, y: 0, z: 0 };
       this.look = { x: 0, y: 0, z: -1 };
       this.cam = { x: 0, y: 0, z: 0 }; // the camera, from the eye: nothing when you look out of it
+      this.aim = { x: 0, y: 0, z: -1 }; // the way the crosshair looks from there
       this.steps = 0; // footfalls so far
       this.fh = { x: 0, z: -1 };
       this.rt = { x: 1, z: 0 };
@@ -129,6 +130,7 @@
       // inp.camR/U/B: the camera's place to the right of, above and behind the eye, as the look has it
       const cr = inp.camR || 0, cu = inp.camU || 0, cb = inp.camB || 0;
       this.cam.x = cy * cr + sy * sp * cu + sy * cp * cb; this.cam.y = cp * cu - sp * cb; this.cam.z = -sy * cr + cy * sp * cu + cy * cp * cb;
+      this.aimFromCamera(inp.camToe || 0);
       if (this.wrCool > 0) this.wrCool -= dt;
       if (this.vaultCool > 0) this.vaultCool -= dt;
       if (this.stun > 0) this.stun -= dt;
@@ -826,9 +828,18 @@
       return true;
     }
 
+    // the camera looks in at the eye's line, to meet it 1/toe m ahead of the eye (0: it looks the same way)
+    aimFromCamera(toe) {
+      const m = this.aim, l = this.look, a = this.cam;
+      m.x = l.x - a.x * toe; m.y = l.y - a.y * toe; m.z = l.z - a.z * toe;
+      if (!toe) return;
+      const k = 1 / Math.hypot(m.x, m.y, m.z);
+      m.x *= k; m.y *= k; m.z *= k;
+    }
+
     // angle at the eye between a point and the crosshair's line, which starts at the camera
     offCrosshair(x, y, z) {
-      const e = this.eye, l = this.look, a = this.cam, vx = x - e.x, vy = y - e.y, vz = z - e.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
+      const e = this.eye, l = this.aim, a = this.cam, vx = x - e.x, vy = y - e.y, vz = z - e.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
       // measured to the nearest point of that line still ahead of the eye
       const k = Math.max((vx - a.x) * l.x + (vy - a.y) * l.y + (vz - a.z) * l.z, 0.05 - a.x * l.x - a.y * l.y - a.z * l.z);
       const cx = a.x + l.x * k, cy = a.y + l.y * k, cz = a.z + l.z * k;
@@ -841,8 +852,8 @@
       if (this.crouched && this.onGround && this.mode === 'loco') return this.findLowering(h);
       const other = this.hands[h.side < 0 ? 1 : 0];
       const og = other.state !== 'free' && other.hold ? other : null;
-      const e = this.eye, l = this.look, a = this.cam;
-      const ax = e.x + a.x, ay = e.y + a.y, az = e.z + a.z; // where the crosshair looks from
+      const e = this.eye, l = this.aim, a = this.cam;
+      const ax = e.x + a.x, ay = e.y + a.y, az = e.z + a.z; // where the crosshair looks from, along l
       const S = this.shoulder(h, this._s || (this._s = {}));
       const air = this.mode === 'loco' || this.mode === 'wallrun';
       const grounded = this.onGround && this.mode !== 'hang';
