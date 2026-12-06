@@ -10,7 +10,7 @@ Play it at https://raemon.github.io/climbing/
 |---|---|
 | Move | W A S D |
 | Look | Mouse |
-| Left hand / right hand | Left / right mouse button (or Q / E) |
+| Left hand / right hand | Left / right mouse button (or Q / E). Hold it to hang on, or click to take a hold and click again to let go. |
 | Jump | Space |
 | Crouch, slide, roll | Shift |
 | Map | Tab |
@@ -42,4 +42,4 @@ GitHub Pages serves the `gh-pages` branch, which holds only the built `index.htm
 npm test
 ```
 
-Runs the movement, climbing and level-generation checks. `node test/bot.js 1,2,3 0.3 all` sends a scripted climber over every link of every place for the given seeds. The `test/p_*.js` scripts drive the built page in a browser and need Playwright.
+Runs the movement, climbing, click-versus-hold and level-generation checks. `node test/bot.js 1,2,3 0.3 all` sends a scripted climber over every link of every place for the given seeds. The `test/p_*.js` scripts drive the built page in a browser and need Playwright.

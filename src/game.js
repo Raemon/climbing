@@ -142,10 +142,13 @@
 
     lock() {
       const c = this.canvas, fail = () => this.lockFailed();
+      const plain = () => { try { const q = c.requestPointerLock(); if (q && q.catch) q.catch(fail); } catch (e) { fail(); } };
+      if (this.noRaw) { plain(); return; }
+      // raw mouse input is not offered everywhere: where it is refused, ask without it and remember
       try {
         const p = c.requestPointerLock({ unadjustedMovement: true });
-        if (p && p.catch) p.catch(() => { try { const q = c.requestPointerLock(); if (q && q.catch) q.catch(fail); } catch (e) { fail(); } });
-      } catch (e) { try { c.requestPointerLock(); } catch (e2) { fail(); } }
+        if (p && p.catch) p.catch(() => { this.noRaw = true; plain(); });
+      } catch (e) { this.noRaw = true; plain(); }
     }
 
     // the browser will not re-capture the mouse for a moment after Esc: hold the resume button back instead of explaining
@@ -182,7 +185,8 @@
       root.addEventListener('resize', () => this.resize());
       doc.addEventListener('pointerlockchange', () => {
         this.locked = doc.pointerLockElement === this.canvas;
-        if (this.locked) { this.everLocked = true; if (this.wantPlay || this.state === 'pause') this.play(); }
+        // a capture that arrives after a refused first request ends the free-mouse fallback
+        if (this.locked) { this.everLocked = true; this.free = false; if (this.wantPlay || this.state === 'pause') this.play(); }
         else if (this.state === 'play' || this.state === 'transition') { this.pause(); this.holdResume(1300); }
         else if (this.state === 'dead') { /* stay; the death card will come */ }
       });

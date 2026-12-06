@@ -19,6 +19,7 @@
     // arms
     armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38,
     freeReach: 0.82, groundReach: 0.9,
+    tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
     climbUp: 1.35, climbDown: 2.0, climbLat: 1.5, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
     dynoMin: 5.6, dynoMax: 9.2, dynoCharge: 0.5,
@@ -34,7 +35,7 @@
 
   function newHand(side) {
     return {
-      side, armed: false, block: false, pressT: -9, state: 'free', hold: null, rt: 0, rdur: 0.15, cool: 0, gripT: 0,
+      side, armed: false, block: false, latched: false, drop: false, pressT: -9, state: 'free', hold: null, rt: 0, rdur: 0.15, cool: 0, gripT: 0,
       fx: 0, fy: 0, fz: 0, // reach start (world)
       seq: 0, // increments on each new grip (render uses it to retrigger finger stagger)
       pre: null, // the hold this hand would take if asked now (idle hands drift toward it)
@@ -75,7 +76,7 @@
       this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
       this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0;
       this.stats = { grips: 0, climbed: 0, maxY: sp.y };
-      for (const h of this.hands) { h.armed = false; h.block = false; h.state = 'free'; h.hold = null; h.cool = 0; h.pre = null; }
+      for (const h of this.hands) { h.armed = false; h.block = false; h.latched = false; h.drop = false; h.state = 'free'; h.hold = null; h.cool = 0; h.pre = null; }
       this.ignore.length = 0;
       this.events.length = 0;
       this.syncEye();
@@ -148,9 +149,24 @@
       for (let i = 0; i < 2; i++) {
         const h = this.hands[i];
         if (this.gripMode === 'hold') {
-          if (inp.grabPressed[i]) { h.block = false; h.pressT = this.time; }
-          if (!inp.grab[i]) { h.block = false; }
-          h.armed = inp.grab[i] && !h.block;
+          const down = inp.grab[i];
+          if (inp.grabPressed[i]) {
+            h.block = false; h.pressT = this.time; h.drop = false;
+            if (h.latched) {
+              // pressing again on a hand that a click left holding: move it to the hold being looked at, or let go when the button comes up
+              h.latched = false;
+              const c = h.state === 'grip' ? this.findGrip(h, false, true) : null;
+              if (c) this.startReach(h, c); else h.drop = true;
+            }
+          }
+          if (!down) {
+            h.block = false;
+            // a quick click that found a hold keeps it; only a press that was held lets go when it ends
+            if (h.state !== 'free' && !h.drop && this.time - h.pressT < T.tapTime) h.latched = true;
+            h.drop = false;
+            if (h.state === 'free') h.latched = false;
+          }
+          h.armed = (down && !h.block) || h.latched;
           if (!h.armed && h.state !== 'free') this.releaseHand(h);
         } else if (inp.grabPressed[i]) {
           if (h.state === 'grip') {
@@ -368,7 +384,7 @@
 
     die(cause, impact) {
       if (this.mode === 'dead') return;
-      for (const h of this.hands) { h.state = 'free'; h.armed = false; h.pre = null; }
+      for (const h of this.hands) { h.state = 'free'; h.armed = false; h.latched = false; h.pre = null; }
       this.mode = 'dead'; this.deadT = 0; this.deathCause = cause;
       if (cause === 'fall') { this.vel.x = this.vel.y = this.vel.z = 0; }
       this.emit('die', { cause, impact: impact || 0 });
@@ -532,7 +548,7 @@
       };
       for (const h of this.hands) {
         if (h.state !== 'free') { h.state = 'free'; h.hold = null; }
-        h.block = true; h.armed = false; h.pre = null;
+        h.block = true; h.armed = false; h.latched = false; h.pre = null;
       }
       if (this.mode === 'hang') this.charging = false;
       this.mode = 'mantle'; this.onGround = false; this.sliding = false; this.crouched = false;

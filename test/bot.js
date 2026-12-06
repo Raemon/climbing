@@ -24,14 +24,22 @@ class Bot {
     const p = this.pl; p.reset({ x, y: y + 0.02, z, yaw });
     const w = this.want; w.mx = w.mz = 0; w.jump = w.crouch = false; w.grab[0] = w.grab[1] = false; w.yaw = yaw; w.pitch = 0;
     const i = this.inp; i.jump = i.crouch = false; i.grab[0] = i.grab[1] = false;
+    this.fingers = [-1, -1];
     this.minStam = 1; this.events.length = 0; this.t = 0;
+  }
+  // the climber always means "hold": a button it gives up early stays down just past the length of a click
+  finger(k) {
+    const g = this.fingers || (this.fingers = [-1, -1]);
+    if (this.want.grab[k]) { g[k] = g[k] < 0 ? 0 : g[k] + DT; return true; }
+    if (g[k] >= 0 && g[k] < T.tapTime + 0.03) { g[k] += DT; return true; }
+    g[k] = -1; return false;
   }
   tick() {
     const inp = this.inp, want = this.want, pl = this.pl;
     inp.mx = want.mx; inp.mz = want.mz; inp.yaw = want.yaw; inp.pitch = want.pitch;
     inp.jumpPressed = want.jump && !inp.jump; inp.jump = want.jump;
     inp.crouchPressed = want.crouch && !inp.crouch; inp.crouch = want.crouch;
-    for (let k = 0; k < 2; k++) { inp.grabPressed[k] = want.grab[k] && !inp.grab[k]; inp.grab[k] = want.grab[k]; }
+    for (let k = 0; k < 2; k++) { const d = this.finger(k); inp.grabPressed[k] = d && !inp.grab[k]; inp.grab[k] = d; }
     pl.tick(DT, inp);
     for (const e of pl.events) this.events.push(e.type);
     pl.events.length = 0;
@@ -48,6 +56,8 @@ class Bot {
   on(S, m) { const p = this.pl.pos; m = m || 0; return this.pl.mode === 'loco' && this.pl.onGround && p.x > S.x0 - m && p.x < S.x1 + m && p.z > S.z0 - m && p.z < S.z1 + m && Math.abs(p.y - S.y) < 0.3; }
 
   *wait(s) { for (let n = Math.round(s / DT); n > 0; n--) yield; }
+  // open both hands and wait until they are actually off (a button pressed a moment ago stays down a little longer)
+  *letGo() { const w = this.want; w.grab[0] = w.grab[1] = false; for (let n = 0; n < 120 && (this.pl.mode === 'hang' || this.inp.grab[0] || this.inp.grab[1]); n++) yield; yield* this.wait(0.1); }
 
   // run, jump and steer to a point. tgt: {x, z, y, tol?, S? (stance to arrive on), catch?, noJump?}
   *go(tgt, timeout) {
@@ -89,7 +99,7 @@ class Bot {
         w.mz = ef > 0.12 ? 1 : ef < -0.12 ? -1 : 0; w.mx = er > 0.12 ? 1 : er < -0.12 ? -1 : 0;
         // short? get the hands ready for the edge
         const short = ef > (tgt.half || 0.6) - 0.15 || hy < -0.05;
-        w.grab[0] = w.grab[1] = !!(short && d < (tgt.half || 0.6) + 1.5 && tl < 0.45);
+        w.grab[0] = w.grab[1] = !!(short && !tgt.noGrab && d < (tgt.half || 0.6) + 1.5 && tl < 0.45);
         if (w.grab[0]) this.aim(tgt.x - ux * (tgt.half || 0.6), tgt.y, tgt.z - uz * (tgt.half || 0.6));
         // long fall: roll
         const vImpact = Math.sqrt(Math.max(0, disc));
@@ -283,9 +293,9 @@ const CTL = {
       }
       yield;
     }
-    w.mx = 0; w.grab[0] = w.grab[1] = false;
+    w.mx = 0;
+    yield* b.letGo();
     const t = inward(L.S, pl.pos.x, pl.pos.z, 0.8);
-    yield* b.wait(0.1);
     yield* b.go(t, 6);
   },
   *wallrun(b, L) {
@@ -345,9 +355,10 @@ const CTL = {
       b.face(f[0], f[1], 0.1); w.mz = 1; w.grab[0] = w.grab[1] = true;
       yield;
     }
-    w.mz = 0; w.grab[0] = w.grab[1] = false;
-    yield* b.wait(0.1);
-    yield* b.go(inward(L.S, pl.pos.x, pl.pos.z, 0.9), 6);
+    w.mz = 0;
+    yield* b.letGo();
+    // dropping off the end: keep the hands down, or a click on the way past takes the bar again
+    yield* b.go(Object.assign(inward(L.S, pl.pos.x, pl.pos.z, 0.9), { noGrab: true }), 6);
   },
   *duct(b, L) {
     const F = frameOf(L), w = b.want, pl = b.pl;
