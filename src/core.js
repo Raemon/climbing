@@ -9,7 +9,6 @@
     const t = clamp((x - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
   };
-  const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * dt));
   const angDiff = (a, b) => {
     let d = (b - a) % (Math.PI * 2);
     if (d > Math.PI) d -= Math.PI * 2;
@@ -17,7 +16,6 @@
     return d;
   };
   const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
-  const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
   function mulberry32(a) {
     return function () {
@@ -88,6 +86,8 @@
     return true;
   }
 
+  const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
   // cheap smooth 1D noise for wobble (deterministic)
   function noise1(x) {
     const i = Math.floor(x), f = x - i;
@@ -96,5 +96,5 @@
     return (a + (b - a) * u) * 2 - 1;
   }
 
-  Object.assign(PA, { clamp, lerp, smoothstep, damp, angDiff, easeOutCubic, easeInOut, RNG, hashInt, hashStr, spring, spring3, keepWithin, noise1 });
+  Object.assign(PA, { clamp, lerp, smoothstep, angDiff, easeOutCubic, RNG, hashInt, hashStr, spring, spring3, keepWithin, gap, noise1 });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

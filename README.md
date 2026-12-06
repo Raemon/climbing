@@ -17,8 +17,6 @@ Play it at https://raemon.github.io/climbing/
 | First person / over the shoulder | V |
 | Pause | Esc |
 
-You have a whole body in either view. The crosshair picks the hold in both.
-
 How long a hand lasts depends on what it is holding: a full edge, half an edge, or fingertips, with two fingers or four, with one hand or two, and whether your feet are on anything.
 
 ## Build

@@ -750,12 +750,11 @@
       this.pass(this.mFinal, null);
     }
 
-    // order matters: hands read the trunk's motion, then the limbs need the wrists
     climber(s) {
-      const H = this.hands, B = this.body, F = this.figure, dt = s.dt;
+      const body = this.body, F = this.figure, dt = s.dt;
       if (s.shattered) { F.shatter(dt, s.player.world, s.bodyVisible); return; }
-      if (dt > 0) { B.placeTrunk(dt, s); H.update(dt, s, B); B.settleLimbs(dt, s, H.wrists, H.pinned, H.vels); }
-      F.update(B, s.bodyVisible, this.camera.position);
+      if (dt > 0) body.solve(dt, s, this.hands);
+      F.update(body, s.bodyVisible, this.camera.position);
     }
 
     pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam); }

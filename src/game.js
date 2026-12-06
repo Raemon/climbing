@@ -7,8 +7,8 @@
   const $ = (id) => document.getElementById(id);
   const KEY = 'onsight/1';
   // over the shoulder (m): where the camera goes from the eye, the gap it keeps, and how near behind is too near to look from
-  const OTS = { side: 0.55, up: 0.18, back: 2.4, margin: 0.22, near: 0.9 };
-  const settle = (was, k, ease) => (k < was ? k : was + (k - was) * ease); // room is given up at once and taken back slowly
+  const OTS = { side: 0.55, up: 0.18, back: 3.0, margin: 0.22, minBack: 0.9 };
+  const VIEW_PROBES = [[0, 0], [0.16, -0.1], [-0.16, 0.1], [0.16, 0.1], [-0.16, -0.1]]; // the view's centre, then toward its corners
   // Prompts are glyphs, not sentences: keys, a mouse with a button filled in, and a chevron for "then".
   const K = (k, cls) => '<kbd' + (cls ? ' class="' + cls + '"' : '') + '>' + k + '</kbd>';
   const MS = (b) => '<svg class="ms ' + b + '" viewBox="0 0 16 24" aria-hidden="true"><rect class="body" x="1" y="1" width="14" height="22" rx="7"/><path class="L" d="M8 1.6A6.4 6.4 0 0 0 1.6 8v2H8z"/><path class="R" d="M8 1.6A6.4 6.4 0 0 1 14.4 8v2H8z"/><path class="split" d="M8 1v9M1 10h14"/></svg>';
@@ -50,9 +50,9 @@
       this.state = 'title';
       this.held = {}; this.latch = {};
       this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1);
-      // viewK: 0 in the eye … 1 over the shoulder. boom: the share of each move there is room for (side: + right, - left),
-      // and where that leaves the camera in the look's frame (r, u, b: to the right, above, behind)
-      this.viewK = 0; this.boom = { up: 1, side: 1, hand: 1, back: 1, level: 1, out: true, r: 0, u: 0, b: 0 };
+      this.viewK = 0; // 0 in the eye … 1 over the shoulder
+      // the share of each camera move there is room for, and where that leaves it right of, above and behind the eye
+      this.boom = { up: 1, side: 1, shoulder: 1, back: 1, roomToSee: true, r: 0, u: 0, b: 0 };
       this.camOff = new root.THREE.Vector3();
       this._right = new root.THREE.Vector3(); this._up = new root.THREE.Vector3(); this._hit = {}; this._stop = { axis: -1 };
       this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0, camR: 0, camU: 0, camB: 0 };
@@ -477,20 +477,19 @@
       const shk = fx.shake * fx.shake * 0.05 * calm;
       // out of the eye, or back into it
       this.viewK = st === 'title' ? 0 : clamp(this.viewK + (this.set.view === 'ots' ? dt : -dt) * 3.4, 0, 1);
-      const vk = smoothstep(0, 1, this.viewK), fp = 1 - vk;
-      let roll = (fx.roll.x + PA.noise1(this.clock * 31) * shk) * (1 - 0.6 * vk), dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
+      const outside = smoothstep(0, 1, this.viewK), inside = 1 - outside;
+      let roll = (fx.roll.x + PA.noise1(this.clock * 31) * shk) * (1 - 0.6 * outside), dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
       // the fall: from inside, the eye goes down with the body; from outside it stays to watch
       const shattered = pl.mode === 'dead' && this.deathCause !== 'abyss';
       if (shattered) {
-        const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)) * fp;
-        ey = lerp(ey, this.deadY, vk); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k);
+        const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)) * inside;
+        ey = lerp(ey, this.deadY, outside); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k);
       }
       const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), spt = Math.sin(pitch);
       this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
       this.fwd.set(-sy * cp, spt, -cy * cp); this._right.set(cy, 0, -sy); this._up.set(sy * spt, cp, cy * spt);
-      this.shoulderCamera(vk, dt);
-      // from outside, the camera does not bob
-      cam.position.set(ex + cy * bobX * fp, ey + dy - bobY * vk, ez - sy * bobX * fp).add(this.camOff);
+      this.shoulderCamera(outside, dt);
+      cam.position.set(ex + cy * bobX * inside, ey + dy - bobY * outside, ez - sy * bobX * inside).add(this.camOff); // only the eye bobs
       cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
       const fov = this.set.fov + fx.fov.x;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -515,12 +514,12 @@
       let fade = this.fade, fadeCol = this.fadeCol, crack = 0;
       if (pl.mode === 'dead') {
         if (this.deathCause === 'abyss') { fade = Math.max(fade, smoothstep(0.0, 1.1, pl.deadT)); const a = this.level.place.look.abyss; fadeCol = [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5]; }
-        else { crack = smoothstep(0, 0.12, pl.deadT) * fp; fade = Math.max(fade, smoothstep(0.9, 2.3, pl.deadT) * 0.94); fadeCol = [0, 0, 0]; }
+        else { crack = smoothstep(0, 0.12, pl.deadT) * inside; fade = Math.max(fade, smoothstep(0.9, 2.3, pl.deadT) * 0.94); fadeCol = [0, 0, 0]; }
       }
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
-        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, bodyVisible: st !== 'title' && (vk > 0 || (pl.mode !== 'dead' && st !== 'won')), shattered,
+        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, bodyVisible: st !== 'title' && (outside > 0 || (pl.mode !== 'dead' && st !== 'won')), shattered,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, crack, marks: this.marks,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
@@ -534,8 +533,7 @@
       let best = 1;
       if (stop) stop.axis = -1;
       if (len < 1e-3) return 1;
-      for (let i = 0; i < 5; i++) { // the view's centre, then toward its four corners
-        const a = i ? (i & 1 ? 0.16 : -0.16) : 0, b = i ? (i & 2 ? 0.1 : -0.1) : 0;
+      for (const [a, b] of VIEW_PROBES) {
         const t = w.raycast(x + r.x * a + u.x * b, y + u.y * b, z + r.z * a + u.z * b, dx * k, dy * k, dz * k, hit);
         if (t > 1 || t <= 0) continue; // nothing in the way, or a corner already inside something, which says nothing of the way
         const share = Math.max(0, t * (len + OTS.margin) - OTS.margin) / len;
@@ -545,20 +543,28 @@
     }
 
     // sets this.camOff (eye → camera): up, to one side, then back, as far as there is room for each
-    shoulderCamera(vk, dt) {
-      const bm = this.boom, off = this.camOff.set(0, 0, 0);
-      bm.r = bm.u = bm.b = 0;
-      if (vk <= 0) { bm.up = bm.back = 1; bm.side = bm.hand; bm.out = true; return; }
-      const e = this.eye, f = this.fwd, r = this._right, ease = 1 - Math.exp(-5 * dt);
-      bm.up = settle(bm.up, this.roomFor(e.x, e.y, e.z, 0, OTS.up, 0), ease);
-      const up = OTS.up * vk * bm.up;
+    shoulderCamera(outside, dt) {
+      const bm = this.boom, e = this.eye, r = this._right, ease = 1 - Math.exp(-5 * dt);
+      this.camOff.set(0, 0, 0); bm.r = bm.u = bm.b = 0;
+      if (outside <= 0) { bm.up = bm.back = 1; bm.side = bm.shoulder; bm.roomToSee = true; return; }
+      const up = OTS.up * this.roomAbove(e, ease);
       this.pickShoulder(e.x, e.y + up, e.z, ease);
-      const side = OTS.side * vk * bm.side;
-      this.reachBack(e.x + r.x * side, e.y + up, e.z + r.z * side, ease, 1 - Math.exp(-16 * dt));
-      const back = OTS.back * vk * bm.back, ax = -f.x * back, ay = -f.y * OTS.back * vk * Math.min(bm.back, bm.level), az = -f.z * back;
-      // with little room behind, it also comes in from the side and from above, back to the eye
-      const near = smoothstep(0, 0.8, Math.hypot(ax, ay, az) / vk);
-      off.set(r.x * side * near + ax, up * near + ay, r.z * side * near + az);
+      const side = OTS.side * bm.side;
+      const sloped = this.roomBehind(e.x + r.x * side, e.y + up, e.z + r.z * side, ease, 1 - Math.exp(-16 * dt));
+      this.swingBoomOut(outside, up, side, sloped);
+    }
+
+    roomAbove(e, ease) {
+      const bm = this.boom, above = this.roomFor(e.x, e.y, e.z, 0, OTS.up, 0);
+      return (bm.up = Math.min(above, bm.up + (above - bm.up) * ease)); // room is given up at once and taken back slowly
+    }
+
+    // it steps out to the side in its first 0.35 m behind the eye, so the head enters and leaves by the frame's edge
+    swingBoomOut(outside, up, side, sloped) {
+      const bm = this.boom, f = this.fwd, r = this._right, off = this.camOff;
+      const back = OTS.back * outside * bm.back, ax = -f.x * back, ay = -f.y * OTS.back * outside * Math.min(bm.back, sloped), az = -f.z * back;
+      const away = smoothstep(0, 0.35, Math.hypot(ax, ay, az));
+      off.set(r.x * side * away + ax, up * away + ay, r.z * side * away + az);
       bm.r = off.dot(r); bm.u = off.dot(this._up); bm.b = -off.dot(f);
     }
 
@@ -566,19 +572,19 @@
     pickShoulder(x, y, z, ease) {
       const bm = this.boom, dx = this._right.x * OTS.side, dz = this._right.z * OTS.side;
       const right = this.roomFor(x, y, z, dx, 0, dz), left = this.roomFor(x, y, z, -dx, 0, -dz);
-      if (bm.hand > 0 ? right < 0.6 && left > right + 0.3 : left < 0.6 && right > left + 0.3) bm.hand = -bm.hand;
-      bm.side = clamp(bm.side + ((bm.hand > 0 ? right : -left) - bm.side) * ease, -left, right);
+      if (bm.shoulder > 0 ? right < 0.6 && left > right + 0.3 : left < 0.6 && right > left + 0.3) bm.shoulder = -bm.shoulder;
+      bm.side = clamp(bm.side + ((bm.shoulder > 0 ? right : -left) - bm.side) * ease, -left, right);
     }
 
-    // how far back there is room for: along the look, and where a floor or ceiling stops that, on along it, level
-    reachBack(x, y, z, ease, fast) {
+    // how far back there is room for: along the look, and where a floor or ceiling stops that, on along it, level. Returns the share along the look
+    roomBehind(x, y, z, ease, fast) {
       const bm = this.boom, f = this.fwd, stop = this._stop, bx = -f.x * OTS.back, by = -f.y * OTS.back, bz = -f.z * OTS.back;
       const k = this.roomFor(x, y, z, bx, by, bz, stop), rest = 1 - k;
       const total = k < 1 && stop.axis === 1 ? k + rest * this.roomFor(x + bx * k, y + by * k, z + bz * k, bx * rest, 0, bz * rest) : k;
       // too near behind to see the climber from: it stays in the eye
-      if (bm.out ? total * OTS.back < OTS.near : total * OTS.back > OTS.near + 0.25) bm.out = !bm.out;
-      bm.back = Math.min(total, bm.back + ((bm.out ? total : 0) - bm.back) * (bm.out ? ease : fast));
-      bm.level = k;
+      bm.roomToSee = total * OTS.back >= OTS.minBack + (bm.roomToSee ? 0 : 0.25);
+      bm.back = Math.min(total, bm.back + ((bm.roomToSee ? total : 0) - bm.back) * (bm.roomToSee ? ease : fast));
+      return k;
     }
 
     hud(dt, low) {
@@ -643,7 +649,7 @@
         look(yaw, pitch) { g.yaw = yaw; g.pitch = pitch; },
         tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
         place(id) { g.loadPlace(id); g.fade = 0; g.fadeTo = 0; },
-        // re-render the last frame from outside the body (to look at the hands)
+        // re-render the last frame from outside the body
         view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0 }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
         run(seed) { g.manual = true; g.newRun(seed); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },

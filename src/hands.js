@@ -39,6 +39,7 @@
   const UPPER = PA.BODY.upper, FORE = PA.BODY.fore;
 
   // ---- geometry helpers
+  const mesher = (casts) => (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = casts; m.receiveShadow = true; parent.add(m); return m; };
   function taperCapsule(r0, r1, len, set) {
     const pts = [];
     const s0 = set * r0, s1 = len - set * r1;
@@ -46,21 +47,6 @@
     for (let i = 6; i >= 0; i--) { const a = (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * r1, s1 - (1 - Math.cos(a)) * r1 * 0.85)); }
     const g = new THREE.LatheGeometry(pts, 14);
     g.rotateX(-Math.PI / 2); // +Y -> -Z
-    return g;
-  }
-  function roundedBox(w, h, d, r, seg) {
-    const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
-    const p = g.attributes.position, n = g.attributes.normal;
-    const hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r;
-    const v = new THREE.Vector3(), c = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      c.set(clamp(v.x, -hx, hx), clamp(v.y, -hy, hy), clamp(v.z, -hz, hz));
-      v.sub(c);
-      if (v.lengthSq() < 1e-12) v.fromBufferAttribute(n, i); else v.normalize();
-      n.setXYZ(i, v.x, v.y, v.z);
-      p.setXYZ(i, c.x + v.x * r, c.y + v.y * r, c.z + v.z * r);
-    }
     return g;
   }
 
@@ -113,7 +99,7 @@
       this.hand.add(inner);
       this.group.add(this.hand);
       const { porcelain, gold, cloth } = mats;
-      const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = false; m.receiveShadow = true; parent.add(m); return m; };
+      const add = mesher(false), arm = mesher(true); // of a hand, only the arm casts a shadow
 
       // palm: a carved block, narrowing to the wrist, with the heel of the thumb
       const palm = pillow(0.0415, 0.0128, 0.046, 28);
@@ -152,17 +138,17 @@
       // forearm (points along -Z from the elbow to the wrist) and sleeve
       this.fore = new THREE.Group(); this.group.add(this.fore);
       const fg = taperCapsule(0.031, 0.0215, FORE, 0.1);
-      add(this.fore, fg, porcelain);
-      for (const z of [FORE - 0.028, FORE - 0.04]) add(this.fore, new THREE.TorusGeometry(0.0232 + (FORE - z) * 0.03, 0.002, 6, 22), gold, 0, 0, -z);
+      arm(this.fore, fg, porcelain);
+      for (const z of [FORE - 0.028, FORE - 0.04]) arm(this.fore, new THREE.TorusGeometry(0.0232 + (FORE - z) * 0.03, 0.002, 6, 22), gold, 0, 0, -z);
       // a soft cuff, pushed up past the wrist
       { const pts = []; const prof = [[0.0, 0.0335], [0.05, 0.035], [0.1, 0.034], [0.122, 0.0347], [0.132, 0.037], [0.136, 0.0365], [0.134, 0.033]];
         for (const [z, r] of prof) pts.push(new THREE.Vector2(r, z));
         const sl = new THREE.LatheGeometry(pts, 18); sl.rotateX(-Math.PI / 2);
-        add(this.fore, sl, cloth); }
-      add(this.fore, new THREE.SphereGeometry(0.0345, 14, 10), cloth);
+        arm(this.fore, sl, cloth); }
+      arm(this.fore, new THREE.SphereGeometry(0.0345, 14, 10), cloth);
       this.upper = new THREE.Group(); this.group.add(this.upper);
       const ug = new THREE.CylinderGeometry(0.033, 0.037, UPPER, 14, 1, true); ug.rotateX(Math.PI / 2);
-      add(this.upper, ug, cloth, 0, 0, -UPPER / 2);
+      arm(this.upper, ug, cloth, 0, 0, -UPPER / 2);
 
       this.pose = new Float32Array(POSES.relaxed);
       this.pv = new Float32Array(20);
@@ -171,7 +157,7 @@
       this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion();
       this.tpos = new THREE.Vector3(); this.tquat = new THREE.Quaternion();
       this.from = new THREE.Vector3(); this.off = new THREE.Vector3();
-      this.seq = -1; this.init = false; this.lastState = 'free'; this.rhold = null; this.rdist = 0;
+      this.seq = -1; this.init = false; this.pinned = false; this.lastState = 'free'; this.rhold = null; this.rdist = 0;
       this.squeeze = 0; this.life = 0; this.drag = { x: 0, v: 0 };
     }
 
@@ -243,11 +229,8 @@
       this.root = new THREE.Group();
       for (const h of this.hands) this.root.add(h.group);
       this.wall = { nx: 0, nz: 1 };
-      this.wrists = this.hands.map((h) => h.pos); this.vels = this.hands.map((h) => h.vel); this.pinned = [false, false];
       this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
     }
-
-    fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
 
     // orientation of a hand on an edge. m: 0 hanging below it … 1 pressing down on top of it.
     // roll turns the wrist in the plane of the wall (toward the forearm); tilt leans the fingers off the wall.
@@ -295,7 +278,7 @@
     }
 
     // c: the frame's { player, eye:Vector3, yaw, pitch, alpha, time, fwd:Vector3 }
-    // leaves H.pos and this.pinned for the body, which may pull a free hand back into reach
+    // leaves each hand's pos and pinned for the body, which may pull a free hand back into reach
     update(dt, c, body) {
       const pl = c.player, time = c.time;
       const cy = Math.cos(pl.bodyYaw), sy = Math.sin(pl.bodyYaw);
@@ -312,7 +295,6 @@
       if (!grounded && this.wasGround && pl.mode === 'loco' && vy > 3) this.hop = 1;
       this.wasGround = grounded; this.lastVy = vy;
       // free hands ride with the body (their springs work in its frame), and feel its changes of speed
-      const eD = body.eyeStep, eA = body.eyeKick;
       this.brace *= Math.exp(-4.5 * dt); this.hop *= Math.exp(-5 * dt);
       const brace = this.brace, roll = grounded && pl.rollT > 0 ? smoothstep(0, 0.12, pl.rollT) : 0;
 
@@ -479,7 +461,7 @@
         } else {
           // airborne: the arms drive up with a jump, float at the top, and come out wide in a fall
           life = 0.5;
-          const rise = clamp(vy / 7, 0, 1), fall = smoothstep(-2, -11, vy);
+          const rise = body.rise, fall = body.fall;
           const wob = PA.noise1(time * 3.3 + s * 5) * 0.06 * fall, wob2 = PA.noise1(time * 2.7 + s * 9 + 3) * 0.07 * fall;
           view(s * (0.3 + 0.1 * fall - 0.03 * rise) + wob, -0.32 + 0.14 * fall + wob2 + 0.16 * rise * (0.4 + 0.6 * this.hop), -0.38 - 0.06 * fall - 0.04 * rise);
           baseQuat(-s * (0.9 - 0.7 * fall), 0.55 - 0.3 * fall + 0.2 * rise, s * (0.15 + 0.2 * fall));
@@ -490,7 +472,7 @@
         if (!H.init) { H.pos.copy(tp); H.quat.copy(tq); H.init = true; }
         if (!pinned) {
           // implicit spring toward the target, so the hands carry weight
-          if (carry > 0) { H.pos.addScaledVector(eD, carry); H.vel.addScaledVector(eA, -0.42 * carry); }
+          if (carry > 0) body.rideWithEye(H.pos, H.vel, carry, 0.42 * carry);
           PA.spring3(H.pos, H.vel, tp.x, tp.y, tp.z, om, 1, dt);
           // never let a free hand trail too far behind the body
           PA.keepWithin(tp, H.pos, 0, 0.45);
@@ -508,12 +490,11 @@
         H.setPose(pom, dt);
         H.applyPose(tremor, time);
 
-        this.pinned[i] = pinned && h.state === 'grip'; // a reaching hand is not yet something to hang from
+        H.pinned = pinned && h.state === 'grip'; // a reaching hand is not yet something to hang from
       }
     }
   }
 
   PA.Hands = Hands;
-  PA.shape = { taperCapsule, pillow };
-  PA.HAND_POSES = POSES;
+  PA.shape = { taperCapsule, pillow, mesher };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

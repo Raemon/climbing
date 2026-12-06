@@ -8,7 +8,7 @@ module.exports = async (page) => {
     const d = PA.debug, g = PA.game;
     d.run(4242); d.step(5);
     let render = true; const R = g.R, frame = R.frame.bind(R);
-    // frames that are not captured still advance the hands, or their springs would run slow
+    // frames that are not captured still advance the climber, or its springs would run slow
     R.frame = (s) => { if (render) frame(s); else { g.lastS = s; R.climber(s); } };
     window.__render = (v) => { render = v; };
     const w = g.level.route.find((r) => r.type === 'wall');

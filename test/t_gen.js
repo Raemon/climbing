@@ -32,3 +32,4 @@ for (const id of Object.keys(PA.PLACES)) {
   console.log('   ', Object.keys(types).sort().map((k) => k + ' ' + types[k]).join(', '));
 }
 console.log('fails', fails);
+process.exit(fails ? 1 : 0);

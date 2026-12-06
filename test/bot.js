@@ -380,7 +380,7 @@ const CTL = {
 CTL.drop = CTL.gap; CTL.hdrop = CTL.gap; CTL.catchgap = CTL.gap; CTL.gate = CTL.gap;
 CTL.holds = CTL.wall; CTL.dyno = CTL.wall;
 
-function runLink(level, L, opts, b = new Bot(level, opts)) {
+function runLink(b, L) {
   const ctl = CTL[L.type];
   if (!ctl) return { ok: false, why: 'no controller for ' + L.type };
   try {
@@ -413,7 +413,7 @@ if (require.main === module) {
       const level = PA.genLevel(id, s * 7717);
       for (let i = 0; i < level.route.length; i++) {
         const L = level.route[i];
-        const r = runLink(level, L, { aimTime });
+        const r = runLink(new Bot(level, { aimTime }), L);
         const k = L.type;
         const a = byType[k] || (byType[k] = { n: 0, ok: 0, t: 0, stam: 0, minStam: 1 });
         a.n++; total++;

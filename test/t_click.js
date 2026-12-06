@@ -1,8 +1,6 @@
 // hold-to-grip: a held button holds, a quick click keeps what it took, a second click moves the hand or lets go
 'use strict';
-const { PA, DT, run, aimAt } = require('./harness');
-let fails = 0;
-const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify(got))); if (!ok) fails++; };
+const { PA, run, aimAt, check, done } = require('./harness');
 
 function setup(ys) {
   const w = new PA.World();
@@ -60,5 +58,4 @@ for (const ms of [8, 40, 90, 150]) {
   const h = press(pl, 0, -3, 0.09, 0.3);
   check('a click at nothing leaves the hand free and unarmed', h.state === 'free' && !h.armed && !h.latched, st(pl));
 }
-console.log('fails', fails);
-process.exit(fails ? 1 : 0);
+done();

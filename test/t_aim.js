@@ -18,7 +18,7 @@ const pick = (camR, camB) => {
 };
 const eye = pick(0, 0);
 check('from the eye, it is the hold looked at', eye && Math.abs(eye.x + 0.25) < 0.12, eye && eye.x.toFixed(2));
-for (const back of [0, 2.4]) {
+for (const back of [0, 3]) {
   const c = pick(0.5, back);
   check('from beside the eye' + (back ? ' and ' + back + ' m back' : '') + ', it is the hold under the crosshair', c && Math.abs(c.x - 0.25) < 0.12, c && c.x.toFixed(2));
 }
