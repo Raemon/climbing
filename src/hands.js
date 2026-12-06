@@ -36,7 +36,7 @@
     { x: 0.026, z: -0.082, L: [0.031, 0.019, 0.018], r: 0.0073 },
   ];
   const THUMB = { x: -0.031, y: -0.005, z: -0.026, L: [0.036, 0.028, 0.024], r: 0.0096 };
-  const UPPER = PA.BODY.upper, FORE = PA.BODY.fore, SHRUG = 0.16;
+  const UPPER = PA.BODY.upper, FORE = PA.BODY.fore;
 
   // ---- geometry helpers
   function taperCapsule(r0, r1, len, set) {
@@ -170,7 +170,7 @@
       this.delay = new Float32Array(20);
       this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion();
       this.tpos = new THREE.Vector3(); this.tquat = new THREE.Quaternion();
-      this.from = new THREE.Vector3(); this.off = new THREE.Vector3(); this.last = new THREE.Vector3();
+      this.from = new THREE.Vector3(); this.off = new THREE.Vector3();
       this.seq = -1; this.init = false; this.lastState = 'free'; this.rhold = null; this.rdist = 0;
       this.squeeze = 0; this.life = 0; this.drag = { x: 0, v: 0 };
     }
@@ -227,7 +227,7 @@
   const gripName = (o) => (o.cls === 2 ? 'full' : o.cls === 1 ? 'half' : 'tips') + (o.two ? '2' : '');
 
   class Hands {
-    constructor(scene, U) {
+    constructor(U) {
       THREE = root.THREE;
       _a = V(); _b = V(); _c = V(); _d = V(); _e = V(); _f = V(); _g = V(); _h = V(); _m = new THREE.Matrix4(); _q = new THREE.Quaternion(); _q2 = new THREE.Quaternion(); _eu = new THREE.Euler();
       this.U = U;
@@ -242,7 +242,6 @@
       this.hands = [new Hand(-1, this.mats), new Hand(1, this.mats)];
       this.root = new THREE.Group();
       for (const h of this.hands) this.root.add(h.group);
-      scene.add(this.root);
       this.wall = { nx: 0, nz: 1 };
       this.wrists = this.hands.map((h) => h.pos); this.vels = this.hands.map((h) => h.vel); this.pinned = [false, false];
       this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
@@ -292,19 +291,14 @@
       this.gripPos(H, hold, m, outQuat, POSES[gripName(hold)], outPos);
       outPos.x += hold.nx * back * (1 - m); outPos.z += hold.nz * back * (1 - m); outPos.y += 0.07 * m - down * (1 - m);
       if (lat) { outPos.x += hold.nz * lat; outPos.z -= hold.nx * lat; } // along the edge, to the body's right
-      if (!R) return false;
-      _a.copy(outPos).sub(R); const d = _a.length();
-      if (d <= cap) return false;
-      outPos.copy(R).addScaledVector(_a, cap / d);
-      return true; // out of reach: held at the arm's length
+      return !!R && PA.keepWithin(R, outPos, 0, cap); // true when out of reach: held at the arm's length
     }
 
-    update(dt, c) {
-      // c: { player, eye:Vector3, yaw, pitch, bodyYaw, alpha, time, fwd:Vector3, visible, body }. Leaves each wrist where the hand
-      // wants it, and says which are fixed there; the body then settles the arms (and may pull a free hand back).
+    // c: the frame's { player, eye:Vector3, yaw, pitch, alpha, time, fwd:Vector3 }
+    // leaves H.pos and this.pinned for the body, which may pull a free hand back into reach
+    update(dt, c, body) {
       const pl = c.player, time = c.time;
-      this.root.visible = c.visible !== false;
-      const cy = Math.cos(c.bodyYaw), sy = Math.sin(c.bodyYaw);
+      const cy = Math.cos(pl.bodyYaw), sy = Math.sin(pl.bodyYaw);
       const cyl = Math.cos(c.yaw), syl = Math.sin(c.yaw);
       const sp = Math.hypot(pl.vel.x, pl.vel.z), vy = pl.vel.y;
       const grounded = pl.onGround && pl.mode === 'loco', hang = pl.mode === 'hang';
@@ -318,7 +312,7 @@
       if (!grounded && this.wasGround && pl.mode === 'loco' && vy > 3) this.hop = 1;
       this.wasGround = grounded; this.lastVy = vy;
       // free hands ride with the body (their springs work in its frame), and feel its changes of speed
-      const eD = c.body.dE, eA = c.body.dV;
+      const eD = body.eyeStep, eA = body.eyeKick;
       this.brace *= Math.exp(-4.5 * dt); this.hop *= Math.exp(-5 * dt);
       const brace = this.brace, roll = grounded && pl.rollT > 0 ? smoothstep(0, 0.12, pl.rollT) : 0;
 
@@ -332,10 +326,10 @@
 
       for (let i = 0; i < 2; i++) {
         const H = this.hands[i], h = pl.hands[i], s = H.side;
-        // where a hand is carried: below and outside its shoulder. Its resting places are measured from here
+        // below and outside the real shoulder (body.shoulder): grip blends and hang limits use this
         const S = _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
         // the shoulder the simulation measures reach from
-        const R = _g.set(c.eye.x + cy * s * 0.19, c.eye.y - 0.2, c.eye.z - sy * s * 0.19);
+        const R = pl.shoulder(h, _g, c.eye.x, c.eye.y, c.eye.z);
         let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1;
         const tp = H.tpos, tq = H.tquat;
         const view = (x, y, z) => { // offset in the yaw frame of the camera: +x right, +y up, -z ahead
@@ -416,7 +410,7 @@
           let own = 1;
           if (pre) {
             this.hover(H, pre, S, null, 0.075, 0.05, 0, _f, tq, s * share);
-            const k = 1 - smoothstep(0.56, 0.8, _f.distanceTo(_h.set(S.x, S.y + SHRUG, S.z)));
+            const k = 1 - smoothstep(0.56, 0.8, _f.distanceTo(_h.set(S.x, R.y, S.z)));
             tp.set(ax, ay + Math.sin(this.breath * 1.3 + s) * 0.005, az).lerp(_f, Math.max(k, 0.22));
             const t = H.aim(POSES.open, POSES[gripName(pre)], 0.42), r = POSES.ready;
             for (let q = 0; q < 20; q++) t[q] += (r[q] - t[q]) * (1 - k) * 0.7;
@@ -436,7 +430,7 @@
           // it keeps to its own side of the body unless a hold within reach calls it across
           const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.14;
           if (side < 0) { tp.x -= wtx * s * side * own; tp.z -= wtz * s * side * own; }
-          _h.set(S.x, S.y + SHRUG, S.z); _a.copy(tp).sub(_h); const d = _a.length(); if (d > 0.63) tp.copy(_h).addScaledVector(_a, 0.63 / d);
+          PA.keepWithin(_h.set(S.x, R.y, S.z), tp, 0, 0.63);
         } else if (h.armed && pl.mode !== 'dead') {
           // asked to take something: the arm goes out to where you look
           life = 0.6;
@@ -464,9 +458,8 @@
             else { view(0.24, -0.3, -0.38); baseQuat(-0.9, 0.4, 0); H.aim(POSES.open); }
             om = 16;
           } else {
-            // Arms hang at the sides. In a run each is bent and swings with the opposite leg, from behind the hip to in
-            // front of the chest (u: 0 back … 1 forward; the target leads, since the hand follows it on a spring).
-            const run = smoothstep(0.05, 0.55, sp / 7.4), u = 0.5 + 0.5 * Math.sin(Math.PI * (c.body.stepN + c.body.s + s * 0.5) + 0.5 * run);
+            // arms swing with the opposite leg (u: 0 back … 1 forward); the target leads because the hand trails on a spring
+            const run = smoothstep(0.05, 0.55, sp / PA.TUNE.sprintSpeed), u = 0.5 + 0.5 * Math.sin(Math.PI * (body.gait + s * 0.5) + 0.5 * run);
             const br = Math.sin(this.breath * 1.3 + s) * 0.006, b = smoothstep(0, 0.7, brace);
             let x = lerp(0.26, lerp(0.28, 0.21, u), run), y = lerp(-0.8, lerp(-0.66, -0.27, u), run), z = lerp(0.05, lerp(0.14, -0.46, u), run), pt = lerp(-1.15, lerp(-0.9, 0.75, u), run);
             // crouched, they are held ready in front of the knees
@@ -494,16 +487,13 @@
         }
         H.lastState = h.state;
 
-        if (!H.init) { H.pos.copy(tp); H.quat.copy(tq); H.last.copy(tp); H.init = true; }
+        if (!H.init) { H.pos.copy(tp); H.quat.copy(tq); H.init = true; }
         if (!pinned) {
           // implicit spring toward the target, so the hands carry weight
           if (carry > 0) { H.pos.addScaledVector(eD, carry); H.vel.addScaledVector(eA, -0.42 * carry); }
-          const f = 1 + 2 * dt * om, oo = om * om, hoo = dt * oo, hhoo = dt * hoo, di = 1 / (f + hhoo);
-          _a.copy(H.pos).multiplyScalar(f).addScaledVector(H.vel, dt).addScaledVector(tp, hhoo).multiplyScalar(di);
-          H.vel.addScaledVector(_b.copy(tp).sub(H.pos), hoo).multiplyScalar(di);
-          H.pos.copy(_a);
+          PA.spring3(H.pos, H.vel, tp.x, tp.y, tp.z, om, 1, dt);
           // never let a free hand trail too far behind the body
-          _b.copy(H.pos).sub(tp); const dl = _b.length(); if (dl > 0.45) H.pos.copy(tp).addScaledVector(_b, 0.45 / dl);
+          PA.keepWithin(tp, H.pos, 0, 0.45);
           H.quat.slerp(tq, 1 - Math.exp(-qRate * dt));
         }
         if (tremor) { H.pos.x += PA.noise1(time * 19 + s) * tremor * 0.004; H.pos.y += PA.noise1(time * 17 + s * 3) * tremor * 0.004; }
@@ -518,12 +508,9 @@
         H.setPose(pom, dt);
         H.applyPose(tremor, time);
 
-        this.pinned[i] = pinned;
+        this.pinned[i] = pinned && h.state === 'grip'; // a reaching hand is not yet something to hang from
       }
     }
-
-    // once the body has settled: the hands go on the ends of their arms
-    place() { for (const H of this.hands) { H.hand.position.copy(H.pos); H.hand.quaternion.copy(H.quat); } }
   }
 
   PA.Hands = Hands;

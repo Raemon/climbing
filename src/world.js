@@ -137,11 +137,11 @@
       for (const b of out) {
         if (b.thin) continue;
         let t0 = 0, t1 = 1, ax = -1;
-        const o = [ox, oy, oz], d = [dx, dy, dz], lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
         let ok = true;
         for (let k = 0; k < 3 && ok; k++) {
-          if (Math.abs(d[k]) < 1e-9) { if (o[k] <= lo[k] || o[k] >= hi[k]) ok = false; continue; }
-          let ta = (lo[k] - o[k]) / d[k], tb = (hi[k] - o[k]) / d[k];
+          const o = k === 0 ? ox : k === 1 ? oy : oz, d = k === 0 ? dx : k === 1 ? dy : dz, lo = k === 0 ? b.x0 : k === 1 ? b.y0 : b.z0, hi = k === 0 ? b.x1 : k === 1 ? b.y1 : b.z1;
+          if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) ok = false; continue; }
+          let ta = (lo - o) / d, tb = (hi - o) / d;
           if (ta > tb) { const t = ta; ta = tb; tb = t; }
           if (ta > t0) { t0 = ta; ax = k; }
           if (tb < t1) t1 = tb;

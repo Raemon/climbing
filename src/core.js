@@ -70,6 +70,24 @@
     return x;
   }
 
+  // the same spring on a point: p and v are {x, y, z}
+  function spring3(p, v, x, y, z, omega, zeta, dt) {
+    const f = 1 + 2 * dt * zeta * omega, hoo = dt * omega * omega, hhoo = dt * hoo, di = 1 / (f + hhoo);
+    const nx = (f * p.x + dt * v.x + hhoo * x) * di, ny = (f * p.y + dt * v.y + hhoo * y) * di, nz = (f * p.z + dt * v.z + hhoo * z) * di;
+    v.x = (v.x + hoo * (x - p.x)) * di; v.y = (v.y + hoo * (y - p.y)) * di; v.z = (v.z + hoo * (z - p.z)) * di;
+    p.x = nx; p.y = ny; p.z = nz;
+  }
+
+  // moves c to between lo and hi of a; true if it had to
+  function keepWithin(a, c, lo, hi) {
+    const dx = c.x - a.x, dy = c.y - a.y, dz = c.z - a.z, d = Math.hypot(dx, dy, dz);
+    if (d >= lo && d <= hi) return false;
+    if (d < 1e-6) { c.y = a.y - lo; return true; }
+    const k = (d < lo ? lo : hi) / d;
+    c.x = a.x + dx * k; c.y = a.y + dy * k; c.z = a.z + dz * k;
+    return true;
+  }
+
   // cheap smooth 1D noise for wobble (deterministic)
   function noise1(x) {
     const i = Math.floor(x), f = x - i;
@@ -78,5 +96,5 @@
     return (a + (b - a) * u) * 2 - 1;
   }
 
-  Object.assign(PA, { clamp, lerp, smoothstep, damp, angDiff, easeOutCubic, easeInOut, RNG, hashInt, hashStr, spring, noise1 });
+  Object.assign(PA, { clamp, lerp, smoothstep, damp, angDiff, easeOutCubic, easeInOut, RNG, hashInt, hashStr, spring, spring3, keepWithin, noise1 });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

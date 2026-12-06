@@ -380,8 +380,7 @@ const CTL = {
 CTL.drop = CTL.gap; CTL.hdrop = CTL.gap; CTL.catchgap = CTL.gap; CTL.gate = CTL.gap;
 CTL.holds = CTL.wall; CTL.dyno = CTL.wall;
 
-function runLink(level, L, opts) {
-  const b = new Bot(level, opts);
+function runLink(level, L, opts, b = new Bot(level, opts)) {
   const ctl = CTL[L.type];
   if (!ctl) return { ok: false, why: 'no controller for ' + L.type };
   try {

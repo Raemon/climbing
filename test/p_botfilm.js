@@ -12,7 +12,7 @@ module.exports = async (page) => {
     const mod = new Function('PA', 'T', 'DT', 'clamp', 'Fail', src + '\nreturn { Bot, CTL };')(PA, T, DT, clamp, Fail);
     const D = PA.debug, g = PA.game;
     D.run(SEED); D.step(5); if (PLACE !== 'cistern') D.place(PLACE);
-    if (VIEW === 'ots') { g.set.view = 'ots'; g.viewK = 1; g.inp.aim = null; } // the scripted climber still aims from the eye
+    if (VIEW === 'ots') { g.set.view = 'ots'; g.viewK = 1; }
     const off = { side: [0.3, 3.2], back: [3.2, 0.5], front: [-3.2, 0.6] }[VIEW]; // behind the body, and to its right
     const R = g.R, frame = R.frame.bind(R); let render = false;
     R.frame = (s) => { if (render) frame(s); else { g.lastS = s; R.climber(s); } };
@@ -22,6 +22,7 @@ module.exports = async (page) => {
       tick() {
         const w = this.want, h = g.held, la = g.latch, set = (k, v) => { if (v && !this.prev[k]) la[k] = true; h[k] = v; this.prev[k] = v; };
         set('f', w.mz > 0); set('b', w.mz < 0); set('r', w.mx > 0); set('l', w.mx < 0); set('jump', !!w.jump); set('crouch', !!w.crouch); set('hl', !!w.grab[0]); set('hr', !!w.grab[1]);
+        g.boom.r = g.boom.u = g.boom.b = 0; // the scripted climber aims from the eye in either view
         g.yaw = w.yaw; g.pitch = w.pitch; g.acc = 0; g.advance(DT); this.t += DT;
       }
     }

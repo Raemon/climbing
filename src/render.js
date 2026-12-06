@@ -257,8 +257,8 @@
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;');
       });
 
-      // ---- the climber: a skeleton under the eye, hands that say where they want to be, and the figure drawn on both
-      this.hands = new PA.Hands(scene, U);
+      // ---- the climber: skeleton, hands, and the figure drawn on both
+      this.hands = new PA.Hands(U);
       this.body = new PA.Body();
       this.figure = new PA.Figure(scene, this.hands);
 
@@ -317,7 +317,7 @@
       this.buildPost();
       this.time = 0;
       this.W = 2; this.H = 2;
-      this._v = v3(); this._v2 = v3(); this._v3 = v3(); this._c = {};
+      this._v = v3(); this._v2 = v3(); this._v3 = v3();
       this.exposure = 1; this.grade = new THREE.Vector3(1, 1, 1);
     }
 
@@ -651,7 +651,7 @@
     }
 
     // ------------------------------------------------------------------ frame
-    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, bodyVisible, headVisible, distress, pulse, fade, fadeCol[3], ab, crack, marks:[{x,y,z,cls}|null,…], flame, bloom }
+    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, bodyVisible, shattered, distress, pulse, fade, fadeCol[3], ab, crack, marks:[{x,y,z,cls}|null,…], flame, bloom }
     frame(s) {
       const r = this.r, U = this.U, cam = this.camera, lv = this.level, pl = s.player, dt = s.dt;
       this.time = s.time; U.uTime.value = s.time;
@@ -750,13 +750,12 @@
       this.pass(this.mFinal, null);
     }
 
-    // the trunk goes under the eye, the hands go where they want, then the arms and legs settle between them
+    // order matters: hands read the trunk's motion, then the limbs need the wrists
     climber(s) {
-      const c = this._c, H = this.hands, B = this.body, pl = s.player;
-      if (pl.mode === 'dead' && pl.deathCause !== 'abyss') { this.figure.shatter(s.dt, pl.pos.y, s.bodyVisible); return; }
-      c.player = s.player; c.eye = s.eye; c.yaw = s.yaw; c.pitch = s.pitch; c.bodyYaw = s.player.bodyYaw; c.alpha = s.alpha; c.time = s.time; c.fwd = s.fwd; c.visible = s.bodyVisible; c.body = B;
-      B.begin(s.dt, c); H.update(s.dt, c); B.finish(s.dt, c, H.wrists, H.pinned, H.vels);
-      this.figure.update(B, s.bodyVisible, s.headVisible); H.place();
+      const H = this.hands, B = this.body, F = this.figure, dt = s.dt;
+      if (s.shattered) { F.shatter(dt, s.player.world, s.bodyVisible); return; }
+      if (dt > 0) { B.placeTrunk(dt, s); H.update(dt, s, B); B.settleLimbs(dt, s, H.wrists, H.pinned, H.vels); }
+      F.update(B, s.bodyVisible, this.camera.position);
     }
 
     pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam); }
