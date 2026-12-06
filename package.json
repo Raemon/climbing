@@ -1,0 +1,10 @@
+{
+  "name": "onsight",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A first-person climbing game.",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node test/t_move.js && node test/t_climb.js && node test/t_gen.js"
+  }
+}
