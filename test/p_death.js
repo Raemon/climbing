@@ -12,5 +12,5 @@ module.exports = async (page, shot) => {
   console.log('button', JSON.stringify(vis));
   await page.keyboard.press('KeyR');
   await page.waitForTimeout(300);
-  console.log('after R', JSON.stringify(await page.evaluate(() => ({ state: PA.game.state, place: PA.game.level.place.id, attempts: PA.game.meta.attempts }))));
+  console.log('after R', JSON.stringify(await page.evaluate(() => ({ state: PA.game.state, place: PA.game.chunk.place.id, attempts: PA.game.meta.attempts }))));
 };

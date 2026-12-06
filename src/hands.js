@@ -80,7 +80,7 @@
   }
 
   // skin, chalked on the gripping side; pumped fingers go pale as the strength runs out
-  function skinMaterial(U) {
+  function skinMaterial(U, chalk) {
     const m = new THREE.MeshPhysicalMaterial({ color: 0xc8957a, roughness: 0.58, metalness: 0.0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0xffd8c0, envMapIntensity: 0.6 });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
@@ -95,7 +95,7 @@
         .replace('#include <color_fragment>', `#include <color_fragment>
         { vec3 q = vObjP * 260.0; float n = paVn(q) * 0.6 + paVn(q * 2.7) * 0.4, big = paVn(vObjP * 55.0);
           float palm = smoothstep(0.1, -0.7, vObjN.y);
-          paChalk = clamp(smoothstep(0.35, 0.75, n * 0.7 + palm * 0.55 + big * 0.25 - 0.1), 0.0, 1.0) * (0.35 + 0.65 * palm);
+          paChalk = clamp(smoothstep(0.35, 0.75, n * 0.7 + palm * 0.55 + big * 0.25 - 0.1), 0.0, 1.0) * (0.35 + 0.65 * palm) * ${chalk.toFixed(2)};
           float pump = 1.0 - uGlow;
           diffuseColor.rgb *= 0.9 + 0.2 * big;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.92, 0.88), 0.35 * smoothstep(0.55, 0.8, paVn(vObjP * 90.0 + 3.0)));
@@ -103,7 +103,7 @@
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.89, 0.86), paChalk * 0.85); }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, paChalk);');
     };
-    m.customProgramCacheKey = () => 'pa-skin';
+    m.customProgramCacheKey = () => 'pa-skin' + chalk;
     return m;
   }
 
@@ -116,7 +116,7 @@
       inner.scale.x = side; // built as a right hand; mirrored for the left
       this.hand.add(inner);
       this.group.add(this.hand);
-      const { skin, tape, cord, cloth } = mats;
+      const { skin, arm, tape, cord, cloth } = mats;
       const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = false; m.receiveShadow = true; parent.add(m); return m; };
 
       // palm: a carved block, narrowing to the wrist, with the heel of the thumb
@@ -135,7 +135,7 @@
         const base = new THREE.Group(); base.position.set(d.x, 0.0005, d.z); base.rotation.order = 'YXZ'; inner.add(base);
         const j = [base]; let parent = base, r = d.r;
         for (let k = 0; k < 3; k++) {
-          add(parent, new THREE.SphereGeometry(r * 0.94, 12, 10), skin);
+          add(parent, new THREE.SphereGeometry(r * 0.99, 12, 10), skin);
           add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), skin);
           // tape round a finger or two, where a pocket once bit
           if (TAPE[side > 0 ? 1 : 0].includes(f * 3 + k)) { const tg = new THREE.CylinderGeometry(r * 1.07, r * 1.05, d.L[k] * 0.42, 12, 1, true); tg.rotateX(Math.PI / 2); add(parent, tg, tape, 0, 0, -d.L[k] * 0.5); }
@@ -148,7 +148,7 @@
         const base = new THREE.Group(); base.position.set(d.x, d.y, d.z); base.rotation.order = 'YXZ'; inner.add(base);
         const j = [base]; let parent = base, r = d.r;
         for (let k = 0; k < 3; k++) {
-          add(parent, new THREE.SphereGeometry(r * 0.94, 12, 10), skin);
+          add(parent, new THREE.SphereGeometry(r * 0.99, 12, 10), skin);
           add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), skin);
           if (k < 2) { const g = new THREE.Group(); g.position.z = -d.L[k]; parent.add(g); j.push(g); parent = g; }
           r *= 0.9;
@@ -158,7 +158,7 @@
       // forearm (points along -Z from the elbow to the wrist) and sleeve
       this.fore = new THREE.Group(); this.group.add(this.fore);
       const fg = taperCapsule(0.031, 0.0215, FORE, 0.1);
-      add(this.fore, fg, skin);
+      add(this.fore, fg, arm);
       // a cord tied round the wrist, and a second, older one
       if (side > 0) for (const z of [FORE - 0.034, FORE - 0.041]) add(this.fore, new THREE.TorusGeometry(0.0229 + (FORE - z) * 0.03, 0.0018, 6, 22), cord, 0, 0, -z);
       // a soft cuff, pushed up past the wrist
@@ -239,7 +239,8 @@
       _a = V(); _b = V(); _c = V(); _d = V(); _e = V(); _f = V(); _g = V(); _h = V(); _m = new THREE.Matrix4(); _q = new THREE.Quaternion(); _q2 = new THREE.Quaternion(); _eu = new THREE.Euler();
       this.U = U;
       this.mats = {
-        skin: skinMaterial(U),
+        skin: skinMaterial(U, 1),
+        arm: skinMaterial(U, 0.18),
         tape: new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.4 }),
         cord: new THREE.MeshStandardMaterial({ color: 0x8a2e24, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.4 }),
         cloth: new THREE.MeshPhysicalMaterial({ color: 0x8e4630, roughness: 0.88, metalness: 0.0, side: THREE.DoubleSide, envMapIntensity: 0.5, sheen: 1, sheenRoughness: 0.5, sheenColor: 0xd8a080 }),

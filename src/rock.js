@@ -222,12 +222,12 @@
               paH = far > 0.5 ? n1 * 0.55 + n2 * 0.12 : n2 * 0.07 + n3 * 0.028 + n4 * 0.008 * (1.0 - hold);
               if (uRock < 0.5) { // slate: thin tilted cleavage
                 float s = fract((y + vWP.x * 0.21 + n2 * 0.5) * 2.6); tone *= 0.84 + 0.16 * smoothstep(0.0, 0.25, s) * smoothstep(1.0, 0.7, s);
-                paH += smoothstep(0.0, 0.3, s) * 0.025 * (1.0 - an.y) * (1.0 - far);
+                paH += smoothstep(0.0, 0.3, s) * smoothstep(1.0, 0.85, s) * 0.025 * (1.0 - an.y) * (1.0 - far);
               } else if (uRock < 1.5) { // sandstone: bands of iron and bleach
                 float b = paNoise(vec2(y * 0.55 + n1 * 1.2, 1.7)); tint = mix(vec3(0.82, 0.76, 0.78), vec3(1.14, 0.98, 0.84), b);
                 float bed = fract(y * 1.6 + n2 * 0.8 + su * 0.12 * step(0.5, n1));
                 tone *= 0.86 + 0.14 * smoothstep(0.0, 0.18, bed);
-                paH += smoothstep(0.0, 0.18, bed) * 0.035 * (1.0 - an.y) * (1.0 - far);
+                paH += smoothstep(0.0, 0.18, bed) * smoothstep(1.0, 0.9, bed) * 0.035 * (1.0 - an.y) * (1.0 - far);
                 float varnish = smoothstep(0.45, 0.8, paNoise(vec2(su * 1.3, y * 0.04 + 2.0))) * (1.0 - an.y);
                 tone *= 1.0 - 0.35 * varnish * smoothstep(0.3, 0.7, n3);
               } else if (uRock < 2.5) { // limestone: runnels and pale crust
@@ -244,17 +244,17 @@
               float streak = paNoise(vec2(su * 1.6, y * 0.05)) * (1.0 - an.y);
               tone *= 1.0 - 0.25 * smoothstep(0.55, 0.85, streak);
               diffuseColor.rgb *= tone * tint;
-              float li = smoothstep(0.66, 0.8, paNoise(uv * 4.3 + 11.0)) * (0.4 + 0.6 * n4) * (1.0 - hold) * smoothstep(0.35, 0.7, n1);
+              float li = smoothstep(0.66, 0.8, paNoise(uv * 4.3 + 11.0)) * (0.4 + 0.6 * n4) * (1.0 - hold) * smoothstep(0.35, 0.7, n1) * (1.0 - 0.8 * far);
               diffuseColor.rgb = mix(diffuseColor.rgb, uLichen * tone, li * 0.3 * clamp(uMoss + 0.3, 0.0, 1.0));
-              float cover = smoothstep(0.55, 0.95, up) * smoothstep(0.36, 0.62, n2 * 0.55 + n1 * 0.3 + n4 * 0.15 + (uMoss - 0.5) * 0.35) * (1.0 - hold);
+              float cover = (far > 0.5 ? smoothstep(0.82, 0.97, up) : smoothstep(0.55, 0.95, up)) * smoothstep(0.36, 0.62, (far > 0.5 ? n1 * 0.8 + n2 * 0.2 : n2 * 0.55 + n1 * 0.3 + n4 * 0.15) + (uMoss - 0.5) * 0.35) * (1.0 - hold);
               diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.62 + 0.6 * n3), cover * min(1.0, uMoss * 1.25));
               float hang = smoothstep(0.6, 0.85, paNoise(vec2(su * 1.8, y * 0.09 + n1))) * smoothstep(0.5, 0.75, paNoise(vec2(su * 0.21, y * 0.05) + 4.0)) * (1.0 - an.y);
               diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.45 + 0.3 * n4), hang * uMoss * 0.55 * (1.0 - hold) * (1.0 - far));
-              float snow = smoothstep(0.3, 0.65, up + (n2 - 0.5) * 0.6) + smoothstep(0.72, 0.9, n1 * 0.6 + n4 * 0.4) * (1.0 - an.y) * 0.5;
+              float snow = far > 0.5 ? smoothstep(0.45, 0.8, up + (n1 - 0.5) * 0.5) : smoothstep(0.3, 0.65, up + (n2 - 0.5) * 0.6) + smoothstep(0.78, 0.92, n1 * 0.6 + n4 * 0.4) * (1.0 - an.y) * 0.3;
               snow = clamp(snow, 0.0, 1.0) * uSnow;
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), snow);
-              float sulf = smoothstep(0.62, 0.8, paNoise(uv * 0.9 + 21.0)) * uSulfur * (0.5 + 0.5 * up);
-              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.72, 0.28), sulf * 0.55);
+              float sulf = smoothstep(0.6, 0.85, paNoise(uv * 0.7 + 21.0) * 0.7 + n3 * 0.3) * smoothstep(0.35, 0.75, n3 * 0.5 + n4 * 0.5) * uSulfur * (0.4 + 0.6 * up) * (1.0 - far);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.7, 0.32) * (0.8 + 0.3 * n4), sulf * 0.5);
               // chalk where people have held on
               float ch = vMisc.x * hold * smoothstep(0.25, 0.75, paNoise(vWP.xz * 23.0 + y * 9.0) * 0.7 + paNoise(uv * 41.0) * 0.3 + 0.15 * step(0.5, up));
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.87, 0.84), ch * 0.8);

@@ -154,8 +154,8 @@
       const f = Math.floor(i / B.flock), fr = new PA.RNG(level.seed + f * 31);
       const cx = lerp(b.x0, b.x1, fr.next()), cz = lerp(b.z0, b.z1, fr.next()), cy = lerp(b.y0, b.y1, fr.next()) + fr.range(B.hi[0], B.hi[1]);
       const R = fr.range(B.R[0], B.R[1]) + rng.range(-2, 2), sp = (fr.range(B.speed[0], B.speed[1]) + rng.range(-0.02, 0.02)) * (f % 2 ? 1 : -1);
-      const ph = fr.range(0, 6.28) + rng.range(0, 0.7), sz = rng.range(B.size[0], B.size[1]);
-      for (const t of [[0, 0], [-1, 0.5], [0, 1], [0, 0], [0, 1], [1, 0.5]]) { pos.push(0, 0, 0); cen.push(cx, cy + rng.range(-2, 2), cz); par.push(R, sp, ph, sz); vid.push(t[0], t[1]); }
+      const ph = fr.range(0, 6.28) + rng.range(0, 0.7), sz = rng.range(B.size[0], B.size[1]), by = cy + rng.range(-2, 2);
+      for (const t of [[0, 0], [-1, 0.5], [0, 1], [0, 0], [0, 1], [1, 0.5]]) { pos.push(0, 0, 0); cen.push(cx, by, cz); par.push(R, sp, ph, sz); vid.push(t[0], t[1]); }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(cen, 3));

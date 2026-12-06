@@ -416,7 +416,7 @@
       const yb = r.range(2.06, 2.17), vb = r.range(-0.5, 0.5) * F.hw;
       this.B(F, -0.7, G + 0.7, vb - wide / 2, vb + wide / 2, yb - 0.09, yb, { thin: true, kind: 'bar' });
       const dh = r.range(-0.5, 0), nd = r.range(3, 4.2), nw = r.range(2.6, 3.8);
-      for (const [u, foot] of [[-0.62, 0], [G + 0.62, dh]]) this.props.push({ type: 'aframe', x: F.wx(u, vb), z: F.wz(u, vb), y: F.y + yb, foot: F.y + foot, ax: F.r[0], az: F.r[1], fx: F.f[0], fz: F.f[1], rope: wide < 0.05 });
+      for (const [u, foot] of [[-0.62, 0], [G + 0.62, dh]]) this.props.push({ type: 'aframe', x: F.wx(u, vb), z: F.wz(u, vb), y: F.y + yb, foot: F.y + foot, ax: F.r[0], az: F.r[1], fx: F.f[0], fz: F.f[1], dir: u < 0 ? 1 : -1, rope: wide < 0.05 });
       const N = this.stance(F, G, G + nd, vb - nw / 2, vb + nw / 2, dh);
       this.C(F, -0.4, G + 0.4, vb - 1, vb + 1, Math.min(0, dh) - 0.4, 3.2);
       this.expect.push({ x: F.wx(G / 2, vb - wide / 2), y: F.y + yb, z: F.wz(G / 2, vb - wide / 2), cls: wide > 0.1 ? 2 : wide > 0.05 ? 1 : 0 });

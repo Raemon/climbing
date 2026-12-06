@@ -14,7 +14,7 @@ module.exports = async (page, shot) => {
     const cam = g.R.camera, realFrame = g.R.frame.bind(g.R);
     let render = false; g.R.frame = (s) => { if (render) realFrame(s); };
     class GBot extends mod.Bot {
-      constructor() { super(g.level, { aimTime: 0.3 }); this.pl = g.player; this.prev = {}; this.rec = null; }
+      constructor() { super(g.chunk, { aimTime: 0.3 }); this.pl = g.player; this.prev = {}; this.rec = null; }
       place(x, y, z, yaw) { const p = this.pl; p.reset({ x, y: y + 0.02, z, yaw }); g.yaw = yaw; g.pitch = 0; g.camPY = g.camY = p.eye.y; const w = this.want; w.mx = w.mz = 0; w.jump = w.crouch = false; w.grab[0] = w.grab[1] = false; w.yaw = yaw; w.pitch = 0; this.t = 0; this.minStam = 1; this.fresh = 30; }
       tick() {
         const w = this.want, h = g.held, la = g.latch, set = (k, v) => { if (v && !this.prev[k]) la[k] = true; h[k] = v; this.prev[k] = v; };
@@ -46,11 +46,11 @@ module.exports = async (page, shot) => {
     }
     window.__bot = { GBot, CTL: mod.CTL, Fail, setRender: (v) => { render = v; } };
   }, { src, PLACE, SEED });
-  const n = await page.evaluate(() => PA.game.level.route.length);
+  const n = await page.evaluate(() => PA.game.chunk.route.length);
   const rows = [];
   for (let i = 0; i < n; i++) {
     const r = await page.evaluate((i) => {
-      const { GBot, CTL, Fail } = window.__bot, g = PA.game, L = g.level.route[i];
+      const { GBot, CTL, Fail } = window.__bot, g = PA.game, L = g.chunk.route[i];
       const b = new GBot();
       b.rec = { maxA: 0, at: '', spikes: [], sumA: 0, n: 0, maxV: 0, maxStep: 0, rollRate: 0, x: 0, y: 0, z: 0, roll: 0, v: null, mode: '' };
       let ok = true, why = '';

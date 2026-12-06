@@ -10,7 +10,7 @@ module.exports = async function inject(page) {
     const g = PA.game, realFrame = g.R.frame.bind(g.R);
     let render = false; g.R.frame = (s) => { if (render) realFrame(s); };
     class GBot extends mod.Bot {
-      constructor() { super(g.level, { aimTime: 0.3 }); this.pl = g.player; this.prev = {}; }
+      constructor() { super(g.chunk, { aimTime: 0.3 }); this.pl = g.player; this.prev = {}; }
       place(x, y, z, yaw) { const p = this.pl; p.reset({ x, y: y + 0.02, z, yaw }); g.yaw = yaw; g.pitch = 0; g.camPY = g.camY = p.eye.y; const w = this.want; w.mx = w.mz = 0; w.jump = w.crouch = false; w.grab[0] = w.grab[1] = false; w.yaw = yaw; w.pitch = 0; this.t = 0; }
       tick() {
         const w = this.want, h = g.held, la = g.latch, set = (k, v) => { if (v && !this.prev[k]) la[k] = true; h[k] = v; this.prev[k] = v; };
@@ -21,7 +21,7 @@ module.exports = async function inject(page) {
     }
     // play link i; stop early when `until(bot)` says so. Returns a short report.
     window.__link = (i, untilT) => {
-      const L = g.level.route[i], b = new GBot();
+      const L = g.chunk.route[i], b = new GBot();
       let why = '';
       try { const it = mod.CTL[L.type](b, L); for (;;) { const q = it.next(); if (q.done) break; b.tick(); if (g.state !== 'play') break; if (untilT && b.t >= untilT) break; if (b.t > 60) throw new Fail('timeout'); } }
       catch (e) { if (!(e instanceof Fail)) throw e; why = e.message; }

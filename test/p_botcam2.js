@@ -13,7 +13,7 @@ module.exports = async (page) => {
     const cam = g.R.camera; g.R.frame = () => {};
     const rows = [];
     class GBot extends mod.Bot {
-      constructor() { super(g.level, { aimTime: 0.3 }); this.pl = g.player; this.prev = {}; }
+      constructor() { super(g.chunk, { aimTime: 0.3 }); this.pl = g.player; this.prev = {}; }
       place(x, y, z, yaw) { const p = this.pl; p.reset({ x, y: y + 0.02, z, yaw }); g.yaw = yaw; g.pitch = 0; g.camPY = g.camY = p.eye.y; const w = this.want; w.mx = w.mz = 0; w.jump = w.crouch = false; w.grab[0] = w.grab[1] = false; w.yaw = yaw; w.pitch = 0; this.t = 0; }
       tick() {
         const w = this.want, h = g.held, la = g.latch, set = (k, v) => { if (v && !this.prev[k]) la[k] = true; h[k] = v; this.prev[k] = v; };
@@ -23,7 +23,7 @@ module.exports = async (page) => {
         if (this.t >= T0 && this.t <= T1) rows.push([this.t.toFixed(3), p.mode, p.onGround ? 'G' : '-', 'cam', cam.position.x.toFixed(3), cam.position.y.toFixed(3), cam.position.z.toFixed(3), 'eye', p.eye.x.toFixed(3), p.eye.y.toFixed(3), p.eye.z.toFixed(3), 'vel', p.vel.x.toFixed(2), p.vel.y.toFixed(2), p.vel.z.toFixed(2), 'eyeOff', p.eyeOff.toFixed(3), 'step', p.stepOff.toFixed(3), 'dip', g.fx.dip.x.toFixed(3)].join(' '));
       }
     }
-    const L = g.level.route[LINK], b = new GBot();
+    const L = g.chunk.route[LINK], b = new GBot();
     try { const it = mod.CTL[L.type](b, L); for (;;) { const q = it.next(); if (q.done) break; b.tick(); if (b.t > T1 + 0.1) break; } } catch (e) { rows.push('ERR ' + e.message); }
     return rows;
   }, { src, PLACE, SEED, LINK, T0, T1 });

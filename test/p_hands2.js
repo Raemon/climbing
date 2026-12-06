@@ -1,7 +1,7 @@
 module.exports = async (page, shot) => {
   const grips = await page.evaluate(() => {
     PA.debug.run(4242); PA.debug.step(5);
-    const L = PA.game.level; const w = L.route.find((r) => r.type === 'wall');
+    const L = PA.game.chunk; const w = L.route.find((r) => r.type === 'wall');
     return { y: w.from.y, grips: w.grips };
   });
   const g0 = grips.grips[0];

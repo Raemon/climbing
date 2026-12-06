@@ -54,8 +54,8 @@
   const F2 = [0.5, 1];
   const O = {
     far: { rs: 6, rt: 3, rb: 0.1, cell: 5, grow: 14, fr: F2, amp: 2.2, ampDeep: 7, deepLen: 80, topAmp: 0.6, freq: 0.05, yf: 0.5, oct: 2, flare: 0.12, flareAt: 4, noBottom: true },
-    wall: { rs: 0.5, rt: 0.04, rb: 0.1, cell: 1.1, cellY: 0.7, grow: 2.5, amp: 0.12, ampDeep: 1.6, deepLen: 14, topAmp: 0.015, freq: 0.35, yf: 0.55, oct: 3, flare: 0.03, flareAt: 16 },
-    wild: { rs: 0.9, rt: 0.12, rb: 0.1, cell: 1.2, cellY: 0.85, grow: 2.5, amp: 0.25, ampDeep: 2.4, deepLen: 14, topAmp: 0.03, freq: 0.32, yf: 0.55, oct: 3, flare: 0.05, flareAt: 10 },
+    wall: { rs: 0.5, rt: 0.04, rb: 0.1, cell: 1.1, cellY: 0.7, grow: 2.5, amp: 0.12, ampDeep: 1.6, deepLen: 14, topAmp: 0.015, freq: 0.35, yf: 0.55, oct: 3, flare: 0.09, flareAt: 9 },
+    wild: { rs: 0.9, rt: 0.12, rb: 0.1, cell: 1.2, cellY: 0.85, grow: 2.5, amp: 0.25, ampDeep: 2.4, deepLen: 14, topAmp: 0.03, freq: 0.32, yf: 0.55, oct: 3, flare: 0.11, flareAt: 7 },
     plat: { rs: 0.15, rt: 0.04, rb: 0.03, cell: 0.9, grow: 3, fr: F2, amp: 0.05, ampDeep: 0.3, deepLen: 6, topAmp: 0.012, freq: 0.6, yf: 0.6, oct: 3, flare: 0 },
     corbel: { rs: 0.3, rt: 0.02, rb: 0.25, cell: 0.9, grow: 1e9, fr: F2, amp: 0.16, ampDeep: 0.16, deepLen: 1, topAmp: 0, freq: 0.5, yf: 0.6, oct: 2, flare: 0 },
     keel: { rs: 0.4, rt: 0.05, rb: 0.5, cell: 0.6, grow: 1e9, amp: 0.14, ampDeep: 0.14, deepLen: 1, topAmp: 0, freq: 0.8, yf: 0.6, oct: 2, flare: 0 },
@@ -213,7 +213,7 @@
       this.shadowR = R;
       scene.add(this.sun); scene.add(this.sun.target);
       this.hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 1); scene.add(this.hemi);
-      this.flame = new THREE.PointLight(0xffb070, 0, 15, 0.9); scene.add(this.flame);
+      this.flame = new THREE.PointLight(0xfff0dc, 0, 16, 0.9); scene.add(this.flame);
       this.lights = [];
       for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffb056, 0, 28, 1.6); scene.add(l); this.lights.push(l); }
 
@@ -629,9 +629,9 @@
           }
           case 'aframe': {
             const wood = this.tone(L.trim, 0, 0, 0.5);
-            for (const s of [-1, 1]) G.near.pole([p.x + p.ax * s * 0.75, p.foot, p.z + p.az * s * 0.75], [p.x, p.y + 0.06, p.z], 0.045, wood, [0, K.wood, 1, 0]);
-            const yb = lerp(p.foot, p.y, 0.4);
-            G.near.pole([p.x + p.ax * 0.48, yb, p.z + p.az * 0.48], [p.x - p.ax * 0.48, yb, p.z - p.az * 0.48], 0.03, wood, [0, K.wood, 0, 0]);
+            // shear-legs: two rough poles lashed where they cross, splayed and leaning back a little
+            const lean = 0.35, bx = p.x - p.fx * lean * (p.dir || 1), bz = p.z - p.fz * lean * (p.dir || 1);
+            for (const s of [-1, 1]) G.near.pole([bx + p.ax * s * 0.8, p.foot - 0.1, bz + p.az * s * 0.8], [p.x - p.ax * s * 0.12, p.y + 0.28, p.z - p.az * s * 0.12], 0.05, wood, [0, K.wood, 1, 0]);
             break;
           }
         }
@@ -724,10 +724,10 @@
         this.sun.position.copy(this.sun.target.position).addScaledVector(L, 260);
         this.sun.target.updateMatrixWorld();
       }
-      // a little warmth of your own once the light goes
-      const fl = s.flame === undefined ? 1 : s.flame;
-      this.flame.position.set(s.eye.x - s.fwd.x * 0.3, s.eye.y + 0.22, s.eye.z - s.fwd.z * 0.3);
-      this.flame.intensity = 2.4 * this.dark * (0.4 + 0.6 * fl) * (0.92 + 0.08 * PA.noise1(s.time * 9));
+      // a headlamp, once the light goes
+      const on = s.flame === undefined ? 1 : s.flame > 0 ? 1 : 0;
+      this.flame.position.set(s.eye.x - s.fwd.x * 0.25, s.eye.y + 0.2, s.eye.z - s.fwd.z * 0.25);
+      this.flame.intensity = 2.2 * this.dark * on;
 
       // the nearest fires and lamps get real light; travelers near enough to see move
       const ex = s.eye.x, ey = s.eye.y, ez = s.eye.z, pick = [];
