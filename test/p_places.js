@@ -4,8 +4,8 @@ module.exports = async (page, shot) => {
   await page.evaluate(() => { PA.debug.run(4242); PA.debug.step(10); });
   for (const id of ids) {
     await page.evaluate((id) => {
-      PA.debug.place(id);
-      const g = PA.game, L = g.level, r0 = L.route[0], F = PA.genFrame(r0.from, r0.dir);
+      PA.debug.place(id); PA.debug.settle();
+      const g = PA.game, L = g.chunk, r0 = L.route[0], F = PA.genFrame(r0.from, r0.dir);
       const yaw = Math.atan2(-F.f[0], -F.f[1]);
       PA.debug.look(yaw + 0.35, 0.12);
       PA.debug.step(30);

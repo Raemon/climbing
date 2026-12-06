@@ -1,4 +1,4 @@
-// hands.js — two ball-jointed porcelain hands: geometry, poses, arm IK, and where each hand wants to be.
+// hands.js — the climber's two hands, chalked and taped: geometry, poses, arm IK, and where each hand wants to be.
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -37,6 +37,8 @@
   ];
   const THUMB = { x: -0.031, y: -0.005, z: -0.026, L: [0.036, 0.028, 0.024], r: 0.0096 };
   const UPPER = 0.36, FORE = 0.32, SHRUG = 0.16;
+  // finger segments (finger * 3 + segment) taped on the left and on the right hand
+  const TAPE = [[3, 1], [0, 6]];
 
   // ---- geometry helpers
   function taperCapsule(r0, r1, len, set) {
@@ -77,29 +79,31 @@
     return g;
   }
 
-  // porcelain with a crackle glaze; the gold seams glow with the flame inside
-  function porcelainMaterial(U) {
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xe6e0d4, roughness: 0.34, metalness: 0.0, clearcoat: 0.7, clearcoatRoughness: 0.22, envMapIntensity: 0.9 });
+  // skin, chalked on the gripping side; pumped fingers go pale as the strength runs out
+  function skinMaterial(U) {
+    const m = new THREE.MeshPhysicalMaterial({ color: 0xc8957a, roughness: 0.58, metalness: 0.0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0xffd8c0, envMapIntensity: 0.6 });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position;');
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP; varying vec3 vObjN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position; vObjN = normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vObjP; uniform float uGlow; uniform vec3 uGlowCol;
-        vec3 paH3(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
-        float paCrack(vec3 x){ vec3 ip = floor(x), fp = fract(x); float f1 = 9.0, f2 = 9.0;
-          for(int k=-1;k<=1;k++) for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec3 g = vec3(float(i),float(j),float(k)); vec3 o = paH3(ip+g); vec3 d = g + o - fp; float dd = dot(d,d); if(dd<f1){f2=f1;f1=dd;} else if(dd<f2){f2=dd;} }
-          return sqrt(f2) - sqrt(f1); }
-        float paSeam = 0.0;`)
+        varying vec3 vObjP; varying vec3 vObjN; uniform float uGlow;
+        float paHs(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+        float paVn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(paHs(i), paHs(i + vec3(1,0,0)), f.x), mix(paHs(i + vec3(0,1,0)), paHs(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(paHs(i + vec3(0,0,1)), paHs(i + vec3(1,0,1)), f.x), mix(paHs(i + vec3(0,1,1)), paHs(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float paChalk = 0.0;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-        { float c1 = paCrack(vObjP * 120.0); float hair = 1.0 - smoothstep(0.0, 0.03, c1);
-          float c2 = paCrack(vObjP * 19.0 + 4.7); paSeam = 1.0 - smoothstep(0.004, 0.014, c2);
-          diffuseColor.rgb *= 1.0 - 0.2 * hair;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.83, 0.58, 0.2), paSeam * 0.95); }`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.28, paSeam);')
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 1.0, paSeam);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uGlowCol * uGlow * paSeam;');
+        { vec3 q = vObjP * 260.0; float n = paVn(q) * 0.6 + paVn(q * 2.7) * 0.4, big = paVn(vObjP * 55.0);
+          float palm = smoothstep(0.1, -0.7, vObjN.y);
+          paChalk = clamp(smoothstep(0.35, 0.75, n * 0.7 + palm * 0.55 + big * 0.25 - 0.1), 0.0, 1.0) * (0.35 + 0.65 * palm);
+          float pump = 1.0 - uGlow;
+          diffuseColor.rgb *= 0.9 + 0.2 * big;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.92, 0.88), 0.35 * smoothstep(0.55, 0.8, paVn(vObjP * 90.0 + 3.0)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.8, 0.78) * diffuseColor.rgb * 1.25, pump * 0.45);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.89, 0.86), paChalk * 0.85); }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, paChalk);');
     };
-    m.customProgramCacheKey = () => 'pa-porcelain';
+    m.customProgramCacheKey = () => 'pa-skin';
     return m;
   }
 
@@ -112,18 +116,18 @@
       inner.scale.x = side; // built as a right hand; mirrored for the left
       this.hand.add(inner);
       this.group.add(this.hand);
-      const { porcelain, gold, cloth } = mats;
+      const { skin, tape, cord, cloth } = mats;
       const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = false; m.receiveShadow = true; parent.add(m); return m; };
 
       // palm: a carved block, narrowing to the wrist, with the heel of the thumb
       const palm = pillow(0.0415, 0.0128, 0.046, 28);
       { const p = palm.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = (z + 0.046) / 0.092; p.setX(i, p.getX(i) * (1 - 0.24 * t * t)); p.setY(i, p.getY(i) * (1 + 0.1 * t)); } }
-      add(inner, palm, porcelain, 0, 0, -0.05);
+      add(inner, palm, skin, 0, 0, -0.05);
       const thenar = new THREE.SphereGeometry(1, 16, 12); thenar.scale(0.0165, 0.0115, 0.027);
-      add(inner, thenar, porcelain, -0.023, -0.0065, -0.037).rotation.y = 0.35;
+      add(inner, thenar, skin, -0.023, -0.0065, -0.037).rotation.y = 0.35;
       const hypo = new THREE.SphereGeometry(1, 14, 10); hypo.scale(0.012, 0.009, 0.024);
-      add(inner, hypo, porcelain, 0.024, -0.005, -0.034);
-      add(inner, new THREE.SphereGeometry(0.0175, 18, 14), gold, 0, 0, -0.002);
+      add(inner, hypo, skin, 0.024, -0.005, -0.034);
+      add(inner, new THREE.SphereGeometry(0.0175, 18, 14), skin, 0, 0, -0.002);
 
       this.fingers = [];
       for (let f = 0; f < 4; f++) {
@@ -131,8 +135,10 @@
         const base = new THREE.Group(); base.position.set(d.x, 0.0005, d.z); base.rotation.order = 'YXZ'; inner.add(base);
         const j = [base]; let parent = base, r = d.r;
         for (let k = 0; k < 3; k++) {
-          add(parent, new THREE.SphereGeometry(r * 0.94, 12, 10), gold);
-          add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), porcelain);
+          add(parent, new THREE.SphereGeometry(r * 0.94, 12, 10), skin);
+          add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), skin);
+          // tape round a finger or two, where a pocket once bit
+          if (TAPE[side > 0 ? 1 : 0].includes(f * 3 + k)) { const tg = new THREE.CylinderGeometry(r * 1.07, r * 1.05, d.L[k] * 0.42, 12, 1, true); tg.rotateX(Math.PI / 2); add(parent, tg, tape, 0, 0, -d.L[k] * 0.5); }
           if (k < 2) { const g = new THREE.Group(); g.position.z = -d.L[k]; parent.add(g); j.push(g); parent = g; }
           r *= 0.9;
         }
@@ -142,8 +148,8 @@
         const base = new THREE.Group(); base.position.set(d.x, d.y, d.z); base.rotation.order = 'YXZ'; inner.add(base);
         const j = [base]; let parent = base, r = d.r;
         for (let k = 0; k < 3; k++) {
-          add(parent, new THREE.SphereGeometry(r * 0.94, 12, 10), gold);
-          add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), porcelain);
+          add(parent, new THREE.SphereGeometry(r * 0.94, 12, 10), skin);
+          add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), skin);
           if (k < 2) { const g = new THREE.Group(); g.position.z = -d.L[k]; parent.add(g); j.push(g); parent = g; }
           r *= 0.9;
         }
@@ -152,8 +158,9 @@
       // forearm (points along -Z from the elbow to the wrist) and sleeve
       this.fore = new THREE.Group(); this.group.add(this.fore);
       const fg = taperCapsule(0.031, 0.0215, FORE, 0.1);
-      add(this.fore, fg, porcelain);
-      for (const z of [FORE - 0.028, FORE - 0.04]) add(this.fore, new THREE.TorusGeometry(0.0232 + (FORE - z) * 0.03, 0.002, 6, 22), gold, 0, 0, -z);
+      add(this.fore, fg, skin);
+      // a cord tied round the wrist, and a second, older one
+      if (side > 0) for (const z of [FORE - 0.034, FORE - 0.041]) add(this.fore, new THREE.TorusGeometry(0.0229 + (FORE - z) * 0.03, 0.0018, 6, 22), cord, 0, 0, -z);
       // a soft cuff, pushed up past the wrist
       { const pts = []; const prof = [[0.0, 0.0335], [0.05, 0.035], [0.1, 0.034], [0.122, 0.0347], [0.132, 0.037], [0.136, 0.0365], [0.134, 0.033]];
         for (const [z, r] of prof) pts.push(new THREE.Vector2(r, z));
@@ -232,11 +239,12 @@
       _a = V(); _b = V(); _c = V(); _d = V(); _e = V(); _f = V(); _g = V(); _h = V(); _m = new THREE.Matrix4(); _q = new THREE.Quaternion(); _q2 = new THREE.Quaternion(); _eu = new THREE.Euler();
       this.U = U;
       this.mats = {
-        porcelain: porcelainMaterial(U),
-        gold: new THREE.MeshStandardMaterial({ color: 0xb98a3e, metalness: 1.0, roughness: 0.32, envMapIntensity: 1.2 }),
-        cloth: new THREE.MeshPhysicalMaterial({ color: 0x2f2b38, roughness: 0.9, metalness: 0.0, side: THREE.DoubleSide, envMapIntensity: 0.5, sheen: 1, sheenRoughness: 0.42, sheenColor: 0x9a94b4 }),
+        skin: skinMaterial(U),
+        tape: new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.4 }),
+        cord: new THREE.MeshStandardMaterial({ color: 0x8a2e24, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.4 }),
+        cloth: new THREE.MeshPhysicalMaterial({ color: 0x8e4630, roughness: 0.88, metalness: 0.0, side: THREE.DoubleSide, envMapIntensity: 0.5, sheen: 1, sheenRoughness: 0.5, sheenColor: 0xd8a080 }),
       };
-      this.mats.gold.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); }; this.mats.gold.customProgramCacheKey = () => 'pa-plain';
+      for (const k of ['tape', 'cord']) { this.mats[k].onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); }; this.mats[k].customProgramCacheKey = () => 'pa-plain'; }
       this.mats.cloth.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); };
       this.mats.cloth.customProgramCacheKey = () => 'pa-cloth';
       this.hands = [new Hand(-1, this.mats), new Hand(1, this.mats)];

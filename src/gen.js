@@ -1,5 +1,7 @@
-// gen.js — procedural levels. Routes are grown link by link from parametric moves the body can make,
-// then a field of megastructure is raised around them. Pure.
+// gen.js — procedural stretches of mountain. A route is grown link by link from moves the body can make,
+// then the mountain is raised around it: wild rock and ruins near at hand, spires and mesas beyond. Every stretch
+// after the first is grown into the same world as the ones already standing, from where the last one's way on ends.
+// Pure.
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -27,18 +29,25 @@
   }
 
   class Gen {
-    constructor(place, seed) {
-      this.place = place; this.seed = seed; this.rng = new RNG(seed); this.W = new PA.World();
-      this.clear = []; this.lanterns = []; this.gates = []; this.hints = []; this.glyphs = []; this.cables = []; this.rods = [];
-      this.expect = []; this.route = []; this.pending = []; this.group = 0; this.lamp = null; this.glyphPool = [];
+    // opts: world (shared; omitted = a world of its own), origin {x,y,z}, heading 0..3, stitched (no door behind the start),
+    // clears (the keep-clear volumes of the stretches already standing), group0 (first group id, unique per stretch)
+    constructor(place, seed, opts) {
+      opts = opts || {};
+      this.place = place; this.seed = seed; this.rng = new RNG(seed);
+      this.W = opts.world || new PA.World(); this.shared = !!opts.world; this.n0 = this.W.boxes.length;
+      this.h = opts.heading || 0; this.O = opts.origin || { x: 0, y: 0, z: 0 }; this.stitched = !!opts.stitched; this.turn = opts.turn || 0;
+      this.clear = (opts.clears || []).slice(); this.c0 = this.clear.length;
+      this.lanterns = []; this.gates = []; this.hints = []; this.props = []; this.pieces = []; this.wilds = [];
+      this.expect = []; this.route = []; this.pending = []; this.group = opts.group0 || 0; this.lamp = null;
     }
+    R(d) { return (d + this.h) % 4; }
 
     mark() {
-      return { b: this.W.boxes.length, c: this.clear.length, l: this.lanterns.length, h: this.hints.length, g: this.glyphs.length, e: this.expect.length, r: this.rods.length, p: this.pending.length, gr: this.group, gt: this.gates.length };
+      return { b: this.W.boxes.length, c: this.clear.length, l: this.lanterns.length, h: this.hints.length, e: this.expect.length, pr: this.props.length, w: this.wilds.length, p: this.pending.length, gr: this.group, gt: this.gates.length };
     }
     rollback(m) {
-      this.W.truncate(m.b); this.clear.length = m.c; this.lanterns.length = m.l; this.hints.length = m.h; this.glyphs.length = m.g;
-      this.expect.length = m.e; this.rods.length = m.r; this.pending.length = m.p; this.group = m.gr; this.gates.length = m.gt;
+      this.W.truncate(m.b); this.clear.length = m.c; this.lanterns.length = m.l; this.hints.length = m.h; this.props.length = m.pr; this.wilds.length = m.w;
+      this.expect.length = m.e; this.pending.length = m.p; this.group = m.gr; this.gates.length = m.gt;
     }
 
     B(F, u0, u1, v0, v1, y0, y1, o) {
@@ -68,7 +77,7 @@
         const b = W.boxes[i];
         if (!b.solid) continue;
         W.query(b.x0 + E, b.y0 + E, b.z0 + E, b.x1 - E, b.y1 - E, b.z1 - E, tmp);
-        for (const o of tmp) if (o.i < m.b && !own(o)) return false;
+        for (const o of tmp) if (o.i < m.b && !own(o) && !o.scenery) return false;
         for (let j = 0; j < m.c; j++) {
           const c = this.clear[j];
           if (c.head === S.box) continue;
@@ -78,32 +87,66 @@
       for (let j = m.c; j < this.clear.length; j++) {
         const c = this.clear[j];
         W.query(c.x0, c.y0, c.z0, c.x1, c.y1, c.z1, tmp);
-        for (const o of tmp) if (o.i < m.b && !own(o)) return false;
+        for (const o of tmp) if (o.i < m.b && !own(o) && !o.scenery) return false;
       }
       return true;
     }
 
-    free(x0, y0, z0, x1, y1, z1, ownGroup, margin) {
+    free(x0, y0, z0, x1, y1, z1, ownGroup, margin, overScenery) {
       const W = this.W, tmp = this._t || (this._t = []), g = margin || 0;
       W.query(x0 - g, y0, z0 - g, x1 + g, y1, z1 + g, tmp);
-      for (const o of tmp) if (o.group !== ownGroup) return false;
+      for (const o of tmp) if (o.group !== ownGroup && !(overScenery && o.scenery)) return false;
       for (const c of this.clear) if (x1 + g > c.x0 && x0 - g < c.x1 && y1 > c.y0 && y0 < c.y1 && z1 + g > c.z0 && z0 - g < c.z1) return false;
       return true;
     }
 
-    // slabs stand on a column into the deep where there is room; otherwise they hang from rods
+    // slabs stand on a column of rock into the deep where there is room; stair treads stand on their own, full width
     support(b) {
       const r = this.rng, w = b.x1 - b.x0, d = b.z1 - b.z0;
-      const ix = w * r.range(0.2, 0.32), iz = d * r.range(0.2, 0.32);
-      const x0 = b.x0 + ix, x1 = b.x1 - ix, z0 = b.z0 + iz, z1 = b.z1 - iz;
-      if (this.free(x0, DEEP, z0, x1, b.y0 - 0.01, z1, b.group, 0.05)) {
-        this.W.add(x0, DEEP, z0, x1, b.y0, z1, { kind: 'wall', group: b.group, tint: r.range(-1, 1), stem: true });
-        // a corbel under the slab
-        if (w > 1.6 && d > 1.6) this.W.add(b.x0 + ix * 0.5, b.y0 - 0.5, b.z0 + iz * 0.5, b.x1 - ix * 0.5, b.y0, b.z1 - iz * 0.5, { kind: 'trim', group: b.group, tint: r.range(-1, 1), noLedge: true });
-      } else {
-        const up = r.range(18, 40);
-        for (const [cx, cz] of [[b.x0 + 0.12, b.z0 + 0.12], [b.x1 - 0.12, b.z0 + 0.12], [b.x0 + 0.12, b.z1 - 0.12], [b.x1 - 0.12, b.z1 - 0.12]])
-          this.rods.push({ x: cx, z: cz, y0: b.y1 - 0.02, y1: b.y1 + up });
+      // the slab is the top of its own rock where there is room below; failing that, of a narrower column
+      const tries = b.step ? [[0, 0], [0.14, 0.14]] : [[0, 0], [w * r.range(0.05, 0.12), d * r.range(0.05, 0.12)], [w * r.range(0.2, 0.32), d * r.range(0.2, 0.32)], [w * 0.4, d * 0.4]];
+      for (const [ix, iz] of tries) {
+        const x0 = b.x0 + ix, x1 = b.x1 - ix, z0 = b.z0 + iz, z1 = b.z1 - iz;
+        if (x1 - x0 < 0.3 || z1 - z0 < 0.3) continue;
+        if (!this.free(x0, DEEP, z0, x1, b.y0 - 0.01, z1, b.group, 0.05, true)) continue;
+        const stem = this.W.add(x0, DEEP, z0, x1, b.y0, z1, { kind: 'wall', group: b.group, tint: r.range(-1, 1), stem: true, road: b.road });
+        if (!b.step && ix > 0.25 && iz > 0.25 && w > 1.6 && d > 1.6) this.W.add(b.x0 + ix * 0.5, b.y0 - 0.5, b.z0 + iz * 0.5, b.x1 - ix * 0.5, b.y0, b.z1 - iz * 0.5, { kind: 'trim', group: b.group, tint: r.range(-1, 1), noLedge: true });
+        // the top of the column is rock like any other: things to hold that nobody put there
+        if (!b.step) this.wilds.push({ b: stem, faces: [0, 1, 2, 3], y0: b.y0 - 5, y1: b.y0 - 0.55, dens: 0.16, D: b.D || 3 });
+        return;
+      }
+      // nothing below has room: a knuckle of rock hangs under the slab instead
+      this.props.push({ type: 'keel', x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, y: b.y0, depth: r.range(1.6, 3.6), group: b.group });
+    }
+
+    // holds that lead wherever they lead: scattered over faces, kept clear of every hold and lip that means something
+    scatter(w) {
+      const r = this.rng, W = this.W, tmp = this._st || (this._st = []), b = w.b, D = w.D === undefined ? 4 : w.D;
+      if (b.dead) return;
+      for (const s of w.faces) {
+        const alongZ = s < 2, sg = s % 2 === 0 ? 1 : -1;
+        const lo = alongZ ? b.z0 : b.x0, hi = alongZ ? b.z1 : b.x1;
+        const e = s === 0 ? b.x1 : s === 1 ? b.x0 : s === 2 ? b.z1 : b.z0;
+        const ya = Math.max(w.y0, b.y0 + 0.3), yb = Math.min(w.y1, b.y1 - 0.45);
+        if (yb - ya < 0.25 || hi - lo < 0.7) continue;
+        const n = Math.round((hi - lo) * (yb - ya) * w.dens * r.range(0.6, 1.4));
+        for (let k = 0; k < n; k++) {
+          const x = r.next(), cls = x < clamp(0.9 - 0.08 * D, 0.2, 0.8) ? 2 : x < 0.9 ? 1 : 0;
+          const wl = r.chance(0.12) ? r.range(0.6, 1.6) : r.chance(0.45) ? r.range(0.25, 0.6) : r.range(0.08, 0.25);
+          if (hi - lo - 0.4 < wl) continue;
+          const t = r.range(lo + 0.2 + wl / 2, hi - 0.2 - wl / 2), y = r.range(ya, yb);
+          const dep = this.depthOf(cls), th = cls === 0 ? 0.05 : r.range(0.06, 0.12);
+          const n1 = e + sg * dep;
+          const hx0 = alongZ ? Math.min(e, n1) : t - wl / 2, hx1 = alongZ ? Math.max(e, n1) : t + wl / 2;
+          const hz0 = alongZ ? t - wl / 2 : Math.min(e, n1), hz1 = alongZ ? t + wl / 2 : Math.max(e, n1);
+          let ok = true;
+          for (const o of W.query(hx0 - 0.32, y - th - 0.35, hz0 - 0.32, hx1 + 0.32, y + 0.4, hz1 + 0.32, tmp)) if (o !== b) { ok = false; break; }
+          if (!ok) continue;
+          for (const c of this.clear) if (c.owner !== b.group && hx1 + 0.05 > c.x0 && hx0 - 0.05 < c.x1 && y + 0.05 > c.y0 && y - th - 0.05 < c.y1 && hz1 + 0.05 > c.z0 && hz0 - 0.05 < c.z1) { ok = false; break; }
+          if (!ok) continue;
+          const h = W.add(hx0, y - th, hz0, hx1, y, hz1, { thin: true, kind: 'hold', cls, wild: true, group: b.group, tint: r.range(-1, 1), road: b.road, scenery: !!b.scenery, piece: b.piece });
+          if (b.piece) b.piece.boxes.push(h);
+        }
       }
     }
 
@@ -134,11 +177,8 @@
       this.lanterns.push({ x: cx, y: S.y + h + 0.14, z: cz, road });
     }
 
-    glyph(F, u, v, y, nx, nz) {
-      if (!this.glyphPool.length) return;
-      const id = this.glyphPool.shift();
-      this.glyphs.push({ x: F.wx(u, v), y: F.y + y, z: F.wz(u, v), nx, nz, id });
-    }
+    // which face of a box looks along (nx, nz): 0 +x, 1 -x, 2 +z, 3 -z
+    faceOf(nx, nz) { return nx > 0.5 ? 0 : nx < -0.5 ? 1 : nz > 0.5 ? 2 : 3; }
 
     // ----------------------------------------------------------------- links
     L_gap(S, dir, D, o) {
@@ -208,8 +248,7 @@
       const miss = !(o && o.whole) && D >= 2.5 && k >= 6 ? r.int(2, k - 3) : -9;
       for (let i = 0; i < k; i++) {
         if (i === miss || i === miss + 1) continue;
-        this.B(F, i * du, (i + 1) * du, vc - w / 2, vc + w / 2, (i + 1) * dy - 0.28, (i + 1) * dy, { kind: 'plat', step: true });
-        if (i % 3 === 1) for (const sv of [-1, 1]) this.rods.push({ x: F.wx((i + 0.5) * du, vc + sv * (w / 2 - 0.06)), z: F.wz((i + 0.5) * du, vc + sv * (w / 2 - 0.06)), y0: F.y + (i + 1) * dy, y1: F.y + (i + 1) * dy + r.range(14, 30) });
+        this.pending.push(this.B(F, i * du, (i + 1) * du, vc - w / 2, vc + w / 2, (i + 1) * dy - 0.28, (i + 1) * dy, { kind: 'plat', step: true }));
       }
       const nd = (o && o.nd) || r.range(3, 4.6), nw = Math.max(w, (o && o.nw) || r.range(2.8, 4.2));
       const N = this.stance(F, k * du, k * du + nd, vc - nw / 2, vc + nw / 2, k * dy);
@@ -245,7 +284,10 @@
         this.hold(F, 0, vp, y, wl, two ? Math.max(cls, 1) : cls, grips);
         if (holds && r.chance(0.35)) {
           const ve = clamp(vp + r.sign() * r.range(0.4, 0.75), lo2, hi2);
-          if (Math.abs(ve - vp) > wl / 2 + 0.3) this.hold(F, 0, ve, y - r.range(0.15, 0.25), r.range(0.12, 0.25), this.pickCls(D));
+          const ye = y - r.range(0.15, 0.25), we = r.range(0.12, 0.25), xe = F.wx(0, ve), ze = F.wz(0, ve);
+          // a side hold never sits where it would close up the room over a hold that matters
+          const crowd = grips.some((g) => Math.abs(g.y - F.y - ye) < 0.45 && Math.hypot(g.x - xe, g.z - ze) < (g.w || 0.3) / 2 + we / 2 + 0.3);
+          if (Math.abs(ve - vp) > wl / 2 + 0.3 && !crowd) this.hold(F, 0, ve, ye, we, this.pickCls(D));
         }
         first = false; lastW = wl;
         y += r.range(0.5, 0.69);
@@ -256,7 +298,7 @@
       this.C(F, 0, Tt, vc - Ww / 2, vc + Ww / 2, H + 0.05, H + 3);
       this.clear[this.clear.length - 1].head = tower;
       this.C(F, -0.95, 0, vc - Ww / 2, vc + Ww / 2, 0.15, H + 2.6);
-      if (r.chance(0.5)) this.glyph(F, -0.012, grips[0] && F.wx(0, 0) !== undefined && vp > vc ? lo2 + 0.4 : hi2 - 0.4, 1.5, -F.f[0], -F.f[1]);
+      this.wilds.push({ b: tower, faces: [0, 1, 2, 3], y0: F.y - 3, y1: F.y + H, dens: 0.2, D });
       this.hints.push({ x: F.ox, y: S.y + 1, z: F.oz, r: 3.2, id: holds ? 'holds' : 'grip' });
       return { S: this.topStance(tower), dir, type: holds ? 'holds' : 'wall', grips, H, topV: grips[grips.length - 1] };
     }
@@ -281,6 +323,7 @@
       this.C(F, 0, Tt, vc - Ww / 2, vc + Ww / 2, H + 0.05, H + 3);
       this.clear[this.clear.length - 1].head = tower;
       this.C(F, -0.95, 0, vc - Ww / 2, vc + Ww / 2, 0.15, H + 2.6);
+      this.wilds.push({ b: tower, faces: [0, 1, 2, 3], y0: F.y - 3, y1: F.y + H, dens: 0.14, D });
       this.hints.push({ x: F.ox, y: S.y + 1, z: F.oz, r: 3.2, id: 'throw' });
       return { S: this.topStance(tower), dir, type: 'dyno', grips, H };
     }
@@ -294,6 +337,8 @@
       this.C(F, 0, Tt, -Ww / 2, Ww / 2, Hk + 0.05, Hk + 3);
       this.clear[this.clear.length - 1].head = tower;
       this.C(F, -1.0, 0, -Ww / 2, Ww / 2, 0.15, Hk + 2.6);
+      const front = this.faceOf(-F.f[0], -F.f[1]);
+      this.wilds.push({ b: tower, faces: [0, 1, 2, 3].filter((k) => k !== front), y0: F.y - 3, y1: F.y + Hk, dens: 0.18, D });
       this.hints.push({ x: F.ox, y: S.y + 1, z: F.oz, r: 3.5, id: hard ? 'kick' : 'leap' });
       return { S: this.topStance(tower), dir, type: 'kick', H: Hk, hard };
     }
@@ -306,7 +351,7 @@
       const dh = kind === 'wallrun' ? r.range(-0.7, 0.1) : r.range(-0.6, 0.25);
       const top = r.range(4.2, 9.5);
       const va = side > 0 ? F.hw : -F.hw - Tt, vb = side > 0 ? F.hw + Tt : -F.hw;
-      this.B(F, -2.4, G + 2.6, va, vb, DEEP - F.y, top, { kind: 'wall' });
+      const wallB = this.B(F, -2.4, G + 2.6, va, vb, DEEP - F.y, top, { kind: 'wall' });
       const nd = r.range(3, 4.4), nw = clamp(r.range(2.4, 3.6), 1.8, 4);
       const N = this.stance(F, G, G + nd, side > 0 ? F.hw - nw : -F.hw, side > 0 ? F.hw : -F.hw + nw, dh);
       const face = side * F.hw, segs = [];
@@ -340,7 +385,8 @@
         this.hints.push({ x: F.ox, y: S.y + 1, z: F.oz, r: 3, id: 'shuffle' });
       } else this.hints.push({ x: F.wx(-1.5, 0), y: S.y + 1, z: F.wz(-1.5, 0), r: 3.5, id: 'wallrun' });
       this.C(F, -0.4, G + 0.4, side > 0 ? F.hw - 1.3 : -F.hw, side > 0 ? F.hw : -F.hw + 1.3, Math.min(0, dh) - 0.5, 3.3);
-      if (r.chance(0.45)) this.glyph(F, G + 1.6, face - side * 0.012, dh + 1.5, -side * F.r[0], -side * F.r[1]);
+      const inner = this.faceOf(-side * F.r[0], -side * F.r[1]);
+      this.wilds.push({ b: wallB, faces: [0, 1, 2, 3].filter((k) => kind === 'traverse' || k !== inner), y0: F.y + dh - 3, y1: F.y + top, dens: 0.14, D });
       return { S: N, dir, type: kind, side, G, dh, hL, segs, face };
     }
     L_traverse(S, dir, D) { return this.L_side(S, dir, D, 'traverse'); }
@@ -369,8 +415,8 @@
       const G = clamp(r.range(3.4, 4.4) + D * 0.4, 3.4, wide > 0.1 ? 8.5 : wide > 0.05 ? 6.2 : 4.2);
       const yb = r.range(2.06, 2.17), vb = r.range(-0.5, 0.5) * F.hw;
       this.B(F, -0.7, G + 0.7, vb - wide / 2, vb + wide / 2, yb - 0.09, yb, { thin: true, kind: 'bar' });
-      for (let u = -0.5; u < G + 0.7; u += r.range(1.8, 2.6)) this.rods.push({ x: F.wx(u, vb), z: F.wz(u, vb), y0: F.y + yb, y1: F.y + yb + r.range(10, 26) });
       const dh = r.range(-0.5, 0), nd = r.range(3, 4.2), nw = r.range(2.6, 3.8);
+      for (const [u, foot] of [[-0.62, 0], [G + 0.62, dh]]) this.props.push({ type: 'aframe', x: F.wx(u, vb), z: F.wz(u, vb), y: F.y + yb, foot: F.y + foot, ax: F.r[0], az: F.r[1], fx: F.f[0], fz: F.f[1], rope: wide < 0.05 });
       const N = this.stance(F, G, G + nd, vb - nw / 2, vb + nw / 2, dh);
       this.C(F, -0.4, G + 0.4, vb - 1, vb + 1, Math.min(0, dh) - 0.4, 3.2);
       this.expect.push({ x: F.wx(G / 2, vb - wide / 2), y: F.y + yb, z: F.wz(G / 2, vb - wide / 2), cls: wide > 0.1 ? 2 : wide > 0.05 ? 1 : 0 });
@@ -404,10 +450,9 @@
         const fn = this['L_' + type];
         const res = fn ? fn.call(this, S, d, D) : null;
         if (res && this.valid(m, S)) {
-          for (let i = m.p; i < this.pending.length; i++) this.support(this.pending[i]);
-          this.pending.length = m.p;
+          for (let i = m.b; i < this.W.boxes.length; i++) { this.W.boxes[i].road = road; this.W.boxes[i].D = D; }
+          this.settle(m);
           res.from = S; res.road = road; res.D = D;
-          for (let i = m.b; i < this.W.boxes.length; i++) this.W.boxes[i].road = road;
           this.route.push(res);
           this.lantern(res.S, road);
           return res;
@@ -458,8 +503,8 @@
         const d = a === 0 ? dir : r.pick([mainDir].concat(sideDirs));
         const g = this.gate(S, d, road, dest);
         if (g && this.valid(m, S)) {
-          for (let i = m.p; i < this.pending.length; i++) this.support(this.pending[i]);
-          this.pending.length = m.p;
+          for (let i = m.b; i < this.W.boxes.length; i++) this.W.boxes[i].road = road;
+          this.settle(m);
           this.route.push({ type: 'gate', from: S, S: g.S, dir: d, road, gate: g.gate });
           stances.push(g.S);
           return stances;
@@ -469,6 +514,15 @@
       return null;
     }
 
+    // supports for what was just placed, then whatever the rock offers besides
+    settle(m) {
+      for (let i = m.p; i < this.pending.length; i++) this.support(this.pending[i]);
+      this.pending.length = m.p;
+      for (let i = m.w; i < this.wilds.length; i++) this.scatter(this.wilds[i]);
+      this.wilds.length = m.w;
+    }
+
+    // the way on: a stone arch at the end of a long landing. Past it, room is kept for the next stretch to begin.
     gate(S, dir, road, dest) {
       const F = frame(S, dir), r = this.rng;
       const g = clamp(r.range(1.2, 1.9), 1.2, jumpRange(F.hd * 2 - 0.7, 0.2) * 0.7);
@@ -478,52 +532,67 @@
       this.B(F, ua, ua + 0.5, 1.1, 1.6, y0, y0 + 3.5, { kind: 'gate', noLedge: true });
       this.B(F, ua - 0.1, ua + 0.6, -1.85, 1.85, y0 + 3.5, y0 + 4.1, { kind: 'gate', noLedge: true });
       this.C(F, -0.3, g + 0.3, -2.5, 2.5, 0.1, 3.4);
-      this.C(F, ua - 0.4, ua + 0.9, -1.1, 1.1, y0 + 4.2, y0 + 140);
-      const gate = { x: F.wx(ua + 0.25, 0), y: F.y + y0, z: F.wz(ua + 0.25, 0), dir, fx: F.f[0], fz: F.f[1], hw: 1.1, h: 3.5, dest, road };
+      this.C(F, ua - 0.4, ua + 0.9, -1.1, 1.1, y0 + 4.2, y0 + 30);
+      if (dest) this.C(F, g + 6.2, g + 6.2 + 8.6, -4.5, 4.5, y0 - 1.6, y0 + 4.6);
+      const gate = {
+        x: F.wx(ua + 0.25, 0), y: F.y + y0, z: F.wz(ua + 0.25, 0), dir, fx: F.f[0], fz: F.f[1], hw: 1.1, h: 3.5, dest, road,
+        next: { x: F.wx(g + 10.6, 0), y: F.y + y0, z: F.wz(g + 10.6, 0), heading: dir },
+        beacon: { x: F.wx(ua + 0.25, 0), y: F.y + y0 + 4.1, z: F.wz(ua + 0.25, 0) },
+      };
       this.gates.push(gate);
-      for (const sv of [-1, 1]) this.lanterns.push({ x: F.wx(ua - 0.25, sv * 1.35), y: F.y + y0 + 2.2, z: F.wz(ua - 0.25, sv * 1.35), road, gate: true });
+      for (const sv of [-1, 1]) {
+        this.lanterns.push({ x: F.wx(ua - 0.25, sv * 1.35), y: F.y + y0 + 2.2, z: F.wz(ua - 0.25, sv * 1.35), road, gate: true });
+        if (road !== 'hidden') this.props.push({ type: 'flags', ax: F.wx(ua + 0.25, sv * 1.85), ay: F.y + y0 + 4.1, az: F.wz(ua + 0.25, sv * 1.85), bx: F.wx(g + 0.5, sv * 2.55), by: F.y + y0 + 0.25, bz: F.wz(g + 0.5, sv * 2.55), sag: 0.5, road });
+      }
       return { S: N, gate };
     }
 
     start() {
-      const W = this.W;
+      const W = this.W, O = this.O, f = DIRS[this.h], rr = [-f[1], f[0]];
+      const F = { f, r: rr, y: O.y, wx: (u, v) => O.x + f[0] * u + rr[0] * v, wz: (u, v) => O.z + f[1] * u + rr[1] * v };
       this.group++;
-      const b = W.add(-3.8, -1.3, -4.4, 3.8, 0, 3.6, { kind: 'plat', group: this.group, tint: 0 });
-      const S = { x0: -3.8, x1: 3.8, z0: -4.4, z1: 3.6, y: 0, group: this.group, box: b };
-      this.clear.push({ x0: -3.8, y0: 0.05, z0: -4.4, x1: 3.8, y1: 4.5, z1: 3.6, owner: this.group, head: b });
-      const o = { kind: 'gate', group: this.group, noLedge: true, tint: 0 };
-      W.add(-1.6, 0, -4.1, -1.1, 3.5, -3.6, o); W.add(1.1, 0, -4.1, 1.6, 3.5, -3.6, o);
-      W.add(-1.85, 3.5, -4.2, 1.85, 4.1, -3.5, o);
-      W.add(-1.1, 0, -4.0, 1.1, 3.5, -3.78, { kind: 'trim', group: this.group, noLedge: true, tint: 0 });
-      this.support(b);
-      this.spawn = { x: 0, y: 0.02, z: -1.8, yaw: Math.PI };
-      this.arrival = { x: 0, y: 0, z: -3.7 };
-      return S;
+      const m = this.mark();
+      const b = this.B(F, -4.4, 3.6, -3.8, 3.8, -1.3, 0, { kind: 'plat', tint: 0, road: 'low' });
+      this.clear.push({ x0: b.x0, y0: O.y + 0.05, z0: b.z0, x1: b.x1, y1: O.y + 4.5, z1: b.z1, owner: this.group, head: b });
+      if (!this.stitched) {
+        // the first stretch begins at a door in the gorge wall
+        const o = { kind: 'gate', noLedge: true, tint: 0 };
+        this.B(F, -4.1, -3.6, -1.6, -1.1, 0, 3.5, o); this.B(F, -4.1, -3.6, 1.1, 1.6, 0, 3.5, o);
+        this.B(F, -4.2, -3.5, -1.85, 1.85, 3.5, 4.1, o);
+        this.B(F, -4.0, -3.78, -1.1, 1.1, 0, 3.5, { kind: 'door', noLedge: true, tint: 0 });
+        const back = this.B(F, -12, -4.2, -9, 9, DEEP - O.y, r0(this.rng, 9, 16), { kind: 'wall', noLedge: false });
+        this.wilds.push({ b: back, faces: [0, 1, 2, 3], y0: O.y - 2, y1: O.y + 16, dens: 0.12, D: 1 });
+      }
+      this.pending.push(b);
+      this.settle(m);
+      this.spawn = { x: F.wx(-1.8, 0), y: O.y + 0.02, z: F.wz(-1.8, 0), yaw: yawOf(this.h) };
+      return this.topStance(b);
     }
 
     build() {
       const P = this.place, r = this.rng;
       const S0 = this.start();
       if (P.final) return this.buildSummit(S0);
+      const R = (d) => this.R(d + this.turn);
       const hiSide = r.chance(0.5) ? 1 : 3, hidSide = hiSide === 1 ? 3 : 1;
-      this.glyphPool = this.pickGlyphs();
-      const low = this.road(S0, P.low.n, P.diff[0], P.diff[1], 'low', 0, [1, 3],
+      const low = this.road(S0, P.low.n, P.diff[0], P.diff[1], 'low', R(0), [R(1), R(3)],
         { to: P.low.to, intro: P.intro, forkAt: P.high ? P.high.at - 1 : -1, forkAt2: P.hidden ? P.hidden.at : -1 });
       if (!low) return null;
       if (P.high) {
         const from = low[P.high.at];
         const d0 = Math.min(10, lerp(P.diff[0], P.diff[1], 0.5) + P.high.plus);
-        const hi = this.road(from, P.high.n, d0, Math.min(10, P.diff[1] + P.high.plus), 'high', hiSide, [0], { to: P.high.to, first: r.chance(0.5) ? 'holds' : 'wall' });
+        const hi = this.road(from, P.high.n, d0, Math.min(10, P.diff[1] + P.high.plus), 'high', R(hiSide), [R(0)], { to: P.high.to, first: r.chance(0.5) ? 'holds' : 'wall' });
         if (!hi) return null;
       }
       if (P.hidden) {
         const from = low[P.hidden.at];
         const D = Math.min(10, P.diff[1] + P.hidden.plus);
         const first = P.hidden.lock === 'drop' ? 'hdrop' : P.hidden.lock;
-        const hid = this.road(from, P.hidden.n, D, D, 'hidden', hidSide, [0, 2], { to: P.hidden.to, first });
+        const hid = this.road(from, P.hidden.n, D, D, 'hidden', R(hidSide), [R(0), R(2)], { to: P.hidden.to, first });
         if (!hid) return null;
       }
-      this.megastructure();
+      this.cull();
+      this.scenery();
       return this.finish();
     }
 
@@ -533,132 +602,281 @@
       return this.L_gap(S, dir, D, { dh: -r.range(5.4, 6.4), g: 0.45, nd: 3.4, nw: 3.4, dv: 0, type: 'hdrop' });
     }
 
-    pickGlyphs() {
-      const byTier = { 1: ['catch', 'rest', 'one', 'lower', 'roll'], 2: ['wallrun', 'kick', 'tips', 'unlit', 'throw'], 3: ['throw', 'tips', 'rest', 'kick', 'unlit'], 4: ['throw', 'one', 'roll', 'lower'], 5: ['tips', 'one', 'throw'] };
-      const a = (byTier[this.place.tier] || ['rest']).slice();
-      for (let i = a.length - 1; i > 0; i--) { const j = this.rng.int(0, i); const t = a[i]; a[i] = a[j]; a[j] = t; }
-      return a.slice(0, 4);
-    }
-
     buildSummit(S0) {
-      const r = this.rng;
       let S = S0;
+      const d = this.R(this.turn);
       for (let i = 0; i < 3; i++) {
         this.group++;
         const m = this.mark();
-        const res = this.L_stairs(S, 0, 0, { k: 9, whole: true, nd: 4.5, nw: 4 });
-        for (let k = m.p; k < this.pending.length; k++) this.support(this.pending[k]);
-        this.pending.length = m.p;
+        const res = this.L_stairs(S, d, 0, { k: 9, whole: true, nd: 4.5, nw: 4 });
+        for (let k = m.b; k < this.W.boxes.length; k++) this.W.boxes[k].road = 'low';
+        this.settle(m);
         this.route.push(Object.assign(res, { from: S, road: 'low' }));
         this.lantern(res.S, 'low');
         S = res.S;
       }
       this.group++;
-      const F = frame(S, 0);
+      const m = this.mark();
+      const F = frame(S, d);
       const dais = this.stance(F, 0, 11, -5.5, 5.5, 0.3, { th: 1.6 });
-      this.support(dais.box); this.pending.length = 0;
+      this.settle(m);
+      // a cairn of dressed stone with a fire bowl on four posts
       const cx = F.wx(6.5, 0), cz = F.wz(6.5, 0), y = dais.y, W = this.W, o = { kind: 'gate', group: this.group, noLedge: true, tint: 0 };
       W.add(cx - 1.1, y, cz - 1.1, cx + 1.1, y + 0.5, cz + 1.1, o);
       W.add(cx - 0.7, y + 0.5, cz - 0.7, cx + 0.7, y + 1.0, cz + 0.7, o);
       for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) W.add(cx + sx * 0.62 - 0.06, y + 1.0, cz + sz * 0.62 - 0.06, cx + sx * 0.62 + 0.06, y + 3.4, cz + sz * 0.62 + 0.06, o);
       W.add(cx - 0.85, y + 3.4, cz - 0.85, cx + 0.85, y + 3.7, cz + 0.85, o);
       this.lamp = { x: cx, y: y + 2.2, z: cz };
-      this.gates.push({ x: cx, y, z: cz, dir: 0, fx: 0, fz: 1, hw: 2.3, h: 4, dest: null, road: 'lamp', lamp: true });
-      this.megastructure();
+      this.gates.push({ x: cx, y, z: cz, dir: d, fx: F.f[0], fz: F.f[1], hw: 2.3, h: 4, dest: null, road: 'lamp', lamp: true });
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.props.push({ type: 'flags', ax: cx, ay: y + 3.7, az: cz, bx: cx + sx * 5, by: y + 0.3, bz: cz + sz * 5, sag: 0.4, road: 'low' });
+      this.cull();
+      this.scenery();
       return this.finish();
     }
 
-    megastructure() {
-      const W = this.W, r = this.rng.fork('mega');
-      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 0, y1 = 0;
-      for (const b of W.boxes) { x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1); }
+    // ------------------------------------------------------------ the mountain around the route
+    // rock of other stretches that this route now runs through gives way to it
+    cull() {
+      this.culled = [];
+      if (!this.shared) return;
+      const W = this.W, tmp = [], hit = new Set();
+      const look = (x0, y0, z0, x1, y1, z1) => { for (const o of W.query(x0, y0, z0, x1, y1, z1, tmp)) if (o.scenery && o.piece && o.i < this.n0) hit.add(o.piece); };
+      for (let i = this.n0; i < W.boxes.length; i++) { const b = W.boxes[i]; if (!b.dead) look(b.x0 - 0.6, b.y0, b.z0 - 0.6, b.x1 + 0.6, b.y1 + 0.6, b.z1 + 0.6); }
+      for (let j = this.c0; j < this.clear.length; j++) { const c = this.clear[j]; look(c.x0 - 0.5, c.y0 - 0.5, c.z0 - 0.5, c.x1 + 0.5, c.y1, c.z1 + 0.5); }
+      for (const p of hit) { W.removeBoxes(p.boxes); p.alive = false; }
+      this.culled = [...hit];
+    }
+
+    piece(kind) { this.group++; const p = { id: this.pieces.length, kind, group: this.group, boxes: [], props: [], alive: true }; this.pieces.push(p); return p; }
+    P(p, x0, y0, z0, x1, y1, z1, o) {
+      const b = this.W.add(x0, y0, z0, x1, y1, z1, Object.assign({ group: p.group, tint: this.rng.range(-1, 1), scenery: true, piece: p, kind: 'far' }, o));
+      p.boxes.push(b);
+      return b;
+    }
+    // a box on a piece if it has room (margin m from anything not of the piece)
+    tryP(p, x0, y0, z0, x1, y1, z1, m, o) { return this.free(x0, y0, z0, x1, y1, z1, p.group, m) ? this.P(p, x0, y0, z0, x1, y1, z1, o) : null; }
+
+    scenery() {
+      const W = this.W, r = this.rng.fork('land'), L = this.place.look;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = this.O.y, y1 = this.O.y;
+      for (let i = this.n0; i < W.boxes.length; i++) { const b = W.boxes[i]; if (b.dead) continue; x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1); }
       for (const l of this.route) { y0 = Math.min(y0, l.S.y); y1 = Math.max(y1, l.S.y); }
       this.bounds = { x0, x1, z0, z1, y0, y1 };
-      const towers = [];
-      const G = 27, R = 190;
-      this.group++;
-      const farGroup = this.group;
-      for (let gx = Math.floor((x0 - R) / G); gx <= Math.ceil((x1 + R) / G); gx++) for (let gz = Math.floor((z0 - R) / G); gz <= Math.ceil((z1 + R) / G); gz++) {
-        if (r.chance(0.3)) continue;
-        const w = r.range(6, 21), d = r.range(6, 21);
-        const cx = gx * G + r.range(-8, 8), cz = gz * G + r.range(-8, 8);
-        const tall = r.chance(0.72);
-        const top = tall ? y1 + r.range(15, 260) : y0 - r.range(4, 70);
+      this.nearRock(r, L);
+      this.farField(r, L);
+      this.travelers(r);
+    }
+
+    // rock and ruin within a jump or two of the route: tops to stand on, edges and holds that go nowhere in particular
+    nearRock(r, L) {
+      const P = this.place, D0 = (P.diff[0] + P.diff[1]) / 2;
+      for (const l of this.route) {
+        const S = l.S;
+        if (!S || l.type === 'gate') continue;
+        const n = r.int(0, 3);
+        for (let k = 0; k < n; k++) {
+          const a = r.range(0, Math.PI * 2), d = r.range(3.5, 12);
+          const cx = (S.x0 + S.x1) / 2 + Math.cos(a) * d, cz = (S.z0 + S.z1) / 2 + Math.sin(a) * d;
+          const w = r.range(1.6, 6.5), dd = r.range(1.6, 6.5), top = S.y + r.range(-7, 4.5);
+          const bx0 = cx - w / 2, bx1 = cx + w / 2, bz0 = cz - dd / 2, bz1 = cz + dd / 2;
+          if (!this.free(bx0, DEEP, bz0, bx1, top + 2.6, bz1, -1, 0.7)) continue;
+          const ruin = r.chance((L.ruins || 0) * 0.3);
+          const p = this.piece(ruin ? 'ruin' : 'rock');
+          const main = this.P(p, bx0, DEEP, bz0, bx1, top, bz1, { kind: ruin ? 'ruin' : 'wall', wild: true });
+          if (!ruin && r.chance(0.4)) {
+            const ix = w * r.range(0.15, 0.35), iz = dd * r.range(0.15, 0.35), ox = r.range(-1, 1) * ix * 0.5, oz = r.range(-1, 1) * iz * 0.5;
+            const b2 = this.tryP(p, bx0 + ix + ox, top, bz0 + iz + oz, bx1 - ix + ox, top + r.range(0.8, 2.6), bz1 - iz + oz, 0.7, { kind: 'wall', wild: true });
+            if (b2) this.scatter({ b: b2, faces: [0, 1, 2, 3], y0: top, y1: b2.y1, dens: 0.2, D: D0 });
+          }
+          if (r.chance(0.6)) this.band(p, main, r.int(0, 3), top - r.range(1.2, 5), r);
+          if (ruin) this.merlons(p, main, r);
+          this.scatter({ b: main, faces: [0, 1, 2, 3], y0: top - 7, y1: top, dens: 0.22, D: D0 });
+          if (!ruin && L.vegN > 0 && w > 2.2 && dd > 2.2 && r.chance(L.vegN * 0.5)) p.props.push({ type: 'tree', x: cx + r.range(-0.25, 0.25) * w, y: top, z: cz + r.range(-0.25, 0.25) * dd, s: r.range(0.5, 1.0), veg: L.veg });
+        }
+      }
+    }
+
+    // a natural ledge running along one face
+    band(p, b, s, y, r) {
+      const alongZ = s < 2, sg = s % 2 === 0 ? 1 : -1, e = s === 0 ? b.x1 : s === 1 ? b.x0 : s === 2 ? b.z1 : b.z0;
+      const lo = alongZ ? b.z0 : b.x0, hi = alongZ ? b.z1 : b.x1, len = (hi - lo) * r.range(0.4, 0.95), t0 = lo + r.range(0, hi - lo - len);
+      const dep = r.range(0.12, 0.42), th = r.range(0.15, 0.4), n0 = Math.min(e, e + sg * dep), n1 = Math.max(e, e + sg * dep);
+      if (y - th < b.y0 + 0.5 || len < 0.6) return null;
+      return alongZ ? this.tryP(p, n0, y - th, t0, n1, y, t0 + len, 0.35, { kind: 'band' }) : this.tryP(p, t0, y - th, n0, t0 + len, y, n1, 0.35, { kind: 'band' });
+    }
+
+    // the broken teeth along the top of an old wall
+    merlons(p, b, r) {
+      const y = b.y1, mw = r.range(0.45, 0.7), gap = r.range(0.45, 0.8);
+      for (const [ax, az, len, alongX] of [[b.x0, b.z0, b.x1 - b.x0, true], [b.x0, b.z1 - mw, b.x1 - b.x0, true], [b.x0, b.z0, b.z1 - b.z0, false], [b.x1 - mw, b.z0, b.z1 - b.z0, false]]) {
+        for (let t = 0.05; t + mw < len - 0.05; t += mw + gap) {
+          if (r.chance(0.3)) continue;
+          const h = r.range(0.35, 0.8);
+          if (alongX) this.tryP(p, ax + t, y, az, ax + t + mw, y + h, az + mw, 0.3, { kind: 'ruin' });
+          else this.tryP(p, ax, y, az + t, ax + mw, y + h, az + t + mw, 0.3, { kind: 'ruin' });
+        }
+      }
+    }
+
+    // spires, mesas and ridges beyond reach, with what grows and stands on them
+    farField(r, L) {
+      const B = this.bounds, G = 30, RR = 150, mid = (B.y0 + B.y1) / 2, tops = [];
+      let falls = L.falls || 0;
+      for (let gx = Math.floor((B.x0 - RR) / G); gx <= Math.ceil((B.x1 + RR) / G); gx++) for (let gz = Math.floor((B.z0 - RR) / G); gz <= Math.ceil((B.z1 + RR) / G); gz++) {
+        if (r.chance(0.35)) continue;
+        // a broad massif, a long ridge, or a tor standing on its own
+        const roll = r.next(), form = roll < 0.35 ? 'massif' : roll < 0.62 ? 'ridge' : 'tor';
+        let w, d, tall, top;
+        if (form === 'massif') { w = r.range(18, 36); d = r.range(18, 36); tall = r.chance(0.6); top = tall ? B.y1 + r.range(4, 45) : B.y0 - r.range(4, 40); }
+        else if (form === 'ridge') { const lg = r.range(26, 48), th = r.range(7, 12); if (r.chance(0.5)) { w = lg; d = th; } else { w = th; d = lg; } tall = r.chance(0.5); top = tall ? B.y1 + r.range(2, 30) : B.y0 - r.range(2, 30); }
+        else { w = r.range(10, 19); d = r.range(10, 19); tall = r.chance(0.5); top = tall ? B.y1 + r.range(2, Math.min(34, w * 2.2)) : B.y0 - r.range(4, 50); }
+        const cx = gx * G + r.range(-9, 9), cz = gz * G + r.range(-9, 9);
         const bx0 = cx - w / 2, bx1 = cx + w / 2, bz0 = cz - d / 2, bz1 = cz + d / 2;
-        if (!this.free(bx0, DEEP, bz0, bx1, top, bz1, -1, 3.2)) continue;
-        const t = W.add(bx0, DEEP, bz0, bx1, top, bz1, { kind: 'far', group: farGroup, tint: r.range(-1, 1) });
-        towers.push(t);
-        // bands: ledges to no one
-        const nb = r.int(0, 3);
-        for (let k = 0; k < nb; k++) {
-          const yb = r.range(y0 - 30, Math.min(top - 3, y1 + 50)), th = r.range(0.5, 1.8), ov = r.range(0.25, 0.7);
-          if (yb + th > top - 1) continue;
-          if (!this.free(bx0 - ov, yb, bz0 - ov, bx1 + ov, yb + th, bz1 + ov, farGroup, 0.5)) continue;
-          W.add(bx0 - ov, yb, bz0 - ov, bx1 + ov, yb + th, bz1 + ov, { kind: 'far', group: farGroup, tint: r.range(-1, 1), band: true });
+        if (!this.free(bx0, DEEP, bz0, bx1, top + 4, bz1, -1, 4)) continue;
+        const p = this.piece(form);
+        const main = this.P(p, bx0, DEEP, bz0, bx1, top, bz1, { kind: 'far', form });
+        // a ridge's crest is broken into teeth
+        if (form === 'ridge') {
+          const alongX = w > d, len = alongX ? w : d, n = r.int(3, 6);
+          let t = r.range(0, 3);
+          for (let k = 0; k < n && t < len - 3; k++) {
+            const sl = r.range(4, 11), h = r.range(1.5, 12), ins = r.range(0.6, 2.2);
+            const a0 = t, a1 = Math.min(len - 0.5, t + sl);
+            if (alongX) this.tryP(p, bx0 + a0, top, bz0 + ins, bx0 + a1, top + h, bz1 - ins, 2, { kind: 'far', form });
+            else this.tryP(p, bx0 + ins, top, bz0 + a0, bx1 - ins, top + h, bz0 + a1, 2, { kind: 'far', form });
+            t = a1 + r.range(-2, 2);
+          }
+          continue;
         }
-        // stepped crown
-        if (tall && r.chance(0.5)) {
-          const ins = Math.min(w, d) * r.range(0.15, 0.3), h2 = r.range(4, 30);
-          W.add(bx0 + ins, top, bz0 + ins, bx1 - ins, top + h2, bz1 - ins, { kind: 'far', group: farGroup, tint: r.range(-1, 1) });
+        // shoulders: lower benches stepping out from the flanks, so the rock widens toward its roots
+        for (let k = form === 'massif' ? r.int(2, 5) : r.int(0, 3); k > 0; k--) {
+          const s = r.int(0, 3), out = form === 'massif' ? r.range(5, 14) : r.range(3, 10), yb = top - r.range(form === 'massif' ? 3 : 12, 70), f0 = r.range(0, 0.5), f1 = r.range(0.5, 1);
+          if (s < 2) { const xa = s === 0 ? bx1 : bx0 - out, xb = s === 0 ? bx1 + out : bx0; this.tryP(p, xa, DEEP, bz0 + d * f0, xb, yb, bz0 + d * f1, 3, { kind: 'far' }); }
+          else { const za = s === 2 ? bz1 : bz0 - out, zb = s === 2 ? bz1 + out : bz0; this.tryP(p, bx0 + w * f0, DEEP, za, bx0 + w * f1, yb, zb, 3, { kind: 'far' }); }
         }
-      }
-      // bridges between neighbours
-      for (let i = 0; i < towers.length; i++) {
-        const a = towers[i];
-        if (!r.chance(0.3)) continue;
-        for (let j = 0; j < towers.length; j++) {
-          if (i === j) continue;
-          const b = towers[j];
-          const yb = r.range(y0 - 10, y1 + 60);
-          if (yb > Math.min(a.y1, b.y1) - 2) continue;
-          const th = r.range(0.8, 2.2), wd = r.range(1.2, 3);
-          // aligned along x?
-          const zo0 = Math.max(a.z0, b.z0), zo1 = Math.min(a.z1, b.z1);
-          const xo0 = Math.max(a.x0, b.x0), xo1 = Math.min(a.x1, b.x1);
-          let bx;
-          if (zo1 - zo0 > wd + 0.5 && b.x0 > a.x1 && b.x0 - a.x1 < 42) { const zc = r.range(zo0 + wd / 2, zo1 - wd / 2); bx = [a.x1, yb, zc - wd / 2, b.x0, yb + th, zc + wd / 2]; }
-          else if (xo1 - xo0 > wd + 0.5 && b.z0 > a.z1 && b.z0 - a.z1 < 42) { const xc = r.range(xo0 + wd / 2, xo1 - wd / 2); bx = [xc - wd / 2, yb, a.z1, xc + wd / 2, yb + th, b.z0]; }
-          if (!bx) continue;
-          if (!this.free(bx[0] + 0.01, bx[1], bx[2] + 0.01, bx[3] - 0.01, bx[4], bx[5] - 0.01, farGroup, 0)) continue;
-          // also must not cross other towers
-          const tmp = W.query(bx[0] + 0.05, bx[1], bx[2] + 0.05, bx[3] - 0.05, bx[4], bx[5] - 0.05, []);
-          if (tmp.length) continue;
-          W.add(bx[0], bx[1], bx[2], bx[3], bx[4], bx[5], { kind: 'far', group: farGroup, tint: r.range(-1, 1), bridge: true });
-          break;
+        let ty = top, tx0 = bx0, tx1 = bx1, tz0 = bz0, tz1 = bz1;
+        if (tall && r.chance(0.4)) {
+          const ins = Math.min(w, d) * r.range(0.15, 0.32), h2 = r.range(3, 12);
+          if (this.tryP(p, bx0 + ins, top, bz0 + ins, bx1 - ins, top + h2, bz1 - ins, 3, { kind: 'far' })) { ty = top + h2; tx0 += ins; tx1 -= ins; tz0 += ins; tz1 -= ins; }
         }
+        const near = Math.abs(ty - mid) < 60;
+        let ruinBox = null;
+        if (r.chance((L.ruins || 0) * (near ? 0.25 : 0.08))) ruinBox = this.ruinOn(p, r, tx0, tx1, tz0, tz1, ty);
+        const area = (tx1 - tx0) * (tz1 - tz0), nt = L.vegN > 0 ? Math.round(L.vegN * area / 26 * r.range(0.4, 1.2)) : 0;
+        for (let k = 0; k < Math.min(nt, 14); k++) {
+          const x = r.range(tx0 + 0.8, tx1 - 0.8), z = r.range(tz0 + 0.8, tz1 - 0.8);
+          if (ruinBox && x > ruinBox.x0 - 1 && x < ruinBox.x1 + 1 && z > ruinBox.z0 - 1 && z < ruinBox.z1 + 1) continue;
+          p.props.push({ type: 'tree', x, y: ty, z, s: r.range(0.7, 1.6), veg: L.veg });
+        }
+        if (falls > 0 && near && ty > B.y0 && r.chance(0.35)) {
+          const s = r.int(0, 3), alongZ = s < 2, e = s === 0 ? bx1 : s === 1 ? bx0 : s === 2 ? bz1 : bz0, sg = s % 2 === 0 ? 1 : -1;
+          const t = alongZ ? r.range(bz0 + 1.5, bz1 - 1.5) : r.range(bx0 + 1.5, bx1 - 1.5);
+          p.props.push({ type: 'fall', x: alongZ ? e + sg * 0.08 : t, z: alongZ ? t : e + sg * 0.08, nx: alongZ ? sg : 0, nz: alongZ ? 0 : sg, y1: top - 0.1, y0: B.y0 - 90, w: r.range(1.2, 4) });
+          falls--;
+        }
+        if (near && !ruinBox && r.chance(0.1)) {
+          const x = r.range(tx0 + 1.2, tx1 - 1.2), z = r.range(tz0 + 1.2, tz1 - 1.2), a = r.range(0, Math.PI * 2);
+          p.props.push({ type: 'camp', x, y: ty, z });
+          p.props.push({ type: 'traveler', pose: 'sit', x: x + Math.cos(a) * 0.95, y: ty, z: z + Math.sin(a) * 0.95, yaw: Math.atan2(Math.cos(a), Math.sin(a)), seed: r.int(0, 1e6), music: r.chance(0.5) });
+        }
+        if (tall && near) tops.push({ p, x0: tx0, x1: tx1, z0: tz0, z1: tz1, y: ty, cx, cz });
       }
-      // cables: long catenaries between tower flanks
-      for (let i = 0; i < towers.length; i++) {
-        if (!r.chance(0.22)) continue;
-        const a = towers[i], b = towers[r.int(0, towers.length - 1)];
-        if (a === b) continue;
-        const ax = (a.x0 + a.x1) / 2, az = (a.z0 + a.z1) / 2, bx = (b.x0 + b.x1) / 2, bz = (b.z0 + b.z1) / 2;
-        const dist = Math.hypot(ax - bx, az - bz);
-        if (dist > 90 || dist < 14) continue;
-        const ya = Math.min(a.y1 - 1, r.range(y0, y1 + 70)), yb = Math.min(b.y1 - 1, ya + r.range(-18, 18));
-        this.cables.push({ ax, ay: ya, az, bx, by: yb, bz, sag: dist * r.range(0.08, 0.2) });
+      // rope bridges and prayer flags between neighbours of about the same height
+      for (let i = 0; i < tops.length; i++) for (let j = i + 1; j < tops.length; j++) {
+        const a = tops[i], b = tops[j], dist = Math.hypot(a.cx - b.cx, a.cz - b.cz);
+        if (dist < 16 || dist > 52 || Math.abs(a.y - b.y) > 10) continue;
+        const ax = clamp(b.cx, a.x0 + 0.5, a.x1 - 0.5), az = clamp(b.cz, a.z0 + 0.5, a.z1 - 0.5), bx = clamp(a.cx, b.x0 + 0.5, b.x1 - 0.5), bz = clamp(a.cz, b.z0 + 0.5, b.z1 - 0.5);
+        const len = Math.hypot(ax - bx, az - bz), sag = len * r.range(0.06, 0.12);
+        let ok = len > 8;
+        for (let k = 1; k < 8 && ok; k++) {
+          const u = k / 8, x = lerp(ax, bx, u), z = lerp(az, bz, u), y = lerp(a.y, b.y, u) - sag * 4 * u * (1 - u);
+          if (!this.free(x - 0.8, y - 1, z - 0.8, x + 0.8, y + 2.2, z + 0.8, a.p.group, 0) && !this.free(x - 0.8, y - 1, z - 0.8, x + 0.8, y + 2.2, z + 0.8, b.p.group, 0)) ok = false;
+        }
+        if (!ok) continue;
+        const ends = { ax, ay: a.y, az, bx, by: b.y, bz, sag, other: b.p };
+        if (r.chance(0.3)) {
+          a.p.props.push(Object.assign({ type: 'bridge' }, ends));
+          if (r.chance(0.45)) a.p.props.push(Object.assign({ type: 'traveler', pose: 'walk', seed: r.int(0, 1e6), speed: r.range(0.5, 0.8) }, ends));
+        } else if (r.chance((L.flags || 0) * 0.25)) a.p.props.push(Object.assign({ type: 'flags' }, ends, { ay: a.y + 3, by: b.y + 3 }));
       }
-      this.towers = towers;
+    }
+
+    // what is left of a lookout on a top: a tower, a stretch of wall, now and then an arch
+    ruinOn(p, r, x0, x1, z0, z1, y) {
+      const tw = r.range(2.6, Math.min(6, (x1 - x0) * 0.6)), td = r.range(2.6, Math.min(6, (z1 - z0) * 0.6));
+      if (x1 - x0 < tw + 1 || z1 - z0 < td + 1) return null;
+      const tx = r.range(x0 + 0.5, x1 - tw - 0.5), tz = r.range(z0 + 0.5, z1 - td - 0.5), th = r.range(2.5, 8);
+      const t = this.tryP(p, tx, y, tz, tx + tw, y + th, tz + td, 0.5, { kind: 'ruin' });
+      if (!t) return null;
+      this.merlons(p, t, r);
+      for (let k = r.int(0, 2); k > 0; k--) {
+        const alongX = r.chance(0.5), len = r.range(3, 9), hh = r.range(1.2, 3.6), th2 = r.range(0.5, 0.8);
+        const wx = r.range(x0 + 0.3, Math.max(x0 + 0.3, x1 - (alongX ? len : th2) - 0.3)), wz = r.range(z0 + 0.3, Math.max(z0 + 0.3, z1 - (alongX ? th2 : len) - 0.3));
+        this.tryP(p, wx, y, wz, wx + (alongX ? Math.min(len, x1 - wx - 0.3) : th2), y + hh, wz + (alongX ? th2 : Math.min(len, z1 - wz - 0.3)), 0.3, { kind: 'ruin' });
+      }
+      if (r.chance(0.3)) {
+        const ax = r.range(x0 + 1, x1 - 4), az = r.range(z0 + 1, z1 - 1.6);
+        this.tryP(p, ax, y, az, ax + 0.6, y + 3.2, az + 0.6, 0.2, { kind: 'ruin' });
+        this.tryP(p, ax + 2.4, y, az, ax + 3, y + 3.2, az + 0.6, 0.2, { kind: 'ruin' });
+        this.tryP(p, ax - 0.1, y + 3.2, az - 0.05, ax + 3.1, y + 3.75, az + 0.65, 0.05, { kind: 'ruin' });
+      }
+      return t;
+    }
+
+    // people on the low road: someone resting at the edge of a landing, looking out
+    travelers(r) {
+      const cands = [];
+      for (let i = 1; i < this.route.length - 1; i++) {
+        const l = this.route[i], nx = this.route[i + 1], S = l.S;
+        if (l.road !== 'low' || l.type === 'gate' || !nx || nx.from !== S || (S.x1 - S.x0) * (S.z1 - S.z0) < 7) continue;
+        cands.push([l, nx]);
+      }
+      for (let n = Math.min(cands.length, r.int(1, 2)); n > 0; n--) {
+        const [l, nx] = cands.splice(r.int(0, cands.length - 1), 1)[0], S = l.S;
+        const fin = DIRS[l.dir], fout = DIRS[nx.dir];
+        let best = null, bs = 1e9;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const score = (sx === fout[0] || sz === fout[1] ? 10 : 0) + (sx === -fin[0] || sz === -fin[1] ? 3 : 0) + r.next();
+          if (score < bs) { bs = score; best = [sx, sz]; }
+        }
+        const x = best[0] > 0 ? S.x1 - 0.35 : S.x0 + 0.35, z = best[1] > 0 ? S.z1 - 0.35 : S.z0 + 0.35;
+        if (this.W.blocked(x - 0.35, S.y + 0.05, z - 0.35, x + 0.35, S.y + 1.3, z + 0.35)) continue;
+        if (this.lanterns.some((ln) => Math.hypot(ln.x - x, ln.z - z) < 1)) continue;
+        this.props.push({ type: 'traveler', pose: 'ledge', x, y: S.y, z, yaw: Math.atan2(-best[0], -best[1]), seed: r.int(0, 1e6), greet: true });
+      }
     }
 
     finish() {
-      const W = this.W;
-      W.buildLedges();
-      W.killY = this.bounds.y0 - 42;
-      return {
-        place: this.place, seed: this.seed, world: W, spawn: this.spawn, arrival: this.arrival, gates: this.gates, lanterns: this.lanterns,
-        hints: this.hints, glyphs: this.glyphs, cables: this.cables, rods: this.rods, lamp: this.lamp, route: this.route,
-        bounds: this.bounds, expect: this.expect, clear: this.clear,
+      const W = this.W, boxes = [];
+      for (let i = this.n0; i < W.boxes.length; i++) if (!W.boxes[i].dead) boxes.push(W.boxes[i]);
+      const lvl = {
+        place: this.place, seed: this.seed, world: W, boxes, spawn: this.spawn, gates: this.gates, lanterns: this.lanterns,
+        hints: this.hints, props: this.props, pieces: this.pieces, culled: this.culled || [], lamp: this.lamp, route: this.route,
+        bounds: this.bounds, expect: this.expect, clear: this.clear.slice(this.c0), heading: this.h, origin: this.O,
       };
+      for (const b of boxes) b.chunk = lvl;
+      for (const p of this.pieces) p.owner = lvl;
+      if (this.shared) {
+        const touched = boxes.slice();
+        for (const p of lvl.culled) for (const b of p.boxes) touched.push(b);
+        W.refreshLedges(touched);
+      } else { W.buildLedges(); W.killY = this.bounds.y0 - 42; }
+      return lvl;
     }
   }
 
-  function genLevel(placeId, seed) {
-    const place = PA.PLACES[placeId];
-    for (let a = 0; a < 40; a++) {
-      const g = new Gen(place, PA.hashInt(seed, a * 7919 + PA.hashStr(placeId)));
+  const r0 = (r, a, b) => r.range(a, b);
+
+  // opts as for Gen. Retries with fresh seeds until a stretch fits; in a shared world each failed try is taken back out.
+  function genLevel(placeId, seed, opts) {
+    const place = PA.PLACES[placeId], W = opts && opts.world, n0 = W ? W.boxes.length : 0;
+    for (let a = 0; a < (W ? 60 : 40); a++) {
+      // in a crowded world, after a while let the route set off to one side of the landing instead of straight on
+      const turn = !W || a < 30 ? 0 : a < 45 ? 1 : 3;
+      const g = new Gen(place, PA.hashInt(seed, a * 7919 + PA.hashStr(placeId)), Object.assign({}, opts, { turn }));
       const lvl = g.build();
-      if (lvl) { lvl.attempt = a; return lvl; }
+      if (lvl) { lvl.attempt = a; lvl.id = placeId; return lvl; }
+      if (W) W.truncate(n0);
     }
     throw new Error('could not raise ' + placeId);
   }
@@ -666,4 +884,5 @@
   PA.genLevel = genLevel;
   PA.genFrame = frame;
   PA.jumpRange = jumpRange;
+  PA.DEEP = DEEP;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
