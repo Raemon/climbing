@@ -10,7 +10,7 @@
     gravity: 22, jumpV: 7.2, jumpCut: 2.0,
     walkSpeed: 4.6, sprintSpeed: 7.4, crouchSpeed: 2.0, momentumTime: 0.9,
     groundAccel: 48, groundDecel: 62, airAccel: 13,
-    coyote: 0.11, jumpBuffer: 0.13, stepH: 0.42, stepDown: 0.36,
+    coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54,
     hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
     slideMin: 5.2, slideDecel: 3.2,
     // wallrun
@@ -499,7 +499,7 @@
     }
 
     findVault(wx, wz) {
-      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l);
+      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l, p.y + 0.35, p.y + 1.3);
       let best = null, bestY = -1e9;
       for (const L of Ls) {
         if (L.cls < 2) continue;
@@ -826,7 +826,7 @@
       const maxAng = air && !this.onGround ? 3.2 : 0.6;
       const reach = grounded ? T.groundReach : T.freeReach + (air ? Math.min(0.12, Math.hypot(this.vel.x, this.vel.y, this.vel.z) * 0.012) : 0);
       const cx = og ? og.hold.x : S.x, cz = og ? og.hold.z : S.z;
-      const Ls = this.world.ledgesNear(cx, cz, og ? 1.9 : 1.1, this._l);
+      const Ls = this.world.ledgesNear(cx, cz, og ? 1.9 : 1.1, this._l, e.y - 2.25, e.y + 1.95);
       let best = null, bestScore = 1e9;
       for (const L of Ls) {
         if (L.y > e.y + 1.9 || L.y < e.y - 2.2) continue;
@@ -909,7 +909,7 @@
 
     // crouched at the lip of the surface you stand on: reach down and take the edge, to lower yourself over it
     findLowering(h) {
-      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.2, this._l);
+      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.2, this._l, p.y - 0.2, p.y + 0.15);
       let best = null, bestScore = 1e9;
       for (const L of Ls) {
         if (L.cls < 2 || L.y < p.y - 0.15 || L.y > p.y + 0.1) continue;
@@ -930,7 +930,7 @@
 
     // nearest grip to a point (for automatic shuffling along a ledge)
     gripNear(h, x, y, z, r, other) {
-      const Ls = this.world.ledgesNear(x, z, r + 0.5, this._l);
+      const Ls = this.world.ledgesNear(x, z, r + 0.5, this._l, y - 0.25, y + 0.25);
       let best = null, bd = r;
       for (const L of Ls) {
         if (Math.abs(L.y - y) > 0.22) continue;

@@ -76,9 +76,8 @@
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
       const reg = (this.region = new PA.Region(this.run.seed));
-      const c = reg.begin(from || 'cistern');
-      if (c.place.look.water) { reg.waterY = c.bounds.y0 - 11; reg.updateKill(); }
-      reg.raiseAhead(c);
+      this.R.setTerrain(reg.T);
+      const c = reg.begin();
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       pl.gripMode = this.set.grip;
@@ -87,7 +86,7 @@
       this.camPY = this.camY = pl.eye.y;
       this.drain(true);
       this.R.setWater(reg.waterY);
-      this.R.setLook(c.place, { cloudY: c.bounds.y0 - 70 }, true);
+      this.R.setLook(c.place, { cloudY: -60 }, true);
       this.snd.setPlace(c.place, true);
       this.arrived(c);
       this.shown = {}; this.hintId = null; this.surface = 'rock';
@@ -110,43 +109,29 @@
         this.meta.seen[id] = 1; this.save();
         if (prev) { this.snd.arrive(); this.where(c.place.name); }
       }
-      if (c.gate && c.gate.road === 'hidden' && c.parent) { this.meta.hidden[c.parent.place.id] = 1; this.save(); }
     }
 
-    // the stretch under the climber's feet (or hands), if it is one that is standing
-    chunkUnder() {
-      const pl = this.player, W = this.region.world, q = this._cq || (this._cq = []);
-      const probe = (x, y, z, r) => { for (const b of W.query(x - r, y - 0.14, z - r, x + r, y + 0.03, z + r, q)) if (b.chunk && b.chunk.alive && !b.dead && !b.scenery) return b; return null; };
-      let b = null;
-      if (pl.onGround) b = probe(pl.pos.x, pl.pos.y, pl.pos.z, 0.3);
-      else if (pl.mode === 'hang') for (const h of pl.hands) if (!b && h.state === 'grip' && h.hold) b = probe(h.hold.x, h.hold.y, h.hold.z, 0.12);
-      if (b) this.surface = this.surfaceOf(b, b.chunk.place.look);
-      return b ? b.chunk : null;
-    }
-
-    surfaceOf(b, L) {
-      switch (b.kind) { case 'beam': case 'bar': case 'post': case 'door': return 'wood'; case 'gate': case 'ruin': return 'stone'; }
-      if (L.ice && L.snow > 0.5) return b.kind === 'plat' ? 'snow' : 'ice';
+    surfaceOf(L) {
+      if (L.ice && L.snow > 0.5) return 'ice';
       if (L.snow > 0.5) return 'snow';
       if (L.rock === 'basalt' || L.rock === 'sandstone') return 'gravel';
-      if (L.moss > 0.5 && b.kind !== 'plat' && b.kind !== 'hold') return 'grass';
+      if (L.moss > 0.5) return 'grass';
       return 'rock';
     }
 
-    // crossing from one stretch into the next: let go of what is far behind, start raising what lies ahead
+    // the mountain changes with height: when the climber crosses into another stretch, the light and sound follow
     stream() {
-      const reg = this.region, c = this.chunkUnder();
-      if (c && c !== reg.current) {
-        reg.enter(c, true);
-        this.chunk = c;
-        this.R.setLook(c.place, { cloudY: c.bounds.y0 - 70 });
-        this.snd.setPlace(c.place);
-        this.arrived(c);
-      }
+      const pl = this.player, c = this.chunk, P = this.region.placeAt(pl.pos.x, pl.pos.y, pl.pos.z);
+      if (P === c.place || !(pl.onGround || pl.mode === 'hang')) return;
+      c.place = P;
+      this.surface = this.surfaceOf(P.look);
+      this.R.setLook(P, { cloudY: -60 });
+      this.snd.setPlace(P);
+      this.arrived(c);
     }
 
     // a fictional height: how far up the mountain this stretch sits, plus how far up it you are
-    altitude() { const c = this.chunk, pl = this.player; return Math.max(0, c.place.alt + (pl.pos.y - c.origin.y)); }
+    altitude() { return Math.max(0, this.player.pos.y); }
 
     where(name) {
       const el = $('where');
@@ -477,8 +462,11 @@
       if (st === 'play' || st === 'won') {
         this.streamT = (this.streamT || 0) - dt;
         if (this.streamT <= 0) { this.streamT = 0.1; this.stream(); }
-        const reg = this.region;
-        if (reg.pending(reg.current)) reg.raiseNext(reg.current);
+      }
+      // the rock around the climber, grown a few milliseconds a frame
+      if (st !== 'over') {
+        const p = this.player.pos;
+        this.region.update(p.x, p.z, st === 'title' ? 10 : 5);
       }
       this.drain(false);
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
@@ -633,7 +621,7 @@
       // how open the air is: high above the stretch's lowest landing, and little rock close by
       const q = this._eq || (this._eq = []);
       const solid = this.region.world.query(p.x - 3, p.y - 1, p.z - 3, p.x + 3, p.y + 2.5, p.z + 3, q).filter((o) => !o.thin).length;
-      A.exposed = clamp(0.25 + (p.y - this.chunk.bounds.y0) / 50 - solid * 0.08, 0, 1);
+      A.exposed = clamp(0.25 + p.y / 120 - Math.min(1, solid / 90) * 0.6, 0, 1);
     }
   }
 
@@ -649,7 +637,8 @@
         key(k, down) { g.held[k] = !!down; if (down) g.latch[k] = true; },
         look(yaw, pitch) { g.yaw = yaw; g.pitch = pitch; },
         tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
-        place(id) { g.newRun(g.run.seed, id); g.fade = 0; g.fadeTo = 0; },
+        // stand somewhere else on the mountain (x, z): the rock there is grown first
+        go(x, z, yaw) { g.region.update(x, z, Infinity); g.drain(true); const y = g.region.groundAt(x, z); this.tp(x, y + 0.02, z); if (yaw !== undefined) g.yaw = yaw; return y; },
         // re-render the last frame from outside the body (to look at the hands)
         view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0 }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },

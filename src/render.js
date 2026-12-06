@@ -445,10 +445,15 @@
       const rec = this.chunks.get(lvl);
       if (!rec) return;
       this.chunks.delete(lvl); rec.dead = true;
+      this.markTile(lvl, false);
       if (rec.group) { this.scene.remove(rec.group); this.disposeTree(rec.group); }
       this.jobs = this.jobs.filter((j) => j.rec !== rec);
     }
-    reset() { for (const lvl of [...this.chunks.keys()]) this.removeChunk(lvl); this.jobs.length = 0; }
+    reset() {
+      for (const lvl of [...this.chunks.keys()]) this.removeChunk(lvl);
+      this.jobs.length = 0;
+      if (this.mask) { this.mask.data.fill(0); this.mask.tex.needsUpdate = true; }
+    }
     queue(rec, now) {
       const job = { rec, it: this.buildChunk(rec, ++rec.ver) };
       this.jobs = this.jobs.filter((j) => j.rec !== rec);
@@ -565,7 +570,99 @@
       return out;
     }
 
+    // ------------------------------------------------------------------ the voxel mountain
+    // the whole mountain, coarse, for everything beyond the tiles that are standing: hidden tile by tile as they are built
+    setTerrain(T) {
+      if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
+      this.T = T;
+      const F = T.farGrid(4, 480), n = F.n, K = PA.Rock.K;
+      const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
+      const looks = {};
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const k = j * n + i, x = F.x0 + i * F.step, z = F.z0 + j * F.step, y = F.h[k];
+        const hx = (F.h[j * n + Math.min(n - 1, i + 1)] - F.h[j * n + Math.max(0, i - 1)]) / (2 * F.step), hz = (F.h[Math.min(n - 1, j + 1) * n + i] - F.h[Math.max(0, j - 1) * n + i]) / (2 * F.step);
+        const nl = Math.hypot(hx, 1, hz), up = 1 / nl;
+        pos.set([x, y, z], k * 3); nrm.set([-hx / nl, up, -hz / nl], k * 3);
+        const id = T.placeAt(x, y, z), Lk = looks[id] || (looks[id] = PA.PLACES[id].look);
+        const w = LIN(Lk.wall), pl = LIN(Lk.plat), t = smoothstep(0.55, 0.85, up), snow = (Lk.snow || 0) * smoothstep(0.5, 0.8, up);
+        for (let q = 0; q < 3; q++) col[k * 3 + q] = lerp(lerp(w[q], pl[q], t), 0.85, snow);
+        misc.set([0, K.far, 0, 0.5], k * 4);
+      }
+      for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
+      g.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+      // which tiles are built, one texel each
+      const TILE = PA.Terrain.TILE, mt = Math.ceil((n * F.step) / TILE) + 2, mx0 = Math.floor(F.x0 / TILE) - 1, mz0 = Math.floor(F.z0 / TILE) - 1;
+      const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
+      tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
+      this.mask = { data, tex, mt, mx0, mz0 };
+      const mat = PA.Rock.stoneMaterial(this.U, Object.assign({}, PA.PLACES.galleries.look, { snow: 0, moss: 0.2 }));
+      const ob = mat.onBeforeCompile, M = this.mask;
+      mat.onBeforeCompile = (sh) => {
+        ob(sh);
+        sh.uniforms.uMask = { value: M.tex }; sh.uniforms.uMaskO = { value: new THREE.Vector2(M.mx0 * TILE, M.mz0 * TILE) }; sh.uniforms.uMaskS = { value: M.mt * TILE };
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS;')
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5) discard;');
+      };
+      mat.customProgramCacheKey = () => 'pa-stone-far';
+      const m = (this.far = new THREE.Mesh(g, mat));
+      m.receiveShadow = true; m.frustumCulled = false;
+      this.scene.add(m);
+    }
+    markTile(lvl, on) {
+      const M = this.mask;
+      if (!M || !lvl.tile) return;
+      const i = lvl.tx - M.mx0, j = lvl.tz - M.mz0;
+      if (i < 0 || j < 0 || i >= M.mt || j >= M.mt) return;
+      M.data[(j * M.mt + i) * 4] = on ? 255 : 0; M.tex.needsUpdate = true;
+    }
+
+    *buildTile(rec, ver) {
+      const lvl = rec.lvl, L = lvl.place.look, U = this.U, K = PA.Rock.K, Life = PA.Life, T = this.T, M = lvl.mesh, n = M.shade.length;
+      PA.Rock.setThree(THREE);
+      const col = new Float32Array(n * 3), misc = new Float32Array(n * 4), nrm = new Float32Array(M.nrm);
+      const cache = {};
+      const lookCol = (id) => cache[id] || (cache[id] = { w: LIN(PA.PLACES[id].look.wall), p: LIN(PA.PLACES[id].look.plat) });
+      for (let i = 0; i < n; i++) {
+        const x = M.pos[i * 3], y = M.pos[i * 3 + 1], z = M.pos[i * 3 + 2];
+        const c = lookCol(T ? T.placeAt(x, y, z) : lvl.place.id), base = M.nrm[i * 3 + 1] > 0 ? c.p : c.w, sh = M.shade[i];
+        col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
+        misc[i * 4 + 1] = K.rock; misc[i * 4 + 3] = 0.5;
+        if ((i & 16383) === 16383) yield;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(M.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
+      g.computeBoundingSphere();
+      const mat = PA.Rock.stoneMaterial(U, L), group = new THREE.Group();
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      group.add(mesh);
+      yield;
+      // tufts on what faces the sky
+      const dens = clamp((L.moss || 0) * 1.1 + 0.08, 0, 1) * (1 - (L.snow || 0)) * this.q.grass, spots = [], tops = lvl.tops, r = new PA.RNG(lvl.seed ^ 0x6a55);
+      if (dens > 0.02) for (let i = 0; i < tops.length && spots.length < 2400; i += 4) {
+        if (tops[i + 1] < 0.4 || !r.chance(dens * tops[i + 3] * 1.6)) continue;
+        spots.push({ x: tops[i] + r.range(-0.15, 0.15), y: tops[i + 1], z: tops[i + 2] + r.range(-0.15, 0.15), s: r.range(0.22, 0.5) });
+      }
+      const add = (o) => { if (o) group.add(o); };
+      add(Life.grass(spots, L, U));
+      add(Life.trees(lvl.props.filter((p) => p.type === 'tree'), U));
+      if ((lvl.tx + 2 * lvl.tz) % 7 === 0) add(Life.birds(lvl, U));
+      yield;
+      if (rec.dead || rec.ver !== ver) { this.disposeTree(group); return; }
+      if (rec.group) { this.scene.remove(rec.group); this.disposeTree(rec.group); }
+      rec.group = group; rec.travelers = []; rec.mat = mat; rec.lights = [];
+      rec.box = { x0: lvl.bounds.x0, x1: lvl.bounds.x1, z0: lvl.bounds.z0, z1: lvl.bounds.z1, y0: lvl.bounds.y0, y1: lvl.bounds.y1 };
+      this.scene.add(group);
+      this.markTile(lvl, true);
+      this.r.shadowMap.needsUpdate = true;
+    }
+
     *buildChunk(rec, ver) {
+      if (rec.lvl.mesh) { yield* this.buildTile(rec, ver); return; }
       const lvl = rec.lvl, L = lvl.place.look, U = this.U, W = lvl.world, K = PA.Rock.K, Life = PA.Life, Geo = PA.Rock.Geo;
       PA.Rock.setThree(THREE);
       const G = { near: new Geo(), nfar: new Geo(), far: new Geo() };
@@ -640,7 +737,7 @@
 
       const mat = PA.Rock.stoneMaterial(U, L);
       const group = new THREE.Group();
-      const nm = G.near.build(mat); nm.castShadow = true; nm.receiveShadow = true; group.add(nm);
+      if (G.near.nv) { const nm = G.near.build(mat); nm.castShadow = true; nm.receiveShadow = true; group.add(nm); }
       yield;
       if (G.nfar.nv) { const m = G.nfar.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       if (G.far.nv) { const m = G.far.build(mat); m.receiveShadow = true; group.add(m); }

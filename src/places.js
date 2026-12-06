@@ -1,5 +1,6 @@
 // places.js — the stretches of the mountain, how they join, and how each one looks and sounds. Pure data.
-// One climb is one day: dawn in the gorge, dusk on the summit. Each stretch is raised where the last one's way out ends.
+// One climb is one day: dawn in the gorge, dusk on the summit. The stretches are bands of height on one mountain
+// (terrain.js decides which band and which flank a point lies on); the ways on below only draw the map.
 (function (root) {
   'use strict';
   const PA = root.PA;
