@@ -2,6 +2,8 @@
 
 A first-person climbing game. Each run is generated from a seed, you get one life, and every route ends at the same summit.
 
+Play it at https://raemon.github.io/climbing/
+
 ## Controls
 
 | | |
@@ -22,7 +24,11 @@ How long a hand lasts depends on what it is holding: a full edge, half an edge, 
 node build.js
 ```
 
-This folds `src/` into a single `index.html`. There are no dependencies to install; three.js is loaded from a CDN at runtime. Vercel runs `node build.js dist` and serves `dist/`.
+This folds `src/` into a single `index.html`. There are no dependencies to install; three.js is loaded from a CDN at runtime.
+
+## Publishing
+
+GitHub Pages serves the `gh-pages` branch, which holds only the built `index.html`. `vercel.json` describes the same build for Vercel: `node build.js dist`, served from `dist/`.
 
 ## Layout
 
