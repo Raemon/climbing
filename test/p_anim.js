@@ -9,7 +9,7 @@ module.exports = async (page) => {
     d.run(4242); d.step(5);
     let render = true; const R = g.R, frame = R.frame.bind(R);
     // frames that are not captured still advance the hands, or their springs would run slow
-    R.frame = (s) => { if (render) frame(s); else { g.lastS = s; R.hands.update(s.dt, { player: s.player, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: s.player.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible }); } };
+    R.frame = (s) => { if (render) frame(s); else { g.lastS = s; R.climber(s); } };
     window.__render = (v) => { render = v; };
     const w = g.level.route.find((r) => r.type === 'wall');
     const F = [[0, 1], [1, 0], [0, -1], [-1, 0]][w.dir];

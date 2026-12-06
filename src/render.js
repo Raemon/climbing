@@ -257,13 +257,10 @@
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;');
       });
 
-      // ---- hands
+      // ---- the climber: a skeleton under the eye, hands that say where they want to be, and the figure drawn on both
       this.hands = new PA.Hands(scene, U);
-
-      // ---- the body only exists as a shadow
-      const bodyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
-      this.body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 1.1, 4, 10), bodyMat); this.body.castShadow = true; this.body.frustumCulled = false;
-      scene.add(this.body);
+      this.body = new PA.Body();
+      this.figure = new PA.Figure(scene, this.hands);
 
       // ---- motes
       {
@@ -320,7 +317,7 @@
       this.buildPost();
       this.time = 0;
       this.W = 2; this.H = 2;
-      this._v = v3(); this._v2 = v3(); this._v3 = v3();
+      this._v = v3(); this._v2 = v3(); this._v3 = v3(); this._c = {};
       this.exposure = 1; this.grade = new THREE.Vector3(1, 1, 1);
     }
 
@@ -654,7 +651,7 @@
     }
 
     // ------------------------------------------------------------------ frame
-    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, handsVisible, distress, pulse, fade, fadeCol[3], ab, crack, marks:[{x,y,z,cls}|null,…], flame, bloom }
+    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, bodyVisible, headVisible, distress, pulse, fade, fadeCol[3], ab, crack, marks:[{x,y,z,cls}|null,…], flame, bloom }
     frame(s) {
       const r = this.r, U = this.U, cam = this.camera, lv = this.level, pl = s.player, dt = s.dt;
       this.time = s.time; U.uTime.value = s.time;
@@ -700,10 +697,7 @@
         if (lv.orb) { const k = 1 + 0.06 * Math.sin(s.time * 2.1); lv.orb.scale.setScalar(k); }
       }
 
-      // hands
-      this.hands.update(dt, { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible });
-      this.body.visible = s.handsVisible !== false;
-      this.body.position.set(s.eye.x + s.fwd.x * -0.05, s.eye.y - 0.75, s.eye.z + s.fwd.z * -0.05);
+      this.climber(s);
 
       // grip markers
       for (let i = 0; i < 2; i++) {
@@ -754,6 +748,15 @@
       F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02; F.uCrack.value = s.crack || 0;
       if (s.fadeCol) F.uFadeCol.value.setRGB(s.fadeCol[0], s.fadeCol[1], s.fadeCol[2]);
       this.pass(this.mFinal, null);
+    }
+
+    // the trunk goes under the eye, the hands go where they want, then the arms and legs settle between them
+    climber(s) {
+      const c = this._c, H = this.hands, B = this.body, pl = s.player;
+      if (pl.mode === 'dead' && pl.deathCause !== 'abyss') { this.figure.shatter(s.dt, pl.pos.y, s.bodyVisible); return; }
+      c.player = s.player; c.eye = s.eye; c.yaw = s.yaw; c.pitch = s.pitch; c.bodyYaw = s.player.bodyYaw; c.alpha = s.alpha; c.time = s.time; c.fwd = s.fwd; c.visible = s.bodyVisible; c.body = B;
+      B.begin(s.dt, c); H.update(s.dt, c); B.finish(s.dt, c, H.wrists, H.pinned, H.vels);
+      this.figure.update(B, s.bodyVisible, s.headVisible); H.place();
     }
 
     pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam); }

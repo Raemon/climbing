@@ -28,6 +28,7 @@
     strain: [0.085, 0.048, 0.026], twoFinger: 1.5, oneHand: 2.1,
     feetFactor: { ground: 0, ledge: 0.3, smear: 0.75, none: 1.0 },
     feetCls: [0.58, 0.42, 0.3],
+    feetZone: { a0: -0.62, a1: 0.16, lat: 0.36, lo: 1.74, hi: 0.92 }, // where feet reach: off the wall … behind, to each side, below the eye
     regenGround: 0.34, regenRest: 0.035, regenRestTips: 0.012,
   });
 
@@ -106,7 +107,7 @@
     tick(dt, inp) {
       this.time += dt; this.tickN = (this.tickN | 0) + 1;
       this.prevEye.x = this.eye.x; this.prevEye.y = this.eye.y; this.prevEye.z = this.eye.z;
-      this.yaw = inp.yaw; this.pitch = inp.pitch;
+      this.yaw = inp.yaw; this.pitch = inp.pitch; this.aim = inp.aim;
       const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
       this.look.x = -sy * cp; this.look.y = sp; this.look.z = -cy * cp;
       this.fh.x = -sy; this.fh.z = -cy; this.rt.x = cy; this.rt.z = -sy;
@@ -737,10 +738,10 @@
       if (this.hangGrounded) feet = 'ground';
       else {
         // footholds: any top surface in the zone the feet can reach
-        const a0 = -0.62, a1 = 0.16, lat = 0.36;
+        const { a0, a1, lat } = T.feetZone;
         const x0 = ex + Math.min(nx * a0, nx * a1) - Math.abs(nz) * lat, x1 = ex + Math.max(nx * a0, nx * a1) + Math.abs(nz) * lat;
         const z0 = ez + Math.min(nz * a0, nz * a1) - Math.abs(nx) * lat, z1 = ez + Math.max(nz * a0, nz * a1) + Math.abs(nx) * lat;
-        const yLo = ey - 1.74, yHi = ey - 0.92;
+        const yLo = ey - T.feetZone.lo, yHi = ey - T.feetZone.hi;
         const bs = w.query(x0, yLo - 0.01, z0, x1, yHi, z1, this._fq || (this._fq = []));
         let bestC = -1, stand = false;
         for (const b of bs) {
@@ -813,13 +814,25 @@
       return true;
     }
 
+    // How far a point is from the crosshair, as an angle at the eye. The crosshair looks along a line that starts at the eye,
+    // or (aim: an offset from the eye) beside it when the camera is out of the head.
+    offAim(x, y, z) {
+      const e = this.eye, l = this.look, a = this.aim, vx = x - e.x, vy = y - e.y, vz = z - e.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
+      if (!a || !(a.x || a.y || a.z)) return Math.acos(clamp((vx * l.x + vy * l.y + vz * l.z) / vl, -1, 1));
+      // measured to the nearest point of that line still ahead of the eye
+      const k = Math.max((vx - a.x) * l.x + (vy - a.y) * l.y + (vz - a.z) * l.z, 0.05 - a.x * l.x - a.y * l.y - a.z * l.z);
+      const cx = a.x + l.x * k, cy = a.y + l.y * k, cz = a.z + l.z * k;
+      return Math.acos(clamp((vx * cx + vy * cy + vz * cz) / (vl * Math.hypot(cx, cy, cz)), -1, 1));
+    }
+
     // best grip for a hand. aim: weight toward the crosshair. preview: evaluate as if the hand were free.
     findGrip(h, quiet, preview) {
       if (this.exhausted) return null;
       if (this.crouched && this.onGround && this.mode === 'loco') return this.findLowering(h);
       const other = this.hands[h.side < 0 ? 1 : 0];
       const og = other.state !== 'free' && other.hold ? other : null;
-      const e = this.eye, l = this.look;
+      const e = this.eye, l = this.look, a = this.aim;
+      const ax = a ? e.x + a.x : e.x, ay = a ? e.y + a.y : e.y, az = a ? e.z + a.z : e.z; // where the crosshair looks from
       const S = this.shoulder(h, this._s || (this._s = {}));
       const air = this.mode === 'loco' || this.mode === 'wallrun';
       const grounded = this.onGround && this.mode !== 'hang';
@@ -834,7 +847,7 @@
         const m = L.len < 0.2 ? L.len / 2 : 0.05;
         const lo = L.lo + m, hi = L.hi - m;
         const dd = L.alongZ ? l.z : l.x; // ledge direction dotted with look
-        const wx = e.x - (L.alongZ ? L.e : lo), wy = e.y - L.y, wz = e.z - (L.alongZ ? lo : L.e);
+        const wx = ax - (L.alongZ ? L.e : lo), wy = ay - L.y, wz = az - (L.alongZ ? lo : L.e);
         const b = dd, d = L.alongZ ? wz : wx, ee = l.x * wx + l.y * wy + l.z * wz;
         const den = 1 - b * b;
         let t = den > 1e-5 ? clamp((d - b * ee) / den, 0, hi - lo) : clamp(d, 0, hi - lo);
@@ -892,14 +905,10 @@
           if (Math.hypot(px - g.x, L.y - g.y, pz - g.z) < 0.5) ign = true;
         }
         if (ign) continue;
-        const vx = px - e.x, vy = L.y - e.y, vz = pz - e.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
-        let ang = Math.acos(clamp((vx * l.x + vy * l.y + vz * l.z) / vl, -1, 1));
+        let ang = this.offAim(px, L.y, pz);
         const moved = Math.abs(px - rawX) + Math.abs(pz - rawZ);
-        if (moved > 0.01) {
-          // looking at a part of the edge the hand cannot reach still means "that edge"
-          const ux = rawX - e.x, uz = rawZ - e.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
-          ang = Math.min(ang, Math.acos(clamp((ux * l.x + vy * l.y + uz * l.z) / ul, -1, 1)) + 0.12 * moved);
-        }
+        // looking at a part of the edge the hand cannot reach still means "that edge"
+        if (moved > 0.01) ang = Math.min(ang, this.offAim(rawX, L.y, rawZ) + 0.12 * moved);
         if (ang > maxAng) continue;
         const score = ang + 0.12 * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
         if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); }

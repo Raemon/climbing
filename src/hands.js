@@ -1,4 +1,4 @@
-// hands.js — two ball-jointed porcelain hands: geometry, poses, arm IK, and where each hand wants to be.
+// hands.js — two ball-jointed porcelain hands: geometry, poses, and where each hand wants to be.
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -36,7 +36,7 @@
     { x: 0.026, z: -0.082, L: [0.031, 0.019, 0.018], r: 0.0073 },
   ];
   const THUMB = { x: -0.031, y: -0.005, z: -0.026, L: [0.036, 0.028, 0.024], r: 0.0096 };
-  const UPPER = 0.36, FORE = 0.32, SHRUG = 0.16;
+  const UPPER = PA.BODY.upper, FORE = PA.BODY.fore, SHRUG = 0.16;
 
   // ---- geometry helpers
   function taperCapsule(r0, r1, len, set) {
@@ -244,8 +244,8 @@
       for (const h of this.hands) this.root.add(h.group);
       scene.add(this.root);
       this.wall = { nx: 0, nz: 1 };
-      this.eLast = V(); this.eD = V(); this.eV = V(); this.eA = V(); this.eInit = false;
-      this.runPhase = 0; this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
+      this.wrists = this.hands.map((h) => h.pos); this.vels = this.hands.map((h) => h.vel); this.pinned = [false, false];
+      this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
     }
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
@@ -300,14 +300,14 @@
     }
 
     update(dt, c) {
-      // c: { player, eye:Vector3, yaw, pitch, bodyYaw, alpha, time, fwd:Vector3, visible }
+      // c: { player, eye:Vector3, yaw, pitch, bodyYaw, alpha, time, fwd:Vector3, visible, body }. Leaves each wrist where the hand
+      // wants it, and says which are fixed there; the body then settles the arms (and may pull a free hand back).
       const pl = c.player, time = c.time;
       this.root.visible = c.visible !== false;
       const cy = Math.cos(c.bodyYaw), sy = Math.sin(c.bodyYaw);
       const cyl = Math.cos(c.yaw), syl = Math.sin(c.yaw);
       const sp = Math.hypot(pl.vel.x, pl.vel.z), vy = pl.vel.y;
       const grounded = pl.onGround && pl.mode === 'loco', hang = pl.mode === 'hang';
-      if (grounded) this.runPhase += dt * (2.2 + sp * 0.95) * (sp > 0.3 ? 1 : 0);
       this.breath += dt;
       const tremor = pl.stamina < 0.32 && hang ? (0.32 - pl.stamina) * 0.5 : 0;
       const slip = hang ? smoothstep(0.3, 0.03, pl.stamina) : 0; // tired fingers creep toward the lip
@@ -318,10 +318,7 @@
       if (!grounded && this.wasGround && pl.mode === 'loco' && vy > 3) this.hop = 1;
       this.wasGround = grounded; this.lastVy = vy;
       // free hands ride with the body (their springs work in its frame), and feel its changes of speed
-      const eD = this.eD.copy(c.eye).sub(this.eLast), eA = this.eA.set(0, 0, 0);
-      this.eLast.copy(c.eye);
-      if (!this.eInit || eD.lengthSq() > 1) { eD.set(0, 0, 0); this.eV.set(0, 0, 0); this.eInit = true; }
-      else if (dt > 1e-5) { _a.copy(eD).multiplyScalar(1 / dt); eA.copy(_a).sub(this.eV); this.eV.copy(_a); const l = eA.length(); if (l > 9) eA.multiplyScalar(9 / l); }
+      const eD = c.body.dE, eA = c.body.dV;
       this.brace *= Math.exp(-4.5 * dt); this.hop *= Math.exp(-5 * dt);
       const brace = this.brace, roll = grounded && pl.rollT > 0 ? smoothstep(0, 0.12, pl.rollT) : 0;
 
@@ -335,9 +332,9 @@
 
       for (let i = 0; i < 2; i++) {
         const H = this.hands[i], h = pl.hands[i], s = H.side;
-        // shoulder in world
+        // where a hand is carried: below and outside its shoulder. Its resting places are measured from here
         const S = _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
-        // the arm's true reach is measured from higher up than the sleeve hangs
+        // the shoulder the simulation measures reach from
         const R = _g.set(c.eye.x + cy * s * 0.19, c.eye.y - 0.2, c.eye.z - sy * s * 0.19);
         let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1;
         const tp = H.tpos, tq = H.tquat;
@@ -467,17 +464,17 @@
             else { view(0.24, -0.3, -0.38); baseQuat(-0.9, 0.4, 0); H.aim(POSES.open); }
             om = 16;
           } else {
-            const run = clamp(sp / 7.4, 0, 1), ph = this.runPhase + (s > 0 ? Math.PI : 0);
-            const sw = Math.sin(ph), cw = Math.cos(ph);
-            const br = Math.sin(this.breath * 1.3 + s) * 0.006;
-            const cr = pl.crouched ? 0.1 : 0;
-            // a pumping arm: forward and up, then back and down, the hand turning over as it goes
+            // Arms hang at the sides. In a run each is bent and swings with the opposite leg, from behind the hip to in
+            // front of the chest (u: 0 back … 1 forward; the target leads, since the hand follows it on a spring).
+            const run = smoothstep(0.05, 0.55, sp / 7.4), u = 0.5 + 0.5 * Math.sin(Math.PI * (c.body.stepN + c.body.s + s * 0.5) + 0.5 * run);
+            const br = Math.sin(this.breath * 1.3 + s) * 0.006, b = smoothstep(0, 0.7, brace);
+            let x = lerp(0.26, lerp(0.28, 0.21, u), run), y = lerp(-0.8, lerp(-0.66, -0.27, u), run), z = lerp(0.05, lerp(0.14, -0.46, u), run), pt = lerp(-1.15, lerp(-0.9, 0.75, u), run);
+            // crouched, they are held ready in front of the knees
+            if (pl.crouched) { x = 0.23; y = -0.5 + 0.05 * (u - 0.5) * run; z = -0.27 - 0.12 * (u - 0.5) * run; pt = -0.3; }
             // a landing brings the hands up in front, palms down, to steady it
-            view(s * (0.25 - 0.03 * run + 0.02 * run * cw) + s * 0.07 * brace,
-              -0.46 + cr + br + run * (0.1 + 0.08 * Math.max(0, sw) - 0.02 * cw) + 0.17 * brace,
-              -0.24 - run * 0.1 - sw * run * 0.18 - 0.2 * brace);
-            baseQuat(-s * (1.25 - 0.2 * run) * (1 - 0.8 * brace), 0.25 + run * (0.35 + 0.32 * sw) * (1 - brace) - 0.15 * brace, s * (0.12 * run * cw + 0.2 * brace));
-            H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 8 + brace * 10;
+            view(s * lerp(x, 0.31, b), lerp(y, -0.5, b) + br, lerp(z, -0.44, b));
+            baseQuat(-s * lerp(1.35, 0.25, b), lerp(pt, -0.15, b), s * 0.2 * b);
+            H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 20 + brace * 10;
             if (h.pre) {
               // standing where an edge can be taken: the hand comes up toward it
               const k = pl.crouched ? 0.75 : 0.7;
@@ -521,36 +518,15 @@
         H.setPose(pom, dt);
         H.applyPose(tremor, time);
 
-        // arm: two-bone IK from shoulder to wrist; the elbow hangs down and out, and flares as the hand goes overhead
-        const W = H.pos;
-        const over = smoothstep(0.05, 0.55, W.y - S.y);
-        S.y += SHRUG * over; S.x -= sy * 0.07 * over; S.z -= cy * 0.07 * over; // the shoulder lifts and comes forward as the arm goes up
-        _a.copy(W).sub(S);
-        let d = _a.length(), k = 1;
-        const full = (UPPER + FORE) * 0.995;
-        // a hold taken at full stretch is ahead of the body for a moment: the arm gives a little, and only then does
-        // the shoulder follow (hauling the shoulder up puts the whole sleeve in front of the eye)
-        if (d > full) {
-          k = Math.min(d / full, 1.3);
-          if (d > full * k) { S.addScaledVector(_a, (d - full * k) / d); _a.copy(W).sub(S); d = full * k; }
-        }
-        const U = UPPER * k, F = FORE * k;
-        const dir = _a.multiplyScalar(1 / Math.max(d, 1e-5));
-        const a0 = (U * U - F * F + d * d) / (2 * d);
-        const hgt = Math.sqrt(Math.max(0, U * U - a0 * a0));
-        const out = 0.75 + 0.3 * over, dn = -0.85 + 0.3 * over;
-        _b.set(cy * s * out + sy * 0.25, dn, -sy * s * out + cy * 0.25);
-        _b.addScaledVector(dir, -_b.dot(dir)).normalize();
-        const E = _c.copy(S).addScaledVector(dir, a0).addScaledVector(_b, hgt);
-        H.upper.position.copy(S); H.upper.lookAt(E);
-        H.upper.rotateY(Math.PI); // geometry runs along -Z
-        H.fore.position.copy(E); H.fore.lookAt(W); H.fore.rotateY(Math.PI);
-        H.upper.scale.z = k; H.fore.scale.z = k;
-        H.hand.position.copy(W); H.hand.quaternion.copy(H.quat);
+        this.pinned[i] = pinned;
       }
     }
+
+    // once the body has settled: the hands go on the ends of their arms
+    place() { for (const H of this.hands) { H.hand.position.copy(H.pos); H.hand.quaternion.copy(H.quat); } }
   }
 
   PA.Hands = Hands;
+  PA.shape = { taperCapsule, pillow };
   PA.HAND_POSES = POSES;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

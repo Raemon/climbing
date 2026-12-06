@@ -6,6 +6,8 @@
   const DT = 1 / 120;
   const $ = (id) => document.getElementById(id);
   const KEY = 'onsight/1';
+  // the camera out of the eye: beside and above the head, then back along the look, with room kept clear around it
+  const OTS = { side: 0.45, up: 0.18, back: 2.4, room: 0.22, head: 0.42 };
   // Prompts are glyphs, not sentences: keys, a mouse with a button filled in, and a chevron for "then".
   const K = (k, cls) => '<kbd' + (cls ? ' class="' + cls + '"' : '') + '>' + k + '</kbd>';
   const MS = (b) => '<svg class="ms ' + b + '" viewBox="0 0 16 24" aria-hidden="true"><rect class="body" x="1" y="1" width="14" height="22" rx="7"/><path class="L" d="M8 1.6A6.4 6.4 0 0 0 1.6 8v2H8z"/><path class="R" d="M8 1.6A6.4 6.4 0 0 1 14.4 8v2H8z"/><path class="split" d="M8 1v9M1 10h14"/></svg>';
@@ -39,19 +41,22 @@
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, grip: 'hold', quality: 'high', calm: calm ? 1 : 0, marks: 1 }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, grip: 'hold', quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'fp' }, saved.set || {});
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
-      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
+      this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1);
+      // the camera out of the eye: how far (0…1), how much of the way there is room for, and where that leaves it from the eye
+      this.viewK = 0; this.boom = { side: 1, back: 1 }; this.aim = new root.THREE.Vector3();
+      this.vr = new root.THREE.Vector3(); this.vu = new root.THREE.Vector3(); this.hit = {}; this.hitAxis = -1;
+      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0, aim: this.aim };
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
       this.fx = { dip: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, fov: { x: 0, v: 0 }, pit: { x: 0, v: 0 }, bob: 0, ground: 0, shake: 0, ab: 0, pulse: 0 };
-      this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1);
       this.hintId = null; this.hintUntil = 0; this.hintMin = 0; this.shown = {};
       this.marks = [null, null]; this.cand = [null, null];
       this.slow = 0; this.slowN = 0;
@@ -112,8 +117,8 @@
       q.value = Math.max(0, Q.indexOf(S.quality));
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
       sw('o-grip', 'grip', 'toggle', 'hold', () => { if (this.player) this.player.gripMode = S.grip; });
-      sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
-      $('keys').innerHTML = WASD + GAP + K('Space') + GAP + K('Shift') + GAP + MS('l') + MS('r') + GAP + K('Tab');
+      sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0); sw('o-view', 'view', 'ots', 'fp');
+      $('keys').innerHTML = WASD + GAP + K('Space') + GAP + K('Shift') + GAP + MS('l') + MS('r') + GAP + K('Tab') + GAP + K('V');
       $('title-cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
       $('b-resume').addEventListener('click', () => this.begin());
@@ -195,6 +200,7 @@
         const k = KEYS[e.code], playing = this.state === 'play' || this.state === 'transition' || this.state === 'dead';
         if (e.code === 'Tab' || e.code === 'KeyM') { if (playing || this.state === 'pause') { e.preventDefault(); if (!e.repeat) this.map(e.code === 'KeyM' ? !this.mapOn : true); } return; }
         if (e.code === 'Escape' && this.free && playing) { this.pause(); return; }
+        if (e.code === 'KeyV' && (playing || this.state === 'pause')) { if (!e.repeat) $('o-view').click(); return; }
         // a fall should cost seconds, not a trip to the mouse: R or Enter starts the next attempt
         const go = !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === (this.state === 'title' ? 'Space' : 'KeyR'));
         if (go && this.state === 'over') { e.preventDefault(); this.again(); return; }
@@ -344,7 +350,7 @@
     onDeath(e) {
       if (this.state === 'dead' || this.state === 'over') return;
       this.state = 'dead';
-      this.deathCause = e.cause;
+      this.deathCause = e.cause; this.deadY = this.camY;
       this.meta.attempts++; this.save();
       this.fx.shake = e.cause === 'abyss' ? 0 : 1; this.fx.ab = 1.5;
       this.endT = this.clock + (e.cause === 'gave' ? 0.6 : 2.5);
@@ -460,23 +466,33 @@
       const fovT = (6.5 * smoothstep(0, 1, pl.momentum) + (pl.mode === 'wallrun' ? 4 : 0) + clamp((-pl.vel.y - 9) / 14, 0, 1) * 8 + (pl.sliding ? 3 : 0) - (pl.charging ? 3 * pl.charge : 0)) * calm;
       spring(fx.fov, fovT, 6.5, 1, dt);
       fx.ground += ((grounded && !pl.sliding ? 1 : 0) - fx.ground) * (1 - Math.exp(-10 * dt));
-      fx.bob += sp * dt * (Math.PI / 1.5);
+      // the eye rides the stride the legs are on: lowest, and furthest toward the standing foot, as the hips pass over it
+      fx.bob = Math.PI * (R.body.stepN + R.body.s - R.body.duty);
       const run = clamp(sp / 7.4, 0, 1) * fx.ground * calm;
-      const bobY = Math.cos(fx.bob * 2) * 0.016 * run, bobX = Math.sin(fx.bob) * 0.011 * run;
+      const bobY = -Math.cos(fx.bob * 2) * 0.016 * run, bobX = -Math.cos(fx.bob) * 0.011 * run;
       fx.shake = Math.max(0, fx.shake - dt * 2.6); fx.ab = Math.max(0, fx.ab - dt * 2.2); fx.pulse = Math.max(0, fx.pulse - dt * 1.5);
       const shk = fx.shake * fx.shake * 0.05 * calm;
-      let roll = fx.roll.x + PA.noise1(this.clock * 31) * shk, dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
-      // the fall
-      if (pl.mode === 'dead' && this.deathCause !== 'abyss') { const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k); }
-      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      // out of the eye, or back into it
+      this.viewK = st === 'title' ? 0 : clamp(this.viewK + (this.set.view === 'ots' ? dt : -dt) * 3.4, 0, 1);
+      const vk = smoothstep(0, 1, this.viewK), fp = 1 - vk;
+      let roll = (fx.roll.x + PA.noise1(this.clock * 31) * shk) * (1 - 0.6 * vk), dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
+      // the fall: seen from inside, the eye goes down with the body; from outside, it stays to watch
+      if (pl.mode === 'dead' && this.deathCause !== 'abyss') {
+        const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)) * fp;
+        ey = lerp(ey, this.deadY, vk); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k);
+      }
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), spt = Math.sin(pitch);
       this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
+      this.fwd.set(-sy * cp, spt, -cy * cp);
       cam.position.copy(this.eye);
+      this.aim.set(0, 0, 0);
+      if (vk > 0) { this.shoulder(vk, cy, sy, cp, spt, dt); cam.position.add(this.aim); cam.position.x -= cy * bobX * vk; cam.position.y -= bobY * vk; cam.position.z += sy * bobX * vk; }
+      else this.boom.side = this.boom.back = 1;
       cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
       const fov = this.set.fov + fx.fov.x;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
-      const cp = Math.cos(pitch);
-      this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
+      const outside = cam.position.distanceToSquared(R.body.head) > OTS.head * OTS.head;
 
       // where would each hand land?
       if (playing && this.set.marks) {
@@ -497,17 +513,52 @@
       let fade = this.fade, fadeCol = this.fadeCol, crack = 0;
       if (pl.mode === 'dead') {
         if (this.deathCause === 'abyss') { fade = Math.max(fade, smoothstep(0.0, 1.1, pl.deadT)); const a = this.level.place.look.abyss; fadeCol = [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5]; }
-        else { crack = smoothstep(0, 0.12, pl.deadT); fade = Math.max(fade, smoothstep(0.9, 2.3, pl.deadT) * 0.94); fadeCol = [0, 0, 0]; }
+        else { crack = smoothstep(0, 0.12, pl.deadT) * fp; fade = Math.max(fade, smoothstep(0.9, 2.3, pl.deadT) * 0.94); fadeCol = [0, 0, 0]; }
       }
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
-        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && pl.mode !== 'dead' && st !== 'won',
+        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, bodyVisible: st !== 'title' && (vk > 0 || (pl.mode !== 'dead' && st !== 'won')), headVisible: vk > 0 && outside,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, crack, marks: this.marks,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
       this.hud(dt, low);
       this.snd.update(dt, { speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang', coil: pl.charging ? pl.charge : 0, gate: this.gateNear || 0, dead: pl.mode === 'dead' || st === 'over' });
+    }
+
+    // How much of a move of the camera (from x, y, z by dx, dy, dz) there is room for, 0…1, with OTS.room to spare beyond it.
+    // Looked for along the middle of the view and toward its corners. this.hitAxis: what stopped it faces along that axis.
+    room(x, y, z, dx, dy, dz) {
+      const w = this.level.world, len = Math.hypot(dx, dy, dz), r = this.vr, u = this.vu, hit = this.hit;
+      let best = 1; this.hitAxis = -1;
+      if (len < 1e-3) return 1;
+      const m = (len + OTS.room) / len;
+      for (let i = 0; i < 5; i++) {
+        const a = i ? (i & 1 ? 0.16 : -0.16) : 0, b = i ? (i & 2 ? 0.1 : -0.1) : 0;
+        const t = w.raycast(x + r.x * a + u.x * b, y + u.y * b, z + r.z * a + u.z * b, dx * m, dy * m, dz * m, hit);
+        const k = t > 1 ? 1 : Math.max(0, t * (len + OTS.room) - OTS.room) / len;
+        if (k < best) { best = k; this.hitAxis = hit.axis; }
+      }
+      return best;
+    }
+
+    // The camera out of the eye by vk: beside and above the head, then back along the look, as far as there is room each
+    // way. Where the ground (or a ceiling) stops it, it goes the rest of the way along that, level. Room is given up at
+    // once and taken back slowly; with none, the camera is in the eye again. Leaves this.aim: from the eye to the camera.
+    shoulder(vk, cy, sy, cp, spt, dt) {
+      const e = this.eye, f = this.fwd, bm = this.boom, ease = 1 - Math.exp(-5 * dt);
+      const settle = (was, k) => (k < was ? k : was + (k - was) * ease);
+      this.vr.set(cy, 0, -sy); this.vu.set(sy * spt, cp, cy * spt);
+      const up = OTS.up * vk, py = e.y + up;
+      bm.side = settle(bm.side, this.room(e.x, py, e.z, cy * OTS.side, 0, -sy * OTS.side));
+      const side = OTS.side * vk * bm.side, px = e.x + cy * side, pz = e.z - sy * side;
+      const bx = -f.x * OTS.back, by = -f.y * OTS.back, bz = -f.z * OTS.back;
+      const k = this.room(px, py, pz, bx, by, bz), rest = 1 - k, flat = k < 1 && this.hitAxis === 1 && Math.abs(f.y) > 0.25;
+      bm.back = settle(bm.back, k + (flat ? rest * this.room(px + bx * k, py + by * k, pz + bz * k, bx * rest, 0, bz * rest) : 0));
+      const ax = bx * bm.back * vk, ay = by * Math.min(bm.back, k) * vk, az = bz * bm.back * vk;
+      // with little room behind, it also comes in from the side, back to where the eye is
+      const near = smoothstep(0, 0.8, Math.hypot(ax, ay, az) / vk);
+      this.aim.set(cy * side * near + ax, up * near + ay, -sy * side * near + az);
     }
 
     hud(dt, low) {
@@ -573,7 +624,7 @@
         tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
         place(id) { g.loadPlace(id); g.fade = 0; g.fadeTo = 0; },
         // re-render the last frame from outside the body (to look at the hands)
-        view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0 }); g.R.frame(s); c.rotation.order = 'YXZ'; },
+        view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0, headVisible: true }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
         run(seed) { g.manual = true; g.newRun(seed); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
         info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.level.place.id }; },
