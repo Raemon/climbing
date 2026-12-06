@@ -1,106 +1,123 @@
-// region.js — the mountain as it is loaded: one shared world, the stretch you are in, the one you came from, and the
-// ones ahead. Stretches are raised at the end of a way on before you can see it and taken away once well behind. Pure.
+// region.js — the mountain as it is loaded: one shared world holding the tiles of voxel rock around the climber.
+// Tiles are grown (a little each frame) as the climber nears them and let go of once well behind. Pure.
 (function (root) {
   'use strict';
   const PA = root.PA;
+  const TILE = PA.Terrain.TILE;
+  const LOAD = 44, DROP = 64;
 
   class Region {
     constructor(seed) {
-      this.seed = seed >>> 0; this.world = new PA.World(); this.chunks = []; this.n = 0; this.current = null;
-      this.log = []; // { raised | dropped: chunk }, for whoever draws the mountain
-      this.world.killY = -80;
+      this.seed = seed >>> 0;
+      this.T = new PA.Terrain(this.seed);
+      this.world = new PA.World();
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null;
+      this.waterY = 0; this.world.killY = this.waterY - 1.3;
+      const T = this.T, S = T.summit, st = T.start;
+      // the fire on the summit: reach it and the climb is done
+      const gate = { lamp: true, x: S.x, z: S.z, y: S.y, hw: 3.2, h: 5 };
+      this.beacon = {
+        key: 'beacon', place: PA.PLACES.summit, seed: this.seed, world: this.world, alive: true, dirty: false,
+        boxes: [], props: [], pieces: [], lanterns: [], hints: [], gates: [gate], lamp: { x: S.x, y: S.y + 2.2, z: S.z },
+        bounds: { x0: S.x - 10, x1: S.x + 10, z0: S.z - 10, z1: S.z + 10, y0: S.y - 20, y1: S.y + 10 }, origin: { x: S.x, y: S.y, z: S.z },
+      };
+      this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
+      this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
 
-    clears() { const out = []; for (const c of this.chunks) for (const v of c.clear) out.push(v); return out; }
-
-    raise(id, gate, parent) {
-      const key = parent ? parent.key + '/' + gate.road : id;
-      const o = { world: this.world, clears: this.clears(), group0: ++this.n * 100000 };
-      if (gate) Object.assign(o, { origin: { x: gate.next.x, y: gate.next.y, z: gate.next.z }, heading: gate.next.heading, stitched: true });
-      let lvl;
-      try { lvl = PA.genLevel(id, PA.hashInt(this.seed, PA.hashStr(key)), o); } catch (e) { return null; }
-      Object.assign(lvl, { key, parent, gate, children: [], alive: true, dirty: false, n: this.n });
-      if (gate) gate.child = lvl;
-      if (parent) parent.children.push(lvl);
-      for (const p of lvl.culled) if (p.owner && p.owner !== lvl) p.owner.dirty = true;
-      this.chunks.push(lvl);
-      this.log.push({ raised: lvl });
-      this.updateKill();
-      return lvl;
+    // load everything around the start before the first frame
+    begin() {
+      const sp = this.spawn;
+      this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
+      this.update(sp.x, sp.z, Infinity);
+      sp.y = this.groundAt(sp.x, sp.z) + 0.02;
+      this.here.bounds.y0 = sp.y;
+      return this.here;
     }
 
-    begin(id) { const c = this.raise(id, null, null); this.current = c; return c; }
-
-    // the stretches worth keeping while standing in c
-    keep(c) {
-      const k = new Set([c]);
-      for (const ch of c.children) k.add(ch);
-      if (c.parent) { k.add(c.parent); for (const s of c.parent.children) k.add(s); }
-      return k;
+    groundAt(x, z) {
+      const q = this.world.query(x - 0.01, -20, z - 0.01, x + 0.01, 420, z + 0.01, []);
+      let y = -1e9;
+      for (const b of q) if (!b.thin && b.y1 > y) y = b.y1;
+      return y;
     }
 
-    // every way on out of c that has nothing beyond it yet. Returns the stretches raised.
-    raiseAhead(c) {
-      const out = [];
-      let ch;
-      while ((ch = this.raiseNext(c)) !== undefined) if (ch) out.push(ch);
-      return out;
+    keyOf(tx, tz) { return tx + ',' + tz; }
+
+    // tiles that should be standing around (x, z), nearest first
+    wanted(x, z) {
+      const out = [], r = Math.ceil(LOAD / TILE) + 1, cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
+      for (let tx = cx - r; tx <= cx + r; tx++) for (let tz = cz - r; tz <= cz + r; tz++) {
+        const d = this.distTo(tx, tz, x, z);
+        if (d < LOAD) out.push({ tx, tz, d });
+      }
+      return out.sort((a, b) => a.d - b.d);
     }
-    // one way on out of c: the stretch raised beyond it (null if there was no room), or undefined when none is left to raise
-    raiseNext(c) {
-      for (const g of c.gates) {
-        if (!g.dest || g.child || g.blocked) continue;
-        let ch = this.raise(g.dest, g, c);
-        if (!ch) {
-          // no room: let go of whatever is out of sight and try once more
-          this.dropAllBut(new Set([c, c.parent].filter(Boolean)));
-          ch = this.raise(g.dest, g, c);
+    distTo(tx, tz, x, z) {
+      const dx = Math.max(tx * TILE - x, 0, x - (tx + 1) * TILE), dz = Math.max(tz * TILE - z, 0, z - (tz + 1) * TILE);
+      return Math.hypot(dx, dz);
+    }
+
+    pending(x, z) { return !!this.job || this.wanted(x, z).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))); }
+
+    // keep the tiles around (x, z) standing; grow for up to ms milliseconds. Returns true when nothing is left to grow.
+    update(x, z, ms) {
+      const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
+      // let go of what is far behind
+      for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
+      while (now() - t0 < ms) {
+        if (!this.job) {
+          const w = this.wanted(x, z).find((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)));
+          if (!w) return true;
+          this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
-        if (!ch) g.blocked = true;
-        return ch;
+        const r = this.job.it.next();
+        if (r.done) { this.install(this.job, r.value); this.job = null; }
       }
-      return undefined;
-    }
-    pending(c) { return c.gates.some((g) => g.dest && !g.child && !g.blocked); }
-
-    // the climber now stands in c. Returns { dropped, raised }. lazy: leave the raising to raiseNext.
-    enter(c, lazy) {
-      if (c === this.current) return { dropped: [], raised: [] };
-      this.current = c;
-      const dropped = this.dropAllBut(this.keep(c));
-      const raised = lazy ? [] : this.raiseAhead(c);
-      return { dropped, raised };
+      return false;
     }
 
-    dropAllBut(keep) {
-      const gone = this.chunks.filter((c) => !keep.has(c));
-      if (!gone.length) return gone;
-      const W = this.world, touched = [];
-      for (const c of gone) {
-        c.alive = false;
-        this.log.push({ dropped: c });
-        for (const b of c.boxes) if (!b.dead) touched.push(b);
-        if (c.gate) c.gate.child = null;
-        if (c.parent) c.parent.children = c.parent.children.filter((x) => x !== c);
-        for (const ch of c.children) ch.parent = null;
+    install(job, t) {
+      const W = this.world, T = this.T;
+      const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, cy = (t.y0 + t.y1) / 2;
+      const c = {
+        key: this.keyOf(t.tx, t.tz), tx: t.tx, tz: t.tz, tile: true, seed: PA.hashInt(this.seed, t.tx * 7349 + t.tz * 131),
+        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false,
+        boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: [], lamp: null,
+        mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
+      };
+      for (const s of t.boxes) {
+        const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge });
+        b.chunk = c; c.boxes.push(b);
       }
-      W.removeBoxes(touched);
-      W.refreshLedges(touched);
+      W.addLedges(c.boxes);
+      W.reledge(this.seam(c).filter((b) => b.chunk !== c));
+      this.tiles.set(c.key, c); this.chunks.push(c);
+      this.log.push({ raised: c });
+    }
+
+    // boxes along the edges of a tile, on both sides: whose ledges change when a neighbour comes or goes
+    seam(c) {
+      const W = this.world, B = c.bounds, e = 0.4, out = new Set(), q = [];
+      const strips = [[B.x0 - e, B.z0 - e, B.x0 + e, B.z1 + e], [B.x1 - e, B.z0 - e, B.x1 + e, B.z1 + e], [B.x0 - e, B.z0 - e, B.x1 + e, B.z0 + e], [B.x0 - e, B.z1 - e, B.x1 + e, B.z1 + e]];
+      for (const s of strips) for (const b of W.query(s[0], -20, s[1], s[2], 420, s[3], q)) out.add(b);
+      return [...out];
+    }
+
+    drop(c) {
+      if (!c.alive) return;
+      const W = this.world;
+      c.alive = false;
+      W.removeBoxes(c.boxes);
+      W.reledge(this.seam(c));
       W.compact();
-      this.chunks = this.chunks.filter((c) => c.alive);
-      for (const c of this.chunks) c.boxes = c.boxes.filter((b) => !b.dead);
-      this.updateKill();
-      return gone;
+      this.tiles.delete(c.key);
+      this.chunks = this.chunks.filter((x) => x !== c);
+      this.log.push({ dropped: c });
     }
 
-    // the void starts well below the lowest stretch still standing (and at the water, where there is water)
-    updateKill() {
-      let y = Infinity;
-      for (const c of this.chunks) y = Math.min(y, c.bounds.y0 - 42);
-      if (this.waterY !== undefined) y = Math.max(y, this.waterY - 1.3);
-      this.world.killY = isFinite(y) ? y : -80;
-    }
-
+    placeAt(x, y, z) { return PA.PLACES[this.T.placeAt(x, y, z)]; }
+    updateKill() { this.world.killY = this.waterY - 1.3; }
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
 

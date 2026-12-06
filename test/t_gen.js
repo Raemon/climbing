@@ -1,35 +1,54 @@
 'use strict';
+// The voxel mountain: same seed, same rock; a summit well above the shore; a start you can stand on; holds of every
+// class growing out of the rock by themselves; tiles that meet flush.
 const path = require('path');
-for (const f of ['core', 'world', 'player', 'places', 'gen']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
-const N = +process.argv[2] || 12;
+const N = +process.argv[2] || 4;
 let fails = 0;
-for (const id of Object.keys(PA.PLACES)) {
-  let tb = 0, tl = 0, tt = 0, att = 0, miss = 0, exp = 0, types = {}, hmax = 0, hmin = 0;
-  for (let s = 1; s <= N; s++) {
-    const t0 = Date.now();
-    let L;
-    try { L = PA.genLevel(id, s * 1013); } catch (e) { fails++; console.log(id, 'seed', s, 'FAILED', e.message); continue; }
-    tt += Date.now() - t0; tb += L.world.boxes.length; tl += L.world.ledges.length; att += L.attempt;
-    for (const r of L.route) types[r.road[0] + ':' + r.type] = (types[r.road[0] + ':' + r.type] || 0) + 1;
-    hmax += L.bounds.y1; hmin += L.bounds.y0;
-    // every intended hold must exist as a ledge of the intended class
-    const out = [];
-    for (const e of L.expect) {
-      exp++;
-      L.world.ledgesNear(e.x, e.z, 0.6, out);
-      let ok = false;
-      for (const l of out) {
-        if (Math.abs(l.y - e.y) > 0.01) continue;
-        const px = l.alongZ ? l.e : PA.clamp(e.x, l.lo, l.hi), pz = l.alongZ ? PA.clamp(e.z, l.lo, l.hi) : l.e;
-        if (Math.hypot(px - e.x, pz - e.z) < 0.08 && l.cls === e.cls) ok = true;
-      }
-      if (!ok) { miss++; if (miss < 4) console.log('  missing hold', id, s, JSON.stringify(e)); }
-    }
-    if (L.gates.length !== (id === 'summit' ? 1 : 1 + (PA.PLACES[id].high ? 1 : 0) + (PA.PLACES[id].hidden ? 1 : 0))) console.log('  gate count wrong', id, s, L.gates.length);
+const fail = (...a) => { fails++; console.log('  FAIL', ...a); };
+const grow = (T, tx, tz) => { const it = T.tile(tx, tz); let r; while (!(r = it.next()).done); return r.value; };
+
+for (let s = 1; s <= N; s++) {
+  const seed = s * 1013;
+  let t0 = Date.now();
+  const T = new PA.Terrain(seed), S = T.summit, st = T.start;
+  const tInit = Date.now() - t0;
+  if (S.y - st.y < 120) fail('seed', s, 'summit only', (S.y - st.y).toFixed(0), 'm above the start');
+  if (T.placeAt(st.x, st.y, st.z) !== 'cistern') fail('seed', s, 'start is not in the gorge');
+  if (T.placeAt(S.x, S.y + 1, S.z) !== 'summit') fail('seed', s, 'summit is not the summit');
+
+  // the same tile twice is the same rock
+  const tx = Math.floor((st.x + S.x) / 2 / 16), tz = Math.floor((st.z + S.z) / 2 / 16);
+  t0 = Date.now();
+  const a = grow(T, tx, tz);
+  const tTile = Date.now() - t0;
+  const b = grow(new PA.Terrain(seed), tx, tz);
+  if (a.boxes.length !== b.boxes.length || a.mesh.pos.length !== b.mesh.pos.length || a.boxes.some((x, i) => x.y1 !== b.boxes[i].y1 || x.x0 !== b.boxes[i].x0)) fail('seed', s, 'not deterministic');
+
+  // neighbouring tiles agree where they meet: a column on either side of the seam sees the same rock
+  const c = grow(T, tx + 1, tz);
+  const colTop = (t, x, z) => { let y = -1e9; for (const q of t.boxes) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) y = Math.max(y, q.y1); return y; };
+  let seamDiff = 0;
+  for (let k = 0; k < 32; k++) {
+    const z = tz * 16 + 0.25 + k * 0.5, xe = (tx + 1) * 16;
+    seamDiff = Math.max(seamDiff, Math.abs(colTop(a, xe - 0.25, z) - colTop(c, xe + 0.25, z)));
   }
-  console.log(id.padEnd(10), 'boxes', (tb / N) | 0, 'ledges', (tl / N) | 0, 'ms', (tt / N) | 0, 'retries', att, 'holds', exp, 'missing', miss, 'y', (hmin / N).toFixed(0), '..', (hmax / N).toFixed(0));
-  console.log('   ', Object.keys(types).sort().map((k) => k + ' ' + types[k]).join(', '));
+  if (seamDiff > 12) fail('seed', s, 'seam step of', seamDiff, 'm');
+
+  // stand at the start; holds of every kind somewhere on the way up
+  const R = new PA.Region(seed);
+  const here = R.begin();
+  const pl = new PA.Player(R.world);
+  pl.reset(here.spawn);
+  const inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: here.spawn.yaw, pitch: 0 };
+  for (let i = 0; i < 240; i++) pl.tick(1 / 120, inp);
+  if (!pl.onGround || pl.mode === 'dead' || Math.abs(pl.pos.y - here.spawn.y) > 0.6) fail('seed', s, 'cannot stand at the start', pl.mode, pl.pos.y.toFixed(2), here.spawn.y.toFixed(2));
+  const cls = [0, 0, 0];
+  for (const L of R.world.ledges) cls[L.cls]++;
+  if (cls.some((n) => n < 50)) fail('seed', s, 'too few holds of some class', cls);
+  console.log('seed', s, 'summit', S.y.toFixed(0), 'start', st.y.toFixed(1), '| init ms', tInit, 'tile ms', tTile, 'boxes', a.boxes.length, 'tris', a.mesh.shade.length / 3,
+    '| loaded', R.tiles.size, 'tiles, holds tips/half/full', cls.join('/'), 'seam', seamDiff.toFixed(2));
 }
 console.log('fails', fails);
 if (fails) process.exit(1);

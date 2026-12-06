@@ -1,17 +1,18 @@
 // world.js — axis-aligned box world, spatial hash, ledge extraction. Pure.
-// One world holds every stretch of mountain that is loaded; stretches come and go as the climber moves.
+// One world holds every tile of mountain that is loaded; tiles come and go as the climber moves.
 (function (root) {
   'use strict';
   const PA = root.PA;
 
-  const CELL = 4, LCELL = 2, OFF = 8192, MUL = 16384;
-  const key = (ix, iz) => (ix + OFF) * MUL + (iz + OFF);
+  // boxes and ledges are hashed in 3D: a cliff of small voxels stacks hundreds of them over one patch of ground
+  const CELL = 2, YCELL = 2, LCELL = 2, LYCELL = 2, OFF = 4096, MUL = 8192, YOFF = 512;
+  const key = (ix, iz, iy) => ((iy + YOFF) * MUL + (ix + OFF)) * MUL + (iz + OFF);
 
   class World {
     constructor() {
       this.boxes = [];
       this.grid = new Map();
-      this.ledges = [];
+      this.nLedges = 0;
       this.lgrid = new Map();
       this.stamp = 1;
       this.killY = -80;
@@ -33,8 +34,9 @@
     _insert(b) {
       const ix0 = Math.floor(b.x0 / CELL), ix1 = Math.floor(b.x1 / CELL);
       const iz0 = Math.floor(b.z0 / CELL), iz1 = Math.floor(b.z1 / CELL);
-      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-        const k = key(ix, iz);
+      const iy0 = Math.floor(b.y0 / YCELL), iy1 = Math.floor(b.y1 / YCELL);
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+        const k = key(ix, iz, iy);
         let a = this.grid.get(k);
         if (!a) { a = []; this.grid.set(k, a); }
         a.push(b);
@@ -55,8 +57,9 @@
       const st = ++this.stamp;
       const ix0 = Math.floor(x0 / CELL), ix1 = Math.floor(x1 / CELL);
       const iz0 = Math.floor(z0 / CELL), iz1 = Math.floor(z1 / CELL);
-      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-        const a = this.grid.get(key(ix, iz));
+      const iy0 = Math.floor(y0 / YCELL), iy1 = Math.floor(y1 / YCELL);
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+        const a = this.grid.get(key(ix, iz, iy));
         if (!a) continue;
         for (let j = 0; j < a.length; j++) {
           const b = a[j];
@@ -73,8 +76,9 @@
       const st = ++this.stamp;
       const ix0 = Math.floor(x0 / CELL), ix1 = Math.floor(x1 / CELL);
       const iz0 = Math.floor(z0 / CELL), iz1 = Math.floor(z1 / CELL);
-      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-        const a = this.grid.get(key(ix, iz));
+      const iy0 = Math.floor(y0 / YCELL), iy1 = Math.floor(y1 / YCELL);
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+        const a = this.grid.get(key(ix, iz, iy));
         if (!a) continue;
         for (let j = 0; j < a.length; j++) {
           const b = a[j];
@@ -98,8 +102,9 @@
       const st = ++this.stamp;
       const ix0 = Math.floor(qx0 / CELL), ix1 = Math.floor(qx1 / CELL);
       const iz0 = Math.floor(qz0 / CELL), iz1 = Math.floor(qz1 / CELL);
-      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-        const a = this.grid.get(key(ix, iz));
+      const iy0 = Math.floor(qy0 / YCELL), iy1 = Math.floor(qy1 / YCELL);
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+        const a = this.grid.get(key(ix, iz, iy));
         if (!a) continue;
         for (let j = 0; j < a.length; j++) {
           const b = a[j];
@@ -151,17 +156,24 @@
     // Every top edge with room in front of it is something to hold. Ledges are kept per box, so a stretch of
     // mountain can be added to or taken out of the world without recomputing the rest.
     buildLedges() {
-      this.ledges = []; this.lgrid = new Map();
+      this.nLedges = 0; this.lgrid = new Map();
       for (const b of this.boxes) b.ledges = null;
       this.addLedges(this.boxes);
       return this.ledges;
+    }
+
+    // every ledge standing (slow: for tests and tools)
+    get ledges() {
+      const out = [];
+      for (const b of this.boxes) if (b.ledges && !b.dead) for (const L of b.ledges) out.push(L);
+      return out;
     }
 
     addLedges(boxes) {
       for (const b of boxes) {
         if (b.dead || !b.solid || b.noLedge) continue;
         const ls = (b.ledges = this._ledgesOf(b));
-        for (const L of ls) { L.id = this.ledges.length; this.ledges.push(L); this._insertLedge(L); }
+        for (const L of ls) { L.id = this.nLedges++; this._insertLedge(L); }
       }
     }
 
@@ -173,6 +185,13 @@
       }
       this._dropLedges(seen);
       this.addLedges(seen);
+    }
+
+    // work out again the ledges of exactly these boxes (their neighbours have changed)
+    reledge(boxes) {
+      const live = boxes.filter((b) => !b.dead);
+      this._dropLedges(live);
+      this.addLedges(live);
     }
 
     // take boxes out of the world for good
@@ -196,23 +215,22 @@
     _unindex(b) {
       const ix0 = Math.floor(b.x0 / CELL), ix1 = Math.floor(b.x1 / CELL);
       const iz0 = Math.floor(b.z0 / CELL), iz1 = Math.floor(b.z1 / CELL);
-      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-        const a = this.grid.get(key(ix, iz));
+      const iy0 = Math.floor(b.y0 / YCELL), iy1 = Math.floor(b.y1 / YCELL);
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+        const a = this.grid.get(key(ix, iz, iy));
         if (a) { const j = a.lastIndexOf(b); if (j >= 0) a.splice(j, 1); }
       }
     }
 
     _dropLedges(boxes) {
-      let any = false;
       for (const b of boxes) {
         if (!b.ledges) continue;
         for (const L of b.ledges) {
-          L.gone = true; any = true;
+          L.gone = true; this.nLedges--;
           for (const k of L.keys) { const a = this.lgrid.get(k); if (a) { const j = a.indexOf(L); if (j >= 0) a.splice(j, 1); } }
         }
         b.ledges = null;
       }
-      if (any) { this.ledges = this.ledges.filter((L) => !L.gone); for (let i = 0; i < this.ledges.length; i++) this.ledges[i].id = i; }
     }
 
     _insertLedge(L) {
@@ -222,7 +240,7 @@
       for (let i = 0; i <= n; i++) {
         const t = L.lo + (L.len * i) / n;
         const x = L.alongZ ? L.e : t, z = L.alongZ ? t : L.e;
-        const k = key(Math.floor(x / LCELL), Math.floor(z / LCELL));
+        const k = key(Math.floor(x / LCELL), Math.floor(z / LCELL), Math.floor(L.y / LYCELL));
         if (k === last) continue;
         last = k;
         let a = this.lgrid.get(k);
@@ -249,6 +267,7 @@
       const inside = (list, t) => { for (let i = 0; i < list.length; i += 2) if (t > list[i] && t < list[i + 1]) return true; return false; };
       const y = b.y1;
       for (let s = 0; s < 4; s++) {
+        if (b.sides !== undefined && !(b.sides & (1 << s))) continue; // the builder knows this side is closed
         const nx = s === 0 ? 1 : s === 1 ? -1 : 0, nz = s === 2 ? 1 : s === 3 ? -1 : 0;
         const alongZ = nx !== 0;
         const lo = alongZ ? b.z0 : b.x0, hi = alongZ ? b.z1 : b.x1;
@@ -284,13 +303,15 @@
       return out;
     }
 
-    ledgesNear(x, z, r, out) {
+    // ledges within r of (x, z) whose height lies in [y0, y1]
+    ledgesNear(x, z, r, out, y0, y1) {
       out.length = 0;
       const st = ++this.stamp;
       const ix0 = Math.floor((x - r) / LCELL), ix1 = Math.floor((x + r) / LCELL);
       const iz0 = Math.floor((z - r) / LCELL), iz1 = Math.floor((z + r) / LCELL);
-      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-        const a = this.lgrid.get(key(ix, iz));
+      const iy0 = Math.floor(y0 / LYCELL), iy1 = Math.floor(y1 / LYCELL);
+      for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+        const a = this.lgrid.get(key(ix, iz, iy));
         if (!a) continue;
         for (let j = 0; j < a.length; j++) { const L = a[j]; if (L.st !== st) { L.st = st; out.push(L); } }
       }
