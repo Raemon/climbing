@@ -2,6 +2,8 @@
 
 A first-person climbing game. Each run is generated from a seed, you get one life, and every route ends at the same summit.
 
+The mountain is one continuous place. It rises from a flooded gorge through terraces, cliffs full of swallows, sulfur vents, a hermitage, an icefall and a long ridge to the summit, and the next stretch of rock grows out of the one you are on as you near it. Not all of it is there for you: there are holds that lead nowhere, ledges that happen to go somewhere, ruins, rope bridges, beacons, and other travellers on their own way up.
+
 Play it at https://raemon.github.io/climbing/
 
 ## Controls
@@ -32,7 +34,9 @@ GitHub Pages serves the `gh-pages` branch, which holds only the built `index.htm
 
 ## Layout
 
-- `src/core.js`, `world.js`, `player.js`, `places.js`, `gen.js`: the simulation. Runs in Node with no browser.
+- `src/core.js`, `world.js`, `player.js`, `places.js`, `gen.js`, `region.js`: the simulation. Runs in Node with no browser. `gen.js` grows one stretch of mountain; `region.js` keeps the stretches around the climber standing and stitches new ones on ahead.
+- `src/rock.js`: turns the collision boxes into weathered rock meshes, and the stone shader.
+- `src/life.js`: trees, grass, birds, flags, bridges, waterfalls, fires, smoke and other travellers.
 - `src/hands.js`, `render.js`, `audio.js`, `game.js`: drawing, sound, input, screens.
 - `src/shell.html`: the page the scripts are folded into.
 
@@ -42,4 +46,4 @@ GitHub Pages serves the `gh-pages` branch, which holds only the built `index.htm
 npm test
 ```
 
-Runs the movement, climbing, click-versus-hold and level-generation checks. `node test/bot.js 1,2,3 0.3 all` sends a scripted climber over every link of every place for the given seeds. The `test/p_*.js` scripts drive the built page in a browser and need Playwright.
+Runs the movement, climbing, click-versus-hold, level-generation and streaming checks (`t_chain.js` raises stretch after stretch and checks each one stitches onto the last). `node test/bot.js 1,2,3 0.3 all` sends a scripted climber over every link of every place for the given seeds. The `test/p_*.js` scripts drive the built page in a browser and need Playwright.

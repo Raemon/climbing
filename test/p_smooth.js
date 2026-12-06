@@ -28,7 +28,7 @@ module.exports = async (page, shot) => {
       }
       out[name] = { maxV: +maxV.toFixed(2), maxA: +maxA.toFixed(0), at: maxAat, avgA: +(sumA / n).toFixed(1), maxRollDeg: +(maxRoll * 57.3).toFixed(1), rollRate: +(maxRollRate * 57.3).toFixed(0), fovRate: +maxFovRate.toFixed(0), modes, info: D.info() };
     };
-    const L = g.level, r0 = L.route[0], F = PA.genFrame(r0.from, r0.dir);
+    const L = g.chunk, r0 = L.route[0], F = PA.genFrame(r0.from, r0.dir);
     const yaw0 = Math.atan2(-F.f[0], -F.f[1]);
     const keys = ['f', 'b', 'l', 'r', 'jump', 'crouch', 'hl', 'hr'];
     const clear = () => keys.forEach((k) => D.key(k, false));

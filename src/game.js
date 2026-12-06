@@ -1,4 +1,6 @@
-// game.js — input, the loop, the camera, the run, and the little that is drawn over the view.
+// game.js — input, the loop, the camera, the climb, and the little that is drawn over the view. The mountain streams
+// in around the climber: each stretch is raised beyond the last one's way on, and the light and the sound drift
+// from one stretch's to the next's as you cross between them.
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -55,7 +57,7 @@
       this.hintId = null; this.hintUntil = 0; this.hintMin = 0; this.shown = {};
       this.marks = [null, null]; this.cand = [null, null];
       this.slow = 0; this.slowN = 0;
-      this.trans = null; this.fade = 1; this.fadeCol = [0, 0, 0];
+      this.fade = 1; this.fadeCol = [0, 0, 0];
       this.ui();
       this.bind();
       this.resize();
@@ -68,30 +70,89 @@
     save() { writeSave({ set: this.set, meta: this.meta }); }
 
     // ---------------------------------------------------------------- run
-    newRun(seed) {
-      this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, n: this.meta.attempts + 1, path: [], t: 0 };
-      this.trans = null; this.fresh = true;
+    newRun(seed, from) {
+      this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
+      this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
-      this.loadPlace('cistern');
-    }
-
-    loadPlace(id) {
-      const lvl = PA.genLevel(id, PA.hashInt(this.run.seed, PA.hashStr(id)));
-      if (lvl.place.look.water) { lvl.waterY = lvl.bounds.y0 - 11; lvl.world.killY = lvl.waterY - 1.3; }
-      this.level = lvl;
-      const pl = (this.player = new PA.Player(lvl.world));
+      this.R.reset();
+      const reg = (this.region = new PA.Region(this.run.seed));
+      const c = reg.begin(from || 'cistern');
+      if (c.place.look.water) { reg.waterY = c.bounds.y0 - 11; reg.updateKill(); }
+      reg.raiseAhead(c);
+      this.chunk = c;
+      const pl = (this.player = new PA.Player(reg.world));
       pl.gripMode = this.set.grip;
-      pl.reset(lvl.spawn);
-      this.yaw = lvl.spawn.yaw; this.pitch = 0.04;
+      pl.reset(c.spawn);
+      this.yaw = c.spawn.yaw; this.pitch = 0.04;
       this.camPY = this.camY = pl.eye.y;
-      this.R.setLevel(lvl);
-      this.snd.setPlace(lvl.place);
-      this.run.path.push(id);
-      this.meta.seen[id] = 1; this.save();
-      this.shown = {}; this.hintId = null;
-      this.baseY = pl.pos.y;
+      this.drain(true);
+      this.R.setWater(reg.waterY);
+      this.R.setLook(c.place, { cloudY: c.bounds.y0 - 70 }, true);
+      this.snd.setPlace(c.place, true);
+      this.arrived(c);
+      this.shown = {}; this.hintId = null; this.surface = 'rock';
       for (const k in this.held) this.held[k] = false;
       this.R.warm();
+    }
+
+    // what the region raised and let go of since last asked, handed to the renderer
+    drain(now) {
+      const reg = this.region;
+      for (const e of reg.log) { if (e.raised) this.R.addChunk(e.raised, now); else this.R.removeChunk(e.dropped); }
+      reg.log.length = 0;
+      for (const c of reg.chunks) if (c.dirty) { c.dirty = false; this.R.refreshChunk(c, now); }
+    }
+
+    arrived(c) {
+      const id = c.place.id, path = this.run.path, prev = path[path.length - 1];
+      if (prev !== id) {
+        path.push(id);
+        this.meta.seen[id] = 1; this.save();
+        if (prev) { this.snd.arrive(); this.where(c.place.name); }
+      }
+      if (c.gate && c.gate.road === 'hidden' && c.parent) { this.meta.hidden[c.parent.place.id] = 1; this.save(); }
+    }
+
+    // the stretch under the climber's feet (or hands), if it is one that is standing
+    chunkUnder() {
+      const pl = this.player, W = this.region.world, q = this._cq || (this._cq = []);
+      const probe = (x, y, z, r) => { for (const b of W.query(x - r, y - 0.14, z - r, x + r, y + 0.03, z + r, q)) if (b.chunk && b.chunk.alive && !b.dead && !b.scenery) return b; return null; };
+      let b = null;
+      if (pl.onGround) b = probe(pl.pos.x, pl.pos.y, pl.pos.z, 0.3);
+      else if (pl.mode === 'hang') for (const h of pl.hands) if (!b && h.state === 'grip' && h.hold) b = probe(h.hold.x, h.hold.y, h.hold.z, 0.12);
+      if (b) this.surface = this.surfaceOf(b, b.chunk.place.look);
+      return b ? b.chunk : null;
+    }
+
+    surfaceOf(b, L) {
+      switch (b.kind) { case 'beam': case 'bar': case 'post': case 'door': return 'wood'; case 'gate': case 'ruin': return 'stone'; }
+      if (L.ice && L.snow > 0.5) return b.kind === 'plat' ? 'snow' : 'ice';
+      if (L.snow > 0.5) return 'snow';
+      if (L.rock === 'basalt' || L.rock === 'sandstone') return 'gravel';
+      if (L.moss > 0.5 && b.kind !== 'plat' && b.kind !== 'hold') return 'grass';
+      return 'rock';
+    }
+
+    // crossing from one stretch into the next: let go of what is far behind, start raising what lies ahead
+    stream() {
+      const reg = this.region, c = this.chunkUnder();
+      if (c && c !== reg.current) {
+        reg.enter(c, true);
+        this.chunk = c;
+        this.R.setLook(c.place, { cloudY: c.bounds.y0 - 70 });
+        this.snd.setPlace(c.place);
+        this.arrived(c);
+      }
+    }
+
+    // a fictional height: how far up the mountain this stretch sits, plus how far up it you are
+    altitude() { const c = this.chunk, pl = this.player; return Math.max(0, c.place.alt + (pl.pos.y - c.origin.y)); }
+
+    where(name) {
+      const el = $('where');
+      if (!el) return;
+      el.textContent = name; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+      clearTimeout(this.whereT); this.whereT = setTimeout(() => el.classList.remove('on'), 4200);
     }
 
     // ---------------------------------------------------------------- ui wiring
@@ -117,7 +178,7 @@
       $('title-cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
       $('b-resume').addEventListener('click', () => this.begin());
-      $('b-abandon').addEventListener('click', () => { if (this.state === 'pause') { this.state = 'play'; this.player.die('fall', 0); this.player.events.length = 0; this.snd.suspend(false); this.onDeath({ cause: 'gave' }); } });
+      $('b-abandon').addEventListener('click', () => { if (this.state === 'pause') { this.state = 'play'; this.player.die('fall', 0); this.player.events.length = 0; this.snd.suspend(false); this.onDeath({ cause: 'gave' }); this.snd.event({ type: 'die', cause: 'gave' }); } });
       // anywhere on the end screen starts the next attempt, once it has had a moment to be seen
       $('s-over').addEventListener('click', () => this.again());
     }
@@ -166,14 +227,14 @@
       this.wantPlay = false;
       if (this.state === 'over' || this.state === 'won') return;
       const first = this.state === 'title' || this.state === 'ready';
-      this.state = this.player.mode === 'dead' ? 'dead' : this.trans ? 'transition' : 'play';
+      this.state = this.player.mode === 'dead' ? 'dead' : 'play';
       this.show(null);
       this.canvas.focus({ preventScroll: true });
       if (first || this.fresh) { this.fresh = false; this.fade = 1; this.fadeTo = 0; this.fadeRate = 0.9; this.fadeCol = [0, 0, 0]; if (!this.meta.learned.move) this.hint('move', 9); }
     }
 
     pause() {
-      if (this.state !== 'play' && this.state !== 'transition') return;
+      if (this.state !== 'play') return;
       this.state = 'pause';
       for (const k in this.held) this.held[k] = false;
       this.snd.suspend(true);
@@ -187,12 +248,12 @@
         this.locked = doc.pointerLockElement === this.canvas;
         // a capture that arrives after a refused first request ends the free-mouse fallback
         if (this.locked) { this.everLocked = true; this.free = false; if (this.wantPlay || this.state === 'pause') this.play(); }
-        else if (this.state === 'play' || this.state === 'transition') { this.pause(); this.holdResume(1300); }
+        else if (this.state === 'play') { this.pause(); this.holdResume(1300); }
         else if (this.state === 'dead') { /* stay; the death card will come */ }
       });
       doc.addEventListener('pointerlockerror', () => this.lockFailed());
       doc.addEventListener('keydown', (e) => {
-        const k = KEYS[e.code], playing = this.state === 'play' || this.state === 'transition' || this.state === 'dead';
+        const k = KEYS[e.code], playing = this.state === 'play' || this.state === 'dead';
         if (e.code === 'Tab' || e.code === 'KeyM') { if (playing || this.state === 'pause') { e.preventDefault(); if (!e.repeat) this.map(e.code === 'KeyM' ? !this.mapOn : true); } return; }
         if (e.code === 'Escape' && this.free && playing) { this.pause(); return; }
         // a fall should cost seconds, not a trip to the mouse: R or Enter starts the next attempt
@@ -217,7 +278,7 @@
       doc.addEventListener('contextmenu', (e) => e.preventDefault());
       let lastBig = 0;
       doc.addEventListener('mousemove', (e) => {
-        if (!(this.locked || (this.free && (this.state === 'play' || this.state === 'transition')))) return;
+        if (!(this.locked || (this.free && this.state === 'play'))) return;
         if (this.state === 'pause' || this.state === 'over' || this.state === 'won') return;
         let mx = e.movementX || 0, my = e.movementY || 0;
         // some browsers emit one huge bogus delta when the lock re-centres
@@ -260,7 +321,7 @@
         inp.grabPressed[0] = !!la.hl; inp.grab[0] = !!(h.hl || la.hl);
         inp.grabPressed[1] = !!la.hr; inp.grab[1] = !!(h.hr || la.hr);
       } else {
-        inp.mx = 0; inp.mz = this.state === 'transition' && this.trans && this.trans.phase === 0 ? 1 : 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = false;
+        inp.mx = 0; inp.mz = 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = false;
         inp.grab[0] = inp.grab[1] = inp.grabPressed[0] = inp.grabPressed[1] = false;
       }
       for (const k in la) la[k] = false;
@@ -268,14 +329,15 @@
       this.camPY = pl.eye.y + pl.stepOff;
       pl.tick(DT, inp);
       this.camY = pl.eye.y + pl.stepOff;
-      for (const e of pl.events) this.onEvent(e);
+      for (const e of pl.events) { if (!e.surface) e.surface = this.surface; this.onEvent(e); }
       pl.events.length = 0;
       // the knee spring steps with the sim and is interpolated with the eye, so an impact and its give land on the same frame
       this.dipP = this.fx.dip.x; spring(this.fx.dip, 0, 13, 0.6, DT);
       if (this.state === 'play') {
         this.run.t += DT;
         if (!this.meta.learned.move && (inp.mx || inp.mz) && this.run.t > 3) { this.meta.learned.move = 1; }
-        this.checkGates();
+        this.run.alt = Math.max(this.run.alt, this.altitude());
+        this.checkLamp();
       }
     }
 
@@ -308,25 +370,10 @@
       }
     }
 
-    checkGates() {
-      const pl = this.player, p = pl.pos;
-      for (const g of this.level.gates) {
-        const dx = p.x - g.x, dz = p.z - g.z;
-        if (g.lamp) { if (Math.hypot(dx, dz) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win(); continue; }
-        const along = dx * g.fx + dz * g.fz, lat = dx * g.fz - dz * g.fx;
-        if (Math.abs(along) < 0.4 && Math.abs(lat) < g.hw && p.y > g.y - 0.4 && p.y < g.y + g.h) { this.enter(g); return; }
-      }
-    }
-
-    enter(g) {
-      if (this.trans) return;
-      const c = PA.EXIT[g.road].color;
-      this.trans = { g, phase: 0, t: 0 };
-      this.state = 'transition';
-      this.fadeCol = [lerp(c[0], 1, 0.55), lerp(c[1], 1, 0.55), lerp(c[2], 1, 0.55)]; this.fadeTo = 1; this.fadeRate = 2.2;
-      if (g.road === 'hidden') { this.meta.hidden[this.level.place.id] = 1; }
-      this.snd.swell(true);
-      this.unhint();
+    // the fire at the top
+    checkLamp() {
+      const p = this.player.pos;
+      for (const g of this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
     }
 
     win() {
@@ -349,7 +396,6 @@
       this.fx.shake = e.cause === 'abyss' ? 0 : 1; this.fx.ab = 1.5;
       this.endT = this.clock + (e.cause === 'gave' ? 0.6 : 2.5);
       this.unhint();
-      if (e.cause === 'gave') this.snd.shatter('fall');
     }
 
     // one end screen: how high (or how long, if you topped out), the map, and a way to go again
@@ -358,7 +404,7 @@
       const el = $('over-score'), pl = this.player;
       el.classList.toggle('won', won);
       $('s-over').classList.toggle('won', won);
-      el.innerHTML = won ? fmtTime(this.run.t) : Math.round(this.level.place.alt + pl.stats.maxY - this.baseY) + '<small>m</small>';
+      el.innerHTML = won ? fmtTime(this.run.t) : Math.round(this.run.alt) + '<small>m</small>';
       $('over-map').innerHTML = this.mapSvg(!won);
       if (document.pointerLockElement) document.exitPointerLock();
       this.show('s-over');
@@ -366,7 +412,7 @@
 
     // ---------------------------------------------------------------- map
     mapSvg(fell) {
-      const m = this.meta, here = this.level.place.id, path = this.run.path;
+      const m = this.meta, here = this.chunk.place.id, path = this.run.path;
       let edges = '', nodes = '';
       const seenNode = {};
       for (const id in PA.PLACES) {
@@ -386,13 +432,13 @@
       }
       for (const id in NODES) {
         const n = NODES[id], s = seenNode[id], r = id === 'summit' ? 7 : 5;
-        // a level you have stood in takes its own colour; one you have only seen a door to is a ring; the rest are specks
+        // a stretch you have stood in takes its own colour; one you have only seen a way on to is a ring; the rest are specks
         const c = PA.PLACES[id].look.horizon, col = 'rgb(' + c.map((v) => Math.round(lerp(v, 1, 0.3) * 255)).join(',') + ')';
         const style = s === 1 ? 'stroke:' + col + (path.indexOf(id) >= 0 || (id === 'summit' && m.lit) ? ';fill:' + col : '') : s ? 'stroke:var(--dim)' : '';
         nodes += '<circle class="node" cx="' + n[0] + '" cy="' + n[1] + '" r="' + (s ? r : 2) + '" style="' + style + '"/>';
         if (id === here) nodes += '<circle class="halo' + (fell ? ' fell' : '') + '" cx="' + n[0] + '" cy="' + n[1] + '" r="' + (r + 5) + '"/>';
       }
-      return '<svg class="mapsvg" viewBox="60 10 280 440" role="img" aria-label="Map of the building">' + edges + nodes + '</svg>';
+      return '<svg class="mapsvg" viewBox="60 10 280 440" role="img" aria-label="Map of the mountain">' + edges + nodes + '</svg>';
     }
 
     map(on) {
@@ -421,34 +467,31 @@
 
     advance(dt) {
       this.clock += dt;
-      const st = this.state, sim = st === 'play' || st === 'dead' || st === 'transition' || st === 'won';
+      const st = this.state, sim = st === 'play' || st === 'dead' || st === 'won';
       if (sim) {
         this.acc += dt; let n = 0;
         while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; }
         if (n === 14) this.acc = 0;
       }
-      // transitions
-      if (this.trans) {
-        const tr = this.trans; tr.t += dt;
-        if (tr.phase === 0 && this.fade > 0.985) {
-          this.loadPlace(tr.g.dest);
-          tr.phase = 1; this.fadeTo = 0; this.fadeRate = 0.75; this.acc = 0;
-          this.state = this.state === 'pause' ? 'pause' : 'play'; this.trans = null;
-          this.snd.swell(false);
-          this.last = root.performance.now() / 1000;
-        }
+      // the mountain ahead: one stretch raised per frame at most, drawn a little each frame
+      if (st === 'play' || st === 'won') {
+        this.streamT = (this.streamT || 0) - dt;
+        if (this.streamT <= 0) { this.streamT = 0.1; this.stream(); }
+        const reg = this.region;
+        if (reg.pending(reg.current)) reg.raiseNext(reg.current);
       }
+      this.drain(false);
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
       this.draw(dt, sim ? this.acc / DT : 1);
     }
 
     draw(dt, alpha) {
       const pl = this.player, fx = this.fx, R = this.R, cam = R.camera, st = this.state, calm = this.set.calm ? 0.25 : 1;
-      const playing = st === 'play' || st === 'transition';
+      const playing = st === 'play';
       // eye
       let ex = lerp(pl.prevEye.x, pl.eye.x, alpha), ey = lerp(this.camPY, this.camY, alpha), ez = lerp(pl.prevEye.z, pl.eye.z, alpha);
       let yaw = this.yaw, pitch = this.pitch;
-      if (st === 'title') { yaw = this.level.spawn.yaw + Math.sin(this.clock * 0.07) * 0.5; pitch = 0.16 + 0.05 * Math.sin(this.clock * 0.11); ey += 0.2; }
+      if (st === 'title') { yaw = this.chunk.spawn.yaw + Math.sin(this.clock * 0.07) * 0.5; pitch = 0.16 + 0.05 * Math.sin(this.clock * 0.11); ey += 0.2; }
       const sp = Math.hypot(pl.vel.x, pl.vel.z), grounded = pl.onGround && pl.mode === 'loco';
       // springs
       spring(fx.pit, 0, 11, 0.75, dt);
@@ -494,25 +537,30 @@
       // fades
       const fr = this.fadeRate || 1;
       this.fade += clamp(this.fadeTo - this.fade, -fr * dt, fr * dt);
-      let fade = this.fade, fadeCol = this.fadeCol, crack = 0;
+      let fade = this.fade, fadeCol = this.fadeCol;
       if (pl.mode === 'dead') {
-        if (this.deathCause === 'abyss') { fade = Math.max(fade, smoothstep(0.0, 1.1, pl.deadT)); const a = this.level.place.look.abyss; fadeCol = [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5]; }
-        else { crack = smoothstep(0, 0.12, pl.deadT); fade = Math.max(fade, smoothstep(0.9, 2.3, pl.deadT) * 0.94); fadeCol = [0, 0, 0]; }
+        if (this.deathCause === 'abyss') { fade = Math.max(fade, smoothstep(0.0, 1.1, pl.deadT)); const a = this.chunk.place.look.abyss; fadeCol = [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5]; }
+        else { fade = Math.max(fade, smoothstep(0.5, 2.3, pl.deadT) * 0.94); fadeCol = [0, 0, 0]; }
       }
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
         dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && pl.mode !== 'dead' && st !== 'won',
-        distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, crack, marks: this.marks,
+        distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
       this.hud(dt, low);
-      this.snd.update(dt, { speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang', coil: pl.charging ? pl.charge : 0, gate: this.gateNear || 0, dead: pl.mode === 'dead' || st === 'over' });
+      const A = this.near || {};
+      this.snd.update(dt, {
+        speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang',
+        coil: pl.charging ? pl.charge : 0, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
+        water: A.water || 0, fire: A.fire || 0, music: A.music || 0, musicPan: A.musicPan || 0, flags: A.flags || 0, bells: A.bells || 0, exposed: A.exposed === undefined ? 0.3 : A.exposed, gate: A.gate || 0,
+      });
     }
 
     hud(dt, low) {
       const pl = this.player, st = this.state;
-      if (st !== 'play' && st !== 'transition') return;
+      if (st !== 'play') return;
       // stamina ring
       const C = 2 * Math.PI * 21, ring = $('st-ring');
       ring.style.strokeDasharray = C.toFixed(1); ring.style.strokeDashoffset = (C * (1 - pl.stamina)).toFixed(1);
@@ -544,18 +592,48 @@
         this.uiT = 0.12;
         // position hints
         if (pl.mode === 'loco' && this.clock > this.hintUntil - 0.5) {
-          for (const hn of this.level.hints) {
+          for (const hn of this.chunk.hints) {
             if (this.shown[hn.id] || (this.meta.learned[hn.id] || 0) >= 3) continue;
             if (Math.hypot(pl.pos.x - hn.x, pl.pos.z - hn.z) < hn.r && Math.abs(pl.pos.y + 1 - hn.y) < 1.6) { this.shown[hn.id] = 1; this.hint(hn.id, 8); break; }
           }
         }
         if (this.hintId && this.clock > this.hintUntil) this.unhint();
+        this.surroundings();
       }
+    }
 
-      // how close the nearest door is (the sound leans on it)
-      let near = 0;
-      for (const g of this.level.gates) if (!g.lamp) near = Math.max(near, 1 - smoothstep(4, 30, Math.hypot(g.x - pl.pos.x, g.y - pl.pos.y, g.z - pl.pos.z)));
-      this.gateNear = near;
+    // what is near enough to hear, and anyone near enough to greet
+    surroundings() {
+      const pl = this.player, p = pl.pos, A = (this.near = { water: 0, fire: 0, music: 0, musicPan: 0, flags: 0, bells: 0, gate: 0, exposed: 0.3 });
+      const fy = this.fwd, fl = Math.hypot(fy.x, fy.z) || 1, rx = -fy.z / fl, rz = fy.x / fl;
+      const near = (x, y, z, r) => 1 - smoothstep(r * 0.15, r, Math.hypot(x - p.x, y - p.y, z - p.z));
+      const panOf = (x, z) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1; return clamp((dx * rx + dz * rz) / d, -1, 1); };
+      for (const c of this.region.chunks) {
+        const b = c.bounds;
+        if (Math.max(b.x0 - p.x, p.x - b.x1, b.z0 - p.z, p.z - b.z1) > 120) continue;
+        for (const g of c.gates) if (g.beacon && !g.lamp && g.dest && g.road !== 'hidden') { A.gate = Math.max(A.gate, near(g.beacon.x, g.beacon.y, g.beacon.z, 30)); A.fire = Math.max(A.fire, near(g.beacon.x, g.beacon.y, g.beacon.z, 9)); }
+        if (c.lamp) A.fire = Math.max(A.fire, near(c.lamp.x, c.lamp.y, c.lamp.z, 22));
+        const props = c.props.slice();
+        for (const pc of c.pieces) if (pc.alive) for (const q of pc.props) props.push(q);
+        for (const q of props) {
+          switch (q.type) {
+            case 'fall': A.water = Math.max(A.water, near(q.x, clamp(p.y, q.y0, q.y1), q.z, 45)); break;
+            case 'camp': A.fire = Math.max(A.fire, near(q.x, q.y, q.z, 14)); break;
+            case 'flags': A.flags = Math.max(A.flags, near((q.ax + q.bx) / 2, (q.ay + q.by) / 2, (q.az + q.bz) / 2, 14)); break;
+            case 'traveler': {
+              const x = q.pose === 'walk' ? (q.ax + q.bx) / 2 : q.x, y = q.pose === 'walk' ? q.ay : q.y, z = q.pose === 'walk' ? (q.az + q.bz) / 2 : q.z;
+              const d = Math.hypot(x - p.x, y + 1 - p.y, z - p.z);
+              if (q.music) { const m = near(x, y, z, 60); if (m > A.music) { A.music = m; A.musicPan = panOf(x, z); } }
+              if (!q.greeted && (d < (q.greet ? 6 : 24))) { q.greeted = true; this.R.wave(q); this.snd.greet(panOf(x, z), d); }
+              break; }
+          }
+        }
+      }
+      if (this.chunk.place.look.flags > 0.8) A.bells = 0.5;
+      // how open the air is: high above the stretch's lowest landing, and little rock close by
+      const q = this._eq || (this._eq = []);
+      const solid = this.region.world.query(p.x - 3, p.y - 1, p.z - 3, p.x + 3, p.y + 2.5, p.z + 3, q).filter((o) => !o.thin).length;
+      A.exposed = clamp(0.25 + (p.y - this.chunk.bounds.y0) / 50 - solid * 0.08, 0, 1);
     }
   }
 
@@ -571,12 +649,15 @@
         key(k, down) { g.held[k] = !!down; if (down) g.latch[k] = true; },
         look(yaw, pitch) { g.yaw = yaw; g.pitch = pitch; },
         tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
-        place(id) { g.loadPlace(id); g.fade = 0; g.fadeTo = 0; },
+        place(id) { g.newRun(g.run.seed, id); g.fade = 0; g.fadeTo = 0; },
         // re-render the last frame from outside the body (to look at the hands)
         view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0 }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
         run(seed) { g.manual = true; g.newRun(seed); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
-        info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.level.place.id }; },
+        info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.chunk.place.id, alt: g.altitude(), chunks: g.region.chunks.length, building: g.R.jobs.length }; },
+        chunk() { return g.chunk; },
+        region() { return g.region; },
+        settle() { while (g.R.busy) g.R.pump(1000); },
       };
     } catch (e) {
       const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'This browser could not start the renderer (WebGL 2 is required).'; $('screens').style.display = 'none';

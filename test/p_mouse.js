@@ -10,7 +10,7 @@ module.exports = async (page) => {
     console.log('faked lock', JSON.stringify(await st()));
   }
   await page.evaluate(() => {
-    const g = PA.game, d = PA.debug, w = g.level.route.find((r) => r.type === 'wall'), F = [[0, 1], [1, 0], [0, -1], [-1, 0]][w.dir], g0 = w.grips[0];
+    const g = PA.game, d = PA.debug, w = g.chunk.route.find((r) => r.type === 'wall'), F = [[0, 1], [1, 0], [0, -1], [-1, 0]][w.dir], g0 = w.grips[0];
     d.tp(g0.x - F[0] * 0.45, w.from.y + 0.02, g0.z - F[1] * 0.45);
     const e = g.player.eye, dx = g0.x - e.x, dy = g0.y - e.y, dz = g0.z - e.z; d.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz)));
     window.__g0 = g0;

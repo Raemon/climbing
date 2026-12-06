@@ -11,7 +11,7 @@ module.exports = async (page) => {
     // frames that are not captured still advance the hands, or their springs would run slow
     R.frame = (s) => { if (render) frame(s); else { g.lastS = s; R.hands.update(s.dt, { player: s.player, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: s.player.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible }); } };
     window.__render = (v) => { render = v; };
-    const w = g.level.route.find((r) => r.type === 'wall');
+    const w = g.chunk.route.find((r) => r.type === 'wall');
     const F = [[0, 1], [1, 0], [0, -1], [-1, 0]][w.dir];
     window.__w = w; window.__F = F;
     window.__aim = (x, y, z) => { const e = g.player.eye, dx = x - e.x, dy = y - e.y, dz = z - e.z; d.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))); };
@@ -19,7 +19,7 @@ module.exports = async (page) => {
     const g0 = w.grips[0];
     window.__keysUp = () => { for (const k of ['hl', 'hr', 'f', 'b', 'l', 'r', 'jump', 'crouch']) d.key(k, false); };
     window.__stance = () => { window.__keysUp(); window.__render(false); d.step(2); d.tp(g0.x - F[0] * 0.45, w.from.y + 0.02, g0.z - F[1] * 0.45); window.__aim(g0.x, g0.y, g0.z); g.player.stamina = 1; d.step(40); window.__aim(g0.x, g0.y, g0.z); };
-    window.__spawn = () => { window.__keysUp(); window.__render(false); d.step(2); const sp = g.level.spawn; d.tp(sp.x, sp.y + 0.02, sp.z); d.look(sp.yaw, -0.12); g.player.stamina = 1; d.step(40); };
+    window.__spawn = () => { window.__keysUp(); window.__render(false); d.step(2); const sp = g.chunk.spawn; d.tp(sp.x, sp.y + 0.02, sp.z); d.look(sp.yaw, -0.12); g.player.stamina = 1; d.step(40); };
     d.tp(g0.x - F[0] * 0.45, w.from.y + 0.02, g0.z - F[1] * 0.45);
     window.__aim(g0.x, g0.y, g0.z);
     window.__render(false); d.step(30); window.__render(true);

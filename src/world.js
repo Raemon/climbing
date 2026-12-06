@@ -1,4 +1,5 @@
 // world.js — axis-aligned box world, spatial hash, ledge extraction. Pure.
+// One world holds every stretch of mountain that is loaded; stretches come and go as the climber moves.
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -44,13 +45,7 @@
     truncate(n) {
       while (this.boxes.length > n) {
         const b = this.boxes.pop();
-        if (!b.solid) continue;
-        const ix0 = Math.floor(b.x0 / CELL), ix1 = Math.floor(b.x1 / CELL);
-        const iz0 = Math.floor(b.z0 / CELL), iz1 = Math.floor(b.z1 / CELL);
-        for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
-          const a = this.grid.get(key(ix, iz));
-          if (a) { const j = a.lastIndexOf(b); if (j >= 0) a.splice(j, 1); }
-        }
+        if (b.solid && !b.dead) this._unindex(b);
       }
     }
 
@@ -153,12 +148,95 @@
     }
 
     // ---------------------------------------------------------------- ledges
+    // Every top edge with room in front of it is something to hold. Ledges are kept per box, so a stretch of
+    // mountain can be added to or taken out of the world without recomputing the rest.
     buildLedges() {
+      this.ledges = []; this.lgrid = new Map();
+      for (const b of this.boxes) b.ledges = null;
+      this.addLedges(this.boxes);
+      return this.ledges;
+    }
+
+    addLedges(boxes) {
+      for (const b of boxes) {
+        if (b.dead || !b.solid || b.noLedge) continue;
+        const ls = (b.ledges = this._ledgesOf(b));
+        for (const L of ls) { L.id = this.ledges.length; this.ledges.push(L); this._insertLedge(L); }
+      }
+    }
+
+    // work out again the ledges of these boxes and of anything beside them (the boxes may be gone already)
+    refreshLedges(boxes) {
+      const tmp = [], seen = new Set();
+      for (const b of boxes) {
+        for (const o of this.query(b.x0 - 0.3, b.y0 - 0.3, b.z0 - 0.3, b.x1 + 0.3, b.y1 + 0.3, b.z1 + 0.3, tmp)) seen.add(o);
+      }
+      this._dropLedges(seen);
+      this.addLedges(seen);
+    }
+
+    // take boxes out of the world for good
+    removeBoxes(boxes) {
+      const gone = new Set();
+      for (const b of boxes) {
+        if (b.dead) continue;
+        if (b.solid) this._unindex(b);
+        b.dead = true; b.solid = false; gone.add(b);
+      }
+      this._dropLedges(gone);
+      return gone;
+    }
+
+    // forget the dead (never while a generator holds indices into the list)
+    compact() {
+      this.boxes = this.boxes.filter((b) => !b.dead);
+      for (let i = 0; i < this.boxes.length; i++) this.boxes[i].i = i;
+    }
+
+    _unindex(b) {
+      const ix0 = Math.floor(b.x0 / CELL), ix1 = Math.floor(b.x1 / CELL);
+      const iz0 = Math.floor(b.z0 / CELL), iz1 = Math.floor(b.z1 / CELL);
+      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+        const a = this.grid.get(key(ix, iz));
+        if (a) { const j = a.lastIndexOf(b); if (j >= 0) a.splice(j, 1); }
+      }
+    }
+
+    _dropLedges(boxes) {
+      let any = false;
+      for (const b of boxes) {
+        if (!b.ledges) continue;
+        for (const L of b.ledges) {
+          L.gone = true; any = true;
+          for (const k of L.keys) { const a = this.lgrid.get(k); if (a) { const j = a.indexOf(L); if (j >= 0) a.splice(j, 1); } }
+        }
+        b.ledges = null;
+      }
+      if (any) { this.ledges = this.ledges.filter((L) => !L.gone); for (let i = 0; i < this.ledges.length; i++) this.ledges[i].id = i; }
+    }
+
+    _insertLedge(L) {
+      const n = Math.max(1, Math.ceil(L.len / LCELL));
+      let last = -1;
+      L.keys = [];
+      for (let i = 0; i <= n; i++) {
+        const t = L.lo + (L.len * i) / n;
+        const x = L.alongZ ? L.e : t, z = L.alongZ ? t : L.e;
+        const k = key(Math.floor(x / LCELL), Math.floor(z / LCELL));
+        if (k === last) continue;
+        last = k;
+        let a = this.lgrid.get(k);
+        if (!a) { a = []; this.lgrid.set(k, a); }
+        if (a[a.length - 1] !== L) { a.push(L); L.keys.push(k); }
+      }
+    }
+
+    _ledgesOf(b) {
       const out = [];
-      const tmp = [];
+      const tmp = this._lt || (this._lt = []);
       const world = this;
-      const iv = [[], [], [], []];
-      function probe(b, alongZ, e, sgn, lo, hi, r0, r1, y0, y1, list) {
+      const iv = this._liv || (this._liv = [[], [], [], []]);
+      function probe(alongZ, e, sgn, lo, hi, r0, r1, y0, y1, list) {
         list.length = 0;
         let n0 = e + sgn * r0, n1 = e + sgn * r1;
         if (n0 > n1) { const t = n0; n0 = n1; n1 = t; }
@@ -169,64 +247,39 @@
         }
       }
       const inside = (list, t) => { for (let i = 0; i < list.length; i += 2) if (t > list[i] && t < list[i + 1]) return true; return false; };
-
-      for (const b of this.boxes) {
-        if (!b.solid || b.noLedge) continue;
-        const y = b.y1;
-        for (let s = 0; s < 4; s++) {
-          const nx = s === 0 ? 1 : s === 1 ? -1 : 0, nz = s === 2 ? 1 : s === 3 ? -1 : 0;
-          const alongZ = nx !== 0;
-          const lo = alongZ ? b.z0 : b.x0, hi = alongZ ? b.z1 : b.x1;
-          if (hi - lo < 0.05) continue;
-          const sgn = alongZ ? nx : nz;
-          const e = alongZ ? (nx > 0 ? b.x1 : b.x0) : (nz > 0 ? b.z1 : b.z0);
-          const own = alongZ ? b.x1 - b.x0 : b.z1 - b.z0;
-          probe(b, alongZ, e, sgn, lo, hi, 0.02, 0.26, y - 0.10, y + 0.22, iv[0]); // free space in front
-          probe(b, alongZ, e, sgn, lo, hi, -0.02, -0.001, y + 0.004, y + 0.10, iv[1]); // finger room
-          probe(b, alongZ, e, sgn, lo, hi, -0.036, -0.02, y + 0.004, y + 0.10, iv[2]); // beyond tips
-          probe(b, alongZ, e, sgn, lo, hi, -0.092, -0.036, y + 0.004, y + 0.10, iv[3]); // beyond half pad
-          const pts = [lo, hi];
-          for (let k = 0; k < 4; k++) for (const t of iv[k]) if (t > lo && t < hi) pts.push(t);
-          pts.sort((a, c) => a - c);
-          let segLo = 0, segCls = -2;
-          const flush = (end) => {
-            if (segCls >= 0 && end - segLo >= 0.05) {
-              const L = {
-                id: out.length, y, nx, nz, alongZ, e, lo: segLo, hi: end, len: end - segLo, cls: segCls, box: b, st: 0,
-              };
-              out.push(L);
-            }
-          };
-          for (let i = 0; i + 1 < pts.length; i++) {
-            const p = pts[i], q = pts[i + 1];
-            if (q - p < 1e-5) continue;
-            const mid = (p + q) / 2;
-            let cls;
-            if (inside(iv[0], mid) || inside(iv[1], mid)) cls = -1;
-            else {
-              cls = inside(iv[2], mid) ? 0 : inside(iv[3], mid) ? 1 : 2;
-              if (own < 0.036) cls = 0; else if (own < 0.092) cls = Math.min(cls, 1);
-            }
-            if (cls !== segCls) { flush(p); segLo = p; segCls = cls; }
+      const y = b.y1;
+      for (let s = 0; s < 4; s++) {
+        const nx = s === 0 ? 1 : s === 1 ? -1 : 0, nz = s === 2 ? 1 : s === 3 ? -1 : 0;
+        const alongZ = nx !== 0;
+        const lo = alongZ ? b.z0 : b.x0, hi = alongZ ? b.z1 : b.x1;
+        if (hi - lo < 0.05) continue;
+        const sgn = alongZ ? nx : nz;
+        const e = alongZ ? (nx > 0 ? b.x1 : b.x0) : (nz > 0 ? b.z1 : b.z0);
+        const own = alongZ ? b.x1 - b.x0 : b.z1 - b.z0;
+        probe(alongZ, e, sgn, lo, hi, 0.02, 0.26, y - 0.10, y + 0.22, iv[0]); // free space in front
+        probe(alongZ, e, sgn, lo, hi, -0.02, -0.001, y + 0.004, y + 0.10, iv[1]); // finger room
+        probe(alongZ, e, sgn, lo, hi, -0.036, -0.02, y + 0.004, y + 0.10, iv[2]); // beyond tips
+        probe(alongZ, e, sgn, lo, hi, -0.092, -0.036, y + 0.004, y + 0.10, iv[3]); // beyond half pad
+        const pts = [lo, hi];
+        for (let k = 0; k < 4; k++) for (const t of iv[k]) if (t > lo && t < hi) pts.push(t);
+        pts.sort((a, c) => a - c);
+        let segLo = 0, segCls = -2;
+        const flush = (end) => {
+          if (segCls >= 0 && end - segLo >= 0.05) out.push({ id: 0, y, nx, nz, alongZ, e, lo: segLo, hi: end, len: end - segLo, cls: segCls, box: b, st: 0 });
+        };
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const p = pts[i], q = pts[i + 1];
+          if (q - p < 1e-5) continue;
+          const mid = (p + q) / 2;
+          let cls;
+          if (inside(iv[0], mid) || inside(iv[1], mid)) cls = -1;
+          else {
+            cls = inside(iv[2], mid) ? 0 : inside(iv[3], mid) ? 1 : 2;
+            if (own < 0.036) cls = 0; else if (own < 0.092) cls = Math.min(cls, 1);
           }
-          flush(hi);
+          if (cls !== segCls) { flush(p); segLo = p; segCls = cls; }
         }
-      }
-      this.ledges = out;
-      this.lgrid = new Map();
-      for (const L of out) {
-        const n = Math.max(1, Math.ceil(L.len / LCELL));
-        let last = -1;
-        for (let i = 0; i <= n; i++) {
-          const t = L.lo + (L.len * i) / n;
-          const x = L.alongZ ? L.e : t, z = L.alongZ ? t : L.e;
-          const k = key(Math.floor(x / LCELL), Math.floor(z / LCELL));
-          if (k === last) continue;
-          last = k;
-          let a = this.lgrid.get(k);
-          if (!a) { a = []; this.lgrid.set(k, a); }
-          if (a[a.length - 1] !== L) a.push(L);
-        }
+        flush(hi);
       }
       return out;
     }

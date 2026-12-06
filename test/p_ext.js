@@ -5,7 +5,7 @@ module.exports = async (page) => {
   await page.evaluate(() => {
     const d = PA.debug, g = PA.game;
     d.run(4242); d.step(5);
-    const w = g.level.route.find((r) => r.type === 'wall'), F = [[0, 1], [1, 0], [0, -1], [-1, 0]][w.dir];
+    const w = g.chunk.route.find((r) => r.type === 'wall'), F = [[0, 1], [1, 0], [0, -1], [-1, 0]][w.dir];
     window.__aim = (x, y, z) => { const e = g.player.eye, dx = x - e.x, dy = y - e.y, dz = z - e.z; d.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))); };
     const g0 = w.grips[0]; window.__g = w.grips; window.__F = F;
     d.tp(g0.x - F[0] * 0.45, w.from.y + 0.02, g0.z - F[1] * 0.45); window.__aim(g0.x, g0.y, g0.z); d.step(30);
