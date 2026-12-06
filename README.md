@@ -30,7 +30,7 @@ This folds `src/` into a single `index.html`. There are no dependencies to insta
 
 ## Publishing
 
-GitHub Pages serves the `gh-pages` branch, which holds only the built `index.html`. `vercel.json` describes the same build for Vercel: `node build.js dist`, served from `dist/`.
+GitHub Pages serves the `gh-pages` branch, which holds only the built `index.html`. Every push to `main` runs `npm test`, builds the page and publishes it there (`.github/workflows/publish.yml`); a failing test stops the publish. It can also be run by hand from the Actions tab. `vercel.json` describes the same build for Vercel: `node build.js dist`, served from `dist/`.
 
 ## Layout
 
