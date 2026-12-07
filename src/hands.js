@@ -235,6 +235,65 @@
   }
   const gripName = (o) => (o.cls === 2 ? 'full' : o.cls === 1 ? 'half' : 'tips') + (o.two ? '2' : '');
 
+  // ---- keeping out of the rock. The mountain is boxes: a point is moved to stand r clear of every one, out of a
+  // box it is inside by the shortest way that does not lead into the next box (upward when that is as short)
+  const QB = [], QB2 = [];
+  const inRock = (w, x, y, z, skip) => {
+    const bs = w.query(x - 1e-3, y - 1e-3, z - 1e-3, x + 1e-3, y + 1e-3, z + 1e-3, QB2);
+    for (let j = 0; j < bs.length; j++) if (bs[j] !== skip) return true;
+    return false;
+  };
+  // moves p (a Vector3) clear of the rock; returns how far it went
+  function unclip(w, p, r) {
+    let moved = 0;
+    for (let it = 0; it < 3; it++) {
+      const bs = w.query(p.x - r, p.y - r, p.z - r, p.x + r, p.y + r, p.z + r, QB);
+      let bx = 0, by = 0, bz = 0, bd = 0;
+      for (let j = 0; j < bs.length; j++) {
+        const b = bs[j];
+        const cx = clamp(p.x, b.x0, b.x1), cy = clamp(p.y, b.y0, b.y1), cz = clamp(p.z, b.z0, b.z1);
+        const dx = p.x - cx, dy = p.y - cy, dz = p.z - cz, d2 = dx * dx + dy * dy + dz * dz;
+        let px = 0, py = 0, pz = 0, pd;
+        if (d2 > 1e-12) {
+          const d = Math.sqrt(d2);
+          if (d >= r - 1e-4) continue;
+          // a face against the next box is not a surface: the box beyond will push instead
+          if (inRock(w, cx + dx / d * 0.004, cy + dy / d * 0.004, cz + dz / d * 0.004, b)) continue;
+          pd = r - d; px = dx / d * pd; py = dy / d * pd; pz = dz / d * pd;
+        } else {
+          // inside: out through the nearest face that does not open into the next box, upward if nearly as near
+          const F = [[p.x - b.x0 + r, -1, 0, 0], [b.x1 - p.x + r, 1, 0, 0], [p.y - b.y0 + r, 0, -1, 0], [b.y1 - p.y + r, 0, 1, 0], [p.z - b.z0 + r, 0, 0, -1], [b.z1 - p.z + r, 0, 0, 1]];
+          let best = 1e9;
+          pd = 1e9;
+          for (const [de, nx, ny, nz] of F) {
+            const cost = ny > 0 ? de - 0.03 : de, e = de - r + 0.004;
+            if (cost >= best || inRock(w, p.x + nx * e, p.y + ny * e, p.z + nz * e, b)) continue;
+            best = cost; pd = de; px = nx * de; py = ny * de; pz = nz * de;
+          }
+          if (pd > 1e8) { const de = b.y1 - p.y + r; pd = de; px = 0; py = de; pz = 0; }
+        }
+        if (pd > bd) { bd = pd; bx = px; by = py; bz = pz; }
+      }
+      if (bd <= 0) break;
+      p.x += bx; p.y += by; p.z += bz; moved += Math.hypot(bx, by, bz);
+    }
+    return moved;
+  }
+  // how deep a point is in the rock (0 when it stands r clear of it)
+  function depth(w, x, y, z, r) {
+    const bs = w.query(x - r, y - r, z - r, x + r, y + r, z + r, QB);
+    let worst = 0;
+    for (let j = 0; j < bs.length; j++) {
+      const b = bs[j];
+      const dx = x - clamp(x, b.x0, b.x1), dy = y - clamp(y, b.y0, b.y1), dz = z - clamp(z, b.z0, b.z1), d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const pd = d > 1e-6 ? r - d : r + Math.min(x - b.x0, b.x1 - x, y - b.y0, b.y1 - y, z - b.z0, b.z1 - z);
+      if (pd > worst) worst = pd;
+    }
+    return worst;
+  }
+  // points of a hand, in its own space (fingers along -z, the back of the hand +y), each with how much room it wants
+  const HAND_PTS = [[0, 0.004, 0.012, 0.026], [0, -0.004, -0.055, 0.02], [0, -0.004, -0.11, 0.016]];
+
   class Hands {
     constructor(scene, U) {
       THREE = root.THREE;
@@ -351,16 +410,33 @@
         tq.slerp(this.raisedQuat(S, _f, f, s, _q2), brace);
       }
     }
-    // on rock too steep to walk upright, the hands go down to it ahead: one at a time, each staying put until the
-    // body has gone past it. Writes the wrist and turn to outPos and outQuat; false if there is nothing to touch.
-    plant(H, i, S, f, r, s, w, dt, outPos, outQuat) {
-      const P = H.plant || (H.plant = { x: 0, y: 0, z: 0, ok: false, t: 1, from: V(), sl: 0 });
-      const other = this.hands[1 - i].plant, reach = 0.64;
+    // on rock too steep to walk upright, the hands go to it ahead, one at a time, each staying put until the body has
+    // gone past it: onto the lip of a step in reach, the palm on its top and the fingers over it, or else flat on the
+    // slope. A hand on its way lifts up and over and comes down onto the rock. Writes the wrist and turn to outPos and
+    // outQuat; false if there is nothing to touch.
+    plant(H, i, S, f, r, s, w, footY, dt, outPos, outQuat) {
+      const P = H.plant || (H.plant = { x: 0, y: 0, z: 0, ok: false, t: 1, dur: 0.25, from: V(), sl: 0, lip: null, arc: 0.08 });
+      const O = this.hands[1 - i].plant, reach = 0.69;
       const ahead = P.ok ? (P.x - S.x) * f.x + (P.z - S.z) * f.z : -1, far = P.ok ? Math.hypot(P.x - S.x, P.y - S.y, P.z - S.z) : 9;
-      if ((ahead < 0.04 || far > reach + 0.08) && P.t >= 1 && !(other && other.t < 1)) {
-        P.ok = false;
-        for (let d = 0.3; d <= 0.95; d += 0.13) {
+      if ((ahead < 0.03 || far > reach + 0.06) && P.t >= 1 && !(O && O.ok && O.t < 1)) {
+        P.ok = false; P.lip = null;
+        const ox = O && O.ok ? O.x : 1e9, oz = O && O.ok ? O.z : 1e9;
+        // the lane this hand reaches along: ahead of its shoulder, a little to its own side
+        const lx = S.x + f.x * 0.42 + r.x * s * 0.12, lz = S.z + f.z * 0.42 + r.z * s * 0.12;
+        let best = 1e9;
+        for (const L of w.ledgesNear(lx, lz, 0.6, this._ls || (this._ls = []), footY + 0.06, S.y + 0.3)) {
+          if (L.nx * f.x + L.nz * f.z > -0.45 || L.y < footY + 0.06 || L.y > S.y + 0.3 || L.hi - L.lo < 0.1) continue;
+          const t = clamp(L.alongZ ? lz : lx, L.lo + 0.05, L.hi - 0.05), px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
+          const dx = px - S.x, dz = pz - S.z, a = dx * f.x + dz * f.z, lat = (dx * r.x + dz * r.z) * s;
+          if (a < 0.1 || a > 0.75 || lat < -0.14 || lat > 0.45 || Math.hypot(dx, L.y - S.y, dz) > reach) continue;
+          if (Math.hypot(px - ox, pz - oz) < 0.17) continue;
+          const sc = Math.abs(a - 0.42) + Math.abs(lat - 0.12) * 1.4 + Math.abs(L.y - (S.y - 0.3)) * 0.5;
+          if (sc < best) { best = sc; P.lip = { x: px, y: L.y, z: pz, nx: L.nx, nz: L.nz, cls: L.cls, two: false }; }
+        }
+        if (P.lip) { P.x = P.lip.x; P.y = P.lip.y; P.z = P.lip.z; P.sl = 0; P.ok = true; }
+        else for (let d = 0.3; d <= 0.95; d += 0.13) {
           const x = S.x + f.x * d + r.x * s * 0.1, z = S.z + f.z * d + r.z * s * 0.1;
+          if (Math.hypot(x - ox, z - oz) < 0.15) continue;
           const t = w.raycast(x, S.y + 0.1, z, 0, -1.0, 0);
           if (t > 1 || t < 1e-4) continue;
           const y = S.y + 0.1 - t;
@@ -368,21 +444,57 @@
           // the slope there, from a second look a little further on
           const t2 = w.raycast(x + f.x * 0.14, S.y + 0.3, z + f.z * 0.14, 0, -1.2, 0);
           P.sl = t2 <= 1 && t2 > 1e-4 ? clamp((S.y + 0.3 - 1.2 * t2 - y) / 0.14, -0.4, 2.5) : 0;
-          P.x = x; P.y = y; P.z = z; P.ok = true; P.t = 0; P.from.copy(H.pos);
+          P.x = x; P.y = y; P.z = z; P.ok = true;
           break;
+        }
+        if (P.ok) {
+          P.t = 0; P.from.copy(H.pos);
+          const d = Math.hypot(P.x - H.pos.x, P.y - H.pos.y, P.z - H.pos.z);
+          P.dur = clamp(0.15 + d * 0.32, 0.17, 0.32);
+          P.arc = 0.05 + 0.08 * Math.min(1, d * 2) + Math.max(0, P.y - H.pos.y) * 0.35;
         }
       }
       if (!P.ok) return false;
-      const th = Math.atan(P.sl) * 0.85, ct = Math.cos(th), st = Math.sin(th);
-      // the wrist behind the heel of the palm, the palm flat on the rock
-      outPos.set(P.x - f.x * ct * 0.055 - f.x * st * 0.022, P.y + ct * 0.022 - st * 0.055, P.z - f.z * ct * 0.055 - f.z * st * 0.022);
-      if (P.t < 1) {
-        P.t = Math.min(1, P.t + dt / 0.22);
-        const u = P.t * P.t * (3 - 2 * P.t);
-        outPos.lerp(P.from, 1 - u).y += 0.09 * Math.sin(Math.PI * P.t);
+      if (P.lip) {
+        // the palm on the top of the step, fingers over its edge, the heel of the hand at the lip
+        const m = smoothstep(P.y - 0.02, P.y + 0.42, S.y);
+        P.pose = m > 0.45 ? 'flat' : gripName(P.lip);
+        this.gripQuat(P.lip, m, this.wristRoll(P.lip, S, m) * 0.5, 0, outQuat);
+        this.gripPos(H, P.lip, m, outQuat, POSES[P.pose], outPos);
+        outPos.x -= P.lip.nx * 0.03 * m; outPos.z -= P.lip.nz * 0.03 * m; outPos.y += 0.006;
+      } else {
+        const th = Math.atan(P.sl) * 0.85, ct = Math.cos(th), st = Math.sin(th);
+        P.pose = 'flat';
+        // the wrist behind the heel of the palm, the palm flat on the rock
+        outPos.set(P.x - f.x * ct * 0.055 - f.x * st * 0.026, P.y + ct * 0.026 - st * 0.055, P.z - f.z * ct * 0.055 - f.z * st * 0.026);
+        this.palmQuat(f.x, f.z, th, 0, outQuat);
       }
-      this.palmQuat(f.x, f.z, th, 0, outQuat);
+      if (P.t < 1) {
+        // up and over, and down onto it: the height comes early, the distance late, then the last of the drop
+        P.t = Math.min(1, P.t + dt / P.dur);
+        const t = P.t, uh = t * t * (3 - 2 * t), uv = 1 - (1 - t) * (1 - t);
+        outPos.x = P.from.x + (outPos.x - P.from.x) * uh;
+        outPos.z = P.from.z + (outPos.z - P.from.z) * uh;
+        outPos.y = P.from.y + (outPos.y - P.from.y) * uv + P.arc * Math.sin(Math.PI * Math.pow(t, 0.8));
+        if (P.t >= 1) { H.stagger(0.012); H.squeeze = 0.6; }
+      }
       return true;
+    }
+
+    // the hand kept out of the rock (k: how much of the way); what speed it had into the rock is lost
+    keepOut(w, H, k) {
+      if (!w || k <= 0.001) return;
+      const v = this._ko || (this._ko = V()), T = this._kt || (this._kt = V());
+      T.set(0, 0, 0);
+      for (let it = 0; it < 2; it++) for (const [x, y, z, r] of HAND_PTS) {
+        v.set(x, y, z).applyQuaternion(H.quat).add(H.pos);
+        const ox = v.x, oy = v.y, oz = v.z;
+        if (!unclip(w, v, r)) continue;
+        const dx = (v.x - ox) * k, dy = (v.y - oy) * k, dz = (v.z - oz) * k;
+        H.pos.x += dx; H.pos.y += dy; H.pos.z += dz; T.x += dx; T.y += dy; T.z += dz;
+      }
+      const l = T.length();
+      if (l > 1e-6) { T.multiplyScalar(1 / l); const n = H.vel.dot(T); if (n < 0) H.vel.addScaledVector(T, -n); }
     }
 
     update(dt, c) {
@@ -422,13 +534,14 @@
       const B = c.body, bf = this.bf.set(-sy, 0, -cy), br = this.br.set(cy, 0, -sy), dead = pl.mode === 'dead';
       const scr = B && grounded && !pl.sliding && roll === 0 ? B.scramble : 0;
       const gait = B ? B.phase : this.runPhase / (Math.PI * 2);
+      let scrTw = 0;
       for (let i = 0; i < 2; i++) {
         const H = this.hands[i], h = pl.hands[i], s = H.side;
         // shoulder in world: the body's (as it stood, if it has fallen: the whole arm is tipped over with it below)
         const S = B ? _e.copy(B.deadK > 0 ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
         // the arm's true reach is measured from higher up than the sleeve hangs
         const R = _g.set(c.eye.x + cy * s * 0.19, c.eye.y - 0.2, c.eye.z - sy * s * 0.19);
-        let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0;
+        let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0, clear = 1;
         const tp = H.tpos, tq = H.tquat;
         const view = (x, y, z) => { // offset in the yaw frame of the camera: +x right, +y up, -z ahead
           tp.set(c.eye.x + cyl * x + syl * z, c.eye.y + y, c.eye.z - syl * x + cyl * z);
@@ -471,7 +584,7 @@
           H.quat.slerp(tq, 1 - Math.exp(-34 * dt));
           if (dt > 1e-5) H.vel.copy(tp).sub(H.pos).multiplyScalar(1 / dt);
           H.pos.copy(tp);
-          pom = 38; pinned = true;
+          pom = 38; pinned = true; clear = 1 - smoothstep(0.72, 0.97, u);
         } else if (pl.mode === 'mantle' && pl.mt) {
           const mt = pl.mt, tx = mt.nz, tz = -mt.nx, u = mt.t / mt.dur;
           _m.set(tx, 0, mt.nx, 0, 0, 1, 0, 0, tz, 0, mt.nz, 0, 0, 0, 0, 1);
@@ -566,10 +679,13 @@
             tp.y += Math.sin(this.breath * 1.3 + s) * 0.004;
             H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 8 + brace * 10;
             elbowBack = 1 - brace; carry = 1;
-            if (scr > 0.02 && this.plant(H, i, S, bf, br, s, pl.world, dt, _f, _q2)) {
-              // scrambling: a hand down on the rock ahead
-              tp.lerp(_f, scr); tq.slerp(_q2, scr);
-              H.aim(POSES.relaxed, POSES.flat, scr); om = lerp(om, 40, scr); carry = 1 - scr; elbowBack *= 1 - scr;
+            if (scr > 0.02 && this.plant(H, i, S, bf, br, s, pl.world, pl.pos.y + pl.stepOff, dt, _f, _q2)) {
+              // scrambling: a hand on the rock ahead, or on its way there
+              const k = smoothstep(0.03, 0.3, scr), moving = H.plant.t < 1;
+              tp.lerp(_f, k); tq.slerp(_q2, k);
+              H.aim(moving ? POSES.relaxed : POSES.relaxed, moving ? POSES.open : POSES[H.plant.pose], moving ? k * 0.7 : k);
+              om = lerp(om, moving ? 70 : 48, k); qRate = lerp(qRate, 20, k); carry = 1 - k; elbowBack *= 1 - k;
+              if (moving) scrTw += s * 0.28 * k; // the chest turns a little after the reaching hand
             }
             if (h.pre) {
               // standing where an edge can be taken: the hand comes up toward it
@@ -605,6 +721,8 @@
           _b.copy(H.pos).sub(tp); const dl = _b.length(); if (dl > 0.45) H.pos.copy(tp).addScaledVector(_b, 0.45 / dl);
           H.quat.slerp(tq, 1 - Math.exp(-qRate * dt));
         }
+        // whatever the hand is doing, it does not go into the rock (a hand on a hold is where it is meant to be)
+        if (!(h.state === 'grip' && h.hold) && pl.mode !== 'mantle') this.keepOut(pl.world, H, clear);
         if (tremor) { H.pos.x += PA.noise1(time * 19 + s) * tremor * 0.004; H.pos.y += PA.noise1(time * 17 + s * 3) * tremor * 0.004; }
 
         // fingers trail the hand: they curl when it is drawn back and open when the palm leads
@@ -638,6 +756,25 @@
         const eb = elbowBack * (1 - over), out = (0.75 + 0.3 * over) * (1 - 0.7 * eb), dn = (-0.85 + 0.3 * over) * (1 - 0.75 * eb), bk = 0.25 + 0.75 * eb;
         _b.set(cy * s * out + sy * bk, dn, -sy * s * out + cy * bk);
         _b.addScaledVector(dir, -_b.dot(dir)).normalize();
+        // the elbow swings round the line from shoulder to wrist, as far as it must to keep the arm out of the rock
+        let ea = 0;
+        const w = pl.world;
+        if (w && hgt > 0.02) {
+          const ec = this._ec || (this._ec = V()), at = (a) => {
+            ec.copy(_b).applyAxisAngle(dir, a).multiplyScalar(hgt).addScaledVector(dir, a0).add(S);
+            return depth(w, ec.x, ec.y, ec.z, 0.05) + depth(w, (ec.x + W.x) / 2, (ec.y + W.y) / 2, (ec.z + W.z) / 2, 0.04) + depth(w, (ec.x + S.x) / 2, (ec.y + S.y) / 2, (ec.z + S.z) / 2, 0.045);
+          };
+          let bd = at(H.elbowA || 0);
+          ea = H.elbowA || 0;
+          if (bd > 0.003 || ea !== 0) {
+            const d0 = at(0);
+            if (d0 <= 0.003) { ea = 0; bd = d0; }
+            else for (const a of [0.4, -0.4, 0.8, -0.8, 1.25, -1.25, 1.7, -1.7, 2.3, -2.3]) { const dd = at(a); if (dd < bd - 1e-4) { bd = dd; ea = a; if (dd <= 0.003) break; } }
+          }
+        }
+        H.elbowA = (H.elbowA || 0) + (ea - (H.elbowA || 0)) * (1 - Math.exp(-18 * dt));
+        if (Math.abs(H.elbowA) < 1e-3) H.elbowA = 0;
+        if (H.elbowA) _b.applyAxisAngle(dir, H.elbowA);
         const E = _c.copy(S).addScaledVector(dir, a0).addScaledVector(_b, hgt);
         H.upper.position.copy(S); H.upper.lookAt(E);
         H.upper.rotateY(Math.PI); // geometry runs along -Z
@@ -647,6 +784,7 @@
         this.S[i].copy(S);
       }
       if (B) {
+        B.scrTw = scrTw;
         B.shoulderCaps(this.S[0], this.S[1]);
         // a body that has fallen takes its arms with it
         if (B.deadK > 0) { this.root.quaternion.copy(B.tipQ); this.root.position.copy(B.tipP).applyQuaternion(B.tipQ).negate().add(B.tipP); this.root.position.y += B.tipY; }
