@@ -3196,13 +3196,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const PA = root.PA;
   const TILE = PA.Terrain.TILE;
   const LOAD = 44, DROP = 64;
+  // what has to stand before the first frame: the ground under the start and just around it. The rest is grown while
+  // the page is already drawing, and until then the coarse mountain stands in for it.
+  const NEAR = 5;
 
   class Region {
     constructor(seed) {
       this.seed = seed >>> 0;
       this.T = new PA.Terrain(this.seed);
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
       this.waterY = 0; this.world.killY = this.waterY - 1.3;
       const T = this.T, S = T.summit, st = T.start;
       // the fire on the summit: reach it and the climb is done
@@ -3216,14 +3219,23 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
 
-    // load everything around the start before the first frame
-    begin() {
+    // load the ground around the start (all: everything in reach, as tests want; later: nothing yet, so the page can
+    // draw at once, and the start is settled by settle() once its ground has grown)
+    begin(all, later) {
       const sp = this.spawn;
       this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
-      this.update(sp.x, sp.z, Infinity);
+      if (later) { sp.y = this.T.height(sp.x, sp.z) + 0.02; this.settled = false; return this.here; }
+      this.update(sp.x, sp.z, Infinity, all ? LOAD : NEAR);
+      this.settle();
+      return this.here;
+    }
+    // once the ground around the start stands, stand the start on it. True when that has just happened.
+    settle() {
+      if (this.settled || this.pending(this.spawn.x, this.spawn.z, NEAR)) return false;
+      const sp = this.spawn;
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
-      return this.here;
+      return (this.settled = true);
     }
 
     groundAt(x, z) {
@@ -3236,11 +3248,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     keyOf(tx, tz) { return tx + ',' + tz; }
 
     // tiles that should be standing around (x, z), nearest first
-    wanted(x, z) {
-      const out = [], r = Math.ceil(LOAD / TILE) + 1, cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
+    wanted(x, z, reach) {
+      reach = reach || LOAD;
+      const out = [], r = Math.ceil(reach / TILE) + 1, cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
       for (let tx = cx - r; tx <= cx + r; tx++) for (let tz = cz - r; tz <= cz + r; tz++) {
         const d = this.distTo(tx, tz, x, z);
-        if (d < LOAD) out.push({ tx, tz, d });
+        if (d < reach) out.push({ tx, tz, d });
       }
       return out.sort((a, b) => a.d - b.d);
     }
@@ -3249,16 +3262,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return Math.hypot(dx, dz);
     }
 
-    pending(x, z) { return !!this.job || this.wanted(x, z).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))); }
+    pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!this.job); }
 
     // keep the tiles around (x, z) standing; grow for up to ms milliseconds. Returns true when nothing is left to grow.
-    update(x, z, ms) {
+    update(x, z, ms, reach) {
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const w = this.wanted(x, z).find((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)));
+          const w = this.wanted(x, z, reach).find((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)));
           if (!w) return true;
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
@@ -5247,10 +5260,27 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     // ------------------------------------------------------------------ the voxel mountain
     // the whole mountain, coarse, for everything beyond the tiles that are standing: hidden tile by tile as they are built
+    // It is drawn first on a coarse grid, at once, and then again on a fine one, a few milliseconds a frame (tickFar).
     setTerrain(T) {
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
       this.T = T;
-      const F = T.farGrid(4, 480), n = F.n, K = PA.Rock.K;
+      const it = this.farGeo(T, 8);
+      let r; while (!(r = it.next()).done);
+      this.farMesh(r.value);
+      this.farJob = this.farGeo(T, 4);
+    }
+    // carry on with the fine far mountain for up to ms milliseconds; swap it in when done
+    tickFar(ms) {
+      if (!this.farJob) return;
+      const t0 = performance.now();
+      while (performance.now() - t0 < ms) {
+        const r = this.farJob.next();
+        if (r.done) { const old = this.far.geometry; this.far.geometry = r.value; old.dispose(); this.farJob = null; return; }
+      }
+    }
+    *farGeo(T, step) {
+      const half = 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
+      for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((j & 3) === 3) yield; }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       const looks = {};
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -5262,14 +5292,19 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const w = LIN(Lk.wall), pl = LIN(Lk.plat), t = smoothstep(0.55, 0.85, up), snow = (Lk.snow || 0) * smoothstep(0.5, 0.8, up);
         for (let q = 0; q < 3; q++) col[k * 3 + q] = lerp(lerp(w[q], pl[q], t), 0.85, snow);
         misc.set([0, K.far, 0, 0.5], k * 4);
+        if (i === n - 1 && (j & 15) === 15) yield;
       }
       for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
+      yield;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
       g.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+      return g;
+    }
+    farMesh(g) {
       // which tiles are built, one texel each
-      const TILE = PA.Terrain.TILE, mt = Math.ceil((n * F.step) / TILE) + 2, mx0 = Math.floor(F.x0 / TILE) - 1, mz0 = Math.floor(F.z0 / TILE) - 1;
+      const T = this.T, half = 480, TILE = PA.Terrain.TILE, mt = Math.ceil((2 * half + 4) / TILE) + 2, mx0 = Math.floor((T.summit.x - half) / TILE) - 1, mz0 = Math.floor((T.summit.z - half) / TILE) - 1;
       const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
       tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
       this.mask = { data, tex, mt, mx0, mz0 };
@@ -6616,7 +6651,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.R.reset();
       const reg = (this.region = new PA.Region(this.run.seed));
       this.R.setTerrain(reg.T);
-      const c = reg.begin();
+      // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
+      const c = reg.begin(false, true);
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -6632,6 +6668,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.shown = {}; this.hintId = null; this.surface = 'rock';
       for (const k in this.held) this.held[k] = false;
       this.R.warm();
+    }
+
+    // the start's ground has grown: put the climber on it
+    placeAtStart() {
+      const pl = this.player, sp = this.region.spawn;
+      pl.reset(sp);
+      this.camPY = this.camY = pl.eye.y;
     }
 
     // what the region raised and let go of since last asked, handed to the renderer
@@ -6991,7 +7034,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     advance(dt) {
       this.clock += dt;
-      const st = this.state, sim = st === 'play' || st === 'dead' || st === 'won';
+      const st = this.state, sim = (st === 'play' || st === 'dead' || st === 'won') && this.region.settled;
       if (sim) {
         this.acc += dt; let n = 0;
         while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; }
@@ -7005,7 +7048,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // the rock around the climber, grown a few milliseconds a frame
       if (st !== 'over') {
         const p = this.player.pos;
-        this.region.update(p.x, p.z, st === 'title' ? 10 : 5);
+        // rock about to be within a stride or two is grown before anything else, whatever it costs the frame
+        const near = this.region.pending(p.x, p.z, 12);
+        this.region.update(p.x, p.z, !this.region.settled ? 60 : near ? 24 : st === 'title' ? 10 : 5);
+        if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
+        if (this.region.settle()) this.placeAtStart();
       }
       this.drain(false);
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
@@ -7063,7 +7110,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
       // fades
       const fr = this.fadeRate || 1;
-      this.fade += clamp(this.fadeTo - this.fade, -fr * dt, fr * dt);
+      // the mountain is kept dark until the ground at the start has grown, then comes up out of it
+      const to = this.region.settled ? this.fadeTo : Math.max(this.fadeTo, 1);
+      this.fade += clamp(to - this.fade, -fr * dt, fr * dt);
       let fade = this.fade, fadeCol = this.fadeCol;
       if (pl.mode === 'dead') {
         if (this.deathCause === 'abyss') { fade = Math.max(fade, smoothstep(0.0, 1.1, pl.deadT)); const a = this.chunk.place.look.abyss; fadeCol = [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5]; }
@@ -7181,7 +7230,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         // re-render the last frame from outside the body (to look at the hands)
         view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0 }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
-        run(seed) { g.manual = true; g.newRun(seed); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
+        run(seed) { g.manual = true; g.newRun(seed); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
         info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.chunk.place.id, alt: g.altitude(), chunks: g.region.chunks.length, building: g.R.jobs.length }; },
         chunk() { return g.chunk; },
         region() { return g.region; },
