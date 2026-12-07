@@ -1,4 +1,5 @@
-// body.js — the climber, whole: a youngster in a short tunic and a long scarf, a chalk bag on the belt. The eye leads.
+// body.js — the climber, whole: broad in the shoulder and thick in the arm and leg, in a short tunic and a long scarf,
+// a pouch on the belt. The eye leads.
 // The head sits on it, the spine hangs below it, and the legs find ground, or the wall, for the feet. The arms and
 // hands are in hands.js and hang from the shoulders made here.
 (function (root) {
@@ -8,11 +9,11 @@
   let THREE;
 
   // eye to neck base (down and back), neck base to the middle of the pelvis, and the joints off those
-  const LOOK_BACK = 0.2, SCAN = [0.35, 0.6, 0.9];
-  const D = { neck: 0.19, neckBack: 0.07, spine: 0.52, shW: 0.165, shDrop: 0.05, hipW: 0.095, hipDrop: 0.07, thigh: 0.38, shin: 0.38, ankle: 0.078 };
+  const LOOK_BACK = 0.2, SCAN = [0.35, 0.6, 0.9], HIP_STAY = 0.5;
+  const D = { neck: 0.19, neckBack: 0.07, spine: 0.52, shW: 0.178, shDrop: 0.05, hipW: 0.095, hipDrop: 0.07, thigh: 0.38, shin: 0.38, ankle: 0.078 };
   const COL = {
-    skin: 0xc8957a, hair: 0x5e3320, tunic: 0x2f6468, hem: 0x234c50, scarf: 0xd49a2e, trousers: 0x3b3431,
-    boot: 0x7a4a2a, rim: 0xa8743f, sole: 0x2a201a, belt: 0x3a2618, brass: 0xc49c52, canvas: 0xe2dccb, eye: 0x1d1510, lip: 0xb07462,
+    skin: 0xb5805f, hair: 0x5e3320, tunic: 0x2f6468, hem: 0x234c50, scarf: 0xd49a2e, trousers: 0x3b3431,
+    boot: 0x7a4a2a, rim: 0xa8743f, sole: 0x2a201a, belt: 0x3a2618, brass: 0xc49c52, canvas: 0xa8966e, eye: 0x1d1510, lip: 0xb07462,
   };
   const SEG = 6; // points along each scarf tail
   const CAND = [[0.6, 0], [0.6, 0.12], [0.6, -0.12], [0.95, 0], [0, 0.15], [0, -0.15], [0.95, 0.15], [0.95, -0.15]]; // where else a foot may stand: toward the body's middle, ahead, behind
@@ -93,11 +94,11 @@
       // ---- chest: origin at the base of the neck; x right, y up the spine, z back
       const chest = (this.chest = group());
       // the tunic from the collar to under the belt: sloping shoulders, a deep chest, narrowing to the waist
-      const tg = loft([[0.02, 0.055, 0.05, 0.004], [-0.012, 0.118, 0.075, 0.006], [-0.048, 0.168, 0.095, 0.006], [-0.1, 0.176, 0.106, 0.002], [-0.18, 0.166, 0.11, -0.006],
-        [-0.27, 0.152, 0.102, -0.002], [-0.36, 0.142, 0.095, 0.002], [-0.44, 0.146, 0.098, 0.003], [-0.52, 0.15, 0.1, 0.003], [-0.6, 0.152, 0.102, 0.003]], 28, 2.6);
+      const tg = loft([[0.02, 0.062, 0.054, 0.004], [-0.012, 0.13, 0.08, 0.006], [-0.048, 0.183, 0.1, 0.006], [-0.1, 0.192, 0.113, 0.002], [-0.18, 0.181, 0.117, -0.006],
+        [-0.27, 0.163, 0.107, -0.002], [-0.36, 0.149, 0.098, 0.002], [-0.44, 0.149, 0.099, 0.003], [-0.52, 0.151, 0.1, 0.003], [-0.6, 0.152, 0.102, 0.003]], 28, 2.6);
       add(chest, tg, M.tunic, 0, 0, 0.012);
       // a collar of the tunic, and the scarf wound round the neck above it
-      const neckG = new THREE.CylinderGeometry(0.047, 0.052, 0.14, 14, 1, true); neckG.translate(0, 0.07, 0);
+      const neckG = new THREE.CylinderGeometry(0.054, 0.062, 0.14, 14, 1, true); neckG.translate(0, 0.07, 0);
       this.neck = add(chest, neckG, M.skin, 0, -0.01, 0.006, true);
       const ring = new THREE.TorusGeometry(0.074, 0.032, 10, 24); ring.rotateX(Math.PI / 2); ring.scale(1, 1, 1.08);
       add(chest, ring, M.scarf, 0, 0.02, 0.004, true).rotation.x = 0.28;
@@ -108,7 +109,7 @@
       const strap = new THREE.TorusGeometry(0.2, 0.012, 6, 48); strap.rotateX(Math.PI / 2); strap.scale(1.04, 1, 0.66);
       add(chest, strap, M.belt, 0, -0.18, 0.014).rotation.z = 0.85;
       // the hem of the sleeves meets the shoulder: caps at each joint, moved with the arm (see shoulderCaps)
-      const capG = sphere(0.053, 16, 12); capG.scale(1, 0.9, 1.05); capG.translate(0.004, -0.018, 0);
+      const capG = sphere(0.066, 16, 12); capG.scale(1, 0.9, 1.05); capG.translate(0.004, -0.02, 0);
       this.caps = [add(this.root, capG, M.tunic), add(this.root, capG, M.tunic)];
 
       // ---- pelvis: origin in the middle of it
@@ -119,7 +120,7 @@
       const belt = new THREE.TorusGeometry(0.152, 0.022, 8, 36); belt.rotateX(Math.PI / 2); belt.scale(1, 1, 0.71);
       add(pelvis, belt, M.belt, 0, 0.07, 0.006);
       add(pelvis, new THREE.BoxGeometry(0.046, 0.038, 0.012), M.brass, 0, 0.07, -0.118);
-      // the chalk bag, at the back where either hand can dip into it
+      // a pouch at the back of the belt
       const bag = new THREE.CylinderGeometry(0.042, 0.038, 0.08, 14); add(pelvis, bag, M.canvas, 0.035, 0.035, 0.15);
       const lip = new THREE.TorusGeometry(0.042, 0.008, 6, 16); lip.rotateX(Math.PI / 2); add(pelvis, lip, M.belt, 0.035, 0.076, 0.15);
       const dust = new THREE.CircleGeometry(0.036, 14); dust.rotateX(-Math.PI / 2); add(pelvis, dust, M.canvas, 0.035, 0.079, 0.15);
@@ -141,9 +142,9 @@
 
       // ---- head: origin at the middle of the skull; x right, y up, z back. Hidden from the eye that is in it.
       const head = (this.head = group());
-      const hs = new THREE.Group(); hs.scale.setScalar(1.12); head.add(hs);
+      const hs = new THREE.Group(); hs.scale.setScalar(1.06); head.add(hs);
       const skull = sphere(1, 28, 20); skull.scale(0.096, 0.112, 0.104); add(hs, skull, M.skin, 0, 0, 0, true);
-      const jaw = sphere(1, 20, 14); jaw.scale(0.074, 0.06, 0.08); add(hs, jaw, M.skin, 0, -0.052, -0.022, true);
+      const jaw = sphere(1, 20, 14); jaw.scale(0.081, 0.064, 0.083); add(hs, jaw, M.skin, 0, -0.054, -0.022, true);
       add(hs, sphere(0.016, 10, 8), M.skin, 0, -0.016, -0.106, true).scale.set(0.9, 0.85, 1.2);
       for (const s of [-1, 1]) {
         add(hs, sphere(0.0125, 10, 8), M.eye, s * 0.036, 0.006, -0.094, true).scale.set(1, 1.25, 0.55);
@@ -173,13 +174,13 @@
       this.legs = [];
       for (const s of [-1, 1]) {
         const thigh = group(), shin = group(), foot = group();
-        add(thigh, G.taperCapsule(0.084, 0.064, D.thigh, 0.12), M.trousers);
-        add(shin, sphere(0.065, 14, 10), M.trousers);
-        add(shin, G.taperCapsule(0.063, 0.049, D.shin, 0.1), M.trousers);
+        add(thigh, G.taperCapsule(0.091, 0.071, D.thigh, 0.12), M.trousers);
+        add(shin, sphere(0.071, 14, 10), M.trousers);
+        add(shin, G.taperCapsule(0.069, 0.054, D.shin, 0.1), M.trousers);
         // a boot to mid-shin, its top turned down
-        const shaft = new THREE.CylinderGeometry(0.062, 0.054, 0.19, 14, 1, true); shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -D.shin + 0.095);
+        const shaft = new THREE.CylinderGeometry(0.067, 0.058, 0.19, 14, 1, true); shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -D.shin + 0.095);
         add(shin, shaft, M.boot);
-        const fold = new THREE.TorusGeometry(0.064, 0.015, 6, 18); add(shin, fold, M.rim, 0, 0, -D.shin + 0.19);
+        const fold = new THREE.TorusGeometry(0.069, 0.015, 6, 18); add(shin, fold, M.rim, 0, 0, -D.shin + 0.19);
         const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
         add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
         add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
@@ -207,6 +208,8 @@
       this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
+      this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
     }
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
@@ -273,7 +276,12 @@
       const lookK = c.first && !dead ? smoothstep(0.2, 1.25, -c.pitch) : 0;
       this.look += (lookK - this.look) * (1 - Math.exp(-12 * dt));
       const N = this.N.copy(e).addScaledVector(up, -D.neck).addScaledVector(f, -(D.neckBack + LOOK_BACK * this.look));
-      const sdx = -f.x * Math.sin(L) + r.x * Math.sin(R), sdy = -Math.cos(L) * Math.cos(R), sdz = -f.z * Math.sin(L) + r.z * Math.sin(R);
+      let sdx = -f.x * Math.sin(L) + r.x * Math.sin(R), sdy = -Math.cos(L) * Math.cos(R), sdz = -f.z * Math.sin(L) + r.z * Math.sin(R);
+      // an arm is as long as it is: where a hand holds on further off than its arm reaches, the body goes to it. The
+      // chest goes all the way and the hips part of it, so the body leans toward the hold
+      const pull = this.pullTo(dt, c, N, f, r, sdx, sdy, sdz, dead);
+      N.add(pull);
+      { const ax = sdx * D.spine - pull.x * HIP_STAY, ay = sdy * D.spine, az = sdz * D.spine - pull.z * HIP_STAY, l = 1 / Math.hypot(ax, ay, az); sdx = ax * l; sdy = ay * l; sdz = az * l; }
       const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);
 
       // ---- feet: where each one is wanted (ankle position) and which way its toe points
@@ -308,7 +316,7 @@
       const hy = by + clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
       _eu.set(hp, hy, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
-      this.head.position.copy(e).add(_a);
+      this.head.position.copy(e).add(_a).add(pull);
 
       // ---- legs
       for (const g of this.legs) {
@@ -334,6 +342,46 @@
       this.init = true;
     }
 
+    // how far the base of the neck must move from N for the arms to reach what their hands hold (hands.js says where
+    // the wrists are wanted, and how much each counts: a hand on its way to a hold counts more as it nears it)
+    pullTo(dt, c, N, f, r, sdx, sdy, sdz, dead) {
+      const want = this._pw, K = this.grabK, T = this.grabT, S = this._ps, far = this._pf;
+      let any = false;
+      for (let i = 0; i < 2; i++) {
+        const t = dead || !this.init ? 0 : T[i];
+        K[i] += (t - K[i]) * (1 - Math.exp(-(t > K[i] ? 40 : 9) * dt));
+        if (K[i] < 0.004) K[i] = 0; else any = true;
+      }
+      want.set(0, 0, 0);
+      if (any && PA.armShort) {
+        for (let it = 0; it < 6; it++) {
+          this.shouldersAt(N, want, f, sdx, sdy, sdz, S);
+          for (let i = 0; i < 2; i++) {
+            if (K[i] <= 0) continue;
+            PA.armShort(S[i], this.grab[i], f, r, i ? 1 : -1, _a);
+            const l = _a.length();
+            if (it === 0) far[i] = l * (1 - K[i]); // (what a hand not yet counted in full is left short by)
+            if (l > far[i] + 1e-5) { want.addScaledVector(_a, (l - far[i]) / l); if (K[1 - i] > 0) this.shouldersAt(N, want, f, sdx, sdy, sdz, S); }
+          }
+        }
+        // only so far: beyond that the hand is not on its hold
+        const h = Math.hypot(want.x, want.z), hm = 0.24;
+        if (h > hm) { want.x *= hm / h; want.z *= hm / h; }
+        want.y = clamp(want.y, -0.25, c.first ? 0.07 : 0.14);
+      }
+      return this.pull.copy(want);
+    }
+    // where the chest would put the shoulders with the base of the neck at N + p (as update lays the chest out)
+    shouldersAt(N, p, f, sdx, sdy, sdz, out) {
+      let ax = sdx * D.spine - p.x * HIP_STAY, ay = sdy * D.spine, az = sdz * D.spine - p.z * HIP_STAY;
+      const l = D.spine / Math.hypot(ax, ay, az);
+      const Y = _a.set(-ax * l, -ay * l + this.drop, -az * l).normalize(), Z = _b.copy(f).negate();
+      Z.addScaledVector(Y, -Z.dot(Y)).normalize();
+      const X = _c.crossVectors(Y, Z), ct = Math.cos(this.twist), st = Math.sin(this.twist);
+      X.multiplyScalar(ct).addScaledVector(Z, -st);
+      for (let i = 0; i < 2; i++) out[i].copy(N).add(p).addScaledVector(X, (i ? 1 : -1) * D.shW).addScaledVector(Y, -D.shDrop);
+    }
+
     // the skirt hangs from the belt, and the thighs push it out of their way
     drape() {
       const pos = this.skirt.geometry.attributes.position, R = this.skirtRest, SK = this.skirtSeg, T = this.thighs;
@@ -344,7 +392,7 @@
         if (i >= SK) for (const [h, k] of T) {
           const dx = k.x - h.x, dy = k.y - h.y, dz = k.z - h.z, L2 = dx * dx + dy * dy + dz * dz || 1e-6;
           const u = clamp(((x - h.x) * dx + (y - h.y) * dy + (z - h.z) * dz) / L2, 0, 1);
-          const qx = h.x + dx * u, qy = h.y + dy * u, qz = h.z + dz * u, ex = x - qx, ey = y - qy, ez = z - qz, d = Math.hypot(ex, ey, ez), rr = 0.102;
+          const qx = h.x + dx * u, qy = h.y + dy * u, qz = h.z + dz * u, ex = x - qx, ey = y - qy, ez = z - qz, d = Math.hypot(ex, ey, ez), rr = 0.108;
           if (d < rr) { const m = d > 1e-5 ? rr / d : 0; x = d > 1e-5 ? qx + ex * m : qx; y = d > 1e-5 ? qy + ey * m : qy; z = d > 1e-5 ? qz + ez * m : qz - rr; }
         }
         pos.setXYZ(i, x, y, z);

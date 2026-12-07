@@ -1,0 +1,212 @@
+// The arms, measured as a body: through standing at a wall, taking holds, hanging, letting go, looking about with the
+// free hand, moving it on, climbing, topping out, and scrambling and climbing on the mountain itself, no bone may
+// change length, no wrist or elbow may bend further than one does, no shoulder may leave the chest, a hand that holds
+// must be on its hold, and no hand may be in the rock. And the empty hand is the cursor: it waits where a click would
+// put it. VERBOSE=1 prints every frame that fails.
+'use strict';
+const { Rig, wallWorld, PA, THREE } = require('./rig');
+let fails = 0;
+const VERBOSE = !!process.env.VERBOSE;
+
+// what a wrist, a forearm and a shoulder will do (degrees, metres)
+const LIM = { ext: 75, flex: 75, uln: 38, rad: 24, sup: 95, pro: 90, bone: 0.004, girdle: 0.16, off: 0.03, offFrames: 12, deep: 0.02, elbowMin: 30 };
+const UPPER = 0.31, FORE = 0.29;
+
+class Tally {
+  constructor() { this.by = {}; this.run = {}; }
+  add(label, m) {
+    const t = this.by[label] || (this.by[label] = { n: 0, ext: 0, flex: 0, uln: 0, rad: 0, sup: 0, pro: 0, bone: 0, girdle: 0, off: 0, deep: 0, elbowMin: 180, bad: 0 });
+    t.n++;
+    t.ext = Math.max(t.ext, m.ext); t.flex = Math.max(t.flex, -m.ext); t.uln = Math.max(t.uln, m.uln); t.rad = Math.max(t.rad, -m.uln);
+    t.sup = Math.max(t.sup, m.sup); t.pro = Math.max(t.pro, -m.sup);
+    t.bone = Math.max(t.bone, Math.abs(m.up - UPPER), Math.abs(m.fo - FORE));
+    t.girdle = Math.max(t.girdle, m.girdle); t.off = Math.max(t.off, m.off); t.deep = Math.max(t.deep, m.deep);
+    t.elbowMin = Math.min(t.elbowMin, m.elbow);
+    // (a hand may be a moment coming onto a hold it has just taken, or be off one the body is still on its way to;
+    // what it may not do is stay off it)
+    const run = this.run[m.side] = m.off > LIM.off ? (this.run[m.side] || 0) + 1 : 0;
+    const bad = m.ext > LIM.ext || -m.ext > LIM.flex || m.uln > LIM.uln || -m.uln > LIM.rad || m.sup > LIM.sup || -m.sup > LIM.pro ||
+      Math.abs(m.up - UPPER) > LIM.bone || Math.abs(m.fo - FORE) > LIM.bone || m.girdle > LIM.girdle || run > LIM.offFrames || m.deep > LIM.deep || m.elbow < LIM.elbowMin;
+    if (bad) t.bad++;
+    return bad;
+  }
+  report(title) {
+    console.log(title);
+    const f = (x, n) => x.toFixed(n === undefined ? 0 : n).padStart(5);
+    console.log('  state           frames   ext  flex   uln   rad   sup   pro  bone  grdl   off  deep elbow   bad');
+    let bad = 0;
+    for (const k of Object.keys(this.by).sort()) {
+      const t = this.by[k];
+      console.log('  ' + k.padEnd(15) + String(t.n).padStart(7) + ' ' + f(t.ext) + ' ' + f(t.flex) + ' ' + f(t.uln) + ' ' + f(t.rad) + ' ' + f(t.sup) + ' ' + f(t.pro) + ' ' + f(t.bone, 3) + ' ' + f(t.girdle, 2) + ' ' + f(t.off, 3) + ' ' + f(t.deep, 3) + ' ' + f(t.elbowMin) + ' ' + String(t.bad).padStart(5));
+      bad += t.bad;
+    }
+    return bad;
+  }
+}
+
+const label = (m) => (m.mode === 'hang' ? 'hang' : m.mode === 'loco' ? 'loco' : m.mode) + ':' + m.state;
+function watch(rig, tally, seconds, ctrl, tag) {
+  rig.run(seconds, ctrl, (ms, t) => {
+    for (const m of ms) {
+      const bad = tally.add((tag ? tag + ' ' : '') + label(m), m);
+      if (bad && VERBOSE) console.log('   bad', tag || '', label(m), 'side', m.side, 't', t.toFixed(2), 'ext', m.ext.toFixed(0), 'uln', m.uln.toFixed(0), 'sup', m.sup.toFixed(0), 'bone', (m.up - UPPER).toFixed(3), (m.fo - FORE).toFixed(3), 'girdle', m.girdle.toFixed(2), 'off', m.off.toFixed(3), 'deep', m.deep.toFixed(3), 'elbow', m.elbow.toFixed(0), 'lean', rig.hands.hands[m.side > 0 ? 1 : 0].lean.toFixed(2), 'cls', rig.pl.hands[m.side > 0 ? 1 : 0].hold ? rig.pl.hands[m.side > 0 ? 1 : 0].hold.cls : '-');
+    }
+  });
+}
+// look at a spot, then click that hand's button
+const click = (rig, tally, k, x, y, z, after, tag) => watch(rig, tally, 0.26 + after, (t, want) => { rig.lookAt(x, y, z); want.grab[k] = t >= 0.2 && t < 0.25; }, tag);
+
+function wall(first) {
+  // a wall of edges at many heights and offsets: jugs, half pads and fingertip edges
+  const holds = [];
+  for (let r = 0; r < 9; r++) for (let c = -3; c <= 3; c++) holds.push({ x: c * 0.45 + (r % 2) * 0.2, y: 1.7 + r * 0.42, w: 0.26, d: [0.12, 0.06, 0.028][(r + c + 9) % 3] });
+  const w = wallWorld(holds, { top: 6.0 });
+  const rig = new Rig(w, { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first });
+  const T = new Tally();
+  const at = (c, r) => [c * 0.45 + (r % 2) * 0.2, 1.7 + r * 0.42, 0.1];
+  // standing before it, looking about: the hands come up toward what they could take
+  watch(rig, T, 3, (t, want) => { want.yaw = Math.sin(t * 1.7) * 0.5; want.pitch = 0.3 + Math.sin(t * 1.1) * 0.4; }, 'stand');
+  // both hands on, then one hand freed and swept about, placed, and so on up the wall
+  const pl = rig.pl, hold = (h) => (h.state !== 'free' && h.hold ? h.hold : null);
+  // look at a hold; if that hand could take it, click
+  const take = (k, q) => {
+    watch(rig, T, 0.25, () => { rig.lookAt(q.x, q.y + 0.02, 0.1); });
+    const g = pl.findGrip(pl.hands[k], true, true);
+    if (!g || Math.abs(g.y - q.y) > 0.01 || Math.abs(g.x - q.x) > 0.14) return false;
+    watch(rig, T, 0.75, (t, want) => { rig.lookAt(q.x, q.y + 0.02, 0.1); want.grab[k] = t < 0.05; });
+    return pl.hands[k].state !== 'free';
+  };
+  // the holds a hand might go to next, the likeliest first: near (wx, wy), on its own side of the other hand
+  const next = (k, wx, wy, o) => holds.filter((q) => !o || ((q.x - o.x) * pl.hands[k].side > 0.1 && q.y <= o.y + 0.5 && q.y >= o.y - 0.45))
+    .sort((a, b) => Math.hypot(a.x - wx, (a.y - wy) * 1.5) - Math.hypot(b.x - wx, (b.y - wy) * 1.5)).slice(0, 5);
+  let top = 0;
+  for (let step = 0; step < 14; step++) {
+    const k = step % 2, h = pl.hands[k], o = pl.hands[1 - k];
+    pl.stamina = 1; // (this is about how the arms move, not how long they last)
+    if (pl.mode !== 'hang') {
+      // on the ground (again): onto the lowest rows
+      watch(rig, T, 0.5, (t, want) => { want.mz = 0; want.mx = 0; });
+      for (let j = 0; j < 2; j++) for (const q of next(j, pl.eye.x + (j ? 0.25 : -0.25), pl.eye.y + 0.4, hold(pl.hands[1 - j]))) if (take(j, q)) break;
+      continue;
+    }
+    // let go with it, once the other has hold
+    watch(rig, T, 0.6, () => (o.state === 'grip' ? 'stop' : undefined));
+    if (o.state !== 'grip') continue;
+    const from = hold(h);
+    if (from) watch(rig, T, 0.1, (t, want) => { want.grab[k] = t < 0.05; });
+    // look about: the free hand follows the eye over the rock
+    const y0 = rig.want.yaw;
+    watch(rig, T, 1.8, (t, want) => { want.yaw = y0 + Math.sin(t * 2.9) * 0.9; want.pitch = 0.2 + Math.sin(t * 1.9 + 1) * 0.75; }, 'sweep');
+    // and take the next one up, on its own side of the other
+    const oh = hold(o);
+    if (!oh) continue;
+    for (const q of next(k, oh.x + h.side * 0.34, Math.max(oh.y, from ? from.y : 0) + 0.3, oh)) if (take(k, q)) break;
+    // climb as high as the arms let the body go, lean out to a side, and hang back down a little
+    watch(rig, T, 0.9, (t, want) => { want.mz = 1; want.mx = 0; });
+    watch(rig, T, 0.4, (t, want) => { want.mz = 0; want.mx = step % 4 < 2 ? 0.6 : -0.6; });
+    watch(rig, T, 0.25, (t, want) => { want.mz = -1; want.mx = 0; });
+    rig.want.mz = 0; rig.want.mx = 0;
+    top = Math.max(top, pl.pos.y);
+    if (VERBOSE) console.log('  step', step, 'mode', pl.mode, 'feet', pl.pos.y.toFixed(2), pl.hands.map((q) => q.state + (q.hold ? '@' + q.hold.x.toFixed(2) + ',' + q.hold.y.toFixed(2) : '')).join(' '));
+  }
+  if (top < 2.2) { console.log('FAIL: the climb got no higher than', top.toFixed(2)); fails++; }
+  const bad = T.report('wall, ' + (first ? 'through the eye' : 'from behind') + ': climbed to ' + top.toFixed(2) + ' m');
+  return bad;
+}
+
+function topOut() {
+  // a ledge to mantle onto, and a jump for an edge out of reach from the ground
+  const w = new PA.World();
+  w.add(-20, -1, 0, 20, 0, 20);
+  w.add(-20, 0, -6, 20, 2.1, 0);
+  w.add(-20, 0, -12, 20, 5.2, -4);
+  w.add(-1, 2.75 - 0.08, -4, 1, 2.75 + 2.0, -3.88, { thin: true });
+  w.killY = -30; w.buildLedges();
+  const rig = new Rig(w, { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true });
+  const T = new Tally();
+  click(rig, T, 0, -0.2, 2.1, 0, 0.5); click(rig, T, 1, 0.2, 2.1, 0, 0.5);
+  watch(rig, T, 1.6, (t, want) => { want.yaw = 0; want.pitch = 0.2; want.mz = 1; }, 'mantle');
+  // walk on, run, jump, crouch
+  watch(rig, T, 1.2, (t, want) => { want.mz = 1; want.run = t > 0.4; want.jump = t > 0.8 && t < 0.9; }, 'move');
+  watch(rig, T, 0.8, (t, want) => { want.mz = 0; want.run = false; want.crouch = t < 0.5; }, 'move');
+  rig.want.crouch = false;
+  return T.report('top out and move: mode ' + rig.pl.mode + ' y ' + rig.pl.pos.y.toFixed(2));
+}
+
+// the empty hand is the cursor: it waits at the very hold a click would give it
+function cursor() {
+  const holds = [{ x: -0.25, y: 2.0, w: 0.26 }, { x: 0.25, y: 2.0, w: 0.26 }, { x: 0.3, y: 2.45, w: 0.26 }, { x: 0.8, y: 2.3, w: 0.26 }, { x: -0.3, y: 1.6, w: 0.26 }];
+  const rig = new Rig(wallWorld(holds, { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true });
+  const T = new Tally(), pl = rig.pl;
+  const knuckles = (k) => { const H = rig.hands.hands[k]; return new THREE.Vector3(0, 0, -0.092).applyQuaternion(H.hand.quaternion).add(H.hand.position); };
+  const over = (name, k, o, lim) => {
+    watch(rig, T, 0.7, () => { rig.lookAt(o.x, o.y + 0.03, 0.1); });
+    // at it, or (if the arm does not go that far) over it as the eye sees it, the arm out as far as it goes
+    const pre = pl.hands[k].pre, kn = knuckles(k), e = rig.eye, P = pre && new THREE.Vector3(pre.x, pre.y, pre.z), d = pre ? kn.distanceTo(P) : 9;
+    const ang = pre ? kn.clone().sub(e).angleTo(P.clone().sub(e)) : 9, m = rig.measure()[k];
+    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && (d < lim || (ang < 0.14 && m.reach > 0.56));
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify([pre && [pre.x, pre.y], d, ang, m.reach])));
+    if (!ok) fails++;
+  };
+  over('standing: the left hand waits at the edge it would take', 0, holds[0], 0.16);
+  over('standing: and goes to another when that is looked at', 0, holds[4], 0.16);
+  click(rig, T, 0, -0.25, 2.03, 0.1, 0.6); click(rig, T, 1, 0.25, 2.03, 0.1, 0.6);
+  watch(rig, T, 0.4, (t, want) => { rig.lookAt(0.25, 2.03, 0.1); want.grab[1] = t > 0.2 && t < 0.25; });
+  over('hanging: the freed right hand waits at the hold looked at', 1, holds[2], 0.14);
+  over('hanging: and at the next one looked at', 1, holds[3], 0.14);
+  click(rig, T, 1, 0.8, 2.33, 0.1, 0.6);
+  const h = pl.hands[1], ok = h.state === 'grip' && Math.abs(h.hold.x - 0.8) < 0.14 && Math.abs(h.hold.y - 2.3) < 0.01;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'hanging: a click puts it on that hold'); if (!ok) fails++;
+  return T.report('the empty hand as the cursor');
+}
+
+// on the mountain itself: its blocks and lips, a scramble up steep ground with the hands on the rock, and a wall
+function mountain(seed) {
+  const { findHangSpot, findScrambleSpot } = require('./spot');
+  const T = new Tally();
+  const sc = findScrambleSpot(seed), hg = findHangSpot(seed);
+  if (!sc || !hg) { console.log('FAIL: no place found on seed', seed, !!sc, !!hg); fails++; return 0; }
+  {
+    const R = new PA.Region(seed); R.update(sc.x, sc.z, Infinity);
+    const rig = new Rig(R.world, { x: sc.x, y: R.groundAt(sc.x, sc.z) + 0.02, z: sc.z, yaw: sc.yaw }, { first: true });
+    watch(rig, T, 3.2, (t, want) => { want.yaw = sc.yaw + Math.sin(t * 1.3) * 0.25; want.pitch = 0.1 + Math.sin(t * 0.9) * 0.3; want.mz = 1; want.run = t > 2; }, 'scramble');
+    watch(rig, T, 1.2, (t, want) => { want.mz = -1; want.run = false; want.pitch = -0.8; }, 'scramble');
+  }
+  for (const first of [true, false]) {
+    const R = new PA.Region(seed); R.update(hg.x, hg.z, Infinity);
+    const rig = new Rig(R.world, { x: hg.x, y: hg.y + 0.02, z: hg.z, yaw: hg.yaw }, { first }), pl = rig.pl;
+    // look about at the rock, standing; then on with both hands
+    watch(rig, T, 2.5, (t, want) => { want.yaw = hg.yaw + Math.sin(t * 1.9) * 0.8; want.pitch = hg.pitch * (0.5 + 0.5 * Math.sin(t * 1.3)); }, 'look');
+    const lx = hg.x - Math.sin(hg.yaw) * 0.42, lz = hg.z - Math.cos(hg.yaw) * 0.42, rx = Math.cos(hg.yaw), rz = -Math.sin(hg.yaw);
+    click(rig, T, 0, lx - rx * 0.12, hg.ly, lz - rz * 0.12, 0.7); click(rig, T, 1, lx + rx * 0.12, hg.ly, lz + rz * 0.12, 0.8);
+    if (pl.mode !== 'hang') { console.log('FAIL: the wall on seed', seed, 'was not taken', first ? 'through the eye' : 'from behind'); fails++; continue; }
+    // up, down and along; one hand off and all about the rock; back on; up
+    watch(rig, T, 1.0, (t, want) => { want.mz = 1; });
+    watch(rig, T, 0.8, (t, want) => { want.mz = -1; want.mx = 1; });
+    watch(rig, T, 0.8, (t, want) => { want.mz = 0; want.mx = -1; });
+    rig.want.mx = 0;
+    for (const k of [1, 0]) {
+      pl.stamina = 1;
+      if (pl.mode !== 'hang' || pl.hands[1 - k].state !== 'grip') break;
+      watch(rig, T, 0.1, (t, want) => { want.grab[k] = t < 0.05; });
+      const y0 = rig.want.yaw;
+      watch(rig, T, 3, (t, want) => { want.yaw = y0 + Math.sin(t * 2.3) * 1.2; want.pitch = 0.15 + Math.sin(t * 1.7 + 1) * 0.9; }, 'sweep');
+      // (whatever it is over now, it takes)
+      watch(rig, T, 0.8, (t, want) => { want.grab[k] = t < 0.05; });
+      watch(rig, T, 0.8, (t, want) => { want.mz = 1; });
+      rig.want.mz = 0;
+    }
+  }
+  return T.report('the mountain (seed ' + seed + '): a scramble and a wall');
+}
+
+let bad = 0;
+bad += cursor();
+bad += mountain(7);
+bad += wall(true);
+bad += wall(false);
+bad += topOut();
+console.log('frames outside what a body does:', bad);
+if (bad) fails++;
+console.log('fails', fails);
+process.exit(fails ? 1 : 0);

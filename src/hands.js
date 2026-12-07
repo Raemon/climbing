@@ -1,4 +1,5 @@
-// hands.js — the climber's two hands, chalked and taped: geometry, poses, arm IK, and where each hand wants to be.
+// hands.js — the climber's two hands and arms: geometry, poses, and where each hand wants to be. The arm is a body's:
+// bones of fixed length, an elbow that folds one way, a wrist that turns and bends only so far.
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -29,16 +30,17 @@
   POSES.tips2 = twoFinger(POSES.tips);
   POSES.full2 = twoFinger(POSES.full);
 
+  // thick fingers on a broad palm: hands that have done this for years
   const FIN = [
-    { x: -0.027, z: -0.089, L: [0.040, 0.025, 0.021], r: 0.0086 },
-    { x: -0.009, z: -0.092, L: [0.044, 0.028, 0.022], r: 0.0088 },
-    { x: 0.009, z: -0.089, L: [0.040, 0.026, 0.021], r: 0.0083 },
-    { x: 0.026, z: -0.082, L: [0.031, 0.019, 0.018], r: 0.0073 },
+    { x: -0.0305, z: -0.089, L: [0.040, 0.025, 0.021], r: 0.0102 },
+    { x: -0.0102, z: -0.092, L: [0.044, 0.028, 0.022], r: 0.0106 },
+    { x: 0.0102, z: -0.089, L: [0.040, 0.026, 0.021], r: 0.0100 },
+    { x: 0.0298, z: -0.082, L: [0.031, 0.019, 0.018], r: 0.0089 },
   ];
-  const THUMB = { x: -0.031, y: -0.005, z: -0.026, L: [0.036, 0.028, 0.024], r: 0.0096 };
-  const UPPER = 0.31, FORE = 0.29, SHRUG = 0.1;
+  const THUMB = { x: -0.035, y: -0.005, z: -0.026, L: [0.036, 0.028, 0.024], r: 0.0118 };
+  const UPPER = 0.31, FORE = 0.29, SHRUG = 0.1, SKIN = 0xb5805f;
   // finger segments (finger * 3 + segment) taped on the left and on the right hand
-  const TAPE = [[3, 1], [0, 6]];
+  const TAPE = [[3], [6]];
 
   // ---- geometry helpers
   function taperCapsule(r0, r1, len, set) {
@@ -48,6 +50,25 @@
     for (let i = 6; i >= 0; i--) { const a = (i / 6) * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * r1, s1 - (1 - Math.cos(a)) * r1 * 0.85)); }
     const g = new THREE.LatheGeometry(pts, 14);
     g.rotateX(-Math.PI / 2); // +Y -> -Z
+    return g;
+  }
+  // the forearm, t along it from the elbow (0) to the wrist (1): how thick it is, and how much broader than deep it
+  // has become (round at the elbow; at the wrist as broad as the hand and flat like it)
+  function foreR(t) { return lerp(0.044, 0.031, smoothstep(0.3, 0.95, t)) + 0.006 * Math.sin(Math.PI * Math.min(1, t / 0.62)); }
+  function foreFlat(t) { return smoothstep(0.35, 1, t); }
+  function forearmGeo() {
+    const pts = [], n = 14, r0 = foreR(0), r1 = foreR(1), end = FORE - r1 * 0.45;
+    for (let i = 0; i <= 5; i++) { const a = (i / 5) * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * r0, (1 - Math.cos(a)) * r0 * 0.6)); }
+    for (let i = 1; i < n; i++) { const z = r0 * 0.6 + (end - r0 * 0.6) * (i / n); pts.push(new THREE.Vector2(foreR(z / FORE), z)); }
+    for (let i = 5; i >= 0; i--) { const a = (i / 5) * Math.PI / 2; pts.push(new THREE.Vector2(Math.sin(a) * r1, end + Math.cos(a) * r1 * 0.45)); }
+    const g = new THREE.LatheGeometry(pts, 18);
+    g.rotateX(-Math.PI / 2); // +Y -> -Z
+    const p = g.attributes.position, nn = g.attributes.normal, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      const k = foreFlat(-p.getZ(i) / FORE), sx = 1 + 0.07 * k, sy = 1 - 0.22 * k;
+      p.setX(i, p.getX(i) * sx); p.setY(i, p.getY(i) * sy);
+      v.set(nn.getX(i) / sx, nn.getY(i) / sy, nn.getZ(i)).normalize(); nn.setXYZ(i, v.x, v.y, v.z);
+    }
     return g;
   }
   function roundedBox(w, h, d, r, seg) {
@@ -79,9 +100,10 @@
     return g;
   }
 
-  // skin, chalked on the gripping side; pumped fingers go pale as the strength runs out
-  function skinMaterial(U, chalk) {
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xc8957a, roughness: 0.58, metalness: 0.0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0xffd8c0, envMapIntensity: 0.6 });
+  // skin that lives outdoors: tanned and uneven, the gripping side callused and with the rock's dirt worked into it.
+  // Nothing on it is white. As the strength runs out the blood comes up in it.
+  function skinMaterial(U, grime) {
+    const m = new THREE.MeshPhysicalMaterial({ color: SKIN, roughness: 0.74, metalness: 0.0, sheen: 0.22, sheenRoughness: 0.7, sheenColor: 0xe0a888, envMapIntensity: 0.42 });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP; varying vec3 vObjN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position; vObjN = normal;');
@@ -91,19 +113,18 @@
         float paVn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(paHs(i), paHs(i + vec3(1,0,0)), f.x), mix(paHs(i + vec3(0,1,0)), paHs(i + vec3(1,1,0)), f.x), f.y),
                      mix(mix(paHs(i + vec3(0,0,1)), paHs(i + vec3(1,0,1)), f.x), mix(paHs(i + vec3(0,1,1)), paHs(i + vec3(1,1,1)), f.x), f.y), f.z); }
-        float paChalk = 0.0;`)
+        float paWorn = 0.0;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-        { vec3 q = vObjP * 260.0; float n = paVn(q) * 0.6 + paVn(q * 2.7) * 0.4, big = paVn(vObjP * 55.0);
-          float palm = smoothstep(0.1, -0.7, vObjN.y);
-          paChalk = clamp(smoothstep(0.35, 0.75, n * 0.7 + palm * 0.55 + big * 0.25 - 0.1), 0.0, 1.0) * (0.35 + 0.65 * palm) * ${chalk.toFixed(2)};
-          float pump = 1.0 - uGlow;
-          diffuseColor.rgb *= 0.9 + 0.2 * big;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 0.92, 0.88), 0.35 * smoothstep(0.55, 0.8, paVn(vObjP * 90.0 + 3.0)));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.8, 0.78) * diffuseColor.rgb * 1.25, pump * 0.45);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.89, 0.86), paChalk * 0.85); }`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, paChalk);');
+        { float big = paVn(vObjP * 48.0), mid = paVn(vObjP * 120.0 + 7.0);
+          float palm = smoothstep(0.15, -0.7, vObjN.y);
+          paWorn = smoothstep(0.42, 0.8, mid * 0.55 + big * 0.3 + palm * 0.45) * (0.3 + 0.7 * palm) * ${grime.toFixed(2)};
+          diffuseColor.rgb *= 0.87 + 0.22 * big;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 0.9, 0.85), 0.4 * smoothstep(0.5, 0.8, paVn(vObjP * 75.0 + 3.0)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.7, 0.63, 0.56), paWorn * 0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 0.85, 0.8), (1.0 - uGlow) * 0.3); }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, paWorn * 0.7);');
     };
-    m.customProgramCacheKey = () => 'pa-skin' + chalk;
+    m.customProgramCacheKey = () => 'pa-skin' + grime;
     return m;
   }
 
@@ -119,15 +140,17 @@
       const { skin, arm, tape, cord, cloth } = mats;
       const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.castShadow = false; m.receiveShadow = true; parent.add(m); return m; };
 
-      // palm: a carved block, narrowing to the wrist, with the heel of the thumb
-      const palm = pillow(0.0415, 0.0128, 0.046, 28);
-      { const p = palm.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = (z + 0.046) / 0.092; p.setX(i, p.getX(i) * (1 - 0.24 * t * t)); p.setY(i, p.getY(i) * (1 + 0.1 * t)); } }
-      add(inner, palm, skin, 0, 0, -0.05);
-      const thenar = new THREE.SphereGeometry(1, 16, 12); thenar.scale(0.0165, 0.0115, 0.027);
-      add(inner, thenar, skin, -0.023, -0.0065, -0.037).rotation.y = 0.35;
-      const hypo = new THREE.SphereGeometry(1, 14, 10); hypo.scale(0.012, 0.009, 0.024);
-      add(inner, hypo, skin, 0.024, -0.005, -0.034);
-      add(inner, new THREE.SphereGeometry(0.0175, 18, 14), skin, 0, 0, -0.002);
+      // palm: a broad, thick block, narrowing a little to the wrist, with the heel of the thumb and of the hand
+      const palm = pillow(0.047, 0.0158, 0.047, 28);
+      { const p = palm.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = (z + 0.047) / 0.094; p.setX(i, p.getX(i) * (1 - 0.2 * t * t)); p.setY(i, p.getY(i) * (1 + 0.12 * t)); } }
+      add(inner, palm, skin, 0, 0, -0.051);
+      const thenar = new THREE.SphereGeometry(1, 16, 12); thenar.scale(0.0195, 0.0145, 0.03);
+      add(inner, thenar, skin, -0.026, -0.008, -0.038).rotation.y = 0.35;
+      const hypo = new THREE.SphereGeometry(1, 14, 10); hypo.scale(0.0145, 0.0115, 0.027);
+      add(inner, hypo, skin, 0.027, -0.0065, -0.035);
+      // the wrist: as broad as the hand it carries, and the forearm ends in the same shape
+      const wr = new THREE.SphereGeometry(1, 18, 14); wr.scale(foreR(1) * 1.07 + 0.001, foreR(1) * 0.78 + 0.001, 0.031);
+      add(inner, wr, skin, 0, 0.0005, -0.003);
 
       this.fingers = [];
       for (let f = 0; f < 4; f++) {
@@ -135,9 +158,10 @@
         const base = new THREE.Group(); base.position.set(d.x, 0.0005, d.z); base.rotation.order = 'YXZ'; inner.add(base);
         const j = [base]; let parent = base, r = d.r;
         for (let k = 0; k < 3; k++) {
-          add(parent, new THREE.SphereGeometry(r * 0.99, 12, 10), skin);
+          // (the knuckles stand out, the big ones most)
+          add(parent, new THREE.SphereGeometry(r * (k ? 1.07 : 1.13), 12, 10), skin, 0, k ? 0 : 0.0012, 0);
           add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), skin);
-          // tape round a finger or two, where a pocket once bit
+          // tape round a finger, where a pocket once bit
           if (TAPE[side > 0 ? 1 : 0].includes(f * 3 + k)) { const tg = new THREE.CylinderGeometry(r * 1.07, r * 1.05, d.L[k] * 0.42, 12, 1, true); tg.rotateX(Math.PI / 2); add(parent, tg, tape, 0, 0, -d.L[k] * 0.5); }
           if (k < 2) { const g = new THREE.Group(); g.position.z = -d.L[k]; parent.add(g); j.push(g); parent = g; }
           r *= 0.9;
@@ -148,27 +172,30 @@
         const base = new THREE.Group(); base.position.set(d.x, d.y, d.z); base.rotation.order = 'YXZ'; inner.add(base);
         const j = [base]; let parent = base, r = d.r;
         for (let k = 0; k < 3; k++) {
-          add(parent, new THREE.SphereGeometry(r * 0.99, 12, 10), skin);
+          add(parent, new THREE.SphereGeometry(r * (k ? 1.06 : 1.02), 12, 10), skin);
           add(parent, taperCapsule(r, r * 0.9, d.L[k], 0.16), skin);
           if (k < 2) { const g = new THREE.Group(); g.position.z = -d.L[k]; parent.add(g); j.push(g); parent = g; }
           r *= 0.9;
         }
         this.thumb = j; }
 
-      // forearm (points along -Z from the elbow to the wrist) and sleeve
+      // forearm (along -Z from the elbow to the wrist; its broad side is the hand's, and it turns with the hand): thick
+      // with the muscle that closes the fingers, down to a broad wrist
       this.fore = new THREE.Group(); this.group.add(this.fore);
-      const fg = taperCapsule(0.038, 0.027, FORE, 0.1);
-      add(this.fore, fg, arm);
+      add(this.fore, forearmGeo(), arm);
       // a cord tied round the wrist, and a second, older one
-      if (side > 0) for (const z of [FORE - 0.034, FORE - 0.041]) add(this.fore, new THREE.TorusGeometry(0.0285 + (FORE - z) * 0.035, 0.002, 6, 22), cord, 0, 0, -z);
-      // a soft cuff, pushed up past the wrist
-      { const pts = []; const prof = [[0.0, 0.0415], [0.05, 0.0425], [0.09, 0.0405], [0.11, 0.0412], [0.12, 0.0442], [0.124, 0.0436], [0.122, 0.0398]];
+      if (side > 0) for (const z of [FORE - 0.036, FORE - 0.044]) {
+        const t = z / FORE, k = foreFlat(t), r = foreR(t) + 0.0012;
+        add(this.fore, new THREE.TorusGeometry(r, 0.0021, 6, 26), cord, 0, 0, -z).scale.set(1 + 0.07 * k, 1 - 0.22 * k, 1);
+      }
+      // a sleeve pushed up to below the elbow, its hem turned
+      { const pts = []; const prof = [[0.0, 0.0515], [0.05, 0.0545], [0.09, 0.055], [0.11, 0.0556], [0.12, 0.0585], [0.124, 0.058], [0.122, 0.0545]];
         for (const [z, r] of prof) pts.push(new THREE.Vector2(r, z));
         const sl = new THREE.LatheGeometry(pts, 18); sl.rotateX(-Math.PI / 2);
         add(this.fore, sl, cloth); }
-      add(this.fore, new THREE.SphereGeometry(0.0425, 14, 10), cloth);
+      add(this.fore, new THREE.SphereGeometry(0.0525, 14, 10), cloth);
       this.upper = new THREE.Group(); this.group.add(this.upper);
-      const ug = new THREE.CylinderGeometry(0.0425, 0.047, UPPER, 14, 1, true); ug.rotateX(Math.PI / 2);
+      const ug = new THREE.CylinderGeometry(0.057, 0.0525, UPPER, 14, 1, true); ug.rotateX(Math.PI / 2);
       add(this.upper, ug, cloth, 0, 0, -UPPER / 2);
       for (const g of [this.fore, this.upper]) g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       for (const o of inner.children) if (o.isMesh) o.castShadow = true;
@@ -182,6 +209,11 @@
       this.from = new THREE.Vector3(); this.off = new THREE.Vector3(); this.last = new THREE.Vector3();
       this.seq = -1; this.init = false; this.lastState = 'free'; this.rhold = null; this.rdist = 0;
       this.squeeze = 0; this.life = 0; this.drag = { x: 0, v: 0 };
+      // the arm: the elbow, which way the forearm lies and folds, how far the elbow is swung round, and how the hand
+      // sits on an edge
+      this.E = new THREE.Vector3(); this.fd = new THREE.Vector3(0, 1, 0); this.cd = new THREE.Vector3(0, 0, 1); this.pole = new THREE.Vector3(0, -1, 0);
+      this.fdOK = false; this.armInit = false; this.elbowA = 0; this.a0 = 0; this.hgt = 0; this.over = 0; this.turn = 0;
+      this.lean = 0; this.roll = 0; this.gp = new Float32Array(POSES.relaxed); this.mt = null; this.mtOff = false; this.want = new THREE.Vector3();
     }
 
     // pose target: a, or a blended toward b
@@ -224,7 +256,7 @@
   }
 
   const V = () => new THREE.Vector3();
-  let _a, _b, _c, _d, _e, _f, _g, _h, _m, _q, _q2, _eu;
+  let _a, _b, _c, _d, _e, _f, _h, _m, _q, _q2, _eu;
 
   // joint position of the middle finger in hand space for a pose: ref 0 knuckle, 1 middle joint, 2 tip joint
   function contactLocal(pose, ref, out) {
@@ -279,9 +311,10 @@
     }
     return moved;
   }
-  // how deep a point is in the rock (0 when it stands r clear of it)
-  function depth(w, x, y, z, r) {
-    const bs = w.query(x - r, y - r, z - r, x + r, y + r, z + r, QB);
+  // points of a hand, in its own space (fingers along -z, the back of the hand +y), each with how much room it wants
+  const HAND_PTS = [[0, 0.004, 0.012, 0.026], [0, -0.004, -0.055, 0.02], [0, -0.004, -0.11, 0.016]];
+  // how deep a point is in the rock, among boxes already fetched (0 when it stands r clear of them all)
+  function depthIn(bs, x, y, z, r) {
     let worst = 0;
     for (let j = 0; j < bs.length; j++) {
       const b = bs[j];
@@ -291,18 +324,92 @@
     }
     return worst;
   }
-  // points of a hand, in its own space (fingers along -z, the back of the hand +y), each with how much room it wants
-  const HAND_PTS = [[0, 0.004, 0.012, 0.026], [0, -0.004, -0.055, 0.02], [0, -0.004, -0.11, 0.016]];
+
+  // ---- the arm as a body has it. The bones keep their length. The elbow folds one way, and no tighter than FOLD
+  // between shoulder and wrist. The forearm turns the hand over (palm up: supination; palm down: pronation) and the
+  // wrist bends back, forward and to either side, each only so far (radians). A hand is never drawn outside these.
+  const WRIST = { ext: 1.13, flex: 1.1, uln: 0.55, rad: 0.33, sup: 1.5, pro: 1.42, press: 1.48 };
+  const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2;
+  const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
+  // how far a shoulder joint moves on the chest: up, down, forward, back, out, in
+  const GIRDLE = { up: 0.105, dn: 0.03, fw: 0.09, bk: 0.04, out: 0.04, in: 0.03 };
+  let _wx, _wy, _wz, _wm, _wf, _wq, _wt, _ws, _wl, _wn;
+  const WA = { sup: 0, ext: 0, uln: 0 };
+  // the hand's turn against a forearm lying along f that folds toward c (unit vectors, c square to f): how far it is
+  // turned over, bent back and bent to the little finger's side. Leaves the straight-wrist frame in _wf, the turn in
+  // _ws and the forearm as the hand sees it in _wl.
+  function wristOf(Q, f, c, s) {
+    _wx.copy(c).multiplyScalar(-s); _wy.crossVectors(f, c).multiplyScalar(s); _wz.copy(f).negate();
+    _wf.setFromRotationMatrix(_wm.makeBasis(_wx, _wy, _wz));
+    _wt.copy(_wf).invert().multiply(Q);
+    const l = Math.hypot(_wt.z, _wt.w);
+    let psi = 0;
+    if (l > 1e-6) { _ws.set(0, 0, _wt.z / l, _wt.w / l); psi = 2 * Math.atan2(_ws.z, _ws.w); if (psi > Math.PI) psi -= 2 * Math.PI; else if (psi < -Math.PI) psi += 2 * Math.PI; }
+    else _ws.set(0, 0, 0, 1);
+    _wq.copy(_ws).invert().multiply(_wt); // the bend, with the turn taken out
+    _wl.set(0, 0, -1).applyQuaternion(_wq.invert());
+    WA.sup = -s * psi; WA.ext = Math.atan2(-_wl.y, -_wl.z); WA.uln = Math.asin(clamp(-s * _wl.x, -1, 1));
+    return WA;
+  }
+  // how far outside what is easy (a fraction k of what is possible) that is: 0 when the wrist is at ease
+  function wristStrain(Q, f, c, s, ext, k) {
+    const a = wristOf(Q, f, c, s);
+    const t = Math.max(0, a.sup - WRIST.sup * k, -a.sup - WRIST.pro * k);
+    const e = a.ext / (a.ext > 0 ? ext : WRIST.flex), u = a.uln / (a.uln > 0 ? WRIST.uln : WRIST.rad), b = Math.max(0, Math.sqrt(e * e + u * u) - k);
+    return t * t + b * b;
+  }
+  // the nearest turn of the hand to Q that the wrist allows, written to out; returns how far Q was beyond it. `was`
+  // is which way round the forearm was last turned, for a hand asked to face the way no forearm turns to
+  function wristClamp(Q, f, c, s, ext, was, out) {
+    const a = wristOf(Q, f, c, s);
+    let sup = a.sup, e = a.ext, u = a.uln, over = 0;
+    if (Math.abs(sup) > 2.5 && was && sup * was < 0) sup += was > 0 ? 2 * Math.PI : -2 * Math.PI;
+    if (sup > WRIST.sup) { over += sup - WRIST.sup; sup = WRIST.sup; } else if (sup < -WRIST.pro) { over += -WRIST.pro - sup; sup = -WRIST.pro; }
+    const em = e > 0 ? ext : WRIST.flex, um = u > 0 ? WRIST.uln : WRIST.rad, r = Math.sqrt((e / em) * (e / em) + (u / um) * (u / um));
+    if (r > 1) { over += Math.hypot(e, u) * (1 - 1 / r); e /= r; u /= r; }
+    WA.sup = sup;
+    if (over < 1e-5) { if (out !== Q) out.copy(Q); return 0; }
+    const psi = -s * sup, cu = Math.cos(u);
+    _wn.set(-s * Math.sin(u), -cu * Math.sin(e), -cu * Math.cos(e));
+    _wq.setFromUnitVectors(_wn, _wz.set(0, 0, -1));
+    out.copy(_wf).multiply(_ws.set(0, 0, Math.sin(psi / 2), Math.cos(psi / 2))).multiply(_wq);
+    return over;
+  }
+
+  // where a shoulder joint goes on the chest for a hand at W: it lifts and comes forward as the arm goes up, and goes
+  // after a hand at the end of its reach, as far as a shoulder moves. S comes in as where the chest puts the joint and
+  // is moved; v is left as the line from it to W, whose length is returned
+  function shrug(S, W, bf, br, s, v) {
+    const over = smoothstep(0.05, 0.55, W.y - S.y), bx = S.x, by = S.y, bz = S.z;
+    let gu = 0.07 * over, gf = 0.045 * over, go = 0;
+    S.y += gu; S.addScaledVector(bf, gf);
+    let d = v.copy(W).sub(S).length();
+    for (let it = 0; it < 2 && d > REACH; it++) {
+      const k = (d - REACH) / d;
+      gu = clamp(gu + v.y * k, -GIRDLE.dn, GIRDLE.up); gf = clamp(gf + (v.x * bf.x + v.z * bf.z) * k, -GIRDLE.bk, GIRDLE.fw); go = clamp(go + (v.x * br.x + v.z * br.z) * s * k, -GIRDLE.in, GIRDLE.out);
+      S.set(bx + bf.x * gf + br.x * go * s, by + gu, bz + bf.z * gf + br.z * go * s);
+      d = v.copy(W).sub(S).length();
+    }
+    return d;
+  }
+  // how far short of a wrist at W the arm from a shoulder at S is (to out): what the body has to make up
+  let _ss;
+  PA.armShort = function (S, W, bf, br, s, out) {
+    const d = shrug((_ss || (_ss = new root.THREE.Vector3())).copy(S), W, bf, br, s, out), far = REACH * 0.992;
+    return d > far ? out.multiplyScalar((d - far) / d) : out.set(0, 0, 0);
+  };
 
   class Hands {
     constructor(scene, U) {
       THREE = root.THREE;
-      _a = V(); _b = V(); _c = V(); _d = V(); _e = V(); _f = V(); _g = V(); _h = V(); _m = new THREE.Matrix4(); _q = new THREE.Quaternion(); _q2 = new THREE.Quaternion(); _eu = new THREE.Euler();
+      _a = V(); _b = V(); _c = V(); _d = V(); _e = V(); _f = V(); _h = V(); _m = new THREE.Matrix4(); _q = new THREE.Quaternion(); _q2 = new THREE.Quaternion(); _eu = new THREE.Euler();
+      _wx = V(); _wy = V(); _wz = V(); _wl = V(); _wn = V(); _wm = new THREE.Matrix4(); _wf = new THREE.Quaternion(); _wq = new THREE.Quaternion(); _wt = new THREE.Quaternion(); _ws = new THREE.Quaternion();
+      this._av = V(); this._asb = V(); this._ae = V(); this._af = V(); this._ac = V(); this._apl = V(); this._apo = V(); this._abs = [];
       this.U = U;
       this.mats = {
         skin: skinMaterial(U, 1),
-        arm: skinMaterial(U, 0.18),
-        tape: new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.95, metalness: 0.0, envMapIntensity: 0.4 }),
+        arm: skinMaterial(U, 0.35),
+        tape: new THREE.MeshStandardMaterial({ color: 0x9c8a6c, roughness: 0.97, metalness: 0.0, envMapIntensity: 0.3 }),
         cord: new THREE.MeshStandardMaterial({ color: 0x8a2e24, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.4 }),
         cloth: new THREE.MeshPhysicalMaterial({ color: 0x8e4630, roughness: 0.88, metalness: 0.0, side: THREE.DoubleSide, envMapIntensity: 0.5, sheen: 1, sheenRoughness: 0.5, sheenColor: 0xd8a080 }),
       };
@@ -313,7 +420,8 @@
       this.root = new THREE.Group();
       for (const h of this.hands) this.root.add(h.group);
       scene.add(this.root);
-      this.wall = { nx: 0, nz: 1 };
+      this.wall = { x: 0, y: 0, z: 0, nx: 0, nz: 1, cls: 2, two: false, roomy: false };
+      this.armO = { w: null, dt: 0, ext: 0, elbowBack: 0, body: null };
       this.eLast = V(); this.eD = V(); this.eV = V(); this.eA = V(); this.eInit = false;
       this.runPhase = 0; this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
       this.bf = V(); this.br = V(); this.S = [V(), V()]; this.zAxis = V(0, 0, 1);
@@ -321,53 +429,170 @@
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
 
-    // orientation of a hand on an edge. m: 0 hanging below it … 1 pressing down on top of it.
-    // roll turns the wrist in the plane of the wall (toward the forearm); tilt leans the fingers off the wall.
-    gripQuat(hold, m, roll, tilt, out) {
-      const nx = hold.nx, nz = hold.nz, tx = nz, tz = -nx, cr = Math.cos(roll), sr = Math.sin(roll);
-      // hang: X = t·cos + up·sin, Y = n, Z = -up·cos + t·sin (the fingers point along -Z)
-      _m.set(tx * cr, nx, tx * sr, 0, sr, 0, -cr, 0, tz * cr, nz, tz * sr, 0, 0, 0, 0, 1);
-      out.setFromRotationMatrix(_m);
-      if (tilt) { _c.set(tx, 0, tz); out.premultiply(_q.setFromAxisAngle(_c, tilt)); }
-      if (m > 0.001) {
-        // press: X = t, Y = up, Z = n
-        _m.set(tx, 0, nx, 0, 0, 1, 0, 0, tz, 0, nz, 0, 0, 0, 0, 1);
-        out.slerp(_q.setFromRotationMatrix(_m), m);
+    // A hand on an edge is turned to suit the arm it is on. lean: 0 flat against the face below the edge, fingers up
+    // … pi/2 lying on the top behind it, fingers in (below 0 the fingers tip out from the face: a hand not yet on).
+    // roll turns the fingers along the edge, away from where the forearm comes from.
+    edgeQuat(hold, lean, roll, out) {
+      const nx = hold.nx, nz = hold.nz, tx = nz, tz = -nx, cl = Math.cos(lean), sl = Math.sin(lean), cr = Math.cos(roll), sr = Math.sin(roll);
+      _d.set(nx * sl * cr + tx * sr, -cl * cr, nz * sl * cr + tz * sr); // z: back along the fingers
+      _b.set(nx * cl, sl, nz * cl); // y: the back of the hand
+      _c.crossVectors(_b, _d);
+      return out.setFromRotationMatrix(_m.makeBasis(_c, _b, _d));
+    }
+    // is there a top behind this edge that a whole hand can lie on? (worked out once for each)
+    roomy(hold) {
+      if (hold.roomy === undefined) {
+        const w = this.w, nx = hold.nx, nz = hold.nz;
+        hold.roomy = hold.cls === 2 && !!w && w.raycast(hold.x - nx * 0.004, hold.y + 0.03, hold.z - nz * 0.004, -nx * 0.19, 0, -nz * 0.19) > 1 &&
+          w.raycast(hold.x - nx * 0.15, hold.y + 0.04, hold.z - nz * 0.15, 0, -0.07, 0) <= 1;
       }
-      return out;
+      return hold.roomy;
+    }
+    // how far a hand leaning that much over the edge has gone from hooking it to lying on the top
+    flat(hold, lean) { return lean > 1.0 && this.roomy(hold) ? smoothstep(1.0, 1.5, lean) : 0; }
+    // the lean and roll that put the hand in line with a forearm lying along f (elbow to wrist)
+    leanFor(hold, f, most) {
+      return clamp(Math.atan2(-(f.x * hold.nx + f.z * hold.nz), f.y) * 0.88, 0, most === undefined ? (this.roomy(hold) ? Math.PI / 2 : 1.2) : most);
+    }
+    rollFor(hold, f) { return clamp(-Math.asin(clamp(f.x * hold.nz - f.z * hold.nx, -1, 1)) * 0.85, -0.62, 0.62); }
+    // the fingers for an edge, on a hand leaning that far over it: what lies on the top goes on lying on it
+    gripPose(H, hold, lean) {
+      const base = POSES[gripName(hold)], p = H.gp, j = hold.cls === 2 ? 0 : 1, n = hold.two ? 2 : 4, a = Math.max(0, lean);
+      p.set(base);
+      for (let f = 0; f < n; f++) p[f * 4 + j] = Math.max(j ? 0.06 : -0.04, base[f * 4 + j] - a);
+      return p;
     }
     // wrist position that puts the gripping joint of that pose on the edge, for a hand turned to quat
-    gripPos(H, hold, m, quat, pose, out) {
+    edgePos(H, hold, lean, quat, pose, out) {
       const nx = hold.nx, nz = hold.nz, tx = nz, tz = -nx;
       const ref = hold.cls === 2 ? 0 : hold.cls === 1 ? 1 : 2;
       const gOut = ref === 0 ? 0.008 : ref === 1 ? 0.004 : 0.002, gUp = 0.0105;
       const lat = hold.two ? 0.018 * H.side : 0; // two-finger pockets sit under index and middle
       contactLocal(pose, ref, _a).applyQuaternion(quat);
       out.set(hold.x + nx * gOut + tx * lat - _a.x, hold.y + gUp - _a.y, hold.z + nz * gOut + tz * lat - _a.z);
-      if (m > 0.001) {
+      const k = this.flat(hold, lean);
+      if (k > 0.001) {
+        // lying on top: the palm on the rock behind the edge
         _a.set(0, 0, -0.05).applyQuaternion(quat);
         _b.set(hold.x - nx * 0.035 + tx * lat - _a.x, hold.y + 0.016 - _a.y, hold.z - nz * 0.035 + tz * lat - _a.z);
-        out.lerp(_b, m);
+        out.lerp(_b, k);
       }
       return out;
     }
-    // how far the wrist turns for a shoulder at S
-    wristRoll(hold, S, m) {
-      const a = (S.x - hold.x) * hold.nz - (S.z - hold.z) * hold.nx, b = hold.y - S.y;
-      return clamp(Math.atan2(a, Math.max(0.16, b + 0.1)), -0.7, 0.7) * 0.8 * (1 - m);
+    // which way the forearm of this hand would come to an edge: as it lies now, or else from the shoulder
+    comes(H, hold, S) {
+      if (H.init && H.fdOK) return H.fd;
+      return _h.set(hold.x - S.x, hold.y - S.y, hold.z - S.z).normalize();
     }
-    // an open hand held just short of an edge, as far as the arm goes (R: where the arm is measured from)
-    hover(H, hold, S, R, back, down, cap, outPos, outQuat, lat) {
-      const m = smoothstep(hold.y - 0.02, hold.y + 0.42, S.y);
-      this.gripQuat(hold, m, this.wristRoll(hold, S, m), 0.3 * (1 - m), outQuat);
-      this.gripPos(H, hold, m, outQuat, POSES[gripName(hold)], outPos);
-      outPos.x += hold.nx * back * (1 - m); outPos.z += hold.nz * back * (1 - m); outPos.y += 0.07 * m - down * (1 - m);
-      if (lat) { outPos.x += hold.nz * lat; outPos.z -= hold.nx * lat; } // along the edge, to the body's right
-      if (!R) return false;
-      _a.copy(outPos).sub(R); const d = _a.length();
-      if (d <= cap) return false;
-      outPos.copy(R).addScaledVector(_a, cap / d);
-      return true; // out of reach: held at the arm's length
+    // an open hand held just short of an edge (back: off the face; down: under it; lat: along it, to the body's right)
+    hover(H, hold, S, back, down, outPos, outQuat, lat) {
+      const f = this.comes(H, hold, S), lean = this.leanFor(hold, f), k = this.flat(hold, lean);
+      this.edgeQuat(hold, lean - 0.32 * (1 - k), this.rollFor(hold, f), outQuat);
+      this.edgePos(H, hold, lean, outQuat, this.gripPose(H, hold, lean), outPos);
+      outPos.x += hold.nx * back * (1 - k); outPos.z += hold.nz * back * (1 - k); outPos.y += 0.07 * k - down * (1 - k);
+      if (lat) { outPos.x += hold.nz * lat; outPos.z -= hold.nx * lat; }
+      return lean;
+    }
+
+    // A waiting hand whose edge is further off than the arm goes is held where the arm ends, on the line from the eye
+    // to where it would wait: seen through the eye it is over that edge, and no nearer one
+    sight(S, eye, tp) {
+      const over = smoothstep(0.05, 0.55, tp.y - S.y), R = REACH + 0.04;
+      const sx = S.x + this.bf.x * 0.045 * over, sy = S.y + 0.07 * over, sz = S.z + this.bf.z * 0.045 * over;
+      if ((tp.x - sx) * (tp.x - sx) + (tp.y - sy) * (tp.y - sy) + (tp.z - sz) * (tp.z - sz) <= R * R) return false;
+      const dx = tp.x - eye.x, dy = tp.y - eye.y, dz = tp.z - eye.z, mx = eye.x - sx, my = eye.y - sy, mz = eye.z - sz;
+      const a = dx * dx + dy * dy + dz * dz, b = 2 * (dx * mx + dy * my + dz * mz), q = b * b - 4 * a * (mx * mx + my * my + mz * mz - R * R);
+      if (q < 0 || a < 1e-8) return false;
+      const u = (-b + Math.sqrt(q)) / (2 * a);
+      if (u < 0.2 || u >= 1) return false;
+      tp.set(eye.x + dx * u, eye.y + dy * u, eye.z + dz * u);
+      return true;
+    }
+
+    // ---- the arm from a shoulder to the hand. S comes in as where the chest puts the shoulder and goes out as where
+    // it is (see shrug). The bones keep their length, so a hand out of reach is brought back to where the arm ends:
+    // it is the body that goes to a hold (body.js), never the arm that grows. The elbow swings to where the rock, the
+    // chest and the wrist let it lie, and the hand is turned (toward Qt) no further than a wrist turns.
+    arm(H, i, S, Qt, o) {
+      const s = H.side, W = H.pos, bf = this.bf, br = this.br, v = this._av;
+      const over = smoothstep(0.05, 0.55, W.y - S.y);
+      let d = shrug(S, W, bf, br, s, v);
+      if (d < 1e-5) { v.copy(bf); d = 1; }
+      if (d > REACH) W.copy(S).addScaledVector(v, REACH / d);
+      else if (d < FOLD) W.copy(S).addScaledVector(v, FOLD / d);
+      d = v.copy(W).sub(S).length();
+      const dir = v.multiplyScalar(1 / d);
+      const a0 = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d), hgt = Math.sqrt(Math.max(0, UPPER * UPPER - a0 * a0));
+      // the elbow hangs down and out, flares as the hand goes overhead, and bends back on an arm at the side
+      const eb = (o.elbowBack || 0) * (1 - over), out = (0.75 + 0.3 * over) * (1 - 0.7 * eb), dn = (-0.85 + 0.3 * over) * (1 - 0.75 * eb), bk = 0.25 + 0.75 * eb;
+      const P0 = H.pole.set(br.x * s * out - bf.x * bk, dn, br.z * s * out - bf.z * bk);
+      P0.addScaledVector(dir, -P0.dot(dir));
+      if (P0.lengthSq() < 1e-6) { P0.set(br.x * s, 0, br.z * s); P0.addScaledVector(dir, -P0.dot(dir)); }
+      P0.normalize();
+      H.a0 = a0; H.hgt = hgt;
+      // where it may swing to, round the line from shoulder to wrist
+      const w = o.w, ext = o.ext || WRIST.ext, B = o.body, bs = this._abs;
+      if (w) w.query(Math.min(S.x, W.x) - 0.36, Math.min(S.y, W.y) - 0.36, Math.min(S.z, W.z) - 0.36, Math.max(S.x, W.x) + 0.36, Math.max(S.y, W.y) + 0.36, Math.max(S.z, W.z) + 0.36, bs); else bs.length = 0;
+      const E = this._ae, f = this._af, c = this._ac, P = this._apl;
+      const cost = (a) => {
+        this.elbow(H, S, W, dir, a, E, f, c);
+        let k = 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
+        if (bs.length) k += 60 * (depthIn(bs, E.x, E.y, E.z, 0.055) + depthIn(bs, (E.x + W.x) / 2, (E.y + W.y) / 2, (E.z + W.z) / 2, 0.045) + depthIn(bs, (E.x + S.x) / 2, (E.y + S.y) / 2, (E.z + S.z) / 2, 0.05));
+        if (B) {
+          // not through the trunk (broad, and not as deep): the elbow and the middle of the forearm keep clear of it
+          const R = B.right, K = B.back;
+          for (let q = 0; q < 2; q++) {
+            const px = q ? (E.x + W.x) / 2 : E.x, py = q ? (E.y + W.y) / 2 : E.y, pz = q ? (E.z + W.z) / 2 : E.z;
+            P.copy(B.N).sub(B.P); const l2 = P.lengthSq() || 1e-6, t = clamp(((px - B.P.x) * P.x + (py - B.P.y) * P.y + (pz - B.P.z) * P.z) / l2, -0.12, 1);
+            const qx = px - B.P.x - P.x * t, qy = py - B.P.y - P.y * t, qz = pz - B.P.z - P.z * t;
+            const x = (qx * R.x + qy * R.y + qz * R.z) / (q ? 0.19 : 0.205), z = (qx * K.x + qy * K.y + qz * K.z) / (q ? 0.13 : 0.145), m = x * x + z * z;
+            if (m < 1) k += 7 * (1 - Math.sqrt(m));
+          }
+        }
+        return k;
+      };
+      let best = H.elbowA, bc = cost(best);
+      for (const a of SWING) { const k = cost(a); if (k < bc - 1e-4) { bc = k; best = a; } }
+      for (const da of [0.2, -0.2, 0.1, -0.1]) { const a = clamp(best + da, -2.2, 2.2), k = cost(a); if (k < bc - 1e-4) { bc = k; best = a; } }
+      H.elbowA += (best - H.elbowA) * (H.armInit ? 1 - Math.exp(-16 * o.dt) : 1);
+      H.armInit = true;
+      this.elbow(H, S, W, dir, H.elbowA, E, f, c);
+      H.over = wristClamp(H.quat, f, c, s, ext, H.turn, H.quat);
+      H.turn = WA.sup;
+      this.bones(H, i, S);
+    }
+    // the elbow swung by `a` round the line from the shoulder to the wrist: where it is, which way the forearm lies,
+    // and which way it folds
+    elbow(H, S, W, dir, a, E, f, c) {
+      const P = this._apo.copy(H.pole);
+      if (a) P.applyAxisAngle(dir, a);
+      E.copy(S).addScaledVector(dir, H.a0).addScaledVector(P, H.hgt);
+      f.copy(W).sub(E).normalize();
+      c.copy(P).negate().addScaledVector(f, P.dot(f));
+      if (c.lengthSq() < 1e-8) c.copy(P).negate();
+      c.normalize();
+    }
+    // the bones laid from the shoulder to the hand where it is now, the elbow swung as it was last: the hand may have
+    // been moved a little since (set back on its hold, or pushed out of the rock)
+    bones(H, i, S) {
+      const W = H.pos, v = this._av, E = H.E, f = H.fd;
+      let d = v.copy(W).sub(S).length();
+      if (d > REACH) { W.copy(S).addScaledVector(v, REACH / d); d = REACH; }
+      else if (d < FOLD && d > 1e-5) { W.copy(S).addScaledVector(v, FOLD / d); d = FOLD; }
+      v.copy(W).sub(S).multiplyScalar(1 / d);
+      H.a0 = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d); H.hgt = Math.sqrt(Math.max(0, UPPER * UPPER - H.a0 * H.a0));
+      H.pole.addScaledVector(v, -H.pole.dot(v)).normalize();
+      this.elbow(H, S, W, v, H.elbowA, E, f, H.cd);
+      H.fdOK = true;
+      H.upper.position.copy(S); H.upper.lookAt(E); H.upper.rotateY(Math.PI); // geometry runs along -Z
+      // the forearm turns with the hand: its broad side is the hand's
+      _wx.set(1, 0, 0).applyQuaternion(H.quat); _wz.copy(f).negate();
+      _wx.addScaledVector(_wz, -_wx.dot(_wz));
+      if (_wx.lengthSq() < 1e-6) _wx.copy(H.cd);
+      _wx.normalize(); _wy.crossVectors(_wz, _wx);
+      H.fore.position.copy(E); H.fore.quaternion.setFromRotationMatrix(_wm.makeBasis(_wx, _wy, _wz));
+      H.hand.position.copy(W); H.hand.quaternion.copy(H.quat);
+      this.S[i].copy(S);
     }
 
     // a hand whose fingers point along horizontal (ax, az) tipped up by th: palm down at 0, facing ahead at pi/2,
@@ -456,15 +681,16 @@
       }
       if (!P.ok) return false;
       if (P.lip) {
-        // the palm on the top of the step, fingers over its edge, the heel of the hand at the lip
-        const m = smoothstep(P.y - 0.02, P.y + 0.42, S.y);
-        P.pose = m > 0.45 ? 'flat' : gripName(P.lip);
-        this.gripQuat(P.lip, m, this.wristRoll(P.lip, S, m) * 0.5, 0, outQuat);
-        this.gripPos(H, P.lip, m, outQuat, POSES[P.pose], outPos);
+        // on the lip of the step as the arm comes to it: hooked over it from below, or the palm on its top with the
+        // heel of the hand at the lip
+        const f = this.comes(H, P.lip, S), lean = this.leanFor(P.lip, f), m = this.flat(P.lip, lean);
+        P.pose = m > 0.4 ? POSES.flat : this.gripPose(H, P.lip, lean);
+        this.edgeQuat(P.lip, lean, this.rollFor(P.lip, f) * 0.5, outQuat);
+        this.edgePos(H, P.lip, lean, outQuat, P.pose, outPos);
         outPos.x -= P.lip.nx * 0.03 * m; outPos.z -= P.lip.nz * 0.03 * m; outPos.y += 0.006;
       } else {
         const th = Math.atan(P.sl) * 0.85, ct = Math.cos(th), st = Math.sin(th);
-        P.pose = 'flat';
+        P.pose = POSES.flat;
         // the wrist behind the heel of the palm, the palm flat on the rock
         outPos.set(P.x - f.x * ct * 0.055 - f.x * st * 0.026, P.y + ct * 0.026 - st * 0.055, P.z - f.z * ct * 0.055 - f.z * st * 0.026);
         this.palmQuat(f.x, f.z, th, 0, outQuat);
@@ -483,7 +709,7 @@
 
     // the hand kept out of the rock (k: how much of the way); what speed it had into the rock is lost
     keepOut(w, H, k) {
-      if (!w || k <= 0.001) return;
+      if (!w || k <= 0.001) return 0;
       const v = this._ko || (this._ko = V()), T = this._kt || (this._kt = V());
       T.set(0, 0, 0);
       for (let it = 0; it < 2; it++) for (const [x, y, z, r] of HAND_PTS) {
@@ -495,11 +721,13 @@
       }
       const l = T.length();
       if (l > 1e-6) { T.multiplyScalar(1 / l); const n = H.vel.dot(T); if (n < 0) H.vel.addScaledVector(T, -n); }
+      return l;
     }
 
     update(dt, c) {
       // c: { player, eye:Vector3, yaw, pitch, bodyYaw, alpha, time, fwd:Vector3, visible }
       const pl = c.player, time = c.time;
+      this.w = pl.world;
       this.root.visible = c.visible !== false;
       const cy = Math.cos(c.bodyYaw), sy = Math.sin(c.bodyYaw);
       const cyl = Math.cos(c.yaw), syl = Math.sin(c.yaw);
@@ -539,9 +767,7 @@
         const H = this.hands[i], h = pl.hands[i], s = H.side;
         // shoulder in world: the body's (as it stood, if it has fallen: the whole arm is tipped over with it below)
         const S = B ? _e.copy(B.deadK > 0 ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
-        // the arm's true reach is measured from higher up than the sleeve hangs
-        const R = _g.set(c.eye.x + cy * s * 0.19, c.eye.y - 0.2, c.eye.z - sy * s * 0.19);
-        let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0, clear = 1;
+        let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0, clear = 1, ext = WRIST.ext, held = null, come = 0;
         const tp = H.tpos, tq = H.tquat;
         const view = (x, y, z) => { // offset in the yaw frame of the camera: +x right, +y up, -z ahead
           tp.set(c.eye.x + cyl * x + syl * z, c.eye.y + y, c.eye.z - syl * x + cyl * z);
@@ -551,33 +777,38 @@
         if (!scr && H.plant) H.plant.ok = false;
 
         if (h.state === 'grip' && h.hold) {
-          // planted: the gripping joint stays on the edge while the wrist follows the arm
-          const o = h.hold, gp = POSES[gripName(o)];
-          const m = smoothstep(o.y - 0.02, o.y + 0.42, S.y);
-          this.gripQuat(o, m, this.wristRoll(o, S, m), 0, tq);
+          // planted: the gripping joint stays on the edge, and the hand turns about it to lie along the forearm
+          const o = h.hold, f = this.comes(H, o, S), leanT = this.leanFor(o, f), rollT = this.rollFor(o, f);
           let caught = false;
           if (H.seq !== h.seq) { H.seq = h.seq; H.stagger(0.022); H.squeeze = 1; caught = true; }
+          if (H.lastState !== 'grip' && H.lastState !== 'reach') { H.lean = leanT; H.roll = rollT; }
+          else { const k = 1 - Math.exp(-(caught ? 30 : 10) * dt); H.lean += (leanT - H.lean) * k; H.roll += (rollT - H.roll) * k; }
+          this.edgeQuat(o, H.lean, H.roll, tq);
           if (!H.init) H.quat.copy(tq);
           H.quat.slerp(tq, 1 - Math.exp(-(caught ? 200 : 22) * dt));
-          this.gripPos(H, o, m, H.quat, gp, tp);
+          const gp = this.gripPose(H, o, H.lean);
+          this.edgePos(H, o, H.lean, H.quat, gp, tp);
           if (slip) { tp.y -= slip * 0.011; tp.x += o.nx * slip * 0.005; tp.z += o.nz * slip * 0.005; }
+          H.want.copy(tp); come = 1;
           if (caught && H.init) { H.off.copy(H.pos).sub(tp); const l = H.off.length(); if (l > 0.1) H.off.multiplyScalar(0.1 / l); }
           H.off.multiplyScalar(Math.exp(-36 * dt));
           H.pos.copy(tp).add(H.off); H.vel.set(0, 0, 0);
-          const t = H.aim(m > 0.5 ? POSES.flat : gp);
-          if (slip && m <= 0.5) for (let f = 0; f < 4; f++) { t[f * 4 + 1] -= slip * 0.2; t[f * 4 + 2] += slip * 0.22; }
-          pom = 34; pinned = true;
+          const t = H.aim(gp);
+          if (slip && H.lean <= 0.8) for (let q = 0; q < 4; q++) { t[q * 4 + 1] -= slip * 0.2; t[q * 4 + 2] += slip * 0.22; }
+          pom = 34; pinned = true; held = o; if (this.flat(o, H.lean) > 0.3) ext = WRIST.press;
         } else if (h.state === 'reach' && h.hold) {
           // off the wall, across, and down onto the edge from just above it; lands on the tick the grip does
-          const o = h.hold, gp = POSES[gripName(o)];
+          const o = h.hold, f = this.comes(H, o, S), lean = this.leanFor(o, f), roll = this.rollFor(o, f), flat = this.flat(o, lean);
           const u = clamp((h.rt + c.alpha / 120) / h.rdur, 0, 1);
-          const m = smoothstep(o.y - 0.02, o.y + 0.42, S.y);
           const bump = Math.sin(u * Math.PI), late = Math.sin(Math.PI * Math.pow(u, 1.7));
-          this.gripQuat(o, m, this.wristRoll(o, S, m), 0.5 * bump * (1 - m), tq);
-          this.gripPos(H, o, m, tq, gp, _f);
+          H.lean = lean; H.roll = roll;
+          this.edgeQuat(o, lean - 0.5 * bump * (1 - flat), roll, tq);
+          const gp = this.gripPose(H, o, lean);
+          this.edgePos(H, o, lean, tq, gp, _f);
           if (H.lastState !== 'reach' || H.rhold !== o) { H.from.copy(H.init ? H.pos : _f); H.rhold = o; H.rdist = H.from.distanceTo(_f); }
+          H.want.copy(_f); come = smoothstep(0, 0.8, u); // (the body is on its way there before the hand lands)
           tp.copy(H.from).lerp(_f, 1 - (1 - u) * (1 - u));
-          const lift = clamp(0.03 + 0.12 * H.rdist, 0.04, 0.13) * bump * (1 - m);
+          const lift = clamp(0.03 + 0.12 * H.rdist, 0.04, 0.13) * bump * (1 - flat);
           tp.x += o.nx * lift; tp.z += o.nz * lift; tp.y += (0.012 + 0.03 * Math.min(1, H.rdist * 3)) * late;
           H.aim(POSES.reach, gp, smoothstep(0.4, 1, u) * 0.62);
           if (!H.init) H.quat.copy(tq);
@@ -587,13 +818,16 @@
           pom = 38; pinned = true; clear = 1 - smoothstep(0.72, 0.97, u);
         } else if (pl.mode === 'mantle' && pl.mt) {
           const mt = pl.mt, tx = mt.nz, tz = -mt.nx, u = mt.t / mt.dur;
-          _m.set(tx, 0, mt.nx, 0, 0, 1, 0, 0, tz, 0, mt.nz, 0, 0, 0, 0, 1);
-          tq.setFromRotationMatrix(_m);
-          // both palms press the top; the left comes away first, the right gives the last push
-          if (u < (s < 0 ? 0.66 : 0.8)) {
-            tp.set(mt.px + tx * s * 0.2 - mt.nx * 0.07, mt.py + 0.03, mt.pz + tz * s * 0.2 - mt.nz * 0.07);
-            H.aim(POSES.flat, POSES.spread, 0.35); om = 32; pom = 30; qRate = 22; carry = 0;
-          } else { view(s * 0.26, -0.5, -0.2); H.aim(POSES.relaxed); om = 12; }
+          // both palms press the top; the left comes away first, the right gives the last push, and either comes
+          // away sooner if the body has risen past what its arm can still press on
+          tp.set(mt.px + tx * s * 0.2 - mt.nx * 0.07, mt.py + 0.03, mt.pz + tz * s * 0.2 - mt.nz * 0.07);
+          if (H.mt !== mt) { H.mt = mt; H.mtOff = false; }
+          if (u >= (s < 0 ? 0.66 : 0.8) || tp.distanceTo(S) > REACH + 0.07) H.mtOff = true;
+          if (!H.mtOff) {
+            _m.set(tx, 0, mt.nx, 0, 0, 1, 0, 0, tz, 0, mt.nz, 0, 0, 0, 0, 1);
+            tq.setFromRotationMatrix(_m);
+            H.aim(POSES.flat, POSES.spread, 0.35); om = 32; pom = 30; qRate = 22; carry = 0; ext = WRIST.press;
+          } else { this.lowered(S, bf, br, s, 0, 0, 0, false, 0, tp, tq); H.aim(POSES.relaxed); om = 14; elbowBack = 1; }
         } else if (pl.mode === 'wallrun' && pl.wr && pl.wr.side === s) {
           const w = pl.wr, face = w.plane;
           tp.set(w.nx !== 0 ? face + w.nx * 0.02 : S.x + w.ax * 0.3, S.y + 0.14 + 0.02 * Math.sin(time * 31), w.nz !== 0 ? face + w.nz * 0.02 : S.z + w.az * 0.3);
@@ -604,53 +838,50 @@
           _c.crossVectors(_b, _d).normalize();
           _m.makeBasis(_c, _b, _d);
           tq.setFromRotationMatrix(_m);
-          H.aim(POSES.spread); om = 34; pom = 30;
+          H.aim(POSES.spread); om = 34; pom = 30; ext = WRIST.press;
         } else if (hang) {
-          // a hand with nothing in it does not dangle. It waits low in the corner of the view, held ready on the
-          // wall side of the body, and goes to the hold it would take when that hold is close enough to reach.
-          // It goes to the rock where you look, held a little under that spot and off the face (further under it, and
-          // to its own side, when you look out through the eye, so as not to hide the spot), as far as the arm goes.
+          // a hand with nothing in it does not dangle: it is where it would take hold. If you look at something it
+          // can take, it goes there and waits just short of it, as far toward it as the arm reaches. If not, it
+          // goes to the rock where you look, its fingers at that spot, and feels about there.
           life = 1;
-          const pre = !h.armed && h.pre, ao = c.aim || c.eye, Lk = c.fwd, fp = c.first !== false;
-          let t = pl.world.raycast(ao.x, ao.y, ao.z, Lk.x * 4, Lk.y * 4, Lk.z * 4);
-          if (!(t <= 1)) t = fp ? 0.12 : 0.6;
-          const sd = fp ? 0.14 : 0.04, dw = fp ? 0.21 : 0.1;
-          let ax = ao.x + Lk.x * 4 * t + wtx * s * sd, ay = ao.y + Lk.y * 4 * t - dw, az = ao.z + Lk.z * 4 * t + wtz * s * sd;
-          const sn = S.x * wnx + S.z * wnz, an = ax * wnx + az * wnz, hi = sn - 0.14, lo = plane > -1e8 ? Math.min(plane + 0.08, hi) : sn - 0.36;
-          const cn = clamp(an, lo, hi) - an; ax += wnx * cn; az += wnz * cn;
-          ay = clamp(ay, S.y - 0.4, S.y + 0.78);
-          const lookLat = clamp(Lk.x * wtx + Lk.z * wtz, -0.7, 0.7);
-          let own = 1;
+          const pre = !h.armed && h.pre, ao = c.aim || c.eye, Lk = c.fwd;
           if (pre) {
-            this.hover(H, pre, S, null, 0.075, 0.05, 0, _f, tq, s * share);
-            const k = 1 - smoothstep(0.56, 0.8, _f.distanceTo(_h.set(S.x, S.y + SHRUG, S.z)));
-            tp.set(ax, ay + Math.sin(this.breath * 1.3 + s) * 0.005, az).lerp(_f, Math.max(k, 0.22));
-            const t = H.aim(POSES.open, POSES[gripName(pre)], 0.42), r = POSES.ready;
-            for (let q = 0; q < 20; q++) t[q] += (r[q] - t[q]) * (1 - k) * 0.7;
-            om = 21; qRate = 16; pom = 22; carry = 1 - k; own = 1 - k;
+            H.lean = this.hover(H, pre, S, 0.07, 0.05, tp, tq, s * share);
+            this.sight(S, c.eye, tp);
+            tp.y += Math.sin(this.breath * 1.3 + s) * 0.004;
+            H.aim(POSES.open, H.gp, 0.42);
+            om = 22; qRate = 16; pom = 22; carry = 0;
           } else {
-            tp.set(ax, ay, az);
-            if (h.armed) { // asked to take something and nothing is there: it goes to the wall and feels about for it
-              tp.y += 0.1 + 0.025 * Math.sin(time * 4.3 + s);
-              const dl = 0.035 * Math.sin(time * 3.1 + s * 2), dn = lo - (tp.x * wnx + tp.z * wnz) + 0.035 * (1 - Math.max(0, Math.sin(time * 6.2 + s)));
-              tp.x += wtx * dl + wnx * dn; tp.z += wtz * dl + wnz * dn;
-            } else tp.y += Math.sin(this.breath * 1.2 + s) * 0.007;
-            this.wall.nx = wnx; this.wall.nz = wnz;
-            // below the shoulder the palm turns down, as if onto the top of something
-            const m = smoothstep(tp.y - 0.02, tp.y + 0.42, S.y) * 0.8;
-            this.gripQuat(this.wall, m, s * 0.22 - lookLat * 0.3, h.armed ? 0.14 : 0.35, tq);
-            if (h.armed) H.aim(POSES.reach); else H.aim(POSES.ready, POSES.relaxed, 0.45);
-            om = h.armed ? 24 : 17; qRate = 12;
+            let t = pl.world.raycast(ao.x, ao.y, ao.z, Lk.x * 6, Lk.y * 6, Lk.z * 6);
+            // (looking past the rock, or far off: out ahead of the shoulder, the way you look)
+            const far = !(t <= 1) || (ao.x + Lk.x * 6 * t - S.x) * (ao.x + Lk.x * 6 * t - S.x) + (ao.y + Lk.y * 6 * t - S.y) * (ao.y + Lk.y * 6 * t - S.y) + (ao.z + Lk.z * 6 * t - S.z) * (ao.z + Lk.z * 6 * t - S.z) > 1.4 * 1.4;
+            let ax, ay, az;
+            if (far) { ax = S.x + Lk.x * 0.55; ay = S.y + SHRUG + Lk.y * 0.55; az = S.z + Lk.z * 0.55; }
+            else { ax = ao.x + Lk.x * 6 * t; ay = ao.y + Lk.y * 6 * t; az = ao.z + Lk.z * 6 * t; }
+            // between the body and the rock: off the face, never further out than the chest
+            const sn = S.x * wnx + S.z * wnz, an = ax * wnx + az * wnz, hi = sn - 0.14, lo = far && plane > -1e8 ? Math.min(plane + 0.07, hi) : Math.min(an + 0.055, hi);
+            const cn = clamp(an, lo, hi) - an; ax += wnx * cn; az += wnz * cn;
+            this.wall.x = ax; this.wall.y = ay; this.wall.z = az; this.wall.nx = wnx; this.wall.nz = wnz;
+            const f = this.comes(H, this.wall, S), lean = this.leanFor(this.wall, f, 1.0), roll = this.rollFor(this.wall, f);
+            this.edgeQuat(this.wall, lean - (h.armed ? 0.12 : 0.3), roll, tq);
+            // the wrist a hand's length short of the spot, so the fingers come to it
+            _a.set(0, 0, 0.165).applyQuaternion(tq);
+            tp.set(ax + _a.x, ay + _a.y, az + _a.z);
+            if (h.armed) { // asked to take something and nothing is there: it pats the rock for it
+              const dl = 0.035 * Math.sin(time * 3.1 + s * 2), dn = -0.03 * Math.max(0, Math.sin(time * 6.2 + s));
+              tp.x += wtx * dl + wnx * dn; tp.z += wtz * dl + wnz * dn; tp.y += 0.025 * Math.sin(time * 4.3 + s);
+              H.aim(POSES.reach); om = 24;
+            } else { tp.y += Math.sin(this.breath * 1.2 + s) * 0.006; H.aim(POSES.ready, POSES.relaxed, 0.35); om = 19; }
+            qRate = 13; carry = far ? 1 : 0;
+            // it never crosses the hand that holds on, and keeps near its own side of the body
+            const oh = pl.hands[1 - i];
+            if (oh.state !== 'free' && oh.hold) {
+              const g = s * ((tp.x - oh.hold.x) * wtx + (tp.z - oh.hold.z) * wtz) - 0.08;
+              if (g < 0) { tp.x -= wtx * s * g; tp.z -= wtz * s * g; }
+            }
+            const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.3;
+            if (side < 0) { tp.x -= wtx * s * side; tp.z -= wtz * s * side; }
           }
-          // it never crosses the hand that holds on, and keeps near its own side of the body unless a hold calls it across
-          const oh = pl.hands[1 - i];
-          if (oh.state !== 'free' && oh.hold) {
-            const g = s * ((tp.x - oh.hold.x) * wtx + (tp.z - oh.hold.z) * wtz) - 0.08;
-            if (g < 0) { tp.x -= wtx * s * g; tp.z -= wtz * s * g; }
-          }
-          const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.3;
-          if (side < 0) { tp.x -= wtx * s * side * own; tp.z -= wtz * s * side * own; }
-          _h.set(S.x, S.y + SHRUG, S.z); _a.copy(tp).sub(_h); const d = _a.length(); if (d > 0.63) tp.copy(_h).addScaledVector(_a, 0.63 / d);
         } else if (h.armed && pl.mode !== 'dead') {
           // asked to take something: the arm goes out to where you look
           life = 0.6;
@@ -660,18 +891,19 @@
         } else if (h.pre && !grounded && pl.mode !== 'dead') {
           // in the air with an edge in reach: the hand goes out to it
           life = 0.5;
-          carry = this.hover(H, h.pre, S, R, 0.1, 0.06, 0.7, tp, tq, s * share) ? 1 : 0;
-          H.aim(POSES.reach, POSES[gripName(h.pre)], 0.25); om = 27; qRate = 18;
+          H.lean = this.hover(H, h.pre, S, 0.1, 0.06, tp, tq, s * share);
+          carry = this.sight(S, c.eye, tp) ? 1 : 0;
+          H.aim(POSES.reach, H.gp, 0.25); om = 27; qRate = 18;
         } else if (pl.mode === 'wallrun') {
           view(s * 0.42, -0.28, -0.3); baseQuat(-s * 0.9, 0.5, s * 0.3); H.aim(POSES.open); om = 16;
         } else if (grounded) {
           life = 1;
           if (roll > 0) {
-            view(s * 0.2, -0.66, -0.4); baseQuat(-s * 0.25, -0.35, -s * 0.2); H.aim(POSES.flat, POSES.spread, 0.5); om = 26;
+            view(s * 0.2, -0.66, -0.4); baseQuat(-s * 0.25, -0.35, -s * 0.2); H.aim(POSES.flat, POSES.spread, 0.5); om = 26; ext = WRIST.press;
           } else if (pl.sliding) {
             if (s < 0) { view(-0.36, -0.52, 0.02); baseQuat(0.3, -0.2, 0.4); H.aim(POSES.spread); }
             else { view(0.24, -0.3, -0.38); baseQuat(-0.9, 0.4, 0); H.aim(POSES.open); }
-            om = 16;
+            om = 16; ext = WRIST.press;
           } else {
             // the arms hang at the sides, below the eye, and swing with the stride
             const run = B ? B.runK : clamp(sp / PA.TUNE.runSpeed, 0, 1);
@@ -683,16 +915,16 @@
               // scrambling: a hand on the rock ahead, or on its way there
               const k = smoothstep(0.03, 0.3, scr), moving = H.plant.t < 1;
               tp.lerp(_f, k); tq.slerp(_q2, k);
-              H.aim(moving ? POSES.relaxed : POSES.relaxed, moving ? POSES.open : POSES[H.plant.pose], moving ? k * 0.7 : k);
-              om = lerp(om, moving ? 70 : 48, k); qRate = lerp(qRate, 20, k); carry = 1 - k; elbowBack *= 1 - k;
+              H.aim(POSES.relaxed, moving ? POSES.open : H.plant.pose, moving ? k * 0.7 : k);
+              om = lerp(om, moving ? 70 : 48, k); qRate = lerp(qRate, 20, k); carry = 1 - k; elbowBack *= 1 - k; ext = lerp(ext, WRIST.press, k);
               if (moving) scrTw += s * 0.28 * k; // the chest turns a little after the reaching hand
             }
             if (h.pre) {
-              // standing where an edge can be taken: the hand comes up toward it
-              const k = pl.crouched ? 0.75 : 0.7;
-              this.hover(H, h.pre, S, R, 0.1, 0.08, 0.62, _f, _q2, s * share);
-              tp.lerp(_f, k); tq.slerp(_q2, k);
-              H.aim(POSES.ready, POSES.relaxed, 0.35); om = 20;
+              // standing where an edge can be taken: the hand goes to the one it would take and waits just short of
+              // it (or as far toward it as the arm goes), so what a click will do is there to be seen
+              this.hover(H, h.pre, S, 0.07, 0.05, tp, tq, s * share);
+              this.sight(S, c.eye, tp);
+              H.aim(POSES.ready, POSES.relaxed, 0.35); om = 20; elbowBack = 0;
             }
           }
         } else if (dead && B) {
@@ -722,7 +954,8 @@
           H.quat.slerp(tq, 1 - Math.exp(-qRate * dt));
         }
         // whatever the hand is doing, it does not go into the rock (a hand on a hold is where it is meant to be)
-        if (!(h.state === 'grip' && h.hold) && pl.mode !== 'mantle') this.keepOut(pl.world, H, clear);
+        const loose = !held && pl.mode !== 'mantle';
+        if (loose) this.keepOut(pl.world, H, clear);
         if (tremor) { H.pos.x += PA.noise1(time * 19 + s) * tremor * 0.004; H.pos.y += PA.noise1(time * 17 + s * 3) * tremor * 0.004; }
 
         // fingers trail the hand: they curl when it is drawn back and open when the palm leads
@@ -734,54 +967,23 @@
         }
         H.setPose(pom, dt);
         H.applyPose(tremor, time);
+        if (held) {
+          // the joint that grips stays on the edge as the fingers close and the hand turns
+          this.edgePos(H, held, H.lean, H.quat, H.pose, tp);
+          if (slip) { tp.y -= slip * 0.011; tp.x += held.nx * slip * 0.005; tp.z += held.nz * slip * 0.005; }
+          H.pos.copy(tp).add(H.off);
+        }
 
-        // arm: two-bone IK from shoulder to wrist; the elbow hangs down and out, and flares as the hand goes overhead
-        const W = H.pos;
-        const over = smoothstep(0.05, 0.55, W.y - S.y);
-        S.y += SHRUG * over; S.x -= sy * 0.07 * over; S.z -= cy * 0.07 * over; // the shoulder lifts and comes forward as the arm goes up
-        _a.copy(W).sub(S);
-        let d = _a.length(), k = 1;
-        const full = (UPPER + FORE) * 0.995;
-        // a hold taken at full stretch is ahead of the body for a moment: the arm gives a little, and only then does
-        // the shoulder follow (hauling the shoulder up puts the whole sleeve in front of the eye)
-        if (d > full) {
-          k = Math.min(d / full, 1.12);
-          if (d > full * k) { S.addScaledVector(_a, (d - full * k) / d); _a.copy(W).sub(S); d = full * k; }
-        }
-        const U = UPPER * k, F = FORE * k;
-        const dir = _a.multiplyScalar(1 / Math.max(d, 1e-5));
-        const a0 = (U * U - F * F + d * d) / (2 * d);
-        const hgt = Math.sqrt(Math.max(0, U * U - a0 * a0));
-        // an arm at the side bends its elbow back
-        const eb = elbowBack * (1 - over), out = (0.75 + 0.3 * over) * (1 - 0.7 * eb), dn = (-0.85 + 0.3 * over) * (1 - 0.75 * eb), bk = 0.25 + 0.75 * eb;
-        _b.set(cy * s * out + sy * bk, dn, -sy * s * out + cy * bk);
-        _b.addScaledVector(dir, -_b.dot(dir)).normalize();
-        // the elbow swings round the line from shoulder to wrist, as far as it must to keep the arm out of the rock
-        let ea = 0;
-        const w = pl.world;
-        if (w && hgt > 0.02) {
-          const ec = this._ec || (this._ec = V()), at = (a) => {
-            ec.copy(_b).applyAxisAngle(dir, a).multiplyScalar(hgt).addScaledVector(dir, a0).add(S);
-            return depth(w, ec.x, ec.y, ec.z, 0.05) + depth(w, (ec.x + W.x) / 2, (ec.y + W.y) / 2, (ec.z + W.z) / 2, 0.04) + depth(w, (ec.x + S.x) / 2, (ec.y + S.y) / 2, (ec.z + S.z) / 2, 0.045);
-          };
-          let bd = at(H.elbowA || 0);
-          ea = H.elbowA || 0;
-          if (bd > 0.003 || ea !== 0) {
-            const d0 = at(0);
-            if (d0 <= 0.003) { ea = 0; bd = d0; }
-            else for (const a of [0.4, -0.4, 0.8, -0.8, 1.25, -1.25, 1.7, -1.7, 2.3, -2.3]) { const dd = at(a); if (dd < bd - 1e-4) { bd = dd; ea = a; if (dd <= 0.003) break; } }
-          }
-        }
-        H.elbowA = (H.elbowA || 0) + (ea - (H.elbowA || 0)) * (1 - Math.exp(-18 * dt));
-        if (Math.abs(H.elbowA) < 1e-3) H.elbowA = 0;
-        if (H.elbowA) _b.applyAxisAngle(dir, H.elbowA);
-        const E = _c.copy(S).addScaledVector(dir, a0).addScaledVector(_b, hgt);
-        H.upper.position.copy(S); H.upper.lookAt(E);
-        H.upper.rotateY(Math.PI); // geometry runs along -Z
-        H.fore.position.copy(E); H.fore.lookAt(W); H.fore.rotateY(Math.PI);
-        H.upper.scale.z = k; H.fore.scale.z = k;
-        H.hand.position.copy(W); H.hand.quaternion.copy(H.quat);
-        this.S[i].copy(S);
+        // the arm that carries it: the hand stays where a shoulder, an elbow and a wrist can have it
+        this.armO.w = pl.world; this.armO.dt = dt; this.armO.ext = ext; this.armO.elbowBack = elbowBack; this.armO.body = B && B.deadK <= 0 ? B : null;
+        this.arm(H, i, S, pinned ? tq : H.quat, this.armO);
+        if (held && H.over > 0) {
+          // the wrist would not turn that far: the hand, turned as far as it will, is set back on its edge
+          this.edgePos(H, held, H.lean, H.quat, H.pose, tp);
+          H.pos.copy(tp).add(H.off);
+          this.bones(H, i, S);
+        } else if (loose) for (let it = 0; it < 3 && this.keepOut(pl.world, H, clear) > 1e-4; it++) this.bones(H, i, S);
+        if (B) { B.grabT[i] = come; if (come > 0) B.grab[i].copy(H.want); }
       }
       if (B) {
         B.scrTw = scrTw;
@@ -798,4 +1000,5 @@
   PA.HandGeo = { taperCapsule: lazy(taperCapsule), pillow: lazy(pillow), roundedBox: lazy(roundedBox) };
   PA.Hands = Hands;
   PA.HAND_POSES = POSES;
+  PA.SKIN = SKIN;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
