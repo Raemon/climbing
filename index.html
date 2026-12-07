@@ -64,6 +64,9 @@ h1 { margin: 0 0 0 -0.04em; font-family: var(--disp); font-weight: 500; font-siz
 
 #s-pause, #s-over { align-items: center; justify-content: center; text-align: center; }
 #s-over { cursor: pointer; }
+#s-cue { align-items: center; justify-content: center; cursor: pointer; background: rgba(7, 8, 11, 0.18); outline: none; animation-duration: 0.25s; }
+#s-cue .ms { width: 22px; height: 33px; color: var(--bone); }
+#s-cue .ms .L { animation: blink 1.6s ease-in-out infinite; }
 .panel { width: min(560px, 92vw); max-height: 100%; overflow: auto; }
 .btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 50%; color: var(--bone); background: rgba(7, 8, 11, 0.35); border: 1px solid rgba(236, 229, 214, 0.4); cursor: pointer; transition: border-color 0.2s, color 0.2s, background 0.2s, opacity 0.3s; }
 .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -110,7 +113,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
 #fatal { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 40px; font-size: 18px; letter-spacing: 0.03em; color: var(--dim); }
 @media (max-width: 620px) { .opts { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .screen, #map.on { animation: none; } #hud, #hint { transition-duration: 0.01s; } kbd.hold::after, #s-title .ms .L { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .screen, #map.on { animation: none; } #hud, #hint { transition-duration: 0.01s; } kbd.hold::after, #s-title .ms .L, #s-cue .ms .L { animation: none; } }
 </style>
 </head>
 <body>
@@ -139,7 +142,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
   <section id="s-pause" class="screen">
     <div class="panel">
-      <div class="keys" id="keys" aria-label="Controls: W A S D move, Space jump, Shift crouch, mouse buttons are the hands, Tab map"></div>
+      <div class="keys" id="keys" aria-label="Controls: W A S D move, Shift run, Space jump, Ctrl crouch, mouse buttons free and place the hands, P changes the view, Tab map"></div>
       <div class="opts" id="opts">
         <div><label for="o-sens">Sensitivity</label><input type="range" id="o-sens" min="0.2" max="3" step="0.05"></div>
         <div><label for="o-fov">FOV</label><input type="range" id="o-fov" min="58" max="96" step="1"></div>
@@ -148,6 +151,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         <div class="tog"><label for="o-invert">Invert</label><button class="sw" id="o-invert" role="switch"></button></div>
         <div class="tog"><label for="o-calm">Sway</label><button class="sw" id="o-calm" role="switch"></button></div>
         <div class="tog"><label for="o-marks">Markers</label><button class="sw" id="o-marks" role="switch"></button></div>
+        <div class="tog"><label for="o-view">Behind</label><button class="sw" id="o-view" role="switch"></button></div>
       </div>
       <div class="row">
         <button class="btn prime" id="b-resume" aria-label="Resume" title="Resume"><svg viewBox="0 0 20 20"><path d="M7 4.5l8.5 5.5L7 15.5z"/></svg></button>
@@ -155,6 +159,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       </div>
     </div>
   </section>
+
+  <section id="s-cue" class="screen" role="button" tabindex="0" aria-label="Click to carry on"><span id="cue"></span></section>
 
   <section id="s-over" class="screen" role="button" tabindex="0" aria-label="Go again">
     <div class="panel">
@@ -663,11 +669,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     halfW: 0.28, standH: 1.75, crouchH: 1.0, eyeStand: 1.62, eyeCrouch: 0.88,
     hangH: 1.13, hangEye: 1.0,
     gravity: 22, jumpV: 7.2, jumpCut: 2.0,
-    walkSpeed: 4.6, sprintSpeed: 7.4, crouchSpeed: 2.0, momentumTime: 0.9,
-    groundAccel: 48, groundDecel: 62, airAccel: 13,
+    // walking is the default; Shift runs, and a run builds to full speed over momentumTime
+    walkSpeed: 2.8, runSpeed: 6.2, crouchSpeed: 1.4, momentumTime: 0.7, jogFrac: 0.4,
+    groundAccel: 34, groundDecel: 46, airAccel: 12.5,
     coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54,
     hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
-    slideMin: 5.2, slideDecel: 3.2,
+    slideMin: 4.4, slideDecel: 3.2,
     // wallrun
     wrMax: 1.6, wrSpeed: 7.6, wrGrav: 7.5, wrMinSpeed: 3.8,
     kickV: 5.6, kickMax: 6.4,
@@ -675,7 +682,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38,
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
-    climbUp: 1.35, climbDown: 2.0, climbLat: 1.5, sag: 0.55,
+    feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
+    noCross: 0.06, // how far one hand may reach past the other along the wall
+    climbUp: 1.05, climbDown: 1.6, climbLat: 1.15, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
     dynoMin: 5.6, dynoMax: 9.2, dynoCharge: 0.5,
     catchFail: 17,
@@ -712,6 +721,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.hq = { x: 0, y: 0, z: 0 };
       this.hn = { x: 0, z: 1 };
       this.hands = [newHand(-1), newHand(1)];
+      // where the aiming ray starts: the eye, or (on) a camera behind the climber
+      this.aim = { x: 0, y: 0, z: 0, on: false };
       this._l = [];
       this._hit = { box: null };
       this.ignore = [];
@@ -824,10 +835,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           h.armed = (down && !h.block) || h.latched;
           if (!h.armed && h.state !== 'free') this.releaseHand(h);
         } else if (inp.grabPressed[i]) {
-          if (h.state === 'grip') {
-            const c = this.findGrip(h, false, true);
-            if (c) this.startReach(h, c); else { h.armed = false; this.releaseHand(h); }
-          } else if (h.armed) { h.armed = false; if (h.state !== 'free') this.releaseHand(h); }
+          if (h.state !== 'free') {
+            // a click frees a hand that holds (or is going for) something; putting it somewhere takes another click
+            const had = h.state === 'grip';
+            h.armed = false; h.cool = Math.max(h.cool, 0.06);
+            if (had) this.releaseHand(h); else { h.state = 'free'; h.hold = null; }
+            if (had) this.emit('freed', { hand: h.side });
+          } else if (h.armed) h.armed = false;
           else { h.armed = true; h.pressT = this.time; }
         }
       }
@@ -929,9 +943,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           }
           if (ns < 2.6) { this.sliding = false; this.emit('slideEnd'); }
         } else {
-          if (inp.mz > 0.5 && sp > 3.4 && !this.crouched && this.stun <= 0) this.momentum = Math.min(1, this.momentum + dt / T.momentumTime);
+          // Shift runs: straight ahead it builds to full speed, any other way it is a jog
+          const running = inp.run && !this.crouched && this.stun <= 0 && wl > 0.01;
+          if (running && inp.mz > 0.3 && sp > T.walkSpeed * 0.8) this.momentum = Math.min(1, this.momentum + dt / T.momentumTime);
           else this.momentum = Math.max(0, this.momentum - dt * 2.5);
-          let maxS = this.crouched ? T.crouchSpeed : T.walkSpeed + (T.sprintSpeed - T.walkSpeed) * smoothstep(0, 1, this.momentum);
+          const k = Math.max(smoothstep(0, 1, this.momentum), running ? T.jogFrac : 0);
+          let maxS = this.crouched ? T.crouchSpeed : T.walkSpeed + (T.runSpeed - T.walkSpeed) * k;
           if (this.stun > 0) maxS *= 0.45;
           const tx = wx * maxS, tz = wz * maxS;
           const dx = tx - v.x, dz = tz - v.z, dl = Math.hypot(dx, dz);
@@ -1474,7 +1491,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.crouched && this.onGround && this.mode === 'loco') return this.findLowering(h);
       const other = this.hands[h.side < 0 ? 1 : 0];
       const og = other.state !== 'free' && other.hold ? other : null;
-      const e = this.eye, l = this.look;
+      const e = this.eye, l = this.look, ao = this.aim.on ? this.aim : e;
       const S = this.shoulder(h, this._s || (this._s = {}));
       const air = this.mode === 'loco' || this.mode === 'wallrun';
       const grounded = this.onGround && this.mode !== 'hang';
@@ -1489,7 +1506,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const m = L.len < 0.2 ? L.len / 2 : 0.05;
         const lo = L.lo + m, hi = L.hi - m;
         const dd = L.alongZ ? l.z : l.x; // ledge direction dotted with look
-        const wx = e.x - (L.alongZ ? L.e : lo), wy = e.y - L.y, wz = e.z - (L.alongZ ? lo : L.e);
+        const wx = ao.x - (L.alongZ ? L.e : lo), wy = ao.y - L.y, wz = ao.z - (L.alongZ ? lo : L.e);
         const b = dd, d = L.alongZ ? wz : wx, ee = l.x * wx + l.y * wy + l.z * wz;
         const den = 1 - b * b;
         let t = den > 1e-5 ? clamp((d - b * ee) / den, 0, hi - lo) : clamp(d, 0, hi - lo);
@@ -1525,6 +1542,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (side < 0.02 && S.y > L.y + 0.1) continue; // standing on top of it
         if (grounded && L.y < e.y - 0.32) continue;
         // keep hands apart
+        let matched = false;
         if (og) {
           const o = og.hold;
           const sep = Math.hypot(px - o.x, L.y - o.y, pz - o.z);
@@ -1533,10 +1551,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             const oa = (L.alongZ ? o.z : o.x) - lo;
             const sg = h.side * (L.alongZ ? -L.nx : L.nz) > 0 ? 1 : -1; // right hand to the body's right
             let t2 = clamp(oa + sg * 0.2, 0, hi - lo);
-            if (Math.abs(t2 - oa) < 0.15) t2 = clamp(oa - sg * 0.2, 0, hi - lo); // no room that side (the end of a rail): match hands
+            if (Math.abs(t2 - oa) < 0.15) { t2 = clamp(oa - sg * 0.2, 0, hi - lo); matched = true; } // no room that side (the end of a rail): match hands
             if (Math.abs(t2 - oa) < 0.15) continue;
             t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
           }
+          // and never across each other: the left hand goes left of the right one
+          const tx = o.nz, tz = -o.nx;
+          if (!matched && h.side * ((px - o.x) * tx + (pz - o.z) * tz) < -T.noCross) continue;
         }
         // skip the hold being held (when previewing a move) and freshly thrown-from holds
         if (preview && h.hold && Math.hypot(px - h.hold.x, L.y - h.hold.y, pz - h.hold.z) < 0.2) continue;
@@ -1547,12 +1568,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           if (Math.hypot(px - g.x, L.y - g.y, pz - g.z) < 0.5) ign = true;
         }
         if (ign) continue;
-        const vx = px - e.x, vy = L.y - e.y, vz = pz - e.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
+        const vx = px - ao.x, vy = L.y - ao.y, vz = pz - ao.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
         let ang = Math.acos(clamp((vx * l.x + vy * l.y + vz * l.z) / vl, -1, 1));
         const moved = Math.abs(px - rawX) + Math.abs(pz - rawZ);
         if (moved > 0.01) {
           // looking at a part of the edge the hand cannot reach still means "that edge"
-          const ux = rawX - e.x, uz = rawZ - e.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
+          const ux = rawX - ao.x, uz = rawZ - ao.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
           ang = Math.min(ang, Math.acos(clamp((ux * l.x + vy * l.y + uz * l.z) / ul, -1, 1)) + 0.12 * moved);
         }
         if (ang > maxAng) continue;
@@ -1643,6 +1664,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           if (this.onGround && this.mode === 'loco' && this.time - h.pressT > 0.35) continue;
           const c = this.findGrip(h);
           if (c) this.startReach(h, c);
+          else if (this.gripMode === 'toggle' && this.mode === 'hang' && this.time - h.pressT > T.feelTime) h.armed = false;
         } else if (((this.tickN + (h.side > 0 ? 2 : 0)) & 3) === 0) {
           // an idle hand: note what it would take, a few times a second, so it can be shown reaching for it
           h.pre = h.armed || h.cool > 0 || this.exhausted || this.stun > 0 ? null : this.findGrip(h);
@@ -3385,7 +3407,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     { x: 0.026, z: -0.082, L: [0.031, 0.019, 0.018], r: 0.0073 },
   ];
   const THUMB = { x: -0.031, y: -0.005, z: -0.026, L: [0.036, 0.028, 0.024], r: 0.0096 };
-  const UPPER = 0.36, FORE = 0.32, SHRUG = 0.16;
+  const UPPER = 0.31, FORE = 0.29, SHRUG = 0.1;
   // finger segments (finger * 3 + segment) taped on the left and on the right hand
   const TAPE = [[3, 1], [0, 6]];
 
@@ -3506,19 +3528,21 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
       // forearm (points along -Z from the elbow to the wrist) and sleeve
       this.fore = new THREE.Group(); this.group.add(this.fore);
-      const fg = taperCapsule(0.031, 0.0215, FORE, 0.1);
+      const fg = taperCapsule(0.038, 0.027, FORE, 0.1);
       add(this.fore, fg, arm);
       // a cord tied round the wrist, and a second, older one
-      if (side > 0) for (const z of [FORE - 0.034, FORE - 0.041]) add(this.fore, new THREE.TorusGeometry(0.0229 + (FORE - z) * 0.03, 0.0018, 6, 22), cord, 0, 0, -z);
+      if (side > 0) for (const z of [FORE - 0.034, FORE - 0.041]) add(this.fore, new THREE.TorusGeometry(0.0285 + (FORE - z) * 0.035, 0.002, 6, 22), cord, 0, 0, -z);
       // a soft cuff, pushed up past the wrist
-      { const pts = []; const prof = [[0.0, 0.0335], [0.05, 0.035], [0.1, 0.034], [0.122, 0.0347], [0.132, 0.037], [0.136, 0.0365], [0.134, 0.033]];
+      { const pts = []; const prof = [[0.0, 0.0415], [0.05, 0.0425], [0.09, 0.0405], [0.11, 0.0412], [0.12, 0.0442], [0.124, 0.0436], [0.122, 0.0398]];
         for (const [z, r] of prof) pts.push(new THREE.Vector2(r, z));
         const sl = new THREE.LatheGeometry(pts, 18); sl.rotateX(-Math.PI / 2);
         add(this.fore, sl, cloth); }
-      add(this.fore, new THREE.SphereGeometry(0.0345, 14, 10), cloth);
+      add(this.fore, new THREE.SphereGeometry(0.0425, 14, 10), cloth);
       this.upper = new THREE.Group(); this.group.add(this.upper);
-      const ug = new THREE.CylinderGeometry(0.033, 0.037, UPPER, 14, 1, true); ug.rotateX(Math.PI / 2);
+      const ug = new THREE.CylinderGeometry(0.0425, 0.047, UPPER, 14, 1, true); ug.rotateX(Math.PI / 2);
       add(this.upper, ug, cloth, 0, 0, -UPPER / 2);
+      for (const g of [this.fore, this.upper]) g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      for (const o of inner.children) if (o.isMesh) o.castShadow = true;
 
       this.pose = new Float32Array(POSES.relaxed);
       this.pv = new Float32Array(20);
@@ -3594,8 +3618,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         cord: new THREE.MeshStandardMaterial({ color: 0x8a2e24, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.4 }),
         cloth: new THREE.MeshPhysicalMaterial({ color: 0x8e4630, roughness: 0.88, metalness: 0.0, side: THREE.DoubleSide, envMapIntensity: 0.5, sheen: 1, sheenRoughness: 0.5, sheenColor: 0xd8a080 }),
       };
-      for (const k of ['tape', 'cord']) { this.mats[k].onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); }; this.mats[k].customProgramCacheKey = () => 'pa-plain'; }
-      this.mats.cloth.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); };
+      for (const k of ['tape', 'cord']) { this.mats[k].onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U, { uInk: { value: 0 } }); }; this.mats[k].customProgramCacheKey = () => 'pa-plain'; }
+      this.mats.cloth.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U, { uInk: { value: 0 } }); };
       this.mats.cloth.customProgramCacheKey = () => 'pa-cloth';
       this.hands = [new Hand(-1, this.mats), new Hand(1, this.mats)];
       this.root = new THREE.Group();
@@ -3604,6 +3628,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.wall = { nx: 0, nz: 1 };
       this.eLast = V(); this.eD = V(); this.eV = V(); this.eA = V(); this.eInit = false;
       this.runPhase = 0; this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
+      this.bf = V(); this.br = V(); this.S = [V(), V()]; this.zAxis = V(0, 0, 1);
     }
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
@@ -3657,6 +3682,80 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return true; // out of reach: held at the arm's length
     }
 
+    // a hand whose fingers point along horizontal (ax, az) tipped up by th: palm down at 0, facing ahead at pi/2,
+    // turned up beyond; roll lifts the thumb side
+    palmQuat(ax, az, th, roll, out) {
+      const ct = Math.cos(th), st = Math.sin(th);
+      _d.set(-ax * ct, -st, -az * ct); // z: back along the fingers
+      _b.set(-ax * st, ct, -az * st); // y: the back of the hand
+      _c.crossVectors(_b, _d);
+      _m.makeBasis(_c, _b, _d); out.setFromRotationMatrix(_m);
+      return roll ? out.multiply(_q.setFromAxisAngle(this.zAxis, roll)) : out;
+    }
+    // a raised hand, curled a little: palm down with the fingers ahead at the shoulder's height; higher, the fingers
+    // lift and the palm turns to face ahead, and then up
+    raisedQuat(S, P, f, s, out) {
+      let ax = P.x - S.x, az = P.z - S.z, l = Math.hypot(ax, az);
+      if (l < 0.1) { ax = f.x; az = f.z; l = 1; }
+      return this.palmQuat(ax / l, az / l, lerp(0.12, 1.9, smoothstep(-0.12, 0.55, P.y - S.y)), -s * 0.35, out);
+    }
+    // a hand at the end of a hanging arm: fingers down, or ahead as the arm swings forward or bends; palm to the thigh
+    hangQuat(f, r, s, a, out) {
+      _d.set(-f.x * Math.sin(a), Math.cos(a), -f.z * Math.sin(a));
+      _b.set(r.x * s, 0, r.z * s);
+      _c.crossVectors(_b, _d).normalize(); _b.crossVectors(_d, _c).normalize();
+      _m.makeBasis(_c, _b, _d);
+      return out.setFromRotationMatrix(_m);
+    }
+    // the arm down at the side: swinging against the stride at a walk, bent and pumping at a run
+    lowered(S, f, r, s, sp, run, ph, crouch, brace, tp, tq) {
+      const walkK = smoothstep(0.2, 2.2, sp), sw = -Math.cos(2 * Math.PI * (ph + (s > 0 ? 0.5 : 0)));
+      let F = lerp(0.03 + 0.15 * sw * walkK, 0.1 + 0.22 * sw, run);
+      let Dn = lerp(-0.555 + 0.03 * Math.abs(sw) * walkK, -0.34 + 0.12 * Math.max(0, sw), run);
+      let Lt = lerp(0.075, 0.035, run), a = lerp(0.1 + 0.3 * sw * walkK, 1.15 + 0.35 * sw, run);
+      if (crouch) { F = lerp(F, 0.3, 0.75); Dn = lerp(Dn, -0.36, 0.75); Lt = 0.09; a = lerp(a, 1.2, 0.75); }
+      tp.set(S.x + f.x * F + r.x * s * Lt, S.y + Dn, S.z + f.z * F + r.z * s * Lt);
+      this.hangQuat(f, r, s, a, tq);
+      if (brace > 0.01) {
+        // a landing brings the hands up in front, palms down, to steady it
+        tp.lerp(_f.set(S.x + f.x * 0.34 + r.x * s * 0.1, S.y - 0.24, S.z + f.z * 0.34 + r.z * s * 0.1), brace);
+        tq.slerp(this.raisedQuat(S, _f, f, s, _q2), brace);
+      }
+    }
+    // on rock too steep to walk upright, the hands go down to it ahead: one at a time, each staying put until the
+    // body has gone past it. Writes the wrist and turn to outPos and outQuat; false if there is nothing to touch.
+    plant(H, i, S, f, r, s, w, dt, outPos, outQuat) {
+      const P = H.plant || (H.plant = { x: 0, y: 0, z: 0, ok: false, t: 1, from: V(), sl: 0 });
+      const other = this.hands[1 - i].plant, reach = 0.64;
+      const ahead = P.ok ? (P.x - S.x) * f.x + (P.z - S.z) * f.z : -1, far = P.ok ? Math.hypot(P.x - S.x, P.y - S.y, P.z - S.z) : 9;
+      if ((ahead < 0.04 || far > reach + 0.08) && P.t >= 1 && !(other && other.t < 1)) {
+        P.ok = false;
+        for (let d = 0.3; d <= 0.95; d += 0.13) {
+          const x = S.x + f.x * d + r.x * s * 0.1, z = S.z + f.z * d + r.z * s * 0.1;
+          const t = w.raycast(x, S.y + 0.1, z, 0, -1.0, 0);
+          if (t > 1 || t < 1e-4) continue;
+          const y = S.y + 0.1 - t;
+          if (Math.hypot(d, S.y - y) > reach) continue;
+          // the slope there, from a second look a little further on
+          const t2 = w.raycast(x + f.x * 0.14, S.y + 0.3, z + f.z * 0.14, 0, -1.2, 0);
+          P.sl = t2 <= 1 && t2 > 1e-4 ? clamp((S.y + 0.3 - 1.2 * t2 - y) / 0.14, -0.4, 2.5) : 0;
+          P.x = x; P.y = y; P.z = z; P.ok = true; P.t = 0; P.from.copy(H.pos);
+          break;
+        }
+      }
+      if (!P.ok) return false;
+      const th = Math.atan(P.sl) * 0.85, ct = Math.cos(th), st = Math.sin(th);
+      // the wrist behind the heel of the palm, the palm flat on the rock
+      outPos.set(P.x - f.x * ct * 0.055 - f.x * st * 0.022, P.y + ct * 0.022 - st * 0.055, P.z - f.z * ct * 0.055 - f.z * st * 0.022);
+      if (P.t < 1) {
+        P.t = Math.min(1, P.t + dt / 0.22);
+        const u = P.t * P.t * (3 - 2 * P.t);
+        outPos.lerp(P.from, 1 - u).y += 0.09 * Math.sin(Math.PI * P.t);
+      }
+      this.palmQuat(f.x, f.z, th, 0, outQuat);
+      return true;
+    }
+
     update(dt, c) {
       // c: { player, eye:Vector3, yaw, pitch, bodyYaw, alpha, time, fwd:Vector3, visible }
       const pl = c.player, time = c.time;
@@ -3691,19 +3790,23 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const p0 = pl.hands[0].pre, p1 = pl.hands[1].pre;
       const share = p0 && p1 && pl.hands[0].state === 'free' && pl.hands[1].state === 'free' ? 0.11 * (1 - smoothstep(0.02, 0.24, Math.hypot(p0.x - p1.x, p0.y - p1.y, p0.z - p1.z))) : 0;
 
+      const B = c.body, bf = this.bf.set(-sy, 0, -cy), br = this.br.set(cy, 0, -sy), dead = pl.mode === 'dead';
+      const scr = B && grounded && !pl.sliding && roll === 0 ? B.scramble : 0;
+      const gait = B ? B.phase : this.runPhase / (Math.PI * 2);
       for (let i = 0; i < 2; i++) {
         const H = this.hands[i], h = pl.hands[i], s = H.side;
-        // shoulder in world
-        const S = _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
+        // shoulder in world: the body's (as it stood, if it has fallen: the whole arm is tipped over with it below)
+        const S = B ? _e.copy(B.deadK > 0 ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
         // the arm's true reach is measured from higher up than the sleeve hangs
         const R = _g.set(c.eye.x + cy * s * 0.19, c.eye.y - 0.2, c.eye.z - sy * s * 0.19);
-        let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1;
+        let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0;
         const tp = H.tpos, tq = H.tquat;
         const view = (x, y, z) => { // offset in the yaw frame of the camera: +x right, +y up, -z ahead
           tp.set(c.eye.x + cyl * x + syl * z, c.eye.y + y, c.eye.z - syl * x + cyl * z);
         };
         const baseQuat = (rollA, pitch, yawOff) => { tq.setFromEuler(_eu.set(pitch, c.yaw + yawOff, rollA, 'YXZ')); };
         if (H.lastState === 'grip' && h.state !== 'grip') H.stagger(0.014, true);
+        if (!scr && H.plant) H.plant.ok = false;
 
         if (h.state === 'grip' && h.hold) {
           // planted: the gripping joint stays on the edge while the wrist follows the arm
@@ -3763,17 +3866,18 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         } else if (hang) {
           // a hand with nothing in it does not dangle. It waits low in the corner of the view, held ready on the
           // wall side of the body, and goes to the hold it would take when that hold is close enough to reach.
+          // It goes to the rock where you look, held a little under that spot and off the face (further under it, and
+          // to its own side, when you look out through the eye, so as not to hide the spot), as far as the arm goes.
           life = 1;
-          const pre = !h.armed && h.pre;
-          const spt = Math.sin(c.pitch), cpt = Math.cos(c.pitch);
-          let ax = c.eye.x + c.fwd.x * 0.46 + cyl * s * 0.25 - syl * spt * 0.19;
-          let ay = c.eye.y + c.fwd.y * 0.46 - cpt * 0.19;
-          let az = c.eye.z + c.fwd.z * 0.46 - syl * s * 0.25 - cyl * spt * 0.19;
+          const pre = !h.armed && h.pre, ao = c.aim || c.eye, Lk = c.fwd, fp = c.first !== false;
+          let t = pl.world.raycast(ao.x, ao.y, ao.z, Lk.x * 4, Lk.y * 4, Lk.z * 4);
+          if (!(t <= 1)) t = fp ? 0.12 : 0.6;
+          const sd = fp ? 0.14 : 0.04, dw = fp ? 0.21 : 0.1;
+          let ax = ao.x + Lk.x * 4 * t + wtx * s * sd, ay = ao.y + Lk.y * 4 * t - dw, az = ao.z + Lk.z * 4 * t + wtz * s * sd;
           const sn = S.x * wnx + S.z * wnz, an = ax * wnx + az * wnz, hi = sn - 0.14, lo = plane > -1e8 ? Math.min(plane + 0.08, hi) : sn - 0.36;
           const cn = clamp(an, lo, hi) - an; ax += wnx * cn; az += wnz * cn;
-          const al = (ax - S.x) * wtx + (az - S.z) * wtz, cl = clamp(al, -0.32 + s * 0.1, 0.32 + s * 0.1) - al; ax += wtx * cl; az += wtz * cl;
-          ay = clamp(ay, S.y - 0.05, S.y + 0.78);
-          const lookLat = clamp(c.fwd.x * wtx + c.fwd.z * wtz, -0.7, 0.7);
+          ay = clamp(ay, S.y - 0.4, S.y + 0.78);
+          const lookLat = clamp(Lk.x * wtx + Lk.z * wtz, -0.7, 0.7);
           let own = 1;
           if (pre) {
             this.hover(H, pre, S, null, 0.075, 0.05, 0, _f, tq, s * share);
@@ -3790,25 +3894,27 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
               tp.x += wtx * dl + wnx * dn; tp.z += wtz * dl + wnz * dn;
             } else tp.y += Math.sin(this.breath * 1.2 + s) * 0.007;
             this.wall.nx = wnx; this.wall.nz = wnz;
-            this.gripQuat(this.wall, 0, s * 0.22 - lookLat * 0.3, h.armed ? 0.14 : 0.5, tq);
-            if (h.armed) H.aim(POSES.reach); else H.aim(POSES.ready, POSES.relaxed, 0.55);
-            om = h.armed ? 24 : 15; qRate = 12;
+            // below the shoulder the palm turns down, as if onto the top of something
+            const m = smoothstep(tp.y - 0.02, tp.y + 0.42, S.y) * 0.8;
+            this.gripQuat(this.wall, m, s * 0.22 - lookLat * 0.3, h.armed ? 0.14 : 0.35, tq);
+            if (h.armed) H.aim(POSES.reach); else H.aim(POSES.ready, POSES.relaxed, 0.45);
+            om = h.armed ? 24 : 17; qRate = 12;
           }
-          // it keeps to its own side of the body unless a hold within reach calls it across
-          const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.14;
+          // it never crosses the hand that holds on, and keeps near its own side of the body unless a hold calls it across
+          const oh = pl.hands[1 - i];
+          if (oh.state !== 'free' && oh.hold) {
+            const g = s * ((tp.x - oh.hold.x) * wtx + (tp.z - oh.hold.z) * wtz) - 0.08;
+            if (g < 0) { tp.x -= wtx * s * g; tp.z -= wtz * s * g; }
+          }
+          const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.3;
           if (side < 0) { tp.x -= wtx * s * side * own; tp.z -= wtz * s * side * own; }
           _h.set(S.x, S.y + SHRUG, S.z); _a.copy(tp).sub(_h); const d = _a.length(); if (d > 0.63) tp.copy(_h).addScaledVector(_a, 0.63 / d);
         } else if (h.armed && pl.mode !== 'dead') {
           // asked to take something: the arm goes out to where you look
           life = 0.6;
-          _a.copy(c.fwd);
-          tp.copy(S).addScaledVector(_a, 0.54); tp.y += 0.11;
-          _b.set(-_a.x, 0, -_a.z); if (_b.lengthSq() < 1e-4) _b.set(syl, 0, cyl); _b.normalize(); // back of the hand toward us
-          _d.set(0, -1, 0).addScaledVector(_a, -0.35).normalize(); // fingers up, tipped ahead
-          _c.crossVectors(_b, _d).normalize(); _b.crossVectors(_d, _c).normalize();
-          _m.makeBasis(_c, _b, _d);
-          tq.setFromRotationMatrix(_m);
-          H.aim(POSES.reach, POSES.ready, 0.3); om = 26;
+          tp.copy(S).addScaledVector(c.fwd, 0.5); tp.y += 0.06;
+          this.raisedQuat(S, tp, bf, s, tq);
+          H.aim(POSES.ready, POSES.reach, 0.3); om = 24;
         } else if (h.pre && !grounded && pl.mode !== 'dead') {
           // in the air with an edge in reach: the hand goes out to it
           life = 0.5;
@@ -3825,17 +3931,17 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             else { view(0.24, -0.3, -0.38); baseQuat(-0.9, 0.4, 0); H.aim(POSES.open); }
             om = 16;
           } else {
-            const run = clamp(sp / 7.4, 0, 1), ph = this.runPhase + (s > 0 ? Math.PI : 0);
-            const sw = Math.sin(ph), cw = Math.cos(ph);
-            const br = Math.sin(this.breath * 1.3 + s) * 0.006;
-            const cr = pl.crouched ? 0.1 : 0;
-            // a pumping arm: forward and up, then back and down, the hand turning over as it goes
-            // a landing brings the hands up in front, palms down, to steady it
-            view(s * (0.25 - 0.03 * run + 0.02 * run * cw) + s * 0.07 * brace,
-              -0.46 + cr + br + run * (0.1 + 0.08 * Math.max(0, sw) - 0.02 * cw) + 0.17 * brace,
-              -0.24 - run * 0.1 - sw * run * 0.18 - 0.2 * brace);
-            baseQuat(-s * (1.25 - 0.2 * run) * (1 - 0.8 * brace), 0.25 + run * (0.35 + 0.32 * sw) * (1 - brace) - 0.15 * brace, s * (0.12 * run * cw + 0.2 * brace));
+            // the arms hang at the sides, below the eye, and swing with the stride
+            const run = B ? B.runK : clamp(sp / PA.TUNE.runSpeed, 0, 1);
+            this.lowered(S, bf, br, s, sp, run, gait, pl.crouched, brace, tp, tq);
+            tp.y += Math.sin(this.breath * 1.3 + s) * 0.004;
             H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 8 + brace * 10;
+            elbowBack = 1 - brace; carry = 1;
+            if (scr > 0.02 && this.plant(H, i, S, bf, br, s, pl.world, dt, _f, _q2)) {
+              // scrambling: a hand down on the rock ahead
+              tp.lerp(_f, scr); tq.slerp(_q2, scr);
+              H.aim(POSES.relaxed, POSES.flat, scr); om = lerp(om, 40, scr); carry = 1 - scr; elbowBack *= 1 - scr;
+            }
             if (h.pre) {
               // standing where an edge can be taken: the hand comes up toward it
               const k = pl.crouched ? 0.75 : 0.7;
@@ -3844,6 +3950,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
               H.aim(POSES.ready, POSES.relaxed, 0.35); om = 20;
             }
           }
+        } else if (dead && B) {
+          this.lowered(S, bf, br, s, 0, 0, 0, false, 0, tp, tq);
+          H.aim(POSES.loose); om = 10; carry = 0; elbowBack = 1;
         } else {
           // airborne: the arms drive up with a jump, float at the top, and come out wide in a fall
           life = 0.5;
@@ -3889,15 +3998,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         // a hold taken at full stretch is ahead of the body for a moment: the arm gives a little, and only then does
         // the shoulder follow (hauling the shoulder up puts the whole sleeve in front of the eye)
         if (d > full) {
-          k = Math.min(d / full, 1.3);
+          k = Math.min(d / full, 1.12);
           if (d > full * k) { S.addScaledVector(_a, (d - full * k) / d); _a.copy(W).sub(S); d = full * k; }
         }
         const U = UPPER * k, F = FORE * k;
         const dir = _a.multiplyScalar(1 / Math.max(d, 1e-5));
         const a0 = (U * U - F * F + d * d) / (2 * d);
         const hgt = Math.sqrt(Math.max(0, U * U - a0 * a0));
-        const out = 0.75 + 0.3 * over, dn = -0.85 + 0.3 * over;
-        _b.set(cy * s * out + sy * 0.25, dn, -sy * s * out + cy * 0.25);
+        // an arm at the side bends its elbow back
+        const eb = elbowBack * (1 - over), out = (0.75 + 0.3 * over) * (1 - 0.7 * eb), dn = (-0.85 + 0.3 * over) * (1 - 0.75 * eb), bk = 0.25 + 0.75 * eb;
+        _b.set(cy * s * out + sy * bk, dn, -sy * s * out + cy * bk);
         _b.addScaledVector(dir, -_b.dot(dir)).normalize();
         const E = _c.copy(S).addScaledVector(dir, a0).addScaledVector(_b, hgt);
         H.upper.position.copy(S); H.upper.lookAt(E);
@@ -3905,12 +4015,623 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         H.fore.position.copy(E); H.fore.lookAt(W); H.fore.rotateY(Math.PI);
         H.upper.scale.z = k; H.fore.scale.z = k;
         H.hand.position.copy(W); H.hand.quaternion.copy(H.quat);
+        this.S[i].copy(S);
+      }
+      if (B) {
+        B.shoulderCaps(this.S[0], this.S[1]);
+        // a body that has fallen takes its arms with it
+        if (B.deadK > 0) { this.root.quaternion.copy(B.tipQ); this.root.position.copy(B.tipP).applyQuaternion(B.tipQ).negate().add(B.tipP); this.root.position.y += B.tipY; }
+        else { this.root.quaternion.identity(); this.root.position.set(0, 0, 0); }
       }
     }
   }
 
+  // the body is built from the same shapes
+  const lazy = (fn) => (...a) => { THREE = THREE || root.THREE; return fn(...a); };
+  PA.HandGeo = { taperCapsule: lazy(taperCapsule), pillow: lazy(pillow), roundedBox: lazy(roundedBox) };
   PA.Hands = Hands;
   PA.HAND_POSES = POSES;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+// body.js — the climber, whole: a youngster in a short tunic and a long scarf, a chalk bag on the belt. The eye leads.
+// The head sits on it, the spine hangs below it, and the legs find ground, or the wall, for the feet. The arms and
+// hands are in hands.js and hang from the shoulders made here.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const { clamp, lerp, smoothstep, angDiff } = PA;
+  let THREE;
+
+  // eye to neck base (down and back), neck base to the middle of the pelvis, and the joints off those
+  const D = { neck: 0.19, neckBack: 0.07, spine: 0.52, shW: 0.165, shDrop: 0.05, hipW: 0.095, hipDrop: 0.07, thigh: 0.38, shin: 0.38, ankle: 0.078 };
+  const COL = {
+    skin: 0xc8957a, hair: 0x5e3320, tunic: 0x2f6468, hem: 0x234c50, scarf: 0xd49a2e, trousers: 0x3b3431,
+    boot: 0x7a4a2a, rim: 0xa8743f, sole: 0x2a201a, belt: 0x3a2618, brass: 0xc49c52, canvas: 0xe2dccb, eye: 0x1d1510, lip: 0xb07462,
+  };
+  const SEG = 6; // points along each scarf tail
+  const CAND = [[0.6, 0], [0.6, 0.12], [0.6, -0.12], [0.95, 0], [0, 0.15], [0, -0.15], [0.95, 0.15], [0.95, -0.15]]; // where else a foot may stand: toward the body's middle, ahead, behind
+
+  let _a, _b, _c, _d, _m, _q, _q2, _eu;
+
+  function plain(U, color, o) {
+    const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.82, metalness: 0, envMapIntensity: 0.5 }, o));
+    // the climber moves: hatched on the page, not on the cloth
+    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U, { uInk: { value: 0 } }); };
+    m.customProgramCacheKey = () => 'pa-plain';
+    return m;
+  }
+  // woven cloth: a fine weave and a little wear, fixed to the garment so it moves with it
+  function cloth(U, color, o) {
+    const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0, envMapIntensity: 0.45 }, o));
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U, { uInk: { value: 0 } });
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vObjP;
+        float pbH(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+        float pbN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(pbH(i), pbH(i + vec3(1,0,0)), f.x), mix(pbH(i + vec3(0,1,0)), pbH(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(pbH(i + vec3(0,0,1)), pbH(i + vec3(1,0,1)), f.x), mix(pbH(i + vec3(0,1,1)), pbH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec3 q = vObjP * 900.0; float weave = 0.5 + 0.5 * sin(q.x + q.y * 0.7) * sin(q.z * 0.8 - q.y * 0.6);
+          float wear = pbN(vObjP * 40.0) * 0.6 + pbN(vObjP * 110.0) * 0.4;
+          diffuseColor.rgb *= 0.9 + 0.1 * weave + 0.16 * (wear - 0.5); }`);
+    };
+    m.customProgramCacheKey = () => 'pa-weave';
+    return m;
+  }
+
+  // rings (y, half-width, half-depth, z shift) joined top to bottom, each a rounded-square section; closed at the top
+  function loft(rows, seg, n) {
+    const pos = [], idx = [], e = 2 / n;
+    for (const [y, a, b, zs] of rows) for (let k = 0; k < seg; k++) {
+      const ph = (k / seg) * Math.PI * 2, c = Math.cos(ph), s = Math.sin(ph);
+      pos.push(a * Math.sign(c) * Math.pow(Math.abs(c), e), y, zs + b * Math.sign(s) * Math.pow(Math.abs(s), e));
+    }
+    for (let r = 0; r + 1 < rows.length; r++) for (let k = 0; k < seg; k++) { const a = r * seg + k, b = r * seg + ((k + 1) % seg); idx.push(a, b, a + seg, b, b + seg, a + seg); }
+    const top = pos.length / 3; pos.push(0, rows[0][0] + 0.006, rows[0][3]);
+    for (let k = 0; k < seg; k++) idx.push(top, (k + 1) % seg, k);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
+
+  // a limb segment: its geometry runs from the origin along -Z; point it from a joint at the next one
+  function aim(g, from, to) { g.position.copy(from); g.lookAt(to); g.rotateY(Math.PI); }
+  // a frame from three axes: x right, y up, z back
+  function frame(g, x, y, z) { _m.makeBasis(x, y, z); g.quaternion.setFromRotationMatrix(_m); }
+
+  class Body {
+    constructor(scene, U) {
+      THREE = root.THREE;
+      _a = new THREE.Vector3(); _b = new THREE.Vector3(); _c = new THREE.Vector3(); _d = new THREE.Vector3();
+      _m = new THREE.Matrix4(); _q = new THREE.Quaternion(); _q2 = new THREE.Quaternion(); _eu = new THREE.Euler();
+      const G = PA.HandGeo, V = () => new THREE.Vector3();
+      const M = (this.mats = {
+        skin: plain(U, COL.skin, { roughness: 0.62 }), hair: plain(U, COL.hair, { roughness: 0.72 }), eye: plain(U, COL.eye, { roughness: 0.25 }), lip: plain(U, COL.lip, { roughness: 0.6 }),
+        tunic: cloth(U, COL.tunic), hem: cloth(U, COL.hem, { side: THREE.DoubleSide }), scarf: cloth(U, COL.scarf, { side: THREE.DoubleSide }), trousers: cloth(U, COL.trousers),
+        boot: plain(U, COL.boot, { roughness: 0.66 }), rim: plain(U, COL.rim, { roughness: 0.7 }), sole: plain(U, COL.sole, { roughness: 0.9 }),
+        belt: plain(U, COL.belt, { roughness: 0.6 }), brass: plain(U, COL.brass, { roughness: 0.38, metalness: 0.7 }), canvas: cloth(U, COL.canvas),
+      });
+      this.hiddenMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false });
+      this.root = new THREE.Group();
+      scene.add(this.root);
+      this.headMeshes = [];
+      const add = (parent, geo, mat, x, y, z, head) => {
+        const o = new THREE.Mesh(geo, mat); o.position.set(x || 0, y || 0, z || 0); o.castShadow = true; o.receiveShadow = true;
+        parent.add(o); if (head) { o.userData.mat = mat; this.headMeshes.push(o); }
+        return o;
+      };
+      const group = () => { const g = new THREE.Group(); this.root.add(g); return g; };
+      const sphere = (r, a, b) => new THREE.SphereGeometry(r, a || 16, b || 12);
+
+      // ---- chest: origin at the base of the neck; x right, y up the spine, z back
+      const chest = (this.chest = group());
+      // the tunic from the collar to under the belt: sloping shoulders, a deep chest, narrowing to the waist
+      const tg = loft([[0.02, 0.055, 0.05, 0.004], [-0.012, 0.118, 0.075, 0.006], [-0.048, 0.168, 0.095, 0.006], [-0.1, 0.176, 0.106, 0.002], [-0.18, 0.166, 0.11, -0.006],
+        [-0.27, 0.152, 0.102, -0.002], [-0.36, 0.142, 0.095, 0.002], [-0.44, 0.146, 0.098, 0.003], [-0.52, 0.15, 0.1, 0.003], [-0.6, 0.152, 0.102, 0.003]], 28, 2.6);
+      add(chest, tg, M.tunic, 0, 0, 0.012);
+      // a collar of the tunic, and the scarf wound round the neck above it
+      const neckG = new THREE.CylinderGeometry(0.047, 0.052, 0.14, 14, 1, true); neckG.translate(0, 0.07, 0);
+      this.neck = add(chest, neckG, M.skin, 0, -0.01, 0.006, true);
+      const ring = new THREE.TorusGeometry(0.074, 0.032, 10, 24); ring.rotateX(Math.PI / 2); ring.scale(1, 1, 1.08);
+      add(chest, ring, M.scarf, 0, 0.02, 0.004, true).rotation.x = 0.28;
+      const ring2 = new THREE.TorusGeometry(0.07, 0.026, 10, 24); ring2.rotateX(Math.PI / 2);
+      add(chest, ring2, M.scarf, 0, 0.055, 0.01, true).rotation.set(0.12, 0, 0.12);
+      add(chest, sphere(0.034), M.scarf, -0.055, -0.012, -0.07, true).scale.set(1, 0.8, 0.7);
+      // a strap across the chest, to the satchel at the left hip
+      const strap = new THREE.TorusGeometry(0.2, 0.012, 6, 48); strap.rotateX(Math.PI / 2); strap.scale(1.04, 1, 0.66);
+      add(chest, strap, M.belt, 0, -0.18, 0.014).rotation.z = 0.85;
+      // the hem of the sleeves meets the shoulder: caps at each joint, moved with the arm (see shoulderCaps)
+      const capG = sphere(0.053, 16, 12); capG.scale(1, 0.9, 1.05); capG.translate(0.004, -0.018, 0);
+      this.caps = [add(this.root, capG, M.tunic), add(this.root, capG, M.tunic)];
+
+      // ---- pelvis: origin in the middle of it
+      const pelvis = (this.pelvis = group());
+      const hg = G.pillow(0.136, 0.105, 0.094, 24);
+      { const p = hg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = (0.105 - y) / 0.21; p.setX(i, p.getX(i) * (1 + 0.04 * t)); } hg.computeVertexNormals(); }
+      add(pelvis, hg, M.trousers, 0, -0.01, 0.004);
+      const belt = new THREE.TorusGeometry(0.152, 0.022, 8, 36); belt.rotateX(Math.PI / 2); belt.scale(1, 1, 0.71);
+      add(pelvis, belt, M.belt, 0, 0.07, 0.006);
+      add(pelvis, new THREE.BoxGeometry(0.046, 0.038, 0.012), M.brass, 0, 0.07, -0.118);
+      // the chalk bag, at the back where either hand can dip into it
+      const bag = new THREE.CylinderGeometry(0.042, 0.038, 0.08, 14); add(pelvis, bag, M.canvas, 0.035, 0.035, 0.15);
+      const lip = new THREE.TorusGeometry(0.042, 0.008, 6, 16); lip.rotateX(Math.PI / 2); add(pelvis, lip, M.belt, 0.035, 0.076, 0.15);
+      const dust = new THREE.CircleGeometry(0.036, 14); dust.rotateX(-Math.PI / 2); add(pelvis, dust, M.canvas, 0.035, 0.079, 0.15);
+      // the satchel
+      const sat = G.pillow(0.07, 0.06, 0.026, 14); add(pelvis, sat, M.boot, -0.2, -0.05, 0.03).rotation.y = -0.4;
+      add(pelvis, new THREE.BoxGeometry(0.11, 0.035, 0.05), M.rim, -0.195, -0.005, 0.028).rotation.y = -0.4;
+      // the tunic's skirt: a short flared ring from the belt, pushed out by the thighs as they swing (see drape)
+      {
+        const SK = 24, ROWS = 4, n = SK * ROWS, g = new THREE.BufferGeometry(), rest = new Float32Array(n * 3), idx = [];
+        for (let r = 0; r < ROWS; r++) {
+          const t = r / (ROWS - 1);
+          for (let k = 0; k < SK; k++) { const ph = (k / SK) * Math.PI * 2, i = (r * SK + k) * 3; rest[i] = Math.cos(ph) * (0.152 + 0.04 * t); rest[i + 1] = 0.055 - 0.25 * t; rest[i + 2] = 0.004 + Math.sin(ph) * (0.108 + 0.04 * t); }
+        }
+        for (let r = 0; r + 1 < ROWS; r++) for (let k = 0; k < SK; k++) { const a = r * SK + k, b = r * SK + ((k + 1) % SK); idx.push(a, b, a + SK, b, b + SK, a + SK); }
+        g.setAttribute('position', new THREE.BufferAttribute(rest.slice(), 3)); g.setIndex(idx); g.computeVertexNormals();
+        this.skirt = add(pelvis, g, M.hem); this.skirt.frustumCulled = false;
+        this.skirtRest = rest; this.skirtSeg = SK; this.thighs = [[V(), V()], [V(), V()]];
+      }
+
+      // ---- head: origin at the middle of the skull; x right, y up, z back. Hidden from the eye that is in it.
+      const head = (this.head = group());
+      const hs = new THREE.Group(); hs.scale.setScalar(1.12); head.add(hs);
+      const skull = sphere(1, 28, 20); skull.scale(0.096, 0.112, 0.104); add(hs, skull, M.skin, 0, 0, 0, true);
+      const jaw = sphere(1, 20, 14); jaw.scale(0.074, 0.06, 0.08); add(hs, jaw, M.skin, 0, -0.052, -0.022, true);
+      add(hs, sphere(0.016, 10, 8), M.skin, 0, -0.016, -0.106, true).scale.set(0.9, 0.85, 1.2);
+      for (const s of [-1, 1]) {
+        add(hs, sphere(0.0125, 10, 8), M.eye, s * 0.036, 0.006, -0.094, true).scale.set(1, 1.25, 0.55);
+        add(hs, new THREE.BoxGeometry(0.03, 0.007, 0.01), M.hair, s * 0.037, 0.03, -0.097, true).rotation.z = -s * 0.12;
+        add(hs, sphere(0.02, 10, 8), M.skin, s * 0.094, -0.01, 0.006, true).scale.set(0.6, 1.2, 0.9);
+      }
+      add(hs, new THREE.BoxGeometry(0.026, 0.006, 0.01), M.lip, 0, -0.058, -0.096, true);
+      // hair: a cap over the top and back, tufts swept back, a fringe over the brow
+      const cap = sphere(0.114, 28, 20); cap.scale(1.0, 0.98, 1.04); add(hs, cap, M.hair, 0, 0.032, 0.02, true);
+      const nape = sphere(1, 16, 12); nape.scale(0.085, 0.06, 0.06); add(hs, nape, M.hair, 0, -0.04, 0.07, true);
+      const tuft = (r, h) => { const g = new THREE.ConeGeometry(r, h, 7, 1); g.translate(0, h / 2, 0); return g; };
+      const rng = new PA.RNG(77);
+      const tufts = [[0.2, 0.2, 0.04, 0.1], [-0.35, 0.5, 0.038, 0.095], [0.45, 0.6, 0.036, 0.09], [-0.1, 0.95, 0.042, 0.1], [0.3, 1.15, 0.04, 0.09], [-0.5, 1.3, 0.036, 0.085],
+        [0.05, 1.55, 0.04, 0.085], [-0.75, 0.9, 0.034, 0.08], [0.8, 0.95, 0.034, 0.08], [-0.25, 1.85, 0.034, 0.07], [0.35, 1.8, 0.034, 0.07]];
+      for (const [az, el, r, h] of tufts) {
+        // on the cap at azimuth az (0: straight back) and angle el from the crown, leaning back and out
+        const sx = Math.sin(el) * Math.sin(az), sy = Math.cos(el), sz = Math.sin(el) * Math.cos(az);
+        const t = add(hs, tuft(r * 1.1, h * rng.range(0.75, 1.0)), M.hair, sx * 0.1, 0.032 + sy * 0.1, 0.02 + sz * 0.1, true);
+        _a.set(sx * 0.55, sy * 0.45 + 0.05, sz * 0.55 + 0.8).normalize(); t.quaternion.setFromUnitVectors(_b.set(0, 1, 0), _a);
+      }
+      for (const [x, rz, len] of [[-0.05, 0.5, 0.075], [0.0, 0.1, 0.085], [0.05, -0.45, 0.07], [0.075, -0.8, 0.06]]) {
+        const t = add(hs, tuft(0.03, len), M.hair, x, 0.09, -0.075, true);
+        t.rotation.set(-2.25, 0, rz);
+      }
+
+      // ---- legs: thigh and shin point from joint to joint; the foot is set at the ankle
+      this.legs = [];
+      for (const s of [-1, 1]) {
+        const thigh = group(), shin = group(), foot = group();
+        add(thigh, G.taperCapsule(0.084, 0.064, D.thigh, 0.12), M.trousers);
+        add(shin, sphere(0.065, 14, 10), M.trousers);
+        add(shin, G.taperCapsule(0.063, 0.049, D.shin, 0.1), M.trousers);
+        // a boot to mid-shin, its top turned down
+        const shaft = new THREE.CylinderGeometry(0.062, 0.054, 0.19, 14, 1, true); shaft.rotateX(Math.PI / 2); shaft.translate(0, 0, -D.shin + 0.095);
+        add(shin, shaft, M.boot);
+        const fold = new THREE.TorusGeometry(0.064, 0.015, 6, 18); add(shin, fold, M.rim, 0, 0, -D.shin + 0.19);
+        const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
+        add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
+        add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
+        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), hold: null, holdAt: V(), step: 0, stepFrom: V(), gy: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V() });
+      }
+
+      // ---- scarf tails, streaming behind
+      this.tails = [];
+      for (const [x, y, w] of [[-0.035, 0.0, 0.07], [0.03, -0.012, 0.062]]) {
+        const g = new THREE.BufferGeometry(), n = SEG * 2;
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        const idx = []; for (let i = 0; i + 1 < SEG; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+        g.setIndex(idx);
+        const mesh = new THREE.Mesh(g, M.scarf); mesh.castShadow = true; mesh.frustumCulled = false; this.root.add(mesh);
+        const pts = [], old = [];
+        for (let i = 0; i < SEG; i++) { pts.push(V()); old.push(V()); }
+        this.tails.push({ x, y, w, mesh, pts, old, init: false });
+      }
+
+      // what hands.js reads: shoulder joints, and the body's own axes
+      this.sh = [V(), V()]; this.shRaw = [V(), V()];
+      this.tipQ = new THREE.Quaternion(); this.tipP = V(); this.tipY = 0; this.scramble = 0;
+      this.fwd = V(0, 0, -1); this.right = V(1, 0, 0); this._r = V(1, 0, 0); this.up = V(0, 1, 0); this.back = V(0, 0, 1);
+      this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
+      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
+      this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
+      this.feetOn = 0; this.mtFrom = null; this._l = [];
+    }
+
+    fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
+
+    // the head (and the neck and the scarf at the throat) is not drawn for the eye inside it, but still throws its
+    // shadow; nor is the chest, which would fill the view looking down, so what you see of yourself is arms and legs
+    setFirst(on, chest) {
+      const k = (on ? 1 : 0) + (chest ? 2 : 0);
+      if (k === this.first) return;
+      this.first = k;
+      for (const o of this.headMeshes) o.material = on ? this.hiddenMat : o.userData.mat;
+      if (!this.chestMeshes) { this.chestMeshes = []; this.chest.traverse((o) => { if (o.isMesh && !o.userData.mat) { o.userData.mat = o.material; this.chestMeshes.push(o); } }); for (const o of this.caps) { o.userData.mat = o.material; this.chestMeshes.push(o); } }
+      for (const o of this.chestMeshes) o.material = chest ? this.hiddenMat : o.userData.mat;
+    }
+
+    // ground under (x, z), searched from y0 + up to y0 - down; null if none
+    ground(w, x, y0, z, up, down) {
+      const t = w.raycast(x, y0 + up, z, 0, -(up + down), 0);
+      return t <= 1 ? y0 + up - (up + down) * t : null;
+    }
+
+    update(dt, c) {
+      const pl = c.player, mode = pl.mode, w = pl.world, time = c.time;
+      const dead = mode === 'dead', abyss = dead && pl.deathCause === 'abyss';
+      const vis = c.visible !== false && !(dead && !abyss && c.first);
+      this.root.visible = vis;
+      if (!vis) { this.init = false; return; }
+      this.setFirst(!!(c.first || c.hideHead), !!c.first);
+      dt = Math.min(dt, 1 / 20);
+      // a body that has fallen is laid out from where its eye was when it fell, not from the eye on the ground
+      if (dead && !abyss) { if (!this.deadEye) this.deadEye = c.eye.clone(); } else this.deadEye = null;
+      const e = this.deadEye || c.eye, v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
+      const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
+      const by = c.bodyYaw, sb = Math.sin(by), cb = Math.cos(by);
+      const f = this.fwd.set(-sb, 0, -cb), r = this._r.set(cb, 0, -sb), up = _d.set(0, 1, 0);
+      this.speed = sp; this.runK = clamp((sp - PA.TUNE.walkSpeed) / (PA.TUNE.runSpeed - PA.TUNE.walkSpeed), 0, 1);
+      // rock ahead too steep to walk upright: the body bends over it, and the hands go down to it (hands.js)
+      let scrT = 0;
+      if (grounded && !pl.sliding && !pl.crouched && pl.rollT <= 0) {
+        const gA = this.ground(w, pl.pos.x + f.x * 0.55, pl.pos.y, pl.pos.z + f.z * 0.55, 1.1, 0.3);
+        if (gA !== null) scrT = smoothstep(0.32, 0.75, (gA - pl.pos.y) / 0.55) * (sp > 0.3 ? 1 : 0.7);
+      }
+      this.scramble += (scrT - this.scramble) * (1 - Math.exp(-(scrT > this.scramble ? 7 : 4) * dt));
+
+      // ---- how the spine hangs from the neck: lean (hips back as the chest goes forward) and roll (hips to one side)
+      let lean = 0.04, roll = 0;
+      const rise = clamp(v.y / 7, 0, 1), fall = smoothstep(-2, -11, v.y);
+      if (hang) lean = this.feetOn > 0.5 ? -0.16 : 0.0;
+      else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
+      else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
+      else if (grounded) {
+        if (pl.sliding) lean = -0.5;
+        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.36 * this.scramble + (pl.rollT > 0 ? 0.9 : 0);
+      } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
+      PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
+      const L = this.lean.x, R = this.roll.x;
+      // a twist of the chest toward where the eye looks, when the hips cannot follow it
+      const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : 0;
+      this.twist += (tw - this.twist) * (1 - Math.exp(-8 * dt));
+
+      const N = this.N.copy(e).addScaledVector(up, -D.neck).addScaledVector(f, -D.neckBack);
+      const sdx = -f.x * Math.sin(L) + r.x * Math.sin(R), sdy = -Math.cos(L) * Math.cos(R), sdz = -f.z * Math.sin(L) + r.z * Math.sin(R);
+      const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);
+
+      // ---- feet: where each one is wanted (ankle position) and which way its toe points
+      this.footTargets(dt, c, pl, P0, f, r, grounded, hang, rise, fall);
+
+      // the pelvis drops when a foot cannot otherwise reach its ground
+      let need = 0;
+      for (const g of this.legs) { this.hipAt(g, P0, f, r, L, R); const d = g.hip.distanceTo(g.tgt) - (D.thigh + D.shin) * 0.985; if (d > need) need = d; }
+      const dropT = grounded || hang ? clamp(need, 0, grounded ? 0.05 : 0.08) : 0;
+      this.drop += (dropT - this.drop) * (1 - Math.exp(-(dropT > this.drop ? 30 : 8) * dt));
+      const P = this.P.copy(P0); P.y -= this.drop;
+
+      // ---- death: a fall ends on the back, the body tipped over its feet
+      this.deadK = dead && !abyss ? Math.min(1, this.deadK + dt / 0.55) : 0;
+
+      // ---- chest and pelvis frames
+      const Y = this.up.copy(N).sub(P).normalize(), Z = this.back.copy(f).negate();
+      Z.addScaledVector(Y, -Z.dot(Y)).normalize();
+      const X = _c.crossVectors(Y, Z);
+      frame(this.chest, X, Y, Z);
+      if (this.twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, this.twist));
+      this.chest.position.copy(N);
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); }
+      // the pelvis leans less than the chest, and swings a little with the stride
+      const pl_ = L * 0.55, gaitTw = grounded && !pl.sliding ? Math.sin(this.phase * Math.PI * 2) * 0.12 * smoothstep(0.3, 2.5, sp) : 0;
+      _eu.set(-pl_, by + gaitTw, R * 0.5, 'YXZ');
+      this.pelvis.quaternion.setFromEuler(_eu);
+      this.pelvis.position.copy(P);
+      this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
+
+      // ---- head: on the eye, turned to where it looks (as far as a neck turns)
+      const hy = by + clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
+      _eu.set(hp, hy, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
+      this.head.position.copy(e).add(_a);
+
+      // ---- legs
+      for (const g of this.legs) {
+        this.hipAt(g, P, f, r, L, R);
+        const H = g.hip, A = g.pos;
+        // knees go forward and a little out; on the wall, out like a frog's so they clear the rock
+        _b.copy(f).multiplyScalar(hang ? 0.55 : 1).addScaledVector(r, g.s * (hang ? 0.85 : 0.18));
+        if (mode === 'mantle') _b.addScaledVector(up, 0.3);
+        const K = this.ik(H, A, _b, g.knee);
+        aim(g.thigh, H, K); aim(g.shin, K, A);
+        g.foot.position.copy(A);
+        // the foot: toe where it points (its -z), sole as level as that allows
+        const tz = _b.copy(g.toe); if (tz.lengthSq() < 1e-6) tz.copy(f); tz.normalize().negate();
+        const ty2 = _c.set(0, 1, 0).addScaledVector(tz, -tz.y);
+        if (ty2.lengthSq() < 1e-4) ty2.copy(f).negate(); ty2.normalize();
+        frame(g.foot, _a.crossVectors(ty2, tz), ty2, tz);
+      }
+
+      this.drape();
+
+      if (this.deadK > 0) this.fallOver(pl, f, r);
+      this.scarf(dt, c, pl, f, r, time);
+      this.init = true;
+    }
+
+    // the skirt hangs from the belt, and the thighs push it out of their way
+    drape() {
+      const pos = this.skirt.geometry.attributes.position, R = this.skirtRest, SK = this.skirtSeg, T = this.thighs;
+      _q.copy(this.pelvis.quaternion).invert();
+      for (let j = 0; j < 2; j++) { const g = this.legs[j]; T[j][0].copy(g.hip).sub(this.P).applyQuaternion(_q); T[j][1].copy(g.knee).sub(this.P).applyQuaternion(_q); }
+      for (let i = 0; i < pos.count; i++) {
+        let x = R[i * 3], y = R[i * 3 + 1], z = R[i * 3 + 2];
+        if (i >= SK) for (const [h, k] of T) {
+          const dx = k.x - h.x, dy = k.y - h.y, dz = k.z - h.z, L2 = dx * dx + dy * dy + dz * dz || 1e-6;
+          const u = clamp(((x - h.x) * dx + (y - h.y) * dy + (z - h.z) * dz) / L2, 0, 1);
+          const qx = h.x + dx * u, qy = h.y + dy * u, qz = h.z + dz * u, ex = x - qx, ey = y - qy, ez = z - qz, d = Math.hypot(ex, ey, ez), rr = 0.102;
+          if (d < rr) { const m = d > 1e-5 ? rr / d : 0; x = d > 1e-5 ? qx + ex * m : qx; y = d > 1e-5 ? qy + ey * m : qy; z = d > 1e-5 ? qz + ez * m : qz - rr; }
+        }
+        pos.setXYZ(i, x, y, z);
+      }
+      pos.needsUpdate = true;
+      this.skirt.geometry.computeVertexNormals();
+    }
+
+    // after hands.js has shrugged the shoulders: put the sleeve caps on them
+    shoulderCaps(S0, S1) {
+      this.caps[0].position.copy(S0); this.caps[1].position.copy(S1); this.caps[0].scale.x = -1;
+      for (const o of this.caps) { o.quaternion.copy(this.chest.quaternion); if (this.deadK > 0) this.tip(o, false); }
+    }
+    // turn an object over with the fallen body (its quaternion too, unless it already was)
+    tip(o, turned) {
+      o.position.sub(this.tipP).applyQuaternion(this.tipQ).add(this.tipP); o.position.y += this.tipY;
+      if (turned !== true) o.quaternion.premultiply(this.tipQ);
+    }
+
+    hipAt(g, P, f, r, L, R) {
+      // pelvis frame from lean and roll (the same numbers as the pelvis group, worked out without a matrix)
+      const pl = L * 0.55;
+      const yx = f.x * Math.sin(pl) - r.x * Math.sin(R * 0.5), yy = Math.cos(pl) * Math.cos(R * 0.5), yz = f.z * Math.sin(pl) - r.z * Math.sin(R * 0.5);
+      g.hip.set(P.x + r.x * g.s * D.hipW - yx * D.hipDrop, P.y - yy * D.hipDrop, P.z + r.z * g.s * D.hipW - yz * D.hipDrop);
+    }
+
+    // two-bone leg: knee from hip and ankle, bending toward pole; the ankle is pulled in if out of reach
+    ik(H, A, pole, K) {
+      const a = D.thigh, b = D.shin;
+      _a.copy(A).sub(H);
+      let d = _a.length();
+      const mx = (a + b) * 0.999, mn = 0.16;
+      if (d > mx) { _a.multiplyScalar(mx / d); A.copy(H).add(_a); d = mx; }
+      else if (d < mn) { if (d < 1e-5) _a.set(0, -1, 0); else _a.multiplyScalar(1 / d); _a.multiplyScalar(mn); A.copy(H).add(_a); d = mn; }
+      const dir = _a.multiplyScalar(1 / d);
+      const a0 = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - a0 * a0));
+      const p = _c.copy(pole).addScaledVector(dir, -pole.dot(dir));
+      if (p.lengthSq() < 1e-6) p.set(0, 0, -1); p.normalize();
+      return K.copy(H).addScaledVector(dir, a0).addScaledVector(p, h);
+    }
+
+    // where each foot goes
+    footTargets(dt, c, pl, P0, f, r, grounded, hang, rise, fall) {
+      const w = pl.world, v = pl.vel, sp = Math.hypot(v.x, v.z), mode = pl.mode, time = c.time;
+      const up = _d.set(0, 1, 0);
+      let om = 30, onWall = 0;
+      if (grounded || mode === 'wallrun') {
+        // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
+        const wr = mode === 'wallrun' && pl.wr;
+        const A = sp > 0.15 ? clamp(0.1 + 0.075 * sp, 0.1, 0.52) * (pl.crouched ? 0.7 : 1) : 0;
+        const duty = lerp(0.62, 0.36, smoothstep(3.2, 5.6, sp));
+        if (A > 0 && !pl.sliding) this.phase = (this.phase + (sp * dt) / ((2 * A) / duty)) % 1;
+        const mx = sp > 0.05 ? v.x / sp : f.x, mz = sp > 0.05 ? v.z / sp : f.z, walking = smoothstep(0.15, 0.8, sp);
+        for (const g of this.legs) {
+          const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1;
+          let o, lift = 0, pitch = 0;
+          if (u < duty) o = A - 2 * A * (u / duty);
+          else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * 0.35 * walking; }
+          // under the hip (ahead of it when crouched or sliding), a little wider when standing still
+          const wide = (0.1 + 0.03 * (1 - smoothstep(0, 1, sp))) * g.s, ahead = pl.sliding ? 0.55 : pl.crouched ? 0.16 : 0.02 + (A === 0 && g.s > 0 ? 0.06 : 0);
+          let x = P0.x + r.x * wide + f.x * ahead + mx * o, z = P0.z + r.z * wide + f.z * ahead + mz * o, y;
+          if (wr) {
+            // running on the wall: the planted foot is on its face, at the height the body passes
+            const gap = pl.wr.nx !== 0 ? (x - pl.wr.plane) * pl.wr.nx : (z - pl.wr.plane) * pl.wr.nz;
+            x -= pl.wr.nx * (gap - 0.1); z -= pl.wr.nz * (gap - 0.1);
+            y = P0.y - 0.72 + lift;
+          } else {
+            let gy = this.ground(w, x, pl.pos.y, z, 0.55, 0.9);
+            // a foot over a drop comes back onto what the body stands on (a step up ahead it takes as it comes)
+            if (gy === null || gy < pl.pos.y - 0.07 || gy > pl.pos.y + (sp > 0.3 && o > 0 ? 0.35 : 0.07)) {
+              let bd = gy === null ? 9 : Math.abs(gy - pl.pos.y);
+              for (const [k, a] of CAND) {
+                const cx = lerp(x, pl.pos.x, k) + f.x * a, cz = lerp(z, pl.pos.z, k) + f.z * a, cg = this.ground(w, cx, pl.pos.y, cz, 0.55, 0.9);
+                if (cg !== null && Math.abs(cg - pl.pos.y) < bd - 0.02) { bd = Math.abs(cg - pl.pos.y); gy = cg; x = cx; z = cz; if (bd < 0.03) break; }
+              }
+            }
+            if (g.gy === null || g.gy === undefined || !this.init) g.gy = gy === null ? pl.pos.y : gy;
+            else g.gy += ((gy === null ? pl.pos.y : gy) - g.gy) * (1 - Math.exp(-28 * dt));
+            y = g.gy + D.ankle + lift;
+          }
+          g.tgt.set(x, y, z);
+          g.toeT.set(f.x, pitch, f.z);
+          g.hold = null;
+        }
+        // a planted foot stays where it was put: on steady ground the feet go straight to their marks
+        this.groundT = grounded || mode === 'wallrun' ? (this.groundT || 0) + dt : 0;
+        om = this.groundT > 0.18 ? 0 : 22;
+      } else if (hang) {
+        // on the wall: a foothold for each foot if there is one in reach, else a smear on the face, else they hang
+        const nx = pl.hn.x, nz = pl.hn.z;
+        let plane = -1e9;
+        for (const h of pl.hands) if (h.state !== 'free' && h.hold) plane = Math.max(plane, h.hold.x * nx + h.hold.z * nz);
+        if (plane < -1e8) plane = pl.eye.x * nx + pl.eye.z * nz - 0.31;
+        const tx = nz, tz = -nx;
+        let moving = 0;
+        for (const g of this.legs) if (g.step > 0) moving++;
+        for (const g of this.legs) {
+          g.scanT -= dt;
+          const hx = P0.x + r.x * g.s * D.hipW, hz = P0.z + r.z * g.s * D.hipW, iy = P0.y - 0.7;
+          if (g.scanT <= 0) {
+            g.scanT = 0.14;
+            const Ls = w.ledgesNear(hx, hz, 0.7, this._l, iy - 0.38, iy + 0.36);
+            let best = null, bs = 1e9;
+            for (const Ld of Ls) {
+              if (Ld.nx * nx + Ld.nz * nz < 0.6) continue;
+              const t = clamp(Ld.alongZ ? hz : hx, Ld.lo + 0.04, Ld.hi - 0.04);
+              const px = Ld.alongZ ? Ld.e : t, pz = Ld.alongZ ? t : Ld.e;
+              const lat = (px - hx) * tx + (pz - hz) * tz, dn = px * nx + pz * nz - plane;
+              if (Math.abs(lat) > 0.3 || dn > 0.25 || dn < -0.3) continue;
+              const sc = Math.abs(Ld.y - iy) * 1.3 + Math.abs(lat) + (g.s * lat < -0.05 ? 0.2 : 0);
+              if (sc < bs) { bs = sc; best = { x: px, y: Ld.y, z: pz, nx: Ld.nx, nz: Ld.nz }; }
+            }
+            g.hold = best;
+          }
+          let x, y, z;
+          if (pl.feet === 'ground' || pl.hangGrounded) {
+            x = hx + nx * 0.05; z = hz + nz * 0.05;
+            const gy = this.ground(w, x, P0.y - 0.6, z, 0.3, 0.8);
+            y = (gy === null ? P0.y - 0.85 : gy) + D.ankle;
+            g.toeT.set(-nx, 0, -nz); onWall++;
+          } else if (g.hold) {
+            // toes on the edge, the heel out from the rock
+            x = g.hold.x - g.hold.nx * 0.03 + g.hold.nx * 0.12; z = g.hold.z - g.hold.nz * 0.03 + g.hold.nz * 0.12;
+            y = g.hold.y + D.ankle + 0.01;
+            g.toeT.set(-nx, -0.15, -nz); onWall++;
+          } else if (pl.feet === 'smear' || pl.feet === 'ledge') {
+            // pressed flat to the face, toes into it
+            const d0 = hx * nx + hz * nz - plane;
+            x = hx - nx * (d0 - 0.13); z = hz - nz * (d0 - 0.13);
+            y = iy + 0.06 + g.s * 0.05;
+            g.toeT.set(-nx, -0.45, -nz); onWall++;
+          } else {
+            // nothing for them: they hang, swinging a little, toes down
+            const sw = Math.sin(time * 1.3 + g.s) * 0.04;
+            x = hx + nx * 0.06 + tx * sw; z = hz + nz * 0.06 + tz * sw;
+            y = P0.y - 0.8 - 0.02 * g.s;
+            g.toeT.set(-nx * 0.4, -1.2, -nz * 0.4);
+          }
+          // a big change of place is a step: off the rock, across, and back on, one foot at a time
+          const jump = Math.hypot(x - g.holdAt.x, y - g.holdAt.y, z - g.holdAt.z);
+          if (jump > 0.1 && g.step <= 0 && moving === 0 && this.init) { g.step = 1; g.stepFrom.copy(g.pos); moving++; }
+          g.holdAt.set(x, y, z);
+          if (g.step > 0) {
+            g.step = Math.max(0, g.step - dt / 0.24);
+            const u = 1 - g.step, k = u * u * (3 - 2 * u), arc = Math.sin(Math.PI * u);
+            g.tgt.set(lerp(g.stepFrom.x, x, k) + nx * 0.12 * arc, lerp(g.stepFrom.y, y, k) + 0.06 * arc, lerp(g.stepFrom.z, z, k) + nz * 0.12 * arc);
+          } else g.tgt.set(x, y, z);
+        }
+        om = 26;
+      } else if (mode === 'mantle' && pl.mt) {
+        // from the wall to the top: the knees come up and the feet step onto the ledge, the second after the first
+        const mt = pl.mt, u = mt.t / mt.dur;
+        if (!this.mtFrom || this.mtFrom.mt !== mt) this.mtFrom = { mt, a: this.legs[0].pos.clone(), b: this.legs[1].pos.clone() };
+        const tx = mt.nz, tz = -mt.nx;
+        for (const g of this.legs) {
+          const from = g.s < 0 ? this.mtFrom.a : this.mtFrom.b;
+          const k = smoothstep(g.s < 0 ? 0.3 : 0.45, g.s < 0 ? 0.85 : 1, u), arc = Math.sin(Math.PI * k);
+          const ex = mt.ex + tx * g.s * 0.1, ez = mt.ez + tz * g.s * 0.1, ey = mt.ey - (mt.stand ? PA.TUNE.eyeStand : PA.TUNE.eyeCrouch) + D.ankle;
+          g.tgt.set(lerp(from.x, ex, k) + mt.nx * 0.18 * arc, lerp(from.y, ey, k) + 0.22 * arc, lerp(from.z, ez, k) + mt.nz * 0.18 * arc);
+          g.toeT.set(-mt.nx, 0, -mt.nz);
+        }
+        om = 34;
+      } else {
+        // in the air: drawn up on a jump, hanging and paddling in a fall; dead, splayed
+        for (const g of this.legs) {
+          const hx = P0.x + r.x * g.s * (0.1 + 0.08 * fall), hz = P0.z + r.z * g.s * (0.1 + 0.08 * fall);
+          const pad = fall * 0.1 * Math.sin(time * 9 + g.s * 1.7);
+          const fwdK = (g.s > 0 ? 0.22 : -0.04) * rise + 0.08 + pad;
+          g.tgt.set(hx + f.x * fwdK, P0.y - 0.74 + 0.22 * rise - 0.04 * fall, hz + f.z * fwdK);
+          g.toeT.set(f.x, -0.5 - 0.4 * fall, f.z);
+          g.hold = null;
+        }
+        om = 14;
+      }
+      this.feetOn += ((onWall >= 1 ? 1 : 0) - this.feetOn) * (1 - Math.exp(-6 * dt));
+      this.wasGround = grounded;
+      // ease each ankle to its target
+      for (const g of this.legs) {
+        if (!this.init || om === 0) {
+          if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
+          g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-20 * dt) : 1); continue;
+        }
+        const ff = 1 + 2 * dt * om, oo = om * om, hoo = dt * oo, hhoo = dt * hoo, di = 1 / (ff + hhoo);
+        _a.copy(g.pos).multiplyScalar(ff).addScaledVector(g.vel, dt).addScaledVector(g.tgt, hhoo).multiplyScalar(di);
+        g.vel.addScaledVector(_b.copy(g.tgt).sub(g.pos), hoo).multiplyScalar(di);
+        g.pos.copy(_a);
+        g.toe.lerp(g.toeT, 1 - Math.exp(-14 * dt));
+      }
+    }
+
+    // a fall that killed: tip the whole figure forward about its feet, onto the ground
+    fallOver(pl, f, r) {
+      const k = PA.easeOutCubic(this.deadK);
+      this.tipQ.setFromAxisAngle(r, -1.45 * k); this.tipP.copy(pl.pos); this.tipY = 0.12 * k;
+      for (const o of [this.chest, this.pelvis, this.head]) this.tip(o);
+      for (const g of this.legs) { this.tip(g.thigh); this.tip(g.shin); this.tip(g.foot); }
+      for (let i = 0; i < 2; i++) { this.shRaw[i].copy(this.sh[i]); this.sh[i].sub(this.tipP).applyQuaternion(this.tipQ).add(this.tipP).y += this.tipY; }
+    }
+
+    // two tails of scarf: chains of points under gravity, dragged by the air the climber moves through
+    scarf(dt, c, pl, f, r, time) {
+      const v = pl.vel, h = Math.min(dt, 1 / 30) / 2;
+      // from the chest as it is now (tipped over, if the body has fallen)
+      const N = this.chest.position, Y = _d.set(0, 1, 0).applyQuaternion(this.chest.quaternion), PP = this.pelvis.position;
+      for (const t of this.tails) {
+        const P = t.pts, O = t.old, len = 0.085;
+        _a.set(t.x, t.y, 0.088).applyQuaternion(this.chest.quaternion).add(N);
+        if (!t.init || !this.init || P[0].distanceToSquared(_a) > 1) {
+          for (let i = 0; i < SEG; i++) { P[i].copy(_a).addScaledVector(Y, -len * i * 0.7).addScaledVector(f, -len * i * 0.7); O[i].copy(P[i]); }
+          t.init = true;
+        }
+        // the breeze, gusting, plus the air rushing past
+        const gust = 0.6 + 0.4 * PA.noise1(time * 0.7 + t.x * 40);
+        const wx = 0.9 * gust - v.x * 0.9, wy = -v.y * 0.5, wz = 0.5 * gust - v.z * 0.9;
+        for (let sub = 0; sub < 2; sub++) {
+          P[0].copy(_a);
+          for (let i = 1; i < SEG; i++) {
+            const p = P[i], o = O[i];
+            const vx = (p.x - o.x) * 0.96, vy = (p.y - o.y) * 0.96, vz = (p.z - o.z) * 0.96;
+            o.copy(p);
+            const fl = PA.noise1(time * 6 + i * 1.3 + t.x * 50) * 1.5;
+            p.x += vx + (wx + r.x * fl) * h * h * 6; p.y += vy + (-9.8 + wy) * h * h; p.z += vz + (wz + r.z * fl) * h * h * 6;
+          }
+          for (let it = 0; it < 3; it++) {
+            for (let i = 1; i < SEG; i++) {
+              const a = P[i - 1], b = P[i];
+              _b.copy(b).sub(a); const d = _b.length() || 1e-6;
+              b.copy(a).addScaledVector(_b, len / d);
+            }
+            // keep off the back: out of a capsule round the spine
+            for (let i = 1; i < SEG; i++) {
+              const p = P[i];
+              _b.copy(p).sub(PP); const s = clamp(_b.dot(Y), 0, D.spine);
+              _c.copy(PP).addScaledVector(Y, s); _b.copy(p).sub(_c);
+              const d = _b.length(), rr = 0.135;
+              if (d < rr) { if (d < 1e-5) _b.copy(this.back); else _b.multiplyScalar(1 / d); p.copy(_c).addScaledVector(_b, rr); }
+            }
+          }
+        }
+        // a ribbon through the points, as wide as the scarf, turned across the body
+        const pos = t.mesh.geometry.attributes.position;
+        for (let i = 0; i < SEG; i++) {
+          const a = P[Math.max(0, i - 1)], b = P[Math.min(SEG - 1, i + 1)];
+          _b.copy(b).sub(a).normalize();
+          _c.crossVectors(_b, f); if (_c.lengthSq() < 1e-6) _c.copy(r); _c.normalize();
+          const wd = t.w * (1 - 0.25 * (i / (SEG - 1))) / 2;
+          pos.setXYZ(i * 2, P[i].x - _c.x * wd, P[i].y - _c.y * wd, P[i].z - _c.z * wd);
+          pos.setXYZ(i * 2 + 1, P[i].x + _c.x * wd, P[i].y + _c.y * wd, P[i].z + _c.z * wd);
+        }
+        pos.needsUpdate = true;
+        t.mesh.geometry.computeVertexNormals();
+      }
+    }
+  }
+
+  PA.Body = Body;
+  PA.BODY = D;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // rock.js — turning the world's boxes into stone: rounded, weathered, recessed where nobody touches it and true
@@ -4991,11 +5712,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.lights = [];
       for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffb056, 0, 28, 1.6); scene.add(l); this.lights.push(l); }
 
-      // ---- hands, and the body that only exists as a shadow
+      // ---- the climber: hands, and the body they hang from
       this.hands = new PA.Hands(scene, U);
-      this.body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 1.1, 4, 10), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false }));
-      this.body.castShadow = true; this.body.frustumCulled = false;
-      scene.add(this.body);
+      this.body = new PA.Body(scene, U);
 
       // ---- motes
       {
@@ -5730,7 +6449,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
 
     // ------------------------------------------------------------------ frame
-    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, handsVisible, distress, pulse, fade, fadeCol[3], ab, marks:[{x,y,z,cls}|null,…], flame, bloom }
+    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, handsVisible, first, hideHead, aim, distress, pulse, fade, fadeCol[3], ab, marks:[{x,y,z,cls}|null,…], flame, bloom }
+    // eye: the climber's eye (the camera's place only when looking out through it); aim: where the look ray starts
     frame(s) {
       const r = this.r, U = this.U, cam = this.camera, pl = s.player, dt = s.dt;
       this.time = s.time; U.uTime.value = s.time;
@@ -5782,10 +6502,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         L.intensity = (4 + 14 * this.dark) * l.k * (0.9 + 0.1 * PA.noise1(s.time * 8 + i * 3)) * (1 - smoothstep(0.6, 1.0, d / d5)) * (1 - smoothstep(22, 32, d));
       }
 
-      // hands
-      this.hands.update(dt, { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible });
-      this.body.visible = s.handsVisible !== false;
-      this.body.position.set(s.eye.x + s.fwd.x * -0.05, s.eye.y - 0.75, s.eye.z + s.fwd.z * -0.05);
+      // the climber: the body first, then the arms from its shoulders
+      const hc = { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible,
+        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body };
+      this.body.update(dt, hc);
+      this.hands.update(dt, hc);
 
       // grip markers
       for (let i = 0; i < 2; i++) {
@@ -6803,20 +7524,20 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const WASD = K('W') + K('A') + K('S') + K('D');
   const HINT = {
     move: WASD + MS(''),
-    leap: K('W') + K('Space'),
+    leap: K('Shift') + K('W') + THEN + K('Space'),
     grip: K('Space') + THEN + MS('lr') + THEN + K('W'),
     holds: MS('l') + MS('r') + THEN + K('W'),
     shuffle: MS('lr') + THEN + K('A') + K('D'),
-    wallrun: K('W') + K('Space') + THEN + K('Space'),
-    crouch: K('Shift'),
-    roll: K('Shift'),
+    wallrun: K('Shift') + K('W') + K('Space') + THEN + K('Space'),
+    crouch: K('Shift') + K('W') + THEN + K('Ctrl'),
+    roll: K('Ctrl'),
     catch: K('Space') + THEN + MS('lr'),
     kick: K('W') + K('Space') + THEN + MS('lr'),
     throw: K('Space', 'hold') + THEN + MS('lr'),
     bar: K('Space') + THEN + MS('lr') + THEN + K('W'),
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
-  const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'crouch', ShiftRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
+  const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
   const NODES = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
 
@@ -6829,14 +7550,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1 }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'first' }, saved.set || {});
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
-      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
+      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, run: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
+      this.cam3 = { side: 0.42, d: 2.6, py: 0, init: false, pos: new root.THREE.Vector3(), near: false };
+      this.assist = { t: 0 };
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
@@ -6944,6 +7667,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const el = $(id), sync = () => el.setAttribute('aria-checked', String(S[key] === on));
         el.addEventListener('click', () => { S[key] = S[key] === on ? off : on; sync(); if (apply) apply(); this.save(); });
         sync();
+        return sync;
       };
       const range = (id, key, apply) => {
         const el = $('o-' + id);
@@ -6955,9 +7679,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       q.value = Math.max(0, Q.indexOf(S.quality));
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
       sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
-      $('keys').innerHTML = WASD + GAP + K('Space') + GAP + K('Shift') + GAP + MS('l') + MS('r') + GAP + K('Tab');
-      $('title-cue').innerHTML = MS('l');
+      this.syncView = sw('o-view', 'view', 'third', 'first');
+      $('keys').innerHTML = WASD + K('Shift') + GAP + K('Space') + GAP + K('Ctrl') + GAP + MS('l') + MS('r') + GAP + K('P') + GAP + K('Tab');
+      $('title-cue').innerHTML = MS('l'); $('cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
+      $('s-cue').addEventListener('click', () => this.begin());
       $('b-resume').addEventListener('click', () => this.begin());
       $('b-abandon').addEventListener('click', () => { if (this.state === 'pause') { this.state = 'play'; this.player.die('fall', 0); this.player.events.length = 0; this.snd.suspend(false); this.onDeath({ cause: 'gave' }); this.snd.event({ type: 'die', cause: 'gave' }); } });
       // anywhere on the end screen starts the next attempt, once it has had a moment to be seen
@@ -7004,6 +7730,21 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.wantPlay) this.play();
     }
 
+    // Esc on the pause screen goes back to the climb. The browser gives the mouse back only for a click (or Enter),
+    // never for Esc, so where it is held what is left on the screen is a cue to click
+    unpause() {
+      if (this.free) { this.begin(); return; }
+      this.show('s-cue');
+    }
+
+    // through the eye, or from behind the shoulder
+    toggleView() {
+      this.set.view = this.set.view === 'third' ? 'first' : 'third';
+      this.cam3.init = false;
+      if (this.syncView) this.syncView();
+      this.save();
+    }
+
     play() {
       this.wantPlay = false;
       if (this.state === 'over' || this.state === 'won') return;
@@ -7016,7 +7757,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     pause() {
       if (this.state !== 'play') return;
-      this.state = 'pause';
+      this.state = 'pause'; this.pausedAt = root.performance.now();
       for (const k in this.held) this.held[k] = false;
       this.snd.suspend(true);
       this.show('s-pause');
@@ -7036,11 +7777,20 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       doc.addEventListener('keydown', (e) => {
         const k = KEYS[e.code], playing = this.state === 'play' || this.state === 'dead';
         if (e.code === 'Tab' || e.code === 'KeyM') { if (playing || this.state === 'pause') { e.preventDefault(); if (!e.repeat) this.map(e.code === 'KeyM' ? !this.mapOn : true); } return; }
-        if (e.code === 'Escape' && this.free && playing) { this.pause(); return; }
+        if (e.code === 'Escape') {
+          if (this.free && playing) { this.pause(); return; }
+          // the Esc that let the mouse go can arrive just after the pause it caused: not that one
+          if (this.state === 'pause' && !e.repeat && root.performance.now() - (this.pausedAt || 0) > 350) {
+            if ($('s-cue').classList.contains('on')) this.show('s-pause'); else this.unpause();
+            return;
+          }
+        }
+        if (e.code === 'KeyP' && !e.repeat && (playing || this.state === 'pause')) { e.preventDefault(); this.toggleView(); return; }
         // a fall should cost seconds, not a trip to the mouse: R or Enter starts the next attempt
         const go = !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === (this.state === 'title' ? 'Space' : 'KeyR'));
         if (go && this.state === 'over') { e.preventDefault(); this.again(); return; }
         if (go && this.state === 'title') { e.preventDefault(); this.begin(); return; }
+        if (go && this.state === 'pause' && $('s-cue').classList.contains('on')) { e.preventDefault(); this.begin(); return; }
         if (!playing) return;
         if (k) { e.preventDefault(); if (!e.repeat) { this.held[k] = true; this.latch[k] = true; } }
       });
@@ -7049,6 +7799,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const k = KEYS[e.code]; if (k) this.held[k] = false;
       });
       root.addEventListener('blur', () => { for (const k in this.held) this.held[k] = false; this.map(false); });
+      // Ctrl is crouch, and Ctrl+W closes the tab before a page can stop it: ask first, rather than lose the climb
+      root.addEventListener('beforeunload', (e) => { if (!this.manual && (this.state === 'play' || this.state === 'pause' || this.state === 'dead')) { e.preventDefault(); e.returnValue = ''; } });
       doc.addEventListener('mousedown', (e) => {
         if (this.state !== 'play' || !(this.locked || this.free)) return;
         if (this.free && e.target !== this.canvas) return;
@@ -7098,15 +7850,19 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.state === 'play') {
         inp.mx = (h.r ? 1 : 0) - (h.l ? 1 : 0); inp.mz = (h.f ? 1 : 0) - (h.b ? 1 : 0);
         inp.jumpPressed = !!la.jump; inp.jump = !!(h.jump || la.jump);
-        inp.crouchPressed = !!la.crouch; inp.crouch = !!(h.crouch || la.crouch);
+        inp.crouchPressed = !!la.crouch; inp.crouch = !!(h.crouch || la.crouch); inp.run = !!h.run;
         inp.grabPressed[0] = !!la.hl; inp.grab[0] = !!(h.hl || la.hl);
         inp.grabPressed[1] = !!la.hr; inp.grab[1] = !!(h.hr || la.hr);
       } else {
-        inp.mx = 0; inp.mz = 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = false;
+        inp.mx = 0; inp.mz = 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = inp.run = false;
         inp.grab[0] = inp.grab[1] = inp.grabPressed[0] = inp.grabPressed[1] = false;
       }
       for (const k in la) la[k] = false;
       inp.yaw = this.yaw; inp.pitch = this.pitch;
+      // seen from behind, what you aim at is along the ray from the camera, not from the eye
+      const a = pl.aim, C = this.cam3;
+      a.on = this.set.view === 'third' && C.init;
+      if (a.on) { a.x = C.pos.x; a.y = C.pos.y; a.z = C.pos.z; }
       this.camPY = pl.eye.y + pl.stepOff;
       pl.tick(DT, inp);
       this.camY = pl.eye.y + pl.stepOff;
@@ -7137,6 +7893,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         case 'wallrunStart': this.learn('wallrunStart'); break;
         case 'wallJump': fx.fov.v += 26; fx.dip.v -= 1.1; break;
         case 'slideStart': this.learn('slideStart'); fx.dip.v -= 0.3; break;
+        case 'freed': this.assist.t = 0.7; break;
         case 'grab': {
           const sp = e.speed || 0;
           if (sp > 2.5) { fx.dip.v -= Math.min(sp * 0.075, 1.3); fx.roll.v += e.hand * Math.min(sp * 0.03, 0.5); if (sp > 9) { fx.shake = 0.3; fx.ab = 0.4; } }
@@ -7270,12 +8027,51 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       this.drain(false);
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
-      this.draw(dt, sim ? this.acc / DT : 1);
+      if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1);
+    }
+
+    // a hand let go on the wall: the view turns so the hand still holding sits to its own side, and the free hand's
+    // way on (further along, past the held hold, and a little higher) is straight ahead
+    assistLook(dt) {
+      const pl = this.player, A = this.assist;
+      A.t -= dt;
+      if (pl.mode !== 'hang' || this.state !== 'play') { A.t = 0; return; }
+      const g = pl.hands.find((h) => h.state === 'grip' && h.hold), fr = pl.hands.find((h) => h.state === 'free');
+      if (!g || !fr) { A.t = 0; return; }
+      const o = g.hold, s = fr.side, from = pl.aim.on ? pl.aim : pl.eye;
+      const dx = o.x + o.nz * s * 0.5 - from.x, dy = o.y + 0.18 - from.y, dz = o.z - o.nx * s * 0.5 - from.z;
+      const k = 1 - Math.exp(-7 * dt);
+      this.yaw += PA.angDiff(this.yaw, Math.atan2(-dx, -dz)) * k;
+      this.pitch += (clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.2, 1.2) - this.pitch) * k * 0.5;
+    }
+
+    // from behind and over a shoulder (over the free hand's, while one hand holds on), pulled in by the rock behind
+    thirdPerson(dt, yaw, pitch, roll) {
+      const pl = this.player, C = this.cam3, cam = this.R.camera, e = this.eye, f = this.fwd;
+      let side = 0.36;
+      if (pl.mode === 'hang') { const fr = pl.hands.filter((h) => h.state === 'free'); if (fr.length === 1) side = 0.4 * fr[0].side; }
+      const D = pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25;
+      const py = e.y + 0.14;
+      if (!C.init) { C.py = py; C.side = side; C.d = D; }
+      C.py += (py - C.py) * (1 - Math.exp(-16 * dt));
+      C.side += (side - C.side) * (1 - Math.exp(-4 * dt));
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const bx = -f.x * D + cy * C.side, by = -f.y * D + 0.16, bz = -f.z * D - sy * C.side, len = Math.hypot(bx, by, bz);
+      const t = this.region.world.raycast(e.x, C.py, e.z, bx, by, bz);
+      const d = t <= 1 ? Math.max(0.12, t * len - 0.22) : len;
+      C.d = !C.init || d < C.d ? d : C.d + (d - C.d) * (1 - Math.exp(-3 * dt));
+      C.init = true;
+      const k = C.d / len;
+      C.pos.set(e.x + bx * k, C.py + by * k, e.z + bz * k);
+      C.near = C.d < 0.65;
+      cam.position.copy(C.pos);
+      cam.rotation.set(pitch, yaw, roll * 0.4);
     }
 
     draw(dt, alpha) {
       const pl = this.player, fx = this.fx, R = this.R, cam = R.camera, st = this.state, calm = this.set.calm ? 0.25 : 1;
-      const playing = st === 'play';
+      const playing = st === 'play', third = this.set.view === 'third' && st !== 'title';
+      if (this.assist.t > 0) this.assistLook(dt);
       // eye
       let ex = lerp(pl.prevEye.x, pl.eye.x, alpha), ey = lerp(this.camPY, this.camY, alpha), ez = lerp(pl.prevEye.z, pl.eye.z, alpha);
       let yaw = this.yaw, pitch = this.pitch;
@@ -7292,22 +8088,29 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       spring(fx.fov, fovT, 6.5, 1, dt);
       fx.ground += ((grounded && !pl.sliding ? 1 : 0) - fx.ground) * (1 - Math.exp(-10 * dt));
       fx.bob += sp * dt * (Math.PI / 1.5);
-      const run = clamp(sp / 7.4, 0, 1) * fx.ground * calm;
+      const run = clamp(sp / PA.TUNE.runSpeed, 0, 1) * fx.ground * calm;
       const bobY = Math.cos(fx.bob * 2) * 0.016 * run, bobX = Math.sin(fx.bob) * 0.011 * run;
       fx.shake = Math.max(0, fx.shake - dt * 2.6); fx.ab = Math.max(0, fx.ab - dt * 2.2); fx.pulse = Math.max(0, fx.pulse - dt * 1.5);
       const shk = fx.shake * fx.shake * 0.05 * calm;
       let roll = fx.roll.x + PA.noise1(this.clock * 31) * shk, dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
       // the fall
-      if (pl.mode === 'dead' && this.deathCause !== 'abyss') { const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k); }
+      if (pl.mode === 'dead' && this.deathCause !== 'abyss' && !third) { const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k); }
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
-      cam.position.copy(this.eye);
-      cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
+      const cp = Math.cos(pitch);
+      this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
+      if (third) {
+        // the body carries the knees' give, not the camera's bob and shake
+        this.eye.set(ex, ey + dip * (this.set.calm ? 0.5 : 1), ez);
+        this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll);
+      } else {
+        this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
+        cam.position.copy(this.eye);
+        cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
+        this.cam3.init = false;
+      }
       const fov = this.set.fov + fx.fov.x;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
-      const cp = Math.cos(pitch);
-      this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
 
       // where would each hand land?
       if (playing && this.set.marks) {
@@ -7335,7 +8138,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
-        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && pl.mode !== 'dead' && st !== 'won',
+        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
+        first: !third, hideHead: third && this.cam3.near, aim: third ? this.cam3.pos : this.eye,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
@@ -7436,14 +8240,17 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       PA.debug = {
         begin() { g.manual = true; g.free = true; g.wantPlay = true; g.play(); },
         step(n, dtRender) { for (let i = 0; i < n; i++) g.advance(dtRender || 1 / 60); },
+        // the same without drawing each frame (the last few are drawn, so what moves with the frames catches up)
+        sim(n) { g.noDraw = true; for (let i = 0; i < n - 12; i++) g.advance(1 / 60); g.noDraw = false; for (let i = 0; i < Math.min(n, 12); i++) g.advance(1 / 60); },
         key(k, down) { g.held[k] = !!down; if (down) g.latch[k] = true; },
         look(yaw, pitch) { g.yaw = yaw; g.pitch = pitch; },
         tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
         // stand somewhere else on the mountain (x, z): the rock there is grown first
         go(x, z, yaw) { g.region.update(x, z, Infinity); g.drain(true); const y = g.region.groundAt(x, z); this.tp(x, y + 0.02, z); if (yaw !== undefined) g.yaw = yaw; return y; },
         // re-render the last frame from outside the body (to look at the hands)
-        view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0 }); g.R.frame(s); c.rotation.order = 'YXZ'; },
+        view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0, first: false, hideHead: false }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
+        third(on) { if ((g.set.view === 'third') !== !!on) g.toggleView(); },
         run(seed) { g.manual = true; g.newRun(seed); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
         info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.chunk.place.id, alt: g.altitude(), chunks: g.region.chunks.length, building: g.R.jobs.length }; },
         chunk() { return g.chunk; },
