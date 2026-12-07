@@ -70,6 +70,35 @@ class Rig {
     this.want.yaw = Math.atan2(-dx, -dz); this.want.pitch = Math.atan2(dy, Math.hypot(dx, dz));
   }
 
+  // what each leg is doing. th, sh: bone lengths; fold: hip to ankle; ankle: degrees the toes point away from the
+  // shin's square (+) or are drawn up toward it (-); deep: how far the knee, ankle, heel or toe is inside the rock;
+  // off: how far the front of the sole of a foot that is on a place is from that place; at: what it is on
+  legs() {
+    const B = this.body, w = this.pl.world, out = [], bs = [];
+    for (const g of B.legs) {
+      const H = g.hip, K = g.knee, A = g.foot.position, Q = g.foot.quaternion;
+      const T = V(0, 0, -1).applyQuaternion(Q), S = A.clone().sub(K).normalize();
+      const pt = (x, y, z) => V(x, y, z).applyQuaternion(Q).add(A);
+      w.query(A.x - 1, A.y - 1, A.z - 1, A.x + 1, A.y + 1.2, A.z + 1, bs);
+      const solid = bs.filter((b) => !b.thin);
+      const parts = { knee: PA.depthIn(bs, K.x, K.y, K.z, 0.05), ankle: PA.depthIn(solid, A.x, A.y, A.z, 0.045) };
+      for (const [k, p] of [['toe', pt(0, -0.03, -0.15)], ['heel', pt(0, -0.03, 0.05)], ['shin', K.clone().lerp(A, 0.5)], ['thigh', K.clone().lerp(H, 0.5)]]) parts[k] = PA.depthIn(solid, p.x, p.y, p.z, 0.02);
+      let deep = 0;
+      for (const k in parts) { parts[k] = +parts[k].toFixed(3); deep = Math.max(deep, parts[k]); }
+      const a = g.at, on = !!a && g.step <= 0;
+      let off = 0;
+      if (on && a.kind === 'ground') off = Math.hypot(A.x - a.x, A.y - a.y - PA.BODY.ankle - a.lift, A.z - a.z);
+      else if (on) {
+        // (the front of the sole; or, with the toes pointed down the face, anywhere up the front of the toe)
+        const P = V(a.x - a.nx * (a.kind === 'edge' ? a.in : -0.004), a.y + (a.kind === 'edge' ? 0.004 : 0), a.z - a.nz * (a.kind === 'edge' ? a.in : -0.004));
+        off = 9;
+        for (let k = 0; k <= 4; k++) off = Math.min(off, pt(0, -0.08 + 0.075 * (k / 4), -0.15 - 0.012 * (k / 4)).distanceTo(P));
+      }
+      out.push({ s: g.s, th: K.distanceTo(H), sh: A.distanceTo(K), fold: A.distanceTo(H), ankle: deg(Math.asin(Math.max(-1, Math.min(1, T.dot(S))))), deep, parts, off, at: a ? a.kind : null, on, stepping: g.step > 0, y: A.y });
+    }
+    return out;
+  }
+
   // what each arm is doing, as a body would feel it. Angles in degrees.
   measure() {
     const out = [], pl = this.pl, w = pl.world;

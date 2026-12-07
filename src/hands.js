@@ -325,6 +325,8 @@
     return worst;
   }
 
+  PA.depthIn = depthIn;
+
   // ---- the arm as a body has it. The bones keep their length. The elbow folds one way, and no tighter than FOLD
   // between shoulder and wrist. The forearm turns the hand over (palm up: supination; palm down: pronation) and the
   // wrist bends back, forward and to either side, each only so far (radians). A hand is never drawn outside these.
