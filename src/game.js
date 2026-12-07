@@ -542,18 +542,29 @@
       let side = 0.36;
       if (pl.mode === 'hang') { const fr = pl.hands.filter((h) => h.state === 'free'); if (fr.length === 1) side = 0.4 * fr[0].side; }
       const D = pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25;
-      const py = e.y + 0.14;
+      // on the wall, looking up: the camera rises over the head and stands off the rock, so what is above (where the
+      // hands go next) is in view, not the climber's own back
+      const upT = pl.mode === 'hang' || pl.mode === 'mantle' ? smoothstep(-0.05, 0.75, pitch) : 0;
+      C.up = C.init ? C.up + (upT - C.up) * (1 - Math.exp(-5 * dt)) : upT;
+      const up = C.up, w = this.region.world;
+      // how far the pivot may rise above the eye before it meets rock
+      const lift = 0.62 * up, tl = up > 0.01 ? w.raycast(e.x, e.y + 0.14, e.z, pl.hn.x * 0.25 * up, lift, pl.hn.z * 0.25 * up) : 2;
+      const lk = tl <= 1 ? Math.max(0, tl - 0.15) : 1;
+      const px = e.x + pl.hn.x * 0.25 * up * lk, pz = e.z + pl.hn.z * 0.25 * up * lk;
+      const py = e.y + 0.14 + lift * lk;
       if (!C.init) { C.py = py; C.side = side; C.d = D; }
       C.py += (py - C.py) * (1 - Math.exp(-16 * dt));
       C.side += (side - C.side) * (1 - Math.exp(-4 * dt));
-      const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const bx = -f.x * D + cy * C.side, by = -f.y * D + 0.16, bz = -f.z * D - sy * C.side, len = Math.hypot(bx, by, bz);
-      const t = this.region.world.raycast(e.x, C.py, e.z, bx, by, bz);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.max(0.2, Math.sqrt(f.x * f.x + f.z * f.z));
+      // the boom keeps its length along the ground as the eye tips up, and swings under the head far less
+      const hz = lerp(1, 1 / cp, up * 0.8);
+      const bx = -f.x * D * hz + cy * C.side, by = -f.y * D * (1 - 0.85 * up) + 0.16 + 0.1 * up, bz = -f.z * D * hz - sy * C.side, len = Math.hypot(bx, by, bz);
+      const t = w.raycast(px, C.py, pz, bx, by, bz);
       const d = t <= 1 ? Math.max(0.12, t * len - 0.22) : len;
       C.d = !C.init || d < C.d ? d : C.d + (d - C.d) * (1 - Math.exp(-3 * dt));
       C.init = true;
       const k = C.d / len;
-      C.pos.set(e.x + bx * k, C.py + by * k, e.z + bz * k);
+      C.pos.set(px + bx * k, C.py + by * k, pz + bz * k);
       C.near = C.d < 0.65;
       cam.position.copy(C.pos);
       cam.rotation.set(pitch, yaw, roll * 0.4);
@@ -567,6 +578,11 @@
       let ex = lerp(pl.prevEye.x, pl.eye.x, alpha), ey = lerp(this.camPY, this.camY, alpha), ez = lerp(pl.prevEye.z, pl.eye.z, alpha);
       let yaw = this.yaw, pitch = this.pitch;
       if (st === 'title') { yaw = this.chunk.spawn.yaw + Math.sin(this.clock * 0.07) * 0.5; pitch = 0.16 + 0.05 * Math.sin(this.clock * 0.11); ey += 0.2; }
+      else if (R.body && R.body.scramble > 0.001) {
+        // scrambling up rock you go bent low, the head out over the hands
+        const k = R.body.scramble, by = pl.bodyYaw;
+        ey -= 0.38 * k; ex -= Math.sin(by) * 0.2 * k; ez -= Math.cos(by) * 0.2 * k;
+      }
       const sp = Math.hypot(pl.vel.x, pl.vel.z), grounded = pl.onGround && pl.mode === 'loco';
       // springs
       spring(fx.pit, 0, 11, 0.75, dt);

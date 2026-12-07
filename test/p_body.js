@@ -68,8 +68,11 @@ module.exports = async (page, shot) => {
     await key('f', false);
   }
   if (want('down')) {
+    await page.evaluate(() => { PA.debug.look(PA.game.player.bodyYaw, -1.52); PA.debug.step(20); });
+    await shot('body_first_feet');
     await page.evaluate(() => { PA.debug.look(PA.game.player.bodyYaw, -1.25); PA.debug.step(20); });
     await shot('body_first_down');
+    await key('f', true); await step(50); await shot('body_first_down_walk'); await key('f', false); await step(40);
     await page.evaluate(() => { PA.debug.look(PA.game.player.bodyYaw, -0.75); PA.debug.step(20); });
     await shot('body_first_low');
     await page.evaluate(() => { PA.debug.look(PA.game.player.bodyYaw, 0); PA.debug.step(20); });

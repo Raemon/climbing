@@ -43,7 +43,7 @@ function findScrambleSpot(seed) {
     if (gl < 0.7 || gl > 1.6 || o[5] > 3 || T.crevasseAt(x, z).hw > 0) continue;
     try { R.update(x, z, Infinity); } catch (e) { continue; }
     const gy = R.groundAt(x, z);
-    if (gy < -100) continue;
+    if (gy < R.waterY + 0.1) continue; // dry ground, not a lake's bed
     const yaw = Math.atan2(-o[1] / gl, -o[2] / gl), pl = new PA.Player(R.world);
     pl.reset({ x, y: gy + 0.02, z, yaw });
     run(pl, 2.2, (t, w) => { w.yaw = yaw; w.pitch = 0; w.mz = 1; });

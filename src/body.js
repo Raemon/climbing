@@ -8,6 +8,7 @@
   let THREE;
 
   // eye to neck base (down and back), neck base to the middle of the pelvis, and the joints off those
+  const LOOK_BACK = 0.2, SCAN = [0.35, 0.6, 0.9];
   const D = { neck: 0.19, neckBack: 0.07, spine: 0.52, shW: 0.165, shDrop: 0.05, hipW: 0.095, hipDrop: 0.07, thigh: 0.38, shin: 0.38, ankle: 0.078 };
   const COL = {
     skin: 0xc8957a, hair: 0x5e3320, tunic: 0x2f6468, hem: 0x234c50, scarf: 0xd49a2e, trousers: 0x3b3431,
@@ -206,20 +207,16 @@
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
       this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
-      this.feetOn = 0; this.mtFrom = null; this._l = [];
+      this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
     }
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
 
-    // the head (and the neck and the scarf at the throat) is not drawn for the eye inside it, but still throws its
-    // shadow; nor is the chest, which would fill the view looking down, so what you see of yourself is arms and legs
-    setFirst(on, chest) {
-      const k = (on ? 1 : 0) + (chest ? 2 : 0);
-      if (k === this.first) return;
-      this.first = k;
+    // the head (and the neck and the scarf at the throat) is not drawn for the eye inside it, but still throws its shadow
+    setFirst(on) {
+      if (on === this.first) return;
+      this.first = on;
       for (const o of this.headMeshes) o.material = on ? this.hiddenMat : o.userData.mat;
-      if (!this.chestMeshes) { this.chestMeshes = []; this.chest.traverse((o) => { if (o.isMesh && !o.userData.mat) { o.userData.mat = o.material; this.chestMeshes.push(o); } }); for (const o of this.caps) { o.userData.mat = o.material; this.chestMeshes.push(o); } }
-      for (const o of this.chestMeshes) o.material = chest ? this.hiddenMat : o.userData.mat;
     }
 
     // ground under (x, z), searched from y0 + up to y0 - down; null if none
@@ -234,7 +231,7 @@
       const vis = c.visible !== false && !(dead && !abyss && c.first);
       this.root.visible = vis;
       if (!vis) { this.init = false; return; }
-      this.setFirst(!!(c.first || c.hideHead), !!c.first);
+      this.setFirst(!!(c.first || c.hideHead));
       dt = Math.min(dt, 1 / 20);
       // a body that has fallen is laid out from where its eye was when it fell, not from the eye on the ground
       if (dead && !abyss) { if (!this.deadEye) this.deadEye = c.eye.clone(); } else this.deadEye = null;
@@ -246,8 +243,13 @@
       // rock ahead too steep to walk upright: the body bends over it, and the hands go down to it (hands.js)
       let scrT = 0;
       if (grounded && !pl.sliding && !pl.crouched && pl.rollT <= 0) {
-        const gA = this.ground(w, pl.pos.x + f.x * 0.55, pl.pos.y, pl.pos.z + f.z * 0.55, 1.1, 0.3);
-        if (gA !== null) scrT = smoothstep(0.32, 0.75, (gA - pl.pos.y) / 0.55) * (sp > 0.3 ? 1 : 0.7);
+        // the steepest of the ground a step, two and three ahead (the way you go, or face when standing)
+        const fy = pl.pos.y + pl.stepOff, mx = sp > 0.3 ? v.x / sp : f.x, mz = sp > 0.3 ? v.z / sp : f.z;
+        for (const d of SCAN) {
+          const gA = this.ground(w, pl.pos.x + mx * d, fy, pl.pos.z + mz * d, 1.1, 0.3);
+          if (gA !== null && gA < fy + 1.05) scrT = Math.max(scrT, smoothstep(0.3, 0.72, (gA - fy) / Math.max(d, 0.5))); // (a wall is not ground)
+        }
+        scrT *= sp > 0.3 ? 1 : 0.7;
       }
       this.scramble += (scrT - this.scramble) * (1 - Math.exp(-(scrT > this.scramble ? 7 : 4) * dt));
 
@@ -259,15 +261,19 @@
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
         if (pl.sliding) lean = -0.5;
-        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.36 * this.scramble + (pl.rollT > 0 ? 0.9 : 0);
+        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.75 * this.scramble + (pl.rollT > 0 ? 0.9 : 0);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
       const L = this.lean.x, R = this.roll.x;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
-      const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : 0;
+      const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
       this.twist += (tw - this.twist) * (1 - Math.exp(-8 * dt));
 
-      const N = this.N.copy(e).addScaledVector(up, -D.neck).addScaledVector(f, -D.neckBack);
+      // looking down from inside the head, the body leans back out from under the eye, as you would to see your own
+      // feet: the chest, belt and legs come into view below rather than the collar filling it
+      const lookK = c.first && !dead ? smoothstep(0.2, 1.25, -c.pitch) : 0;
+      this.look += (lookK - this.look) * (1 - Math.exp(-12 * dt));
+      const N = this.N.copy(e).addScaledVector(up, -D.neck).addScaledVector(f, -(D.neckBack + LOOK_BACK * this.look));
       const sdx = -f.x * Math.sin(L) + r.x * Math.sin(R), sdy = -Math.cos(L) * Math.cos(R), sdz = -f.z * Math.sin(L) + r.z * Math.sin(R);
       const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);
 
@@ -419,8 +425,22 @@
             if (g.gy === null || g.gy === undefined || !this.init) g.gy = gy === null ? pl.pos.y : gy;
             else g.gy += ((gy === null ? pl.pos.y : gy) - g.gy) * (1 - Math.exp(-28 * dt));
             y = g.gy + D.ankle + lift;
+            if (u >= duty && walking > 0.01) {
+              // a foot going up onto a rock rises to it before it goes over the edge, the knee high
+              const t = (u - duty) / (1 - duty), gL = this.ground(w, P0.x + r.x * wide + f.x * ahead + mx * A, pl.pos.y, P0.z + r.z * wide + f.z * ahead + mz * A, 0.55, 0.9);
+              if (gL !== null && gL > g.gy + 0.05) y = Math.max(y, lerp(g.gy, gL, smoothstep(0, 0.45, t)) + D.ankle + (0.04 + 0.05 * Math.min(1, (gL - g.gy) * 3)) * Math.sin(Math.PI * t));
+            }
           }
-          g.tgt.set(x, y, z);
+          // a foot that must go somewhere else at once (onto the next rock, or back onto what the body stands on) steps
+          // there: up, across and down, rather than sliding through the rock
+          const jump = this.init ? Math.hypot(x - g.holdAt.x, y - g.holdAt.y, z - g.holdAt.z) : 0;
+          g.holdAt.set(x, y, z);
+          if (!wr && jump > 0.12 + sp * dt * 2.5 && g.step <= 0) { g.step = 1; g.stepFrom.copy(g.pos); }
+          if (g.step > 0) {
+            g.step = Math.max(0, g.step - dt / 0.2);
+            const k = 1 - g.step, kh = k * k * (3 - 2 * k), kv = 1 - (1 - k) * (1 - k), arc = Math.sin(Math.PI * k) * (0.05 + 0.4 * Math.max(0, y - g.stepFrom.y));
+            g.tgt.set(lerp(g.stepFrom.x, x, kh), lerp(g.stepFrom.y, y, kv) + arc, lerp(g.stepFrom.z, z, kh));
+          } else g.tgt.set(x, y, z);
           g.toeT.set(f.x, pitch, f.z);
           g.hold = null;
         }
