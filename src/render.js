@@ -384,7 +384,7 @@
         tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
-        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 1.18 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
+        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 1.0 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat; uniform vec3 uGrade; uniform vec3 uFadeCol;
@@ -429,17 +429,17 @@
           if (uAb > 0.0005) { vec2 o = cc * (r2 + 0.05) * uAb; c = vec3(texture2D(tScene, uv + o).r, c.g, texture2D(tScene, uv - o).b); }
           c += texture2D(tBloom, uv).rgb * uBloom;
           c += texture2D(tRays, uv).rgb * uRays;
-          c *= uExposure * uGrade;
+          c *= uExposure * uGrade * 1.15; // lifted a little: the illustration is drawn light
           // the filmic curve on brightness alone keeps hue and saturation; blended with the per-channel one so that
           // what burns brightest still runs to white
           vec3 LW = vec3(0.2126, 0.7152, 0.0722);
           float l = max(dot(c, LW), 1e-5);
           vec3 t = mix(aces(c), c * (aces(vec3(l)).r / l), 0.65);
           vec3 col = srgb(t);
-          // richer colour, and a little more bite in the middle tones
+          // colour kept a little muted and the frame a little light, with a touch of bite in the middle tones
           float y = dot(col, LW);
           col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress)), 0.0, 1.0);
-          col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+          col = mix(col, col * col * (3.0 - 2.0 * col), 0.15);
           // shadows lean a touch cool and lights a touch warm, no more, so shade stays the colour of what it falls on
           y = dot(col, LW);
           col *= mix(vec3(1.0), vec3(0.94, 0.96, 1.05), (1.0 - smoothstep(0.05, 0.42, y)) * 0.5);
