@@ -6,21 +6,21 @@ const PA = globalThis.PA;
 const DT = 1 / 120;
 
 function mkInput() {
-  return { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
+  return { mx: 0, mz: 0, run: false, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
 }
 
-// run the sim. ctrl(t, want, player) mutates `want` (mx,mz,jump,crouch,grab[],yaw,pitch); edges are derived.
+// run the sim. ctrl(t, want, player) mutates `want` (mx,mz,run,jump,crouch,grab[],yaw,pitch); edges are derived.
 function run(pl, seconds, ctrl, opts) {
   opts = opts || {};
   const inp = pl._inp || (pl._inp = mkInput());
-  const want = pl._want || (pl._want = { mx: 0, mz: 0, jump: false, crouch: false, grab: [false, false], yaw: pl.yaw, pitch: pl.pitch });
+  const want = pl._want || (pl._want = { mx: 0, mz: 0, run: false, jump: false, crouch: false, grab: [false, false], yaw: pl.yaw, pitch: pl.pitch });
   const log = [];
   const events = [];
   const n = Math.round(seconds / DT);
   for (let i = 0; i < n; i++) {
     const t = i * DT;
     if (ctrl && ctrl(t, want, pl) === 'stop') break;
-    inp.mx = want.mx; inp.mz = want.mz; inp.yaw = want.yaw; inp.pitch = want.pitch;
+    inp.mx = want.mx; inp.mz = want.mz; inp.run = !!want.run; inp.yaw = want.yaw; inp.pitch = want.pitch;
     inp.jumpPressed = want.jump && !inp.jump; inp.jump = want.jump;
     inp.crouchPressed = want.crouch && !inp.crouch; inp.crouch = want.crouch;
     for (let k = 0; k < 2; k++) { inp.grabPressed[k] = want.grab[k] && !inp.grab[k]; inp.grab[k] = want.grab[k]; }

@@ -286,11 +286,9 @@
       this.lights = [];
       for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0xffb056, 0, 28, 1.6); scene.add(l); this.lights.push(l); }
 
-      // ---- hands, and the body that only exists as a shadow
+      // ---- the climber: hands, and the body they hang from
       this.hands = new PA.Hands(scene, U);
-      this.body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 1.1, 4, 10), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, fog: false }));
-      this.body.castShadow = true; this.body.frustumCulled = false;
-      scene.add(this.body);
+      this.body = new PA.Body(scene, U);
 
       // ---- motes
       {
@@ -1025,7 +1023,8 @@
     }
 
     // ------------------------------------------------------------------ frame
-    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, handsVisible, distress, pulse, fade, fadeCol[3], ab, marks:[{x,y,z,cls}|null,…], flame, bloom }
+    // s: { dt, time, player, eye, yaw, pitch, alpha, fwd, handsVisible, first, hideHead, aim, distress, pulse, fade, fadeCol[3], ab, marks:[{x,y,z,cls}|null,…], flame, bloom }
+    // eye: the climber's eye (the camera's place only when looking out through it); aim: where the look ray starts
     frame(s) {
       const r = this.r, U = this.U, cam = this.camera, pl = s.player, dt = s.dt;
       this.time = s.time; U.uTime.value = s.time;
@@ -1077,10 +1076,11 @@
         L.intensity = (4 + 14 * this.dark) * l.k * (0.9 + 0.1 * PA.noise1(s.time * 8 + i * 3)) * (1 - smoothstep(0.6, 1.0, d / d5)) * (1 - smoothstep(22, 32, d));
       }
 
-      // hands
-      this.hands.update(dt, { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible });
-      this.body.visible = s.handsVisible !== false;
-      this.body.position.set(s.eye.x + s.fwd.x * -0.05, s.eye.y - 0.75, s.eye.z + s.fwd.z * -0.05);
+      // the climber: the body first, then the arms from its shoulders
+      const hc = { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible,
+        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body };
+      this.body.update(dt, hc);
+      this.hands.update(dt, hc);
 
       // grip markers
       for (let i = 0; i < 2; i++) {

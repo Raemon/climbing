@@ -15,20 +15,20 @@
   const WASD = K('W') + K('A') + K('S') + K('D');
   const HINT = {
     move: WASD + MS(''),
-    leap: K('W') + K('Space'),
+    leap: K('Shift') + K('W') + THEN + K('Space'),
     grip: K('Space') + THEN + MS('lr') + THEN + K('W'),
     holds: MS('l') + MS('r') + THEN + K('W'),
     shuffle: MS('lr') + THEN + K('A') + K('D'),
-    wallrun: K('W') + K('Space') + THEN + K('Space'),
-    crouch: K('Shift'),
-    roll: K('Shift'),
+    wallrun: K('Shift') + K('W') + K('Space') + THEN + K('Space'),
+    crouch: K('Shift') + K('W') + THEN + K('Ctrl'),
+    roll: K('Ctrl'),
     catch: K('Space') + THEN + MS('lr'),
     kick: K('W') + K('Space') + THEN + MS('lr'),
     throw: K('Space', 'hold') + THEN + MS('lr'),
     bar: K('Space') + THEN + MS('lr') + THEN + K('W'),
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
-  const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'crouch', ShiftRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
+  const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
   const NODES = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
 
@@ -41,14 +41,16 @@
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1 }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'first' }, saved.set || {});
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
-      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
+      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, run: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
+      this.cam3 = { side: 0.42, d: 2.6, py: 0, init: false, pos: new root.THREE.Vector3(), near: false };
+      this.assist = { t: 0 };
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
@@ -156,6 +158,7 @@
         const el = $(id), sync = () => el.setAttribute('aria-checked', String(S[key] === on));
         el.addEventListener('click', () => { S[key] = S[key] === on ? off : on; sync(); if (apply) apply(); this.save(); });
         sync();
+        return sync;
       };
       const range = (id, key, apply) => {
         const el = $('o-' + id);
@@ -167,9 +170,11 @@
       q.value = Math.max(0, Q.indexOf(S.quality));
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
       sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
-      $('keys').innerHTML = WASD + GAP + K('Space') + GAP + K('Shift') + GAP + MS('l') + MS('r') + GAP + K('Tab');
-      $('title-cue').innerHTML = MS('l');
+      this.syncView = sw('o-view', 'view', 'third', 'first');
+      $('keys').innerHTML = WASD + K('Shift') + GAP + K('Space') + GAP + K('Ctrl') + GAP + MS('l') + MS('r') + GAP + K('P') + GAP + K('Tab');
+      $('title-cue').innerHTML = MS('l'); $('cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
+      $('s-cue').addEventListener('click', () => this.begin());
       $('b-resume').addEventListener('click', () => this.begin());
       $('b-abandon').addEventListener('click', () => { if (this.state === 'pause') { this.state = 'play'; this.player.die('fall', 0); this.player.events.length = 0; this.snd.suspend(false); this.onDeath({ cause: 'gave' }); this.snd.event({ type: 'die', cause: 'gave' }); } });
       // anywhere on the end screen starts the next attempt, once it has had a moment to be seen
@@ -216,6 +221,21 @@
       if (this.wantPlay) this.play();
     }
 
+    // Esc on the pause screen goes back to the climb. The browser gives the mouse back only for a click (or Enter),
+    // never for Esc, so where it is held what is left on the screen is a cue to click
+    unpause() {
+      if (this.free) { this.begin(); return; }
+      this.show('s-cue');
+    }
+
+    // through the eye, or from behind the shoulder
+    toggleView() {
+      this.set.view = this.set.view === 'third' ? 'first' : 'third';
+      this.cam3.init = false;
+      if (this.syncView) this.syncView();
+      this.save();
+    }
+
     play() {
       this.wantPlay = false;
       if (this.state === 'over' || this.state === 'won') return;
@@ -228,7 +248,7 @@
 
     pause() {
       if (this.state !== 'play') return;
-      this.state = 'pause';
+      this.state = 'pause'; this.pausedAt = root.performance.now();
       for (const k in this.held) this.held[k] = false;
       this.snd.suspend(true);
       this.show('s-pause');
@@ -248,11 +268,20 @@
       doc.addEventListener('keydown', (e) => {
         const k = KEYS[e.code], playing = this.state === 'play' || this.state === 'dead';
         if (e.code === 'Tab' || e.code === 'KeyM') { if (playing || this.state === 'pause') { e.preventDefault(); if (!e.repeat) this.map(e.code === 'KeyM' ? !this.mapOn : true); } return; }
-        if (e.code === 'Escape' && this.free && playing) { this.pause(); return; }
+        if (e.code === 'Escape') {
+          if (this.free && playing) { this.pause(); return; }
+          // the Esc that let the mouse go can arrive just after the pause it caused: not that one
+          if (this.state === 'pause' && !e.repeat && root.performance.now() - (this.pausedAt || 0) > 350) {
+            if ($('s-cue').classList.contains('on')) this.show('s-pause'); else this.unpause();
+            return;
+          }
+        }
+        if (e.code === 'KeyP' && !e.repeat && (playing || this.state === 'pause')) { e.preventDefault(); this.toggleView(); return; }
         // a fall should cost seconds, not a trip to the mouse: R or Enter starts the next attempt
         const go = !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === (this.state === 'title' ? 'Space' : 'KeyR'));
         if (go && this.state === 'over') { e.preventDefault(); this.again(); return; }
         if (go && this.state === 'title') { e.preventDefault(); this.begin(); return; }
+        if (go && this.state === 'pause' && $('s-cue').classList.contains('on')) { e.preventDefault(); this.begin(); return; }
         if (!playing) return;
         if (k) { e.preventDefault(); if (!e.repeat) { this.held[k] = true; this.latch[k] = true; } }
       });
@@ -261,6 +290,8 @@
         const k = KEYS[e.code]; if (k) this.held[k] = false;
       });
       root.addEventListener('blur', () => { for (const k in this.held) this.held[k] = false; this.map(false); });
+      // Ctrl is crouch, and Ctrl+W closes the tab before a page can stop it: ask first, rather than lose the climb
+      root.addEventListener('beforeunload', (e) => { if (!this.manual && (this.state === 'play' || this.state === 'pause' || this.state === 'dead')) { e.preventDefault(); e.returnValue = ''; } });
       doc.addEventListener('mousedown', (e) => {
         if (this.state !== 'play' || !(this.locked || this.free)) return;
         if (this.free && e.target !== this.canvas) return;
@@ -310,15 +341,19 @@
       if (this.state === 'play') {
         inp.mx = (h.r ? 1 : 0) - (h.l ? 1 : 0); inp.mz = (h.f ? 1 : 0) - (h.b ? 1 : 0);
         inp.jumpPressed = !!la.jump; inp.jump = !!(h.jump || la.jump);
-        inp.crouchPressed = !!la.crouch; inp.crouch = !!(h.crouch || la.crouch);
+        inp.crouchPressed = !!la.crouch; inp.crouch = !!(h.crouch || la.crouch); inp.run = !!h.run;
         inp.grabPressed[0] = !!la.hl; inp.grab[0] = !!(h.hl || la.hl);
         inp.grabPressed[1] = !!la.hr; inp.grab[1] = !!(h.hr || la.hr);
       } else {
-        inp.mx = 0; inp.mz = 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = false;
+        inp.mx = 0; inp.mz = 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = inp.run = false;
         inp.grab[0] = inp.grab[1] = inp.grabPressed[0] = inp.grabPressed[1] = false;
       }
       for (const k in la) la[k] = false;
       inp.yaw = this.yaw; inp.pitch = this.pitch;
+      // seen from behind, what you aim at is along the ray from the camera, not from the eye
+      const a = pl.aim, C = this.cam3;
+      a.on = this.set.view === 'third' && C.init;
+      if (a.on) { a.x = C.pos.x; a.y = C.pos.y; a.z = C.pos.z; }
       this.camPY = pl.eye.y + pl.stepOff;
       pl.tick(DT, inp);
       this.camY = pl.eye.y + pl.stepOff;
@@ -349,6 +384,7 @@
         case 'wallrunStart': this.learn('wallrunStart'); break;
         case 'wallJump': fx.fov.v += 26; fx.dip.v -= 1.1; break;
         case 'slideStart': this.learn('slideStart'); fx.dip.v -= 0.3; break;
+        case 'freed': this.assist.t = 0.7; break;
         case 'grab': {
           const sp = e.speed || 0;
           if (sp > 2.5) { fx.dip.v -= Math.min(sp * 0.075, 1.3); fx.roll.v += e.hand * Math.min(sp * 0.03, 0.5); if (sp > 9) { fx.shake = 0.3; fx.ab = 0.4; } }
@@ -482,12 +518,51 @@
       }
       this.drain(false);
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
-      this.draw(dt, sim ? this.acc / DT : 1);
+      if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1);
+    }
+
+    // a hand let go on the wall: the view turns so the hand still holding sits to its own side, and the free hand's
+    // way on (further along, past the held hold, and a little higher) is straight ahead
+    assistLook(dt) {
+      const pl = this.player, A = this.assist;
+      A.t -= dt;
+      if (pl.mode !== 'hang' || this.state !== 'play') { A.t = 0; return; }
+      const g = pl.hands.find((h) => h.state === 'grip' && h.hold), fr = pl.hands.find((h) => h.state === 'free');
+      if (!g || !fr) { A.t = 0; return; }
+      const o = g.hold, s = fr.side, from = pl.aim.on ? pl.aim : pl.eye;
+      const dx = o.x + o.nz * s * 0.5 - from.x, dy = o.y + 0.18 - from.y, dz = o.z - o.nx * s * 0.5 - from.z;
+      const k = 1 - Math.exp(-7 * dt);
+      this.yaw += PA.angDiff(this.yaw, Math.atan2(-dx, -dz)) * k;
+      this.pitch += (clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.2, 1.2) - this.pitch) * k * 0.5;
+    }
+
+    // from behind and over a shoulder (over the free hand's, while one hand holds on), pulled in by the rock behind
+    thirdPerson(dt, yaw, pitch, roll) {
+      const pl = this.player, C = this.cam3, cam = this.R.camera, e = this.eye, f = this.fwd;
+      let side = 0.36;
+      if (pl.mode === 'hang') { const fr = pl.hands.filter((h) => h.state === 'free'); if (fr.length === 1) side = 0.4 * fr[0].side; }
+      const D = pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25;
+      const py = e.y + 0.14;
+      if (!C.init) { C.py = py; C.side = side; C.d = D; }
+      C.py += (py - C.py) * (1 - Math.exp(-16 * dt));
+      C.side += (side - C.side) * (1 - Math.exp(-4 * dt));
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const bx = -f.x * D + cy * C.side, by = -f.y * D + 0.16, bz = -f.z * D - sy * C.side, len = Math.hypot(bx, by, bz);
+      const t = this.region.world.raycast(e.x, C.py, e.z, bx, by, bz);
+      const d = t <= 1 ? Math.max(0.12, t * len - 0.22) : len;
+      C.d = !C.init || d < C.d ? d : C.d + (d - C.d) * (1 - Math.exp(-3 * dt));
+      C.init = true;
+      const k = C.d / len;
+      C.pos.set(e.x + bx * k, C.py + by * k, e.z + bz * k);
+      C.near = C.d < 0.65;
+      cam.position.copy(C.pos);
+      cam.rotation.set(pitch, yaw, roll * 0.4);
     }
 
     draw(dt, alpha) {
       const pl = this.player, fx = this.fx, R = this.R, cam = R.camera, st = this.state, calm = this.set.calm ? 0.25 : 1;
-      const playing = st === 'play';
+      const playing = st === 'play', third = this.set.view === 'third' && st !== 'title';
+      if (this.assist.t > 0) this.assistLook(dt);
       // eye
       let ex = lerp(pl.prevEye.x, pl.eye.x, alpha), ey = lerp(this.camPY, this.camY, alpha), ez = lerp(pl.prevEye.z, pl.eye.z, alpha);
       let yaw = this.yaw, pitch = this.pitch;
@@ -504,22 +579,29 @@
       spring(fx.fov, fovT, 6.5, 1, dt);
       fx.ground += ((grounded && !pl.sliding ? 1 : 0) - fx.ground) * (1 - Math.exp(-10 * dt));
       fx.bob += sp * dt * (Math.PI / 1.5);
-      const run = clamp(sp / 7.4, 0, 1) * fx.ground * calm;
+      const run = clamp(sp / PA.TUNE.runSpeed, 0, 1) * fx.ground * calm;
       const bobY = Math.cos(fx.bob * 2) * 0.016 * run, bobX = Math.sin(fx.bob) * 0.011 * run;
       fx.shake = Math.max(0, fx.shake - dt * 2.6); fx.ab = Math.max(0, fx.ab - dt * 2.2); fx.pulse = Math.max(0, fx.pulse - dt * 1.5);
       const shk = fx.shake * fx.shake * 0.05 * calm;
       let roll = fx.roll.x + PA.noise1(this.clock * 31) * shk, dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
       // the fall
-      if (pl.mode === 'dead' && this.deathCause !== 'abyss') { const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k); }
+      if (pl.mode === 'dead' && this.deathCause !== 'abyss' && !third) { const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k); }
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
-      cam.position.copy(this.eye);
-      cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
+      const cp = Math.cos(pitch);
+      this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
+      if (third) {
+        // the body carries the knees' give, not the camera's bob and shake
+        this.eye.set(ex, ey + dip * (this.set.calm ? 0.5 : 1), ez);
+        this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll);
+      } else {
+        this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
+        cam.position.copy(this.eye);
+        cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
+        this.cam3.init = false;
+      }
       const fov = this.set.fov + fx.fov.x;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
-      const cp = Math.cos(pitch);
-      this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
 
       // where would each hand land?
       if (playing && this.set.marks) {
@@ -547,7 +629,8 @@
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
-        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && pl.mode !== 'dead' && st !== 'won',
+        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
+        first: !third, hideHead: third && this.cam3.near, aim: third ? this.cam3.pos : this.eye,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
@@ -648,14 +731,17 @@
       PA.debug = {
         begin() { g.manual = true; g.free = true; g.wantPlay = true; g.play(); },
         step(n, dtRender) { for (let i = 0; i < n; i++) g.advance(dtRender || 1 / 60); },
+        // the same without drawing each frame (the last few are drawn, so what moves with the frames catches up)
+        sim(n) { g.noDraw = true; for (let i = 0; i < n - 12; i++) g.advance(1 / 60); g.noDraw = false; for (let i = 0; i < Math.min(n, 12); i++) g.advance(1 / 60); },
         key(k, down) { g.held[k] = !!down; if (down) g.latch[k] = true; },
         look(yaw, pitch) { g.yaw = yaw; g.pitch = pitch; },
         tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
         // stand somewhere else on the mountain (x, z): the rock there is grown first
         go(x, z, yaw) { g.region.update(x, z, Infinity); g.drain(true); const y = g.region.groundAt(x, z); this.tp(x, y + 0.02, z); if (yaw !== undefined) g.yaw = yaw; return y; },
         // re-render the last frame from outside the body (to look at the hands)
-        view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0 }); g.R.frame(s); c.rotation.order = 'YXZ'; },
+        view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0, first: false, hideHead: false }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
+        third(on) { if ((g.set.view === 'third') !== !!on) g.toggleView(); },
         run(seed) { g.manual = true; g.newRun(seed); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
         info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.chunk.place.id, alt: g.altitude(), chunks: g.region.chunks.length, building: g.R.jobs.length }; },
         chunk() { return g.chunk; },

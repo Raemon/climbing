@@ -64,6 +64,9 @@ h1 { margin: 0 0 0 -0.04em; font-family: var(--disp); font-weight: 500; font-siz
 
 #s-pause, #s-over { align-items: center; justify-content: center; text-align: center; }
 #s-over { cursor: pointer; }
+#s-cue { align-items: center; justify-content: center; cursor: pointer; background: rgba(7, 8, 11, 0.18); outline: none; animation-duration: 0.25s; }
+#s-cue .ms { width: 22px; height: 33px; color: var(--bone); }
+#s-cue .ms .L { animation: blink 1.6s ease-in-out infinite; }
 .panel { width: min(560px, 92vw); max-height: 100%; overflow: auto; }
 .btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 50%; color: var(--bone); background: rgba(7, 8, 11, 0.35); border: 1px solid rgba(236, 229, 214, 0.4); cursor: pointer; transition: border-color 0.2s, color 0.2s, background 0.2s, opacity 0.3s; }
 .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -110,7 +113,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
 #fatal { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 40px; font-size: 18px; letter-spacing: 0.03em; color: var(--dim); }
 @media (max-width: 620px) { .opts { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .screen, #map.on { animation: none; } #hud, #hint { transition-duration: 0.01s; } kbd.hold::after, #s-title .ms .L { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .screen, #map.on { animation: none; } #hud, #hint { transition-duration: 0.01s; } kbd.hold::after, #s-title .ms .L, #s-cue .ms .L { animation: none; } }
 </style>
 </head>
 <body>
@@ -139,7 +142,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
   <section id="s-pause" class="screen">
     <div class="panel">
-      <div class="keys" id="keys" aria-label="Controls: W A S D move, Space jump, Shift crouch, mouse buttons are the hands, Tab map"></div>
+      <div class="keys" id="keys" aria-label="Controls: W A S D move, Shift run, Space jump, Ctrl crouch, mouse buttons free and place the hands, P changes the view, Tab map"></div>
       <div class="opts" id="opts">
         <div><label for="o-sens">Sensitivity</label><input type="range" id="o-sens" min="0.2" max="3" step="0.05"></div>
         <div><label for="o-fov">FOV</label><input type="range" id="o-fov" min="58" max="96" step="1"></div>
@@ -148,6 +151,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         <div class="tog"><label for="o-invert">Invert</label><button class="sw" id="o-invert" role="switch"></button></div>
         <div class="tog"><label for="o-calm">Sway</label><button class="sw" id="o-calm" role="switch"></button></div>
         <div class="tog"><label for="o-marks">Markers</label><button class="sw" id="o-marks" role="switch"></button></div>
+        <div class="tog"><label for="o-view">Behind</label><button class="sw" id="o-view" role="switch"></button></div>
       </div>
       <div class="row">
         <button class="btn prime" id="b-resume" aria-label="Resume" title="Resume"><svg viewBox="0 0 20 20"><path d="M7 4.5l8.5 5.5L7 15.5z"/></svg></button>
@@ -155,6 +159,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       </div>
     </div>
   </section>
+
+  <section id="s-cue" class="screen" role="button" tabindex="0" aria-label="Click to carry on"><span id="cue"></span></section>
 
   <section id="s-over" class="screen" role="button" tabindex="0" aria-label="Go again">
     <div class="panel">

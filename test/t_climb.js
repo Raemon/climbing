@@ -148,7 +148,7 @@ for (const gap of [3.5, 4.5, 5.2, 5.8]) {
   w.killY = -30; w.buildLedges();
   const pl = new PA.Player(w); pl.reset({ x: 0, y: 0.05, z: 10, yaw: 0 });
   const r = run(pl, 6, (t, want, p) => {
-    want.mz = 1; want.jump = p.onGround && p.pos.z < 0.3 && p.pos.z > -1;
+    want.mz = 1; want.run = true; want.jump = p.onGround && p.pos.z < 0.3 && p.pos.z > -1;
     want.grab[0] = want.grab[1] = p.pos.z < 0;
     if (p.onGround && p.pos.z < -gap - 1) return 'stop';
     if (p.pos.y < -8) return 'stop';
@@ -166,7 +166,7 @@ for (const gap of [3.5, 4.5, 5.2, 5.8]) {
   let low = 9;
   const r = run(pl, 6, (t, want, p) => {
     want.pitch = -0.6;
-    want.mz = t < 0.5 ? 0.5 : 0; want.crouch = t > 0.3 && t < 1.2;
+    want.mz = t < 0.5 ? 1 : 0; want.crouch = t > 0.3 && t < 1.2;
     want.grab[0] = want.grab[1] = t > 1.0 && p.mode !== 'mantle';
     if (t > 3.2) { want.yaw = Math.PI; want.pitch = 0.4; want.mz = t > 3.6 ? 1 : 0; }
     low = Math.min(low, p.eye.y);

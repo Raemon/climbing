@@ -55,7 +55,7 @@ for (let s = 1; s <= N; s++) {
       if (k !== phase) { phase = k; yaw = Math.atan2(-F.dx, -F.dz) + rng.range(-1.3, 1.3); }
       const tt = t - k * 3;
       w.yaw = tt < 0.7 ? yaw + Math.PI : yaw; w.pitch = 0;
-      w.mz = 1; w.mx = 0;
+      w.mz = 1; w.mx = 0; w.run = true;
       w.jump = tt > 0.7 && ((Math.floor(t * 8) % 3) === 0 || Math.hypot(p.vel.x, p.vel.z) < 1.5);
       w.crouch = false;
       // follow a wall run through, if one starts
