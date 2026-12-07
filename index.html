@@ -145,7 +145,6 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         <div><label for="o-fov">FOV</label><input type="range" id="o-fov" min="58" max="96" step="1"></div>
         <div><label for="o-vol">Volume</label><input type="range" id="o-vol" min="0" max="1" step="0.02"></div>
         <div><label for="o-quality">Detail</label><input type="range" id="o-quality" min="0" max="3" step="1"></div>
-        <div class="tog"><label for="o-grip">Toggle grip</label><button class="sw" id="o-grip" role="switch"></button></div>
         <div class="tog"><label for="o-invert">Invert</label><button class="sw" id="o-invert" role="switch"></button></div>
         <div class="tog"><label for="o-calm">Sway</label><button class="sw" id="o-calm" role="switch"></button></div>
         <div class="tog"><label for="o-marks">Markers</label><button class="sw" id="o-marks" role="switch"></button></div>
@@ -1850,6 +1849,516 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   PA.hex = hex;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
+// ruins.js — what people built on the mountain once, and what is left of it. Pure.
+//
+// The mountain is cut into sites (a few dozen metres across). Each site looks at the ground under it and builds what
+// suits it: something across a crevasse (a wall to run along, a bar to swing on, a bridge with its middle fallen in),
+// something in the foot of a riser (a crawl into the rock and a shaft with rungs up to the bench above, or a great
+// tree to climb), or, out on a wide bench, a building: a hall, a tower, a rampart, a colonnade, a huddle of huts.
+// Every one is drawn from ranges (sizes, openings, beams, a second building leaning on the first) and then ruined:
+// a slope of collapse through one end, ragged tops, holes knocked through, rubble. So no two are alike.
+//
+// A ruin is a box of cells in the mountain's own grid. Each cell is 0 (leave the rock alone), 2 (keep open: carve the
+// rock away), 3 (stone where there is rock: lining), or 4 + v (cut stone of tone v). Thin things (bars, rungs, branches)
+// and trunks are boxes on their own.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const { clamp } = PA;
+  const XZ = 0.5, YL = 0.25, SITE = 24;
+  const AIR = 2, LINE = 3, STONE = 4;
+
+  // one ruin as it is being drawn: boxes of cells, in order, later ones over earlier ones
+  class Draft {
+    constructor(T, seed, x, z) {
+      this.T = T; this.r = new PA.RNG(seed); this.seed = seed; this.x = x; this.z = z;
+      this.ops = []; this.extras = []; this.props = []; this.hints = []; this.kind = '';
+      this.tone = this.r.int(0, 7);
+      this.fall = null; // decay: (x, y, z, top) => true where the stone has come down
+    }
+    // a box of cells, in metres (snapped to the grid); v: what to put there; ruin: whether decay takes it
+    put(x0, x1, y0, y1, z0, z1, v, ruin) {
+      if (x1 < x0) [x0, x1] = [x1, x0];
+      if (z1 < z0) [z0, z1] = [z1, z0];
+      this.ops.push({ x0, x1, y0, y1, z0, z1, v: v === undefined ? STONE + this.tone : v, ruin: ruin !== false });
+    }
+    stone(x0, x1, y0, y1, z0, z1, ruin) { this.put(x0, x1, y0, y1, z0, z1, STONE + this.tone, ruin); }
+    clear(x0, x1, y0, y1, z0, z1) { this.put(x0, x1, y0, y1, z0, z1, 0, false); }
+    open(x0, x1, y0, y1, z0, z1) { this.put(x0, x1, y0, y1, z0, z1, AIR, false); }
+    bar(x0, x1, y0, y1, z0, z1, kind) { this.extras.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), kind: kind || 'bar', thin: true }); }
+    hint(x, y, z, id, r) { this.hints.push({ x, y: y + 1, z, r: r || 3, id }); }
+
+    // the ruin as cells
+    finish() {
+      if (!this.ops.length && !this.extras.length) return null;
+      let i0 = 1e9, i1 = -1e9, j0 = 1e9, j1 = -1e9, k0 = 1e9, k1 = -1e9;
+      const cells = (o) => [Math.round(o.x0 / XZ), Math.round(o.x1 / XZ) - 1, Math.round(o.z0 / XZ), Math.round(o.z1 / XZ) - 1, Math.round(o.y0 / YL), Math.round(o.y1 / YL) - 1];
+      for (const o of this.ops) {
+        const c = (o.c = cells(o));
+        if (c[1] < c[0] || c[3] < c[2] || c[5] < c[4]) { o.c = null; continue; }
+        i0 = Math.min(i0, c[0]); i1 = Math.max(i1, c[1]); j0 = Math.min(j0, c[2]); j1 = Math.max(j1, c[3]); k0 = Math.min(k0, c[4]); k1 = Math.max(k1, c[5]);
+      }
+      const out = { kind: this.kind, x: this.x, z: this.z, extras: this.extras, props: this.props, hints: this.hints, bb: null, occ: null, box: null };
+      if (i0 <= i1) {
+        const ni = i1 - i0 + 1, nj = j1 - j0 + 1, nk = k1 - k0 + 1, occ = new Uint8Array(ni * nj * nk);
+        for (const o of this.ops) {
+          const c = o.c;
+          if (!c) continue;
+          for (let k = c[4]; k <= c[5]; k++) for (let j = c[2]; j <= c[3]; j++) for (let i = c[0]; i <= c[1]; i++) {
+            if (o.v >= STONE && o.ruin && this.fall && this.fall((i + 0.5) * XZ, (k + 0.5) * YL, (j + 0.5) * XZ, o.y1)) continue;
+            occ[((k - k0) * nj + (j - j0)) * ni + (i - i0)] = o.v;
+          }
+        }
+        out.bb = { i0, i1, j0, j1, k0, k1 }; out.occ = occ;
+      }
+      // how far it reaches, in metres (things standing on their own too)
+      let x0 = i0 * XZ, x1 = (i1 + 1) * XZ, z0 = j0 * XZ, z1 = (j1 + 1) * XZ;
+      for (const e of this.extras) { x0 = Math.min(x0, e.x0); x1 = Math.max(x1, e.x1); z0 = Math.min(z0, e.z0); z1 = Math.max(z1, e.z1); }
+      out.box = { x0, x1, z0, z1 };
+      return out;
+    }
+  }
+
+  const snap = (v) => Math.round(v / XZ) * XZ;
+  const snapY = (v) => Math.round(v / YL) * YL;
+
+  class Ruins {
+    constructor(T) { this.T = T; this.seed = PA.hashInt(T.seed, 9001); this.sites = new Map(); }
+
+    // every ruin reaching into the rectangle
+    inRect(x0, z0, x1, z1) {
+      const out = [], m = 26;
+      for (let si = Math.floor((x0 - m) / SITE); si <= Math.floor((x1 + m) / SITE); si++) {
+        for (let sj = Math.floor((z0 - m) / SITE); sj <= Math.floor((z1 + m) / SITE); sj++) {
+          for (const R of this.site(si, sj)) { const b = R.box; if (b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1) out.push(R); }
+        }
+      }
+      return out;
+    }
+
+    site(si, sj) {
+      const key = si + ',' + sj;
+      let s = this.sites.get(key);
+      if (!s) { s = this.grow(si, sj); this.sites.set(key, s); }
+      return s;
+    }
+
+    // what the ground at (x, z) is like, for choosing what to build there
+    ground(x, z) {
+      const T = this.T, o = T.heightG(x, z), f = o[4] - Math.floor(o[4]), gu = Math.max(1e-3, o[6]), gl = Math.hypot(o[1], o[2]) || 1;
+      return { h: o[0], drop: o[5], gu, above: (1 - f) / gu, below: f / gu, nx: o[1] / gl, nz: o[2] / gl, crev: T.crevasseAt(x, z) };
+    }
+
+    grow(si, sj) {
+      const T = this.T, seed = PA.hashInt(this.seed, si * 7919 + sj * 104729), r = new PA.RNG(seed), out = [];
+      if (!r.chance(0.95)) return out;
+      // a crevasse running through the site is the first thing to build over
+      let cv = null;
+      for (let i = 0; i < 60 && !cv; i++) {
+        const x = (si + r.range(0.1, 0.9)) * SITE, z = (sj + r.range(0.1, 0.9)) * SITE, C = T.crevasseAt(x, z);
+        if (C.inside && C.depth > 8 && C.hw > 0.9) cv = [x, z];
+      }
+      const first = cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
+      for (let tries = 0; tries < 12 && !out.length; tries++) {
+        // if what was wanted will not fit anywhere here, settle for something else
+        const want = tries < 6 ? first : first === 'bench' ? 'riser' : 'bench';
+        let x = cv && want === 'cross' ? cv[0] : (si + r.range(0.15, 0.85)) * SITE, z = cv && want === 'cross' ? cv[1] : (sj + r.range(0.15, 0.85)) * SITE;
+        let g = this.ground(x, z);
+        if (g.h < 2.5 || g.drop < 3) continue;
+        // move to where the kind of thing wanted would stand: the middle of the bench, or the foot of the riser
+        if (want === 'bench') { const m = (g.above - g.below) / 2; x += g.nx * m; z += g.nz * m; }
+        else if (want === 'riser') { const m = g.above - r.range(1.2, 2.0); x += g.nx * m; z += g.nz * m; }
+        x = snap(x); z = snap(z);
+        if (T.nearPad(x, z, 12)) continue;
+        g = this.ground(x, z);
+        const D = new Draft(T, PA.hashInt(seed, tries + 1), x, z);
+        let ok = false;
+        if (want === 'cross') ok = g.crev.hw > 0 && this.crossing(D, g);
+        else if (g.crev.hw > 0) ok = false;
+        else if (want === 'riser') ok = g.drop > 5 && g.above > 0.7 && g.above < 2.4 && this[r.pick(['cave', 'cave', 'cave', 'tree', 'tree', 'facing', 'facing', 'scaffold', 'scaffold', 'scaffold'])](D, g);
+        else ok = this.building(D, g);
+        if (!ok) continue;
+        const R = D.finish();
+        if (R) out.push(R);
+      }
+      // high up, where the benches are narrow and little else fits, a second thing against a riser
+      const top = T.summit ? (T.height((si + 0.5) * SITE, (sj + 0.5) * SITE) / T.summit.y - 0.66) / 0.1 : 0;
+      for (let tries = 0; tries < 12 && out.length < (top > 1.5 ? 3 : 2) && r.chance(Math.min(1, top)); tries++) {
+        let x = (si + r.range(0.15, 0.85)) * SITE, z = (sj + r.range(0.15, 0.85)) * SITE, g = this.ground(x, z);
+        if (g.h < 2.5 || g.drop < 5) continue;
+        const m = g.above - r.range(1.2, 2.0);
+        x = snap(x + g.nx * m); z = snap(z + g.nz * m);
+        if (T.nearPad(x, z, 12)) continue;
+        g = this.ground(x, z);
+        if (g.crev.hw > 0 || g.above < 0.7 || g.above > 2.4) continue;
+        const D = new Draft(T, PA.hashInt(seed, tries + 101), x, z);
+        if (!this[r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
+        const R = D.finish();
+        if (R && !out.some((o) => o.box.x0 < R.box.x1 + 2 && R.box.x0 < o.box.x1 + 2 && o.box.z0 < R.box.z1 + 2 && R.box.z0 < o.box.z1 + 2)) out.push(R);
+      }
+      return out;
+    }
+
+    // the uphill direction snapped to an axis: [ax, az] and the one across it
+    axes(g) {
+      const along = Math.abs(g.nx) > Math.abs(g.nz) ? [Math.sign(g.nx), 0] : [0, Math.sign(g.nz)];
+      return { a: along, b: [-along[1], along[0]], cos: Math.abs(g.nx * along[0] + g.nz * along[1]) };
+    }
+
+    // ------------------------------------------------------------ across a crevasse
+    crossing(D, g) {
+      const T = this.T, r = D.r, C = g.crev, { a, b, cos } = this.axes(g);
+      if (cos < 0.75) return false;
+      // the middle of the slot, and the rims either side along the crossing axis
+      const cx = snap(D.x - g.nx * C.off), cz = snap(D.z - g.nz * C.off), half = C.hw / cos;
+      const at = (t, s) => [cx + a[0] * t + b[0] * s, cz + a[1] * t + b[1] * s];
+      const rimA = T.height(...at(-half - 0.6, 0)), rimB = T.height(...at(half + 0.6, 0)), floor = T.height(cx, cz);
+      if (Math.abs(rimA - rimB) > 1.6 || Math.min(rimA, rimB) - floor < 6) return false;
+      const rim = Math.max(rimA, rimB), wide = C.hw > 2.4;
+      const box = (t0, t1, s0, s1, y0, y1, fn) => { const p = at(t0, s0), q = at(t1, s1); (fn || D.stone).call(D, p[0], q[0], y0, y1, p[1], q[1]); };
+      const pick = wide ? r.pick(['wall', 'bars', 'bridge', 'bars', 'wall']) : r.pick(['bridge', 'bridge', 'bars']);
+      D.fall = this.decay(D, cx, cz, rim, 0.5);
+      if (pick === 'wall') {
+        // a wall left standing across the gap: too tall to get onto without hands, long enough to run along
+        D.kind = 'span wall';
+        const L = snap(half + 2.5), top = snapY(rim + r.range(4.6, 5.4));
+        D.fall = null;
+        box(-L, L, 0, 0.5, floor - 1, top);
+        const s = r.chance(0.5) ? 1.3 : -0.8;
+        D.hint(...at(-L + 0.5, s).slice(0, 1), rim, at(-L + 0.5, s)[1], 'wallrun');
+        D.hint(...at(L - 0.5, s).slice(0, 1), rim, at(L - 0.5, s)[1], 'wallrun');
+      } else if (pick === 'bars') {
+        // two stone posts on the rims, and a bar between them to swing across on
+        D.kind = 'bar crossing';
+        const L = snap(half + 1.0), ph = rim + 2.75, by = snapY(rim) + 2.15;
+        D.fall = null;
+        box(-L - 1, -L, -0.5, 0.5, rimA - 2, ph); box(L, L + 1, -0.5, 0.5, rimB - 2, ph);
+        const p = at(-L, 0), q = at(L, 0);
+        D.bar(p[0] - b[0] * 0.04 - a[0] * 0.02, q[0] + b[0] * 0.04 + a[0] * 0.02, by - 0.08, by, p[1] - b[1] * 0.04 - a[1] * 0.02, q[1] + b[1] * 0.04 + a[1] * 0.02);
+        for (const t of [-L - 1.2, L + 1.2]) { const h = at(t, 0.9); D.hint(h[0], rim, h[1], 'bar'); }
+      } else {
+        // a bridge whose middle has fallen into the slot: the ends still stand on their piers
+        D.kind = 'broken bridge';
+        const L = snap(half + 1.5), gap = wide ? r.range(2.6, 3.8) : r.range(1.0, 2.0), w = r.pick([1.0, 1.5, 1.5, 2.0]), deck = snapY(rim);
+        const e = Math.max(0.5, snap(half - gap / 2));
+        for (const [t0, t1] of [[-L - 1, -e], [e, L + 1]]) {
+          box(t0, t1, -w / 2, w / 2, deck - 0.5, deck);
+          box(t0, t1, -w / 2 - 0.5, -w / 2, deck, deck + 0.5); box(t0, t1, w / 2, w / 2 + 0.5, deck, deck + 0.5);
+          const tp = t0 < 0 ? t1 - 1 : t0; box(tp, tp + 1, -w / 2, w / 2, floor - 1, deck - 0.5);
+        }
+        // a few stones of the fallen middle on the floor of the slot
+        for (let i = 0; i < 4; i++) { const t = r.range(-e, e), s = r.range(-1, 1); box(t, t + r.pick([0.5, 1]), s, s + 1, floor - 0.5, floor + r.pick([0.25, 0.5, 0.75]), D.stone); }
+        const h = at(-L - 1.2, 0); D.hint(h[0], rim, h[1], 'leap');
+        const h2 = at(L + 1.2, 0); D.hint(h2[0], rim, h2[1], 'leap');
+      }
+      // and down in the slot: the way out is a climb, or a long walk; going in is a drop to roll out of
+      const d = at(-half - 0.8, 2.5); D.hint(d[0], rim, d[1], wide ? 'roll' : 'leap', 2.2);
+      return true;
+    }
+
+    // ------------------------------------------------------------ at the foot of a riser
+    // a crawl into the rock (lined with old stone), then a shaft with rungs up to the bench above
+    cave(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.8) return false;
+      D.kind = 'shaft';
+      const yf = snapY(T.height(D.x, D.z)), top = yf + g.drop + 1.5, depth = snap(g.above + r.range(2.5, 4.5)), ch = r.pick([1.0, 1.25, 1.25]);
+      const at = (t, s) => [D.x + a[0] * t + b[0] * s, D.z + a[1] * t + b[1] * s];
+      const box = (t0, t1, s0, s1, y0, y1, v) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], v, false); };
+      // the stone lining the tunnel, then the tunnel itself
+      box(-0.5, depth, -1.0, 1.0, yf - 0.5, yf + ch + 0.5, LINE);
+      box(-0.5, depth, -0.5, 0.5, yf, yf + ch, AIR);
+      // the shaft: three cells square, a little crooked
+      const sx = r.pick([-0.5, 0, 0]);
+      box(depth - 0.5, depth + 1.0, sx - 0.75 - 0.5, sx + 0.75 + 0.5, yf - 0.5, top, LINE);
+      box(depth - 0.5 + 0.0, depth + 1.0 - 0.0, sx - 0.75, sx + 0.75, yf, top + 2, AIR);
+      // rungs on the far wall, an arm's length apart
+      let y = yf + r.range(0.9, 1.3);
+      while (y < top - 1.0) {
+        const p = at(depth + 0.82, sx - 0.6), q = at(depth + 0.9, sx + 0.6);
+        D.bar(p[0], q[0], y - 0.07, y, p[1], q[1], 'rung');
+        y += r.range(0.7, 0.95);
+      }
+      const m = at(-1.5, 0); D.hint(m[0], yf, m[1], 'crouch', 2.5);
+      return true;
+    }
+
+    // an old tree at the foot of a riser, taller than it: climb the branches and step across at the top
+    tree(D, g) {
+      const T = this.T, r = D.r;
+      if (g.above < 1.1 || g.above > 2.2) return false;
+      D.kind = 'climbing tree';
+      const x = snap(D.x) + 0.25, z = snap(D.z) + 0.25, y0 = T.height(x, z), top = y0 + g.drop + r.range(0.6, 1.6), tw = r.pick([0.25, 0.3, 0.35]);
+      D.extras.push({ x0: x - tw, x1: x + tw, y0: y0 - 1, y1: top, z0: z - tw, z1: z + tw, kind: 'trunk', thin: false });
+      const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+      let y = y0 + r.range(1.4, 1.9), d = r.int(0, 3);
+      while (y < top - 0.3) {
+        const [dx, dz] = dirs[d], L = r.range(0.8, 1.5), th = r.range(0.07, 0.11);
+        const ax = x + dx * tw, az = z + dz * tw, bx = x + dx * (tw + L), bz = z + dz * (tw + L);
+        D.bar(dx ? ax : x - th, dx ? bx : x + th, y - th * 1.4, y, dz ? az : z - th, dz ? bz : z + th, 'branch');
+        y += r.range(0.55, 0.9);
+        d = (d + r.pick([1, 1, 2, 3])) & 3;
+      }
+      D.props.push({ type: 'tree', veg: 'broadleaf', x, y: top - 1.6, z, s: r.range(1.3, 1.8), crown: true });
+      D.hint(x - g.nx * 1.2, y0, z - g.nz * 1.2, 'holds', 2.5);
+      return true;
+    }
+
+    // a riser faced with dressed stone: straight and blank, with nothing to hold. Run along it.
+    // Its top is the bench above, so it adds no step to stand on.
+    facing(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.88) return false;
+      D.kind = 'facing';
+      const L = snap(r.range(4, 7.5)), t0 = snap(g.above - 0.25), y0 = T.height(D.x, D.z);
+      const at = (t, s) => [D.x + a[0] * t + b[0] * s, D.z + a[1] * t + b[1] * s];
+      for (let s = -L; s < L; s += XZ) {
+        const up = at(g.above + 2.5, s + 0.25), top = snapY(T.height(up[0], up[1]));
+        if (top < y0 + 4) continue;
+        const p = at(t0, s), q = at(t0 + 2.0, s + XZ);
+        D.put(p[0], q[0], y0 - 2.5, top, p[1], q[1], undefined, false);
+      }
+      const h1 = at(t0 - 1.0, -L - 0.5), h2 = at(t0 - 1.0, L + 0.5);
+      D.hint(h1[0], y0, h1[1], 'wallrun'); D.hint(h2[0], y0, h2[1], 'wallrun');
+      return true;
+    }
+
+    // what is left of a scaffold: timbers set across the face, one above another, too far apart to reach between
+    scaffold(D, g) {
+      const T = this.T, r = D.r, C = T.C, { a, b, cos } = this.axes(g);
+      if (cos < 0.75) return false;
+      D.kind = 'scaffold';
+      // each beam stands off the face where it is at that height: further out up high, where the face leans out
+      const lean = C.lean(D.x + g.nx * g.above, D.z + g.nz * g.above);
+      const y0 = T.height(D.x, D.z), top = y0 + g.drop;
+      const at = (tt, s) => [D.x + a[0] * tt + b[0] * s, D.z + a[1] * tt + b[1] * s];
+      let y = y0 + 2.15, s0 = r.range(-1, 1), n = 0;
+      while (y < top - 0.9) {
+        const t = g.above - 0.55 - lean * Math.pow((y - y0) / g.drop, 1.6), L = r.range(1.2, 2.2), p = at(t - 0.045, s0 - L), q = at(t + 0.045, s0 + L);
+        D.bar(p[0], q[0], y - 0.09, y, p[1], q[1], 'beam');
+        y += r.range(1.6, 2.0); s0 += r.range(-1.2, 1.2); n++;
+      }
+      if (!n) return false;
+      const h = at(g.above - 1.85, 0); D.hint(h[0], y0, h[1], 'bar');
+      return true;
+    }
+
+    // ------------------------------------------------------------ out on a bench
+    building(D, g) {
+      const r = D.r;
+      // how far each kind reaches up and down the bench (its length lies along the bench): the biggest that fits
+      const DEPTH = { hall: 6.5, huts: 6, tower: 3.5, colonnade: 3.5, rampart: 2.5, arch: 1.5, stub: 1.5, hut: 2.5, wall: 1.5 };
+      const room = Math.min(g.above - 2.5, g.below - 0.5), fits = Object.keys(DEPTH).filter((k) => DEPTH[k] <= room);
+      if (!fits.length) return false;
+      // some are built more often than others
+      const WEIGHT = { hall: 3, huts: 1, tower: 1.5, colonnade: 2.5, rampart: 2, arch: 3, stub: 1, hut: 1, wall: 3.5 };
+      let sum = 0;
+      for (const k of fits) sum += WEIGHT[k];
+      let pickW = r.range(0, sum), kind = fits[0];
+      for (const k of fits) { pickW -= WEIGHT[k]; if (pickW <= 0) { kind = k; break; } }
+      const depth = DEPTH[kind];
+      // keep clear of the riser above (nothing here should make a step up it) and off the edge below
+      if (g.above < depth + 2.5 || g.below < depth + 0.5) return false;
+      const T = this.T, x = snap(D.x), z = snap(D.z), yf = snapY(T.height(x, z)), { a } = this.axes(g);
+      // u runs along the bench, v up it; either way round
+      const rot = a[0] !== 0, fl = r.chance(0.5) ? 1 : -1;
+      const P = (u, v) => (rot ? [x + v * fl, z + u] : [x + u * fl, z + v]);
+      const B = (u0, u1, y0, y1, v0, v1, fn, ...rest) => { const p = P(u0, v0), q = P(u1, v1); (fn || D.stone).call(D, p[0], q[0], y0, y1, p[1], q[1], ...rest); };
+      const ctx = { D, r, x, z, yf, P, B, T };
+      D.kind = kind;
+      this[kind](ctx);
+      // sometimes something else was built against it
+      if (depth >= 3.5 && r.chance(0.35)) {
+        const o = r.pick(['tower', 'colonnade']), du = r.pick([-1, 1]) * r.range(6, 9);
+        const P2 = (u, v) => P(u + du, v + r.range(-0.5, 0.5));
+        const sub = Object.assign({}, ctx, { P: P2, B: (u0, u1, y0, y1, v0, v1, fn, ...rest) => { const p = P2(u0, v0), q = P2(u1, v1); (fn || D.stone).call(D, p[0], q[0], y0, y1, p[1], q[1], ...rest); } });
+        this[o](sub, true);
+        D.kind += ' + ' + o;
+      }
+      D.fall = this.decay(D, x, z, yf, r.range(0.4, 1));
+      // rubble round about
+      for (let i = r.int(3, 9); i > 0; i--) {
+        const u = r.range(-10, 10), v = r.range(-depth, depth), s = r.pick([0.5, 0.5, 1.0]), p = P(snap(u), snap(v)), gy = snapY(T.height(p[0], p[1]));
+        D.stone(p[0], p[0] + s, gy - 0.5, gy + r.pick([0.25, 0.5, 0.5, 0.75]), p[1], p[1] + s, false);
+      }
+      return true;
+    }
+
+    // a roofless hall: long walls (one left blank, to run along), doors, a row of windows, beams across the top
+    hall(c) {
+      const { D, r, yf, B } = c, W = snap(r.range(3.5, 7.5)), L = snap(r.range(3, 5.5)), H = snapY(r.range(4.5, 6.5)), th = r.pick([0.5, 0.5, 1.0]);
+      // floor, cleared inside
+      B(-W, W, yf - 1, yf, -L, L); B(-W + th, W - th, yf, yf + H + 1, -L + th, L - th, D.open);
+      // walls, down to below the ground
+      B(-W, W, yf - 2.5, yf + H, -L, -L + th); B(-W, W, yf - 2.5, yf + H, L - th, L);
+      B(-W, -W + th, yf - 2.5, yf + H, -L, L); B(W - th, W, yf - 2.5, yf + H, -L, L);
+      // a door in an end wall, a low arch in the other (crawl through), windows in one long wall
+      const dw = r.pick([1.0, 1.5]), dv = snap(r.range(-L + 1.5, L - 1.5 - dw));
+      B(-W - 0.1, -W + th + 0.1, yf, yf + snapY(r.range(2.0, 2.75)), dv, dv + dw, D.clear);
+      const av = snap(r.range(-L + 1.5, L - 2.5));
+      B(W - th - 0.1, W + 0.1, yf, yf + 1.25, av, av + 1.0, D.clear);
+      D.hint(...this.pt(c, W + 1.2, av + 0.5), 'crouch');
+      const wy = yf + snapY(r.range(2.25, 3.0)), wh = r.pick([0.75, 1.0, 1.25]), ww = r.pick([0.5, 1.0]);
+      for (let u = -W + 1.5 + r.range(0, 1); u < W - 1.5 - ww; u += snap(r.range(1.5, 3))) B(u, u + ww, wy, wy + wh, L - th - 0.1, L + 0.1, D.clear);
+      // the blank wall: something to run along
+      D.hint(...this.pt(c, -W - 0.8, -L - 0.9), 'wallrun');
+      // beams across the top, some fallen
+      const by = yf + H - 0.25;
+      for (let u = -W + 1.25 + r.range(0, 0.75); u < W - 1; u += r.range(1.1, 2.2)) {
+        if (r.chance(0.3)) continue;
+        const p = c.P(u, -L + th), q = c.P(u + 0.1, L - th);
+        D.bar(p[0], q[0], by - 0.12, by, p[1], q[1], 'beam');
+      }
+    }
+
+    // a square tower with a low door, rungs inside, landings, crenels
+    tower(c, small) {
+      const { D, r, yf, B } = c, S = small ? snap(r.range(1.5, 2.0)) : snap(r.range(2.0, 3.0)), H = snapY(small ? r.range(6, 8) : r.range(8.5, 13)), th = 0.5;
+      B(-S, S, yf - 2.5, yf + H, -S, S); B(-S + th, S - th, yf, yf + H + 1, -S + th, S - th, D.open);
+      B(-S, S, yf - 1, yf, -S, S);
+      // the way in: a hole to crawl through
+      const dv = snap(r.range(-S + 0.5, S - 1.5));
+      B(-S - 0.1, -S + th + 0.1, yf, yf + 1.25, dv, dv + 1.0, D.clear);
+      D.hint(...this.pt(c, -S - 1.2, dv + 0.5), 'crouch');
+      // windows high up, and crenels along the top
+      for (let y = yf + 3.5; y < yf + H - 1.5; y += r.range(2.5, 3.5)) {
+        const side = r.int(0, 3), w = snap(r.range(-S + 1, S - 1.5));
+        if (side === 0) B(S - th - 0.1, S + 0.1, y, y + 1, w, w + 0.5, D.clear); else if (side === 1) B(w, w + 0.5, y, y + 1, S - th - 0.1, S + 0.1, D.clear); else if (side === 2) B(w, w + 0.5, y, y + 1, -S - 0.1, -S + th + 0.1, D.clear);
+      }
+      for (let u = -S; u < S; u += 1.0) { B(u, u + 0.5, yf + H - 0.5, yf + H, -S - 0.1, -S + th + 0.1, D.clear); B(u + 0.5, u + 1.0, yf + H - 0.5, yf + H, S - th - 0.1, S + 0.1, D.clear); }
+      // rungs up the inside of one wall, and a landing or two to rest on
+      let y = yf + r.range(1.0, 1.4);
+      while (y < yf + H - 0.8) {
+        const p = c.P(-S + th + 0.6, S - th - 0.12), q = c.P(S - th - 0.6, S - th - 0.18);
+        D.bar(p[0], q[0], y - 0.07, y, p[1], q[1], 'rung');
+        y += r.range(0.75, 0.95);
+      }
+      for (let ly = yf + r.range(3.5, 4.5); ly < yf + H - 2; ly += r.range(3, 4.5)) B(-S + th, 0, snapY(ly) - 0.25, snapY(ly), -S + th, 0);
+    }
+
+    // a curtain wall: too high to step onto, low enough to kick up and grab; culverts to crawl through
+    rampart(c) {
+      const { D, r, yf, B } = c, L = snap(r.range(7, 13)), th = r.pick([1.0, 1.5]), H = snapY(r.range(2.9, 3.4));
+      B(-L, L, yf - 2.5, yf + H, -th / 2, th / 2);
+      for (let u = -L + 2; u < L - 2; u += snap(r.range(5, 9))) {
+        B(u, u + 1.0, yf, yf + 1.25, -th / 2 - 0.1, th / 2 + 0.1, D.clear);
+        D.hint(...this.pt(c, u + 0.5, th / 2 + 1.2), 'crouch');
+      }
+      // merlons along one edge of the walk
+      for (let u = -L; u < L; u += 1.0) B(u, u + 0.5, yf + H, yf + H + 0.75, th / 2 - 0.5, th / 2);
+      // bastions at the ends
+      for (const u of [-L, L]) { const s = snap(r.range(1.0, 1.75)); B(u - s, u + s, yf - 2.5, yf + H + snapY(r.range(1.5, 3)), -s, s); }
+      D.hint(...this.pt(c, 0, -th / 2 - 1.2), 'kick');
+    }
+
+    // a row of pillars, lintels on some, bars between some to swing along
+    colonnade(c, small) {
+      const { D, r, yf, B } = c, n = small ? r.int(3, 4) : r.int(4, 7), sp = snap(r.range(2.5, 3.5)), pw = r.pick([0.5, 1.0]), H = snapY(r.range(3.75, 5.5));
+      const u0 = -((n - 1) * sp) / 2, rows = r.chance(0.4) ? [-1.75, 1.75] : [0];
+      for (const v of rows) {
+        for (let i = 0; i < n; i++) {
+          const u = snap(u0 + i * sp), hh = r.chance(0.2) ? snapY(H * r.range(0.3, 0.7)) : H;
+          B(u, u + pw, yf - 2, yf + hh, v, v + pw);
+          if (i < n - 1 && r.chance(0.6)) B(u, snap(u0 + (i + 1) * sp) + pw, yf + H, yf + H + 0.5, v, v + pw);
+          // a bar to swing on between this pillar and the next
+          if (i < n - 1 && r.chance(0.55)) {
+            const by = yf + 2.15, p = c.P(u + pw, v + pw / 2 - 0.04), q = c.P(snap(u0 + (i + 1) * sp), v + pw / 2 + 0.04);
+            D.bar(p[0], q[0], by - 0.08, by, p[1], q[1], 'bar');
+            if (i === 0) D.hint(...this.pt(c, u + pw + 0.6, v + pw / 2 + 1.0), 'bar');
+          }
+        }
+      }
+      if (rows.length > 1) B(u0 - 0.5, -u0 + pw + 0.5, yf - 1, yf, -2.25, 2.25 + pw);
+    }
+
+    // small rooms side by side, low doors, bits of roof
+    huts(c, small) {
+      const { D, r, yf, B } = c, n = small ? r.int(1, 2) : r.int(2, 5), cell = snap(r.range(3, 4)), H = snapY(r.range(2.25, 3.0));
+      const taken = new Set();
+      let gu = 0, gv = 0;
+      for (let i = 0; i < n; i++) {
+        taken.add(gu + ',' + gv);
+        const u0 = gu * cell - cell / 2, v0 = gv * cell - cell / 2, u1 = u0 + cell, v1 = v0 + cell;
+        B(u0, u1, yf - 0.5, yf, v0, v1);
+        B(u0, u1, yf - 2, yf + H, v0, v0 + 0.5); B(u0, u1, yf - 2, yf + H, v1 - 0.5, v1);
+        B(u0, u0 + 0.5, yf - 2, yf + H, v0, v1); B(u1 - 0.5, u1, yf - 2, yf + H, v0, v1);
+        B(u0 + 0.5, u1 - 0.5, yf, yf + H + 1, v0 + 0.5, v1 - 0.5, D.open);
+        // a slab of roof over part of it
+        if (r.chance(0.6)) { const a = snap(r.range(0, cell / 2)); B(u0, u0 + a + cell / 2, yf + H, yf + H + 0.25, v0, v1); }
+        // a low door out, and doors through to the room before
+        const side = r.int(0, 3), d = snap(r.range(0.5, cell - 1.5)), dh = r.chance(0.6) ? 1.25 : 2.0;
+        if (side === 0) B(u0 - 0.1, u0 + 0.6, yf, yf + dh, v0 + d, v0 + d + 1, D.clear);
+        else if (side === 1) B(u1 - 0.6, u1 + 0.1, yf, yf + dh, v0 + d, v0 + d + 1, D.clear);
+        else if (side === 2) B(u0 + d, u0 + d + 1, yf, yf + dh, v0 - 0.1, v0 + 0.6, D.clear);
+        else B(u0 + d, u0 + d + 1, yf, yf + dh, v1 - 0.6, v1 + 0.1, D.clear);
+        if (dh < 1.5 && i === 0) D.hint(...this.pt(c, (u0 + u1) / 2, v0 - 1.2), 'crouch');
+        if (i > 0) B(u0 - 0.6, u0 + 0.6, yf, yf + 2.0, v0 + 1, v0 + 2, D.clear);
+        // the next room: alongside, one way or another
+        for (let k = 0; k < 6; k++) { const s = r.int(0, 3), nu = gu + (s === 0 ? 1 : s === 1 ? -1 : 0), nv = gv + (s === 2 ? 1 : s === 3 ? -1 : 0); if (!taken.has(nu + ',' + nv)) { gu = nu; gv = nv; break; } }
+      }
+    }
+
+    // a gateway standing on its own: two piers and a lintel
+    arch(c) {
+      const { D, r, yf, B } = c, w = snap(r.range(1.5, 3)), H = snapY(r.range(3, 4.5)), pw = r.pick([0.5, 1.0]);
+      B(-w / 2 - pw, -w / 2, yf - 2, yf + H + 0.5, -0.5, 0.5); B(w / 2, w / 2 + pw, yf - 2, yf + H + 0.5, -0.5, 0.5);
+      B(-w / 2, w / 2, yf + H, yf + H + 0.5, -0.5, 0.5);
+      if (r.chance(0.75)) {
+        const by = yf + 2.15, p = c.P(-w / 2, -0.04), q = c.P(w / 2, 0.04);
+        D.bar(p[0], q[0], by - 0.08, by, p[1], q[1], 'bar');
+        D.hint(...this.pt(c, 0, -1.2), 'bar');
+      }
+    }
+
+    // a length of wall with a window in it, all that is left of something bigger
+    stub(c) {
+      const { D, r, yf, B } = c, L = snap(r.range(2, 5)), H = snapY(r.range(2.5, 5));
+      B(-L, L, yf - 2, yf + H, -0.25, 0.25);
+      if (H >= 2.75 && H <= 3.5) D.hint(...this.pt(c, 0, -1.4), 'kick');
+      const u = snap(r.range(-L + 0.5, L - 1.5)), y = yf + snapY(r.range(1.0, H - 1.25));
+      B(u, u + 1, y, Math.min(yf + H - 0.25, y + 1), -0.4, 0.4, D.clear);
+      if (r.chance(0.5)) { const cu = snap(r.range(-L, L - 1)); B(cu, cu + 1, yf, yf + 1.25, -0.4, 0.4, D.clear); D.hint(...this.pt(c, cu + 0.5, -1.2), 'crouch'); }
+    }
+
+    // a long blank wall standing along the bench, too tall to get onto: run along it
+    wall(c) {
+      const { D, r, yf, B } = c, L = snap(r.range(4.5, 8)), H = snapY(r.range(4.0, 5.5));
+      B(-L, L, yf - 2, yf + H, -0.25, 0.25);
+      // a buttress or two on the far side
+      for (let u = -L + 1.5; u < L - 1; u += snap(r.range(3, 6))) B(u, u + 0.5, yf - 2, yf + H - snapY(r.range(0.5, 2)), 0.25, 1.25);
+      D.hint(...this.pt(c, -L - 0.8, -0.9), 'wallrun'); D.hint(...this.pt(c, L + 0.8, -0.9), 'wallrun');
+    }
+
+    // one small room, low door
+    hut(c) { this.huts(c, true); }
+
+    pt(c, u, v) { const p = c.P(u, v); return [p[0], c.yf, p[1]]; }
+
+    // how it fell: a slope of collapse through one side, tops worn ragged, a hole or two knocked through
+    decay(D, cx, cz, yf, amount) {
+      const r = D.r, N = this.T.M, a = r.range(0, Math.PI * 2), ca = Math.cos(a), sa = Math.sin(a);
+      const slope = r.range(0.4, 1.3) * amount, start = r.range(-2, 5), rag = r.range(0.25, 1.75) * amount, sc = r.range(1.2, 3.5);
+      const holes = [];
+      for (let i = r.int(0, 3); i > 0; i--) holes.push({ x: cx + r.range(-8, 8), y: yf + r.range(1, 5), z: cz + r.range(-8, 8), rx: r.range(0.6, 1.8), ry: r.range(0.8, 2.2) });
+      const ph = r.range(0, 100);
+      return (x, y, z, top) => {
+        const along = (x - cx) * ca + (z - cz) * sa - start;
+        let cut = along > 0 ? along * slope : 0;
+        cut += rag * (0.5 + 0.5 * N.n2(x / sc + ph, z / sc - ph));
+        if (y > top - Math.floor(cut / YL) * YL) return true;
+        for (const h of holes) {
+          const dx = (x - h.x) / h.rx, dy = (y - h.y) / h.ry, dz = (z - h.z) / h.rx;
+          if (dx * dx + dy * dy + dz * dz < 1) return true;
+        }
+        return false;
+      };
+    }
+  }
+
+  Ruins.STONE = STONE; Ruins.AIR = AIR; Ruins.LINE = LINE;
+  PA.Ruins = Ruins;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
 // terrain.js — the mountain, grown from noise rather than laid out in boxes. Pure.
 //
 // The shape is a heightfield in three layers:
@@ -1857,21 +2366,23 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 //   2. an erosion filter after Rune Skovbo Johansen's ("runevision"): per octave, stripes laid along the downhill
 //      direction carve gullies, and each octave's crests and creases decide where the next, smaller gullies may run,
 //      so drainage branches at every scale,
-//   3. tilted strata that steepen into cliff bands where a slow noise says the rock is hard, and fade back into
-//      slopes where it is soft. The soft places are the breaks in a band: the ways round or up.
+//   3. bands: the slope read as a stack of bands, each with its own height drawn once per seed. Most end in a riser at
+//      least 5 m tall (more than a jump, a kick and a vault together), and some are only steep hillside.
+//      Crevasses split some benches lengthwise.
 // That heightfield is then read as a 3D density and cut into small voxels: half a metre across, a quarter metre
-// tall. Before voxelising, the rock is pushed in and out along the slope by bedding planes (which step back at the top of
-// each bed: edges), lumps, and vertical joints, and only where it is steep. Each voxel's open sides are trimmed back
-// to where the surface crosses, so neighbouring layers differ by anything from a hair to a hand's depth.
-// The holds are not placed. They are edges that happen to be there: jugs where a bed steps back, crimps where two
-// layers nearly line up, nothing where they do.
+// tall. Near a riser the face is moved in or out. It may lean out as it rises, and has pockets and seams cut back into
+// it, but nothing is ever pushed out to stand on. Each voxel's open sides are trimmed back to where the surface
+// crosses, never further out than the rock above it. Insets are then cut into single face cells: slots as deep as a
+// fingertip, half a pad or a hand, some only two fingers wide.
+// The holds are not placed. They are the edges the faces happen to have. What is built on the mountain comes from
+// ruins.js and is rasterised into the same voxels.
 (function (root) {
   'use strict';
   const PA = root.PA;
   const { clamp, lerp, smoothstep } = PA;
 
   const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16;
-  const PEAK = 235, RAD = 300, MAXD = 2.0, WIN = 6, PAD = WIN + 2;
+  const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 2;
   const TAU = Math.PI * 2;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
@@ -1882,18 +2393,90 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // where on the mountain each stretch lies: by height (as a share of the summit's), and for two tiers, by flank
   const TIERS = [[0, 'cistern'], [0.13, 'galleries', 'aviary'], [0.33, 'foundry', 'choir'], [0.55, 'glass'], [0.76, 'crown']];
 
+
+  // How a riser's face is shaped, as a displacement out of the face (metres; negative is cut back into it).
+  // Nothing here ever pushes rock out further low down than higher up, so the face is straight or overhanging and
+  // there is never a lip to stand on: the holds are all cut in, as pockets and seams, and are only for the hands.
+  class Cliff {
+    constructor(T) { this.T = T; this.M = T.M; this.N = T.N; this.seed = PA.hashInt(T.seed, 404); }
+
+    // pockets: hand-sized holes on a jittered lattice; dense in places, and in others so far apart that the
+    // climber has to throw for the next one
+    sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < -0.22; }
+    // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
+    pocket(x, y, z, nx, nz) {
+      const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
+      const sc = x * -nz + z * nx;
+      const is = Math.floor(sc / sx), iy = Math.floor(y / sy);
+      const h = PA.hashInt(PA.hashInt(is * 73856093, iy * 83492791), this.seed);
+      if ((h & 255) > (sp ? 230 : 248)) return 0;
+      const ps = (is + 0.25 + 0.5 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.2 + 0.6 * (((h >>> 16) & 255) / 255)) * sy;
+      if (Math.abs(sc - ps) >= 0.3 || Math.abs(y - py) >= 0.13) return 0;
+      // most are deep enough for the whole hand; some are only an edge
+      return ((h >>> 5) & 7) < 3 ? 0.35 : 1;
+    }
+    // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
+    seam(x, y, z) {
+      if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
+      const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
+      return u - Math.floor(u) < 0.09 ? 1 : 0;
+    }
+    // insets: slots cut into the face, on a lattice of their own. The edge each leaves is as deep as a fingertip, half
+    // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
+    // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
+    inset(x, y, z, nx, nz) {
+      const sp = this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
+      const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
+      const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
+      if ((h & 255) > 215) return null;
+      const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
+      if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
+      const q = (h >>> 24) & 255;
+      return { dd: q < 100 ? 0.028 : q < 190 ? 0.065 : 0.15, w: ((h >>> 3) & 3) === 0 ? 0.075 : 0.16 + 0.26 * (((h >>> 12) & 15) / 15), off: sc - ps };
+    }
+    // where the first hold is out of reach from the ground: jump for it, or kick off the wall
+    blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > 0.42; }
+    lean(x, z) { return clamp(0.1 + 0.8 * this.N.n2(x / 55 - 13, z / 55 + 6), 0, 0.85); }
+
+    // r: how far up the riser (0 at its foot, 1 at its top); base: the height of its foot
+    face(x, y, z, r, base, nx, nz) {
+      const rr = clamp(r, 0, 1);
+      let d = this.lean(x, z) * Math.pow(rr, 1.6) + 0.22 * this.M.n2(x / 2.7 + 3, z / 2.7 - 1);
+      if (r > 0.03 && r < 0.96) {
+        const foot = y - base < 2.7 && this.blankFoot(x, z);
+        let pk;
+        if (!foot && (pk = this.pocket(x, y, z, nx, nz))) d -= 0.62 * pk;
+        else if (r > 0.08 && this.seam(x, y, z)) d -= 0.62;
+      }
+      return d;
+    }
+  }
+
   class Terrain {
     constructor(seed) {
       this.seed = seed >>> 0;
       this.N = new PA.Noise(this.seed);
       this.M = new PA.Noise(PA.hashInt(this.seed, 77));
       const r = new PA.RNG(PA.hashInt(this.seed, 5));
-      this.dip = [r.range(-0.08, 0.08), r.range(-0.08, 0.08)];
+      this.dip = [r.range(-0.05, 0.05), r.range(-0.05, 0.05)];
+      // the bands of the strata, bottom up: where each starts and how tall it is
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31));
+      // and how much of each is hillside and how much is cliff: some bands are nearly all cliff, others a long slope
+      // with a riser at its top. Every riser is still too tall to get up without hands.
+      this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
+      let at = -7.6;
+      for (let i = 0; i < 80; i++) {
+        const bh = i === 0 ? 7.6 : rb.chance(0.4) ? rb.range(6.2, 9.4) : rb.range(9, 15), most = 1 - 5 / bh;
+        this.B0[i] = at; this.BH[i] = bh; this.BT[i] = most < 0.3 || rb.chance(0.3) ? rb.range(0.06, 0.14) : rb.range(0.3, most);
+        at += bh;
+      }
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
-      this.top = PEAK; this.pads = []; this._g = new Float64Array(3);
+      this.top = PEAK; this.pads = []; this._g = new Float64Array(8);
       this.findSummit();
       this.findStart(r);
+      this.C = new Cliff(this);
+      this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
 
     // ------------------------------------------------------------ the heightfield
@@ -1912,12 +2495,21 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return PEAK * (body + sh * Math.min(1, body * 3)) * (0.68 + 0.5 * ridge) + 7 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 3) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
     }
 
+    // which band a height (with the dip) falls in
+    bandOf(v) {
+      let n = clamp(Math.floor((v + 7.6) / 10), 0, 79);
+      while (n > 0 && v < this.B0[n]) n--;
+      while (n < 79 && v >= this.B0[n] + this.BH[n]) n++;
+      return n;
+    }
+
     // one octave of gullies: stripes across the downhill direction (dx, dz), blended from jittered cell pivots.
     // Returns [height in -1..1, d/dx, d/dz] (per cell unit) in this._o.
     gully(px, pz, dx, dz) {
       const ix = Math.floor(px), iz = Math.floor(pz), cut = Math.exp(-4.5);
       let c = 0, s = 0, w = 0;
-      for (let i = -1; i <= 2; i++) for (let j = -1; j <= 2; j++) {
+      // every pivot within reach (1.5 cells): fewer, and the height jumps where a pivot drops out
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
         const cx = ix + i, cz = iz + j, h = PA.hashInt(cx * 7919 + cz * 104729, this.seed);
         const ox = px - cx - (h & 1023) / 1023, oz = pz - cz - ((h >>> 10) & 1023) / 1023;
         const wt = Math.exp(-2 * (ox * ox + oz * oz)) - cut;
@@ -1944,11 +2536,19 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
       // erosion: gullies, finer and finer, each confined by the last
       const fadeT = clamp(h / this.top, 0, 1) * 2 - 1;
-      let cell = 44, amp = 7.5, mask = ease_out(Math.hypot(gx, gz) * 1.4);
+      let cell = 44, amp = 7.5, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
+      // the gullies are steered by the slope of the massif taken over a few metres: at the crease of an arête the
+      // slope turns at once, and stripes steered by it there would fray the rock into needles
+      const E = 6, sgx = this.base(x + E, z) - this.base(x - E, z), sgz = this.base(x, z + E) - this.base(x, z - E);
+      const bl = Math.hypot(sgx, sgz) || 1, bdx = -sgz / bl, bdz = sgx / bl;
+      // and where the massif is nearly flat (tops, saddles) there is no downhill to steer by: no gullies
+      mask *= smoothstep(0.1, 0.35, bl / (2 * E));
       for (let oct = 0; oct < 4; oct++) {
+        // the bands follow the coarse gullies only: the fine ones would fray the risers into needles
+        if (oct === 1) { hs = h; gsx = gx; gsz = gz; }
         const gl = Math.hypot(gx, gz);
         if (gl > 1e-5 && mask > 1e-3) {
-          const o = this.gully(x / cell, z / cell, -gz / gl, gx / gl);
+          const o = this.gully(x / cell, z / cell, bdx, bdz);
           h += amp * lerp(fadeT, o[0], mask);
           gx += amp * mask * o[1] / cell; gz += amp * mask * o[2] / cell;
           mask = pow_inv(mask, 1.5) * ease_out(Math.abs(o.s) * 1.6);
@@ -1956,26 +2556,29 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         cell *= 0.5; amp *= 0.5;
       }
 
-      // strata: benches and cliff bands where the rock is hard
-      const sl = Math.hypot(gx, gz), alt = clamp(h / this.top, 0, 1);
-      const hard = smoothstep(-0.3, 0.3, this.N.fbm2(x / 140 - 20.5, z / 140 + 9.2, 2));
-      const kc = hard * smoothstep(3, 16, h) * smoothstep(0.1, 0.42, sl) * (0.6 + 0.4 * alt);
-      if (kc > 0.01) {
-        const bandH = 8.5 + 4.5 * this.N.n2(x / 190 + 40.1, z / 190 - 3.3), p = 1 + 8 * kc;
-        const u = (h + this.dip[0] * x + this.dip[1] * z) / bandH, f = u - Math.floor(u);
-        const fp = Math.pow(f, p), fac = p * Math.pow(f, p - 1) - 1;
-        h += (fp - f) * bandH;
-        gx += fac * (gx + this.dip[0]); gz += fac * (gz + this.dip[1]);
-      }
-
+      // bands: above the shore the mountain is cut into bands of strata, each a stretch of hillside (anything from a
+      // ledge to a long slope) with a riser at its top. A riser is a step in the height, so there is no ramp up it:
+      // only rock face. The bands follow the bedding (contours of the coarse height plus a gentle dip). Each band's
+      // height and its share of slope are drawn once for the whole mountain, so they do not drift from place to place.
+      const v = hs + this.dip[0] * x + this.dip[1] * z, n = this.bandOf(v), bh = this.BH[n];
+      const U = n + (v - this.B0[n]) / bh, f = U - n;
+      let drop = smoothstep(3, 7, h) * (1 - this.BT[n]) * bh;
+      const gU = Math.hypot(gsx + this.dip[0], gsz + this.dip[1]) / bh;
+      const h0 = h, gx0 = gx, gz0 = gz;
       // the summit and the shore where the climb begins are flattened into something to stand on
+      let pw = 0, py = 0;
       for (const P of this.pads) {
         const d = Math.hypot(x - P.x, z - P.z);
         if (d >= P.r) continue;
         const w = smoothstep(P.r, P.r * 0.4, d);
-        h = lerp(h, P.y, w); gx *= 1 - w; gz *= 1 - w;
+        if (w > pw) { pw = w; py = P.y; }
       }
+      drop *= 1 - pw;
+      h = lerp(h0 - drop * f, py, pw);
+      gx = (gx0 - (drop * (gsx + this.dip[0])) / bh) * (1 - pw); gz = (gz0 - (drop * (gsz + this.dip[1])) / bh) * (1 - pw);
       out[0] = h; out[1] = gx; out[2] = gz;
+      // what a tile needs to cut the risers itself: the height before terracing, the band coordinate, the drop
+      out[3] = lerp(h0, py, pw); out[4] = U; out[5] = drop; out[6] = gU; out[7] = bh;
       return out;
     }
     height(x, z) { return this.heightG(x, z)[0]; }
@@ -2034,47 +2637,55 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     *tile(tx, tz) {
       const T = this, M = this.M;
       const X0 = tx * TILE, Z0 = tz * TILE;
-      // heights on a grid of cell centres, with a margin wide enough for the 3D shaping to reach into
-      const GN = TN + 2 * PAD, gx0 = X0 - PAD * XZ + XZ / 2, gz0 = Z0 - PAD * XZ + XZ / 2;
-      const H = new Float32Array(GN * GN), GX = new Float32Array(GN * GN), GZ = new Float32Array(GN * GN);
+      // the ground on a grid of cell centres, with a margin: the terraced height (H), and what the risers are cut
+      // from: the height before terracing (H0), the band coordinate (UU), the riser's height (DR), the band's
+      // steepness (GU: bands per metre)
+      const GN = TN + 2 * PAD, gx0 = X0 - PAD * XZ + XZ / 2, gz0 = Z0 - PAD * XZ + XZ / 2, GG = GN * GN;
+      const H = new Float32Array(GG), H0 = new Float32Array(GG), UU = new Float64Array(GG), DR = new Float32Array(GG), GU = new Float32Array(GG), BB = new Float32Array(GG);
+      const CV = new Float32Array(GG), CW = new Float32Array(GG); // crevasse depth and half width
+      const NX = new Float32Array(GG), NZ = new Float32Array(GG); // which way the bands face (downhill)
       for (let j = 0; j < GN; j++) {
-        for (let i = 0; i < GN; i++) H[j * GN + i] = this.height(gx0 + i * XZ, gz0 + j * XZ);
+        for (let i = 0; i < GN; i++) {
+          const g = j * GN + i, x = gx0 + i * XZ, z = gz0 + j * XZ, o = this.heightG(x, z);
+          H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
+          const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
+          this.crevasse(x, z, o, CW, CV, g);
+          const f = UU[g] - Math.floor(UU[g]);
+          H[g] = H0[g] - DR[g] * f - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
+        }
         if ((j & 7) === 7) yield;
       }
-      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-        const a = Math.max(0, i - 1), b = Math.min(GN - 1, i + 1), c = Math.max(0, j - 1), d = Math.min(GN - 1, j + 1);
-        GX[j * GN + i] = (H[j * GN + b] - H[j * GN + a]) / ((b - a) * XZ);
-        GZ[j * GN + i] = (H[d * GN + i] - H[c * GN + i]) / ((d - c) * XZ);
-      }
-      const bil = (A, x, z) => {
-        let fx = (x - gx0) / XZ, fz = (z - gz0) / XZ;
-        fx = clamp(fx, 0, GN - 1.001); fz = clamp(fz, 0, GN - 1.001);
-        const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * GN + i;
-        return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + GN] * (1 - u) + A[k + GN + 1] * u) * v;
-      };
+      const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
+      const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
 
-      // the rock as a density: positive inside
-      const density = (x, y, z) => {
-        const g0 = bil(GX, x, z), g1 = bil(GZ, x, z), s = Math.hypot(g0, g1);
-        const nx = s > 1e-4 ? g0 / s : 0, nz = s > 1e-4 ? g1 / s : 0;
-        const steep = smoothstep(0.55, 2.0, s);
-        // bedding: each bed swells out of the face and steps back at its top
-        const bed = y * 0.95 + 1.6 * M.n2(x / 23, z / 23) + 0.25 * M.n2(x / 4.1, z / 4.1);
-        const f = bed - Math.floor(bed);
-        const P = smoothstep(0, 0.3, f) - smoothstep(0.86, 1, f);
-        const bedAmp = 0.42 * (0.65 + 0.35 * M.n2(x / 31 + 9.1, z / 31 - 2.7));
-        const w = 0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2) + 0.12 * M.n3(x / 0.9, y / 0.8, z / 0.9);
-        // joints: vertical cracks running across the face
-        const jp = (x * -nz + z * nx) / 2.7 + 0.7 * M.n2(y / 6 + 3.3, (x + z) / 13);
-        let j = Math.cos(jp * TAU);
-        j = j > 0.86 ? ((j - 0.86) / 0.14) * ((j - 0.86) / 0.14) : 0;
-        const disp = ((P - 0.5) * 2 * bedAmp + w) * (0.25 + 0.75 * steep) - 0.6 * j * steep;
-        return bil(H, x + nx * disp, z + nz * disp) - y + 0.35 * w * (1 - steep);
+      // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
+      // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
+      // has pockets and seams cut back into it, but nothing ever sticks out of it to stand on.
+      const density = (ci, k, cj) => {
+        const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
+        const h0 = H0[g], U = UU[g], dr = DR[g], gu = GU[g], f = U - Math.floor(U);
+        const w = 0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2);
+        if (dr < 3.2) return H[g] - y + 0.3 * w;
+        const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
+        let disp = 0, wr = 0;
+        if (near < 2.4) {
+          wr = smoothstep(2.4, 1.3, near);
+          const base = dAbove < dBelow ? h0 - dr * f : h0 - dr * f - dr, r = (y - base) / dr;
+          if (r > -0.05 && r < 1.05) disp = wr * C.face(x, y, z, r, base, NX[g], NZ[g]);
+        }
+        // a crevasse's walls get pockets too, by widening it there
+        let hw = CW[g];
+        if (hw > 0) hw += C.pocket(x, y, z, NX[g], NZ[g]) * 0.55;
+        // the point reads itself as lying disp further up the band, where the ground before terracing is higher too
+        const Us = U + disp * gu, fs = Us - Math.floor(Us);
+        let hT = h0 + disp * gu * BB[g] - dr * fs;
+        if (hw > 0 && Math.abs(f - 0.5) < hw * gu) hT -= CV[g];
+        return hT - y + 0.3 * w * (1 - wr);
       };
 
       // per column (the tile and a ring around it): the band of layers in which the surface can lie
       const CN = TN + 2, NC = CN * CN;
-      const lo = new Float32Array(GN * GN), hi = new Float32Array(GN * GN), tmpLo = new Float32Array(GN * GN), tmpHi = new Float32Array(GN * GN);
+      const lo = new Float32Array(GG), hi = new Float32Array(GG), tmpLo = new Float32Array(GG), tmpHi = new Float32Array(GG);
       for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
         let a = 1e9, b = -1e9;
         for (let k = Math.max(0, i - WIN); k <= Math.min(GN - 1, i + WIN); k++) { const v = H[j * GN + k]; if (v < a) a = v; if (v > b) b = v; }
@@ -2091,34 +2702,145 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const g = (cj + PAD) * GN + (ci + PAD), c = (cj + 1) * CN + (ci + 1);
         klo[c] = Math.max(Math.floor(BOTTOM / YL), Math.floor((lo[g] - 0.7) / YL));
         khi[c] = Math.ceil((hi[g] + 0.7) / YL);
-        if (klo[c] < kmin) kmin = klo[c];
-        if (khi[c] > kmax) kmax = khi[c];
       }
+      // what people built reaches above and below the ground it stands on
+      const gi0 = tx * TN, gj0 = tz * TN;
+      for (const R of rz) {
+        const b = R.bb;
+        if (!b) continue;
+        for (let cj = Math.max(-1, b.j0 - gj0); cj <= Math.min(TN, b.j1 - gj0); cj++) for (let ci = Math.max(-1, b.i0 - gi0); ci <= Math.min(TN, b.i1 - gi0); ci++) {
+          const c = (cj + 1) * CN + (ci + 1);
+          if (b.k1 + 1 > khi[c]) khi[c] = b.k1 + 1;
+          if (b.k0 - 1 < klo[c]) klo[c] = Math.max(Math.floor(BOTTOM / YL), b.k0 - 1);
+        }
+      }
+      for (let c = 0; c < NC; c++) { if (klo[c] < kmin) kmin = klo[c]; if (khi[c] > kmax) kmax = khi[c]; }
       kmin -= 3; kmax += 3;
       const NL = kmax - kmin + 1, D = scratch('D', NC * NL).fill(NaN);
+      // the ruins, as cells: 1 stone, 2 kept open
+      const RO = new Uint8Array(NC * NL);
+      let anyRuin = false;
+      for (const R of rz) {
+        if (!R.bb) continue;
+        const b = R.bb, ni = b.i1 - b.i0 + 1, nj = b.j1 - b.j0 + 1;
+        for (let cj = Math.max(-1, b.j0 - gj0); cj <= Math.min(TN, b.j1 - gj0); cj++) for (let ci = Math.max(-1, b.i0 - gi0); ci <= Math.min(TN, b.i1 - gi0); ci++) {
+          const c = (cj + 1) * CN + (ci + 1), ii = ci + gi0 - b.i0, jj = cj + gj0 - b.j0;
+          for (let k = Math.max(kmin, b.k0); k <= Math.min(kmax, b.k1); k++) {
+            const v = R.occ[((k - b.k0) * nj + jj) * ni + ii];
+            if (v) { RO[c * NL + (k - kmin)] = v; anyRuin = true; }
+          }
+        }
+      }
       const dv = (ci, k, cj) => {
         const c = (cj + 1) * CN + (ci + 1);
         if (k < klo[c] - 2) return 50;
         if (k > khi[c] + 2) return -50;
         const idx = c * NL + (k - kmin);
         let v = D[idx];
-        if (v !== v) { v = D[idx] = density(X0 + (ci + 0.5) * XZ, (k + 0.5) * YL, Z0 + (cj + 0.5) * XZ); }
+        if (v !== v) {
+          const ro = anyRuin ? RO[idx] : 0;
+          v = D[idx] = ro >= 4 ? 1 : ro === 2 ? -1 : density(ci, k, cj);
+        }
         return v;
       };
       const solid = (ci, k, cj) => dv(ci, k, cj) > 0;
-      // a solid cell's footprint: its open sides trimmed back to where the surface crosses (cached per cell)
-      const EC = scratch('E', NC * NL * 4).fill(NaN);
-      const ext = (ci, k, cj, out) => {
-        const ix = (((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)) * 4;
-        if (k >= kmin && k <= kmax && EC[ix] === EC[ix]) { out[0] = EC[ix]; out[1] = EC[ix + 1]; out[2] = EC[ix + 2]; out[3] = EC[ix + 3]; return out; }
+      // which cells are cut stone (and which tone): 0 for the mountain's own rock
+      const ruinV = (ci, k, cj) => (!anyRuin || k < kmin || k > kmax ? 0 : RO[((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)]);
+      const ruin = (ci, k, cj) => ruinV(ci, k, cj) >= 4;
+      const matOf = (ci, k, cj) => { const v = ruinV(ci, k, cj); return v >= 4 ? v - 2 : v === 3 ? 1 : 0; };
+      // insets: a cell of riser face with a slot cut into its open side, just deep enough for fingertips, half a pad
+      // or a hand. The edge it leaves is the top of the cell below.
+      const NT = new Map();
+      const notchAt = (ci, k, cj) => {
+        if (ci < 0 || ci >= TN || cj < 0 || cj >= TN || k <= kmin || k >= kmax) return null;
+        const c = (cj + 1) * CN + (ci + 1), key = c * NL + (k - kmin);
+        let nt = NT.get(key);
+        if (nt !== undefined) return nt;
+        nt = null;
+        const g = G(ci, cj);
+        if (DR[g] >= 3.2 && CW[g] === 0 && !ruinV(ci, k, cj) && solid(ci, k, cj) && solid(ci, k - 1, cj) && solid(ci, k + 1, cj)) {
+          // the open side that looks most nearly the way the face does
+          let side = -1, n = 0, bd = -2;
+          for (let q = 0; q < 4; q++) {
+            const dx = q === 0 ? -1 : q === 1 ? 1 : 0, dz = q === 2 ? -1 : q === 3 ? 1 : 0;
+            if (solid(ci + dx, k, cj + dz) || solid(ci + dx, k - 1, cj + dz)) continue;
+            n++;
+            const dot = dx * NX[g] + dz * NZ[g];
+            if (dot > bd) { bd = dot; side = q; }
+          }
+          const x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ, f = UU[g] - Math.floor(UU[g]);
+          const base = (1 - f) / GU[g] < f / GU[g] ? H0[g] - DR[g] * f : H0[g] - DR[g] * f - DR[g], r = (y - base) / DR[g];
+          const near = Math.min(f, 1 - f) / GU[g];
+          if (n >= 1 && n <= 2 && near < 1.6 && r > 0.03 && r < 0.96 && !(y - base < 2.7 && C.blankFoot(x, z))) {
+            const sh = C.inset(x, y, z, NX[g], NZ[g]);
+            if (sh) nt = { s: side, dd: sh.dd, w: sh.w, u: 0.5 - sh.off };
+          }
+        }
+        NT.set(key, nt);
+        return nt;
+      };
+      // where along a face [lo, hi] the slot lies (NaN: it does not fit)
+      const slotAt = (nt, lo, hi) => { const a = clamp(lo + nt.u * (hi - lo) - nt.w / 2, lo + 0.03, hi - 0.03 - nt.w); return a >= lo + 0.029 ? a : NaN; };
+
+      // a solid cell's footprint: its open sides trimmed back to where the surface crosses, and never wider on an open
+      // side than the cell above it (so a face can stand straight or lean out, but has no lip to stand on). Worked out
+      // a whole column at a time, top down, and kept.
+      const EC = scratch('E', NC * NL * 4).fill(NaN), RAW = new Float64Array(4);
+      const rawExt = (ci, k, cj, out) => {
         const d0 = dv(ci, k, cj), xc = X0 + (ci + 0.5) * XZ, zc = Z0 + (cj + 0.5) * XZ, h = XZ / 2;
+        if (d0 >= 1 && ruin(ci, k, cj)) { out[0] = xc - h; out[1] = xc + h; out[2] = zc - h; out[3] = zc + h; return out; }
         const off = (d1) => clamp((d0 / (d0 - d1)) * XZ, 0.06, h);
         let d;
         out[0] = (d = dv(ci - 1, k, cj)) > 0 ? xc - h : xc - off(d);
         out[1] = (d = dv(ci + 1, k, cj)) > 0 ? xc + h : xc + off(d);
         out[2] = (d = dv(ci, k, cj - 1)) > 0 ? zc - h : zc - off(d);
         out[3] = (d = dv(ci, k, cj + 1)) > 0 ? zc + h : zc + off(d);
-        if (k >= kmin && k <= kmax && ci >= 0 && ci < TN && cj >= 0 && cj < TN) { EC[ix] = out[0]; EC[ix + 1] = out[1]; EC[ix + 2] = out[2]; EC[ix + 3] = out[3]; }
+        return out;
+      };
+      const colDone = new Uint8Array(NC);
+      // a body standing against the face touches the outermost rock within its height above any edge: an edge that
+      // reaches no further than that can be held but never stood on
+      const REACH = 8, CAP = new Float64Array(REACH * 4);
+      const column = (ci, cj) => {
+        const c = (cj + 1) * CN + (ci + 1);
+        colDone[c] = 1;
+        const ka = Math.max(kmin, klo[c] - 2), kb = Math.min(kmax, khi[c] + 2);
+        CAP.fill(NaN);
+        for (let k = kb; k >= ka; k--) {
+          const slot = ((k % REACH) + REACH) % REACH;
+          if (!solid(ci, k, cj)) { CAP[slot * 4] = NaN; continue; }
+          rawExt(ci, k, cj, RAW);
+          let cx0 = 1e9, cx1 = -1e9, cz0 = 1e9, cz1 = -1e9, any = false;
+          for (let q = 1; q < REACH; q++) {
+            const o = (((k + q) % REACH) + REACH) % REACH * 4;
+            if (CAP[o] !== CAP[o]) continue;
+            any = true;
+            if (CAP[o] < cx0) cx0 = CAP[o];
+            if (CAP[o + 1] > cx1) cx1 = CAP[o + 1];
+            if (CAP[o + 2] < cz0) cz0 = CAP[o + 2];
+            if (CAP[o + 3] > cz1) cz1 = CAP[o + 3];
+          }
+          if (any) {
+            if (!solid(ci - 1, k, cj)) RAW[0] = Math.max(RAW[0], cx0);
+            if (!solid(ci + 1, k, cj)) RAW[1] = Math.min(RAW[1], cx1);
+            if (!solid(ci, k, cj - 1)) RAW[2] = Math.max(RAW[2], cz0);
+            if (!solid(ci, k, cj + 1)) RAW[3] = Math.min(RAW[3], cz1);
+          }
+          // under an inset, the edge comes flush with the face the inset is cut into
+          const nb = k + 1 <= kmax ? notchAt(ci, k + 1, cj) : null;
+          if (nb) { const v = EC[(c * NL + (k + 1 - kmin)) * 4 + nb.s]; if (v === v) RAW[nb.s] = v; }
+          CAP[slot * 4] = RAW[0]; CAP[slot * 4 + 1] = RAW[1]; CAP[slot * 4 + 2] = RAW[2]; CAP[slot * 4 + 3] = RAW[3];
+          const ix = (c * NL + (k - kmin)) * 4;
+          EC[ix] = RAW[0]; EC[ix + 1] = RAW[1]; EC[ix + 2] = RAW[2]; EC[ix + 3] = RAW[3];
+        }
+      };
+      const ext = (ci, k, cj, out) => {
+        if (k < kmin || k > kmax) return rawExt(ci, k, cj, out);
+        const c = (cj + 1) * CN + (ci + 1);
+        if (!colDone[c]) column(ci, cj);
+        const ix = (c * NL + (k - kmin)) * 4;
+        if (EC[ix] !== EC[ix]) return rawExt(ci, k, cj, out);
+        out[0] = EC[ix]; out[1] = EC[ix + 1]; out[2] = EC[ix + 2]; out[3] = EC[ix + 3];
         return out;
       };
       yield;
@@ -2150,6 +2872,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       yield;
 
+      // e minus a, as up to four rectangles (x0, x1, z0, z1)
+      const cutRect = (e, a, emit) => {
+        if (a[0] >= e[1] || a[1] <= e[0] || a[2] >= e[3] || a[3] <= e[2]) { emit(e[0], e[1], e[2], e[3]); return; }
+        if (a[0] > e[0]) emit(e[0], a[0], e[2], e[3]);
+        if (a[1] < e[1]) emit(a[1], e[1], e[2], e[3]);
+        const mx0 = Math.max(e[0], a[0]), mx1 = Math.min(e[1], a[1]);
+        if (a[2] > e[2]) emit(mx0, mx1, e[2], a[2]);
+        if (a[3] < e[3]) emit(mx0, mx1, a[3], e[3]);
+      };
+
       // ---- boxes: each column a stack of runs of cells that share a footprint
       const boxes = [], A = new Float64Array(4), B = new Float64Array(4);
       let y0 = 1e9, y1 = -1e9;
@@ -2162,7 +2894,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             if (!run) return;
             // the top of a run can only be held where something above it is open
             let open = true;
-            if (solid(ci, kTop + 1, cj)) { ext(ci, kTop + 1, cj, B); open = B[0] > run.x0 + 1e-6 || B[1] < run.x1 - 1e-6 || B[2] > run.z0 + 1e-6 || B[3] < run.z1 - 1e-6; }
+            if (solid(ci, kTop + 1, cj) && !notchAt(ci, kTop + 1, cj)) { ext(ci, kTop + 1, cj, B); open = B[0] > run.x0 + 1e-6 || B[1] < run.x1 - 1e-6 || B[2] > run.z0 + 1e-6 || B[3] < run.z1 - 1e-6; }
             // and only along a side with air in front of it
             const sides = (solid(ci + 1, kTop, cj) ? 0 : 1) | (solid(ci - 1, kTop, cj) ? 0 : 2) | (solid(ci, kTop, cj + 1) ? 0 : 4) | (solid(ci, kTop, cj - 1) ? 0 : 8);
             run.y1 = (kTop + 1) * YL; run.noLedge = !open || !sides; run.sides = sides;
@@ -2175,6 +2907,19 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           for (let k = k0; k <= k1; k++) {
             if (!solid(ci, k, cj)) { if (run) flush(k - 1); continue; }
             ext(ci, k, cj, A);
+            // a cell with an inset: the rock either side of and behind the slot, as boxes of their own
+            const nt = notchAt(ci, k, cj);
+            if (nt) {
+              const lat = nt.s < 2, lo = lat ? A[2] : A[0], hi = lat ? A[3] : A[1], a0 = slotAt(nt, lo, hi);
+              if (a0 === a0) {
+                if (run) flush(last);
+                const sg = nt.s & 1 ? 1 : -1, pl = A[nt.s], d0 = Math.min(pl, pl - sg * nt.dd), d1 = Math.max(pl, pl - sg * nt.dd);
+                const N = lat ? [d0, d1, a0, a0 + nt.w] : [a0, a0 + nt.w, d0, d1];
+                cutRect(A, N, (x0, x1, z0, z1) => boxes.push({ x0, x1, z0, z1, y0: k * YL, y1: (k + 1) * YL, noLedge: true, sides: 0 }));
+                last = k;
+                continue;
+              }
+            }
             if (run && run.x0 === A[0] && run.x1 === A[1] && run.z0 === A[2] && run.z1 === A[3] && last === k - 1) { last = k; continue; }
             if (run) flush(last);
             run = { x0: A[0], x1: A[1], z0: A[2], z1: A[3], y0: k * YL, y1: 0 };
@@ -2188,12 +2933,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
 
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
-      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap);
+      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), curMat = 0;
       const tops = [];
       const grow = () => {
         cap *= 2;
-        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap);
-        p.set(pos); n.set(nrm); sh.set(shade); pos = p; nrm = n; shade = sh;
+        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap);
+        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); pos = p; nrm = n; shade = sh; mt = m;
       };
       const QV = new Float64Array(12), QS = new Float64Array(4), ORD = [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]];
       // one open face. ax: 0 = x (a: z, b: y), 1 = y (a: x, b: z), 2 = z (a: x, b: y); sg: which way it faces
@@ -2222,18 +2967,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           const q = ord[t], i3 = nv * 3;
           pos[i3] = QV[q * 3]; pos[i3 + 1] = QV[q * 3 + 1]; pos[i3 + 2] = QV[q * 3 + 2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = ax === 1 ? sg : 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          shade[nv++] = QS[q];
+          mt[nv] = curMat; shade[nv++] = QS[q];
         }
       };
-      const rectDiff = (e, a, emit) => {
-        // e minus a, as up to four rectangles (x0, x1, z0, z1)
-        if (a[0] >= e[1] || a[1] <= e[0] || a[2] >= e[3] || a[3] <= e[2]) { emit(e[0], e[1], e[2], e[3]); return; }
-        if (a[0] > e[0]) emit(e[0], a[0], e[2], e[3]);
-        if (a[1] < e[1]) emit(a[1], e[1], e[2], e[3]);
-        const mx0 = Math.max(e[0], a[0]), mx1 = Math.min(e[1], a[1]);
-        if (a[2] > e[2]) emit(mx0, mx1, e[2], a[2]);
-        if (a[3] < e[3]) emit(mx0, mx1, a[3], e[3]);
-      };
+      const rectDiff = cutRect;
       const N2 = new Float64Array(4), EE = new Float64Array(4);
       for (let cj = 0; cj < TN; cj++) {
         for (let ci = 0; ci < TN; ci++) {
@@ -2245,12 +2982,28 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             const xc = X0 + (ci + 0.5) * XZ, zc = Z0 + (cj + 0.5) * XZ;
             // beds read as bands of slightly different stone
             const bed = Math.floor(yb * 0.95 + 1.6 * M.n2(xc / 23, zc / 23) + 0.25 * M.n2(xc / 4.1, zc / 4.1));
-            const tint = 0.9 + 0.2 * ((PA.hashInt(bed, 911) & 255) / 255);
+            curMat = matOf(ci, k, cj);
+            // cut stone in courses, each block a little different
+            const tint = curMat >= 1 ? 0.86 + 0.22 * ((PA.hashInt(k * 31 + ((ci + tx * TN + ((k & 1) ? 1 : 0)) >> 1) * 7, (cj + tz * TN) >> 1) & 255) / 255) : 0.9 + 0.2 * ((PA.hashInt(bed, 911) & 255) / 255);
+            const nt = notchAt(ci, k, cj);
             // sides
             for (let s = 0; s < 4; s++) {
               const dx = s === 0 ? -1 : s === 1 ? 1 : 0, dz = s === 2 ? -1 : s === 3 ? 1 : 0;
               const ax = dx ? 0 : 2, sg = dx || dz, plane = EE[s];
               const lo0 = dx ? EE[2] : EE[0], hi0 = dx ? EE[3] : EE[1];
+              if (nt && nt.s === s) {
+                const a0 = slotAt(nt, lo0, hi0);
+                if (a0 === a0) {
+                  // the face either side of the slot, its back, its two cheeks, its floor (the edge) and its roof
+                  const a1 = a0 + nt.w, back = plane - sg * nt.dd, d0 = Math.min(plane, back), d1 = Math.max(plane, back), wax = dx ? 2 : 0;
+                  quad(ax, sg, plane, lo0, a0, ya, yb, ci, k, cj, tint); quad(ax, sg, plane, a1, hi0, ya, yb, ci, k, cj, tint);
+                  quad(ax, sg, back, a0, a1, ya, yb, ci, k, cj, tint * 0.6);
+                  quad(wax, 1, a0, d0, d1, ya, yb, ci, k, cj, tint * 0.75); quad(wax, -1, a1, d0, d1, ya, yb, ci, k, cj, tint * 0.75);
+                  const fx0 = dx ? d0 : a0, fx1 = dx ? d1 : a1, fz0 = dx ? a0 : d0, fz1 = dx ? a1 : d1;
+                  quad(1, 1, ya, fx0, fx1, fz0, fz1, ci, k, cj, tint); quad(1, -1, yb, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
+                  continue;
+                }
+              }
               if (!solid(ci + dx, k, cj + dz)) { quad(ax, sg, plane, lo0, hi0, ya, yb, ci, k, cj, tint); continue; }
               ext(ci + dx, k, cj + dz, N2);
               const nlo = dx ? N2[2] : N2[0], nhi = dx ? N2[3] : N2[1];
@@ -2281,7 +3034,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const ci = r.int(1, TN - 2), cj = r.int(1, TN - 2), c = (cj + 1) * CN + (ci + 1);
         const x = X0 + (ci + 0.5) * XZ, z = Z0 + (cj + 0.5) * XZ;
         const g = (cj + PAD) * GN + (ci + PAD);
-        if (Math.hypot(GX[g], GZ[g]) > 0.55) continue;
+        if (Math.hypot(H[g + 1] - H[g - 1], H[g + GN] - H[g - GN]) / (2 * XZ) > 0.55) continue;
         let k = khi[c];
         while (k >= klo[c] && !solid(ci, k, cj)) k--;
         const y = (k + 1) * YL;
@@ -2293,12 +3046,44 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         props.push({ type: 'tree', veg: L.veg, x, y, z, s: r.range(0.8, 1.5) });
       }
 
+      // what the ruins bring besides cut stone: bars, rungs, trunks and branches, crowns, and where to say how
+      const extras = [], hints = [], mine = (x, z) => x >= X0 && x < X0 + TILE && z >= Z0 && z < Z0 + TILE;
+      for (const R of rz) {
+        for (const e of R.extras) if (mine((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2)) extras.push(e);
+        for (const p of R.props) if (mine(p.x, p.z)) props.push(p);
+        for (const h of R.hints) if (mine(h.x, h.z)) hints.push(h);
+      }
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv) },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv) },
+        extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
     }
+
+    // crevasses: a slot sunk into the middle of a wide bench, running along it. Narrow ones can be jumped; the wide
+    // ones mean a drop and a roll, a way round, or whatever was built across them. Writes half width and depth.
+    crevasse(x, z, o, CW, CV, g) {
+      CW[g] = 0; CV[g] = 0;
+      const dr = o[5], gU = o[6];
+      if (dr < 4) return;
+      // up on the ridge the benches are narrow and split more often, by cracks a body can jump
+      const hi = this.summit ? smoothstep(0.72, 0.86, o[0] / this.summit.y) : 0, g0 = -0.02 - 0.3 * hi;
+      const gate = this.M.n2(x / 52 + 11.5, z / 52 - 23.5);
+      if (gate < g0) return;
+      const wn = this.M.n2(x / 90 - 4.5, z / 90 + 9.5);
+      let hw = wn > 0.2 ? 2.8 + 0.9 * smoothstep(0.2, 0.6, wn) : 0.8 + 1.3 * smoothstep(-0.6, 0.2, wn);
+      hw += (0.8 + 0.5 * smoothstep(-0.4, 0.4, wn) - hw) * hi;
+      if (1 / gU < 2 * hw + 3 - 1.2 * hi || this.nearPad(x, z, 10)) return;
+      CW[g] = hw; CV[g] = 11 * smoothstep(g0, g0 + 0.18, gate);
+    }
+    crevasseAt(x, z) {
+      const o = this.heightG(x, z), CW = this._cw || (this._cw = new Float32Array(1)), CV = this._cv || (this._cv = new Float32Array(1));
+      this.crevasse(x, z, o, CW, CV, 0);
+      const f = o[4] - Math.floor(o[4]);
+      return { hw: CW[0], depth: CV[0], off: (f - 0.5) / o[6], inside: CW[0] > 0 && Math.abs(f - 0.5) < CW[0] * o[6], gU: o[6], U: o[4], gx: o[1], gz: o[2] };
+    }
+    ruinsIn(x0, z0, x1, z1) { return this.ruins ? this.ruins.inRect(x0, z0, x1, z1) : []; }
 
     nearPad(x, z, more) { for (const P of this.pads) if (Math.hypot(x - P.x, z - P.z) < P.r + (more || 0)) return true; return false; }
 
@@ -2402,16 +3187,22 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const c = {
         key: this.keyOf(t.tx, t.tz), tx: t.tx, tz: t.tz, tile: true, seed: PA.hashInt(this.seed, t.tx * 7349 + t.tz * 131),
         place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false,
-        boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: [], lamp: null,
+        boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: t.hints || [], lamp: null, ruins: t.ruins || [],
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
       for (const s of t.boxes) {
         const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge });
         b.chunk = c; c.boxes.push(b);
       }
+      // what was built besides the stone: bars, rungs, branches (hands only) and trunks
+      for (const e of t.extras || []) {
+        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin });
+        b.chunk = c; b.extra = true; c.boxes.push(b);
+      }
       W.addLedges(c.boxes);
       W.reledge(this.seam(c).filter((b) => b.chunk !== c));
       this.tiles.set(c.key, c); this.chunks.push(c);
+      this.gatherHints();
       this.log.push({ raised: c });
     }
 
@@ -2420,6 +3211,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const W = this.world, B = c.bounds, e = 0.4, out = new Set(), q = [];
       const strips = [[B.x0 - e, B.z0 - e, B.x0 + e, B.z1 + e], [B.x1 - e, B.z0 - e, B.x1 + e, B.z1 + e], [B.x0 - e, B.z0 - e, B.x1 + e, B.z0 + e], [B.x0 - e, B.z1 - e, B.x1 + e, B.z1 + e]];
       for (const s of strips) for (const b of W.query(s[0], -20, s[1], s[2], 420, s[3], q)) out.add(b);
+      // things that stand on their own (bars, trunks) reach across seams: whatever they reach into, and whatever
+      // reaches into this tile, is worked out again too
+      for (const b of W.query(B.x0, -20, B.z0, B.x1, 420, B.z1, q)) if (b.extra) out.add(b);
+      for (const x of c.boxes) if (x.extra) for (const b of W.query(x.x0 - e, x.y0 - e, x.z0 - e, x.x1 + e, x.y1 + e, x.z1 + e, q)) out.add(b);
       return [...out];
     }
 
@@ -2432,7 +3227,15 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       W.compact();
       this.tiles.delete(c.key);
       this.chunks = this.chunks.filter((x) => x !== c);
+      this.gatherHints();
       this.log.push({ dropped: c });
+    }
+
+    // the hints of every tile standing, for whoever is passing
+    gatherHints() {
+      const out = this.here.hints;
+      out.length = 0;
+      for (const t of this.tiles.values()) for (const h of t.hints) out.push(h);
     }
 
     placeAt(x, y, z) { return PA.PLACES[this.T.placeAt(x, y, z)]; }
@@ -3850,6 +4653,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const DEEPISH = -300;
 
   // linear colour from an sRGB triple
+  // the tones of cut stone: sandstone, limestone, granite, basalt, brick, green slate, ochre, blue slate
+  const STONE_TONES = [[0.74, 0.62, 0.46], [0.8, 0.78, 0.71], [0.6, 0.6, 0.62], [0.36, 0.36, 0.38], [0.66, 0.42, 0.33], [0.5, 0.56, 0.47], [0.76, 0.6, 0.36], [0.48, 0.53, 0.6]];
   const LIN = (a) => { const T = root.THREE, c = new T.Color().setRGB(a[0], a[1], a[2], T.SRGBColorSpace); return [c.r, c.g, c.b]; };
   const lum = (a) => 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
 
@@ -4407,11 +5212,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const col = new Float32Array(n * 3), misc = new Float32Array(n * 4), nrm = new Float32Array(M.nrm);
       const cache = {};
       const lookCol = (id) => cache[id] || (cache[id] = { w: LIN(PA.PLACES[id].look.wall), p: LIN(PA.PLACES[id].look.plat) });
+      const stone = STONE_TONES.map(LIN);
       for (let i = 0; i < n; i++) {
-        const x = M.pos[i * 3], y = M.pos[i * 3 + 1], z = M.pos[i * 3 + 2];
-        const c = lookCol(T ? T.placeAt(x, y, z) : lvl.place.id), base = M.nrm[i * 3 + 1] > 0 ? c.p : c.w, sh = M.shade[i];
+        const x = M.pos[i * 3], y = M.pos[i * 3 + 1], z = M.pos[i * 3 + 2], mt = M.mat ? M.mat[i] : 0;
+        const c = lookCol(T ? T.placeAt(x, y, z) : lvl.place.id), sh = M.shade[i];
+        // the mountain's own rock, or cut stone (its tone chosen by whoever built there)
+        const base = mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : M.nrm[i * 3 + 1] > 0 ? c.p : c.w;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
-        misc[i * 4 + 1] = K.rock; misc[i * 4 + 3] = 0.5;
+        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 3] = 0.5;
         if ((i & 16383) === 16383) yield;
       }
       const g = new THREE.BufferGeometry();
@@ -4428,6 +5236,21 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (dens > 0.02) for (let i = 0; i < tops.length && spots.length < 2400; i += 4) {
         if (tops[i + 1] < 0.4 || !r.chance(dens * tops[i + 3] * 1.6)) continue;
         spots.push({ x: tops[i] + r.range(-0.15, 0.15), y: tops[i + 1], z: tops[i + 2] + r.range(-0.15, 0.15), s: r.range(0.22, 0.5) });
+      }
+      // what was built or grew besides the rock: bars, rungs, timbers, trunks and branches
+      const extras = lvl.boxes.filter((b) => b.extra && !b.dead);
+      if (extras.length) {
+        const G = { near: new PA.Rock.Geo() }, bark = this.tone(L.trim, -0.3, 0, 0.4), iron = [0.05, 0.045, 0.04];
+        for (const b of extras) {
+          const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, h = PA.Rock.h3(Math.round(b.x0 * 7), Math.round(b.y0 * 7), Math.round(b.z0 * 7));
+          if (b.kind === 'trunk') G.near.pole([cx, b.y0, cz], [cx, b.y1, cz], (b.x1 - b.x0) / 2, bark, [0, K.wood, 1, h]);
+          else if (b.kind === 'branch') {
+            const cy = (b.y0 + b.y1) / 2, r = (b.y1 - b.y0) / 2, alongX = b.x1 - b.x0 > b.z1 - b.z0;
+            G.near.pole(alongX ? [b.x0, cy, cz] : [cx, cy, b.z0], alongX ? [b.x1, cy + 0.08, cz] : [cx, cy + 0.08, b.z1], r, bark, [0, K.wood, alongX ? 0 : 2, h]);
+          } else if (b.kind === 'rung') G.near.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, iron, [0, K.rope, b.x1 - b.x0 > b.z1 - b.z0 ? 0 : 2, h]);
+          else this.boxGeo(b, G, lvl, L);
+        }
+        if (G.near.nv) { const m = G.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       }
       const add = (o) => { if (o) group.add(o); };
       add(Life.grass(spots, L, U));
@@ -5669,7 +6492,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, grip: 'hold', quality: 'high', calm: calm ? 1 : 0, marks: 1 }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1 }, saved.set || {});
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
@@ -5708,7 +6531,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const c = reg.begin();
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
-      pl.gripMode = this.set.grip;
+      // a click takes a hold and keeps it; another click lets go or moves the hand on
+      pl.gripMode = 'toggle';
       pl.reset(c.spawn);
       this.yaw = c.spawn.yaw; this.pitch = 0.04;
       this.camPY = this.camY = pl.eye.y;
@@ -5785,7 +6609,6 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const Q = ['low', 'medium', 'high', 'ultra'], q = $('o-quality');
       q.value = Math.max(0, Q.indexOf(S.quality));
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
-      sw('o-grip', 'grip', 'toggle', 'hold', () => { if (this.player) this.player.gripMode = S.grip; });
       sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
       $('keys').innerHTML = WASD + GAP + K('Space') + GAP + K('Shift') + GAP + MS('l') + MS('r') + GAP + K('Tab');
       $('title-cue').innerHTML = MS('l');
