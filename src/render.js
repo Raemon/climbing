@@ -55,8 +55,12 @@
       t = min(t, paInkFam(F2, F1 - F3, mix(0.42, 0.16, min(u1, 1.0)) + paInkUse(n, A2)));
       t = min(t, paInkFam(F3, F1 + F2, 0.62 + paInkUse(n, A3)));
       // what faces the sky is left nearly bare, so a top you could stand on or grab reads apart from the wall below
-      // it; what faces down is inked sooner
-      return t + 0.4 * smoothstep(0.5, 0.85, n.y) - 0.3 * smoothstep(0.3, 0.8, -n.y);
+      // it; what faces down is inked sooner. Walls are toned by which way they face, as if the light always came from
+      // the sun's side and a little more from along x than z: the two faces that meet at a corner never get the same
+      // number of strokes, so the corner reads
+      vec2 kh = normalize(uSunDir.xz + vec2(1e-3, 0.0));
+      float side = 1.0 - smoothstep(0.35, 0.75, abs(n.y));
+      return t + 0.5 * smoothstep(0.5, 0.85, n.y) - 0.42 * smoothstep(0.3, 0.8, -n.y) + side * (0.11 * dot(n.xz, kh) + 0.06 * (abs(n.x) - abs(n.z)));
     }`;
 
   function installFog() {
@@ -69,14 +73,24 @@
         float fx = clamp(uFogB * fogDir.y * fogD, -24.0, 60.0);
         float fk = abs(fx) < 1e-3 ? 1.0 : (1.0 - exp(-fx)) / fx;
         float fogT = uFogA * exp(-uFogB * (cameraPosition.y - uFogY)) * fogD * fk;
+        #if defined(STANDARD) && defined(OPAQUE)
+        // the page washes each thing in its own colour, not the light's: keep the brightness the light gives it and
+        // the hue of what it is made of (what glows keeps its own light)
+        { vec3 al = max(diffuseColor.rgb, vec3(1e-4)); vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+          vec3 own = al * (dot(gl_FragColor.rgb, LW) / dot(al, LW));
+          gl_FragColor.rgb = mix(own, gl_FragColor.rgb, clamp(dot(totalEmissiveRadiance, LW) * 4.0, 0.0, 1.0)); }
+        #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT));
         #ifdef OPAQUE
         if (uInk > 0.5) {
-          float warp = 0.0;
+          float warp = 0.0, mark = 9.0, occ = 0.0;
           #ifdef PA_INKWARP
-          warp = paInkWarp;
+          warp = paInkWarp; mark = paInkMark; occ = paInkOcc;
           #endif
-          gl_FragColor.a = 2.0 + min(paInkT(cameraPosition + vFogDir, warp) + (1.0 - exp(-fogT * 1.6)) * 0.6, 1.9);
+          // marks drawn on the surface (grain, tufts, mortar) and the closed-in corners are inked sooner; the further
+          // off a thing is, the fewer strokes it gets, so the near rock stands out against the far as a darker plane
+          float tk = min(paInkT(cameraPosition + vFogDir, warp) - occ, mark) + 0.3 * smoothstep(8.0, 110.0, fogD);
+          gl_FragColor.a = 2.0 + clamp(tk + (1.0 - exp(-fogT * 1.6)) * 0.6, 0.0, 1.9);
         }
         #endif
       }
@@ -390,8 +404,8 @@
         }`);
       // The final pass draws the page: warm paper, the scene's darkness laid on it as hatching (world-anchored where
       // the scene left it in alpha, otherwise level with the horizon), solid ink in the deepest shadow, pen lines
-      // wherever depth breaks or folds or tone jumps, and colour only as a faint wash where the scene burns bright
-      // and saturated: fire, lamps, flags, a sunset, the marks of where a hand will go.
+      // wherever depth breaks or folds or tone jumps, a faint wash of each thing's own colour, and stronger colour
+      // only where the scene burns bright and saturated: fire, lamps, flags, a sunset, the marks of where a hand will go.
       this.mFinal = mk({
         tScene: { value: null }, tDepth: { value: null }, tKey: { value: null }, tKey1: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
@@ -444,28 +458,47 @@
           float aa = clamp(fwidth(T) * 0.6, 0.03, 0.2);
           float hatch = smoothstep(T - aa, T + aa, D);
           float solid = smoothstep(0.93, 1.0, D);
-          // pen lines: where depth breaks (an outline) or folds (an edge of rock), and where tone jumps
-          vec2 e = uTexel * uS * (1.05 + 0.5 * vn(px * 0.11 + 5.0));
+          // pen lines: where depth breaks (an outline) or folds (an edge of rock), and where tone jumps. Near things
+          // are drawn with a heavier pen than far ones.
+          float zc = iz(uv + wob), zf = 1.0 / max(zc, 1e-6);
+          float nearP = 1.0 - smoothstep(3.0, 30.0, zf);
+          vec2 e = uTexel * uS * (1.05 + 0.5 * vn(px * 0.11 + 5.0)) * (1.0 + 0.4 * nearP);
           vec2 q = uv + wob;
-          float zc = iz(q), zl = iz(q - vec2(e.x, 0.0)), zr = iz(q + vec2(e.x, 0.0)), zd = iz(q - vec2(0.0, e.y)), zu = iz(q + vec2(0.0, e.y));
-          float lap = max(abs(zl + zr - 2.0 * zc), abs(zd + zu - 2.0 * zc)) / max(zc, 1e-6);
-          float outl = smoothstep(0.04, 0.12, lap);
+          float zl = iz(q - vec2(e.x, 0.0)), zr = iz(q + vec2(e.x, 0.0)), zd = iz(q - vec2(0.0, e.y)), zu = iz(q + vec2(0.0, e.y));
+          float lx = zl + zr - 2.0 * zc, ly = zd + zu - 2.0 * zc;
+          float lap = max(abs(lx), abs(ly)) / max(zc, 1e-6);
+          // a fold toward the eye (an outer edge) is drawn firmly, one away from it (an inner corner) lightly and broken
+          float convex = smoothstep(0.03, 0.1, -min(lx, ly) / max(zc, 1e-6));
+          float concave = smoothstep(0.05, 0.14, lap) * (1.0 - convex) * step(0.4, vn(px * vec2(0.21, 0.23) + 11.0));
+          // the heaviest line goes round whatever stands well in front of what is behind it, on the near side,
+          // and wider the nearer it is
+          vec2 e2 = e * (1.4 + 0.9 * nearP);
+          float bx = iz(q - vec2(e2.x, 0.0)) + iz(q + vec2(e2.x, 0.0)) - 2.0 * zc, by = iz(q - vec2(0.0, e2.y)) + iz(q + vec2(0.0, e2.y)) - 2.0 * zc;
+          float sil = smoothstep(0.2, 0.45, -min(min(bx, by), min(lx, ly)) / max(zc, 1e-6));
           float tl = toneOf(texture2D(tScene, q - vec2(e.x, 0.0)).rgb), tr = toneOf(texture2D(tScene, q + vec2(e.x, 0.0)).rgb);
           float td = toneOf(texture2D(tScene, q - vec2(0.0, e.y)).rgb), tu = toneOf(texture2D(tScene, q + vec2(0.0, e.y)).rgb);
           float g = length(vec2(tr - tl, tu - td));
-          float tedge = smoothstep(0.12, 0.3, g) * 0.75;
-          // near lines bolder than far ones; the mist thins them out
-          float zf = 1.0 / max(zc, 1e-6);
-          float far = smoothstep(60.0, 420.0, zf);
-          float pen = max(outl * (1.0 - 0.6 * far), tedge * (1.0 - 0.5 * far));
+          float tedge = smoothstep(0.12, 0.3, g) * 0.6;
+          // distance: the ink itself goes grey and the lines thin out with it, so the slope reads as planes laid one
+          // behind another, each paler than the one in front
+          float far = smoothstep(60.0, 420.0, zf), recede = smoothstep(5.0, 90.0, zf);
+          float pen = max(max(sil, convex * 0.7), max(concave * 0.4, tedge)) * (1.0 - 0.55 * far);
           pen *= 0.75 + 0.25 * vn(px * 0.07 + 31.0);
-          float ink = max(max(hatch * 0.88, solid), pen);
+          float ink = max(max(hatch * 0.9 * (1.0 - 0.6 * recede), solid * (1.0 - 0.3 * recede)), pen);
           // paper: warm, with fibres and a little tooth that the ink skips over
           float fib = vn(vec2(px.x * 0.9, px.y * 0.12)) * 0.6 + vn(px * 0.35) * 0.4;
           float tooth = h21(floor(px * 1.0));
           vec3 paper = uPaper * (0.965 + 0.05 * fib) - 0.015 * step(0.985, tooth);
           ink *= 0.88 + 0.12 * smoothstep(0.2, 0.9, fib + tooth * 0.3);
-          vec3 col = mix(paper, uInkC, ink);
+          // every solid thing is washed faintly in its own colour (the scene carries it, the light taken out), so
+          // rock, moss, snow, cut stone, wood and skin read apart; the pigment pools at edges, settles into the
+          // paper's grain, and thins with distance
+          vec3 cw = max(c, vec3(0.0));
+          vec3 cwd = pow(cw / max(max(cw.r, max(cw.g, cw.b)), 1e-4), vec3(0.4545));
+          float ms = 1.0 - min(cwd.r, min(cwd.g, cwd.b));
+          float pig = min(0.17, ms * 1.5) * step(0.5, a) * (1.0 - 0.7 * recede) * (0.75 + 0.35 * fib + 0.2 * step(0.7, tooth)) * (1.0 + 0.45 * min(1.0, sil + convex + tedge));
+          vec3 tint = max(mix(vec3(1.0), cwd, min(pig / max(ms, 0.02), 2.5) * uWash), vec3(0.0));
+          vec3 col = mix(paper * tint, uInkC, ink);
           // colour, sparingly: a wash where the scene is bright and saturated, and where light blooms
           vec3 cd = aces(c * uExposure * uGrade);
           float mx = max(cd.r, max(cd.g, cd.b)), mn = min(cd.r, min(cd.g, cd.b));
@@ -809,7 +842,7 @@
         // the mountain's own rock, or cut stone (its tone chosen by whoever built there)
         const base = mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : M.nrm[i * 3 + 1] > 0 ? c.p : c.w;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
-        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 3] = 0.5;
+        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 16383) === 16383) yield;
       }
       const g = new THREE.BufferGeometry();
