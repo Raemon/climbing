@@ -201,7 +201,7 @@
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
           #define PA_INKWARP
-          float paInkWarp = 0.0;
+          float paInkWarp = 0.0, paInkMark = 9.0, paInkOcc = 0.0;
           varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;
           uniform float uTime, uIce, uRock, uMoss, uSnow, uSulfur, uWetL; uniform vec3 uGrass, uLichen;
           ${NOISE}
@@ -216,12 +216,17 @@
             vec2 uv = an.y > 0.6 ? vWP.xz : (an.x > an.z ? vWP.zy : vWP.xy);
             float su = an.x > an.z ? vWP.z : vWP.x;
             float kind = vMisc.y, y = vWP.y;
+            // how big a pixel is here, in metres: drawn marks give way as they shrink toward the size of the pen
+            float pxm = length(fwidth(vWP)), near = 1.0 - smoothstep(0.012, 0.035, pxm);
             if (kind < 0.5 || (kind > 3.5 && kind < 4.5) || (kind > 0.5 && kind < 1.5)) {
               float far = step(3.5, kind), hold = step(0.5, kind) * (1.0 - far);
               float n1 = paNoise(uv * 0.21 + 3.1), n2 = paNoise(uv * 1.25), n3 = paNoise(uv * 5.3), n4 = paNoise(uv * 21.0);
               float tone = 0.74 + 0.3 * n1 + 0.14 * n2 + 0.08 * n3 + 0.06 * n4 * (1.0 - far);
               vec3 tint = vec3(1.0);
               paInkWarp = (n1 - 0.5) * 0.5 + (n2 - 0.5) * 0.1; // the pen follows the bedding, as it wanders
+              // inner corners and the ground under a step are hatched sooner, as the rock closes in over them
+              float ao = vMisc.w > 1.5 ? vMisc.w - 2.0 : 1.0;
+              paInkOcc = 0.3 * smoothstep(0.8, 0.45, ao);
               paH = far > 0.5 ? n1 * 0.55 + n2 * 0.12 : n2 * 0.07 + n3 * 0.028 + n4 * 0.008 * (1.0 - hold);
               if (uRock < 0.5) { // slate: thin tilted cleavage
                 float s = fract((y + vWP.x * 0.21 + n2 * 0.5) * 2.6); tone *= 0.84 + 0.16 * smoothstep(0.0, 0.25, s) * smoothstep(1.0, 0.7, s);
@@ -251,11 +256,21 @@
               diffuseColor.rgb = mix(diffuseColor.rgb, uLichen * tone, li * 0.3 * clamp(uMoss + 0.3, 0.0, 1.0));
               float cover = (far > 0.5 ? smoothstep(0.82, 0.97, up) : smoothstep(0.55, 0.95, up)) * smoothstep(0.36, 0.62, (far > 0.5 ? n1 * 0.8 + n2 * 0.2 : n2 * 0.55 + n1 * 0.3 + n4 * 0.15) + (uMoss - 0.5) * 0.35) * (1.0 - hold);
               diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.62 + 0.6 * n3), cover * min(1.0, uMoss * 1.25));
+              // on what faces the sky, the pen leaves flecks of grit, and short strokes where grass grows
+              if (up > 0.8 && far < 0.5 && hold < 0.5 && near > 0.0) {
+                vec2 g = vWP.xz / 0.2, gi = floor(g), d = fract(g) - 0.5 - (vec2(paHash(gi + 7.1), paHash(gi + 3.3)) - 0.5) * 0.5;
+                float hh = paHash(gi), gr = cover * min(1.0, uMoss * 1.5), ang = hh * 2.4 + 0.4;
+                vec2 ax = vec2(cos(ang), sin(ang));
+                float al = dot(d, ax), ac = dot(d, vec2(-ax.y, ax.x)), len = mix(0.03, 0.2, step(0.5, gr));
+                float w = 0.035 + fwidth(ac) * 0.7;
+                float m = (1.0 - smoothstep(len, len + w, abs(al))) * (1.0 - smoothstep(w * 0.5, w, abs(ac))) * step(paHash(gi + 1.9), 0.3 + 0.5 * gr);
+                paInkMark = mix(9.0, -0.04, m * near);
+              }
               float hang = smoothstep(0.6, 0.85, paNoise(vec2(su * 1.8, y * 0.09 + n1))) * smoothstep(0.5, 0.75, paNoise(vec2(su * 0.21, y * 0.05) + 4.0)) * (1.0 - an.y);
               diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.45 + 0.3 * n4), hang * uMoss * 0.55 * (1.0 - hold) * (1.0 - far));
               float snow = far > 0.5 ? smoothstep(0.45, 0.8, up + (n1 - 0.5) * 0.5) : smoothstep(0.3, 0.65, up + (n2 - 0.5) * 0.6) + smoothstep(0.78, 0.92, n1 * 0.6 + n4 * 0.4) * (1.0 - an.y) * 0.3;
               snow = clamp(snow, 0.0, 1.0) * uSnow;
-              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.98), snow);
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85, 0.91, 1.0), snow);
               float sulf = smoothstep(0.6, 0.85, paNoise(uv * 0.7 + 21.0) * 0.7 + n3 * 0.3) * smoothstep(0.35, 0.75, n3 * 0.5 + n4 * 0.5) * uSulfur * (0.4 + 0.6 * up) * (1.0 - far);
               diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.7, 0.32) * (0.8 + 0.3 * n4), sulf * 0.5);
               // chalk where people have held on
@@ -284,6 +299,7 @@
               float n2 = paNoise(uv * 1.3), n3 = paNoise(uv * 6.0);
               float bt = 0.82 + 0.25 * paHash(vec2(row, col)) + 0.1 * n2 + 0.06 * n3;
               diffuseColor.rgb *= bt * (1.0 - 0.45 * mortar);
+              paInkMark = mix(9.0, 0.02, step(0.45, mortar) * near); // the courses drawn in, where they are big enough to draw
               paH = -mortar * 0.02 + n3 * 0.01;
               float cover = smoothstep(0.55, 0.85, up + (n2 - 0.5) * 0.5);
               diffuseColor.rgb = mix(diffuseColor.rgb, uGrass * (0.7 + 0.5 * n3), cover * uMoss * 0.8);
