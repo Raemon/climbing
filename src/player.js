@@ -18,7 +18,7 @@
     wrMax: 1.6, wrSpeed: 7.6, wrGrav: 7.5, wrMinSpeed: 3.8,
     kickV: 5.6, kickMax: 6.4,
     // arms
-    armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38,
+    armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38, snap: 0.5,
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
     feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
@@ -838,6 +838,24 @@
       const reach = grounded ? T.groundReach : T.freeReach + (air ? Math.min(0.12, Math.hypot(this.vel.x, this.vel.y, this.vel.z) * 0.012) : 0);
       const cx = og ? og.hold.x : S.x, cz = og ? og.hold.z : S.z;
       const Ls = this.world.ledgesNear(cx, cz, og ? 1.9 : 1.1, this._l, e.y - 2.25, e.y + 1.95);
+      // What is meant is what is looked at. On the ground and on the wall an edge is measured from the spot on the rock
+      // under the crosshair: how far it is from that spot if it lies behind that surface, and how far off the line of
+      // sight it looks if it is on this side of it. So a nearer edge under the crosshair is never passed over for one
+      // further back that happens to line up, and nothing far from where you look is taken. (In the air a hand takes
+      // whatever is in reach, the nearest to the line of sight.)
+      const byAngle = air && !this.onGround;
+      let tQ = 1e9, qx = 0, qy = 0, qz = 0, tRef = 0;
+      if (!byAngle) {
+        const t = this.world.raycast(ao.x, ao.y, ao.z, l.x * 6, l.y * 6, l.z * 6);
+        if (t <= 1) { tQ = t * 6; qx = ao.x + l.x * tQ; qy = ao.y + l.y * tQ; qz = ao.z + l.z * tQ; }
+        tRef = Math.min(tQ, Math.hypot(ao.x - S.x, ao.y - S.y, ao.z - S.z) + 0.75);
+      }
+      const off = (x, y, z) => {
+        const vx = x - ao.x, vy = y - ao.y, vz = z - ao.z, al = vx * l.x + vy * l.y + vz * l.z;
+        if (al > tQ + 0.15) return Math.hypot(x - qx, y - qy, z - qz);
+        if (al < 0.05) return 9;
+        return Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - al * al)) * Math.max(1, tRef / Math.max(al, 0.25));
+      };
       let best = null, bestScore = 1e9;
       for (const L of Ls) {
         if (L.y > e.y + 1.9 || L.y < e.y - 2.2) continue;
@@ -907,15 +925,24 @@
           if (Math.hypot(px - g.x, L.y - g.y, pz - g.z) < 0.5) ign = true;
         }
         if (ign) continue;
-        const vx = px - ao.x, vy = L.y - ao.y, vz = pz - ao.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
-        let ang = Math.acos(clamp((vx * l.x + vy * l.y + vz * l.z) / vl, -1, 1));
         const moved = Math.abs(px - rawX) + Math.abs(pz - rawZ);
-        if (moved > 0.01) {
-          // looking at a part of the edge the hand cannot reach still means "that edge"
-          const ux = rawX - ao.x, uz = rawZ - ao.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
-          ang = Math.min(ang, Math.acos(clamp((ux * l.x + vy * l.y + uz * l.z) / ul, -1, 1)) + 0.12 * moved);
+        let ang;
+        if (byAngle) {
+          const vx = px - ao.x, vy = L.y - ao.y, vz = pz - ao.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
+          ang = Math.acos(clamp((vx * l.x + vy * l.y + vz * l.z) / vl, -1, 1));
+          if (moved > 0.01) {
+            // looking at a part of the edge the hand cannot reach still means "that edge"
+            const ux = rawX - ao.x, uz = rawZ - ao.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
+            ang = Math.min(ang, Math.acos(clamp((ux * l.x + vy * l.y + uz * l.z) / ul, -1, 1)) + 0.12 * moved);
+          }
+          if (ang > maxAng) continue;
+        } else {
+          ang = off(px, L.y, pz);
+          // (looking at a part of the edge the hand cannot reach still means that edge, but less so the further the
+          // hand would have to go along it from where you look)
+          if (moved > 0.01) ang = Math.min(ang, off(rawX, L.y, rawZ) + 0.5 * moved);
+          if (ang > T.snap) continue;
         }
-        if (ang > maxAng) continue;
         const score = ang + 0.12 * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
         if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); }
       }
