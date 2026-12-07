@@ -200,6 +200,8 @@
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>
+          #define PA_INKWARP
+          float paInkWarp = 0.0;
           varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;
           uniform float uTime, uIce, uRock, uMoss, uSnow, uSulfur, uWetL; uniform vec3 uGrass, uLichen;
           ${NOISE}
@@ -219,6 +221,7 @@
               float n1 = paNoise(uv * 0.21 + 3.1), n2 = paNoise(uv * 1.25), n3 = paNoise(uv * 5.3), n4 = paNoise(uv * 21.0);
               float tone = 0.74 + 0.3 * n1 + 0.14 * n2 + 0.08 * n3 + 0.06 * n4 * (1.0 - far);
               vec3 tint = vec3(1.0);
+              paInkWarp = (n1 - 0.5) * 0.5 + (n2 - 0.5) * 0.1; // the pen follows the bedding, as it wanders
               paH = far > 0.5 ? n1 * 0.55 + n2 * 0.12 : n2 * 0.07 + n3 * 0.028 + n4 * 0.008 * (1.0 - hold);
               if (uRock < 0.5) { // slate: thin tilted cleavage
                 float s = fract((y + vWP.x * 0.21 + n2 * 0.5) * 2.6); tone *= 0.84 + 0.16 * smoothstep(0.0, 0.25, s) * smoothstep(1.0, 0.7, s);

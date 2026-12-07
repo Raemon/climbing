@@ -17,17 +17,69 @@
       return c;
     }`;
 
+  // The page is drawn in ink. Every solid thing in the mist also carries, in its alpha, where the pen's hatching
+  // would fall on it: strokes are the traces of three families of parallel planes through the world (the first runs
+  // with the strata, nearly level), so they cling to the rock as the eye moves instead of sliding over it. Each family
+  // keeps its lines about uInkPx pixels apart, doubling or halving them as things come nearer or go further, and fades
+  // where its planes lie flat in the surface. The number stored is the darkness at which the pen first reaches this
+  // point: a stroke's spine is inked early, the gaps between strokes only in deep shadow. The final pass compares the
+  // scene's darkness to it. Mist lifts it, so far things are drawn with fewer strokes.
+  const INK = `
+    uniform float uInk; uniform float uInkPx;
+    float paInkH(float x){ return fract(sin(x * 12.9898) * 43758.5453); }
+    float paInkN(float x){ float i = floor(x), f = fract(x); return mix(paInkH(i), paInkH(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+    // one family at one spacing: each stroke has its own weight, and the pen lifts now and then along it (G runs along)
+    float paInkLines(float F, float G, float f, float lv){
+      float x = F * f, id = floor(x + 0.5), r = paInkH(id * 1.618 + lv * 7.13);
+      float d = abs(x - id) * 2.0;
+      float lift = smoothstep(0.7, 0.9, paInkN(G * f * 0.12 + r * 41.0)) * 0.6;
+      return d * (1.05 + 0.4 * r) + r * 0.06 + lift;
+    }
+    float paInkFam(float F, float G, float base){
+      float lv = log2(1.0 / (uInkPx * max(fwidth(F), 1e-6)));
+      float fl = floor(lv), fr = lv - fl, f = exp2(fl);
+      return base + min(fr * 0.4 + paInkLines(F, G, f, fl), (1.0 - fr) * 0.4 + paInkLines(F, G, f * 2.0, fl + 1.0));
+    }
+    float paInkUse(vec3 n, vec3 A){ float c = dot(n, A); return (1.0 - smoothstep(0.35, 0.8, sqrt(max(1.0 - c * c, 0.0)))) * 2.5; }
+    float paInkT(vec3 wp, float warp){
+      vec3 dx = dFdx(wp), dy = dFdy(wp), cr = cross(dx, dy);
+      vec3 n = dot(cr, cr) > 1e-14 ? normalize(cr) : vec3(0.0, 0.0, 1.0);
+      n *= sign(dot(n, cameraPosition - wp) + 1e-6);
+      // on walls the cross strokes lean; on the flat they lie level, so the small tilts of the ground don't show as facets
+      float tilt = 0.6 * smoothstep(0.55, 0.25, abs(n.y));
+      vec3 A1 = vec3(0.1, 0.99, 0.1), A2 = normalize(vec3(0.79, tilt, 0.61)), A3 = normalize(vec3(-0.57, tilt * 1.2, 0.82));
+      float wob = sin(dot(wp, vec3(0.9, 0.31, 1.3)) * 1.7) * 0.035 + sin(dot(wp, vec3(-1.1, 0.7, 0.4)) * 4.1) * 0.012;
+      float u1 = paInkUse(n, A1);
+      float F1 = dot(wp, A1) + wob + warp, F2 = dot(wp, A2) - wob, F3 = dot(wp, A3) + wob * 0.7;
+      float t = paInkFam(F1, F2 + F3, 0.16 + u1);
+      t = min(t, paInkFam(F2, F1 - F3, mix(0.42, 0.16, min(u1, 1.0)) + paInkUse(n, A2)));
+      t = min(t, paInkFam(F3, F1 + F2, 0.62 + paInkUse(n, A3)));
+      // what faces the sky is left nearly bare, so a top you could stand on or grab reads apart from the wall below
+      // it; what faces down is inked sooner
+      return t + 0.4 * smoothstep(0.5, 0.85, n.y) - 0.3 * smoothstep(0.3, 0.8, -n.y);
+    }`;
+
   function installFog() {
     const C = THREE.ShaderChunk;
     C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogDir;\n#endif';
     C.fog_vertex = '#ifdef USE_FOG\n vFogDir = mvPosition.xyz * mat3(viewMatrix);\n#endif';
-    C.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vFogDir; uniform float uFogA; uniform float uFogB; uniform float uFogY;\n' + SKY + '\n#endif';
+    C.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vFogDir; uniform float uFogA; uniform float uFogB; uniform float uFogY;\n' + SKY + INK + '\n#endif';
     C.fog_fragment = `#ifdef USE_FOG
       { float fogD = length(vFogDir); vec3 fogDir = vFogDir / max(fogD, 1e-4);
         float fx = clamp(uFogB * fogDir.y * fogD, -24.0, 60.0);
         float fk = abs(fx) < 1e-3 ? 1.0 : (1.0 - exp(-fx)) / fx;
         float fogT = uFogA * exp(-uFogB * (cameraPosition.y - uFogY)) * fogD * fk;
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT)); }
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT));
+        #ifdef OPAQUE
+        if (uInk > 0.5) {
+          float warp = 0.0;
+          #ifdef PA_INKWARP
+          warp = paInkWarp;
+          #endif
+          gl_FragColor.a = 2.0 + min(paInkT(cameraPosition + vFogDir, warp) + (1.0 - exp(-fogT * 1.6)) * 0.6, 1.9);
+        }
+        #endif
+      }
     #endif`;
   }
 
@@ -113,6 +165,7 @@
         uFogA: { value: 0.01 }, uFogB: { value: 0.01 }, uFogY: { value: 0 }, uTime: { value: 0 }, uPx: { value: 500 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
+        uInk: { value: 1 }, uInkPx: { value: 6 },
       });
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
 
@@ -261,7 +314,7 @@
         scene.add(this.motes);
       }
 
-      // ---- where each hand would land
+      // ---- where each hand would land: an inked ring round a spot of colour
       this.marks = [];
       for (let i = 0; i < 2; i++) {
         const u = { uCol: { value: new THREE.Color(1, 1, 1) }, uA: { value: 0 } };
@@ -269,10 +322,10 @@
           uniforms: u, depthTest: false, fog: false,
           vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
           fragmentShader: `varying vec2 vUv; uniform vec3 uCol; uniform float uA;
-            void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p);
-              float ring = 1.0 - smoothstep(0.0, 0.07, abs(r - 0.7)); float core = 1.0 - smoothstep(0.05, 0.2, r);
-              gl_FragColor = vec4(uCol * (ring * 0.55 + core) * uA, 1.0); }`,
-        }, ADD())));
+            void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p) + 0.04 * sin(atan(p.y, p.x) * 3.0 + 1.3);
+              float ring = 1.0 - smoothstep(0.03, 0.1, abs(r - 0.7)); float core = 1.0 - smoothstep(0.2, 0.42, r);
+              gl_FragColor = vec4(uCol * core * uA * 2.6, ring * uA * 0.9); }`,
+        }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true })));
         m.renderOrder = 20; m.visible = false; m.frustumCulled = false; m.userData.u = u; m.userData.a = 0;
         scene.add(m); this.marks.push(m);
       }
@@ -335,33 +388,130 @@
           }
           gl_FragColor = vec4(acc / float(N) * uAmt, 1.0);
         }`);
+      // The final pass draws the page: warm paper, the scene's darkness laid on it as hatching (world-anchored where
+      // the scene left it in alpha, otherwise level with the horizon), solid ink in the deepest shadow, pen lines
+      // wherever depth breaks or folds or tone jumps, and colour only as a faint wash where the scene burns bright
+      // and saturated: fire, lamps, flags, a sunset, the marks of where a hand will go.
       this.mFinal = mk({
-        tScene: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
-        uTime: { value: 0 }, uVig: { value: 0.36 }, uGrain: { value: 0.025 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
+        tScene: { value: null }, tDepth: { value: null }, tKey: { value: null }, tKey1: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
+        uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
+        uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 }, uCamM: { value: new THREE.Matrix3() }, uTan: { value: new THREE.Vector2(1, 1) },
+        uPaper: { value: new THREE.Color(0.955, 0.925, 0.855) }, uInkC: { value: new THREE.Color(0.105, 0.09, 0.085) }, uWash: { value: 1 }, uSkySp: { value: 0.5 },
       }, `
-        uniform sampler2D tScene; uniform sampler2D tBloom; uniform sampler2D tRays;
-        uniform float uBloom, uRays, uExposure, uTime, uVig, uGrain, uDistress, uPulse, uFade, uAb; uniform vec3 uGrade; uniform vec3 uFadeCol; varying vec2 vUv;
+        uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tKey; uniform sampler2D tKey1; uniform sampler2D tBloom; uniform sampler2D tRays;
+        uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uWash, uSkySp; uniform vec3 uGrade; uniform vec3 uFadeCol;
+        uniform vec2 uTexel, uTan; uniform mat3 uCamM; uniform vec3 uPaper, uInkC; varying vec2 vUv;
         vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         float h21(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
+        // perceived tone of a scene colour, 0 black … 1 white, after exposure and the filmic curve
+        float toneOf(vec3 c){ c = aces(c * uExposure * uGrade); return pow(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1.0 / 2.2); }
+        // depth as 1/z, which runs straight across any plane on the screen
+        float iz(vec2 uv){ float d = texture2D(tDepth, uv).r; return (1.0 - d * (uFar - uNear) / uFar) / uNear; }
+        float lineD(float x){ return 1.0 - abs(fract(x) - 0.5) * 2.0; }
         void main(){
           vec2 uv = vUv; vec2 cc = uv - 0.5; float r2 = dot(cc, cc);
-          vec3 c;
-          if (uAb > 0.0005) { vec2 o = cc * (r2 + 0.05) * uAb; c = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b); }
-          else c = texture2D(tScene, uv).rgb;
-          c += texture2D(tBloom, uv).rgb * uBloom;
+          vec2 px = gl_FragCoord.xy / uS;
+          // the pen's hand: every lookup is nudged by a slow wander, so lines waver and swell a little
+          vec2 wob = (vec2(vn(px * 0.045), vn(px * 0.045 + 17.3)) - 0.5) * 2.4 * uTexel * uS;
+          vec4 s0 = texture2D(tScene, uv);
+          vec3 c = s0.rgb;
+          if (uAb > 0.0005) { vec2 o = cc * (r2 + 0.05) * uAb; c = vec3(texture2D(tScene, uv + o).r, c.g, texture2D(tScene, uv - o).b); }
+          vec3 bl = texture2D(tBloom, uv).rgb * uBloom;
+          c += bl;
           c += texture2D(tRays, uv).rgb * uRays;
-          c *= uExposure * uGrade;
-          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          c = mix(c, vec3(l), uDistress * 0.7);
-          c = aces(c);
+          float t = toneOf(c);
+          // darkness on the page, judged against the scene around it: what is as bright as its surroundings gets a
+          // light hatch, twice as bright stays bare paper, a quarter as bright goes nearly solid
+          vec2 kg = texture2D(tKey1, vec2(0.5)).rg, kl = texture2D(tKey, uv).rg;
+          float key = mix(kg.x / max(kg.y, 1e-3), kl.x / max(kl.y, 1e-3), 0.5);
+          float lc = log2(dot(c * uExposure * uGrade, vec3(0.2126, 0.7152, 0.0722)) + 0.002);
+          float D = mix(0.4 - 0.62 * (lc - key), 1.0 - smoothstep(0.02, 0.6, t), 0.25);
+          D = clamp(D, 0.0, 1.0);
+          D = clamp(D + uDistress * 0.18 * smoothstep(0.05, 0.4, r2), 0.0, 1.0);
+          // where the hatching falls
+          float a = s0.a, T;
+          vec3 dir = normalize(uCamM * vec3((uv * 2.0 - 1.0) * uTan, -1.0));
+          if (a > 1.95) T = a - 2.0;
+          else {
+            // sky, and the few things that move with the eye: strokes level with the horizon, by elevation
+            float el = asin(clamp(dir.y, -1.0, 1.0)) * 57.3 + (vn(px * 0.02) - 0.5) * 0.25;
+            float az = atan(dir.z, dir.x) * 57.3;
+            float sky = 1.0 - step(0.5, a);
+            T = min(0.3 + sky * 0.12 + lineD(el / uSkySp) * 0.6, 0.62 + lineD((px.x + px.y) / 7.0) * 0.6 + sky * 0.4);
+          }
+          float aa = clamp(fwidth(T) * 0.6, 0.03, 0.2);
+          float hatch = smoothstep(T - aa, T + aa, D);
+          float solid = smoothstep(0.93, 1.0, D);
+          // pen lines: where depth breaks (an outline) or folds (an edge of rock), and where tone jumps
+          vec2 e = uTexel * uS * (1.05 + 0.5 * vn(px * 0.11 + 5.0));
+          vec2 q = uv + wob;
+          float zc = iz(q), zl = iz(q - vec2(e.x, 0.0)), zr = iz(q + vec2(e.x, 0.0)), zd = iz(q - vec2(0.0, e.y)), zu = iz(q + vec2(0.0, e.y));
+          float lap = max(abs(zl + zr - 2.0 * zc), abs(zd + zu - 2.0 * zc)) / max(zc, 1e-6);
+          float outl = smoothstep(0.04, 0.12, lap);
+          float tl = toneOf(texture2D(tScene, q - vec2(e.x, 0.0)).rgb), tr = toneOf(texture2D(tScene, q + vec2(e.x, 0.0)).rgb);
+          float td = toneOf(texture2D(tScene, q - vec2(0.0, e.y)).rgb), tu = toneOf(texture2D(tScene, q + vec2(0.0, e.y)).rgb);
+          float g = length(vec2(tr - tl, tu - td));
+          float tedge = smoothstep(0.12, 0.3, g) * 0.75;
+          // near lines bolder than far ones; the mist thins them out
+          float zf = 1.0 / max(zc, 1e-6);
+          float far = smoothstep(60.0, 420.0, zf);
+          float pen = max(outl * (1.0 - 0.6 * far), tedge * (1.0 - 0.5 * far));
+          pen *= 0.75 + 0.25 * vn(px * 0.07 + 31.0);
+          float ink = max(max(hatch * 0.88, solid), pen);
+          // paper: warm, with fibres and a little tooth that the ink skips over
+          float fib = vn(vec2(px.x * 0.9, px.y * 0.12)) * 0.6 + vn(px * 0.35) * 0.4;
+          float tooth = h21(floor(px * 1.0));
+          vec3 paper = uPaper * (0.965 + 0.05 * fib) - 0.015 * step(0.985, tooth);
+          ink *= 0.88 + 0.12 * smoothstep(0.2, 0.9, fib + tooth * 0.3);
+          vec3 col = mix(paper, uInkC, ink);
+          // colour, sparingly: a wash where the scene is bright and saturated, and where light blooms
+          vec3 cd = aces(c * uExposure * uGrade);
+          float mx = max(cd.r, max(cd.g, cd.b)), mn = min(cd.r, min(cd.g, cd.b));
+          float sat = (mx - mn) / max(mx, 1e-3);
+          float ck = smoothstep(0.32, 0.75, sat) * smoothstep(0.25, 0.85, mx);
+          vec3 hue = cd / max(mx, 1e-3);
+          vec3 bd = aces(bl * 3.0 * uExposure); float bm = max(bd.r, max(bd.g, bd.b));
+          vec3 bhue = bd / max(bm, 1e-3);
+          float bk = smoothstep(0.08, 0.6, bm) * smoothstep(0.15, 0.5, (bm - min(bd.r, min(bd.g, bd.b))) / max(bm, 1e-3));
+          // only fire, lamp glass and the marks of a hand's next hold are this saturated and bright: they get real colour
+          vec3 cl = c * uExposure; float lmx = max(cl.r, max(cl.g, cl.b));
+          float ck2 = smoothstep(0.6, 0.85, (lmx - min(cl.r, min(cl.g, cl.b))) / max(lmx, 1e-3)) * smoothstep(0.9, 2.2, lmx);
+          hue = mix(hue, pow(cl / max(lmx, 1e-3), vec3(0.6)), ck2);
+          vec3 wash = mix(vec3(1.0), hue, (ck * 0.32 + ck2 * 0.55) * uWash);
+          wash *= mix(vec3(1.0), bhue, bk * 0.4 * uWash);
+          wash = mix(wash, vec3(1.0), uDistress * 0.8);
+          col *= wash;
+          // the page darkens toward its edges; distress and the heartbeat close it in with ink
           float vig = smoothstep(0.1, 0.62, r2 * (1.0 + uDistress * 1.5 + uPulse * 1.2));
-          c *= 1.0 - vig * (uVig + uDistress * 0.4 + uPulse * 0.25);
-          c = mix(c, uFadeCol, uFade);
-          c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
-          c += (h21(gl_FragCoord.xy + fract(uTime * 7.13) * 91.0) - 0.5) * uGrain;
-          gl_FragColor = vec4(c, 1.0);
+          col = mix(col, uInkC, vig * (uVig * 0.35 + uDistress * 0.5 + uPulse * 0.3));
+          vec3 fc = pow(max(uFadeCol, vec3(0.0)), vec3(1.0 / 2.2));
+          col = mix(col, max(fc, uInkC * (1.0 - step(0.3, dot(fc, vec3(0.33))))), uFade);
+          gl_FragColor = vec4(col, 1.0);
         }`);
-      this.rt = null; this.bd = []; this.bu = []; this.rtRays = null;
+      // how bright the scene is, as the eye would judge it: a coarse map of log luminance (rock counts, sky a little),
+      // and its mean in one texel. The page is inked relative to both, so shade reads in a dim gully as on a bright ridge.
+      this.mKey = mk({ tSrc: { value: null }, uCell: { value: new THREE.Vector2() }, uExposure: { value: 1 } }, `
+        uniform sampler2D tSrc; uniform vec2 uCell; uniform float uExposure; varying vec2 vUv;
+        void main(){
+          float s = 0.0, w = 0.0;
+          for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+            vec4 c = texture2D(tSrc, vUv + (vec2(float(i), float(j)) - 1.5) * 0.25 * uCell);
+            float l = dot(min(c.rgb * uExposure, vec3(4.0)), vec3(0.2126, 0.7152, 0.0722));
+            float k = c.a > 0.5 ? 1.0 : 0.2;
+            s += log2(l + 0.002) * k; w += k;
+          }
+          gl_FragColor = vec4(s / 16.0, w / 16.0, 0.0, 1.0);
+        }`);
+      this.mKeyAll = mk({ tSrc: { value: null } }, `
+        uniform sampler2D tSrc; varying vec2 vUv;
+        void main(){
+          vec2 s = vec2(0.0);
+          for (int j = 0; j < 18; j++) for (int i = 0; i < 32; i++) s += texture2D(tSrc, (vec2(float(i), float(j)) + 0.5) / vec2(32.0, 18.0)).rg;
+          gl_FragColor = vec4(s, 0.0, 1.0);
+        }`);
+      this.rt = null; this.bd = []; this.bu = []; this.rtRays = null; this.rtKey = null; this.rtKey1 = null;
     }
 
     allocTargets() {
@@ -369,7 +519,9 @@
       const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false };
       const dispose = (t) => t && t.dispose();
       dispose(this.rt); this.bd.forEach(dispose); this.bu.forEach(dispose); dispose(this.rtRays);
-      this.rt = new THREE.WebGLRenderTarget(W, H, Object.assign({}, opt, { depthBuffer: true, samples: q.msaa }));
+      // the scene keeps its depth, so the page can find outlines and folds
+      const dt = new THREE.DepthTexture(W, H); dt.type = THREE.FloatType; dt.minFilter = dt.magFilter = THREE.NearestFilter;
+      this.rt = new THREE.WebGLRenderTarget(W, H, Object.assign({}, opt, { depthBuffer: true, samples: q.msaa, depthTexture: dt }));
       this.bd = []; this.bu = [];
       let w = W, h = H;
       for (let i = 0; i < 6; i++) {
@@ -378,6 +530,7 @@
         if (i < 5) this.bu.push(new THREE.WebGLRenderTarget(w, h, opt));
       }
       this.rtRays = new THREE.WebGLRenderTarget(Math.max(2, W >> 2), Math.max(2, H >> 2), opt);
+      if (!this.rtKey) { const ko = Object.assign({}, opt, { type: THREE.FloatType }); this.rtKey = new THREE.WebGLRenderTarget(32, 18, ko); this.rtKey1 = new THREE.WebGLRenderTarget(1, 1, Object.assign({}, ko, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); }
     }
 
     setQuality(name) {
@@ -853,6 +1006,7 @@
       this.dome.position.copy(cam.position);
       this.skyU.uCam.value.copy(cam.position);
       U.uPx.value = this.H / (2 * Math.tan((cam.fov * Math.PI) / 360));
+      U.uInkPx.value = 6.5 * Math.max(1, this.H / 720);
 
       // sun follows the climber, snapped to shadow texels
       {
@@ -902,9 +1056,9 @@
         if (t) { m.position.set(t.x, t.y, t.z); m.userData.cls = t.cls; }
         m.visible = m.userData.a > 0.01;
         if (m.visible) {
-          const d = m.position.distanceTo(cam.position); m.scale.setScalar(d * 0.03); m.quaternion.copy(cam.quaternion);
+          const d = m.position.distanceTo(cam.position); m.scale.setScalar(d * 0.04); m.quaternion.copy(cam.quaternion);
           const c = m.userData.u.uCol.value, cls = m.userData.cls;
-          if (cls === 2) c.setRGB(1.0, 0.92, 0.75); else if (cls === 1) c.setRGB(1.0, 0.66, 0.3); else c.setRGB(1.0, 0.3, 0.22);
+          if (cls === 2) c.setRGB(1.0, 0.85, 0.45); else if (cls === 1) c.setRGB(1.0, 0.5, 0.12); else c.setRGB(1.0, 0.16, 0.1);
           m.userData.u.uA.value = m.userData.a * 0.9;
         }
       }
@@ -938,7 +1092,15 @@
           rays = smoothstep(0.15, 0.5, facing) * 0.5;
         }
       }
+      const KU = this.mKey.uniforms;
+      KU.tSrc.value = this.rt.texture; KU.uCell.value.set(1 / 32, 1 / 18); KU.uExposure.value = this.exposure;
+      this.pass(this.mKey, this.rtKey);
+      this.mKeyAll.uniforms.tSrc.value = this.rtKey.texture; this.pass(this.mKeyAll, this.rtKey1);
       const F = this.mFinal.uniforms;
+      F.tKey.value = this.rtKey.texture; F.tKey1.value = this.rtKey1.texture;
+      F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
+      F.uCamM.value.setFromMatrix4(cam.matrixWorld); F.uTan.value.set(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect, Math.tan((cam.fov * Math.PI) / 360));
+      F.uSkySp.value = (9 * this.H / 720) / (U.uPx.value * Math.PI / 180);
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
