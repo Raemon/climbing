@@ -653,7 +653,7 @@
         spots.push({ x: tops[i] + r.range(-0.15, 0.15), y: tops[i + 1], z: tops[i + 2] + r.range(-0.15, 0.15), s: r.range(0.22, 0.5) });
       }
       // what was built or grew besides the rock: bars, rungs, timbers, trunks and branches
-      const extras = lvl.boxes.filter((b) => b.extra && !b.dead);
+      const extras = lvl.boxes.filter((b) => b.extra && !b.dead && b.kind !== 'nub'); // nubs are drawn with the rock
       if (extras.length) {
         const G = { near: new PA.Rock.Geo() }, bark = this.tone(L.trim, -0.3, 0, 0.4), iron = [0.05, 0.045, 0.04];
         for (const b of extras) {

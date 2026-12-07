@@ -92,7 +92,7 @@
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
       for (const e of t.extras || []) {
-        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin });
+        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides });
         b.chunk = c; b.extra = true; c.boxes.push(b);
       }
       W.addLedges(c.boxes);
@@ -109,8 +109,9 @@
       for (const s of strips) for (const b of W.query(s[0], -20, s[1], s[2], 420, s[3], q)) out.add(b);
       // things that stand on their own (bars, trunks) reach across seams: whatever they reach into, and whatever
       // reaches into this tile, is worked out again too
-      for (const b of W.query(B.x0, -20, B.z0, B.x1, 420, B.z1, q)) if (b.extra) out.add(b);
-      for (const x of c.boxes) if (x.extra) for (const b of W.query(x.x0 - e, x.y0 - e, x.z0 - e, x.x1 + e, x.y1 + e, x.z1 + e, q)) out.add(b);
+      // (nubs keep to the cell they stand out of)
+      for (const b of W.query(B.x0, -20, B.z0, B.x1, 420, B.z1, q)) if (b.extra && b.kind !== 'nub') out.add(b);
+      for (const x of c.boxes) if (x.extra && x.kind !== 'nub') for (const b of W.query(x.x0 - e, x.y0 - e, x.z0 - e, x.x1 + e, x.y1 + e, x.z1 + e, q)) out.add(b);
       return [...out];
     }
 
