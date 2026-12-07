@@ -44,7 +44,7 @@ for (let s = 1; s <= N; s++) {
 
   // stand at the start; holds of every kind somewhere on the way up
   const R = new PA.Region(seed);
-  const here = R.begin();
+  const here = R.begin(true);
   const pl = new PA.Player(R.world);
   pl.reset(here.spawn);
   const inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: here.spawn.yaw, pitch: 0 };
@@ -53,8 +53,14 @@ for (let s = 1; s <= N; s++) {
   const cls = [0, 0, 0];
   for (const L of R.world.ledges) cls[L.cls]++;
   if (cls.some((n) => n < 50)) fail('seed', s, 'too few holds of some class', cls);
+  // nubs stand out of the faces: every one a hold, none deep enough to stand on, and none in a body's way
+  const nubs = R.world.boxes.filter((b) => !b.dead && b.kind === 'nub');
+  const nubCls = [0, 0, 0];
+  for (const b of nubs) for (const L of b.ledges || []) nubCls[L.cls]++;
+  if (nubs.length < 100 || nubCls.some((n) => n < 20)) fail('seed', s, 'too few nubs', nubs.length, nubCls);
+  if (nubs.some((b) => !b.thin || Math.min(b.x1 - b.x0, b.z1 - b.z0) > 0.12)) fail('seed', s, 'a nub could be stood on');
   console.log('seed', s, 'summit', S.y.toFixed(0), 'start', st.y.toFixed(1), '| init ms', tInit, 'tile ms', tTile, 'boxes', a.boxes.length, 'tris', a.mesh.shade.length / 3,
-    '| loaded', R.tiles.size, 'tiles, holds tips/half/full', cls.join('/'), 'seam', seamDiff.toFixed(2));
+    '| loaded', R.tiles.size, 'tiles, holds tips/half/full', cls.join('/'), 'nubs', nubs.length, 'seam', seamDiff.toFixed(2));
 }
 console.log('fails', fails);
 if (fails) process.exit(1);

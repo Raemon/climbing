@@ -5,13 +5,16 @@
   const PA = root.PA;
   const TILE = PA.Terrain.TILE;
   const LOAD = 44, DROP = 64;
+  // what has to stand before the first frame: the ground under the start and just around it. The rest is grown while
+  // the page is already drawing, and until then the coarse mountain stands in for it.
+  const NEAR = 5;
 
   class Region {
     constructor(seed) {
       this.seed = seed >>> 0;
       this.T = new PA.Terrain(this.seed);
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
       this.waterY = 0; this.world.killY = this.waterY - 1.3;
       const T = this.T, S = T.summit, st = T.start;
       // the fire on the summit: reach it and the climb is done
@@ -25,14 +28,23 @@
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
 
-    // load everything around the start before the first frame
-    begin() {
+    // load the ground around the start (all: everything in reach, as tests want; later: nothing yet, so the page can
+    // draw at once, and the start is settled by settle() once its ground has grown)
+    begin(all, later) {
       const sp = this.spawn;
       this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
-      this.update(sp.x, sp.z, Infinity);
+      if (later) { sp.y = this.T.height(sp.x, sp.z) + 0.02; this.settled = false; return this.here; }
+      this.update(sp.x, sp.z, Infinity, all ? LOAD : NEAR);
+      this.settle();
+      return this.here;
+    }
+    // once the ground around the start stands, stand the start on it. True when that has just happened.
+    settle() {
+      if (this.settled || this.pending(this.spawn.x, this.spawn.z, NEAR)) return false;
+      const sp = this.spawn;
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
-      return this.here;
+      return (this.settled = true);
     }
 
     groundAt(x, z) {
@@ -45,11 +57,12 @@
     keyOf(tx, tz) { return tx + ',' + tz; }
 
     // tiles that should be standing around (x, z), nearest first
-    wanted(x, z) {
-      const out = [], r = Math.ceil(LOAD / TILE) + 1, cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
+    wanted(x, z, reach) {
+      reach = reach || LOAD;
+      const out = [], r = Math.ceil(reach / TILE) + 1, cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
       for (let tx = cx - r; tx <= cx + r; tx++) for (let tz = cz - r; tz <= cz + r; tz++) {
         const d = this.distTo(tx, tz, x, z);
-        if (d < LOAD) out.push({ tx, tz, d });
+        if (d < reach) out.push({ tx, tz, d });
       }
       return out.sort((a, b) => a.d - b.d);
     }
@@ -58,16 +71,16 @@
       return Math.hypot(dx, dz);
     }
 
-    pending(x, z) { return !!this.job || this.wanted(x, z).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))); }
+    pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!this.job); }
 
     // keep the tiles around (x, z) standing; grow for up to ms milliseconds. Returns true when nothing is left to grow.
-    update(x, z, ms) {
+    update(x, z, ms, reach) {
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const w = this.wanted(x, z).find((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)));
+          const w = this.wanted(x, z, reach).find((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)));
           if (!w) return true;
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
@@ -92,7 +105,7 @@
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
       for (const e of t.extras || []) {
-        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin });
+        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides });
         b.chunk = c; b.extra = true; c.boxes.push(b);
       }
       W.addLedges(c.boxes);
@@ -109,8 +122,9 @@
       for (const s of strips) for (const b of W.query(s[0], -20, s[1], s[2], 420, s[3], q)) out.add(b);
       // things that stand on their own (bars, trunks) reach across seams: whatever they reach into, and whatever
       // reaches into this tile, is worked out again too
-      for (const b of W.query(B.x0, -20, B.z0, B.x1, 420, B.z1, q)) if (b.extra) out.add(b);
-      for (const x of c.boxes) if (x.extra) for (const b of W.query(x.x0 - e, x.y0 - e, x.z0 - e, x.x1 + e, x.y1 + e, x.z1 + e, q)) out.add(b);
+      // (nubs keep to the cell they stand out of)
+      for (const b of W.query(B.x0, -20, B.z0, B.x1, 420, B.z1, q)) if (b.extra && b.kind !== 'nub') out.add(b);
+      for (const x of c.boxes) if (x.extra && x.kind !== 'nub') for (const b of W.query(x.x0 - e, x.y0 - e, x.z0 - e, x.x1 + e, x.y1 + e, x.z1 + e, q)) out.add(b);
       return [...out];
     }
 

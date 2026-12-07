@@ -11,7 +11,7 @@ const sig = (W) => W.ledges.map((L) => [L.y, L.e, L.lo, L.hi, L.cls, L.nx, L.nz]
 
 for (let s = 1; s <= N; s++) {
   const R = new PA.Region(s * 977), T = R.T, S = T.summit, st = T.start;
-  R.begin();
+  R.begin(true);
   let worst = 0, most = 0, steps = 0;
   for (let f = 0.05; f <= 1.0001; f += 0.05) {
     const x = st.x + (S.x - st.x) * f, z = st.z + (S.z - st.z) * f, t0 = Date.now();

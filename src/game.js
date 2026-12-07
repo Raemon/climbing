@@ -79,7 +79,8 @@
       this.R.reset();
       const reg = (this.region = new PA.Region(this.run.seed));
       this.R.setTerrain(reg.T);
-      const c = reg.begin();
+      // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
+      const c = reg.begin(false, true);
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -95,6 +96,13 @@
       this.shown = {}; this.hintId = null; this.surface = 'rock';
       for (const k in this.held) this.held[k] = false;
       this.R.warm();
+    }
+
+    // the start's ground has grown: put the climber on it
+    placeAtStart() {
+      const pl = this.player, sp = this.region.spawn;
+      pl.reset(sp);
+      this.camPY = this.camY = pl.eye.y;
     }
 
     // what the region raised and let go of since last asked, handed to the renderer
@@ -488,7 +496,7 @@
 
     advance(dt) {
       this.clock += dt;
-      const st = this.state, sim = st === 'play' || st === 'dead' || st === 'won';
+      const st = this.state, sim = (st === 'play' || st === 'dead' || st === 'won') && this.region.settled;
       if (sim) {
         this.acc += dt; let n = 0;
         while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; }
@@ -502,7 +510,11 @@
       // the rock around the climber, grown a few milliseconds a frame
       if (st !== 'over') {
         const p = this.player.pos;
-        this.region.update(p.x, p.z, st === 'title' ? 10 : 5);
+        // rock about to be within a stride or two is grown before anything else, whatever it costs the frame
+        const near = this.region.pending(p.x, p.z, 12);
+        this.region.update(p.x, p.z, !this.region.settled ? 60 : near ? 24 : st === 'title' ? 10 : 5);
+        if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
+        if (this.region.settle()) this.placeAtStart();
       }
       this.drain(false);
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
@@ -606,7 +618,9 @@
 
       // fades
       const fr = this.fadeRate || 1;
-      this.fade += clamp(this.fadeTo - this.fade, -fr * dt, fr * dt);
+      // the mountain is kept dark until the ground at the start has grown, then comes up out of it
+      const to = this.region.settled ? this.fadeTo : Math.max(this.fadeTo, 1);
+      this.fade += clamp(to - this.fade, -fr * dt, fr * dt);
       let fade = this.fade, fadeCol = this.fadeCol;
       if (pl.mode === 'dead') {
         if (this.deathCause === 'abyss') { fade = Math.max(fade, smoothstep(0.0, 1.1, pl.deadT)); const a = this.chunk.place.look.abyss; fadeCol = [a[0] * 0.5, a[1] * 0.5, a[2] * 0.5]; }
@@ -728,7 +742,7 @@
         view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0, first: false, hideHead: false }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
         third(on) { if ((g.set.view === 'third') !== !!on) g.toggleView(); },
-        run(seed) { g.manual = true; g.newRun(seed); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
+        run(seed) { g.manual = true; g.newRun(seed); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
         info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.chunk.place.id, alt: g.altitude(), chunks: g.region.chunks.length, building: g.R.jobs.length }; },
         chunk() { return g.chunk; },
         region() { return g.region; },

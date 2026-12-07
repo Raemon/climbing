@@ -20,7 +20,8 @@
 
   function plain(U, color, o) {
     const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.82, metalness: 0, envMapIntensity: 0.5 }, o));
-    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); };
+    // the climber moves: hatched on the page, not on the cloth
+    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U, { uInk: { value: 0 } }); };
     m.customProgramCacheKey = () => 'pa-plain';
     return m;
   }
@@ -28,7 +29,7 @@
   function cloth(U, color, o) {
     const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0, envMapIntensity: 0.45 }, o));
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U);
+      Object.assign(sh.uniforms, U, { uInk: { value: 0 } });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vObjP;
@@ -41,7 +42,7 @@
           float wear = pbN(vObjP * 40.0) * 0.6 + pbN(vObjP * 110.0) * 0.4;
           diffuseColor.rgb *= 0.9 + 0.1 * weave + 0.16 * (wear - 0.5); }`);
     };
-    m.customProgramCacheKey = () => 'pa-cloth';
+    m.customProgramCacheKey = () => 'pa-weave';
     return m;
   }
 
