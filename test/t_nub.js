@@ -10,7 +10,7 @@ const fail = (...a) => { fails++; console.log('  FAIL', ...a); };
 
 // the mountain around the start and on the way up from it
 const R = new PA.Region(1013), W = R.world, st = R.T.start, sm = R.T.summit;
-R.begin();
+R.begin(true);
 R.update(st.x + (sm.x - st.x) * 0.2, st.z + (sm.z - st.z) * 0.2, Infinity);
 
 // nubs over open ground: where a body can stand against the face under one, its top 1.3 to 2.2 m up
