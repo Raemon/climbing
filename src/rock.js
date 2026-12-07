@@ -456,9 +456,10 @@
       hi = 0.6 * paStipple(w + 0.007, 0.025, 0.0025, 0.4, 8.0);
       return m;
     }
-    // where moss grows: a crisp-edged shape, gathering in corners where the rock closes in (nook: 0 open … 1 shut in)
+    // where moss grows on bare rock: a crisp-edged shape, now and then, on open rock; insets and corners where the
+    // rock closes in stay bare stone (nook: 0 open … 1 shut in)
     float paMoss(vec3 p, float amt, float nook){
-      float m = paN3(p * 0.9 + 13.0) * 0.5 + paN3(p * 3.3 + 1.0) * 0.3 + mix(0.5, paN3(p * 13.0), paVis(0.03)) * 0.2 + nook * 0.35;
+      float m = paN3(p * 0.9 + 13.0) * 0.5 + paN3(p * 3.3 + 1.0) * 0.3 + mix(0.5, paN3(p * 13.0), paVis(0.03)) * 0.2 - nook * 0.4;
       return paStep(1.0 - amt * 0.75, m) * step(0.005, amt);
     }
     // lichen: rosettes a few centimetres across, in the stretch's accent, scattered as thick as it has them (amt)
@@ -503,7 +504,7 @@
                 vec3 r = paRock(P, wuv, 0.0, L, hr, ir);
                 float lw = 0.9 * paLichen(P, wuv, L.more.y) * (1.0 - hold);
                 r = mix(r, L.acc * (0.92 + 0.16 * paN3(P * 9.0)), lw); ir *= 1.0 - lw;
-                float mw = paMoss(P, moss * 0.5, nook); vec3 mc = paMossCol(P, wuv, L, mh);
+                float mw = paMoss(P, moss * 0.3, nook); vec3 mc = paMossCol(P, wuv, L, mh);
                 r = mix(r, mc, mw); ir = mix(ir, mh, mw); hr += mw * 0.01;
                 vec3 e = r;
                 if (earth > 0.01) { e = paSoil(P, wuv, 1.0, L, he, ie); e = paGrass(P, wuv, e, moss * 0.35, 1.0, L, he, ie); }
@@ -514,7 +515,7 @@
                 vec3 r = paRock(P, tuv, 1.0, L, hr, ir);
                 float lt_ = 0.9 * paLichen(P + 3.0, tuv, L.more.y) * (1.0 - hold);
                 r = mix(r, L.acc * (0.92 + 0.16 * paN3(P * 9.0)), lt_); ir *= 1.0 - lt_;
-                float mt = paMoss(P, moss, nook); vec3 mc = paMossCol(P, tuv, L, mh);
+                float mt = paMoss(P, moss * 0.45, nook); vec3 mc = paMossCol(P, tuv, L, mh);
                 r = mix(r, mc, mt); ir = mix(ir, mh, mt); hr += mt * 0.012;
                 vec3 e = r;
                 if (earth > 0.01) { e = paSoil(P, tuv, 0.0, L, he, ie); e = paGrass(P, tuv, e, moss, 0.0, L, he, ie); }
