@@ -56,22 +56,12 @@ module.exports = async (page, shot) => {
   }
   if (want('scramble')) {
     // steep ground (a hillside band, not a riser): face up it and walk
-    const got = await page.evaluate(() => {
-      const T = PA.game.region.T, st = T.start;
-      for (let i = 0; i < 6000; i++) {
-        const x = st.x + Math.sin(i * 7.1) * (5 + i * 0.03), z = st.z + Math.cos(i * 5.3) * (5 + i * 0.03);
-        const o = T.heightG(x, z), gl = Math.hypot(o[1], o[2]);
-        if (gl < 0.75 || gl > 1.2 || o[5] > 3 || T.crevasseAt(x, z).hw > 0) continue;
-        const yaw = Math.atan2(-o[1] / gl, -o[2] / gl);
-        PA.debug.go(x, z, yaw); PA.debug.settle(); PA.debug.look(yaw, 0.1); PA.debug.sim(10);
-        return { x, z, gl };
-      }
-      return null;
-    });
+    const got = require('./spot').findScrambleSpot(seed);
+    if (got) await page.evaluate((sp) => { PA.debug.go(sp.x, sp.z, sp.yaw); PA.debug.settle(); PA.debug.look(sp.yaw, 0.1); PA.debug.sim(10); }, got);
     console.log('scramble at', JSON.stringify(got));
     await key('f', true);
     for (let k = 0; k < 4; k++) {
-      await page.evaluate(() => PA.debug.sim(25));
+      await page.evaluate(() => PA.debug.sim(18));
       console.log('scramble', await page.evaluate(() => PA.game.R.body.scramble.toFixed(2)));
       await side(Math.PI * 0.45, 3.0, 0.2); await shot('body_scramble_' + k);
     }

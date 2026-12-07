@@ -247,7 +247,7 @@
       let scrT = 0;
       if (grounded && !pl.sliding && !pl.crouched && pl.rollT <= 0) {
         const gA = this.ground(w, pl.pos.x + f.x * 0.55, pl.pos.y, pl.pos.z + f.z * 0.55, 1.1, 0.3);
-        if (gA !== null) scrT = smoothstep(0.42, 0.85, (gA - pl.pos.y) / 0.55) * (sp > 0.3 ? 1 : 0.7);
+        if (gA !== null) scrT = smoothstep(0.32, 0.75, (gA - pl.pos.y) / 0.55) * (sp > 0.3 ? 1 : 0.7);
       }
       this.scramble += (scrT - this.scramble) * (1 - Math.exp(-(scrT > this.scramble ? 7 : 4) * dt));
 
