@@ -101,5 +101,33 @@ const click = (pl, k, x, y, after) => run(pl, 0.05 + after, (t, want, p) => { ai
   click(pl, 1, 0.45, 2.3, 0.6);
   check('no crossing: it takes a hold on its own side', pl.hands[1].state === 'grip' && pl.hands[1].hold.x > 0.2, st(pl));
 }
+{
+  // what is meant is what is looked at. A slab of rock stands in front of you, a ledge hidden behind it: looking at
+  // the face of the slab below its lip means the lip, not the ledge behind that happens to lie along the line of sight
+  const w = new PA.World();
+  w.add(-20, -1, -20, 20, 0, 20);
+  w.add(-0.8, 0, 0.9, 0.8, 1.9, 0.95);
+  w.add(-0.8, 0, 0.2, 0.8, 1.8, 0.6);
+  w.killY = -30; w.buildLedges();
+  const pl = new PA.Player(w); pl.reset({ x: 0, y: 0.05, z: 1.3, yaw: 0 });
+  run(pl, 0.3);
+  const hidden = w.ledges.some((L) => Math.abs(L.y - 1.8) < 0.01 && Math.abs(L.e - 0.6) < 0.01 && L.nz > 0);
+  const S = pl.shoulder(pl.hands[0], {});
+  check('picking: (the ledge behind the slab is there, and in reach)', hidden && Math.hypot(S.y - 1.8, S.z - 0.6) < PA.TUNE.groundReach - 0.03, [w.ledges.length, S]);
+  run(pl, 0.2, (t, want, p) => { aimAt(p, want, -0.1, 1.75, 0.95); });
+  const g = pl.findGrip(pl.hands[0], true, true);
+  check('picking: looking at the face of a slab below its lip means the lip, not a ledge hidden behind it', !!g && Math.abs(g.y - 1.9) < 0.01 && Math.abs(g.z - 0.95) < 0.01, g && [g.x, g.y, g.z]);
+}
+{
+  // two edges, one above the other: the one nearer the crosshair, whichever it is; and nothing far from where you look
+  const pl = setupT([{ x: 0, y: 1.75, w: 0.4 }, { x: 0, y: 2.1, w: 0.4 }]);
+  const at = (y) => { run(pl, 0.1, (t, want, p) => { aimAt(p, want, -0.05, y, 0.06); }); return pl.findGrip(pl.hands[0], true, true); };
+  let g = at(1.83);
+  check('picking: just above the lower of two edges means the lower', !!g && Math.abs(g.y - 1.75) < 0.01, g && g.y);
+  g = at(2.02);
+  check('picking: just below the upper means the upper', !!g && Math.abs(g.y - 2.1) < 0.01, g && g.y);
+  g = at(1.0);
+  check('picking: looking at bare rock well away from any edge means nothing', !g, g && g.y);
+}
 console.log('fails', fails);
 process.exit(fails ? 1 : 0);
