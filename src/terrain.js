@@ -76,8 +76,9 @@
     }
     // nubs: knobs and flakes that stand out of the face, on a lattice of their own. Each juts out as far as a
     // fingertip, half a pad or a whole hand and is never deeper than that, so a hand can take its top but no foot or
-    // body can stand on it. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width, h: height,
-    // off: how far its middle is from the cell's, top: its top as a share of the cell's height }
+    // body can stand on it. Knobs are a hand wide or less, a few only two fingers; flakes are long, thin and shallow,
+    // a fingertip edge to shuffle along. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width,
+    // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
       const sp = this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
@@ -85,10 +86,11 @@
       if ((h & 255) > 90) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
-      const q = (h >>> 24) & 255;
+      const q = (h >>> 24) & 255, g = PA.hashInt(h, 0x6c8e9cf5), top = 0.6 + 0.25 * (((g >>> 20) & 7) / 7);
+      if ((g & 7) === 0) return { dd: q < 128 ? 0.03 : 0.05, w: 0.3 + 0.14 * (((g >>> 12) & 15) / 15), h: 0.045 + 0.02 * (((g >>> 6) & 3) / 3), top, off: sc - ps };
       return {
-        dd: q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((h >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((h >>> 12) & 15) / 15),
-        h: 0.07 + 0.07 * (((h >>> 6) & 3) / 3), top: 0.55 + 0.3 * (((h >>> 20) & 7) / 7), off: sc - ps,
+        dd: q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((g >>> 12) & 15) / 15),
+        h: 0.07 + 0.07 * (((g >>> 6) & 3) / 3), top, off: sc - ps,
       };
     }
     // where the first hold is out of reach from the ground: jump for it, or kick off the wall
@@ -439,9 +441,10 @@
       // where along a face [lo, hi] the slot lies (NaN: it does not fit)
       const slotAt = (nt, lo, hi) => { const a = clamp(lo + nt.u * (hi - lo) - nt.w / 2, lo + 0.03, hi - 0.03 - nt.w); return a >= lo + 0.029 ? a : NaN; };
       // nubs: a knob standing out of a cell in the middle of a face (rock above and below it, open air in front for a
-      // body's height), on a riser or on hillside steep enough to show a face. Never under, over or in an inset, and
-      // never where a riser's foot is kept blank.
-      const NB = new Map();
+      // body's height), on a riser, a crevasse wall or hillside steep enough to show a face. Never under, over or in
+      // an inset, never on or in front of anything built, never where a riser's foot is kept blank, and never just
+      // under or over an edge the face already has, where it would be in the way of the fingers on that edge.
+      const NB = new Map(), NE = [new Float64Array(4), new Float64Array(4), new Float64Array(4)];
       const nubAt = (ci, k, cj) => {
         if (ci < 0 || ci >= TN || cj < 0 || cj >= TN || k <= kmin + 1 || k >= kmax - 1) return null;
         const c = (cj + 1) * CN + (ci + 1), key = c * NL + (k - kmin);
@@ -449,15 +452,23 @@
         if (nb !== undefined) return nb;
         nb = null;
         const g = G(ci, cj);
-        if (!ruinV(ci, k, cj) && solid(ci, k, cj) && solid(ci, k - 1, cj) && solid(ci, k + 1, cj) && solid(ci, k + 2, cj) && !notchAt(ci, k, cj) && !notchAt(ci, k + 1, cj) && !notchAt(ci, k - 1, cj)) {
+        let rock = true;
+        for (let kk = k - 1; kk <= k + 2 && rock; kk++) if (!solid(ci, kk, cj) || ruinV(ci, kk, cj)) rock = false;
+        if (rock && !notchAt(ci, k, cj) && !notchAt(ci, k + 1, cj) && !notchAt(ci, k - 1, cj)) {
           let side = -1, bd = -0.3;
           for (let q = 0; q < 4; q++) {
             const dx = q === 0 ? -1 : q === 1 ? 1 : 0, dz = q === 2 ? -1 : q === 3 ? 1 : 0;
             let open = true;
-            for (let kk = k - 1; kk <= k + 2 && open; kk++) if (solid(ci + dx, kk, cj + dz) || ruinV(ci + dx, kk, cj + dz) >= 4) open = false;
+            for (let kk = k - 1; kk <= k + 2 && open; kk++) if (solid(ci + dx, kk, cj + dz) || ruinV(ci + dx, kk, cj + dz)) open = false;
             if (!open) continue;
             const dot = dx * NX[g] + dz * NZ[g];
             if (dot > bd) { bd = dot; side = q; }
+          }
+          if (side >= 0) {
+            // the rock below, at and above the cell: an edge is wherever the rock over it stands further back
+            ext(ci, k - 1, cj, NE[0]); ext(ci, k, cj, NE[1]); ext(ci, k + 1, cj, NE[2]);
+            const back = (lo, hi) => hi[0] > lo[0] + 0.005 || hi[1] < lo[1] - 0.005 || hi[2] > lo[2] + 0.005 || hi[3] < lo[3] - 0.005;
+            if (back(NE[0], NE[1]) || back(NE[1], NE[2])) side = -1;
           }
           if (side >= 0) {
             const x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
