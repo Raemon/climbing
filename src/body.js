@@ -20,8 +20,7 @@
 
   function plain(U, color, o) {
     const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.82, metalness: 0, envMapIntensity: 0.5 }, o));
-    // the climber moves: hatched on the page, not on the cloth
-    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U, { uInk: { value: 0 } }); };
+    m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, U); };
     m.customProgramCacheKey = () => 'pa-plain';
     return m;
   }
@@ -29,7 +28,7 @@
   function cloth(U, color, o) {
     const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0, envMapIntensity: 0.45 }, o));
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U, { uInk: { value: 0 } });
+      Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vObjP;

@@ -292,7 +292,7 @@
 
     // ------------------------------------------------------------ one tile, as voxels
     // A generator: yields now and then so a tile can be grown over several frames. Its return value is the tile:
-    // { tx, tz, x0, z0, boxes: [box specs], mesh: {pos, nrm, shade}, tops, props, y0, y1 }
+    // { tx, tz, x0, z0, boxes: [box specs], mesh: {pos, nrm, shade, mat, earth}, tops, props, y0, y1 }
     *tile(tx, tz) {
       const T = this, M = this.M;
       const X0 = tx * TILE, Z0 = tz * TILE;
@@ -649,12 +649,38 @@
       }
 
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
-      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), curMat = 0;
+      // and with each face, how much it is earth rather than bare rock (0..255)
+      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), curMat = 0, curEarth = 0;
       const tops = [];
       const grow = () => {
         cap *= 2;
-        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap);
-        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); pos = p; nrm = n; shade = sh; mt = m;
+        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap);
+        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); e.set(ea); pos = p; nrm = n; shade = sh; mt = m; ea = e;
+      };
+      // per column, how much it is earth: a bench or gentle hillside is, steep hillside and a crevasse's walls are not,
+      // and the face of a riser (wherever it has been pushed in or out to) is rock even where it steps back cell by cell
+      const ET = new Float32Array(CN * CN), ES = new Float32Array(CN * CN);
+      for (let cj = -1; cj <= TN; cj++) for (let ci = -1; ci <= TN; ci++) {
+        const g = G(ci, cj), f = UU[g] - Math.floor(UU[g]), near = Math.min(f, 1 - f) / GU[g];
+        const sl = Math.hypot(H[g + 2] - H[g - 2], H[g + 2 * GN] - H[g - 2 * GN]) / (4 * XZ);
+        const crev = CW[g] > 0 && Math.abs(f - 0.5) < (CW[g] + 0.6) * GU[g] ? 1 : 0;
+        const c = (cj + 1) * CN + ci + 1;
+        ET[c] = (1 - smoothstep(0.9, 1.8, sl)) * (1 - crev);
+        ES[c] = ET[c] * (DR[g] >= 3.2 ? smoothstep(1.2, 2.8, near) : 1);
+      }
+      // a riser no taller than a step or two is a bank of earth, a tall one is rock
+      const sideEarth = (ci, k, cj, dx, dz) => {
+        if (ES[(cj + 1) * CN + ci + 1] < 0.004) return 0;
+        let n = 1;
+        for (let u = 1; u < 8 && solid(ci, k + u, cj) && !solid(ci + dx, k + u, cj + dz); u++) n++;
+        for (let u = 1; u < 8 && solid(ci, k - u, cj) && !solid(ci + dx, k - u, cj + dz); u++) n++;
+        return Math.round(255 * Math.min(ES[(cj + 1) * CN + ci + 1], 1 - smoothstep(2.5, 6.5, n)));
+      };
+      // a top among neighbours within a step of it is ground; a narrow ledge on a face is rock
+      const topEarth = (ci, k, cj) => {
+        let n = 0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && solid(ci + a, k - 1, cj + b) && !solid(ci + a, k + 2, cj + b)) n++;
+        return Math.round(255 * Math.min(ET[(cj + 1) * CN + ci + 1], smoothstep(3.5, 7.5, n)));
       };
       const QV = new Float64Array(12), QS = new Float64Array(4), ORD = [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]];
       // one open face. ax: 0 = x (a: z, b: y), 1 = y (a: x, b: z), 2 = z (a: x, b: y); sg: which way it faces
@@ -683,7 +709,7 @@
           const q = ord[t], i3 = nv * 3;
           pos[i3] = QV[q * 3]; pos[i3 + 1] = QV[q * 3 + 1]; pos[i3 + 2] = QV[q * 3 + 2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = ax === 1 ? sg : 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          mt[nv] = curMat; shade[nv++] = QS[q];
+          mt[nv] = curMat; ea[nv] = curEarth; shade[nv++] = QS[q];
         }
       };
       const rectDiff = cutRect;
@@ -706,6 +732,7 @@
             for (let s = 0; s < 4; s++) {
               const dx = s === 0 ? -1 : s === 1 ? 1 : 0, dz = s === 2 ? -1 : s === 3 ? 1 : 0;
               const ax = dx ? 0 : 2, sg = dx || dz, plane = EE[s];
+              curEarth = curMat ? 0 : sideEarth(ci, k, cj, dx, dz);
               const lo0 = dx ? EE[2] : EE[0], hi0 = dx ? EE[3] : EE[1];
               if (nt && nt.s === s) {
                 const a0 = slotAt(nt, lo0, hi0);
@@ -728,6 +755,7 @@
             }
             // a nub: its face, top, underside and cheeks
             const nb = nubAt(ci, k, cj), nbx = nb && nubBox(nb, k, EE);
+            curEarth = 0;
             if (nbx) {
               const lat = nb.s < 2, sg = nb.s & 1 ? 1 : -1, ax = lat ? 0 : 2, wax = lat ? 2 : 0;
               const d0 = lat ? nbx.x0 : nbx.z0, d1 = lat ? nbx.x1 : nbx.z1, a0 = lat ? nbx.z0 : nbx.x0, a1 = lat ? nbx.z1 : nbx.x1;
@@ -737,6 +765,7 @@
               quad(1, 1, nbx.y1, fx0, fx1, fz0, fz1, ci, k, cj, tint * 1.1); quad(1, -1, nbx.y0, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
             }
             // top
+            curEarth = curMat ? 0 : topEarth(ci, k, cj);
             const emitTop = (x0, x1, z0, z1) => {
               quad(1, 1, yb, x0, x1, z0, z1, ci, k, cj, tint);
               tops.push((x0 + x1) / 2, yb, (z0 + z1) / 2, (x1 - x0) * (z1 - z0));
@@ -745,6 +774,7 @@
             else rectDiff(EE, ext(ci, k + 1, cj, N2), emitTop);
             // underside
             if (ya > BOTTOM + 1e-6) {
+              curEarth = 0;
               const emitBot = (x0, x1, z0, z1) => quad(1, -1, ya, x0, x1, z0, z1, ci, k, cj, tint * 0.9);
               if (!solid(ci, k - 1, cj)) emitBot(EE[0], EE[1], EE[2], EE[3]);
               else rectDiff(EE, ext(ci, k - 1, cj, N2), emitBot);
@@ -781,7 +811,7 @@
       }
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv) },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv) },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
@@ -824,6 +854,6 @@
     }
   }
 
-  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM });
+  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS });
   PA.Terrain = Terrain;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
