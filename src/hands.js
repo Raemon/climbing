@@ -83,7 +83,7 @@
   function skinMaterial(U, chalk) {
     const m = new THREE.MeshPhysicalMaterial({ color: 0xc8957a, roughness: 0.58, metalness: 0.0, sheen: 0.35, sheenRoughness: 0.6, sheenColor: 0xffd8c0, envMapIntensity: 0.6 });
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, U);
+      Object.assign(sh.uniforms, U, { uInk: { value: 0 } }); // hands move with the eye: hatched on the page, not on the skin
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP; varying vec3 vObjN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position; vObjN = normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vObjP; varying vec3 vObjN; uniform float uGlow;
