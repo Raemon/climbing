@@ -12,7 +12,8 @@
 // tall. Near a riser the face is moved in or out. It may lean out as it rises, and has pockets and seams cut back into
 // it, but nothing is ever pushed out to stand on. Each voxel's open sides are trimmed back to where the surface
 // crosses, never further out than the rock above it. Insets are then cut into single face cells: slots as deep as a
-// fingertip, half a pad or a hand, some only two fingers wide.
+// fingertip, half a pad or a hand, some only two fingers wide. And nubs stand out of faces, on risers and on steep
+// hillside alike: knobs no deeper than a hand, which a hand can take but a body slides past.
 // The holds are not placed. They are the edges the faces happen to have. What is built on the mountain comes from
 // ruins.js and is rasterised into the same voxels.
 (function (root) {
@@ -72,6 +73,23 @@
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
       return { dd: q < 100 ? 0.028 : q < 190 ? 0.065 : 0.15, w: ((h >>> 3) & 3) === 0 ? 0.075 : 0.16 + 0.26 * (((h >>> 12) & 15) / 15), off: sc - ps };
+    }
+    // nubs: knobs and flakes that stand out of the face, on a lattice of their own. Each juts out as far as a
+    // fingertip, half a pad or a whole hand and is never deeper than that, so a hand can take its top but no foot or
+    // body can stand on it. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width, h: height,
+    // off: how far its middle is from the cell's, top: its top as a share of the cell's height }
+    nub(x, y, z, nx, nz) {
+      const sp = this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
+      const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
+      const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
+      if ((h & 255) > 90) return null;
+      const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
+      if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
+      const q = (h >>> 24) & 255;
+      return {
+        dd: q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((h >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((h >>> 12) & 15) / 15),
+        h: 0.07 + 0.07 * (((h >>> 6) & 3) / 3), top: 0.55 + 0.3 * (((h >>> 20) & 7) / 7), off: sc - ps,
+      };
     }
     // where the first hold is out of reach from the ground: jump for it, or kick off the wall
     blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > 0.42; }
@@ -420,6 +438,51 @@
       };
       // where along a face [lo, hi] the slot lies (NaN: it does not fit)
       const slotAt = (nt, lo, hi) => { const a = clamp(lo + nt.u * (hi - lo) - nt.w / 2, lo + 0.03, hi - 0.03 - nt.w); return a >= lo + 0.029 ? a : NaN; };
+      // nubs: a knob standing out of a cell in the middle of a face (rock above and below it, open air in front for a
+      // body's height), on a riser or on hillside steep enough to show a face. Never under, over or in an inset, and
+      // never where a riser's foot is kept blank.
+      const NB = new Map();
+      const nubAt = (ci, k, cj) => {
+        if (ci < 0 || ci >= TN || cj < 0 || cj >= TN || k <= kmin + 1 || k >= kmax - 1) return null;
+        const c = (cj + 1) * CN + (ci + 1), key = c * NL + (k - kmin);
+        let nb = NB.get(key);
+        if (nb !== undefined) return nb;
+        nb = null;
+        const g = G(ci, cj);
+        if (!ruinV(ci, k, cj) && solid(ci, k, cj) && solid(ci, k - 1, cj) && solid(ci, k + 1, cj) && solid(ci, k + 2, cj) && !notchAt(ci, k, cj) && !notchAt(ci, k + 1, cj) && !notchAt(ci, k - 1, cj)) {
+          let side = -1, bd = -0.3;
+          for (let q = 0; q < 4; q++) {
+            const dx = q === 0 ? -1 : q === 1 ? 1 : 0, dz = q === 2 ? -1 : q === 3 ? 1 : 0;
+            let open = true;
+            for (let kk = k - 1; kk <= k + 2 && open; kk++) if (solid(ci + dx, kk, cj + dz) || ruinV(ci + dx, kk, cj + dz) >= 4) open = false;
+            if (!open) continue;
+            const dot = dx * NX[g] + dz * NZ[g];
+            if (dot > bd) { bd = dot; side = q; }
+          }
+          if (side >= 0) {
+            const x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
+            let ok = true;
+            if (DR[g] >= 3.2) {
+              const f = UU[g] - Math.floor(UU[g]), base = (1 - f) / GU[g] < f / GU[g] ? H0[g] - DR[g] * f : H0[g] - DR[g] * f - DR[g];
+              if (y - base < 2.7 && C.blankFoot(x, z)) ok = false;
+            }
+            const dx = side === 0 ? -1 : side === 1 ? 1 : 0, dz = side === 2 ? -1 : side === 3 ? 1 : 0;
+            const sh = ok ? C.nub(x, y, z, dx, dz) : null;
+            if (sh) nb = { s: side, dd: sh.dd, w: sh.w, h: sh.h, top: sh.top, u: 0.5 - sh.off };
+          }
+        }
+        NB.set(key, nb);
+        return nb;
+      };
+      // the nub on a cell whose footprint is e, as a box { x0, x1, z0, z1, y0, y1 } (null: it does not fit)
+      const nubBox = (nb, k, e) => {
+        const lat = nb.s < 2, lo = lat ? e[2] : e[0], hi = lat ? e[3] : e[1];
+        const a0 = clamp(lo + nb.u * (hi - lo) - nb.w / 2, lo + 0.03, hi - 0.03 - nb.w);
+        if (a0 < lo + 0.029) return null;
+        const sg = nb.s & 1 ? 1 : -1, pl = e[nb.s], d0 = Math.min(pl, pl + sg * nb.dd), d1 = Math.max(pl, pl + sg * nb.dd);
+        const y1 = (k + nb.top) * YL, y0 = y1 - nb.h;
+        return lat ? { x0: d0, x1: d1, z0: a0, z1: a0 + nb.w, y0, y1 } : { x0: a0, x1: a0 + nb.w, z0: d0, z1: d1, y0, y1 };
+      };
 
       // a solid cell's footprint: its open sides trimmed back to where the surface crosses, and never wider on an open
       // side than the cell above it (so a face can stand straight or lean out, but has no lip to stand on). Worked out
@@ -522,7 +585,7 @@
       };
 
       // ---- boxes: each column a stack of runs of cells that share a footprint
-      const boxes = [], A = new Float64Array(4), B = new Float64Array(4);
+      const boxes = [], nubs = [], A = new Float64Array(4), B = new Float64Array(4);
       let y0 = 1e9, y1 = -1e9;
       for (let cj = 0; cj < TN; cj++) {
         for (let ci = 0; ci < TN; ci++) {
@@ -546,6 +609,9 @@
           for (let k = k0; k <= k1; k++) {
             if (!solid(ci, k, cj)) { if (run) flush(k - 1); continue; }
             ext(ci, k, cj, A);
+            const nb = nubAt(ci, k, cj), nbb = nb && nubBox(nb, k, A);
+            // hands and feet only: a body slides past it, so there is no standing on it
+            if (nbb) nubs.push(Object.assign(nbb, { kind: 'nub', thin: true, sides: 1 << (nb.s ^ 1) }));
             // a cell with an inset: the rock either side of and behind the slot, as boxes of their own
             const nt = notchAt(ci, k, cj);
             if (nt) {
@@ -649,6 +715,16 @@
               if (nlo > lo0) quad(ax, sg, plane, lo0, Math.min(nlo, hi0), ya, yb, ci, k, cj, tint);
               if (nhi < hi0) quad(ax, sg, plane, Math.max(nhi, lo0), hi0, ya, yb, ci, k, cj, tint);
             }
+            // a nub: its face, top, underside and cheeks
+            const nb = nubAt(ci, k, cj), nbx = nb && nubBox(nb, k, EE);
+            if (nbx) {
+              const lat = nb.s < 2, sg = nb.s & 1 ? 1 : -1, ax = lat ? 0 : 2, wax = lat ? 2 : 0;
+              const d0 = lat ? nbx.x0 : nbx.z0, d1 = lat ? nbx.x1 : nbx.z1, a0 = lat ? nbx.z0 : nbx.x0, a1 = lat ? nbx.z1 : nbx.x1;
+              quad(ax, sg, sg > 0 ? d1 : d0, a0, a1, nbx.y0, nbx.y1, ci, k, cj, tint * 1.05);
+              quad(wax, -1, a0, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85); quad(wax, 1, a1, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85);
+              const fx0 = lat ? d0 : a0, fx1 = lat ? d1 : a1, fz0 = lat ? a0 : d0, fz1 = lat ? a1 : d1;
+              quad(1, 1, nbx.y1, fx0, fx1, fz0, fz1, ci, k, cj, tint * 1.1); quad(1, -1, nbx.y0, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
+            }
             // top
             const emitTop = (x0, x1, z0, z1) => {
               quad(1, 1, yb, x0, x1, z0, z1, ci, k, cj, tint);
@@ -686,7 +762,7 @@
       }
 
       // what the ruins bring besides cut stone: bars, rungs, trunks and branches, crowns, and where to say how
-      const extras = [], hints = [], mine = (x, z) => x >= X0 && x < X0 + TILE && z >= Z0 && z < Z0 + TILE;
+      const extras = nubs, hints = [], mine = (x, z) => x >= X0 && x < X0 + TILE && z >= Z0 && z < Z0 + TILE;
       for (const R of rz) {
         for (const e of R.extras) if (mine((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2)) extras.push(e);
         for (const p of R.props) if (mine(p.x, p.z)) props.push(p);
