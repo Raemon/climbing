@@ -8,11 +8,12 @@
     halfW: 0.28, standH: 1.75, crouchH: 1.0, eyeStand: 1.62, eyeCrouch: 0.88,
     hangH: 1.13, hangEye: 1.0,
     gravity: 22, jumpV: 7.2, jumpCut: 2.0,
-    walkSpeed: 4.6, sprintSpeed: 7.4, crouchSpeed: 2.0, momentumTime: 0.9,
-    groundAccel: 48, groundDecel: 62, airAccel: 13,
+    // walking is the default; Shift runs, and a run builds to full speed over momentumTime
+    walkSpeed: 2.8, runSpeed: 6.2, crouchSpeed: 1.4, momentumTime: 0.7, jogFrac: 0.4,
+    groundAccel: 34, groundDecel: 46, airAccel: 12.5,
     coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54,
     hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
-    slideMin: 5.2, slideDecel: 3.2,
+    slideMin: 4.4, slideDecel: 3.2,
     // wallrun
     wrMax: 1.6, wrSpeed: 7.6, wrGrav: 7.5, wrMinSpeed: 3.8,
     kickV: 5.6, kickMax: 6.4,
@@ -20,7 +21,9 @@
     armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38,
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
-    climbUp: 1.35, climbDown: 2.0, climbLat: 1.5, sag: 0.55,
+    feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
+    noCross: 0.06, // how far one hand may reach past the other along the wall
+    climbUp: 1.05, climbDown: 1.6, climbLat: 1.15, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
     dynoMin: 5.6, dynoMax: 9.2, dynoCharge: 0.5,
     catchFail: 17,
@@ -57,6 +60,8 @@
       this.hq = { x: 0, y: 0, z: 0 };
       this.hn = { x: 0, z: 1 };
       this.hands = [newHand(-1), newHand(1)];
+      // where the aiming ray starts: the eye, or (on) a camera behind the climber
+      this.aim = { x: 0, y: 0, z: 0, on: false };
       this._l = [];
       this._hit = { box: null };
       this.ignore = [];
@@ -169,10 +174,13 @@
           h.armed = (down && !h.block) || h.latched;
           if (!h.armed && h.state !== 'free') this.releaseHand(h);
         } else if (inp.grabPressed[i]) {
-          if (h.state === 'grip') {
-            const c = this.findGrip(h, false, true);
-            if (c) this.startReach(h, c); else { h.armed = false; this.releaseHand(h); }
-          } else if (h.armed) { h.armed = false; if (h.state !== 'free') this.releaseHand(h); }
+          if (h.state !== 'free') {
+            // a click frees a hand that holds (or is going for) something; putting it somewhere takes another click
+            const had = h.state === 'grip';
+            h.armed = false; h.cool = Math.max(h.cool, 0.06);
+            if (had) this.releaseHand(h); else { h.state = 'free'; h.hold = null; }
+            if (had) this.emit('freed', { hand: h.side });
+          } else if (h.armed) h.armed = false;
           else { h.armed = true; h.pressT = this.time; }
         }
       }
@@ -274,9 +282,12 @@
           }
           if (ns < 2.6) { this.sliding = false; this.emit('slideEnd'); }
         } else {
-          if (inp.mz > 0.5 && sp > 3.4 && !this.crouched && this.stun <= 0) this.momentum = Math.min(1, this.momentum + dt / T.momentumTime);
+          // Shift runs: straight ahead it builds to full speed, any other way it is a jog
+          const running = inp.run && !this.crouched && this.stun <= 0 && wl > 0.01;
+          if (running && inp.mz > 0.3 && sp > T.walkSpeed * 0.8) this.momentum = Math.min(1, this.momentum + dt / T.momentumTime);
           else this.momentum = Math.max(0, this.momentum - dt * 2.5);
-          let maxS = this.crouched ? T.crouchSpeed : T.walkSpeed + (T.sprintSpeed - T.walkSpeed) * smoothstep(0, 1, this.momentum);
+          const k = Math.max(smoothstep(0, 1, this.momentum), running ? T.jogFrac : 0);
+          let maxS = this.crouched ? T.crouchSpeed : T.walkSpeed + (T.runSpeed - T.walkSpeed) * k;
           if (this.stun > 0) maxS *= 0.45;
           const tx = wx * maxS, tz = wz * maxS;
           const dx = tx - v.x, dz = tz - v.z, dl = Math.hypot(dx, dz);
@@ -819,7 +830,7 @@
       if (this.crouched && this.onGround && this.mode === 'loco') return this.findLowering(h);
       const other = this.hands[h.side < 0 ? 1 : 0];
       const og = other.state !== 'free' && other.hold ? other : null;
-      const e = this.eye, l = this.look;
+      const e = this.eye, l = this.look, ao = this.aim.on ? this.aim : e;
       const S = this.shoulder(h, this._s || (this._s = {}));
       const air = this.mode === 'loco' || this.mode === 'wallrun';
       const grounded = this.onGround && this.mode !== 'hang';
@@ -834,7 +845,7 @@
         const m = L.len < 0.2 ? L.len / 2 : 0.05;
         const lo = L.lo + m, hi = L.hi - m;
         const dd = L.alongZ ? l.z : l.x; // ledge direction dotted with look
-        const wx = e.x - (L.alongZ ? L.e : lo), wy = e.y - L.y, wz = e.z - (L.alongZ ? lo : L.e);
+        const wx = ao.x - (L.alongZ ? L.e : lo), wy = ao.y - L.y, wz = ao.z - (L.alongZ ? lo : L.e);
         const b = dd, d = L.alongZ ? wz : wx, ee = l.x * wx + l.y * wy + l.z * wz;
         const den = 1 - b * b;
         let t = den > 1e-5 ? clamp((d - b * ee) / den, 0, hi - lo) : clamp(d, 0, hi - lo);
@@ -870,6 +881,7 @@
         if (side < 0.02 && S.y > L.y + 0.1) continue; // standing on top of it
         if (grounded && L.y < e.y - 0.32) continue;
         // keep hands apart
+        let matched = false;
         if (og) {
           const o = og.hold;
           const sep = Math.hypot(px - o.x, L.y - o.y, pz - o.z);
@@ -878,10 +890,13 @@
             const oa = (L.alongZ ? o.z : o.x) - lo;
             const sg = h.side * (L.alongZ ? -L.nx : L.nz) > 0 ? 1 : -1; // right hand to the body's right
             let t2 = clamp(oa + sg * 0.2, 0, hi - lo);
-            if (Math.abs(t2 - oa) < 0.15) t2 = clamp(oa - sg * 0.2, 0, hi - lo); // no room that side (the end of a rail): match hands
+            if (Math.abs(t2 - oa) < 0.15) { t2 = clamp(oa - sg * 0.2, 0, hi - lo); matched = true; } // no room that side (the end of a rail): match hands
             if (Math.abs(t2 - oa) < 0.15) continue;
             t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
           }
+          // and never across each other: the left hand goes left of the right one
+          const tx = o.nz, tz = -o.nx;
+          if (!matched && h.side * ((px - o.x) * tx + (pz - o.z) * tz) < -T.noCross) continue;
         }
         // skip the hold being held (when previewing a move) and freshly thrown-from holds
         if (preview && h.hold && Math.hypot(px - h.hold.x, L.y - h.hold.y, pz - h.hold.z) < 0.2) continue;
@@ -892,12 +907,12 @@
           if (Math.hypot(px - g.x, L.y - g.y, pz - g.z) < 0.5) ign = true;
         }
         if (ign) continue;
-        const vx = px - e.x, vy = L.y - e.y, vz = pz - e.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
+        const vx = px - ao.x, vy = L.y - ao.y, vz = pz - ao.z, vl = Math.hypot(vx, vy, vz) || 1e-6;
         let ang = Math.acos(clamp((vx * l.x + vy * l.y + vz * l.z) / vl, -1, 1));
         const moved = Math.abs(px - rawX) + Math.abs(pz - rawZ);
         if (moved > 0.01) {
           // looking at a part of the edge the hand cannot reach still means "that edge"
-          const ux = rawX - e.x, uz = rawZ - e.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
+          const ux = rawX - ao.x, uz = rawZ - ao.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
           ang = Math.min(ang, Math.acos(clamp((ux * l.x + vy * l.y + uz * l.z) / ul, -1, 1)) + 0.12 * moved);
         }
         if (ang > maxAng) continue;
@@ -988,6 +1003,7 @@
           if (this.onGround && this.mode === 'loco' && this.time - h.pressT > 0.35) continue;
           const c = this.findGrip(h);
           if (c) this.startReach(h, c);
+          else if (this.gripMode === 'toggle' && this.mode === 'hang' && this.time - h.pressT > T.feelTime) h.armed = false;
         } else if (((this.tickN + (h.side > 0 ? 2 : 0)) & 3) === 0) {
           // an idle hand: note what it would take, a few times a second, so it can be shown reaching for it
           h.pre = h.armed || h.cool > 0 || this.exhausted || this.stun > 0 ? null : this.findGrip(h);

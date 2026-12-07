@@ -1,6 +1,6 @@
 # Onsight
 
-A first-person climbing game. Each run is generated from a seed, you get one life, and every route ends at the same summit.
+A climbing game, played through the climber's eyes or from just behind them. Each run is generated from a seed, you get one life, and every route ends at the same summit.
 
 The mountain is one island massif, grown from the seed. It rises from the shore through terraces, cliffs full of swallows, sulfur vents, a hermitage, an icefall and a long ridge to a fire on the summit. Nothing on it is laid out for you: the holds are whatever edges the rock happens to have, and the way up is wherever you find one.
 
@@ -21,12 +21,16 @@ Play it at https://raemon.github.io/climbing/
 | | |
 |---|---|
 | Move | W A S D |
+| Run | Shift |
 | Look | Mouse |
-| Left hand / right hand | Left / right mouse button (or Q / E). Click to take a hold, and click again to let go. |
+| Left hand / right hand | Left / right mouse button (or Q / E). Click a free hand to take the hold you look at. Click a holding hand to let go with it; it then follows your eye along the rock until you click it again to place it. |
 | Jump | Space |
-| Crouch, slide, roll | Shift |
+| Crouch, slide, roll | Ctrl (or C) |
+| Through the eyes / from behind | P |
 | Map | Tab |
-| Pause | Esc |
+| Pause | Esc (and Esc again to carry on) |
+
+On the wall, a hand never crosses the other one, and letting go of a hold turns the view toward where the free hand could go next, past the hand still holding on. On rock too steep to walk upright, the climber bends over and puts a hand down ahead. Because Ctrl+W closes a browser tab before the page can stop it, the page asks before it is closed mid-climb.
 
 How long a hand lasts depends on what it is holding: a full edge, half an edge, or fingertips, with two fingers or four, with one hand or two, and whether your feet are on anything.
 
@@ -47,7 +51,9 @@ GitHub Pages serves the `gh-pages` branch, which holds only the built `index.htm
 - `src/core.js`, `noise.js`, `world.js`, `player.js`, `places.js`, `ruins.js`, `terrain.js`, `region.js`: the simulation. Runs in Node with no browser. `terrain.js` is the mountain: heightfield, erosion, bands and faces, and one tile of voxels at a time (collision boxes and the mesh). `ruins.js` decides what is built on each site and rasterises it into the voxels. `region.js` keeps the tiles around the climber standing and recomputes the ledges along their seams.
 - `src/rock.js`: the stone shader (and box-to-rock meshing for the few built things).
 - `src/life.js`: trees, grass, birds, flags, bridges, waterfalls, fires, smoke and other travellers.
-- `src/hands.js`, `render.js`, `audio.js`, `game.js`: drawing, sound, input, screens.
+- `src/hands.js`: the arms and hands: where each hand goes (on a hold, reaching, following the eye, swinging at the side, planted on steep rock) and how it is curled.
+- `src/body.js`: the rest of the climber: head, tunic, belt, legs and boots, and a scarf. The body hangs from the eye the simulation moves; the legs find ground, footholds or the wall for the feet, and the shoulders it makes are where the arms hang from.
+- `render.js`, `audio.js`, `game.js`: drawing, sound, input, the camera (through the eye, or from behind with the rock pushing it in) and screens.
 - `src/shell.html`: the page the scripts are folded into.
 
 ## Tests
@@ -56,4 +62,4 @@ GitHub Pages serves the `gh-pages` branch, which holds only the built `index.htm
 npm test
 ```
 
-Runs the movement, climbing, click-versus-hold, terrain and streaming checks. `t_gen.js` checks that the rock is deterministic, that you can stand at the start, and that holds of every class grow. `t_chain.js` walks from shore to summit and checks that the streamed ledges match a fresh pass. `t_noclick.js` lets a body that never grabs loose at the foot of risers and ruins. It runs, jumps, kicks and vaults, and must not get up a riser. `t_zones.js` counts, tier by tier along the way up, the places that call for each move, and fails if any tier averages fewer than one. `node test/t_holds.js` sends a greedy climber up steep faces it finds and reports how far it gets. The `test/p_*.js` scripts drive the built page in a browser and need Playwright: `node test/probe.js test/p_world.js` photographs the mountain at several heights.
+Runs the movement, climbing, click-versus-hold, terrain and streaming checks. `t_gen.js` checks that the rock is deterministic, that you can stand at the start, and that holds of every class grow. `t_chain.js` walks from shore to summit and checks that the streamed ledges match a fresh pass. `t_noclick.js` lets a body that never grabs loose at the foot of risers and ruins. It runs, jumps, kicks and vaults, and must not get up a riser. `t_zones.js` counts, tier by tier along the way up, the places that call for each move, and fails if any tier averages fewer than one. `node test/t_holds.js` sends a greedy climber up steep faces it finds and reports how far it gets. The `test/p_*.js` scripts drive the built page in a browser and need Playwright: `node test/probe.js test/p_world.js` photographs the mountain at several heights; `p_body.js` photographs the climber standing, walking, running and crouched, and `p_hang.js` on a wall with a hand let go.
