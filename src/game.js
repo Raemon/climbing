@@ -41,7 +41,7 @@
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, grip: 'hold', quality: 'high', calm: calm ? 1 : 0, marks: 1 }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1 }, saved.set || {});
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
@@ -80,7 +80,8 @@
       const c = reg.begin();
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
-      pl.gripMode = this.set.grip;
+      // a click takes a hold and keeps it; another click lets go or moves the hand on
+      pl.gripMode = 'toggle';
       pl.reset(c.spawn);
       this.yaw = c.spawn.yaw; this.pitch = 0.04;
       this.camPY = this.camY = pl.eye.y;
@@ -157,7 +158,6 @@
       const Q = ['low', 'medium', 'high', 'ultra'], q = $('o-quality');
       q.value = Math.max(0, Q.indexOf(S.quality));
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
-      sw('o-grip', 'grip', 'toggle', 'hold', () => { if (this.player) this.player.gripMode = S.grip; });
       sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
       $('keys').innerHTML = WASD + GAP + K('Space') + GAP + K('Shift') + GAP + MS('l') + MS('r') + GAP + K('Tab');
       $('title-cue').innerHTML = MS('l');

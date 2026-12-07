@@ -5,21 +5,23 @@
 //   2. an erosion filter after Rune Skovbo Johansen's ("runevision"): per octave, stripes laid along the downhill
 //      direction carve gullies, and each octave's crests and creases decide where the next, smaller gullies may run,
 //      so drainage branches at every scale,
-//   3. tilted strata that steepen into cliff bands where a slow noise says the rock is hard, and fade back into
-//      slopes where it is soft. The soft places are the breaks in a band: the ways round or up.
+//   3. bands: the slope read as a stack of bands, each with its own height drawn once per seed. Most end in a riser at
+//      least 5 m tall (more than a jump, a kick and a vault together), and some are only steep hillside.
+//      Crevasses split some benches lengthwise.
 // That heightfield is then read as a 3D density and cut into small voxels: half a metre across, a quarter metre
-// tall. Before voxelising, the rock is pushed in and out along the slope by bedding planes (which step back at the top of
-// each bed: edges), lumps, and vertical joints, and only where it is steep. Each voxel's open sides are trimmed back
-// to where the surface crosses, so neighbouring layers differ by anything from a hair to a hand's depth.
-// The holds are not placed. They are edges that happen to be there: jugs where a bed steps back, crimps where two
-// layers nearly line up, nothing where they do.
+// tall. Near a riser the face is moved in or out. It may lean out as it rises, and has pockets and seams cut back into
+// it, but nothing is ever pushed out to stand on. Each voxel's open sides are trimmed back to where the surface
+// crosses, never further out than the rock above it. Insets are then cut into single face cells: slots as deep as a
+// fingertip, half a pad or a hand, some only two fingers wide.
+// The holds are not placed. They are the edges the faces happen to have. What is built on the mountain comes from
+// ruins.js and is rasterised into the same voxels.
 (function (root) {
   'use strict';
   const PA = root.PA;
   const { clamp, lerp, smoothstep } = PA;
 
   const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16;
-  const PEAK = 235, RAD = 300, MAXD = 2.0, WIN = 6, PAD = WIN + 2;
+  const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 2;
   const TAU = Math.PI * 2;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
@@ -30,18 +32,90 @@
   // where on the mountain each stretch lies: by height (as a share of the summit's), and for two tiers, by flank
   const TIERS = [[0, 'cistern'], [0.13, 'galleries', 'aviary'], [0.33, 'foundry', 'choir'], [0.55, 'glass'], [0.76, 'crown']];
 
+
+  // How a riser's face is shaped, as a displacement out of the face (metres; negative is cut back into it).
+  // Nothing here ever pushes rock out further low down than higher up, so the face is straight or overhanging and
+  // there is never a lip to stand on: the holds are all cut in, as pockets and seams, and are only for the hands.
+  class Cliff {
+    constructor(T) { this.T = T; this.M = T.M; this.N = T.N; this.seed = PA.hashInt(T.seed, 404); }
+
+    // pockets: hand-sized holes on a jittered lattice; dense in places, and in others so far apart that the
+    // climber has to throw for the next one
+    sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < -0.22; }
+    // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
+    pocket(x, y, z, nx, nz) {
+      const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
+      const sc = x * -nz + z * nx;
+      const is = Math.floor(sc / sx), iy = Math.floor(y / sy);
+      const h = PA.hashInt(PA.hashInt(is * 73856093, iy * 83492791), this.seed);
+      if ((h & 255) > (sp ? 230 : 248)) return 0;
+      const ps = (is + 0.25 + 0.5 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.2 + 0.6 * (((h >>> 16) & 255) / 255)) * sy;
+      if (Math.abs(sc - ps) >= 0.3 || Math.abs(y - py) >= 0.13) return 0;
+      // most are deep enough for the whole hand; some are only an edge
+      return ((h >>> 5) & 7) < 3 ? 0.35 : 1;
+    }
+    // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
+    seam(x, y, z) {
+      if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
+      const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
+      return u - Math.floor(u) < 0.09 ? 1 : 0;
+    }
+    // insets: slots cut into the face, on a lattice of their own. The edge each leaves is as deep as a fingertip, half
+    // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
+    // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
+    inset(x, y, z, nx, nz) {
+      const sp = this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
+      const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
+      const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
+      if ((h & 255) > 215) return null;
+      const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
+      if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
+      const q = (h >>> 24) & 255;
+      return { dd: q < 100 ? 0.028 : q < 190 ? 0.065 : 0.15, w: ((h >>> 3) & 3) === 0 ? 0.075 : 0.16 + 0.26 * (((h >>> 12) & 15) / 15), off: sc - ps };
+    }
+    // where the first hold is out of reach from the ground: jump for it, or kick off the wall
+    blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > 0.42; }
+    lean(x, z) { return clamp(0.1 + 0.8 * this.N.n2(x / 55 - 13, z / 55 + 6), 0, 0.85); }
+
+    // r: how far up the riser (0 at its foot, 1 at its top); base: the height of its foot
+    face(x, y, z, r, base, nx, nz) {
+      const rr = clamp(r, 0, 1);
+      let d = this.lean(x, z) * Math.pow(rr, 1.6) + 0.22 * this.M.n2(x / 2.7 + 3, z / 2.7 - 1);
+      if (r > 0.03 && r < 0.96) {
+        const foot = y - base < 2.7 && this.blankFoot(x, z);
+        let pk;
+        if (!foot && (pk = this.pocket(x, y, z, nx, nz))) d -= 0.62 * pk;
+        else if (r > 0.08 && this.seam(x, y, z)) d -= 0.62;
+      }
+      return d;
+    }
+  }
+
   class Terrain {
     constructor(seed) {
       this.seed = seed >>> 0;
       this.N = new PA.Noise(this.seed);
       this.M = new PA.Noise(PA.hashInt(this.seed, 77));
       const r = new PA.RNG(PA.hashInt(this.seed, 5));
-      this.dip = [r.range(-0.08, 0.08), r.range(-0.08, 0.08)];
+      this.dip = [r.range(-0.05, 0.05), r.range(-0.05, 0.05)];
+      // the bands of the strata, bottom up: where each starts and how tall it is
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31));
+      // and how much of each is hillside and how much is cliff: some bands are nearly all cliff, others a long slope
+      // with a riser at its top. Every riser is still too tall to get up without hands.
+      this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
+      let at = -7.6;
+      for (let i = 0; i < 80; i++) {
+        const bh = i === 0 ? 7.6 : rb.chance(0.4) ? rb.range(6.2, 9.4) : rb.range(9, 15), most = 1 - 5 / bh;
+        this.B0[i] = at; this.BH[i] = bh; this.BT[i] = most < 0.3 || rb.chance(0.3) ? rb.range(0.06, 0.14) : rb.range(0.3, most);
+        at += bh;
+      }
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
-      this.top = PEAK; this.pads = []; this._g = new Float64Array(3);
+      this.top = PEAK; this.pads = []; this._g = new Float64Array(8);
       this.findSummit();
       this.findStart(r);
+      this.C = new Cliff(this);
+      this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
 
     // ------------------------------------------------------------ the heightfield
@@ -60,12 +134,21 @@
       return PEAK * (body + sh * Math.min(1, body * 3)) * (0.68 + 0.5 * ridge) + 7 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 3) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
     }
 
+    // which band a height (with the dip) falls in
+    bandOf(v) {
+      let n = clamp(Math.floor((v + 7.6) / 10), 0, 79);
+      while (n > 0 && v < this.B0[n]) n--;
+      while (n < 79 && v >= this.B0[n] + this.BH[n]) n++;
+      return n;
+    }
+
     // one octave of gullies: stripes across the downhill direction (dx, dz), blended from jittered cell pivots.
     // Returns [height in -1..1, d/dx, d/dz] (per cell unit) in this._o.
     gully(px, pz, dx, dz) {
       const ix = Math.floor(px), iz = Math.floor(pz), cut = Math.exp(-4.5);
       let c = 0, s = 0, w = 0;
-      for (let i = -1; i <= 2; i++) for (let j = -1; j <= 2; j++) {
+      // every pivot within reach (1.5 cells): fewer, and the height jumps where a pivot drops out
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
         const cx = ix + i, cz = iz + j, h = PA.hashInt(cx * 7919 + cz * 104729, this.seed);
         const ox = px - cx - (h & 1023) / 1023, oz = pz - cz - ((h >>> 10) & 1023) / 1023;
         const wt = Math.exp(-2 * (ox * ox + oz * oz)) - cut;
@@ -92,11 +175,19 @@
 
       // erosion: gullies, finer and finer, each confined by the last
       const fadeT = clamp(h / this.top, 0, 1) * 2 - 1;
-      let cell = 44, amp = 7.5, mask = ease_out(Math.hypot(gx, gz) * 1.4);
+      let cell = 44, amp = 7.5, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
+      // the gullies are steered by the slope of the massif taken over a few metres: at the crease of an arête the
+      // slope turns at once, and stripes steered by it there would fray the rock into needles
+      const E = 6, sgx = this.base(x + E, z) - this.base(x - E, z), sgz = this.base(x, z + E) - this.base(x, z - E);
+      const bl = Math.hypot(sgx, sgz) || 1, bdx = -sgz / bl, bdz = sgx / bl;
+      // and where the massif is nearly flat (tops, saddles) there is no downhill to steer by: no gullies
+      mask *= smoothstep(0.1, 0.35, bl / (2 * E));
       for (let oct = 0; oct < 4; oct++) {
+        // the bands follow the coarse gullies only: the fine ones would fray the risers into needles
+        if (oct === 1) { hs = h; gsx = gx; gsz = gz; }
         const gl = Math.hypot(gx, gz);
         if (gl > 1e-5 && mask > 1e-3) {
-          const o = this.gully(x / cell, z / cell, -gz / gl, gx / gl);
+          const o = this.gully(x / cell, z / cell, bdx, bdz);
           h += amp * lerp(fadeT, o[0], mask);
           gx += amp * mask * o[1] / cell; gz += amp * mask * o[2] / cell;
           mask = pow_inv(mask, 1.5) * ease_out(Math.abs(o.s) * 1.6);
@@ -104,26 +195,29 @@
         cell *= 0.5; amp *= 0.5;
       }
 
-      // strata: benches and cliff bands where the rock is hard
-      const sl = Math.hypot(gx, gz), alt = clamp(h / this.top, 0, 1);
-      const hard = smoothstep(-0.3, 0.3, this.N.fbm2(x / 140 - 20.5, z / 140 + 9.2, 2));
-      const kc = hard * smoothstep(3, 16, h) * smoothstep(0.1, 0.42, sl) * (0.6 + 0.4 * alt);
-      if (kc > 0.01) {
-        const bandH = 8.5 + 4.5 * this.N.n2(x / 190 + 40.1, z / 190 - 3.3), p = 1 + 8 * kc;
-        const u = (h + this.dip[0] * x + this.dip[1] * z) / bandH, f = u - Math.floor(u);
-        const fp = Math.pow(f, p), fac = p * Math.pow(f, p - 1) - 1;
-        h += (fp - f) * bandH;
-        gx += fac * (gx + this.dip[0]); gz += fac * (gz + this.dip[1]);
-      }
-
+      // bands: above the shore the mountain is cut into bands of strata, each a stretch of hillside (anything from a
+      // ledge to a long slope) with a riser at its top. A riser is a step in the height, so there is no ramp up it:
+      // only rock face. The bands follow the bedding (contours of the coarse height plus a gentle dip). Each band's
+      // height and its share of slope are drawn once for the whole mountain, so they do not drift from place to place.
+      const v = hs + this.dip[0] * x + this.dip[1] * z, n = this.bandOf(v), bh = this.BH[n];
+      const U = n + (v - this.B0[n]) / bh, f = U - n;
+      let drop = smoothstep(3, 7, h) * (1 - this.BT[n]) * bh;
+      const gU = Math.hypot(gsx + this.dip[0], gsz + this.dip[1]) / bh;
+      const h0 = h, gx0 = gx, gz0 = gz;
       // the summit and the shore where the climb begins are flattened into something to stand on
+      let pw = 0, py = 0;
       for (const P of this.pads) {
         const d = Math.hypot(x - P.x, z - P.z);
         if (d >= P.r) continue;
         const w = smoothstep(P.r, P.r * 0.4, d);
-        h = lerp(h, P.y, w); gx *= 1 - w; gz *= 1 - w;
+        if (w > pw) { pw = w; py = P.y; }
       }
+      drop *= 1 - pw;
+      h = lerp(h0 - drop * f, py, pw);
+      gx = (gx0 - (drop * (gsx + this.dip[0])) / bh) * (1 - pw); gz = (gz0 - (drop * (gsz + this.dip[1])) / bh) * (1 - pw);
       out[0] = h; out[1] = gx; out[2] = gz;
+      // what a tile needs to cut the risers itself: the height before terracing, the band coordinate, the drop
+      out[3] = lerp(h0, py, pw); out[4] = U; out[5] = drop; out[6] = gU; out[7] = bh;
       return out;
     }
     height(x, z) { return this.heightG(x, z)[0]; }
@@ -182,47 +276,55 @@
     *tile(tx, tz) {
       const T = this, M = this.M;
       const X0 = tx * TILE, Z0 = tz * TILE;
-      // heights on a grid of cell centres, with a margin wide enough for the 3D shaping to reach into
-      const GN = TN + 2 * PAD, gx0 = X0 - PAD * XZ + XZ / 2, gz0 = Z0 - PAD * XZ + XZ / 2;
-      const H = new Float32Array(GN * GN), GX = new Float32Array(GN * GN), GZ = new Float32Array(GN * GN);
+      // the ground on a grid of cell centres, with a margin: the terraced height (H), and what the risers are cut
+      // from: the height before terracing (H0), the band coordinate (UU), the riser's height (DR), the band's
+      // steepness (GU: bands per metre)
+      const GN = TN + 2 * PAD, gx0 = X0 - PAD * XZ + XZ / 2, gz0 = Z0 - PAD * XZ + XZ / 2, GG = GN * GN;
+      const H = new Float32Array(GG), H0 = new Float32Array(GG), UU = new Float64Array(GG), DR = new Float32Array(GG), GU = new Float32Array(GG), BB = new Float32Array(GG);
+      const CV = new Float32Array(GG), CW = new Float32Array(GG); // crevasse depth and half width
+      const NX = new Float32Array(GG), NZ = new Float32Array(GG); // which way the bands face (downhill)
       for (let j = 0; j < GN; j++) {
-        for (let i = 0; i < GN; i++) H[j * GN + i] = this.height(gx0 + i * XZ, gz0 + j * XZ);
+        for (let i = 0; i < GN; i++) {
+          const g = j * GN + i, x = gx0 + i * XZ, z = gz0 + j * XZ, o = this.heightG(x, z);
+          H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
+          const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
+          this.crevasse(x, z, o, CW, CV, g);
+          const f = UU[g] - Math.floor(UU[g]);
+          H[g] = H0[g] - DR[g] * f - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
+        }
         if ((j & 7) === 7) yield;
       }
-      for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
-        const a = Math.max(0, i - 1), b = Math.min(GN - 1, i + 1), c = Math.max(0, j - 1), d = Math.min(GN - 1, j + 1);
-        GX[j * GN + i] = (H[j * GN + b] - H[j * GN + a]) / ((b - a) * XZ);
-        GZ[j * GN + i] = (H[d * GN + i] - H[c * GN + i]) / ((d - c) * XZ);
-      }
-      const bil = (A, x, z) => {
-        let fx = (x - gx0) / XZ, fz = (z - gz0) / XZ;
-        fx = clamp(fx, 0, GN - 1.001); fz = clamp(fz, 0, GN - 1.001);
-        const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * GN + i;
-        return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + GN] * (1 - u) + A[k + GN + 1] * u) * v;
-      };
+      const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
+      const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
 
-      // the rock as a density: positive inside
-      const density = (x, y, z) => {
-        const g0 = bil(GX, x, z), g1 = bil(GZ, x, z), s = Math.hypot(g0, g1);
-        const nx = s > 1e-4 ? g0 / s : 0, nz = s > 1e-4 ? g1 / s : 0;
-        const steep = smoothstep(0.55, 2.0, s);
-        // bedding: each bed swells out of the face and steps back at its top
-        const bed = y * 0.95 + 1.6 * M.n2(x / 23, z / 23) + 0.25 * M.n2(x / 4.1, z / 4.1);
-        const f = bed - Math.floor(bed);
-        const P = smoothstep(0, 0.3, f) - smoothstep(0.86, 1, f);
-        const bedAmp = 0.42 * (0.65 + 0.35 * M.n2(x / 31 + 9.1, z / 31 - 2.7));
-        const w = 0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2) + 0.12 * M.n3(x / 0.9, y / 0.8, z / 0.9);
-        // joints: vertical cracks running across the face
-        const jp = (x * -nz + z * nx) / 2.7 + 0.7 * M.n2(y / 6 + 3.3, (x + z) / 13);
-        let j = Math.cos(jp * TAU);
-        j = j > 0.86 ? ((j - 0.86) / 0.14) * ((j - 0.86) / 0.14) : 0;
-        const disp = ((P - 0.5) * 2 * bedAmp + w) * (0.25 + 0.75 * steep) - 0.6 * j * steep;
-        return bil(H, x + nx * disp, z + nz * disp) - y + 0.35 * w * (1 - steep);
+      // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
+      // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
+      // has pockets and seams cut back into it, but nothing ever sticks out of it to stand on.
+      const density = (ci, k, cj) => {
+        const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
+        const h0 = H0[g], U = UU[g], dr = DR[g], gu = GU[g], f = U - Math.floor(U);
+        const w = 0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2);
+        if (dr < 3.2) return H[g] - y + 0.3 * w;
+        const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
+        let disp = 0, wr = 0;
+        if (near < 2.4) {
+          wr = smoothstep(2.4, 1.3, near);
+          const base = dAbove < dBelow ? h0 - dr * f : h0 - dr * f - dr, r = (y - base) / dr;
+          if (r > -0.05 && r < 1.05) disp = wr * C.face(x, y, z, r, base, NX[g], NZ[g]);
+        }
+        // a crevasse's walls get pockets too, by widening it there
+        let hw = CW[g];
+        if (hw > 0) hw += C.pocket(x, y, z, NX[g], NZ[g]) * 0.55;
+        // the point reads itself as lying disp further up the band, where the ground before terracing is higher too
+        const Us = U + disp * gu, fs = Us - Math.floor(Us);
+        let hT = h0 + disp * gu * BB[g] - dr * fs;
+        if (hw > 0 && Math.abs(f - 0.5) < hw * gu) hT -= CV[g];
+        return hT - y + 0.3 * w * (1 - wr);
       };
 
       // per column (the tile and a ring around it): the band of layers in which the surface can lie
       const CN = TN + 2, NC = CN * CN;
-      const lo = new Float32Array(GN * GN), hi = new Float32Array(GN * GN), tmpLo = new Float32Array(GN * GN), tmpHi = new Float32Array(GN * GN);
+      const lo = new Float32Array(GG), hi = new Float32Array(GG), tmpLo = new Float32Array(GG), tmpHi = new Float32Array(GG);
       for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
         let a = 1e9, b = -1e9;
         for (let k = Math.max(0, i - WIN); k <= Math.min(GN - 1, i + WIN); k++) { const v = H[j * GN + k]; if (v < a) a = v; if (v > b) b = v; }
@@ -239,34 +341,145 @@
         const g = (cj + PAD) * GN + (ci + PAD), c = (cj + 1) * CN + (ci + 1);
         klo[c] = Math.max(Math.floor(BOTTOM / YL), Math.floor((lo[g] - 0.7) / YL));
         khi[c] = Math.ceil((hi[g] + 0.7) / YL);
-        if (klo[c] < kmin) kmin = klo[c];
-        if (khi[c] > kmax) kmax = khi[c];
       }
+      // what people built reaches above and below the ground it stands on
+      const gi0 = tx * TN, gj0 = tz * TN;
+      for (const R of rz) {
+        const b = R.bb;
+        if (!b) continue;
+        for (let cj = Math.max(-1, b.j0 - gj0); cj <= Math.min(TN, b.j1 - gj0); cj++) for (let ci = Math.max(-1, b.i0 - gi0); ci <= Math.min(TN, b.i1 - gi0); ci++) {
+          const c = (cj + 1) * CN + (ci + 1);
+          if (b.k1 + 1 > khi[c]) khi[c] = b.k1 + 1;
+          if (b.k0 - 1 < klo[c]) klo[c] = Math.max(Math.floor(BOTTOM / YL), b.k0 - 1);
+        }
+      }
+      for (let c = 0; c < NC; c++) { if (klo[c] < kmin) kmin = klo[c]; if (khi[c] > kmax) kmax = khi[c]; }
       kmin -= 3; kmax += 3;
       const NL = kmax - kmin + 1, D = scratch('D', NC * NL).fill(NaN);
+      // the ruins, as cells: 1 stone, 2 kept open
+      const RO = new Uint8Array(NC * NL);
+      let anyRuin = false;
+      for (const R of rz) {
+        if (!R.bb) continue;
+        const b = R.bb, ni = b.i1 - b.i0 + 1, nj = b.j1 - b.j0 + 1;
+        for (let cj = Math.max(-1, b.j0 - gj0); cj <= Math.min(TN, b.j1 - gj0); cj++) for (let ci = Math.max(-1, b.i0 - gi0); ci <= Math.min(TN, b.i1 - gi0); ci++) {
+          const c = (cj + 1) * CN + (ci + 1), ii = ci + gi0 - b.i0, jj = cj + gj0 - b.j0;
+          for (let k = Math.max(kmin, b.k0); k <= Math.min(kmax, b.k1); k++) {
+            const v = R.occ[((k - b.k0) * nj + jj) * ni + ii];
+            if (v) { RO[c * NL + (k - kmin)] = v; anyRuin = true; }
+          }
+        }
+      }
       const dv = (ci, k, cj) => {
         const c = (cj + 1) * CN + (ci + 1);
         if (k < klo[c] - 2) return 50;
         if (k > khi[c] + 2) return -50;
         const idx = c * NL + (k - kmin);
         let v = D[idx];
-        if (v !== v) { v = D[idx] = density(X0 + (ci + 0.5) * XZ, (k + 0.5) * YL, Z0 + (cj + 0.5) * XZ); }
+        if (v !== v) {
+          const ro = anyRuin ? RO[idx] : 0;
+          v = D[idx] = ro >= 4 ? 1 : ro === 2 ? -1 : density(ci, k, cj);
+        }
         return v;
       };
       const solid = (ci, k, cj) => dv(ci, k, cj) > 0;
-      // a solid cell's footprint: its open sides trimmed back to where the surface crosses (cached per cell)
-      const EC = scratch('E', NC * NL * 4).fill(NaN);
-      const ext = (ci, k, cj, out) => {
-        const ix = (((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)) * 4;
-        if (k >= kmin && k <= kmax && EC[ix] === EC[ix]) { out[0] = EC[ix]; out[1] = EC[ix + 1]; out[2] = EC[ix + 2]; out[3] = EC[ix + 3]; return out; }
+      // which cells are cut stone (and which tone): 0 for the mountain's own rock
+      const ruinV = (ci, k, cj) => (!anyRuin || k < kmin || k > kmax ? 0 : RO[((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)]);
+      const ruin = (ci, k, cj) => ruinV(ci, k, cj) >= 4;
+      const matOf = (ci, k, cj) => { const v = ruinV(ci, k, cj); return v >= 4 ? v - 2 : v === 3 ? 1 : 0; };
+      // insets: a cell of riser face with a slot cut into its open side, just deep enough for fingertips, half a pad
+      // or a hand. The edge it leaves is the top of the cell below.
+      const NT = new Map();
+      const notchAt = (ci, k, cj) => {
+        if (ci < 0 || ci >= TN || cj < 0 || cj >= TN || k <= kmin || k >= kmax) return null;
+        const c = (cj + 1) * CN + (ci + 1), key = c * NL + (k - kmin);
+        let nt = NT.get(key);
+        if (nt !== undefined) return nt;
+        nt = null;
+        const g = G(ci, cj);
+        if (DR[g] >= 3.2 && CW[g] === 0 && !ruinV(ci, k, cj) && solid(ci, k, cj) && solid(ci, k - 1, cj) && solid(ci, k + 1, cj)) {
+          // the open side that looks most nearly the way the face does
+          let side = -1, n = 0, bd = -2;
+          for (let q = 0; q < 4; q++) {
+            const dx = q === 0 ? -1 : q === 1 ? 1 : 0, dz = q === 2 ? -1 : q === 3 ? 1 : 0;
+            if (solid(ci + dx, k, cj + dz) || solid(ci + dx, k - 1, cj + dz)) continue;
+            n++;
+            const dot = dx * NX[g] + dz * NZ[g];
+            if (dot > bd) { bd = dot; side = q; }
+          }
+          const x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ, f = UU[g] - Math.floor(UU[g]);
+          const base = (1 - f) / GU[g] < f / GU[g] ? H0[g] - DR[g] * f : H0[g] - DR[g] * f - DR[g], r = (y - base) / DR[g];
+          const near = Math.min(f, 1 - f) / GU[g];
+          if (n >= 1 && n <= 2 && near < 1.6 && r > 0.03 && r < 0.96 && !(y - base < 2.7 && C.blankFoot(x, z))) {
+            const sh = C.inset(x, y, z, NX[g], NZ[g]);
+            if (sh) nt = { s: side, dd: sh.dd, w: sh.w, u: 0.5 - sh.off };
+          }
+        }
+        NT.set(key, nt);
+        return nt;
+      };
+      // where along a face [lo, hi] the slot lies (NaN: it does not fit)
+      const slotAt = (nt, lo, hi) => { const a = clamp(lo + nt.u * (hi - lo) - nt.w / 2, lo + 0.03, hi - 0.03 - nt.w); return a >= lo + 0.029 ? a : NaN; };
+
+      // a solid cell's footprint: its open sides trimmed back to where the surface crosses, and never wider on an open
+      // side than the cell above it (so a face can stand straight or lean out, but has no lip to stand on). Worked out
+      // a whole column at a time, top down, and kept.
+      const EC = scratch('E', NC * NL * 4).fill(NaN), RAW = new Float64Array(4);
+      const rawExt = (ci, k, cj, out) => {
         const d0 = dv(ci, k, cj), xc = X0 + (ci + 0.5) * XZ, zc = Z0 + (cj + 0.5) * XZ, h = XZ / 2;
+        if (d0 >= 1 && ruin(ci, k, cj)) { out[0] = xc - h; out[1] = xc + h; out[2] = zc - h; out[3] = zc + h; return out; }
         const off = (d1) => clamp((d0 / (d0 - d1)) * XZ, 0.06, h);
         let d;
         out[0] = (d = dv(ci - 1, k, cj)) > 0 ? xc - h : xc - off(d);
         out[1] = (d = dv(ci + 1, k, cj)) > 0 ? xc + h : xc + off(d);
         out[2] = (d = dv(ci, k, cj - 1)) > 0 ? zc - h : zc - off(d);
         out[3] = (d = dv(ci, k, cj + 1)) > 0 ? zc + h : zc + off(d);
-        if (k >= kmin && k <= kmax && ci >= 0 && ci < TN && cj >= 0 && cj < TN) { EC[ix] = out[0]; EC[ix + 1] = out[1]; EC[ix + 2] = out[2]; EC[ix + 3] = out[3]; }
+        return out;
+      };
+      const colDone = new Uint8Array(NC);
+      // a body standing against the face touches the outermost rock within its height above any edge: an edge that
+      // reaches no further than that can be held but never stood on
+      const REACH = 8, CAP = new Float64Array(REACH * 4);
+      const column = (ci, cj) => {
+        const c = (cj + 1) * CN + (ci + 1);
+        colDone[c] = 1;
+        const ka = Math.max(kmin, klo[c] - 2), kb = Math.min(kmax, khi[c] + 2);
+        CAP.fill(NaN);
+        for (let k = kb; k >= ka; k--) {
+          const slot = ((k % REACH) + REACH) % REACH;
+          if (!solid(ci, k, cj)) { CAP[slot * 4] = NaN; continue; }
+          rawExt(ci, k, cj, RAW);
+          let cx0 = 1e9, cx1 = -1e9, cz0 = 1e9, cz1 = -1e9, any = false;
+          for (let q = 1; q < REACH; q++) {
+            const o = (((k + q) % REACH) + REACH) % REACH * 4;
+            if (CAP[o] !== CAP[o]) continue;
+            any = true;
+            if (CAP[o] < cx0) cx0 = CAP[o];
+            if (CAP[o + 1] > cx1) cx1 = CAP[o + 1];
+            if (CAP[o + 2] < cz0) cz0 = CAP[o + 2];
+            if (CAP[o + 3] > cz1) cz1 = CAP[o + 3];
+          }
+          if (any) {
+            if (!solid(ci - 1, k, cj)) RAW[0] = Math.max(RAW[0], cx0);
+            if (!solid(ci + 1, k, cj)) RAW[1] = Math.min(RAW[1], cx1);
+            if (!solid(ci, k, cj - 1)) RAW[2] = Math.max(RAW[2], cz0);
+            if (!solid(ci, k, cj + 1)) RAW[3] = Math.min(RAW[3], cz1);
+          }
+          // under an inset, the edge comes flush with the face the inset is cut into
+          const nb = k + 1 <= kmax ? notchAt(ci, k + 1, cj) : null;
+          if (nb) { const v = EC[(c * NL + (k + 1 - kmin)) * 4 + nb.s]; if (v === v) RAW[nb.s] = v; }
+          CAP[slot * 4] = RAW[0]; CAP[slot * 4 + 1] = RAW[1]; CAP[slot * 4 + 2] = RAW[2]; CAP[slot * 4 + 3] = RAW[3];
+          const ix = (c * NL + (k - kmin)) * 4;
+          EC[ix] = RAW[0]; EC[ix + 1] = RAW[1]; EC[ix + 2] = RAW[2]; EC[ix + 3] = RAW[3];
+        }
+      };
+      const ext = (ci, k, cj, out) => {
+        if (k < kmin || k > kmax) return rawExt(ci, k, cj, out);
+        const c = (cj + 1) * CN + (ci + 1);
+        if (!colDone[c]) column(ci, cj);
+        const ix = (c * NL + (k - kmin)) * 4;
+        if (EC[ix] !== EC[ix]) return rawExt(ci, k, cj, out);
+        out[0] = EC[ix]; out[1] = EC[ix + 1]; out[2] = EC[ix + 2]; out[3] = EC[ix + 3];
         return out;
       };
       yield;
@@ -298,6 +511,16 @@
       }
       yield;
 
+      // e minus a, as up to four rectangles (x0, x1, z0, z1)
+      const cutRect = (e, a, emit) => {
+        if (a[0] >= e[1] || a[1] <= e[0] || a[2] >= e[3] || a[3] <= e[2]) { emit(e[0], e[1], e[2], e[3]); return; }
+        if (a[0] > e[0]) emit(e[0], a[0], e[2], e[3]);
+        if (a[1] < e[1]) emit(a[1], e[1], e[2], e[3]);
+        const mx0 = Math.max(e[0], a[0]), mx1 = Math.min(e[1], a[1]);
+        if (a[2] > e[2]) emit(mx0, mx1, e[2], a[2]);
+        if (a[3] < e[3]) emit(mx0, mx1, a[3], e[3]);
+      };
+
       // ---- boxes: each column a stack of runs of cells that share a footprint
       const boxes = [], A = new Float64Array(4), B = new Float64Array(4);
       let y0 = 1e9, y1 = -1e9;
@@ -310,7 +533,7 @@
             if (!run) return;
             // the top of a run can only be held where something above it is open
             let open = true;
-            if (solid(ci, kTop + 1, cj)) { ext(ci, kTop + 1, cj, B); open = B[0] > run.x0 + 1e-6 || B[1] < run.x1 - 1e-6 || B[2] > run.z0 + 1e-6 || B[3] < run.z1 - 1e-6; }
+            if (solid(ci, kTop + 1, cj) && !notchAt(ci, kTop + 1, cj)) { ext(ci, kTop + 1, cj, B); open = B[0] > run.x0 + 1e-6 || B[1] < run.x1 - 1e-6 || B[2] > run.z0 + 1e-6 || B[3] < run.z1 - 1e-6; }
             // and only along a side with air in front of it
             const sides = (solid(ci + 1, kTop, cj) ? 0 : 1) | (solid(ci - 1, kTop, cj) ? 0 : 2) | (solid(ci, kTop, cj + 1) ? 0 : 4) | (solid(ci, kTop, cj - 1) ? 0 : 8);
             run.y1 = (kTop + 1) * YL; run.noLedge = !open || !sides; run.sides = sides;
@@ -323,6 +546,19 @@
           for (let k = k0; k <= k1; k++) {
             if (!solid(ci, k, cj)) { if (run) flush(k - 1); continue; }
             ext(ci, k, cj, A);
+            // a cell with an inset: the rock either side of and behind the slot, as boxes of their own
+            const nt = notchAt(ci, k, cj);
+            if (nt) {
+              const lat = nt.s < 2, lo = lat ? A[2] : A[0], hi = lat ? A[3] : A[1], a0 = slotAt(nt, lo, hi);
+              if (a0 === a0) {
+                if (run) flush(last);
+                const sg = nt.s & 1 ? 1 : -1, pl = A[nt.s], d0 = Math.min(pl, pl - sg * nt.dd), d1 = Math.max(pl, pl - sg * nt.dd);
+                const N = lat ? [d0, d1, a0, a0 + nt.w] : [a0, a0 + nt.w, d0, d1];
+                cutRect(A, N, (x0, x1, z0, z1) => boxes.push({ x0, x1, z0, z1, y0: k * YL, y1: (k + 1) * YL, noLedge: true, sides: 0 }));
+                last = k;
+                continue;
+              }
+            }
             if (run && run.x0 === A[0] && run.x1 === A[1] && run.z0 === A[2] && run.z1 === A[3] && last === k - 1) { last = k; continue; }
             if (run) flush(last);
             run = { x0: A[0], x1: A[1], z0: A[2], z1: A[3], y0: k * YL, y1: 0 };
@@ -336,12 +572,12 @@
       }
 
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
-      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap);
+      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), curMat = 0;
       const tops = [];
       const grow = () => {
         cap *= 2;
-        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap);
-        p.set(pos); n.set(nrm); sh.set(shade); pos = p; nrm = n; shade = sh;
+        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap);
+        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); pos = p; nrm = n; shade = sh; mt = m;
       };
       const QV = new Float64Array(12), QS = new Float64Array(4), ORD = [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]];
       // one open face. ax: 0 = x (a: z, b: y), 1 = y (a: x, b: z), 2 = z (a: x, b: y); sg: which way it faces
@@ -370,18 +606,10 @@
           const q = ord[t], i3 = nv * 3;
           pos[i3] = QV[q * 3]; pos[i3 + 1] = QV[q * 3 + 1]; pos[i3 + 2] = QV[q * 3 + 2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = ax === 1 ? sg : 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          shade[nv++] = QS[q];
+          mt[nv] = curMat; shade[nv++] = QS[q];
         }
       };
-      const rectDiff = (e, a, emit) => {
-        // e minus a, as up to four rectangles (x0, x1, z0, z1)
-        if (a[0] >= e[1] || a[1] <= e[0] || a[2] >= e[3] || a[3] <= e[2]) { emit(e[0], e[1], e[2], e[3]); return; }
-        if (a[0] > e[0]) emit(e[0], a[0], e[2], e[3]);
-        if (a[1] < e[1]) emit(a[1], e[1], e[2], e[3]);
-        const mx0 = Math.max(e[0], a[0]), mx1 = Math.min(e[1], a[1]);
-        if (a[2] > e[2]) emit(mx0, mx1, e[2], a[2]);
-        if (a[3] < e[3]) emit(mx0, mx1, a[3], e[3]);
-      };
+      const rectDiff = cutRect;
       const N2 = new Float64Array(4), EE = new Float64Array(4);
       for (let cj = 0; cj < TN; cj++) {
         for (let ci = 0; ci < TN; ci++) {
@@ -393,12 +621,28 @@
             const xc = X0 + (ci + 0.5) * XZ, zc = Z0 + (cj + 0.5) * XZ;
             // beds read as bands of slightly different stone
             const bed = Math.floor(yb * 0.95 + 1.6 * M.n2(xc / 23, zc / 23) + 0.25 * M.n2(xc / 4.1, zc / 4.1));
-            const tint = 0.9 + 0.2 * ((PA.hashInt(bed, 911) & 255) / 255);
+            curMat = matOf(ci, k, cj);
+            // cut stone in courses, each block a little different
+            const tint = curMat >= 1 ? 0.86 + 0.22 * ((PA.hashInt(k * 31 + ((ci + tx * TN + ((k & 1) ? 1 : 0)) >> 1) * 7, (cj + tz * TN) >> 1) & 255) / 255) : 0.9 + 0.2 * ((PA.hashInt(bed, 911) & 255) / 255);
+            const nt = notchAt(ci, k, cj);
             // sides
             for (let s = 0; s < 4; s++) {
               const dx = s === 0 ? -1 : s === 1 ? 1 : 0, dz = s === 2 ? -1 : s === 3 ? 1 : 0;
               const ax = dx ? 0 : 2, sg = dx || dz, plane = EE[s];
               const lo0 = dx ? EE[2] : EE[0], hi0 = dx ? EE[3] : EE[1];
+              if (nt && nt.s === s) {
+                const a0 = slotAt(nt, lo0, hi0);
+                if (a0 === a0) {
+                  // the face either side of the slot, its back, its two cheeks, its floor (the edge) and its roof
+                  const a1 = a0 + nt.w, back = plane - sg * nt.dd, d0 = Math.min(plane, back), d1 = Math.max(plane, back), wax = dx ? 2 : 0;
+                  quad(ax, sg, plane, lo0, a0, ya, yb, ci, k, cj, tint); quad(ax, sg, plane, a1, hi0, ya, yb, ci, k, cj, tint);
+                  quad(ax, sg, back, a0, a1, ya, yb, ci, k, cj, tint * 0.6);
+                  quad(wax, 1, a0, d0, d1, ya, yb, ci, k, cj, tint * 0.75); quad(wax, -1, a1, d0, d1, ya, yb, ci, k, cj, tint * 0.75);
+                  const fx0 = dx ? d0 : a0, fx1 = dx ? d1 : a1, fz0 = dx ? a0 : d0, fz1 = dx ? a1 : d1;
+                  quad(1, 1, ya, fx0, fx1, fz0, fz1, ci, k, cj, tint); quad(1, -1, yb, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
+                  continue;
+                }
+              }
               if (!solid(ci + dx, k, cj + dz)) { quad(ax, sg, plane, lo0, hi0, ya, yb, ci, k, cj, tint); continue; }
               ext(ci + dx, k, cj + dz, N2);
               const nlo = dx ? N2[2] : N2[0], nhi = dx ? N2[3] : N2[1];
@@ -429,7 +673,7 @@
         const ci = r.int(1, TN - 2), cj = r.int(1, TN - 2), c = (cj + 1) * CN + (ci + 1);
         const x = X0 + (ci + 0.5) * XZ, z = Z0 + (cj + 0.5) * XZ;
         const g = (cj + PAD) * GN + (ci + PAD);
-        if (Math.hypot(GX[g], GZ[g]) > 0.55) continue;
+        if (Math.hypot(H[g + 1] - H[g - 1], H[g + GN] - H[g - GN]) / (2 * XZ) > 0.55) continue;
         let k = khi[c];
         while (k >= klo[c] && !solid(ci, k, cj)) k--;
         const y = (k + 1) * YL;
@@ -441,12 +685,44 @@
         props.push({ type: 'tree', veg: L.veg, x, y, z, s: r.range(0.8, 1.5) });
       }
 
+      // what the ruins bring besides cut stone: bars, rungs, trunks and branches, crowns, and where to say how
+      const extras = [], hints = [], mine = (x, z) => x >= X0 && x < X0 + TILE && z >= Z0 && z < Z0 + TILE;
+      for (const R of rz) {
+        for (const e of R.extras) if (mine((e.x0 + e.x1) / 2, (e.z0 + e.z1) / 2)) extras.push(e);
+        for (const p of R.props) if (mine(p.x, p.z)) props.push(p);
+        for (const h of R.hints) if (mine(h.x, h.z)) hints.push(h);
+      }
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv) },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv) },
+        extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
     }
+
+    // crevasses: a slot sunk into the middle of a wide bench, running along it. Narrow ones can be jumped; the wide
+    // ones mean a drop and a roll, a way round, or whatever was built across them. Writes half width and depth.
+    crevasse(x, z, o, CW, CV, g) {
+      CW[g] = 0; CV[g] = 0;
+      const dr = o[5], gU = o[6];
+      if (dr < 4) return;
+      // up on the ridge the benches are narrow and split more often, by cracks a body can jump
+      const hi = this.summit ? smoothstep(0.72, 0.86, o[0] / this.summit.y) : 0, g0 = -0.02 - 0.3 * hi;
+      const gate = this.M.n2(x / 52 + 11.5, z / 52 - 23.5);
+      if (gate < g0) return;
+      const wn = this.M.n2(x / 90 - 4.5, z / 90 + 9.5);
+      let hw = wn > 0.2 ? 2.8 + 0.9 * smoothstep(0.2, 0.6, wn) : 0.8 + 1.3 * smoothstep(-0.6, 0.2, wn);
+      hw += (0.8 + 0.5 * smoothstep(-0.4, 0.4, wn) - hw) * hi;
+      if (1 / gU < 2 * hw + 3 - 1.2 * hi || this.nearPad(x, z, 10)) return;
+      CW[g] = hw; CV[g] = 11 * smoothstep(g0, g0 + 0.18, gate);
+    }
+    crevasseAt(x, z) {
+      const o = this.heightG(x, z), CW = this._cw || (this._cw = new Float32Array(1)), CV = this._cv || (this._cv = new Float32Array(1));
+      this.crevasse(x, z, o, CW, CV, 0);
+      const f = o[4] - Math.floor(o[4]);
+      return { hw: CW[0], depth: CV[0], off: (f - 0.5) / o[6], inside: CW[0] > 0 && Math.abs(f - 0.5) < CW[0] * o[6], gU: o[6], U: o[4], gx: o[1], gz: o[2] };
+    }
+    ruinsIn(x0, z0, x1, z1) { return this.ruins ? this.ruins.inRect(x0, z0, x1, z1) : []; }
 
     nearPad(x, z, more) { for (const P of this.pads) if (Math.hypot(x - P.x, z - P.z) < P.r + (more || 0)) return true; return false; }
 

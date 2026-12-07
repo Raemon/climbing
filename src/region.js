@@ -83,16 +83,22 @@
       const c = {
         key: this.keyOf(t.tx, t.tz), tx: t.tx, tz: t.tz, tile: true, seed: PA.hashInt(this.seed, t.tx * 7349 + t.tz * 131),
         place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false,
-        boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: [], lamp: null,
+        boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: t.hints || [], lamp: null, ruins: t.ruins || [],
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
       for (const s of t.boxes) {
         const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge });
         b.chunk = c; c.boxes.push(b);
       }
+      // what was built besides the stone: bars, rungs, branches (hands only) and trunks
+      for (const e of t.extras || []) {
+        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin });
+        b.chunk = c; b.extra = true; c.boxes.push(b);
+      }
       W.addLedges(c.boxes);
       W.reledge(this.seam(c).filter((b) => b.chunk !== c));
       this.tiles.set(c.key, c); this.chunks.push(c);
+      this.gatherHints();
       this.log.push({ raised: c });
     }
 
@@ -101,6 +107,10 @@
       const W = this.world, B = c.bounds, e = 0.4, out = new Set(), q = [];
       const strips = [[B.x0 - e, B.z0 - e, B.x0 + e, B.z1 + e], [B.x1 - e, B.z0 - e, B.x1 + e, B.z1 + e], [B.x0 - e, B.z0 - e, B.x1 + e, B.z0 + e], [B.x0 - e, B.z1 - e, B.x1 + e, B.z1 + e]];
       for (const s of strips) for (const b of W.query(s[0], -20, s[1], s[2], 420, s[3], q)) out.add(b);
+      // things that stand on their own (bars, trunks) reach across seams: whatever they reach into, and whatever
+      // reaches into this tile, is worked out again too
+      for (const b of W.query(B.x0, -20, B.z0, B.x1, 420, B.z1, q)) if (b.extra) out.add(b);
+      for (const x of c.boxes) if (x.extra) for (const b of W.query(x.x0 - e, x.y0 - e, x.z0 - e, x.x1 + e, x.y1 + e, x.z1 + e, q)) out.add(b);
       return [...out];
     }
 
@@ -113,7 +123,15 @@
       W.compact();
       this.tiles.delete(c.key);
       this.chunks = this.chunks.filter((x) => x !== c);
+      this.gatherHints();
       this.log.push({ dropped: c });
+    }
+
+    // the hints of every tile standing, for whoever is passing
+    gatherHints() {
+      const out = this.here.hints;
+      out.length = 0;
+      for (const t of this.tiles.values()) for (const h of t.hints) out.push(h);
     }
 
     placeAt(x, y, z) { return PA.PLACES[this.T.placeAt(x, y, z)]; }

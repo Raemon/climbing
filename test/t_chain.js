@@ -2,7 +2,7 @@
 // Streams the mountain the way the game does, walking from the shore to the summit: tiles grown ahead, let go of
 // behind, and the ledges along every seam kept exactly as if the whole world had been worked out at once.
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 const N = +process.argv[2] || 2;
 let fails = 0;

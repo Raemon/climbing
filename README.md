@@ -7,9 +7,11 @@ The mountain is one island massif, grown from the seed. It rises from the shore 
 ### How the mountain is made
 
 - **Shape.** A warped, lobed cone with ridged noise on it, then an erosion filter after [runevision's](https://blog.runevision.com/2026/03/fast-and-gorgeous-erosion-filter.html): per octave, stripes laid along the downhill direction carve gullies, and each octave's crests and creases decide where the next, smaller gullies may run.
-- **Cliff bands.** Tilted strata steepen into cliffs where a slow noise says the rock is hard and fade back into slopes where it is soft. The soft places are the breaks in a band.
-- **Voxels.** The heightfield is read as a 3D density and cut into voxels half a metre across and a quarter metre tall. On steep ground the rock is first pushed in and out by bedding planes (which step back at the top of each bed), lumps and vertical joints. Each voxel's open sides are then trimmed to where the surface crosses, so neighbouring layers differ by anything from a hair to a hand's depth. Rock that does not join the ground is removed.
-- **Holds.** Holds are not placed. Every top edge with air in front of it is a hold, and how deep it is decides its class: jugs where a bed steps back, crimps where two layers nearly line up, nothing where they do.
+- **Bands.** The slope is read as a stack of bands, each with its own height drawn once per seed. Most end in a riser: a cliff at least 5 m tall, too tall to get up by jumping, kicking off it and vaulting, so getting up one always takes your hands. Some bands are hillside instead, and are merely steep ground that you can walk and scramble up. Crevasses split some benches lengthwise, narrow enough to leap or wide enough that you have to climb down and out. Up on the ridge they come more often.
+- **Faces.** A riser stands straight or leans out as it rises, and nothing on it sticks out: there is nowhere to rest your feet. Every hold is cut in. Pockets take the whole hand. Seams run sideways for shuffling. Insets are slots as deep as a fingertip, half a pad or a whole hand, and some are only wide enough for two fingers. In some places holds are so far apart that you have to throw for the next one. The bottom of some faces is blank, so you jump for the first hold or kick off the wall to reach it.
+- **Voxels.** The heightfield is read as a 3D density and cut into voxels half a metre across and a quarter metre tall. Each voxel's open sides are trimmed to where the surface crosses. An open side never reaches out further than the rock above it, which is what keeps lips off the faces.
+- **Holds.** Holds are not placed. Every top edge with air in front of it is a hold, and the room behind it decides its class: full, half or tips.
+- **Ruins.** A site every 24 m may have something built on it, each piece assembled from parts and then decayed: halls, towers, ramparts, colonnades, arches, huts and stubs of wall out on the benches. Against the risers stand climbing trees, crawl caves with rung shafts, dressed-stone facings and scaffolds of beams. Across crevasses there are span walls, bar crossings and broken bridges. Between them they call for wallruns, bar swings, crouching through low doors and culverts, kicks and leaps. The ridge, where little else fits, gets more of them.
 - **Streaming.** The rock is grown in 16 m tiles around the climber, a few milliseconds a frame. Beyond them, a coarse mesh of the whole mountain is drawn, and it hides itself tile by tile as the detailed rock arrives.
 
 Play it at https://raemon.github.io/climbing/
@@ -20,7 +22,7 @@ Play it at https://raemon.github.io/climbing/
 |---|---|
 | Move | W A S D |
 | Look | Mouse |
-| Left hand / right hand | Left / right mouse button (or Q / E). Hold it to hang on, or click to take a hold and click again to let go. |
+| Left hand / right hand | Left / right mouse button (or Q / E). Click to take a hold, and click again to let go. |
 | Jump | Space |
 | Crouch, slide, roll | Shift |
 | Map | Tab |
@@ -42,7 +44,7 @@ GitHub Pages serves the `gh-pages` branch, which holds only the built `index.htm
 
 ## Layout
 
-- `src/core.js`, `noise.js`, `world.js`, `player.js`, `places.js`, `terrain.js`, `region.js`: the simulation. Runs in Node with no browser. `terrain.js` is the mountain: heightfield, erosion, strata, and one tile of voxels at a time (collision boxes and the mesh). `region.js` keeps the tiles around the climber standing and recomputes the ledges along their seams.
+- `src/core.js`, `noise.js`, `world.js`, `player.js`, `places.js`, `ruins.js`, `terrain.js`, `region.js`: the simulation. Runs in Node with no browser. `terrain.js` is the mountain: heightfield, erosion, bands and faces, and one tile of voxels at a time (collision boxes and the mesh). `ruins.js` decides what is built on each site and rasterises it into the voxels. `region.js` keeps the tiles around the climber standing and recomputes the ledges along their seams.
 - `src/rock.js`: the stone shader (and box-to-rock meshing for the few built things).
 - `src/life.js`: trees, grass, birds, flags, bridges, waterfalls, fires, smoke and other travellers.
 - `src/hands.js`, `render.js`, `audio.js`, `game.js`: drawing, sound, input, screens.
@@ -54,4 +56,4 @@ GitHub Pages serves the `gh-pages` branch, which holds only the built `index.htm
 npm test
 ```
 
-Runs the movement, climbing, click-versus-hold, terrain and streaming checks. `t_gen.js` checks that the rock is deterministic, that you can stand at the start, and that holds of every class grow. `t_chain.js` walks from shore to summit and checks that the streamed ledges match a fresh pass. `node test/t_holds.js` sends a greedy climber up steep faces it finds and reports how far it gets. The `test/p_*.js` scripts drive the built page in a browser and need Playwright: `node test/probe.js test/p_world.js` photographs the mountain at several heights.
+Runs the movement, climbing, click-versus-hold, terrain and streaming checks. `t_gen.js` checks that the rock is deterministic, that you can stand at the start, and that holds of every class grow. `t_chain.js` walks from shore to summit and checks that the streamed ledges match a fresh pass. `t_noclick.js` lets a body that never grabs loose at the foot of risers and ruins. It runs, jumps, kicks and vaults, and must not get up a riser. `t_zones.js` counts, tier by tier along the way up, the places that call for each move, and fails if any tier averages fewer than one. `node test/t_holds.js` sends a greedy climber up steep faces it finds and reports how far it gets. The `test/p_*.js` scripts drive the built page in a browser and need Playwright: `node test/probe.js test/p_world.js` photographs the mountain at several heights.

@@ -3,20 +3,20 @@
 // foot of each, and lets a plain greedy climber go: each turn, the free hand takes the highest edge it can reach.
 const path = require('path');
 const { run, aimAt } = require('./harness');
-for (const f of ['noise', 'places', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
-const N = +process.argv[2] || 2, VERBOSE = !!process.env.VERBOSE;
+const N = +process.argv[2] || 2, VERBOSE = !!process.env.VERBOSE, TRACE = !!process.env.TRACE;
 let tried = 0, gained = 0, topped = 0, fails = 0;
 
-// faces: a column whose ground is several metres below the ground a couple of metres further in
+// faces: a spot on a bench a couple of metres short of the riser above it
 function faces(R, x0, z0, x1, z1, n) {
   const out = [], T = R.T;
-  for (let i = 0; i < 400 && out.length < n; i++) {
-    const f = (i * 0.618) % 1, x = x0 + (x1 - x0) * f + Math.sin(i * 7.1) * 12, z = z0 + (z1 - z0) * f + Math.cos(i * 5.3) * 12;
-    const g = T.heightG(x, z), s = Math.hypot(g[1], g[2]);
-    if (s < 2.2 || g[0] < 6) continue;
-    const dx = g[1] / s, dz = g[2] / s;
-    out.push({ x: x - dx * 3, z: z - dz * 3, dx, dz });
+  for (let i = 0; i < 2000 && out.length < n; i++) {
+    const f = (i * 0.618) % 1, x = x0 + (x1 - x0) * f + Math.sin(i * 7.1) * 30, z = z0 + (z1 - z0) * f + Math.cos(i * 5.3) * 30;
+    const o = T.heightG(x, z), fr = o[4] - Math.floor(o[4]), dAbove = (1 - fr) / o[6];
+    if (o[5] < 5 || dAbove < 1.2 || dAbove > 2.5 || T.crevasseAt(x, z).hw > 0) continue;
+    const s = Math.hypot(o[1], o[2]) || 1;
+    out.push({ x, z, dx: o[1] / s, dz: o[2] / s });
   }
   return out;
 }
@@ -31,31 +31,45 @@ for (let s = 1; s <= N; s++) {
     pl.reset({ x: F.x, y: y0 + 0.05, z: F.z, yaw: Math.atan2(-F.dx, -F.dz) });
     run(pl, 1.2, (t, w) => { w.mz = 1; w.yaw = Math.atan2(-F.dx, -F.dz); w.pitch = 0.5; });
     const start = pl.pos.y, Ls = [];
-    let hand = 0, tHand = 0, target = null, best = pl.pos.y;
+    pl.gripMode = 'toggle';
+    let best = pl.pos.y, wait = 0, target = null, mover = 0;
+    // the highest edge hand h could move to, asking the body itself (looking at each edge in turn)
+    const pick = (p, h, above) => {
+      W.ledgesNear(p.pos.x, p.pos.z, 2.0, Ls, Math.max(above, p.eye.y - 1.2), p.eye.y + 1.9);
+      const keep = { x: p.look.x, y: p.look.y, z: p.look.z };
+      let by = above, out = null;
+      for (const L of Ls) {
+        if (L.y <= by) continue;
+        const t = PA.clamp(L.alongZ ? p.pos.z : p.pos.x, L.lo + 0.05, L.hi - 0.05), x = L.alongZ ? L.e : t, z = L.alongZ ? t : L.e;
+        const dx = x - p.eye.x, dy = L.y - p.eye.y, dz = z - p.eye.z, dl = Math.hypot(dx, dy, dz);
+        if (dl > 2.2) continue;
+        p.look.x = dx / dl; p.look.y = dy / dl; p.look.z = dz / dl;
+        const g = p.findGrip(h, true, true);
+        if (g && Math.abs(g.y - L.y) < 0.05) { by = g.y; out = { x: g.x, y: g.y, z: g.z }; }
+      }
+      p.look.x = keep.x; p.look.y = keep.y; p.look.z = keep.z;
+      return out;
+    };
     run(pl, 40, (t, w, p) => {
       if (p.mode === 'dead') return 'stop';
       best = Math.max(best, p.pos.y);
-      // feet on the ground or hanging: look for the highest edge the free hand could take
-      const h = p.hands[hand];
-      tHand += 1 / 120;
-      if (!target || tHand > 1.2) {
-        target = null; tHand = 0;
-        W.ledgesNear(p.pos.x, p.pos.z, 1.1, Ls, p.eye.y - 0.6, p.eye.y + 1.0);
-        let by = -1e9;
-        for (const L of Ls) {
-          const t = PA.clamp(L.alongZ ? p.pos.z : p.pos.x, L.lo + 0.05, L.hi - 0.05), x = L.alongZ ? L.e : t, z = L.alongZ ? t : L.e;
-          if (Math.hypot(x - p.eye.x, L.y - p.eye.y, z - p.eye.z) > 1.15) continue;
-          const o = p.hands[1 - hand];
-          if (o.hold && Math.abs(L.y - o.hold.y) < 0.05 && Math.hypot(x - o.hold.x, z - o.hold.z) < 0.15) continue;
-          if (L.y + L.cls * 0.05 > by) { by = L.y + L.cls * 0.05; target = { x, y: L.y, z }; }
-        }
-        w.grab[hand] = false;
-        if (!target) { w.mz = 1; w.jump = !w.jump && p.onGround; return; }
-      }
-      w.jump = false; w.mz = p.mode === 'hang' ? 1 : 0.4;
+      w.grab[0] = w.grab[1] = false; w.jump = false;
+      w.mz = p.mode === 'hang' ? 1 : 0.3;
+      if (target) aimAt(p, w, target.x, target.y, target.z);
+      if ((wait -= 1 / 120) > 0) return;
+      const H = p.hands, g0 = H[0].state === 'grip', g1 = H[1].state === 'grip';
+      if (H[0].state === 'reach' || H[1].state === 'reach') return;
+      // move the lower hand (or a free one) to the highest edge above the other hand that it can reach
+      let i;
+      if (!g0 && !g1) i = 0; else if (!g0) i = 0; else if (!g1) i = 1; else i = H[0].hold.y <= H[1].hold.y ? 0 : 1;
+      const o = H[1 - i], floor = o.state === 'grip' ? o.hold.y + 0.15 : -1e9;
+      target = pick(p, H[i], H[i].state === 'grip' ? Math.max(floor, H[i].hold.y + 0.15) : floor);
+      if (!target && H[i].state === 'grip' && o.state !== 'grip') return; // hold on
+      if (!target) { if (p.onGround) { w.mz = 1; } wait = 0.3; return; }
       aimAt(p, w, target.x, target.y, target.z);
-      w.grab[hand] = tHand > 0.1;
-      if (h.state === 'grip' && h.hold && Math.abs(h.hold.y - target.y) < 0.3) { hand = 1 - hand; target = null; tHand = 0; }
+      if (H[i].state === 'free' && H[i].armed) { wait = 0.2; return; }
+      w.grab[i] = true; mover = i; wait = 0.45;
+      if (TRACE) console.log(t.toFixed(1), p.mode, p.feet, 'y', (p.pos.y - start).toFixed(2), 'hand', i, 'to', (target.y - start).toFixed(2), 'st', p.stamina.toFixed(2));
       if (p.pos.y > start + 20) return 'stop';
     });
     tried++; gained += best - start;
