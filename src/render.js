@@ -22,10 +22,12 @@
     C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogDir;\n#endif';
     C.fog_vertex = '#ifdef USE_FOG\n vFogDir = mvPosition.xyz * mat3(viewMatrix);\n#endif';
     C.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vFogDir; uniform float uFogA; uniform float uFogB; uniform float uFogY;\n' + SKY + '\n#endif';
-    // Light is laid on as flat colour, the way an illustrator fills shapes: a face the sun misses is a medium shade of its
-    // colour, a face it reaches is lighter the more squarely it meets it, and every face is nudged a little by which way
-    // it turns (tops lighter, one flank a touch warmer than the other), so the sides of a block always tell apart. Lamps
-    // add what they give on top. The mist begins a little way off and takes what is far back into the sky.
+    // Light is laid on as flat colour, the way an illustrator fills shapes. A side the sun misses is a medium shade of its
+    // colour, and a side it reaches is lighter the more squarely it meets it. A top is always lighter than any side in
+    // the same light, sunlit or shaded, so a top never reads as a wall. An underside is darker. The two flanks turned
+    // across the sun differ a touch, so the sides of a block tell apart. Every face is measured against one light level,
+    // not the light that happens to reach it, so the order holds wherever the climber is. Lamps add what they give on
+    // top. The mist begins a little way off and takes what is far back into the sky.
     C.fog_fragment = `#ifdef USE_FOG
       { float fogD = length(vFogDir); vec3 fogDir = vFogDir / max(fogD, 1e-4);
         float fx = clamp(uFogB * fogDir.y * fogD, -24.0, 60.0);
@@ -40,15 +42,22 @@
           #endif
           vec3 sunE = directionalLights[0].color * RECIPROCAL_PI, ambE = reflectedLight.indirectDiffuse / al;
           float gNL = dot(gn, Ld), bNL = max(dot(normal, Ld), 0.0);
-          float inSun = smoothstep(0.02, 0.12, gNL) * sh, toward = smoothstep(0.15, 0.95, gNL);
           vec3 wn = (vec4(gn, 0.0) * viewMatrix).xyz, sd = normalize(uSunDir);
+          float top = smoothstep(0.5, 0.85, wn.y), under = smoothstep(0.3, 0.8, -wn.y);
+          // a top is in the sun whenever the sun is up at all and nothing shades it; a side only once the sun meets it
+          float inSun = mix(smoothstep(0.02, 0.12, gNL), smoothstep(-0.02, 0.03, gNL), top) * sh, toward = smoothstep(0.15, 0.95, gNL);
           vec2 sideA = normalize(vec2(-sd.z, sd.x) + 1e-5);
-          float turn = 1.0 + 0.07 * dot(wn.xz, sideA) + 0.07 * wn.y;
-          vec3 litE = sunE + ambE;
-          float la = max(dot(ambE, LWc), 1e-5);
+          vec3 skyE = ambE;
+          #if NUM_HEMI_LIGHTS > 0
+          skyE = mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.75) * RECIPROCAL_PI;
+          #endif
+          vec3 litE = sunE + skyE;
+          float lv = dot(litE, LWc), la = max(dot(skyE, LWc), 1e-5);
           // shade is the thing's own colour at a middling depth, leaning a little to the sky's hue, never the sun's
-          vec3 shadeE = dot(litE, LWc) * mix(vec3(1.0), ambE / la, 0.3) * (0.5 + 0.06 * dot(wn, sd));
-          vec3 E = mix(shadeE, litE * mix(0.84, 1.1, toward), inSun) * turn;
+          vec3 shadeE = lv * mix(vec3(1.0), skyE / la, 0.3);
+          float litK = mix(mix(0.8, 1.0, toward), 1.2, top), shadeK = mix(0.5 + 0.05 * dot(wn, sd), 0.7, top);
+          float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
+          vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
           // what the bumps of the surface catch or lose of the sun, a little
           E *= 1.0 + 0.6 * (bNL - max(gNL, 0.0)) * inSun;
           vec3 fill = al * E;
