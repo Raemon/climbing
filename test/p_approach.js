@@ -25,7 +25,7 @@ module.exports = async (page, shot) => {
     const at = await page.evaluate(({ face, d }) => {
       const x = face.x - face.fx * (d - 2.5), z = face.z - face.fz * (d - 2.5);
       const y = PA.debug.go(x, z), eye = y + 1.6, yaw = Math.atan2(-face.fx, -face.fz);
-      PA.debug.settle(); PA.debug.look(yaw, Math.atan2(face.ty - eye, d)); PA.debug.step(3);
+      PA.debug.settle(); PA.debug.look(yaw, Math.atan2(face.ty - eye, d)); PA.debug.step(30); PA.debug.look(yaw, Math.atan2(face.ty - eye, d)); PA.debug.step(2);
       return { d, y };
     }, { face, d });
     console.log(JSON.stringify(at));

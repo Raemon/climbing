@@ -27,7 +27,7 @@
         zenith: hex(0x2a4a78), horizon: hex(0xdcbc98), abyss: hex(0x3c5554), sun: hex(0xffcf9e), sunDir: [0.82, 0.13, -0.56],
         sunI: 1.5, amb: hex(0x7d93a4), ambI: 0.95, ground: hex(0x31443a),
         fog: 0.0125, fogFall: 0.022, wall: hex(0x56707c), plat: hex(0x5e7268), hold: hex(0x7a8c8c), far: hex(0x56706e), trim: hex(0x5a3a24),
-        rock: 'slate', moss: 0.85, grass: hex(0x4a8e2e), soil: hex(0x5c4030), accent: hex(0xc8c040), lichen: 0.35, flower: hex(0xf2efe0), snow: 0, veg: 'pine', vegN: 0.55, flowers: 0.1, falls: 3, flags: 0.2, ruins: 0.25,
+        rock: 'slate', moss: 0.85, grass: hex(0x4a8e2e), soil: hex(0x5c4030), accent: hex(0xc8c040), lichen: 0.2, flower: hex(0xf2efe0), snow: 0, veg: 'pine', vegN: 0.55, flowers: 0.1, falls: 3, flags: 0.2, ruins: 0.25,
         motes: 'dust', moteCol: hex(0xd8e6e0), water: true, stars: 0.15, grade: [0.97, 1.0, 1.03], exposure: 1.0, wet: 0.65, birds: 'swift',
       },
       audio: { root: 38, scale: [0, 2, 3, 7, 9, 12, 14], tone: 'flute', tempo: 0.6, wind: 0.25, gust: 0.3, water: 1.0, birds: 'swift', insects: 0.1, bells: 0, chant: 0, rumble: 0, ice: 0, echo: 0.9 },

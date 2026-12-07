@@ -22,20 +22,42 @@
     C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogDir;\n#endif';
     C.fog_vertex = '#ifdef USE_FOG\n vFogDir = mvPosition.xyz * mat3(viewMatrix);\n#endif';
     C.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vFogDir; uniform float uFogA; uniform float uFogB; uniform float uFogY;\n' + SKY + '\n#endif';
-    // The mist only begins some way off: what is near keeps its own colour however close the climber comes, and the
-    // slopes beyond fade into the sky by degrees.
+    // Light is laid on as flat colour, the way an illustrator fills shapes: a face the sun misses is a medium shade of its
+    // colour, a face it reaches is lighter the more squarely it meets it, and every face is nudged a little by which way
+    // it turns (tops lighter, one flank a touch warmer than the other), so the sides of a block always tell apart. Lamps
+    // add what they give on top. The mist begins a little way off and takes what is far back into the sky.
     C.fog_fragment = `#ifdef USE_FOG
       { float fogD = length(vFogDir); vec3 fogDir = vFogDir / max(fogD, 1e-4);
         float fx = clamp(uFogB * fogDir.y * fogD, -24.0, 60.0);
         float fk = abs(fx) < 1e-3 ? 1.0 : (1.0 - exp(-fx)) / fx;
-        float fogT = uFogA * 0.6 * exp(-uFogB * (cameraPosition.y - uFogY)) * max(fogD - 24.0, 0.0) * fk;
+        float fogT = uFogA * 0.62 * exp(-uFogB * (cameraPosition.y - uFogY)) * max(fogD - 14.0, 0.0) * fk;
         #if defined(STANDARD) && defined(OPAQUE) && NUM_DIR_LIGHTS > 0
-        // light laid on as a colourist would: what the sun reaches is lit almost evenly, what it misses is in shade,
-        // and the edge between them is clean (lamps still add what they give beyond the sun)
-        { vec3 al = max(diffuseColor.rgb, vec3(1e-4)), LWc = vec3(0.2126, 0.7152, 0.0722), dd = reflectedLight.directDiffuse;
-          float lit = dot(dd / al, LWc) * PI / max(dot(directionalLights[0].color, LWc), 1e-4);
-          float cel = smoothstep(0.03, 0.14, lit) * (0.74 + 0.26 * smoothstep(0.15, 0.7, lit)) + max(lit - 1.0, 0.0);
-          gl_FragColor.rgb += dd * (cel / max(lit, 1e-4) - 1.0); }
+        { vec3 al = max(diffuseColor.rgb, vec3(1e-4)), LWc = vec3(0.2126, 0.7152, 0.0722);
+          vec3 Ld = directionalLights[0].direction, gn = normalize(nonPerturbedNormal);
+          float sh = 1.0;
+          #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          if (receiveShadow) sh = getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]);
+          #endif
+          vec3 sunE = directionalLights[0].color * RECIPROCAL_PI, ambE = reflectedLight.indirectDiffuse / al;
+          float gNL = dot(gn, Ld), bNL = max(dot(normal, Ld), 0.0);
+          float inSun = smoothstep(0.02, 0.12, gNL) * sh, toward = smoothstep(0.15, 0.95, gNL);
+          vec3 wn = (vec4(gn, 0.0) * viewMatrix).xyz, sd = normalize(uSunDir);
+          vec2 sideA = normalize(vec2(-sd.z, sd.x) + 1e-5);
+          float turn = 1.0 + 0.07 * dot(wn.xz, sideA) + 0.07 * wn.y;
+          vec3 litE = sunE + ambE;
+          float la = max(dot(ambE, LWc), 1e-5);
+          // shade is the thing's own colour at a middling depth, leaning a little to the sky's hue, never the sun's
+          vec3 shadeE = dot(litE, LWc) * mix(vec3(1.0), ambE / la, 0.3) * (0.5 + 0.06 * dot(wn, sd));
+          vec3 E = mix(shadeE, litE * mix(0.84, 1.1, toward), inSun) * turn;
+          // what the bumps of the surface catch or lose of the sun, a little
+          E *= 1.0 + 0.6 * (bNL - max(gNL, 0.0)) * inSun;
+          vec3 fill = al * E;
+          #ifdef PA_STONE
+          // light strokes drawn into the detail: bright where the sun is on them, dimmer in shade
+          fill = mix(fill, max(fill, al * litE * 1.32) + 0.02 * dot(litE, LWc), paHi * (0.3 + 0.7 * inSun));
+          #endif
+          vec3 sunDD = al * sunE * bNL * sh;
+          gl_FragColor.rgb += fill - reflectedLight.indirectDiffuse - sunDD - 0.5 * (reflectedLight.directSpecular + reflectedLight.indirectSpecular); }
         #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT));
       }
@@ -353,15 +375,45 @@
         tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
-        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 1.18 },
+        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 1.18 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat; uniform vec3 uGrade; uniform vec3 uFadeCol;
-        uniform vec2 uTexel; uniform vec3 uInkC; varying vec2 vUv;
+        uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK; varying vec2 vUv;
         vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         vec3 srgb(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
         // depth as 1/z, which runs straight across any plane on the screen
         float iz(vec2 uv){ float d = texture2D(tDepth, uv).r; return (1.0 - d * (uFar - uNear) / uFar) / uNear; }
+        // what the ink finds r pixels round here, looking four ways. 1/z is flat across any flat face, so where it bends
+        // there is an edge of a block, and where it jumps, the outline of something in front of what lies behind.
+        // x: the near side of a jump (an outline); y: an outer edge of a block; z: an inner corner
+        vec3 inkAt(vec2 uv, float zc, float r){
+          vec3 E = vec3(0.0);
+          for (int k = 0; k < 4; k++) {
+            vec2 d = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(0.0, 1.0) : k == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071);
+            vec2 o = d * r * uTexel;
+            float a = iz(uv - o), b = iz(uv + o);
+            float A = (zc - a) / zc, B = (b - zc) / zc, S = (a + b - 2.0 * zc) / zc;
+            float drop = max(zc - a, zc - b) / zc, rise = max(a - zc, b - zc) / max(max(a, b), 1e-9);
+            // the bend as a difference of slopes, and as a share of how steeply the faces run away from the eye
+            float tb = abs(S) * uFocal / r, rel = abs(S) / (abs(A) + abs(B) + 0.25 * r / uFocal);
+            float cr = smoothstep(0.3, 0.6, rel) * smoothstep(0.3, 0.7, tb) * (1.0 - smoothstep(0.05, 0.14, max(drop, rise)));
+            E.x = max(E.x, smoothstep(0.05, 0.14, drop));
+            E.y = max(E.y, cr * step(S, 0.0));
+            E.z = max(E.z, cr * step(0.0, S));
+          }
+          return E;
+        }
+        // how much nearer something stands r pixels round here (seen from what lies behind it)
+        float behindAt(vec2 uv, float zc, float r){
+          float m = 0.0;
+          for (int k = 0; k < 4; k++) {
+            vec2 d = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(0.0, 1.0) : k == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071);
+            vec2 o = d * r * uTexel;
+            m = max(m, max(iz(uv - o), iz(uv + o)));
+          }
+          return 1.0 - zc / max(m, zc);
+        }
         void main(){
           vec2 uv = vUv; vec2 cc = uv - 0.5; float r2 = dot(cc, cc);
           vec3 c = texture2D(tScene, uv).rgb;
@@ -383,17 +435,23 @@
           y = dot(col, LW);
           col *= mix(vec3(1.0), vec3(0.94, 0.96, 1.05), (1.0 - smoothstep(0.05, 0.42, y)) * 0.5);
           col *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.5, 0.95, y) * 0.5);
-          // ink: a firm line round whatever stands well in front of what lies behind it, and a light shade along the
-          // outer edges of rock
-          vec2 e = uTexel * max(uS, 1.0);
-          float zc = iz(uv), zf = 1.0 / max(zc, 1e-6);
-          float lx = iz(uv - vec2(e.x, 0.0)) + iz(uv + vec2(e.x, 0.0)) - 2.0 * zc, ly = iz(uv - vec2(0.0, e.y)) + iz(uv + vec2(0.0, e.y)) - 2.0 * zc;
-          vec2 e2 = e * 1.6;
-          float bx = iz(uv - vec2(e2.x, 0.0)) + iz(uv + vec2(e2.x, 0.0)) - 2.0 * zc, by = iz(uv - vec2(0.0, e2.y)) + iz(uv + vec2(0.0, e2.y)) - 2.0 * zc;
-          float sil = smoothstep(0.18, 0.4, -min(min(bx, by), min(lx, ly)) / max(zc, 1e-6));
-          float fold = smoothstep(0.03, 0.1, -min(lx, ly) / max(zc, 1e-6)) * (1.0 - sil) * (1.0 - smoothstep(30.0, 90.0, zf));
-          col *= 1.0 - 0.28 * fold;
-          col = mix(col, uInkC + col * 0.12, sil * 0.88 * (1.0 - 0.5 * smoothstep(150.0, 600.0, zf)));
+          // ink. Heavy round whatever stands in front of what lies behind it and along the outer edges of blocks, lighter in
+          // the inner corners, and weightier the nearer it is. With distance the lines are drawn in the colour of the air
+          // rather than black (a deeper shade of what they bound), the inner ones give out first, and far ridges catch a
+          // pale rim of mist where something nearer stands across them, so each plane stands off the one behind.
+          float zc = iz(uv), zf = 1.0 / max(zc, 1e-6), sc = max(uS, 1.0);
+          float haze = 1.0 - exp(-max(zf - 14.0, 0.0) * uHazeK);
+          float w = clamp(4.5 * sqrt(6.0 / zf), 1.4, 6.0) * sc;
+          vec3 E1 = inkAt(uv, zc, w), E2 = inkAt(uv, zc, w * 0.66), E3 = inkAt(uv, zc, w * 0.33);
+          float near = 1.0 - smoothstep(20.0, 60.0, zf), recede = max(smoothstep(8.0, 55.0, zf), haze);
+          float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
+          float edge = max(E3.y, 0.6 * E2.y) * near;
+          float corner = 0.6 * E3.z * near;
+          float ink = max(sil, max(0.9 * edge, corner));
+          vec3 lineCol = mix(uInkC + col * 0.12, col * 0.58, recede);
+          col = mix(col, lineCol, ink * 0.92);
+          float gap = behindAt(uv, zc, w * 2.4);
+          col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * (1.0 - ink));
           // the frame darkens toward its edges; distress and the heartbeat close it in
           float vig = smoothstep(0.1, 0.62, r2 * (1.0 + uDistress * 1.5 + uPulse * 1.2));
           col = mix(col, uInkC, vig * (uVig * 0.45 + uDistress * 0.5 + uPulse * 0.3));
@@ -981,6 +1039,7 @@
       }
       const F = this.mFinal.uniforms;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
+      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62;
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
