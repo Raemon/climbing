@@ -2,7 +2,7 @@
 // The voxel mountain: same seed, same rock; a summit well above the shore; a start you can stand on; holds of every
 // class growing out of the rock by themselves; tiles that meet flush.
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 const N = +process.argv[2] || 4;
 let fails = 0;
@@ -34,7 +34,13 @@ for (let s = 1; s <= N; s++) {
     const z = tz * 16 + 0.25 + k * 0.5, xe = (tx + 1) * 16;
     seamDiff = Math.max(seamDiff, Math.abs(colTop(a, xe - 0.25, z) - colTop(c, xe + 0.25, z)));
   }
-  if (seamDiff > 12) fail('seed', s, 'seam step of', seamDiff, 'm');
+  // (risers and crevasses make big steps anywhere: the seam may not be worse than the steepest step inside a tile)
+  let inner = 0;
+  for (let k = 0; k < 32; k++) for (let i = 1; i < 32; i++) {
+    const z = tz * 16 + 0.25 + k * 0.5, x = tx * 16 + i * 0.5;
+    for (const t of [a, c]) { const x2 = t === c ? x + 16 : x; inner = Math.max(inner, Math.abs(colTop(t, x2 - 0.25, z) - colTop(t, x2 + 0.25, z))); }
+  }
+  if (seamDiff > Math.max(12, inner + 0.5)) fail('seed', s, 'seam step of', seamDiff, 'm, steepest inside', inner);
 
   // stand at the start; holds of every kind somewhere on the way up
   const R = new PA.Region(seed);

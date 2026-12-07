@@ -68,6 +68,8 @@
   const DEEPISH = -300;
 
   // linear colour from an sRGB triple
+  // the tones of cut stone: sandstone, limestone, granite, basalt, brick, green slate, ochre, blue slate
+  const STONE_TONES = [[0.74, 0.62, 0.46], [0.8, 0.78, 0.71], [0.6, 0.6, 0.62], [0.36, 0.36, 0.38], [0.66, 0.42, 0.33], [0.5, 0.56, 0.47], [0.76, 0.6, 0.36], [0.48, 0.53, 0.6]];
   const LIN = (a) => { const T = root.THREE, c = new T.Color().setRGB(a[0], a[1], a[2], T.SRGBColorSpace); return [c.r, c.g, c.b]; };
   const lum = (a) => 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
 
@@ -625,11 +627,14 @@
       const col = new Float32Array(n * 3), misc = new Float32Array(n * 4), nrm = new Float32Array(M.nrm);
       const cache = {};
       const lookCol = (id) => cache[id] || (cache[id] = { w: LIN(PA.PLACES[id].look.wall), p: LIN(PA.PLACES[id].look.plat) });
+      const stone = STONE_TONES.map(LIN);
       for (let i = 0; i < n; i++) {
-        const x = M.pos[i * 3], y = M.pos[i * 3 + 1], z = M.pos[i * 3 + 2];
-        const c = lookCol(T ? T.placeAt(x, y, z) : lvl.place.id), base = M.nrm[i * 3 + 1] > 0 ? c.p : c.w, sh = M.shade[i];
+        const x = M.pos[i * 3], y = M.pos[i * 3 + 1], z = M.pos[i * 3 + 2], mt = M.mat ? M.mat[i] : 0;
+        const c = lookCol(T ? T.placeAt(x, y, z) : lvl.place.id), sh = M.shade[i];
+        // the mountain's own rock, or cut stone (its tone chosen by whoever built there)
+        const base = mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : M.nrm[i * 3 + 1] > 0 ? c.p : c.w;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
-        misc[i * 4 + 1] = K.rock; misc[i * 4 + 3] = 0.5;
+        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 3] = 0.5;
         if ((i & 16383) === 16383) yield;
       }
       const g = new THREE.BufferGeometry();
@@ -646,6 +651,21 @@
       if (dens > 0.02) for (let i = 0; i < tops.length && spots.length < 2400; i += 4) {
         if (tops[i + 1] < 0.4 || !r.chance(dens * tops[i + 3] * 1.6)) continue;
         spots.push({ x: tops[i] + r.range(-0.15, 0.15), y: tops[i + 1], z: tops[i + 2] + r.range(-0.15, 0.15), s: r.range(0.22, 0.5) });
+      }
+      // what was built or grew besides the rock: bars, rungs, timbers, trunks and branches
+      const extras = lvl.boxes.filter((b) => b.extra && !b.dead);
+      if (extras.length) {
+        const G = { near: new PA.Rock.Geo() }, bark = this.tone(L.trim, -0.3, 0, 0.4), iron = [0.05, 0.045, 0.04];
+        for (const b of extras) {
+          const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, h = PA.Rock.h3(Math.round(b.x0 * 7), Math.round(b.y0 * 7), Math.round(b.z0 * 7));
+          if (b.kind === 'trunk') G.near.pole([cx, b.y0, cz], [cx, b.y1, cz], (b.x1 - b.x0) / 2, bark, [0, K.wood, 1, h]);
+          else if (b.kind === 'branch') {
+            const cy = (b.y0 + b.y1) / 2, r = (b.y1 - b.y0) / 2, alongX = b.x1 - b.x0 > b.z1 - b.z0;
+            G.near.pole(alongX ? [b.x0, cy, cz] : [cx, cy, b.z0], alongX ? [b.x1, cy + 0.08, cz] : [cx, cy + 0.08, b.z1], r, bark, [0, K.wood, alongX ? 0 : 2, h]);
+          } else if (b.kind === 'rung') G.near.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, iron, [0, K.rope, b.x1 - b.x0 > b.z1 - b.z0 ? 0 : 2, h]);
+          else this.boxGeo(b, G, lvl, L);
+        }
+        if (G.near.nv) { const m = G.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       }
       const add = (o) => { if (o) group.add(o); };
       add(Life.grass(spots, L, U));

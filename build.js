@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
-const order = ['core', 'noise', 'world', 'player', 'places', 'terrain', 'region', 'hands', 'rock', 'life', 'render', 'audio', 'game'];
+const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'terrain', 'region', 'hands', 'rock', 'life', 'render', 'audio', 'game'];
 const js = order.map((f) => src(f + '.js')).join('\n');
 if (js.includes('</script')) throw new Error('script terminator inside source');
 const html = src('shell.html').replace('/*__JS__*/', () => js);

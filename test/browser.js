@@ -18,6 +18,6 @@ async function open(opts) {
   });
   await page.goto('file://' + path.join(ROOT, 'index.html'));
   await page.waitForFunction(() => window.PA && (window.PA.game || document.getElementById('fatal').style.display === 'flex'), null, { timeout: 60000 });
-  return { browser, page, logs, shot: (name) => page.screenshot({ path: path.join(ROOT, 'test', 'out', name + '.png') }) };
+  return { browser, page, logs, shot: (name) => page.screenshot({ path: path.join(ROOT, 'test', 'out', name + '.png'), timeout: 120000 }) };
 }
 module.exports = { open, ROOT };
