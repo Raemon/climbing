@@ -44,7 +44,7 @@ for (let s = 1; s <= N; s++) {
 
   // stand at the start; holds of every kind somewhere on the way up
   const R = new PA.Region(seed);
-  const here = R.begin();
+  const here = R.begin(true);
   const pl = new PA.Player(R.world);
   pl.reset(here.spawn);
   const inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: here.spawn.yaw, pitch: 0 };

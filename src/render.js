@@ -574,10 +574,27 @@
 
     // ------------------------------------------------------------------ the voxel mountain
     // the whole mountain, coarse, for everything beyond the tiles that are standing: hidden tile by tile as they are built
+    // It is drawn first on a coarse grid, at once, and then again on a fine one, a few milliseconds a frame (tickFar).
     setTerrain(T) {
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
       this.T = T;
-      const F = T.farGrid(4, 480), n = F.n, K = PA.Rock.K;
+      const it = this.farGeo(T, 8);
+      let r; while (!(r = it.next()).done);
+      this.farMesh(r.value);
+      this.farJob = this.farGeo(T, 4);
+    }
+    // carry on with the fine far mountain for up to ms milliseconds; swap it in when done
+    tickFar(ms) {
+      if (!this.farJob) return;
+      const t0 = performance.now();
+      while (performance.now() - t0 < ms) {
+        const r = this.farJob.next();
+        if (r.done) { const old = this.far.geometry; this.far.geometry = r.value; old.dispose(); this.farJob = null; return; }
+      }
+    }
+    *farGeo(T, step) {
+      const half = 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
+      for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((j & 3) === 3) yield; }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       const looks = {};
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -589,14 +606,19 @@
         const w = LIN(Lk.wall), pl = LIN(Lk.plat), t = smoothstep(0.55, 0.85, up), snow = (Lk.snow || 0) * smoothstep(0.5, 0.8, up);
         for (let q = 0; q < 3; q++) col[k * 3 + q] = lerp(lerp(w[q], pl[q], t), 0.85, snow);
         misc.set([0, K.far, 0, 0.5], k * 4);
+        if (i === n - 1 && (j & 15) === 15) yield;
       }
       for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
+      yield;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
       g.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+      return g;
+    }
+    farMesh(g) {
       // which tiles are built, one texel each
-      const TILE = PA.Terrain.TILE, mt = Math.ceil((n * F.step) / TILE) + 2, mx0 = Math.floor(F.x0 / TILE) - 1, mz0 = Math.floor(F.z0 / TILE) - 1;
+      const T = this.T, half = 480, TILE = PA.Terrain.TILE, mt = Math.ceil((2 * half + 4) / TILE) + 2, mx0 = Math.floor((T.summit.x - half) / TILE) - 1, mz0 = Math.floor((T.summit.z - half) / TILE) - 1;
       const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
       tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
       this.mask = { data, tex, mt, mx0, mz0 };
