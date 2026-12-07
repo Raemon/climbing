@@ -17,82 +17,27 @@
       return c;
     }`;
 
-  // The page is drawn in ink. Every solid thing in the mist also carries, in its alpha, where the pen's hatching
-  // would fall on it: strokes are the traces of three families of parallel planes through the world (the first runs
-  // with the strata, nearly level), so they cling to the rock as the eye moves instead of sliding over it. Each family
-  // keeps its lines about uInkPx pixels apart, doubling or halving them as things come nearer or go further, and fades
-  // where its planes lie flat in the surface. The number stored is the darkness at which the pen first reaches this
-  // point: a stroke's spine is inked early, the gaps between strokes only in deep shadow. The final pass compares the
-  // scene's darkness to it. Mist lifts it, so far things are drawn with fewer strokes.
-  const INK = `
-    uniform float uInk; uniform float uInkPx;
-    float paInkH(float x){ return fract(sin(x * 12.9898) * 43758.5453); }
-    float paInkN(float x){ float i = floor(x), f = fract(x); return mix(paInkH(i), paInkH(i + 1.0), f * f * (3.0 - 2.0 * f)); }
-    // one family at one spacing: each stroke has its own weight, and the pen lifts now and then along it (G runs along)
-    float paInkLines(float F, float G, float f, float lv){
-      float x = F * f, id = floor(x + 0.5), r = paInkH(id * 1.618 + lv * 7.13);
-      float d = abs(x - id) * 2.0;
-      float lift = smoothstep(0.7, 0.9, paInkN(G * f * 0.12 + r * 41.0)) * 0.6;
-      return d * (1.05 + 0.4 * r) + r * 0.06 + lift;
-    }
-    float paInkFam(float F, float G, float base){
-      float lv = log2(1.0 / (uInkPx * max(fwidth(F), 1e-6)));
-      float fl = floor(lv), fr = lv - fl, f = exp2(fl);
-      return base + min(fr * 0.4 + paInkLines(F, G, f, fl), (1.0 - fr) * 0.4 + paInkLines(F, G, f * 2.0, fl + 1.0));
-    }
-    float paInkUse(vec3 n, vec3 A){ float c = dot(n, A); return (1.0 - smoothstep(0.35, 0.8, sqrt(max(1.0 - c * c, 0.0)))) * 2.5; }
-    float paInkT(vec3 wp, float warp){
-      vec3 dx = dFdx(wp), dy = dFdy(wp), cr = cross(dx, dy);
-      vec3 n = dot(cr, cr) > 1e-14 ? normalize(cr) : vec3(0.0, 0.0, 1.0);
-      n *= sign(dot(n, cameraPosition - wp) + 1e-6);
-      // on walls the cross strokes lean; on the flat they lie level, so the small tilts of the ground don't show as facets
-      float tilt = 0.6 * smoothstep(0.55, 0.25, abs(n.y));
-      vec3 A1 = vec3(0.1, 0.99, 0.1), A2 = normalize(vec3(0.79, tilt, 0.61)), A3 = normalize(vec3(-0.57, tilt * 1.2, 0.82));
-      float wob = sin(dot(wp, vec3(0.9, 0.31, 1.3)) * 1.7) * 0.035 + sin(dot(wp, vec3(-1.1, 0.7, 0.4)) * 4.1) * 0.012;
-      float u1 = paInkUse(n, A1);
-      float F1 = dot(wp, A1) + wob + warp, F2 = dot(wp, A2) - wob, F3 = dot(wp, A3) + wob * 0.7;
-      float t = paInkFam(F1, F2 + F3, 0.16 + u1);
-      t = min(t, paInkFam(F2, F1 - F3, mix(0.42, 0.16, min(u1, 1.0)) + paInkUse(n, A2)));
-      t = min(t, paInkFam(F3, F1 + F2, 0.62 + paInkUse(n, A3)));
-      // what faces the sky is left nearly bare, so a top you could stand on or grab reads apart from the wall below
-      // it; what faces down is inked sooner. Walls are toned by which way they face, as if the light always came from
-      // the sun's side and a little more from along x than z: the two faces that meet at a corner never get the same
-      // number of strokes, so the corner reads
-      vec2 kh = normalize(uSunDir.xz + vec2(1e-3, 0.0));
-      float side = 1.0 - smoothstep(0.35, 0.75, abs(n.y));
-      return t + 0.5 * smoothstep(0.5, 0.85, n.y) - 0.42 * smoothstep(0.3, 0.8, -n.y) + side * (0.11 * dot(n.xz, kh) + 0.06 * (abs(n.x) - abs(n.z)));
-    }`;
-
   function installFog() {
     const C = THREE.ShaderChunk;
     C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogDir;\n#endif';
     C.fog_vertex = '#ifdef USE_FOG\n vFogDir = mvPosition.xyz * mat3(viewMatrix);\n#endif';
-    C.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vFogDir; uniform float uFogA; uniform float uFogB; uniform float uFogY;\n' + SKY + INK + '\n#endif';
+    C.fog_pars_fragment = '#ifdef USE_FOG\n varying vec3 vFogDir; uniform float uFogA; uniform float uFogB; uniform float uFogY;\n' + SKY + '\n#endif';
+    // The mist only begins some way off: what is near keeps its own colour however close the climber comes, and the
+    // slopes beyond fade into the sky by degrees.
     C.fog_fragment = `#ifdef USE_FOG
       { float fogD = length(vFogDir); vec3 fogDir = vFogDir / max(fogD, 1e-4);
         float fx = clamp(uFogB * fogDir.y * fogD, -24.0, 60.0);
         float fk = abs(fx) < 1e-3 ? 1.0 : (1.0 - exp(-fx)) / fx;
-        float fogT = uFogA * exp(-uFogB * (cameraPosition.y - uFogY)) * fogD * fk;
-        #if defined(STANDARD) && defined(OPAQUE)
-        // the page washes each thing in its own colour, not the light's: keep the brightness the light gives it and
-        // the hue of what it is made of (what glows keeps its own light)
-        { vec3 al = max(diffuseColor.rgb, vec3(1e-4)); vec3 LW = vec3(0.2126, 0.7152, 0.0722);
-          vec3 own = al * (dot(gl_FragColor.rgb, LW) / dot(al, LW));
-          gl_FragColor.rgb = mix(own, gl_FragColor.rgb, clamp(dot(totalEmissiveRadiance, LW) * 4.0, 0.0, 1.0)); }
+        float fogT = uFogA * 0.6 * exp(-uFogB * (cameraPosition.y - uFogY)) * max(fogD - 24.0, 0.0) * fk;
+        #if defined(STANDARD) && defined(OPAQUE) && NUM_DIR_LIGHTS > 0
+        // light laid on as a colourist would: what the sun reaches is lit almost evenly, what it misses is in shade,
+        // and the edge between them is clean (lamps still add what they give beyond the sun)
+        { vec3 al = max(diffuseColor.rgb, vec3(1e-4)), LWc = vec3(0.2126, 0.7152, 0.0722), dd = reflectedLight.directDiffuse;
+          float lit = dot(dd / al, LWc) * PI / max(dot(directionalLights[0].color, LWc), 1e-4);
+          float cel = smoothstep(0.03, 0.14, lit) * (0.74 + 0.26 * smoothstep(0.15, 0.7, lit)) + max(lit - 1.0, 0.0);
+          gl_FragColor.rgb += dd * (cel / max(lit, 1e-4) - 1.0); }
         #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT));
-        #ifdef OPAQUE
-        if (uInk > 0.5) {
-          float warp = 0.0, mark = 9.0, occ = 0.0;
-          #ifdef PA_INKWARP
-          warp = paInkWarp; mark = paInkMark; occ = paInkOcc;
-          #endif
-          // marks drawn on the surface (grain, tufts, mortar) and the closed-in corners are inked sooner; the further
-          // off a thing is, the fewer strokes it gets, so the near rock stands out against the far as a darker plane
-          float tk = min(paInkT(cameraPosition + vFogDir, warp) - occ, mark) + 0.3 * smoothstep(8.0, 110.0, fogD);
-          gl_FragColor.a = 2.0 + clamp(tk + (1.0 - exp(-fogT * 1.6)) * 0.6, 0.0, 1.9);
-        }
-        #endif
       }
     #endif`;
   }
@@ -134,10 +79,11 @@
   const DEEPISH = -300;
 
   // linear colour from an sRGB triple
-  // the tones of cut stone: sandstone, limestone, granite, basalt, brick, green slate, ochre, blue slate
-  const STONE_TONES = [[0.74, 0.62, 0.46], [0.8, 0.78, 0.71], [0.6, 0.6, 0.62], [0.36, 0.36, 0.38], [0.66, 0.42, 0.33], [0.5, 0.56, 0.47], [0.76, 0.6, 0.36], [0.48, 0.53, 0.6]];
   const LIN = (a) => { const T = root.THREE, c = new T.Color().setRGB(a[0], a[1], a[2], T.SRGBColorSpace); return [c.r, c.g, c.b]; };
   const lum = (a) => 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+  // cut stone is the stretch's own stone (look.plat), each builder's a shade lighter or darker, duller or richer: [v, s]
+  const STONE_SHADES = [[1, 1], [1.15, 0.65], [0.85, 1.15], [0.7, 0.9], [1.25, 0.45], [0.95, 1.3], [1.05, 0.8], [0.8, 0.6]];
+  const shade = (c, v, s) => { const l = lum(c); return c.map((x) => Math.max(0, (l + (x - l) * s) * v)); };
 
   // ---- the hour and the weather of one stretch, as numbers that can be blended
   function lookTarget(L, P, extra) {
@@ -174,13 +120,12 @@
       this.q = QUALITY[opts.quality] || QUALITY.high; this.qName = opts.quality || 'high';
       this.dyn = 1;
       const v3 = (x, y, z) => new THREE.Vector3(x || 0, y || 0, z || 0), col = () => new THREE.Color(0, 0, 0);
-      const U = (this.U = {
+      const U = (this.U = Object.assign({
         uZenith: { value: col() }, uHorizon: { value: col() }, uAbyss: { value: col() }, uSunDir: { value: v3(0, 1, 0) }, uSunCol: { value: col() }, uSunGlow: { value: 1 },
         uFogA: { value: 0.01 }, uFogB: { value: 0.01 }, uFogY: { value: 0 }, uTime: { value: 0 }, uPx: { value: 500 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uInk: { value: 1 }, uInkPx: { value: 6 },
-      });
+      }, PA.Rock.paletteUniforms()));
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
 
       const scene = (this.scene = new THREE.Scene());
@@ -400,149 +345,63 @@
           }
           gl_FragColor = vec4(acc / float(N) * uAmt, 1.0);
         }`);
-      // The final pass draws the page: warm paper, the scene's darkness laid on it as hatching (world-anchored where
-      // the scene left it in alpha, otherwise level with the horizon), solid ink in the deepest shadow, pen lines
-      // wherever depth breaks or folds or tone jumps, a faint wash of each thing's own colour, and stronger colour
-      // only where the scene burns bright and saturated: fire, lamps, flags, a sunset, the marks of where a hand will go.
+      // The final pass colours the frame like a printed comic: a filmic curve that keeps colours their own hue and
+      // strength, pushed a little richer, shadows leaning cool and lights warm, and a line of ink round whatever stands
+      // well in front of what is behind it. The line is a fixed width on the screen, and nothing on a surface changes
+      // with how far off it is.
       this.mFinal = mk({
-        tScene: { value: null }, tDepth: { value: null }, tKey: { value: null }, tKey1: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
+        tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
-        uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 }, uCamM: { value: new THREE.Matrix3() }, uTan: { value: new THREE.Vector2(1, 1) },
-        uPaper: { value: new THREE.Color(0.955, 0.925, 0.855) }, uInkC: { value: new THREE.Color(0.105, 0.09, 0.085) }, uWash: { value: 1 }, uSkySp: { value: 0.5 },
+        uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
+        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 1.18 },
       }, `
-        uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tKey; uniform sampler2D tKey1; uniform sampler2D tBloom; uniform sampler2D tRays;
-        uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uWash, uSkySp; uniform vec3 uGrade; uniform vec3 uFadeCol;
-        uniform vec2 uTexel, uTan; uniform mat3 uCamM; uniform vec3 uPaper, uInkC; varying vec2 vUv;
+        uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
+        uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat; uniform vec3 uGrade; uniform vec3 uFadeCol;
+        uniform vec2 uTexel; uniform vec3 uInkC; varying vec2 vUv;
         vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
-        float h21(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
-        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }
-        // perceived tone of a scene colour, 0 black … 1 white, after exposure and the filmic curve
-        float toneOf(vec3 c){ c = aces(c * uExposure * uGrade); return pow(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1.0 / 2.2); }
+        vec3 srgb(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
         // depth as 1/z, which runs straight across any plane on the screen
         float iz(vec2 uv){ float d = texture2D(tDepth, uv).r; return (1.0 - d * (uFar - uNear) / uFar) / uNear; }
-        float lineD(float x){ return 1.0 - abs(fract(x) - 0.5) * 2.0; }
         void main(){
           vec2 uv = vUv; vec2 cc = uv - 0.5; float r2 = dot(cc, cc);
-          vec2 px = gl_FragCoord.xy / uS;
-          // the pen's hand: every lookup is nudged by a slow wander, so lines waver and swell a little
-          vec2 wob = (vec2(vn(px * 0.045), vn(px * 0.045 + 17.3)) - 0.5) * 2.4 * uTexel * uS;
-          vec4 s0 = texture2D(tScene, uv);
-          vec3 c = s0.rgb;
+          vec3 c = texture2D(tScene, uv).rgb;
           if (uAb > 0.0005) { vec2 o = cc * (r2 + 0.05) * uAb; c = vec3(texture2D(tScene, uv + o).r, c.g, texture2D(tScene, uv - o).b); }
-          vec3 bl = texture2D(tBloom, uv).rgb * uBloom;
-          c += bl;
+          c += texture2D(tBloom, uv).rgb * uBloom;
           c += texture2D(tRays, uv).rgb * uRays;
-          float t = toneOf(c);
-          // darkness on the page, judged against the scene around it: what is as bright as its surroundings gets a
-          // light hatch, twice as bright stays bare paper, a quarter as bright goes nearly solid
-          vec2 kg = texture2D(tKey1, vec2(0.5)).rg, kl = texture2D(tKey, uv).rg;
-          float key = mix(kg.x / max(kg.y, 1e-3), kl.x / max(kl.y, 1e-3), 0.5);
-          float lc = log2(dot(c * uExposure * uGrade, vec3(0.2126, 0.7152, 0.0722)) + 0.002);
-          float D = mix(0.4 - 0.62 * (lc - key), 1.0 - smoothstep(0.02, 0.6, t), 0.25);
-          D = clamp(D, 0.0, 1.0);
-          D = clamp(D + uDistress * 0.18 * smoothstep(0.05, 0.4, r2), 0.0, 1.0);
-          // where the hatching falls
-          float a = s0.a, T;
-          vec3 dir = normalize(uCamM * vec3((uv * 2.0 - 1.0) * uTan, -1.0));
-          if (a > 1.95) T = a - 2.0;
-          else {
-            // sky, and the few things that move with the eye: strokes level with the horizon, by elevation
-            float el = asin(clamp(dir.y, -1.0, 1.0)) * 57.3 + (vn(px * 0.02) - 0.5) * 0.25;
-            float az = atan(dir.z, dir.x) * 57.3;
-            float sky = 1.0 - step(0.5, a);
-            T = min(0.3 + sky * 0.12 + lineD(el / uSkySp) * 0.6, 0.62 + lineD((px.x + px.y) / 7.0) * 0.6 + sky * 0.4);
-          }
-          float aa = clamp(fwidth(T) * 0.6, 0.03, 0.2);
-          float hatch = smoothstep(T - aa, T + aa, D);
-          float solid = smoothstep(0.93, 1.0, D);
-          // pen lines: where depth breaks (an outline) or folds (an edge of rock), and where tone jumps. Near things
-          // are drawn with a heavier pen than far ones.
-          float zc = iz(uv + wob), zf = 1.0 / max(zc, 1e-6);
-          float nearP = 1.0 - smoothstep(3.0, 30.0, zf);
-          vec2 e = uTexel * uS * (1.05 + 0.5 * vn(px * 0.11 + 5.0)) * (1.0 + 0.4 * nearP);
-          vec2 q = uv + wob;
-          float zl = iz(q - vec2(e.x, 0.0)), zr = iz(q + vec2(e.x, 0.0)), zd = iz(q - vec2(0.0, e.y)), zu = iz(q + vec2(0.0, e.y));
-          float lx = zl + zr - 2.0 * zc, ly = zd + zu - 2.0 * zc;
-          float lap = max(abs(lx), abs(ly)) / max(zc, 1e-6);
-          // a fold toward the eye (an outer edge) is drawn firmly, one away from it (an inner corner) lightly and broken
-          float convex = smoothstep(0.03, 0.1, -min(lx, ly) / max(zc, 1e-6));
-          float concave = smoothstep(0.05, 0.14, lap) * (1.0 - convex) * step(0.4, vn(px * vec2(0.21, 0.23) + 11.0));
-          // the heaviest line goes round whatever stands well in front of what is behind it, on the near side,
-          // and wider the nearer it is
-          vec2 e2 = e * (1.4 + 0.9 * nearP);
-          float bx = iz(q - vec2(e2.x, 0.0)) + iz(q + vec2(e2.x, 0.0)) - 2.0 * zc, by = iz(q - vec2(0.0, e2.y)) + iz(q + vec2(0.0, e2.y)) - 2.0 * zc;
-          float sil = smoothstep(0.2, 0.45, -min(min(bx, by), min(lx, ly)) / max(zc, 1e-6));
-          float tl = toneOf(texture2D(tScene, q - vec2(e.x, 0.0)).rgb), tr = toneOf(texture2D(tScene, q + vec2(e.x, 0.0)).rgb);
-          float td = toneOf(texture2D(tScene, q - vec2(0.0, e.y)).rgb), tu = toneOf(texture2D(tScene, q + vec2(0.0, e.y)).rgb);
-          float g = length(vec2(tr - tl, tu - td));
-          float tedge = smoothstep(0.12, 0.3, g) * 0.6;
-          // distance: the ink itself goes grey and the lines thin out with it, so the slope reads as planes laid one
-          // behind another, each paler than the one in front
-          float far = smoothstep(60.0, 420.0, zf), recede = smoothstep(5.0, 90.0, zf);
-          float pen = max(max(sil, convex * 0.7), max(concave * 0.4, tedge)) * (1.0 - 0.55 * far);
-          pen *= 0.75 + 0.25 * vn(px * 0.07 + 31.0);
-          float ink = max(max(hatch * 0.9 * (1.0 - 0.6 * recede), solid * (1.0 - 0.3 * recede)), pen);
-          // paper: warm, with fibres and a little tooth that the ink skips over
-          float fib = vn(vec2(px.x * 0.9, px.y * 0.12)) * 0.6 + vn(px * 0.35) * 0.4;
-          float tooth = h21(floor(px * 1.0));
-          vec3 paper = uPaper * (0.965 + 0.05 * fib) - 0.015 * step(0.985, tooth);
-          ink *= 0.88 + 0.12 * smoothstep(0.2, 0.9, fib + tooth * 0.3);
-          // every solid thing is washed faintly in its own colour (the scene carries it, the light taken out), so
-          // rock, moss, snow, cut stone, wood and skin read apart; the pigment pools at edges, settles into the
-          // paper's grain, and thins with distance
-          vec3 cw = max(c, vec3(0.0));
-          vec3 cwd = pow(cw / max(max(cw.r, max(cw.g, cw.b)), 1e-4), vec3(0.4545));
-          float ms = 1.0 - min(cwd.r, min(cwd.g, cwd.b));
-          float pig = min(0.17, ms * 1.5) * step(0.5, a) * (1.0 - 0.7 * recede) * (0.75 + 0.35 * fib + 0.2 * step(0.7, tooth)) * (1.0 + 0.45 * min(1.0, sil + convex + tedge));
-          vec3 tint = max(mix(vec3(1.0), cwd, min(pig / max(ms, 0.02), 2.5) * uWash), vec3(0.0));
-          vec3 col = mix(paper * tint, uInkC, ink);
-          // colour, sparingly: a wash where the scene is bright and saturated, and where light blooms
-          vec3 cd = aces(c * uExposure * uGrade);
-          float mx = max(cd.r, max(cd.g, cd.b)), mn = min(cd.r, min(cd.g, cd.b));
-          float sat = (mx - mn) / max(mx, 1e-3);
-          float ck = smoothstep(0.32, 0.75, sat) * smoothstep(0.25, 0.85, mx);
-          vec3 hue = cd / max(mx, 1e-3);
-          vec3 bd = aces(bl * 3.0 * uExposure); float bm = max(bd.r, max(bd.g, bd.b));
-          vec3 bhue = bd / max(bm, 1e-3);
-          float bk = smoothstep(0.08, 0.6, bm) * smoothstep(0.15, 0.5, (bm - min(bd.r, min(bd.g, bd.b))) / max(bm, 1e-3));
-          // only fire, lamp glass and the marks of a hand's next hold are this saturated and bright: they get real colour
-          vec3 cl = c * uExposure; float lmx = max(cl.r, max(cl.g, cl.b));
-          float ck2 = smoothstep(0.6, 0.85, (lmx - min(cl.r, min(cl.g, cl.b))) / max(lmx, 1e-3)) * smoothstep(0.9, 2.2, lmx);
-          hue = mix(hue, pow(cl / max(lmx, 1e-3), vec3(0.6)), ck2);
-          vec3 wash = mix(vec3(1.0), hue, (ck * 0.32 + ck2 * 0.55) * uWash);
-          wash *= mix(vec3(1.0), bhue, bk * 0.4 * uWash);
-          wash = mix(wash, vec3(1.0), uDistress * 0.8);
-          col *= wash;
-          // the page darkens toward its edges; distress and the heartbeat close it in with ink
+          c *= uExposure * uGrade;
+          // the filmic curve on brightness alone keeps hue and saturation; blended with the per-channel one so that
+          // what burns brightest still runs to white
+          vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+          float l = max(dot(c, LW), 1e-5);
+          vec3 t = mix(aces(c), c * (aces(vec3(l)).r / l), 0.65);
+          vec3 col = srgb(t);
+          // richer colour, and a little more bite in the middle tones
+          float y = dot(col, LW);
+          col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress)), 0.0, 1.0);
+          col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+          // shadows lean a touch cool and lights a touch warm, no more, so shade stays the colour of what it falls on
+          y = dot(col, LW);
+          col *= mix(vec3(1.0), vec3(0.94, 0.96, 1.05), (1.0 - smoothstep(0.05, 0.42, y)) * 0.5);
+          col *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.5, 0.95, y) * 0.5);
+          // ink: a firm line round whatever stands well in front of what lies behind it, and a light shade along the
+          // outer edges of rock
+          vec2 e = uTexel * max(uS, 1.0);
+          float zc = iz(uv), zf = 1.0 / max(zc, 1e-6);
+          float lx = iz(uv - vec2(e.x, 0.0)) + iz(uv + vec2(e.x, 0.0)) - 2.0 * zc, ly = iz(uv - vec2(0.0, e.y)) + iz(uv + vec2(0.0, e.y)) - 2.0 * zc;
+          vec2 e2 = e * 1.6;
+          float bx = iz(uv - vec2(e2.x, 0.0)) + iz(uv + vec2(e2.x, 0.0)) - 2.0 * zc, by = iz(uv - vec2(0.0, e2.y)) + iz(uv + vec2(0.0, e2.y)) - 2.0 * zc;
+          float sil = smoothstep(0.18, 0.4, -min(min(bx, by), min(lx, ly)) / max(zc, 1e-6));
+          float fold = smoothstep(0.03, 0.1, -min(lx, ly) / max(zc, 1e-6)) * (1.0 - sil) * (1.0 - smoothstep(30.0, 90.0, zf));
+          col *= 1.0 - 0.28 * fold;
+          col = mix(col, uInkC + col * 0.12, sil * 0.88 * (1.0 - 0.5 * smoothstep(150.0, 600.0, zf)));
+          // the frame darkens toward its edges; distress and the heartbeat close it in
           float vig = smoothstep(0.1, 0.62, r2 * (1.0 + uDistress * 1.5 + uPulse * 1.2));
-          col = mix(col, uInkC, vig * (uVig * 0.35 + uDistress * 0.5 + uPulse * 0.3));
-          vec3 fc = pow(max(uFadeCol, vec3(0.0)), vec3(1.0 / 2.2));
-          col = mix(col, max(fc, uInkC * (1.0 - step(0.3, dot(fc, vec3(0.33))))), uFade);
+          col = mix(col, uInkC, vig * (uVig * 0.45 + uDistress * 0.5 + uPulse * 0.3));
+          vec3 fc = srgb(max(uFadeCol, vec3(0.0)));
+          col = mix(col, fc, uFade);
           gl_FragColor = vec4(col, 1.0);
         }`);
-      // how bright the scene is, as the eye would judge it: a coarse map of log luminance (rock counts, sky a little),
-      // and its mean in one texel. The page is inked relative to both, so shade reads in a dim gully as on a bright ridge.
-      this.mKey = mk({ tSrc: { value: null }, uCell: { value: new THREE.Vector2() }, uExposure: { value: 1 } }, `
-        uniform sampler2D tSrc; uniform vec2 uCell; uniform float uExposure; varying vec2 vUv;
-        void main(){
-          float s = 0.0, w = 0.0;
-          for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
-            vec4 c = texture2D(tSrc, vUv + (vec2(float(i), float(j)) - 1.5) * 0.25 * uCell);
-            float l = dot(min(c.rgb * uExposure, vec3(4.0)), vec3(0.2126, 0.7152, 0.0722));
-            float k = c.a > 0.5 ? 1.0 : 0.2;
-            s += log2(l + 0.002) * k; w += k;
-          }
-          gl_FragColor = vec4(s / 16.0, w / 16.0, 0.0, 1.0);
-        }`);
-      this.mKeyAll = mk({ tSrc: { value: null } }, `
-        uniform sampler2D tSrc; varying vec2 vUv;
-        void main(){
-          vec2 s = vec2(0.0);
-          for (int j = 0; j < 18; j++) for (int i = 0; i < 32; i++) s += texture2D(tSrc, (vec2(float(i), float(j)) + 0.5) / vec2(32.0, 18.0)).rg;
-          gl_FragColor = vec4(s, 0.0, 1.0);
-        }`);
-      this.rt = null; this.bd = []; this.bu = []; this.rtRays = null; this.rtKey = null; this.rtKey1 = null;
+      this.rt = null; this.bd = []; this.bu = []; this.rtRays = null;
     }
 
     allocTargets() {
@@ -550,7 +409,7 @@
       const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false };
       const dispose = (t) => t && t.dispose();
       dispose(this.rt); this.bd.forEach(dispose); this.bu.forEach(dispose); dispose(this.rtRays);
-      // the scene keeps its depth, so the page can find outlines and folds
+      // the scene keeps its depth, so the final pass can find outlines and folds
       const dt = new THREE.DepthTexture(W, H); dt.type = THREE.FloatType; dt.minFilter = dt.magFilter = THREE.NearestFilter;
       this.rt = new THREE.WebGLRenderTarget(W, H, Object.assign({}, opt, { depthBuffer: true, samples: q.msaa, depthTexture: dt }));
       this.bd = []; this.bu = [];
@@ -561,7 +420,6 @@
         if (i < 5) this.bu.push(new THREE.WebGLRenderTarget(w, h, opt));
       }
       this.rtRays = new THREE.WebGLRenderTarget(Math.max(2, W >> 2), Math.max(2, H >> 2), opt);
-      if (!this.rtKey) { const ko = Object.assign({}, opt, { type: THREE.FloatType }); this.rtKey = new THREE.WebGLRenderTarget(32, 18, ko); this.rtKey1 = new THREE.WebGLRenderTarget(1, 1, Object.assign({}, ko, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); }
     }
 
     setQuality(name) {
@@ -600,7 +458,9 @@
       S.uStars.value = c.stars; S.uClouds.value = c.clouds; S.uCirrus.value = c.cirrus; S.uCloudY.value = c.cloudY; S.uSunDisc.value = c.sunDisc; S.uRidgeSnow.value = c.ridgeSnow;
       S.uLampI.value = c.lampI; S.uLampDir.value.set(0.12, c.lampEl, -1).normalize();
       this.sun.color.setRGB(c.sun[0], c.sun[1], c.sun[2]); this.sun.intensity = c.sunI;
-      this.hemi.color.setRGB(c.amb[0], c.amb[1], c.amb[2]); this.hemi.groundColor.setRGB(c.ground[0], c.ground[1], c.ground[2]); this.hemi.intensity = c.ambI;
+      this.hemi.color.setRGB(c.amb[0], c.amb[1], c.amb[2]); this.hemi.groundColor.setRGB(c.ground[0], c.ground[1], c.ground[2]);
+      // the sky fills the shade well, so what is out of the sun keeps its colour
+      this.hemi.intensity = c.ambI * 2.3;
       this.exposure = c.exposure; this.grade.set(c.grade[0], c.grade[1], c.grade[2]); this.dark = c.dark;
       MU.uSize.value = c.mSize; MU.uDrift.value.set(c.mDrift[0], c.mDrift[1], c.mDrift[2]); MU.uSway.value = c.mSway; MU.uTwinkle.value = c.mTw; MU.uSquash.value = c.mSquash; MU.uBox.value = c.mBox; MU.uMax.value = c.mMax;
       MU.uCol.value.setRGB(c.moteCol[0], c.moteCol[1], c.moteCol[2]).multiplyScalar(c.mK);
@@ -762,6 +622,7 @@
     setTerrain(T) {
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
       this.T = T;
+      PA.Rock.placeMountain(this.U, T);
       const it = this.farGeo(T, 8);
       let r; while (!(r = it.next()).done);
       this.farMesh(r.value);
@@ -780,16 +641,13 @@
       const half = 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
       for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((j & 3) === 3) yield; }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
-      const looks = {};
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, x = F.x0 + i * F.step, z = F.z0 + j * F.step, y = F.h[k];
         const hx = (F.h[j * n + Math.min(n - 1, i + 1)] - F.h[j * n + Math.max(0, i - 1)]) / (2 * F.step), hz = (F.h[Math.min(n - 1, j + 1) * n + i] - F.h[Math.max(0, j - 1) * n + i]) / (2 * F.step);
         const nl = Math.hypot(hx, 1, hz), up = 1 / nl;
         pos.set([x, y, z], k * 3); nrm.set([-hx / nl, up, -hz / nl], k * 3);
-        const id = T.placeAt(x, y, z), Lk = looks[id] || (looks[id] = PA.PLACES[id].look);
-        const w = LIN(Lk.wall), pl = LIN(Lk.plat), t = smoothstep(0.55, 0.85, up), snow = (Lk.snow || 0) * smoothstep(0.5, 0.8, up);
-        for (let q = 0; q < 3; q++) col[k * 3 + q] = lerp(lerp(w[q], pl[q], t), 0.85, snow);
-        misc.set([0, K.far, 0, 0.5], k * 4);
+        // gentle slopes are earth, as the benches near the climber are; steep ones rock
+        col.set([1, 1, 1], k * 3); misc.set([0, K.far, 1 - smoothstep(0.6, 1.3, Math.hypot(hx, hz)), 0.5], k * 4);
         if (i === n - 1 && (j & 15) === 15) yield;
       }
       for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
@@ -806,7 +664,7 @@
       const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
       tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
       this.mask = { data, tex, mt, mx0, mz0 };
-      const mat = PA.Rock.stoneMaterial(this.U, Object.assign({}, PA.PLACES.galleries.look, { snow: 0, moss: 0.2 }));
+      const mat = PA.Rock.stoneMaterial(this.U);
       const ob = mat.onBeforeCompile, M = this.mask;
       mat.onBeforeCompile = (sh) => {
         ob(sh);
@@ -831,23 +689,20 @@
       const lvl = rec.lvl, L = lvl.place.look, U = this.U, K = PA.Rock.K, Life = PA.Life, T = this.T, M = lvl.mesh, n = M.shade.length;
       PA.Rock.setThree(THREE);
       const col = new Float32Array(n * 3), misc = new Float32Array(n * 4), nrm = new Float32Array(M.nrm);
-      const cache = {};
-      const lookCol = (id) => cache[id] || (cache[id] = { w: LIN(PA.PLACES[id].look.wall), p: LIN(PA.PLACES[id].look.plat) });
-      const stone = STONE_TONES.map(LIN);
+      const plat = LIN(L.plat), stone = STONE_SHADES.map(([v, s]) => shade(plat, v, s)), white = [1, 1, 1];
       for (let i = 0; i < n; i++) {
-        const x = M.pos[i * 3], y = M.pos[i * 3 + 1], z = M.pos[i * 3 + 2], mt = M.mat ? M.mat[i] : 0;
-        const c = lookCol(T ? T.placeAt(x, y, z) : lvl.place.id), sh = M.shade[i];
-        // the mountain's own rock, or cut stone (its tone chosen by whoever built there)
-        const base = mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : M.nrm[i * 3 + 1] > 0 ? c.p : c.w;
+        const mt = M.mat ? M.mat[i] : 0, sh = M.shade[i];
+        // the mountain's own rock (painted by the shader from where it is), or cut stone (its tone chosen by whoever built there)
+        const base = mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
-        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
+        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 16383) === 16383) yield;
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(M.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
       g.computeBoundingSphere();
-      const mat = PA.Rock.stoneMaterial(U, L), group = new THREE.Group();
+      const mat = PA.Rock.stoneMaterial(U), group = new THREE.Group();
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);
@@ -961,7 +816,7 @@
       }
       yield;
 
-      const mat = PA.Rock.stoneMaterial(U, L);
+      const mat = PA.Rock.stoneMaterial(U);
       const group = new THREE.Group();
       if (G.near.nv) { const nm = G.near.build(mat); nm.castShadow = true; nm.receiveShadow = true; group.add(nm); }
       yield;
@@ -1038,7 +893,6 @@
       this.dome.position.copy(cam.position);
       this.skyU.uCam.value.copy(cam.position);
       U.uPx.value = this.H / (2 * Math.tan((cam.fov * Math.PI) / 360));
-      U.uInkPx.value = 6.5 * Math.max(1, this.H / 720);
 
       // sun follows the climber, snapped to shadow texels
       {
@@ -1125,15 +979,8 @@
           rays = smoothstep(0.15, 0.5, facing) * 0.5;
         }
       }
-      const KU = this.mKey.uniforms;
-      KU.tSrc.value = this.rt.texture; KU.uCell.value.set(1 / 32, 1 / 18); KU.uExposure.value = this.exposure;
-      this.pass(this.mKey, this.rtKey);
-      this.mKeyAll.uniforms.tSrc.value = this.rtKey.texture; this.pass(this.mKeyAll, this.rtKey1);
       const F = this.mFinal.uniforms;
-      F.tKey.value = this.rtKey.texture; F.tKey1.value = this.rtKey1.texture;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
-      F.uCamM.value.setFromMatrix4(cam.matrixWorld); F.uTan.value.set(Math.tan((cam.fov * Math.PI) / 360) * cam.aspect, Math.tan((cam.fov * Math.PI) / 360));
-      F.uSkySp.value = (9 * this.H / 720) / (U.uPx.value * Math.PI / 180);
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;

@@ -122,14 +122,14 @@
     const mat = swayMat(U, 'pa-grass', 0.09, THREE.DoubleSide);
     const im = new THREE.InstancedMesh(tuftGeo, mat, spots.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), base = C(look.grass), col = new THREE.Color();
-    const flowers = [[1, 0.75, 0.85], [1, 1, 0.92], [1, 0.85, 0.35], [0.75, 0.7, 1]];
+    const flower = C(look.flower);
     const rng = new PA.RNG(spots.length * 13 + 1);
     spots.forEach((s, i) => {
       q.setFromAxisAngle(up, rng.range(0, 6.28));
       const sc = s.s * rng.range(0.7, 1.3);
       m4.compose(new THREE.Vector3(s.x, s.y - 0.01, s.z), q, new THREE.Vector3(sc, sc * rng.range(0.7, 1.4), sc));
       im.setMatrixAt(i, m4);
-      if (rng.chance(look.flowers || 0)) { const f = rng.pick(flowers); col.setRGB(f[0], f[1], f[2]); }
+      if (rng.chance(look.flowers || 0)) col.copy(flower).multiplyScalar(rng.range(0.85, 1.1));
       else col.copy(base).multiplyScalar(rng.range(0.75, 1.25));
       im.setColorAt(i, col);
     });
