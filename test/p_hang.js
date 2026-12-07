@@ -42,4 +42,33 @@ module.exports = async (page, shot) => {
   // from behind, in play
   await page.evaluate(() => { PA.debug.third(true); }); await step(40);
   await shot('hang_third');
+  // still from behind, square to the wall and looking up it: the camera rises over the head to show what is above
+  const yaw0 = await page.evaluate(() => PA.game.player.bodyYaw);
+  for (const [k, p] of [['level', 0], ['up1', 0.45], ['up2', 0.9]]) {
+    await page.evaluate(([y, p]) => PA.debug.look(y, p), [yaw0, p]); await page.evaluate(() => PA.debug.step(40));
+    await shot('hang_third_' + k);
+  }
+  // the free hand swept about over the rock as you look around: how deep does any of it go in?
+  let deep = 0;
+  for (let c = 0; c < 8; c++) {
+    deep = Math.max(deep, await page.evaluate(([y0, c]) => {
+      const g = PA.game, w = g.region.world, pts = [[0, 0.004, 0.012], [0, -0.004, -0.055], [0, -0.004, -0.11]];
+      let worst = 0;
+      for (let t = c * 30; t < c * 30 + 30; t++) {
+        PA.debug.look(y0 + Math.sin(t * 0.05) * 1.1, 0.1 + Math.cos(t * 0.037) * 0.7); PA.debug.step(1);
+        g.R.hands.hands.forEach((H, i) => {
+          if (g.player.hands[i].state === 'grip') return;
+          for (const p of pts) {
+            const v = new THREE.Vector3(p[0], p[1], p[2]).applyQuaternion(H.quat).add(H.pos);
+            for (const b of w.query(v.x - 1e-3, v.y - 1e-3, v.z - 1e-3, v.x + 1e-3, v.y + 1e-3, v.z + 1e-3, [])) worst = Math.max(worst, Math.min(v.x - b.x0, b.x1 - v.x, v.y - b.y0, b.y1 - v.y, v.z - b.z0, b.z1 - v.z));
+          }
+        });
+      }
+      return worst;
+    }, [yaw0, c]));
+  }
+  console.log('free hand swept about: deepest point in rock', deep.toFixed(3));
+  // through the eye again, looking down past the body at the feet on the wall
+  await page.evaluate((y) => { PA.debug.third(false); PA.debug.look(y, -1.2); PA.debug.step(40); }, yaw0);
+  await shot('hang_first_down');
 };
