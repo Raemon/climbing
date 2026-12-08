@@ -682,6 +682,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // arms
     armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38, snap: 0.5,
     liftMax: 0.72, // how far the eye can be pulled up over the holds: a lock-off, the hands down at the lower chest
+    pressMax: 0.8, // how far the eye can be over a lower hand, its arm nearly straight, pressing down
     liftCost: 0.07, // stamina per second held at the top of a lift (less lower down), on top of the hang
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
@@ -1338,22 +1339,25 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       else if (mv < 0) q.y += mv * T.climbDown * dt;
       else if (!feetOK) q.y -= T.sag * dt;
       this.moveUp = mv > 0 && v.y > 0.25 ? 1 : 0;
-      // how far up into a lift the body is pulled: from a bent-arm hang (0) to a full lock-off (1)
-      let top = -1e9;
-      for (const h of hs) if (h.state === 'grip') top = Math.max(top, h.hold.y);
-      this.lift = top > -1e8 ? clamp((e.y - top - T.hangTopMax * 0.5) / (T.liftMax - T.hangTopMax * 0.5), 0, 1) : 0;
+      // how far up into a lift the body is pulled, from a bent-arm hang (0) to a full lock-off (1), over the hands
+      // that hold (a lower hand pressing down works as hard as a higher one locked off)
+      let lift = 0;
+      for (const h of hs) if (h.state === 'grip') lift += clamp((e.y - h.hold.y - T.hangTopMax * 0.5) / (T.liftMax - T.hangTopMax * 0.5), 0, 1) / ng;
+      this.lift = lift;
 
       if (mu !== 0) this.autoShuffle(mu, rx, rz);
 
       // feasible region: arm reach of every committed hand, pressed off the wall
-      let pl = -1e9, ymax = 1e9, nc = 0;
+      // (up to a lock-off on the highest hand, so long as a lower one is not pressed down further than an arm can press)
+      let pl = -1e9, ymax = -1e9, ylo = 1e9, nc = 0;
       for (const h of hs) {
         if (h.state === 'free') continue;
         nc++;
         const o = h.hold;
         pl = Math.max(pl, o.x * nx + o.z * nz);
-        ymax = Math.min(ymax, o.y + T.liftMax);
+        ymax = Math.max(ymax, o.y + T.liftMax); ylo = Math.min(ylo, o.y + T.pressMax);
       }
+      ymax = Math.min(ymax, ylo);
       const L = T.armLen;
       for (let it = 0; it < 4; it++) {
         const dn = q.x * nx + q.z * nz - (pl + T.standoff);
@@ -6736,7 +6740,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
               gl_FragColor = vec4(vec3(core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
         }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true })));
         m.renderOrder = 20; m.visible = false; m.frustumCulled = false; m.userData.u = u; m.userData.a = 0;
-        m.userData.axis = new THREE.Vector3(1, 0, 0);
+        m.userData.axis = new THREE.Vector3(1, 0, 0); m.userData.see = 1;
         scene.add(m); this.marks.push(m);
       }
 
@@ -7455,7 +7459,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           const g = d * 0.012, U2 = ud.u;
           U2.uLen.value = ud.len; U2.uG.value = g; U2.uCore.value = d * 0.0022;
           m.scale.set(ud.len + 2 * g, 2 * g, 1);
-          U2.uA.value = ud.a;
+          ud.see += ((t && t.hid ? 0.35 : 1) - ud.see) * (1 - Math.exp(-12 * dt)); // (faint behind rock)
+          U2.uA.value = ud.a * ud.see;
         }
       }
 
@@ -8686,7 +8691,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (z === 0 && notches > 0) n = ZOOM_MIN; // the first notch out leaves the eyes
       if (n < ZOOM_MIN) n = 0;
       n = Math.min(ZOOM_MAX, n);
-      this.set.zoom = n || this.set.zoom;
+      this.set.zoom = n || 1; // (P brings back the usual distance after the wheel has gone into the eyes)
       if ((n > 0) !== (this.set.view === 'third')) this.toggleView(); else this.save();
     }
 
@@ -8749,9 +8754,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       doc.addEventListener('wheel', (e) => {
         if (!(this.state === 'play' || this.state === 'dead') || !(this.locked || (this.free && e.target === this.canvas))) return;
         e.preventDefault();
-        const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 600 : e.deltaY;
-        // a mouse wheel's notch is one step; a touchpad's many small deltas add up to one
-        this.wheelAcc = (this.wheelAcc || 0) + px;
+        if (this.mapOn) return;
+        const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 600 : e.deltaY, now = e.timeStamp;
+        // a mouse wheel's notch is one step; a touchpad's many small deltas add up to one (what is left of a gesture
+        // that turned back or stopped is dropped)
+        if (Math.sign(px) !== Math.sign(this.wheelAcc || 0) || now - (this.wheelT || 0) > 400) this.wheelAcc = 0;
+        this.wheelT = now;
+        this.wheelAcc += px;
         while (Math.abs(this.wheelAcc) >= 60) { const s = Math.sign(this.wheelAcc); this.wheelAcc -= s * 60; this.wheel(s); }
       }, { passive: false });
       doc.addEventListener('mousedown', (e) => {
@@ -8815,7 +8824,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // seen from behind, what you aim at is along the ray from the camera, not from the eye
       const a = pl.aim, C = this.cam3;
       a.on = this.set.view === 'third' && C.init;
-      if (a.on) { a.x = C.pos.x; a.y = C.pos.y; a.z = C.pos.z; }
+      if (a.on) { const cp = Math.cos(this.pitch); this.aimFrom(C.pos, -Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp, a); }
       this.camPY = pl.eye.y + pl.stepOff;
       pl.tick(DT, inp);
       this.camY = pl.eye.y + pl.stepOff;
@@ -8829,6 +8838,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         this.run.alt = Math.max(this.run.alt, this.altitude());
         this.checkLamp();
       }
+    }
+
+    // where the line of sight starts, seen from behind: the camera, or from far back a point along the ray nearer the
+    // climber, so the few metres a hand looks along still reach the rock
+    aimFrom(c, lx, ly, lz, out) {
+      const e = this.player.eye, k = Math.max(0, (e.x - c.x) * lx + (e.y - c.y) * ly + (e.z - c.z) * lz - 2.5);
+      out.x = c.x + lx * k; out.y = c.y + ly * k; out.z = c.z + lz * k;
+      return out;
     }
 
     onEvent(e) {
@@ -9092,6 +9109,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           }
           this.cand[i] = c;
           this.marks[i] = c && h.state === 'free' ? c : null;
+          // a mark on an edge that rock stands in front of (seen from behind, past a bulge) is drawn faint
+          if (this.marks[i]) { const P = cam.position, dx = c.x + c.nx * 0.03 - P.x, dy = c.y + 0.03 - P.y, dz = c.z + c.nz * 0.03 - P.z; c.hid = this.region.world.raycast(P.x, P.y, P.z, dx, dy, dz) < 0.97; }
         }
       } else { this.marks[0] = this.marks[1] = this.cand[0] = this.cand[1] = null; }
 
@@ -9109,7 +9128,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
         dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
-        first: !third, hideHead: third && this.cam3.near, aim: third ? this.cam3.pos : this.eye,
+        first: !third, hideHead: third && this.cam3.near, aim: third ? this.aimFrom(this.cam3.pos, this.fwd.x, this.fwd.y, this.fwd.z, this.aimV || (this.aimV = this.eye.clone())) : this.eye,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
