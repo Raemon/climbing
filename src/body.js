@@ -776,6 +776,16 @@
             && (lo === null || (lat - lo) * s >= 0.16)) { bc = -0.4; best = { kind: 'ground', x: gx, y: gy0, z: gz, nx, nz, in: 0, lift: 0, box: null, cost: bc }; }
         }
       }
+      // (with neither foot on anything, the top of a block the sim stands the climber on, as near as it is to where
+      // the foot would go, and nearly up to the hip)
+      if (!best && W.sim) for (const b of W.sim) {
+        if (b.thin) continue;
+        const px = clamp(ix, b.x0 + 0.06, b.x1 - 0.06), pz = clamp(iz, b.z0 + 0.06, b.z1 - 0.06), lat = px * tx + pz * tz;
+        if (b.y1 + D.ankle > Math.min(hyL - 0.15, hy - 0.24) || Math.abs(lat - hlL - s * 0.1) > 0.4 || (lo !== null && (lat - lo) * s < 0.16)) continue;
+        if (Math.hypot(px - hx - tx * W.gl, b.y1 + D.ankle - hyL, pz - hz - tz * W.gl) > 0.84) continue;
+        const cs = cost(b.y1 + D.ankle, lat, -0.2);
+        if (cs < bc) { bc = cs; best = { kind: 'ground', x: px, y: b.y1, z: pz, nx, nz, in: 0, lift: 0, box: null, cost: cs }; }
+      }
       // edges
       if (!best) {
         const Ls = w.ledgesNear(hx, hz, 0.85, this._l, hyL - 0.86, hyL - 0.1);

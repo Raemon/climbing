@@ -21,12 +21,14 @@ module.exports = async (page, shot) => {
   for (const [zone, p] of Object.entries(spots.zones)) {
     await page.evaluate((p) => {
       PA.debug.go(p.x, p.z); PA.debug.settle(); PA.debug.step(2);
-      // from downhill and above, looking at the riser's top
-      const ex = p.x - p.fx * 14, ez = p.z - p.fz * 14, ey = p.top + 6;
-      PA.debug.view(ex, ey, ez, p.x + p.fx * 8, p.top - 1, p.z + p.fz * 8, 60);
+      // from downhill and a little above, looking at the riser's top
+      PA.debug.view(p.x - p.fx * 10 - p.fz * 6, p.top + 3, p.z - p.fz * 10 + p.fx * 6, p.x + p.fx * 8, p.top - 0.5, p.z + p.fz * 8, 65);
     }, p);
     console.log(zone, JSON.stringify(p));
     await shot('shape_' + zone);
+    // and from high over the bench below it, looking down on it
+    await page.evaluate((p) => { PA.debug.view(p.x - p.fx * 12, p.y + 16, p.z - p.fz * 12, p.x + p.fx * 2, p.y, p.z + p.fz * 2, 65); }, p);
+    await shot('shape_' + zone + '_over');
   }
   let n = 0;
   for (const L of spots.ledges) {

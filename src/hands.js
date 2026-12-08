@@ -330,7 +330,7 @@
   // ---- the arm as a body has it. The bones keep their length. The elbow folds one way, and no tighter than FOLD
   // between shoulder and wrist. The forearm turns the hand over (palm up: supination; palm down: pronation) and the
   // wrist bends back, forward and to either side, each only so far (radians). A hand is never drawn outside these.
-  const WRIST = { ext: 1.13, flex: 1.1, uln: 0.55, rad: 0.33, sup: 1.5, pro: 1.42, press: 1.48, lift: 1.25 };
+  const WRIST = { ext: 1.13, flex: 1.1, uln: 0.55, rad: 0.33, sup: 1.5, pro: 1.42, press: 1.3, lift: 1.25 };
   const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2;
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
   // how far a shoulder joint moves on the chest: up, down, forward, back, out, in

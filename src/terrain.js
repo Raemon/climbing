@@ -22,7 +22,7 @@
   const { clamp, lerp, smoothstep } = PA;
 
   const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16;
-  const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 6;
+  const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 10;
   const TAU = Math.PI * 2;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
@@ -286,11 +286,11 @@
       const ter = smoothstep(3, 7, h);
       let drop = ter * (1 - this.BT[n]) * bh;
       const gU = Math.hypot(gsx + this.dip[0], gsz + this.dip[1]) / bh, dfx = (gsx + this.dip[0]) / bh, dfz = (gsz + this.dip[1]) / bh;
-      // (below the shore there are no risers, and the sea floor is left as it lies)
-      const sp = this.shapeAt(x, hs, z), rise = ter * (bh - drop), gu = Math.max(gU, 1e-3);
+      // (all of it only where there is a riser: hillside, the shore and the sea floor are left as they lie)
+      const sp = this.shapeAt(x, hs, z), rw = smoothstep(2.5, 4.5, drop), rise = rw * (bh - drop), gu = Math.max(gU, 1e-3);
       // Near a riser, on either side of it, the finer gullies are smoothed away: its top is level and nothing narrow
       // stands on its lip, and (the same on both sides) the riser keeps its full height.
-      const near = Math.min(f, 1 - f) / gu, m = sp[SH.gully] * lerp(sp[SH.fine], 1, smoothstep(0.5, sp[SH.cap] + 4, near));
+      const near = Math.min(f, 1 - f) / gu, m = lerp(1, sp[SH.gully] * lerp(sp[SH.fine], 1, smoothstep(0.5, sp[SH.cap] + 4, near)), rw);
       let dh = -(h - hs) * (1 - m);
       gx -= (gx - gsx) * (1 - m); gz -= (gz - gsz) * (1 - m);
       // and the bench is level for a way back from the lip, rising after that toward the next riser's foot: in the
@@ -323,7 +323,7 @@
         if (safe <= 0) continue;
         const patch = q ? 1 : smoothstep(-0.15, 0.2, this.M.n2(bx / 17 + 9.5, bz / 17 - 3.5));
         const lv = (bhsh >>> 16) & 3, extra = q ? [0, 0.25, 0.5, 0.25][lv] : [0, 0.5, 1.0, 1.5][lv] * patch;
-        dh += w * safe * (rise * (prof(fc) - pf) + extra);
+        dh += w * safe * (rise * (prof(fc) - pf) + extra * rw);
       }
       h += dh;
       const h0 = h, gx0 = gx, gz0 = gz;
@@ -1003,14 +1003,14 @@
       };
     }
 
-    // Spires: whatever stands up out of the ground narrower than a body could stand on (a needle, a fin, the frayed
-    // crest of a spur) is taken down to the ground round it: the heights are opened (the lowest within a square two
-    // and a half metres across, then the highest of those), which leaves any broader shape as it was. A riser is a
+    // Spires: whatever stands up out of a top narrower than four and a half metres (a needle, a fin, a tower at the
+    // end of a spur, the frayed crest of a ridge) is taken down to the ground round it: the heights are opened (the
+    // lowest within a square that wide, then the highest of those), which leaves any broader shape as it was. A riser is a
     // step, not a spire, and keeps its height; crevasses are left out of it, so the strip between one and a lip is
     // not taken for a fin. For the tile's grid of heights H (and HC, without crevasses): per cell, the height the
     // rock is cut down to, or NaN; H is lowered to match.
     spires(H, HC, GN) {
-      const R = 3, A = new Float32Array(GN * GN), B = new Float32Array(GN * GN), CP = new Float32Array(GN * GN).fill(NaN);
+      const R = 4, A = new Float32Array(GN * GN), B = new Float32Array(GN * GN), CP = new Float32Array(GN * GN).fill(NaN);
       const pass = (src, dst, fn, init, dx) => {
         for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
           let v = init;
@@ -1024,8 +1024,15 @@
       };
       pass(HC, A, Math.min, 1e9, true); pass(A, B, Math.min, 1e9, false);
       pass(B, A, Math.max, -1e9, true); pass(A, B, Math.max, -1e9, false);
+      // only where there is a wall near by: the rounded top of a hill is not a spire, however narrow
+      const W = new Float32Array(GN * GN), W2 = new Float32Array(GN * GN);
+      for (let j = 1; j < GN - 1; j++) for (let i = 1; i < GN - 1; i++) {
+        const g = j * GN + i, h = HC[g];
+        W[g] = Math.max(Math.abs(HC[g + 1] - h), Math.abs(HC[g - 1] - h), Math.abs(HC[g + GN] - h), Math.abs(HC[g - GN] - h));
+      }
+      pass(W, W2, Math.max, 0, true); pass(W2, W, Math.max, 0, false);
       for (let g = 0; g < GN * GN; g++) {
-        if (HC[g] - B[g] < 0.6) continue;
+        if (HC[g] - B[g] < 0.6 || W[g] < 2) continue;
         const c = Math.ceil(B[g] / YL) * YL;
         CP[g] = c; if (H[g] > c) H[g] = c;
       }
