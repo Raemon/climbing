@@ -19,6 +19,8 @@
     kickV: 5.6, kickMax: 6.4,
     // arms
     armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38, snap: 0.5,
+    liftMax: 0.72, // how far the eye can be pulled up over the holds: a lock-off, the hands down at the lower chest
+    liftCost: 0.07, // stamina per second held at the top of a lift (less lower down), on top of the hang
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
     feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
@@ -79,7 +81,7 @@
       this.stamina = 1; this.exhausted = false; this.feet = 'none'; this.feetCls = 2; this.feetTick = 0; this.hangGrounded = false;
       this.charging = false; this.charge = 0; this.wHold = 0; this.latSign = 1; this.mt = null; this.vaultCool = 0;
       this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
-      this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0;
+      this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0;
       this.stats = { grips: 0, climbed: 0, maxY: sp.y };
       for (const h of this.hands) { h.armed = false; h.block = false; h.latched = false; h.drop = false; h.state = 'free'; h.hold = null; h.cool = 0; h.pre = null; }
       this.ignore.length = 0;
@@ -674,6 +676,10 @@
       else if (mv < 0) q.y += mv * T.climbDown * dt;
       else if (!feetOK) q.y -= T.sag * dt;
       this.moveUp = mv > 0 && v.y > 0.25 ? 1 : 0;
+      // how far up into a lift the body is pulled: from a bent-arm hang (0) to a full lock-off (1)
+      let top = -1e9;
+      for (const h of hs) if (h.state === 'grip') top = Math.max(top, h.hold.y);
+      this.lift = top > -1e8 ? clamp((e.y - top - T.hangTopMax * 0.5) / (T.liftMax - T.hangTopMax * 0.5), 0, 1) : 0;
 
       if (mu !== 0) this.autoShuffle(mu, rx, rz);
 
@@ -684,7 +690,7 @@
         nc++;
         const o = h.hold;
         pl = Math.max(pl, o.x * nx + o.z * nz);
-        ymax = Math.min(ymax, o.y + T.hangTopMax);
+        ymax = Math.min(ymax, o.y + T.liftMax);
       }
       const L = T.armLen;
       for (let it = 0; it < 4; it++) {
@@ -1074,7 +1080,10 @@
         let ff = T.feetFactor[feet];
         if (feet === 'ledge') ff = T.feetCls[this.feetCls];
         d -= this.gripLoad() * ff;
-        if (this.moveUp) d -= feet === 'none' ? 0.05 : feet === 'smear' ? 0.032 : 0.012;
+        // pulling up costs more the higher it goes, and staying up there costs too; feet on something take much of it
+        const legs = feet === 'none' ? 1 : feet === 'smear' ? 0.65 : feet === 'ground' ? 0.15 : 0.3, lift = this.lift || 0;
+        if (this.moveUp) d -= (0.05 + 0.08 * lift) * legs;
+        d -= T.liftCost * lift * lift * legs * (this.gripLoad() > 0 ? 1 : 0);
         if (this.charging) d -= 0.05;
         if (feet === 'ground') d += T.regenGround;
         else if (feet === 'ledge') {
