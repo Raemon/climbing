@@ -316,7 +316,7 @@
             void main(){ vec2 p = (vUv - 0.5) * vec2(uLen + 2.0 * uG, 2.0 * uG);
               float d = length(vec2(max(abs(p.x) - 0.5 * uLen, 0.0), p.y));
               float core = 1.0 - smoothstep(uCore, uCore * 1.8, d), glow = exp(-3.2 * d / uG) * (1.0 - smoothstep(0.7, 1.0, d / uG));
-              float a = clamp(core + glow * 0.55, 0.0, 1.0) * uA;
+              float a = clamp(core + glow * 0.7, 0.0, 1.0) * uA;
               gl_FragColor = vec4(vec3(core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
         }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true })));
         m.renderOrder = 20; m.visible = false; m.frustumCulled = false; m.userData.u = u; m.userData.a = 0;
@@ -1037,7 +1037,7 @@
             this._mm.makeBasis(ax, up, nz); m.quaternion.setFromRotationMatrix(this._mm);
           }
           const g = d * 0.012, U2 = ud.u;
-          U2.uLen.value = ud.len; U2.uG.value = g; U2.uCore.value = d * 0.0016;
+          U2.uLen.value = ud.len; U2.uG.value = g; U2.uCore.value = d * 0.0022;
           m.scale.set(ud.len + 2 * g, 2 * g, 1);
           U2.uA.value = ud.a;
         }
