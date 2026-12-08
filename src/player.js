@@ -638,7 +638,7 @@
         // (a shelf with the face going on up above it, while you look up that face: W is climbing on, not stepping onto it)
         if (this.faceAbove(s, L.nx, L.nz) && this.lookingAbove(s.y + 0.5)) continue;
         // (and the body can get there: up from where it hangs, then across in front of the edge)
-        if (i >= held && !this.wayOver(e, px + L.nx * 0.12, L.y + 0.02, pz + L.nz * 0.12)) continue;
+        if (!this.wayOver(e, px + L.nx * 0.12, L.y + 0.02, pz + L.nz * 0.12, s.y + (s.stand ? T.eyeStand : T.eyeCrouch))) continue;
         best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
       }
       return best;
@@ -657,13 +657,13 @@
       return t <= 1 ? o.y + l.y * 3 * t > y : l.y > 0.5;
     }
 
-    // room for a body's middle to rise from the eye to height y, then go across to (x, z)
-    wayOver(e, x, y, z) {
-      const w = this.world, r = 0.1;
-      if (w.blocked(e.x - r, e.y, e.z - r, e.x + r, Math.max(e.y, y) + 0.8, e.z + r)) return false;
+    // room for a body's middle to rise from the eye to the height it ends at (eyeTo), then go across to (x, z) over the lip at y
+    wayOver(e, x, y, z, eyeTo) {
+      const w = this.world, r = 0.1, top = Math.max(Math.max(e.y, y) + 0.8, eyeTo + 0.1);
+      if (w.blocked(e.x - r, e.y, e.z - r, e.x + r, top, e.z + r)) return false;
       for (let k = 1; k <= 4; k++) {
         const cx = lerp(e.x, x, k / 4), cz = lerp(e.z, z, k / 4);
-        if (w.blocked(cx - r, y, cz - r, cx + r, y + 0.8, cz + r)) return false;
+        if (w.blocked(cx - r, y, cz - r, cx + r, Math.max(y + 0.8, top), cz + r)) return false;
       }
       return true;
     }
