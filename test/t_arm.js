@@ -200,7 +200,46 @@ function mountain(seed) {
   return T.report('the mountain (seed ' + seed + '): a scramble and a wall');
 }
 
+// an empty hand on the wall is never by the head: hanging on one hand, pulling up, and moving across, it waits
+// outside a hand's breadth round the head, and with nothing to go for it rests low, well below the head
+function freeHand() {
+  let bad = 0;
+  const LIM_NEAR = 0.24, LIM_SIDE = 0.2, LIM_REST = -0.2;
+  for (const rows of [9, 2]) for (const first of [false, true]) {
+    const holds = [];
+    for (let r = 0; r < rows; r++) for (let c = -3; c <= 3; c++) holds.push({ x: c * 0.45 + (r % 2) * 0.2, y: 1.7 + r * 0.42, w: 0.26, d: 0.12 });
+    const rig = new Rig(wallWorld(holds, { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first }), pl = rig.pl, T = new Tally();
+    click(rig, T, 0, -0.45, 2.14, 0.1, 0.6); click(rig, T, 1, 0.45, 2.14, 0.1, 0.6);
+    watch(rig, T, 0.1, (t, want) => { want.grab[1] = t < 0.05; });
+    if (pl.mode !== 'hang' || pl.hands[1].state !== 'free') { console.log('FAIL free hand: not hanging on one hand', pl.mode, pl.hands.map((h) => h.state)); fails++; continue; }
+    let near = 9, high = -9, side = 9, n = 0, idle = 0;
+    const each = (ms) => {
+      for (const q of ms) T.add('rest ' + label(q), q);
+      const m = ms[1], h = pl.hands[1], hd = rig.body.head.position;
+      if (h.state !== 'free' || h.armed || pl.mode !== 'hang') { idle = 0; return; }
+      n++; idle = h.pre ? 0 : idle + 1 / 60;
+      near = Math.min(near, m.W.distanceTo(hd));
+      // (beside the head or over it, as seen from behind: how far out to the side of it)
+      const v = m.W.y - hd.y, u = Math.abs((m.W.x - hd.x) * Math.cos(pl.bodyYaw) - (m.W.z - hd.z) * Math.sin(pl.bodyYaw));
+      if (v > -0.15 && v < 0.35) side = Math.min(side, u);
+      if (idle > 0.6) high = Math.max(high, m.W.y - hd.y);
+    };
+    const pitch = rows > 2 ? 0.1 : 0.6; // (on the short wall, looking up at bare rock: nothing to go for)
+    rig.run(1.5, (t, want) => { want.yaw = 0; want.pitch = pitch; }, each);
+    rig.run(1.2, (t, want) => { want.mz = 1; }, each);
+    rig.run(1.0, (t, want) => { want.mz = 0; want.mx = 1; }, each);
+    rig.run(1.5, (t, want) => { want.mx = -1; }, each);
+    rig.run(3.0, (t, want) => { want.mx = 0; want.yaw = Math.sin(t * 2.1) * 0.6; want.pitch = pitch + Math.sin(t * 1.3) * 0.3; }, each);
+    const ok = n > 200 && near >= LIM_NEAR && side >= LIM_SIDE && high <= LIM_REST;
+    console.log((ok ? 'ok   ' : 'FAIL ') + 'free hand ' + (rows > 2 ? 'among holds' : 'with nothing to go for') + (first ? ', through the eye' : ', from behind') + ': nearest the head ' + near.toFixed(2) + ' m, nearest beside or over it ' + (side < 9 ? side.toFixed(2) : '-') + ' m, highest at rest ' + (high > -9 ? high.toFixed(2) : '-') + ' m from the head (' + n + ' frames)');
+    if (!ok) fails++;
+    bad += T.report('  (the arms meanwhile)');
+  }
+  return bad;
+}
+
 let bad = 0;
+bad += freeHand();
 bad += cursor();
 bad += mountain(7);
 bad += wall(true);
