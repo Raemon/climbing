@@ -25,7 +25,8 @@
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
     feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
-    noCross: 0.06, // how far one hand may reach past the other along the wall
+    noCross: 0.06,
+    misClick: 0.5, // a click on the only holding hand again within this lets go after all // how far one hand may reach past the other along the wall
     climbUp: 1.05, climbDown: 1.6, climbLat: 1.15, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
     dynoMin: 5.6, dynoMax: 9.2, dynoCharge: 0.5,
@@ -43,6 +44,7 @@
     return {
       side, armed: false, block: false, latched: false, drop: false, pressT: -9, state: 'free', hold: null, rt: 0, rdur: 0.15, cool: 0, gripT: 0,
       fx: 0, fy: 0, fz: 0, // reach start (world)
+      misT: -9, // when a click on this hand was taken for the other one
       seq: 0, // increments on each new grip (render uses it to retrigger finger stagger)
       pre: null, // the hold this hand would take if asked now (idle hands drift toward it)
     };
@@ -123,6 +125,7 @@
       if (this.stun > 0) this.stun -= dt;
       if (this.rollT > 0) this.rollT -= dt;
       if (inp.crouchPressed) this.lastCrouchPress = this.time;
+      if (inp.crouchPressed && this.mode === 'hang' && this.gripMode === 'toggle') for (const h of this.hands) if (h.state !== 'free') { h.armed = false; h.cool = Math.max(h.cool, 0.2); if (h.state === 'grip') this.releaseHand(h); else { h.state = 'free'; h.hold = null; } }
       if (inp.jumpPressed) this.jumpBuf = T.jumpBuffer; else if (this.jumpBuf > 0) this.jumpBuf -= dt;
 
       if (this.mode === 'dead') { this.tickDead(dt); return; }
@@ -178,6 +181,13 @@
           if (!h.armed && h.state !== 'free') this.releaseHand(h);
         } else if (inp.grabPressed[i]) {
           if (h.state !== 'free') {
+            // a click on the only hand holding on, with the other hand free, is the wrong button: the free hand catches
+            // the nearest hold instead. A second click soon after means it (and Ctrl lets go with both).
+            const o = this.hands[1 - i];
+            if (this.mode === 'hang' && h.state === 'grip' && o.state === 'free' && o.cool <= 0 && !this.exhausted && this.time - h.misT > T.misClick) {
+              const c = this.findGrip(o) || this.findGrip(o, false, false, true);
+              if (c) { h.misT = this.time; o.armed = false; this.startReach(o, c); continue; }
+            }
             // a click frees a hand that holds (or is going for) something; putting it somewhere takes another click
             const had = h.state === 'grip';
             h.armed = false; h.cool = Math.max(h.cool, 0.06);
@@ -835,7 +845,7 @@
     }
 
     // best grip for a hand. aim: weight toward the crosshair. preview: evaluate as if the hand were free.
-    findGrip(h, quiet, preview) {
+    findGrip(h, quiet, preview, nearest) {
       if (this.exhausted) return null;
       if (this.crouched && this.onGround && this.mode === 'loco') return this.findLowering(h);
       const other = this.hands[h.side < 0 ? 1 : 0];
@@ -945,15 +955,16 @@
             const ux = rawX - ao.x, uz = rawZ - ao.z, ul = Math.hypot(ux, vy, uz) || 1e-6;
             ang = Math.min(ang, Math.acos(clamp((ux * l.x + vy * l.y + uz * l.z) / ul, -1, 1)) + 0.12 * moved);
           }
-          if (ang > maxAng) continue;
+          if (ang > maxAng && !nearest) continue;
         } else {
           ang = off(px, L.y, pz);
           // (looking at a part of the edge the hand cannot reach still means that edge, but less so the further the
           // hand would have to go along it from where you look)
           if (moved > 0.01) ang = Math.min(ang, off(rawX, L.y, rawZ) + 0.5 * moved);
-          if (ang > T.snap) continue;
+          if (ang > T.snap && !nearest) continue;
         }
-        const score = ang + 0.12 * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
+        // (nearest: whatever the hand can get to soonest, wherever the eye is)
+        const score = (nearest ? 0 : ang) + (nearest ? 1 : 0.12) * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
         if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); }
       }
       return best;
