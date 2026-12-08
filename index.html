@@ -687,8 +687,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
     feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
-    noCross: 0.06,
-    misClick: 0.5, // a click on the only holding hand again within this lets go after all // how far one hand may reach past the other along the wall
+    noCross: 0.06, // how far one hand may reach past the other along the wall
+    misClick: 0.5, // a click on the only holding hand again within this lets go after all
     climbUp: 1.05, climbDown: 1.6, climbLat: 1.15, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
     dynoMin: 5.6, dynoMax: 9.2, dynoCharge: 0.5,
@@ -843,12 +843,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           if (!h.armed && h.state !== 'free') this.releaseHand(h);
         } else if (inp.grabPressed[i]) {
           if (h.state !== 'free') {
-            // a click on the only hand holding on, with the other hand free, is the wrong button: the free hand catches
-            // the nearest hold instead. A second click soon after means it (and Ctrl lets go with both).
+            // a click on the only hand holding on, off the ground, is the wrong button: the free hand catches the hold
+            // looked at, or failing that the nearest one, instead (and if it is already on its way, the click is let
+            // pass). A second click soon after means it, and Ctrl lets go with both. With nothing in reach it lets go.
             const o = this.hands[1 - i];
-            if (this.mode === 'hang' && h.state === 'grip' && o.state === 'free' && o.cool <= 0 && !this.exhausted && this.time - h.misT > T.misClick) {
-              const c = this.findGrip(o) || this.findGrip(o, false, false, true);
-              if (c) { h.misT = this.time; o.armed = false; this.startReach(o, c); continue; }
+            if (this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground' && this.time - h.misT > T.misClick) {
+              const c = o.state === 'reach' ? o.hold : this.findGrip(o) || this.findGrip(o, false, false, true);
+              if (c) { h.misT = this.time; if (o.state === 'free') { o.armed = false; this.startReach(o, c); } continue; }
             }
             // a click frees a hand that holds (or is going for) something; putting it somewhere takes another click
             const had = h.state === 'grip';
