@@ -780,7 +780,9 @@
           const cs = cost(Ld.y + D.ankle, lat, (2 - Ld.cls) * 0.04);
           if (cs >= bc) continue;
           // room over the lip for the toe of a boot, and how far in it may go
-          const rt = w.raycast(px + Ld.nx * 0.14, Ld.y + 0.045, pz + Ld.nz * 0.14, -Ld.nx * 0.24, 0, -Ld.nz * 0.24);
+          // (at the toe's own height and at the height of the boot over it: a slot lower than a boot is no foothold)
+          const rt = Math.min(w.raycast(px + Ld.nx * 0.14, Ld.y + 0.045, pz + Ld.nz * 0.14, -Ld.nx * 0.24, 0, -Ld.nz * 0.24),
+            w.raycast(px + Ld.nx * 0.14, Ld.y + 0.09, pz + Ld.nz * 0.14, -Ld.nx * 0.24, 0, -Ld.nz * 0.24));
           if (rt * 0.24 < 0.138) continue;
           bc = cs; best = { kind: 'edge', x: px, y: Ld.y, z: pz, nx: Ld.nx, nz: Ld.nz, in: rt > 1 ? 0.055 : clamp(rt * 0.24 - 0.152, 0, 0.055), lift: 0, box: Ld.box || null, cost: cs };
         }
