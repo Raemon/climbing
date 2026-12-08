@@ -492,8 +492,7 @@
     // A body pressed up high over its holds (player.lift) bears on them with the heel of the hand: the palm flat on the
     // top just behind the lip, the fingers forward over it, the wrist bent back. Where the top is too short for that
     // before the rock rises again the hand turns a little along the edge, in or out as the forearm lets it turn easier;
-    // if it still does not fit the palm comes out over the lip (on an edge narrower than the palm, half of it over the
-    // drop) and the fingers bend up against the rock. Writes the turn (H.pr), how far behind the lip the heel is (H.pb)
+    // if it still does not fit the palm comes out over the lip and the fingers bend up against the rock. Writes the turn (H.pr), how far behind the lip the heel is (H.pb)
     // and how far the fingers bend back (H.pf).
     pressTurn(H, hold) {
       const room = this.room(hold) - 0.005, palm = (a) => 0.07 * Math.cos(a) + 0.047 * Math.sin(a);
@@ -667,7 +666,7 @@
       const walkK = smoothstep(0.2, 2.2, sp), sw = -Math.cos(2 * Math.PI * (ph + (s > 0 ? 0.5 : 0)));
       let F = lerp(0.03 + 0.15 * sw * walkK, 0.1 + 0.22 * sw, run);
       let Dn = lerp(-0.555 + 0.03 * Math.abs(sw) * walkK, -0.34 + 0.12 * Math.max(0, sw), run);
-      let Lt = lerp(0.075, 0.035, run), a = lerp(0.1 + 0.3 * sw * walkK, 1.15 + 0.35 * sw, run);
+      let Lt = lerp(0.1, 0.05, run), a = lerp(0.1 + 0.3 * sw * walkK, 1.15 + 0.35 * sw, run);
       if (crouch) { F = lerp(F, 0.3, 0.75); Dn = lerp(Dn, -0.36, 0.75); Lt = 0.09; a = lerp(a, 1.2, 0.75); }
       tp.set(S.x + f.x * F + r.x * s * Lt, S.y + Dn, S.z + f.z * F + r.z * s * Lt);
       this.hangQuat(f, r, s, a, tq);
@@ -825,7 +824,8 @@
           let caught = false;
           if (H.seq !== h.seq) { H.seq = h.seq; H.stagger(0.022); H.squeeze = 1; caught = true; H.press = 0; }
           // pressed up over it: the hand comes over onto the top as the body rises
-          H.press += (press - H.press) * (1 - Math.exp(-9 * dt));
+          // (on an edge too narrow for the heel of the hand the fingers keep their hold on it however high the body)
+          H.press += (press * smoothstep(0.035, 0.055, this.room(o)) - H.press) * (1 - Math.exp(-9 * dt));
           if (H.press < 1e-3) H.press = 0;
           const pk = smoothstep(0, 1, H.press), leanT = lerp(this.leanFor(o, f), Math.PI / 2, pk), rollT = lerp(this.rollFor(o, f), pk > 0 ? this.pressTurn(H, o) : 0, pk);
           if (H.lastState !== 'grip' && H.lastState !== 'reach') { H.lean = leanT; H.roll = rollT; }
@@ -926,10 +926,10 @@
             // it never crosses the hand that holds on, and keeps near its own side of the body
             const oh = pl.hands[1 - i];
             if (oh.state !== 'free' && oh.hold) {
-              const g = s * ((tp.x - oh.hold.x) * wtx + (tp.z - oh.hold.z) * wtz) - 0.08;
+              const g = s * ((tp.x - oh.hold.x) * wtx + (tp.z - oh.hold.z) * wtz) - 0.16;
               if (g < 0) { tp.x -= wtx * s * g; tp.z -= wtz * s * g; }
             }
-            const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.3;
+            const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.18;
             if (side < 0) { tp.x -= wtx * s * side; tp.z -= wtz * s * side; }
           }
         } else if (h.armed && pl.mode !== 'dead') {

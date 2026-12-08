@@ -510,7 +510,7 @@
           if (u < duty) o = A - 2 * A * (u / duty);
           else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * 0.35 * walking; }
           // under the hip (ahead of it when crouched or sliding), a little wider when standing still
-          const wide = (0.1 + 0.03 * (1 - smoothstep(0, 1, sp))) * g.s, ahead = pl.sliding ? 0.55 : pl.crouched ? 0.16 : 0.02 + (A === 0 && g.s > 0 ? 0.06 : 0);
+          const wide = (0.115 + 0.045 * (1 - smoothstep(0, 1, sp))) * g.s, ahead = pl.sliding ? 0.55 : pl.crouched ? 0.16 : 0.02 + (A === 0 && g.s > 0 ? 0.06 : 0);
           let x = P0.x + r.x * wide + f.x * ahead + mx * o, z = P0.z + r.z * wide + f.z * ahead + mz * o, y;
           if (wr) {
             // running on the wall: the planted foot is on its face, at the height the body passes
@@ -616,9 +616,9 @@
       let gl = (q.x - e.x) * tx + (q.z - e.z) * tz + vl * 0.05, gy = q.y - e.y + v.y * 0.05;
       { const m = Math.hypot(gl, gy); if (m > 0.3) { gl *= 0.3 / m; gy *= 0.3 / m; } }
       W.w = w; W.nx = nx; W.nz = nz; W.tx = tx; W.tz = tz; W.plane = plane; W.gl = gl; W.gy = gy; W.vy = v.y;
-      // what bare rock counts against a place: more when the sim has the climber standing on an edge and neither foot
-      // is on one (then a foot goes to an edge if any is in reach)
-      W.bare = pl.feet === 'ledge' && !legs.some((g) => g.at && g.at.kind !== 'smear') ? 0.65 : 0.3;
+      // what bare rock counts against a place: more when the sim has the climber standing on an edge, and much more
+      // when neither foot is on one (then a foot goes to an edge if any is in reach)
+      W.bare = pl.feet === 'ledge' && !legs.some((g) => g.at && g.at.kind !== 'smear') ? 1.1 : pl.feet === 'ledge' ? 0.5 : 0.3;
       // (the sim has not looked for footing in its first moment on the wall)
       this.hangT = this.wasHang ? this.hangT + dt : 0;
       const none = pl.feet === 'none' && !pl.hangGrounded && this.hangT > 0.1, dur = clamp(0.27 - 0.07 * Math.hypot(vl, v.y), 0.15, 0.27);
@@ -739,16 +739,16 @@
       const hl = hx * tx + hz * tz, hlL = hl + W.gl, hyL = hy + W.gy, up = clamp(W.vy / 0.8, -1, 1);
       // not across the other foot, nor on top of it
       const lo = o.at ? o.at.x * tx + o.at.z * tz : null;
-      let latI = hlL + s * 0.06;
-      if (lo !== null && (latI - lo) * s < 0.17) latI = lo + s * 0.17;
+      let latI = hlL + s * 0.1;
+      if (lo !== null && (latI - lo) * s < 0.23) latI = lo + s * 0.23;
       const yI = Math.min(hyL - (0.56 - (up > 0 ? 0.14 : 0.12) * up), hy - 0.27);
       const ix = hx + tx * (latI - hl), iz = hz + tz * (latI - hl);
       // (a foot above where it would best be is a leg with push left in it: it counts less than one below)
       const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI) + pen;
       // (y: the ankle's height there)
       const fits = (px, y, pz, lat) => {
-        if (y > hyL - 0.27 || y < hyL - 0.73 || y > hy - 0.24 || Math.abs(lat - hlL - s * 0.06) > 0.32) return false;
-        if (lo !== null && (lat - lo) * s < 0.16) return false;
+        if (y > hyL - 0.27 || y < hyL - 0.73 || y > hy - 0.24 || Math.abs(lat - hlL - s * 0.1) > 0.32) return false;
+        if (lo !== null && (lat - lo) * s < 0.2) return false;
         const d = Math.hypot(px + nx * 0.1 - hx - tx * W.gl, y - hyL, pz + nz * 0.1 - hz - tz * W.gl);
         return d > 0.33 && d < 0.73;
       };
