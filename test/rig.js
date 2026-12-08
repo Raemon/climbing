@@ -71,8 +71,9 @@ class Rig {
   }
 
   // what each leg is doing. th, sh: bone lengths; fold: hip to ankle; ankle: degrees the toes point away from the
-  // shin's square (+) or are drawn up toward it (-); deep: how far the knee, ankle, heel or toe is inside the rock;
-  // off: how far the front of the sole of a foot that is on a place is from that place; at: what it is on
+  // shin's square (+) or are drawn up toward it (-); toe: the front of the sole, and near: whether it is within a
+  // finger of the rock; deep: how far the knee, ankle, heel or toe is inside the rock; off: how far the front of the
+  // sole of a foot that is on a place is from that place; at: what it is on
   legs() {
     const B = this.body, w = this.pl.world, out = [], bs = [];
     for (const g of B.legs) {
@@ -94,7 +95,8 @@ class Rig {
         off = 9;
         for (let k = 0; k <= 4; k++) off = Math.min(off, pt(0, -0.08 + 0.075 * (k / 4), -0.15 - 0.012 * (k / 4)).distanceTo(P));
       }
-      out.push({ s: g.s, th: K.distanceTo(H), sh: A.distanceTo(K), fold: A.distanceTo(H), ankle: deg(Math.asin(Math.max(-1, Math.min(1, T.dot(S))))), deep, parts, off, at: a ? a.kind : null, on, stepping: g.step > 0, y: A.y });
+      const toe = pt(0, -0.03, -0.15);
+      out.push({ s: g.s, toe, near: PA.depthIn(solid, toe.x, toe.y, toe.z, 0.02) > 0, th: K.distanceTo(H), sh: A.distanceTo(K), fold: A.distanceTo(H), ankle: deg(Math.asin(Math.max(-1, Math.min(1, T.dot(S))))), deep, parts, off, at: a ? a.kind : null, on, stepping: g.step > 0, y: A.y });
     }
     return out;
   }

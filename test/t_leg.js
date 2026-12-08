@@ -1,8 +1,8 @@
 // The legs, measured as a body: standing at a wall, climbing it on edges and on bare rock, going across and down,
 // hanging under a roof, and on the mountain itself. No bone may change length, no knee fold tighter nor ankle bend
 // further than one does. On the wall a foot that is on a place stays on it, and is not in the rock; the feet step
-// one at a time (but for the moment of a hard pull), go up with the body, and are still when the body is; and with
-// nothing for them the legs hang.
+// one at a time (but for the moment of a hard pull), off the rock and back on rather than along it, go up with the
+// body, and are still when the body is; and with nothing for them the legs hang.
 // VERBOSE=1 prints every frame that fails.
 'use strict';
 const { Rig, wallWorld, PA } = require('./rig');
@@ -16,7 +16,7 @@ class Tally {
     this.rock = rock !== false; // (on the mountain the rock may be anywhere the legs are: only the body's own limits count)
     this.n = 0; this.bone = 0; this.fold = 9; this.up = 0; this.dn = 0; this.off = 0; this.deep = 0; this.bad = 0;
     this.steps = 0; this.both = 0; this.on = 0; this.hung = 0; this.hang = 0;
-    this.offRun = [0, 0]; this.deepRun = [0, 0]; this.was = [false, false];
+    this.offRun = [0, 0]; this.deepRun = [0, 0]; this.was = [false, false]; this.slide = 0; this.toe = [null, null];
   }
   add(rig, legs, t, tag) {
     const hang = rig.pl.mode === 'hang';
@@ -32,6 +32,10 @@ class Tally {
         this.off = Math.max(this.off, m.off); this.deep = Math.max(this.deep, m.deep);
         if (this.offRun[i] > LIM.offFrames || this.deepRun[i] > LIM.deepFrames) bad = true;
       }
+      // (a stepping toe that goes along the face of the wall, z = 0, within a finger of the rock is dragged over it)
+      const p = this.toe[i];
+      if (hang && this.rock && m.stepping && m.near && m.at !== 'ground' && p) this.slide += Math.hypot(m.toe.x - p.x, m.toe.y - p.y);
+      this.toe[i] = m.toe;
       if (hang) {
         if (m.stepping) stepping++;
         if (m.stepping && !this.was[i]) this.steps++;
@@ -45,7 +49,9 @@ class Tally {
   report(title) {
     const f = (x, n) => x.toFixed(n === undefined ? 0 : n);
     console.log(title + ': ' + this.n + ' leg-frames; bone ' + f(this.bone, 3) + ', fold ' + f(this.fold, 2) + ', ankle up ' + f(this.up) + ' down ' + f(this.dn)
-      + (this.rock ? ', off ' + f(this.off, 3) + ', deep ' + f(this.deep, 3) : '') + '; steps ' + this.steps + ', both at once ' + this.both + '; bad ' + this.bad);
+      + (this.rock ? ', off ' + f(this.off, 3) + ', deep ' + f(this.deep, 3) + ', dragged ' + f(this.slide, 2) + ' m' : '') + '; steps ' + this.steps + ', both at once ' + this.both + '; bad ' + this.bad);
+    // (a foot is lifted off the rock before it goes anywhere, and comes in onto its place: it is not dragged up the face)
+    if (this.rock && this.slide > 0.002 * this.steps + 0.01) { console.log('FAIL: stepping feet were dragged ' + f(this.slide, 2) + ' m over the rock in ' + this.steps + ' steps'); fails++; }
     // (both feet off the rock at once: only for the moment the body is hauled up faster than one foot can follow)
     if (this.both > 0.02 * this.hang) { console.log('FAIL: both feet stepped at once in ' + this.both + ' of ' + this.hang + ' frames'); fails++; }
     return this.bad;

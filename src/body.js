@@ -672,25 +672,30 @@
           // toes to the rock and turned out, as the knee is; on a smear the heel is low and the sole on the face; on
           // the ground the heel comes up when the leg has no more length
           const gr = a.kind === 'ground', turn = gr ? 0.25 : FOOT.turn, ct = Math.cos(turn), st = Math.sin(turn) * g.s;
-          let pitch = a.kind === 'smear' ? 0.5 : 0, quick = false;
+          // (on an edge the heel sits a little below the toe, so the calf is not holding the body on its toes)
+          let pitch = a.kind === 'smear' ? 0.5 : 0.12, quick = false;
           if (gr) { a.lift = clamp(Math.hypot(a.x - hx, a.y + D.ankle - hy, a.z - hz) - (LEG + 0.05), 0, 0.075); pitch = -a.lift / 0.11; } // (the hips drop to it first)
           else {
             // a leg with no more length in it goes up on its toes
             const ext = clamp((Math.hypot(a.x + a.nx * 0.1 - hx, a.y + ankleUp(a) - hy, a.z + a.nz * 0.1 - hz) - (LEG - 0.04)) / 0.09, 0, 1);
             if (ext > 0) { pitch = lerp(pitch, -1.1, ext); quick = true; }
           }
+          // (in a step the toe points down at where it is going, as the heel came up first to peel it off)
+          if (g.step > 0) pitch -= 0.4 * smoothstep(0.1, 0.3, 1 - g.step) * (1 - smoothstep(0.6, 0.85, 1 - g.step));
           T.set(-a.nx * ct + a.nz * st, pitch, -a.nz * ct - a.nx * st);
           if (this.init) ankleLimit(T, g.knee, g.pos);
           g.toe.lerp(T, !this.init ? 1 : quick ? 1 - Math.exp(-34 * dt) : kT);
           this.footOn(a, g.toe, g.tgt);
           if (g.step > 0) {
-            // off the rock, across, and back on: going up it rises before it goes over, going down it goes over before
-            // it drops, and it keeps out of the rock on the way
+            // off the rock, across, and back on. It peels off first, straight out from the rock, before it goes
+            // anywhere; going up it rises before it goes over, going down it goes over before it drops; it comes onto
+            // its place from out in front, level with it, the toe last; and it keeps out of the rock on the way
             g.step = Math.max(0, g.step - dt / g.stepDur);
-            const u = 1 - g.step, arc = Math.sin(Math.PI * u), far = Math.min(0.6, g.tgt.distanceTo(g.stepFrom)), rise = g.tgt.y > g.stepFrom.y;
-            const fast = 1 - (1 - u) * (1 - u), slow = u * u * (3 - 2 * u) * u, ky = rise ? fast : slow, kh = rise ? slow : fast;
-            const out = gr ? 0.02 : 0.05 + 0.13 * far, lift = gr ? 0.05 + 0.1 * far : 0.03;
-            g.tgt.set(lerp(g.stepFrom.x, g.tgt.x, kh) + nx * out * arc, lerp(g.stepFrom.y, g.tgt.y, ky) + lift * arc, lerp(g.stepFrom.z, g.tgt.z, kh) + nz * out * arc);
+            const u = 1 - g.step, far = Math.min(0.6, g.tgt.distanceTo(g.stepFrom)), rise = g.tgt.y > g.stepFrom.y;
+            const off = smoothstep(0, 0.2, u) * (1 - smoothstep(0.78, 1, u)), p = smoothstep(0.16, 0.76, u), arc = Math.sin(Math.PI * p);
+            const fast = 1 - (1 - p) * (1 - p), slow = p * p * (3 - 2 * p) * p, ky = rise ? fast : slow, kh = rise ? slow : fast;
+            const out = gr ? 0.02 : 0.07 + 0.11 * far, lift = gr ? 0.05 + 0.1 * far : 0.025 * arc + 0.02 * smoothstep(0, 0.2, u) * (1 - smoothstep(0.66, 0.84, u));
+            g.tgt.set(lerp(g.stepFrom.x, g.tgt.x, kh) + nx * out * off, lerp(g.stepFrom.y, g.tgt.y, ky) + (gr ? lift * arc : lift), lerp(g.stepFrom.z, g.tgt.z, kh) + nz * out * off);
             if (g.step > 0) pushOut(this.near, g.tgt, 0.08); else this.footCool = 0.05;
           }
           if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
