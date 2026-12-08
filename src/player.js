@@ -25,7 +25,12 @@
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
     feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
-    noCross: 0.06, // how far one hand may reach past the other along the wall
+    // Hands do not cross. No hand is ever put past the other along the face (body-right for the right hand) by
+    // anything but the player, and the player gets it only by asking twice: a press for a hold looked right at and
+    // well past the other hand takes nothing, and a second press for the same hold soon after means it.
+    noCross: 0, // how far one hand may go past the other along the wall
+    crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
+    crossAgain: 1.2, // how soon the second press must come
     misClick: 0.5, // a click on the only holding hand again within this lets go after all
     climbUp: 1.05, climbDown: 1.6, climbLat: 1.15, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
@@ -163,10 +168,11 @@
           const down = inp.grab[i];
           if (inp.grabPressed[i]) {
             h.block = false; h.pressT = this.time; h.drop = false;
+            this.confirmCross(h);
             if (h.latched) {
               // pressing again on a hand that a click left holding: move it to the hold being looked at, or let go when the button comes up
               h.latched = false;
-              const c = h.state === 'grip' ? this.findGrip(h, false, true) : null;
+              const c = h.state === 'grip' ? this.findGrip(h, false, true, false, true) : null;
               if (c) this.startReach(h, c); else h.drop = true;
             }
           }
@@ -194,10 +200,22 @@
             h.armed = false; h.cool = Math.max(h.cool, 0.06);
             if (had) this.releaseHand(h); else { h.state = 'free'; h.hold = null; }
             if (had) this.emit('freed', { hand: h.side });
-          } else if (h.armed) h.armed = false;
-          else { h.armed = true; h.pressT = this.time; }
+          } else if (h.armed && !(h.crossWant && this.time - h.crossWant.t < T.crossAgain)) h.armed = false;
+          else { h.armed = true; h.pressT = this.time; this.confirmCross(h); }
         }
       }
+    }
+
+    // a press soon after one that was refused a hold across the other hand asks for that hold after all
+    confirmCross(h) {
+      const w = h.crossWant;
+      h.crossOK = w && this.time - w.t < T.crossAgain ? w : null;
+      h.crossWant = null;
+    }
+
+    // how far hand h's grip at (x, z) would be past the other hand's hold o along the face (> 0: across it)
+    pastOther(h, x, z, o) {
+      return -h.side * ((x - o.x) * o.nz - (z - o.z) * o.nx);
     }
 
     // ------------------------------------------------------------ collision
@@ -857,7 +875,8 @@
     }
 
     // best grip for a hand. aim: weight toward the crosshair. preview: evaluate as if the hand were free.
-    findGrip(h, quiet, preview, nearest) {
+    // ask: the player is sending this hand (only then can it go across the other, and only as noCross says)
+    findGrip(h, quiet, preview, nearest, ask) {
       if (this.exhausted) return null;
       if (this.crouched && this.onGround && this.mode === 'loco') return this.findLowering(h);
       const other = this.hands[h.side < 0 ? 1 : 0];
@@ -888,7 +907,7 @@
         if (al < 0.05) return 9;
         return Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - al * al)) * Math.max(1, tRef / Math.max(al, 0.25));
       };
-      let best = null, bestScore = 1e9;
+      let best = null, bestScore = 1e9, want = null, wantAng = T.crossSnap;
       for (const L of Ls) {
         if (L.y > e.y + 1.9 || L.y < e.y - 2.2) continue;
         // closest point on the ledge to the look ray
@@ -934,7 +953,7 @@
         // slot, round an arete) needs room for a chest in front of it, and the face the body is on beside a nub has none
         if ((this.mode === 'hang' ? this.hn.x * L.nx + this.hn.z * L.nz : -(this.fh.x * L.nx + this.fh.z * L.nz)) < 0.35 && !this.roomBelow(px, L.y, pz, L.nx, L.nz)) continue;
         // keep hands apart
-        let matched = false;
+        let crossing = false, refused = false;
         if (og) {
           const o = og.hold;
           const sep = Math.hypot(px - o.x, L.y - o.y, pz - o.z);
@@ -943,14 +962,18 @@
           if (sep < 0.24 && L.len >= 0.3) {
             const oa = (L.alongZ ? o.z : o.x) - lo;
             const sg = h.side * (L.alongZ ? -L.nx : L.nz) > 0 ? 1 : -1; // right hand to the body's right
-            let t2 = clamp(oa + sg * 0.28, 0, hi - lo);
-            if (Math.abs(t2 - oa) < 0.15) { t2 = clamp(oa - sg * 0.28, 0, hi - lo); matched = true; } // no room that side (the end of a rail): match hands
-            if (Math.abs(t2 - oa) < 0.15) continue;
+            const t2 = clamp(oa + sg * 0.28, 0, hi - lo);
+            if (Math.abs(t2 - oa) < 0.15) continue; // no room that side (the end of a rail): never across it instead
             t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
           }
-          // and never across each other: the left hand goes left of the right one
-          const tx = o.nz, tz = -o.nx;
-          if (!matched && h.side * ((px - o.x) * tx + (pz - o.z) * tz) < -T.noCross) continue;
+          // and never across each other: the left hand goes left of the right one (see noCross)
+          const across = this.pastOther(h, px, pz, o);
+          if (across > T.noCross) {
+            if (!ask || nearest || across < T.crossAim) continue;
+            const ok = h.crossOK;
+            crossing = true;
+            refused = !ok || Math.hypot(px - ok.x, L.y - ok.y, pz - ok.z) > 0.1; // (noted below, if looked right at)
+          }
         }
         // skip the hold being held (when previewing a move) and freshly thrown-from holds
         if (preview && h.hold && Math.hypot(px - h.hold.x, L.y - h.hold.y, pz - h.hold.z) < 0.2) continue;
@@ -979,10 +1002,16 @@
           if (moved > 0.01) ang = Math.min(ang, off(rawX, L.y, rawZ) + 0.5 * moved);
           if (ang > T.snap && !nearest) continue;
         }
+        if (crossing && (byAngle || moved > 0.03 || ang >= T.crossSnap)) continue; // (only ever the very spot looked at)
+        if (refused) {
+          if (ang < wantAng) { wantAng = ang; want = { x: px, y: L.y, z: pz, t: this.time }; }
+          continue;
+        }
         // (nearest: whatever the hand can get to soonest, wherever the eye is)
         const score = (nearest ? 0 : ang) + (nearest ? 1 : 0.12) * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
         if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); }
       }
+      if (want && !best && this.time - h.pressT < 0.05) h.crossWant = want; // (where the press was aimed, not where the eye goes after)
       return best;
     }
 
@@ -1021,6 +1050,7 @@
         if (d >= bd) continue;
         if (other && other.hold) {
           if (Math.hypot(px - other.hold.x, L.y - other.hold.y, pz - other.hold.z) < 0.16) continue;
+          if (this.pastOther(h, px, pz, other.hold) > T.noCross) continue;
           if (!this.feasibleWith(h, px, L.y, pz, L.nx, L.nz, other)) continue;
         }
         bd = d; best = this.makeHold(L, t);
@@ -1035,7 +1065,7 @@
       const dist = Math.hypot(c.x - h.fx, c.y - h.fy, c.z - h.fz);
       const air = this.mode !== 'hang' && !this.onGround;
       h.rdur = dur || (air ? clamp(dist / 7, 0.06, 0.16) : clamp(dist / 4.2, 0.11, 0.24));
-      h.rt = 0; h.rd = Infinity; h.state = 'reach'; h.hold = c;
+      h.rt = 0; h.rd = Infinity; h.state = 'reach'; h.hold = c; h.crossOK = null;
       this.emit('reach', { hand: h.side });
     }
 
@@ -1070,7 +1100,7 @@
           // on the ground a grab needs a fresh press, so a held button never snags passing ledges
           h.pre = null;
           if (this.onGround && this.mode === 'loco' && this.time - h.pressT > 0.35) continue;
-          const c = this.findGrip(h);
+          const c = this.findGrip(h, false, false, false, true);
           if (c) this.startReach(h, c);
           else if (this.gripMode === 'toggle' && this.mode === 'hang' && this.time - h.pressT > T.feelTime) h.armed = false;
         } else if (((this.tickN + (h.side > 0 ? 2 : 0)) & 3) === 0) {

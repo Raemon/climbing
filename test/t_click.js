@@ -136,6 +136,20 @@ const click = (pl, k, x, y, after) => run(pl, 0.05 + after, (t, want, p) => { ai
   check('no crossing: it takes a hold on its own side', pl.hands[1].state === 'grip' && pl.hands[1].hold.x > 0.2, st(pl));
 }
 {
+  // but asked twice, it does: a second click at the same hold soon after the first means it
+  const pl = setupT([{ x: 0, y: 2.0, w: 0.2 }, { x: -0.55, y: 2.3, w: 0.2 }]);
+  click(pl, 0, 0, 2.0, 0.6);
+  click(pl, 1, -0.55, 2.3, 0.3);
+  check('crossing: one click across the other hand takes nothing', pl.hands[1].state === 'free', st(pl));
+  click(pl, 1, -0.55, 2.3, 0.6);
+  check('crossing: a second click at the same hold takes it', pl.hands[1].state === 'grip' && pl.hands[1].hold.x < -0.4, st(pl));
+  click(pl, 1, -0.55, 2.3, 0.3); run(pl, 1.5);
+  click(pl, 1, -0.55, 2.3, 0.3);
+  check('crossing: (once let go, one click on its own takes nothing again)', pl.hands[1].state === 'free', st(pl));
+  click(pl, 1, -0.55, 2.0, 0.3); click(pl, 1, -0.55, 2.3, 0.6);
+  check('crossing: nor does a second click aimed somewhere else first', pl.hands[1].state === 'free', st(pl));
+}
+{
   // what is meant is what is looked at. A slab of rock stands in front of you, a ledge hidden behind it: looking at
   // the face of the slab below its lip means the lip, not the ledge behind that happens to lie along the line of sight
   const w = new PA.World();
