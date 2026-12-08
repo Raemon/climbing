@@ -751,7 +751,7 @@
       const move = (mover, other) => {
         const o = mover.hold;
         let step = 0.36;
-        if (mover === trail) step = Math.min(0.36, Math.max(0.1, (u(other.hold) - u(o)) * dir - 0.17));
+        if (mover === trail) step = Math.min(0.36, Math.max(0.1, (u(other.hold) - u(o)) * dir - 0.25));
         const c = this.gripNear(mover, o.x + rx * dir * step, o.y, o.z + rz * dir * step, 0.3, other);
         if (c && (u(c) - u(o)) * dir > 0.05) { this.startReach(mover, c, 0.13); return true; }
         return false;
@@ -933,12 +933,13 @@
         if (og) {
           const o = og.hold;
           const sep = Math.hypot(px - o.x, L.y - o.y, pz - o.z);
-          if (sep < 0.16) {
-            if (L.len < 0.3) continue;
+          // (on a rail the hand goes a shoulder's width along from the other, not right beside it)
+          if (sep < 0.16 && L.len < 0.3) continue;
+          if (sep < 0.24 && L.len >= 0.3) {
             const oa = (L.alongZ ? o.z : o.x) - lo;
             const sg = h.side * (L.alongZ ? -L.nx : L.nz) > 0 ? 1 : -1; // right hand to the body's right
-            let t2 = clamp(oa + sg * 0.2, 0, hi - lo);
-            if (Math.abs(t2 - oa) < 0.15) { t2 = clamp(oa - sg * 0.2, 0, hi - lo); matched = true; } // no room that side (the end of a rail): match hands
+            let t2 = clamp(oa + sg * 0.28, 0, hi - lo);
+            if (Math.abs(t2 - oa) < 0.15) { t2 = clamp(oa - sg * 0.28, 0, hi - lo); matched = true; } // no room that side (the end of a rail): match hands
             if (Math.abs(t2 - oa) < 0.15) continue;
             t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
           }
