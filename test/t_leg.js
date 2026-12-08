@@ -84,7 +84,11 @@ function ascend(rig, T, holds, moves, each) {
     if (from) watch(rig, T, 0.1, (t, want) => { want.grab[k] = t < 0.05; });
     const oh = hold(o);
     if (!oh) continue;
-    for (const q of next(k, oh.x + h.side * 0.34, Math.max(oh.y, from ? from.y : 0) + 0.3, oh)) if (take(k, q)) break;
+    // pull up on the other hand first, as a climber does before reaching high
+    const up = next(k, oh.x + h.side * 0.34, Math.max(oh.y, from ? from.y : 0) + 0.3, oh);
+    if (up.length && up[0].y > oh.y + 0.2) watch(rig, T, 0.45, (t, want) => { want.mz = 1; rig.lookAt(up[0].x, up[0].y + 0.02, 0.1); });
+    rig.want.mz = 0;
+    for (const q of up) if (take(k, q)) break;
     each(step);
   }
 }
