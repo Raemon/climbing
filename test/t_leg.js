@@ -49,7 +49,9 @@ class Tally {
     // (a foot on the rock is under its hip, not folded up beside it; and where the sim has the feet on a ledge the body
     // has a foot on one, or on its way to one, but for a moment)
     if (hang) for (const g of rig.body.legs) if (g.at && g.at.kind !== 'ground' && g.step <= 0) this.high = Math.min(this.high, g.hip.y - g.pos.y);
-    this.apart = hang && rig.pl.feet === 'ledge' && !rig.body.legs.some((g) => g.at && g.at.kind === 'edge') ? this.apart + 1 : 0;
+    // (a foot the body has on the ground counts where that ground is the top the sim stands on)
+    const onTop = (a) => rig.pl.footBoxes.some((b) => Math.abs(a.y - b.y1) < 0.02 && a.x > b.x0 - 0.05 && a.x < b.x1 + 0.05 && a.z > b.z0 - 0.05 && a.z < b.z1 + 0.05);
+    this.apart = hang && rig.pl.feet === 'ledge' && !rig.body.legs.some((g) => g.at && (g.at.kind === 'edge' || (g.at.kind === 'ground' && onTop(g.at)))) ? this.apart + 1 : 0;
     if (this.apart > 24) this.apartLong++;
   }
   report(title) {
