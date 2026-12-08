@@ -27,7 +27,7 @@ Play it at https://raemon.github.io/climbing/
 | Left hand / right hand | Left / right mouse button (or Q / E). Click a free hand to take the hold you look at. Click a holding hand to let go with it; it then follows your eye along the rock until you click it again to place it. |
 | Jump | Space |
 | Crouch, slide, roll | Ctrl (or C) |
-| Through the eyes / from behind | P |
+| Through the eyes / from behind | P, or the mouse wheel: rolled back it leaves the eyes and stands further and further behind; rolled forward it comes back into them |
 | Map | Tab |
 | Pause | Esc (and Esc again to carry on) |
 
@@ -37,7 +37,7 @@ The arms are a body's. The bones keep their length, the elbow folds one way, and
 
 So are the legs. A foot is put on a place on the rock, the lip of an edge if one is in reach, else a smear on the bare face, else the ground at the wall's foot, and it stays there while the body moves over it, the knee folding and opening and turning out to keep off the rock. It goes to a new place by a step, off the rock, across and back on, when its leg is nearly straight or folded tight, or the place is too far to one side, or there is a better one the way the body is going: up ahead of the body climbing, down ahead of it going down. One foot steps at a time and the feet are still when the body is. With nothing for them, under a roof, the legs hang and swing as the body moves.
 
-On the wall, a hand never crosses the other one, and letting go of a hold turns the view toward where the free hand could go next, past the hand still holding on. On rock too steep to walk upright, the climber bends over and puts a hand down ahead. Because Ctrl+W closes a browser tab before the page can stop it, the page asks before it is closed mid-climb.
+On the wall, W, A, S and D move the body anywhere the arms on their holds let it go: down to straight arms, across as far as they reach, and up until the hands are pressed down by the hips and the arms are straight again. Pulling up costs more the higher it goes, and staying high costs too, less with the feet on something. On the wall, a hand never crosses the other one, and letting go of a hold turns the view toward where the free hand could go next, past the hand still holding on. On rock too steep to walk upright, the climber bends over and puts a hand down ahead. Because Ctrl+W closes a browser tab before the page can stop it, the page asks before it is closed mid-climb.
 
 How long a hand lasts depends on what it is holding: a full edge, half an edge, or fingertips, with two fingers or four, with one hand or two, and whether your feet are on anything.
 

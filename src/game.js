@@ -8,6 +8,8 @@
   const DT = 1 / 120;
   const $ = (id) => document.getElementById(id);
   const KEY = 'onsight/1';
+  // how far back the camera stands from the climber, as a share of its usual distance: the wheel steps it
+  const ZOOM_MIN = 0.5, ZOOM_STEP = 0.25, ZOOM_MAX = 3;
   // Prompts are glyphs, not sentences: keys, a mouse with a button filled in, and a chevron for "then".
   const K = (k, cls) => '<kbd' + (cls ? ' class="' + cls + '"' : '') + '>' + k + '</kbd>';
   const MS = (b) => '<svg class="ms ' + b + '" viewBox="0 0 16 24" aria-hidden="true"><rect class="body" x="1" y="1" width="14" height="22" rx="7"/><path class="L" d="M8 1.6A6.4 6.4 0 0 0 1.6 8v2H8z"/><path class="R" d="M8 1.6A6.4 6.4 0 0 1 14.4 8v2H8z"/><path class="split" d="M8 1v9M1 10h14"/></svg>';
@@ -232,8 +234,20 @@
     toggleView() {
       this.set.view = this.set.view === 'third' ? 'first' : 'third';
       this.cam3.init = false;
+      if (this.set.view === 'third' && !(this.set.zoom >= ZOOM_MIN)) this.set.zoom = 1;
       if (this.syncView) this.syncView();
       this.save();
+    }
+
+    // the wheel: out of the eyes to behind the climber, and further back; in again, and back into the eyes
+    wheel(notches) {
+      const z = this.set.view === 'third' ? (this.set.zoom >= ZOOM_MIN ? this.set.zoom : 1) : 0;
+      let n = z + notches * ZOOM_STEP;
+      if (z === 0 && notches > 0) n = ZOOM_MIN; // the first notch out leaves the eyes
+      if (n < ZOOM_MIN) n = 0;
+      n = Math.min(ZOOM_MAX, n);
+      this.set.zoom = n || this.set.zoom;
+      if ((n > 0) !== (this.set.view === 'third')) this.toggleView(); else this.save();
     }
 
     play() {
@@ -292,6 +306,14 @@
       root.addEventListener('blur', () => { for (const k in this.held) this.held[k] = false; this.map(false); });
       // Ctrl is crouch, and Ctrl+W closes the tab before a page can stop it: ask first, rather than lose the climb
       root.addEventListener('beforeunload', (e) => { if (!this.manual && (this.state === 'play' || this.state === 'pause' || this.state === 'dead')) { e.preventDefault(); e.returnValue = ''; } });
+      doc.addEventListener('wheel', (e) => {
+        if (!(this.state === 'play' || this.state === 'dead') || !(this.locked || (this.free && e.target === this.canvas))) return;
+        e.preventDefault();
+        const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 600 : e.deltaY;
+        // a mouse wheel's notch is one step; a touchpad's many small deltas add up to one
+        this.wheelAcc = (this.wheelAcc || 0) + px;
+        while (Math.abs(this.wheelAcc) >= 60) { const s = Math.sign(this.wheelAcc); this.wheelAcc -= s * 60; this.wheel(s); }
+      }, { passive: false });
       doc.addEventListener('mousedown', (e) => {
         if (this.state !== 'play' || !(this.locked || this.free)) return;
         if (this.free && e.target !== this.canvas) return;
@@ -541,7 +563,8 @@
       const pl = this.player, C = this.cam3, cam = this.R.camera, e = this.eye, f = this.fwd;
       let side = 0.36;
       if (pl.mode === 'hang') { const fr = pl.hands.filter((h) => h.state === 'free'); if (fr.length === 1) side = 0.4 * fr[0].side; }
-      const D = pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25;
+      C.zoom = C.init && C.zoom ? C.zoom + ((this.set.zoom || 1) - C.zoom) * (1 - Math.exp(-8 * dt)) : this.set.zoom || 1;
+      const D = (pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25) * C.zoom;
       // on the wall, looking up: the camera rises over the head and stands off the rock, so what is above (where the
       // hands go next) is in view, not the climber's own back
       const upT = pl.mode === 'hang' || pl.mode === 'mantle' ? smoothstep(-0.05, 0.75, pitch) : 0;
