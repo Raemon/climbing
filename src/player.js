@@ -3,6 +3,8 @@
   'use strict';
   const PA = root.PA;
   const { clamp, lerp, smoothstep, angDiff } = PA;
+  // where a body may end up behind an edge it pulls over: how far back, and how far to either side
+  const SPOT_D = [0.34, 0.24, 0.44, 0.14, 0.56, 0.04, -0.04], SPOT_U = [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36];
 
   const T = (PA.TUNE = {
     halfW: 0.28, standH: 1.75, crouchH: 1.0, eyeStand: 1.62, eyeCrouch: 0.88,
@@ -532,13 +534,51 @@
     }
 
     // ------------------------------------------------------- mantle / vault
-    standSpot(px, py, pz, nx, nz) {
-      const ds = [0.34, 0.2, 0.08];
-      for (let i = 0; i < 3; i++) {
-        const x = px - nx * ds[i], z = pz - nz * ds[i];
-        if (this.fits(x, py + 0.02, z, T.crouchH)) return { x, y: py + 0.02, z, stand: this.fits(x, py + 0.02, z, T.standH) };
+    // Somewhere behind an edge to get onto: room for a crouched body, and under it a patch of top a foot deep and a foot
+    // across, all within a few cm of one height. Straight back from the edge first, then a little to either side, then
+    // further back; the edge's own height first, then a step up to `up` higher. And a way to it over the edge, from just
+    // in front of it level with `from` (or the edge). Only `back` or more behind the edge, if given. Room to stand up
+    // in comes before room only to crouch.
+    standSpot(px, py, pz, nx, nz, up, from, back) {
+      up = up || 0;
+      const tx = -nz, tz = nx, hw = T.halfW, bs = this._sb || (this._sb = []);
+      const lat = from ? clamp((from.x - px) * tx + (from.z - pz) * tz, -0.4, 0.4) : 0;
+      const ax = px - nx * 0.75, az = pz - nz * 0.75, ox = px + nx * 0.12 + tx * lat, oz = pz + nz * 0.12 + tz * lat;
+      bs.length = 0;
+      for (const b of this.world.query(Math.min(px, ax, ox) - 0.75, py - 0.12, Math.min(pz, az, oz) - 0.75, Math.max(px, ax, ox) + 0.75, py + up + T.standH + 0.05, Math.max(pz, az, oz) + 0.75, this._q2 || (this._q2 = []))) if (!b.thin) bs.push(b);
+      const hit = (x0, y0, z0, x1, y1, z1) => { for (const b of bs) if (b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1 && b.z1 > z0 && b.z0 < z1) return true; return false; };
+      const fit = (x, y, z, h, w) => !hit(x - w, y + 0.005, z - w, x + w, y + h, z + w);
+      // rock to put a foot on at this point: a top a few cm under y at most
+      const under = (x, y, z) => { for (const b of bs) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 >= y - 0.06 && b.y1 <= y + 0.025) return true; return false; };
+      const ys = this._sy || (this._sy = []);
+      ys.length = 0; ys.push(py);
+      for (const b of bs) if (b.y1 > py + 0.01 && b.y1 <= py + up && !ys.includes(b.y1)) ys.push(b.y1);
+      ys.sort((a, c) => a - c);
+      const sup = this._sup || (this._sup = []);
+      let low = null;
+      for (const y of ys) for (const d of SPOT_D) for (const u of SPOT_U) {
+        if (back !== undefined && d < back) continue;
+        const x = px - nx * d + tx * u, z = pz - nz * d + tz * u, sy = y + 0.02;
+        if (!fit(x, sy, z, T.crouchH, hw)) continue;
+        // a 0.2 x 0.2 patch of top inside the footprint (any 3 x 3 of a 6 x 5 grid at 0.1)
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) sup[i * 5 + j] = under(x - nx * (i - 2.5) * 0.1 + tx * (j - 2) * 0.1, y, z - nz * (i - 2.5) * 0.1 + tz * (j - 2) * 0.1);
+        let ok = false;
+        for (let i = 0; i < 4 && !ok; i++) for (let j = 0; j < 3 && !ok; j++) {
+          let all = true;
+          for (let a = 0; a < 3 && all; a++) for (let c = 0; c < 3 && all; c++) all = sup[(i + a) * 5 + j + c];
+          ok = all;
+        }
+        if (!ok) continue;
+        // the way there: up in front of the edge, then over it (the middle of the body: it can twist past a corner)
+        const wy = Math.max(sy, py + 0.02);
+        let way = true;
+        for (let k = 0; k <= 4 && way; k++) way = fit(lerp(ox, x, k / 4), wy, lerp(oz, z, k / 4), T.crouchH * 0.8, 0.1);
+        if (!way) continue;
+        // (somewhere to stand up rather than crouch, if there is one)
+        if (fit(x, sy, z, T.standH, hw)) return { x, y: sy, z, stand: true };
+        if (!low) low = { x, y: sy, z, stand: false };
       }
-      return null;
+      return low;
     }
 
     findVault(wx, wz) {
@@ -556,7 +596,7 @@
         if (along < L.lo - 0.1 || along > L.hi + 0.1) continue;
         const t = clamp(along, L.lo + 0.05, L.hi - 0.05);
         const px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
-        const s = this.standSpot(px, L.y, pz, L.nx, L.nz);
+        const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.1, p, 0.1);
         if (!s) continue;
         if (L.y > bestY) { bestY = L.y; best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s }; }
       }
@@ -564,15 +604,31 @@
     }
 
     findMantleFromHang() {
-      // any gripped ledge whose top can be stood on
-      let best = null;
-      for (const h of this.hands) {
-        if (h.state !== 'grip') continue;
-        const o = h.hold, L = o.L;
-        const along = clamp(L.alongZ ? this.eye.z : this.eye.x, L.lo + 0.02, L.hi - 0.02);
+      // a top to get onto: behind a gripped edge (a step up included), or behind another edge the hands could get over
+      // from here, facing the same way and no more than a forearm above them
+      let best = null, lo = 1e9, hi = -1e9;
+      const e = this.eye, cand = this._mc || (this._mc = []);
+      cand.length = 0;
+      for (const h of this.hands) if (h.state === 'grip') { cand.push(h.hold.L); lo = Math.min(lo, h.hold.y); hi = Math.max(hi, h.hold.y); }
+      const held = cand.length;
+      if (!held) return null;
+      for (const L of this.world.ledgesNear(e.x, e.z, 0.9, this._l, lo - 0.08, hi + 0.35)) {
+        if (cand.includes(L) || L.box.thin || L.y < lo - 0.08 || L.y > hi + 0.35 || L.y > e.y + 0.6) continue;
+        if (L.nx * this.hn.x + L.nz * this.hn.z < 0.7) continue;
+        cand.push(L);
+      }
+      for (let i = 0; i < cand.length; i++) {
+        const L = cand[i];
+        const along = clamp(L.alongZ ? e.z : e.x, L.lo + 0.02, L.hi - 0.02);
         const px = L.alongZ ? L.e : along, pz = L.alongZ ? along : L.e;
-        const s = this.standSpot(px, L.y, pz, L.nx, L.nz);
-        if (s && (!best || L.y > best.py)) best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
+        if (i >= held) {
+          // (not held: the edge must be in front of the body and within an arm of the shoulders)
+          const dn = (e.x - px) * L.nx + (e.z - pz) * L.nz;
+          if (dn < -0.05 || Math.hypot(px - e.x, L.y - (e.y - T.shoulderDrop), pz - e.z) > T.armLen + 0.25) continue;
+        }
+        if (best && L.y <= best.py) continue;
+        const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.3, this.pos);
+        if (s) best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
       }
       return best;
     }
