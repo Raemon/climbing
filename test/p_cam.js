@@ -14,8 +14,12 @@ module.exports = async (page) => {
   // put the crosshair on the hold a hand has (from the camera, from behind), so a click lets go of it and a second takes it again
   const aimAt = (i) => page.evaluate((i) => {
     const g = PA.game, o = g.player.hands[i].hold;
-    for (let k = 0; k < 4; k++) {
-      const c = g.set.view === 'third' ? g.R.camera.position : g.eye, dx = o.x - c.x, dy = o.y + 0.02 - c.y, dz = o.z - c.z;
+    // (from behind, the camera moves as the look tips: aim again until the line of sight meets the hold, on the face
+    // just under its lip rather than grazing its top)
+    for (let k = 0; k < 12; k++) {
+      const c = g.set.view === 'third' ? g.R.camera.position : g.eye, dx = o.x + o.nx * 0.01 - c.x, dy = o.y - 0.03 - c.y, dz = o.z + o.nz * 0.01 - c.z, l = Math.hypot(dx, dy, dz);
+      const f = g.fwd, along = dx * f.x + dy * f.y + dz * f.z;
+      if (k >= 4 && Math.sqrt(Math.max(0, l * l - along * along)) < 0.01) break;
       PA.debug.look(Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))); PA.debug.step(30);
     }
   }, i);

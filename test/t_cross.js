@@ -12,8 +12,14 @@ const CROSS = 0.02; // a hand this far past the other along the face is crossed
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify(got))); if (!ok) fails++; };
 const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-// how far hand h's hold c is past the other hand's hold o, along the face (body-right for the right hand)
-const past = (h, c, o) => -h.side * ((c.x - o.x) * o.nz + (c.z - o.z) * -o.nx);
+// how far hand h's hold c is past the other hand's hold o, along the face between them (body-right for the right
+// hand; for a hold on the side of a nub, the face is the one between that side and the other hold's)
+const past = (h, c, o) => {
+  let fx = o.nx + c.nx, fz = o.nz + c.nz;
+  const l = Math.hypot(fx, fz);
+  if (l < 0.3) { fx = o.nx; fz = o.nz; } else { fx /= l; fz /= l; }
+  return -h.side * ((c.x - o.x) * fz - (c.z - o.z) * fx);
+};
 
 const tot = { auto: 0, autoX: 0, asked: 0, askedX: 0, insisted: 0, across: 0, acrossX: 0, drawn: 0, drawnX: 0, grips: 0 };
 const eg = [];
@@ -36,9 +42,11 @@ for (let s = 1; s <= N; s++) {
       if (auto) { tot.auto++; if (x) { tot.autoX++; if (eg.length < 6) eg.push({ seed: s, t: +rig.time.toFixed(2), by: /autoShuffle/.test(st) ? 'shuffle' : 'misclick', past: +past(h, c, o.hold).toFixed(3) }); } }
       else {
         tot.asked++;
-        // insisted: the press before this one, for this hand and just now, aimed at the same spot and took nothing
+        // insisted: the press before this one, for this hand and just now, took nothing (it was refused the hold, which
+        // was marked; where exactly each press was aimed is the player's business: t_click checks that a second press
+        // aimed elsewhere does not take it)
         const a = ps[ps.length - 1], b = ps[ps.length - 2];
-        const ins = !!(a && b && !b.took && a.t - b.t < 1.5 && Math.hypot(a.x - b.x, a.y - b.y) < 0.25);
+        const ins = !!(a && b && !b.took && a.t - b.t < 1.5);
         if (x) { tot.askedX++; if (ins) tot.insisted++; }
         if (aimAcross) { tot.across++; if (x) tot.acrossX++; }
       }
@@ -94,7 +102,11 @@ for (let s = 1; s <= N; s++) {
     const a = hs[0].hold, b = hs[1].hold;
     if (past(hs[1], b, a) > -0.05) return; // (only holds well apart)
     tot.drawn++;
-    const tx = pl.hn.z, tz = -pl.hn.x, lw = m[0].W, rw = m[1].W;
+    // (along the face between the two holds, as past() has it)
+    let fx = a.nx + b.nx, fz = a.nz + b.nz;
+    const fl = Math.hypot(fx, fz);
+    if (fl < 0.3) { fx = a.nx; fz = a.nz; } else { fx /= fl; fz /= fl; }
+    const tx = fz, tz = -fx, lw = m[0].W, rw = m[1].W;
     if ((rw.x - lw.x) * tx + (rw.z - lw.z) * tz < -0.01) tot.drawnX++;
   });
   tot.grips += pl.stats.grips;

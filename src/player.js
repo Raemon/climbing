@@ -20,6 +20,7 @@
     wrMax: 1.6, wrSpeed: 7.6, wrGrav: 7.5, wrMinSpeed: 3.8,
     kickV: 5.6, kickMax: 6.4,
     // arms
+    faceClear: 0.15, // a hand that holds at face height is at least this far out to its own side of the head
     armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38, snap: 0.5,
     liftMax: 0.72, // how far the eye can be pulled up over the holds: a lock-off, the hands down at the lower chest
     pressMax: 0.8, // how far the eye can be over a lower hand, its arm nearly straight, pressing down
@@ -215,9 +216,14 @@
       h.crossWant = null;
     }
 
-    // how far hand h's grip at (x, z) would be past the other hand's hold o along the face (> 0: across it)
-    pastOther(h, x, z, o) {
-      return -h.side * ((x - o.x) * o.nz - (z - o.z) * o.nx);
+    // how far hand h's grip at (x, z), on an edge facing (nx, nz), would be past the other hand's hold o along the face
+    // (> 0: across it). The face is the one between the two: a hold on the side of a nub or round an arete faces off
+    // across the wall, and along it the hands may be far apart across the wall itself
+    pastOther(h, x, z, o, nx, nz) {
+      let fx = o.nx + nx, fz = o.nz + nz;
+      const l = Math.hypot(fx, fz);
+      if (l < 0.3) { fx = o.nx; fz = o.nz; } else { fx /= l; fz /= l; }
+      return -h.side * ((x - o.x) * fz - (z - o.z) * fx);
     }
 
     // ------------------------------------------------------------ collision
@@ -628,9 +634,38 @@
         }
         if (best && L.y <= best.py) continue;
         const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.3, this.pos);
-        if (s) best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
+        if (!s) continue;
+        // (a shelf with the face going on up above it, while you look up that face: W is climbing on, not stepping onto it)
+        if (this.faceAbove(s, L.nx, L.nz) && this.lookingAbove(s.y + 0.5)) continue;
+        // (and the body can get there: up from where it hangs, then across in front of the edge)
+        if (i >= held && !this.wayOver(e, px + L.nx * 0.12, L.y + 0.02, pz + L.nz * 0.12)) continue;
+        best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
       }
       return best;
+    }
+
+    // whether the rock rises on above a spot to stand on: somewhere within a stride further in, from a little over knee
+    // height to over the head
+    faceAbove(s, nx, nz) {
+      const tx = -nz, tz = nx, w = this.world, x0 = s.x - nx * T.halfW, z0 = s.z - nz * T.halfW, x1 = s.x - nx * (T.halfW + 0.5), z1 = s.z - nz * (T.halfW + 0.5);
+      return !!w.blocked(Math.min(x0, x1) - Math.abs(tx) * 0.2, s.y + 0.6, Math.min(z0, z1) - Math.abs(tz) * 0.2, Math.max(x0, x1) + Math.abs(tx) * 0.2, s.y + 1.9, Math.max(z0, z1) + Math.abs(tz) * 0.2);
+    }
+
+    // whether the line of sight meets the rock (or, with none within 3 m, the sky) above height y
+    lookingAbove(y) {
+      const o = this.aim.on ? this.aim : this.eye, l = this.look, t = this.world.raycast(o.x, o.y, o.z, l.x * 3, l.y * 3, l.z * 3);
+      return t <= 1 ? o.y + l.y * 3 * t > y : l.y > 0.5;
+    }
+
+    // room for a body's middle to rise from the eye to height y, then go across to (x, z)
+    wayOver(e, x, y, z) {
+      const w = this.world, r = 0.1;
+      if (w.blocked(e.x - r, e.y, e.z - r, e.x + r, Math.max(e.y, y) + 0.8, e.z + r)) return false;
+      for (let k = 1; k <= 4; k++) {
+        const cx = lerp(e.x, x, k / 4), cz = lerp(e.z, z, k / 4);
+        if (w.blocked(cx - r, y, cz - r, cx + r, y + 0.8, cz + r)) return false;
+      }
+      return true;
     }
 
     startMantle(m, auto) {
@@ -769,6 +804,18 @@
       this.lift = lift;
 
       if (mu !== 0) this.autoShuffle(mu, rx, rz);
+
+      // pulling up on one hand, the hand is not in front of the face as it passes it: the body goes over to the other
+      // side of it, and it ends up by its own shoulder, the way a climber locks off beside a hold rather than under it.
+      // (Only while pulling up, so letting go or taking hold never moves the view.)
+      let push = 0;
+      for (const h of hs) {
+        if (h.state !== 'grip' || mv <= 0 || ng !== 1) continue;
+        const o = h.hold, dy = o.y - q.y, k = smoothstep(-0.55, -0.35, dy) * (1 - smoothstep(0.2, 0.37, dy));
+        const gap = h.side * ((o.x - q.x) * rx + (o.z - q.z) * rz); // (how far out to its own side of the head the hand is)
+        if (k > 0 && gap < T.faceClear) push -= h.side * (T.faceClear - gap) * k;
+      }
+      if (push !== 0) { const d = clamp(push, -1.3 * dt, 1.3 * dt); q.x += rx * d; q.z += rz * d; }
 
       // feasible region: arm reach of every committed hand, pressed off the wall
       // (up to a lock-off on the highest hand, so long as a lower one is not pressed down further than an arm can press)
@@ -963,7 +1010,7 @@
         if (al < 0.05) return 9;
         return Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - al * al)) * Math.max(1, tRef / Math.max(al, 0.25));
       };
-      let best = null, bestScore = 1e9, want = null, wantAng = T.crossSnap;
+      let best = null, bestScore = 1e9, bestAng = 9, want = null, wantAng = T.crossSnap;
       for (const L of Ls) {
         if (L.y > e.y + 1.9 || L.y < e.y - 2.2) continue;
         // closest point on the ledge to the look ray
@@ -1023,7 +1070,7 @@
             t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
           }
           // and never across each other: the left hand goes left of the right one (see noCross)
-          const across = this.pastOther(h, px, pz, o);
+          const across = this.pastOther(h, px, pz, o, L.nx, L.nz);
           if (across > T.noCross) {
             if (!ask || nearest || across < T.crossAim) continue;
             const ok = h.crossOK;
@@ -1060,14 +1107,21 @@
         }
         if (crossing && (byAngle || moved > 0.03 || ang >= T.crossSnap)) continue; // (only ever the very spot looked at)
         if (refused) {
-          if (ang < wantAng) { wantAng = ang; want = { x: px, y: L.y, z: pz, t: this.time }; }
+          if (ang < wantAng) { wantAng = ang; want = this.makeHold(L, lo + t); want.t = this.time; }
           continue;
         }
         // (nearest: whatever the hand can get to soonest, wherever the eye is)
         const score = (nearest ? 0 : ang) + (nearest ? 1 : 0.12) * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
-        if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); }
+        if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); bestAng = ang; }
       }
-      if (want && !best && this.time - h.pressT < 0.05) h.crossWant = want; // (where the press was aimed, not where the eye goes after)
+      // (looked right at, a hold across the other hand is what the press was for: it is refused, not swapped for another
+      // further from the crosshair)
+      if (want && (!best || bestAng > wantAng + 0.1) && this.time - h.pressT < 0.05) {
+        // (where the press was aimed, not where the eye goes after; and once a press, the game says it heard it)
+        if (!h.crossWant || h.crossWant.t < h.pressT) this.emit('crossAsk', { hand: h.side, x: want.x, y: want.y, z: want.z });
+        h.crossWant = want;
+        return null;
+      }
       return best;
     }
 
@@ -1106,7 +1160,7 @@
         if (d >= bd) continue;
         if (other && other.hold) {
           if (Math.hypot(px - other.hold.x, L.y - other.hold.y, pz - other.hold.z) < 0.16) continue;
-          if (this.pastOther(h, px, pz, other.hold) > T.noCross) continue;
+          if (this.pastOther(h, px, pz, other.hold, L.nx, L.nz) > T.noCross) continue;
           if (!this.feasibleWith(h, px, L.y, pz, L.nx, L.nz, other)) continue;
         }
         bd = d; best = this.makeHold(L, t);
@@ -1158,6 +1212,8 @@
           if (this.onGround && this.mode === 'loco' && this.time - h.pressT > 0.35) continue;
           const c = this.findGrip(h, false, false, false, true);
           if (c) this.startReach(h, c);
+          // (refused a hold across the other hand: this press is spent, and the next one takes it)
+          else if (h.crossWant && h.crossWant.t >= h.pressT) { if (this.gripMode === 'toggle') h.armed = false; else h.block = true; }
           else if (this.gripMode === 'toggle' && this.mode === 'hang' && this.time - h.pressT > T.feelTime) h.armed = false;
         } else if (((this.tickN + (h.side > 0 ? 2 : 0)) & 3) === 0) {
           // an idle hand: note what it would take, a few times a second, so it can be shown reaching for it

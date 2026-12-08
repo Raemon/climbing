@@ -1142,6 +1142,7 @@
           U2.uLen.value = ud.len; U2.uG.value = g; U2.uCore.value = d * 0.0022;
           m.scale.set(ud.len + 2 * g, 2 * g, 1);
           ud.see += ((t && t.hid ? 0.35 : 1) - ud.see) * (1 - Math.exp(-12 * dt)); // (faint behind rock)
+          if (t && t.ask) ud.see = Math.min(ud.see, 0.25 + 0.45 * (0.5 + 0.5 * Math.cos(s.time * 16))); // (asked for across the other hand: blinking)
           U2.uA.value = ud.a * ud.see;
         }
       }

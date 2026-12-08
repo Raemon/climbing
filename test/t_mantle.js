@@ -64,10 +64,15 @@ function tryEdge(W, L, t, opts) {
   run(pl, 0.3, (tt, w) => { w.yaw = yaw; w.pitch = 0.3; w.mz = 0; });
   if (pl.mode !== 'hang') return null;
   const y0 = pl.pos.y;
-  let mantled = false, inWall = false, top = -1e9;
+  let mantled = false, inWall = false, top = -1e9, headIn = false;
   const r = run(pl, opts.time || 1.2, (tt, w, p) => {
-    w.yaw = yaw; w.pitch = 0.3; w.mz = 1;
-    if (p.mode === 'mantle') mantled = true;
+    w.yaw = yaw; w.pitch = opts.pitch === undefined ? 0.3 : opts.pitch; w.mz = 1;
+    if (p.mode === 'mantle') {
+      mantled = true;
+      // (on the way, the head keeps out of the rock)
+      const e = p.eye, r = 0.08;
+      if (W.blocked(e.x - r, e.y - r, e.z - r, e.x + r, e.y + r, e.z + r)) headIn = true;
+    }
     if (mantled && p.mode === 'loco') return 'stop';
   });
   for (const e of r.events) if (e.type === 'mantle') mantled = true;
@@ -79,12 +84,12 @@ function tryEdge(W, L, t, opts) {
       where = 'body ' + [p.x, p.y, p.z].map((v) => v.toFixed(2)).join(',') + ' h ' + pl.height + ' in box ' + [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map((v) => v.toFixed(2)).join(',') + ' ' + b.kind;
     }
   }
-  return { mantled, onTop: mantled && pl.onGround && top > L.y - 0.08, inWall, where, rise: pl.pos.y - y0, mode: pl.mode, pl };
+  return { mantled, onTop: mantled && pl.onGround && top > L.y - 0.08, inWall, headIn, where, rise: pl.pos.y - y0, mode: pl.mode, pl };
 }
 const clamp = PA.clamp;
 
 // --- the mountain
-let want = 0, got = 0, bad = 0, noRoom = 0, noRoomMantled = 0;
+let want = 0, got = 0, bad = 0, noRoom = 0, noRoomMantled = 0, headIn = 0;
 for (let s = 1; s <= (process.env.BUILT ? 0 : N); s++) {
   const R = new PA.Region(s * 977), Tr = R.T, S = Tr.summit, st = Tr.start;
   const seen = new Set();
@@ -116,6 +121,7 @@ for (let s = 1; s <= (process.env.BUILT ? 0 : N); s++) {
       wantS++;
       if (r.onTop) gotS++;
       if (r.inWall) { bad++; fail('a mantle put the body into the rock at', L.e.toFixed(2), L.y.toFixed(2), r.where); }
+      if (r.headIn) { headIn++; if (VERBOSE) console.log('  the head went through rock on the way over', L.e.toFixed(2), L.y.toFixed(2)); }
       if (VERBOSE && !r.onTop) console.log('  missed', L.alongZ ? 'x=' + L.e.toFixed(2) + ' z=' + t.toFixed(2) : 'x=' + t.toFixed(2) + ' z=' + L.e.toFixed(2), 'y', L.y.toFixed(2), 'n', L.nx, L.nz, 'room at', room.x.toFixed(2), room.y.toFixed(2), room.z.toFixed(2), '->', r.mode, r.mantled ? 'mantled' : '', 'rise', r.rise.toFixed(2));
     }
   }
@@ -123,7 +129,8 @@ for (let s = 1; s <= (process.env.BUILT ? 0 : N); s++) {
   want += wantS; got += gotS;
 }
 const rate = got / Math.max(1, want);
-console.log('mountain: pulled over', got, '/', want, '(' + (rate * 100).toFixed(0) + '%) of edges with room on top; mantled on', noRoomMantled, '/', noRoom, 'edges with none');
+console.log('mountain: pulled over', got, '/', want, '(' + (rate * 100).toFixed(0) + '%) of edges with room on top; mantled on', noRoomMantled, '/', noRoom, 'edges with none; the head went through rock on', headIn);
+if (headIn) fail('the head went through rock on the way over', headIn, 'edges');
 if (want && rate < 0.85) fail('too few edges with a top can be pulled over', (rate * 100).toFixed(0) + '%');
 
 // --- built cases on a wall facing +z at z = 0, top at y = 3 unless said
@@ -152,13 +159,17 @@ const cases = [
   ['a thin wall just behind the edge, floor beyond it', (w) => { w.add(-10, 0, -6, 10, 3, 0); w.add(-10, 3, -0.15, 10, 6, -0.05); }, 3, false],
   ['stepped face: 0.1 m shelves every 0.25 m', (w) => { for (let i = 0; i < 30; i++) w.add(-10, 0, -6, 10, 3 + 0.25 * i, -0.1 * i); }, 3, false],
   ['a hold on a tall face', (w) => { w.add(-10, 0, -6, 10, 9, 0); w.add(-1, 2.92, 0, 1, 3, 0.12, { thin: true, kind: 'hold' }); }, 3, false],
+  // a shelf a foot deep on a tall face: looked at, it is stepped onto; looking on up the face, W climbs on up instead
+  ['a shelf 0.3 m deep on a tall face, looked at', (w) => { w.add(-10, 0, -6, 10, 3, 0); w.add(-10, 3, -6, 10, 9, -0.3); }, 3, true, 0.1],
+  ['a shelf 0.3 m deep on a tall face, looking up it', (w) => { w.add(-10, 0, -6, 10, 3, 0); w.add(-10, 3, -6, 10, 9, -0.3); }, 3, false, 0.9],
+  ['an open top, looking up past it', (w) => w.add(-10, 0, -6, 10, 3, 0), 3, true, 0.9],
 ];
-for (const [name, add, y, should] of cases) {
+for (const [name, add, y, should, pitch] of cases) {
   const W = built(add);
   let L = edgeAt(W, 0, y);
   if (!L) L = W.ledges.find((l) => l.nz === 1 && Math.abs(l.y - y) < 1e-6 && 0 > l.lo && 0 < l.hi);
   if (!L) { fail(name, ': no edge'); continue; }
-  const r = tryEdge(W, L, 0);
+  const r = tryEdge(W, L, 0, { pitch });
   if (!r) { fail(name, ': could not hang there'); continue; }
   const ok = should ? r.onTop && !r.inWall : !r.mantled && r.rise > 0.05;
   console.log(ok ? '  ok  ' : '  FAIL', name, '->', r.mantled ? 'mantled' : 'no mantle', r.onTop ? 'onto the top' : '', 'rise', r.rise.toFixed(2), r.mode);

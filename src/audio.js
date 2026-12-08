@@ -812,6 +812,7 @@
         case 'land': this.land(e, t, sf); break;
         case 'grab': this.grab(e, t, sf); break;
         case 'reach': this.nz({ t, f: 1500, q: 0.6, v: 0.04, a: 0.03, d: 0.08, sw: 1.6, pan: side * 0.4, rv: 0.05, ec: 0 }); break;
+        case 'crossAsk': this.knock(t, 900, 0.05, side * 0.3); this.knock(t + 0.09, 900, 0.035, side * 0.3); break; // (a hold across the other hand: again to take it)
         case 'release': if (!e.quiet) this.nz({ t, type: 'highpass', f: 3200, q: 0, v: 0.05, d: 0.02, pan: side * 0.3, rv: 0.1, ec: 0.2 }); break;
         case 'slip': this.slip(side * 0.35, t, sf); break;
         case 'dyno': { const c = unit(num(e.charge, 0.5)); this.breath('hah', 0.2 + 0.2 * c, 0.22 + 0.1 * c, t); this.whoosh(t, 0.06 + 0.1 * c, 4); this.foot(this.surf, 0.8, 0, true, t); this.exert += 0.2 + 0.2 * c; break; }

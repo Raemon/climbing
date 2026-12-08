@@ -238,7 +238,40 @@ function freeHand() {
   return bad;
 }
 
+// a hand that holds is not in front of the face either: hanging from one hand on a rail, the hand moved to just in
+// front of the head, then pulling up past it, the body goes over to the other side of the hand, which comes by its own
+// shoulder (as seen from behind: out to its side of the head) rather than in front of the face
+function holdingHand() {
+  let bad = 0;
+  const LIM_FACE = 0.08, LIM_END = 0.12;
+  for (const keep of [0, 1]) for (const first of [false, true]) {
+    const rig = new Rig(wallWorld([{ x: 0, y: 2.14, w: 3, d: 0.12 }], { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first }), pl = rig.pl, T = new Tally();
+    const k = keep, o = 1 - keep, s = pl.hands[k].side;
+    click(rig, T, 0, -0.2, 2.14, 0.1, 0.6); click(rig, T, 1, 0.2, 2.14, 0.1, 0.6);
+    watch(rig, T, 0.1, (t, want) => { want.grab[o] = t < 0.05; });
+    // the holding hand over to just past the middle of the head, on the far side from its own
+    watch(rig, T, 0.1, (t, want) => { want.grab[k] = t < 0.05; });
+    click(rig, T, k, pl.eye.x - s * 0.05, 2.14, 0.1, 0.6);
+    if (pl.mode !== 'hang' || pl.hands[k].state !== 'grip' || pl.hands[o].state !== 'free') { console.log('FAIL holding hand: not hanging on one hand', pl.mode, pl.hands.map((h) => h.state)); fails++; continue; }
+    if (process.env.VERBOSE) console.log('   hold at', pl.hands[k].hold.x.toFixed(2), 'eye', pl.eye.x.toFixed(2), pl.eye.y.toFixed(2));
+    let face = 9, end = 0, n = 0;
+    rig.run(1.4, (t, want) => { want.mz = 1; want.yaw = 0; want.pitch = 0.1; }, (ms) => {
+      for (const q of ms) T.add('hold ' + label(q), q);
+      const m = ms[k], hd = rig.body.head.position, v = m.W.y - hd.y;
+      const u = s * ((m.W.x - hd.x) * Math.cos(pl.bodyYaw) - (m.W.z - hd.z) * Math.sin(pl.bodyYaw));
+      if (v > -0.15 && v < 0.2) { face = Math.min(face, u); n++; }
+      end = u;
+    });
+    const ok = n > 5 && face >= LIM_FACE && end >= LIM_END;
+    console.log((ok ? 'ok   ' : 'FAIL ') + 'holding ' + (k ? 'right' : 'left') + ' hand, pulling up' + (first ? ', through the eye' : ', from behind') + ': at face height out to its side of the head by ' + (face < 9 ? face.toFixed(2) : '-') + ' m at least (' + n + ' frames), at the top ' + end.toFixed(2) + ' m');
+    if (!ok) fails++;
+    bad += T.report('  (the arms meanwhile)');
+  }
+  return bad;
+}
+
 let bad = 0;
+bad += holdingHand();
 bad += freeHand();
 bad += cursor();
 bad += mountain(7);
