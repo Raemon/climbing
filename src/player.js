@@ -20,6 +20,7 @@
     // arms
     armLen: 0.74, shoulderW: 0.19, shoulderDrop: 0.2, standoff: 0.31, hangTopMax: 0.38, snap: 0.5,
     liftMax: 0.72, // how far the eye can be pulled up over the holds: a lock-off, the hands down at the lower chest
+    pressMax: 0.8, // how far the eye can be over a lower hand, its arm nearly straight, pressing down
     liftCost: 0.07, // stamina per second held at the top of a lift (less lower down), on top of the hang
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
@@ -676,22 +677,25 @@
       else if (mv < 0) q.y += mv * T.climbDown * dt;
       else if (!feetOK) q.y -= T.sag * dt;
       this.moveUp = mv > 0 && v.y > 0.25 ? 1 : 0;
-      // how far up into a lift the body is pulled: from a bent-arm hang (0) to a full lock-off (1)
-      let top = -1e9;
-      for (const h of hs) if (h.state === 'grip') top = Math.max(top, h.hold.y);
-      this.lift = top > -1e8 ? clamp((e.y - top - T.hangTopMax * 0.5) / (T.liftMax - T.hangTopMax * 0.5), 0, 1) : 0;
+      // how far up into a lift the body is pulled, from a bent-arm hang (0) to a full lock-off (1), over the hands
+      // that hold (a lower hand pressing down works as hard as a higher one locked off)
+      let lift = 0;
+      for (const h of hs) if (h.state === 'grip') lift += clamp((e.y - h.hold.y - T.hangTopMax * 0.5) / (T.liftMax - T.hangTopMax * 0.5), 0, 1) / ng;
+      this.lift = lift;
 
       if (mu !== 0) this.autoShuffle(mu, rx, rz);
 
       // feasible region: arm reach of every committed hand, pressed off the wall
-      let pl = -1e9, ymax = 1e9, nc = 0;
+      // (up to a lock-off on the highest hand, so long as a lower one is not pressed down further than an arm can press)
+      let pl = -1e9, ymax = -1e9, ylo = 1e9, nc = 0;
       for (const h of hs) {
         if (h.state === 'free') continue;
         nc++;
         const o = h.hold;
         pl = Math.max(pl, o.x * nx + o.z * nz);
-        ymax = Math.min(ymax, o.y + T.liftMax);
+        ymax = Math.max(ymax, o.y + T.liftMax); ylo = Math.min(ylo, o.y + T.pressMax);
       }
+      ymax = Math.min(ymax, ylo);
       const L = T.armLen;
       for (let it = 0; it < 4; it++) {
         const dn = q.x * nx + q.z * nz - (pl + T.standoff);

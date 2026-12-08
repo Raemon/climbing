@@ -246,7 +246,7 @@
       if (z === 0 && notches > 0) n = ZOOM_MIN; // the first notch out leaves the eyes
       if (n < ZOOM_MIN) n = 0;
       n = Math.min(ZOOM_MAX, n);
-      this.set.zoom = n || this.set.zoom;
+      this.set.zoom = n || 1; // (P brings back the usual distance after the wheel has gone into the eyes)
       if ((n > 0) !== (this.set.view === 'third')) this.toggleView(); else this.save();
     }
 
@@ -309,9 +309,13 @@
       doc.addEventListener('wheel', (e) => {
         if (!(this.state === 'play' || this.state === 'dead') || !(this.locked || (this.free && e.target === this.canvas))) return;
         e.preventDefault();
-        const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 600 : e.deltaY;
-        // a mouse wheel's notch is one step; a touchpad's many small deltas add up to one
-        this.wheelAcc = (this.wheelAcc || 0) + px;
+        if (this.mapOn) return;
+        const px = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 600 : e.deltaY, now = e.timeStamp;
+        // a mouse wheel's notch is one step; a touchpad's many small deltas add up to one (what is left of a gesture
+        // that turned back or stopped is dropped)
+        if (Math.sign(px) !== Math.sign(this.wheelAcc || 0) || now - (this.wheelT || 0) > 400) this.wheelAcc = 0;
+        this.wheelT = now;
+        this.wheelAcc += px;
         while (Math.abs(this.wheelAcc) >= 60) { const s = Math.sign(this.wheelAcc); this.wheelAcc -= s * 60; this.wheel(s); }
       }, { passive: false });
       doc.addEventListener('mousedown', (e) => {
@@ -375,7 +379,7 @@
       // seen from behind, what you aim at is along the ray from the camera, not from the eye
       const a = pl.aim, C = this.cam3;
       a.on = this.set.view === 'third' && C.init;
-      if (a.on) { a.x = C.pos.x; a.y = C.pos.y; a.z = C.pos.z; }
+      if (a.on) { const cp = Math.cos(this.pitch); this.aimFrom(C.pos, -Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp, a); }
       this.camPY = pl.eye.y + pl.stepOff;
       pl.tick(DT, inp);
       this.camY = pl.eye.y + pl.stepOff;
@@ -389,6 +393,14 @@
         this.run.alt = Math.max(this.run.alt, this.altitude());
         this.checkLamp();
       }
+    }
+
+    // where the line of sight starts, seen from behind: the camera, or from far back a point along the ray nearer the
+    // climber, so the few metres a hand looks along still reach the rock
+    aimFrom(c, lx, ly, lz, out) {
+      const e = this.player.eye, k = Math.max(0, (e.x - c.x) * lx + (e.y - c.y) * ly + (e.z - c.z) * lz - 2.5);
+      out.x = c.x + lx * k; out.y = c.y + ly * k; out.z = c.z + lz * k;
+      return out;
     }
 
     onEvent(e) {
@@ -652,6 +664,8 @@
           }
           this.cand[i] = c;
           this.marks[i] = c && h.state === 'free' ? c : null;
+          // a mark on an edge that rock stands in front of (seen from behind, past a bulge) is drawn faint
+          if (this.marks[i]) { const P = cam.position, dx = c.x + c.nx * 0.03 - P.x, dy = c.y + 0.03 - P.y, dz = c.z + c.nz * 0.03 - P.z; c.hid = this.region.world.raycast(P.x, P.y, P.z, dx, dy, dz) < 0.97; }
         }
       } else { this.marks[0] = this.marks[1] = this.cand[0] = this.cand[1] = null; }
 
@@ -669,7 +683,7 @@
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
         dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
-        first: !third, hideHead: third && this.cam3.near, aim: third ? this.cam3.pos : this.eye,
+        first: !third, hideHead: third && this.cam3.near, aim: third ? this.aimFrom(this.cam3.pos, this.fwd.x, this.fwd.y, this.fwd.z, this.aimV || (this.aimV = this.eye.clone())) : this.eye,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });

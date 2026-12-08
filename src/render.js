@@ -320,7 +320,7 @@
               gl_FragColor = vec4(vec3(core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
         }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true })));
         m.renderOrder = 20; m.visible = false; m.frustumCulled = false; m.userData.u = u; m.userData.a = 0;
-        m.userData.axis = new THREE.Vector3(1, 0, 0);
+        m.userData.axis = new THREE.Vector3(1, 0, 0); m.userData.see = 1;
         scene.add(m); this.marks.push(m);
       }
 
@@ -1039,7 +1039,8 @@
           const g = d * 0.012, U2 = ud.u;
           U2.uLen.value = ud.len; U2.uG.value = g; U2.uCore.value = d * 0.0022;
           m.scale.set(ud.len + 2 * g, 2 * g, 1);
-          U2.uA.value = ud.a;
+          ud.see += ((t && t.hid ? 0.35 : 1) - ud.see) * (1 - Math.exp(-12 * dt)); // (faint behind rock)
+          U2.uA.value = ud.a * ud.see;
         }
       }
 
