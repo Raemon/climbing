@@ -24,6 +24,12 @@
         boxes: [], props: [], pieces: [], lanterns: [], hints: [], gates: [gate], lamp: { x: S.x, y: S.y + 2.2, z: S.z },
         bounds: { x0: S.x - 10, x1: S.x + 10, z0: S.z - 10, z1: S.z + 10, y0: S.y - 20, y1: S.y + 10 }, origin: { x: S.x, y: S.y, z: S.z },
       };
+      // the waymarks: their fires, lamps, smoke and flags are kept burning from the start, to be seen from anywhere
+      this.marks = (T.marks || []).map((m) => ({
+        key: 'mark' + m.n, mark: m, place: PA.PLACES[T.placeAt(m.x, m.y, m.z)], seed: PA.hashInt(this.seed, 0x3a7 + m.n), world: this.world, alive: true, dirty: false,
+        boxes: [], props: T.ruins ? T.ruins.plan(m).signals : [], pieces: [], lanterns: [], hints: [], gates: [], lamp: null,
+        bounds: { x0: m.x - 12, x1: m.x + 12, z0: m.z - 12, z1: m.z + 12, y0: m.y - 5, y1: m.y + 25 }, origin: { x: m.x, y: m.y, z: m.z },
+      }));
       this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
@@ -33,6 +39,7 @@
     begin(all, later) {
       const sp = this.spawn;
       this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
+      for (const c of this.marks) { this.chunks.push(c); this.log.push({ raised: c }); }
       if (later) { sp.y = this.T.height(sp.x, sp.z) + 0.02; this.settled = false; return this.here; }
       this.update(sp.x, sp.z, Infinity, all ? LOAD : NEAR);
       this.settle();
@@ -110,9 +117,28 @@
       }
       W.addLedges(c.boxes);
       W.reledge(this.seam(c).filter((b) => b.chunk !== c));
+      for (const p of c.props) if (p.settle) this.settleProp(p);
+      // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
+      for (const m of this.marks) for (const p of m.props) {
+        if (!p.settle || p.x < t.x0 || p.x >= t.x1 || p.z < t.z0 || p.z >= t.z1) continue;
+        const y = p.y;
+        this.settleProp(p);
+        if (p.y !== y) m.dirty = true;
+      }
       this.tiles.set(c.key, c); this.chunks.push(c);
       this.gatherHints();
       this.log.push({ raised: c });
+    }
+
+    // set something left lying about down on the rock as it turned out to be (the ruin that left it only knew the
+    // height of the ground roughly): onto the top of the highest stone under it within a step of where it was meant
+    // to be
+    settleProp(p) {
+      if (p.y0 === undefined) p.y0 = p.y;
+      const q = this.world.query(p.x - 0.05, p.y0 - 0.6, p.z - 0.05, p.x + 0.05, p.y0 + 0.6, p.z + 0.05, []);
+      let y = -1e9;
+      for (const b of q) if (!b.thin && !b.extra && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
+      if (y > -1e8) p.y = y;
     }
 
     // boxes along the edges of a tile, on both sides: whose ledges change when a neighbour comes or goes

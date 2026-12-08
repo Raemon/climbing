@@ -134,6 +134,7 @@
       this.top = PEAK; this.pads = []; this._g = new Float64Array(8);
       this.findSummit();
       this.findStart(r);
+      this.findMarks(new PA.RNG(PA.hashInt(this.seed, 61)));
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -270,6 +271,68 @@
       this.start = { x: S.x + 200, z: S.z, y: 3, a: 0 };
     }
 
+    // Waymarks: a chain of things built high on the mountain, each a stage of the climb, each higher than the last. Each
+    // stands toward the outer edge of a bench, where the ground round about falls away, so it shows against the sky
+    // from below and a long way off (and the renderer draws it, and its fire or lamps, from anywhere on the mountain), near the line from the last one up toward the summit but
+    // wandering from side to side. What each one is, ruins.js builds (and the renderer lights) from what is kept here:
+    // { x, z, y (the ground), kind, n (its place in the chain), tone }.
+    findMarks(r) {
+      const S = this.summit, st = this.start, out = [], KINDS = ['tower', 'tree', 'arch', 'stele'];
+      for (let i = KINDS.length - 1; i > 0; i--) { const j = r.int(0, i); [KINDS[i], KINDS[j]] = [KINDS[j], KINDS[i]]; }
+      const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
+      let px = st.x, pz = st.z, py = st.y, side = r.sign();
+      for (let n = 0; n < FR.length; n++) {
+        const want = st.y + (S.y - st.y) * FR[n], dx = S.x - px, dz = S.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+        side = r.chance(0.7) ? -side : side;
+        let best = null, bs = -1e9;
+        const found = [];
+        // look for the best place near the height wanted; if there is none, settle for less
+        for (let k = 0; k < 1000; k++) {
+          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, 45 + 20 * lax) + r.range(-15, 15);
+          const x = px + dx * t - uz * w, z = pz + dz * t + ux * w, g = this.heightG(x, z);
+          if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < 3.5 || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
+          // room on the bench: the riser above well back, the edge below a few steps off
+          const f = g[4] - Math.floor(g[4]), gu = Math.max(1e-3, g[6]), above = (1 - f) / gu, below = f / gu;
+          if (above < 5.5 - lax || below < 3.5 || below > 10 + 8 * lax) continue;
+          if (this.crevasseAt(x, z).hw > 0 || out.some((m) => Math.hypot(m.x - x, m.z - z) < 40)) continue;
+          // how far it stands out over what is round it, as seen from below
+          let ring = 0;
+          for (let q = 0; q < 8; q++) ring += this.height(x + Math.cos(q * 0.785) * 22, z + Math.sin(q * 0.785) * 22);
+          const score = g[0] - ring / 8 - Math.abs(g[0] - want) * 0.3 - below * 0.4 - 10 * lax;
+          found.push({ x, z, y: g[0], score });
+          if (score > bs) { bs = score; best = { x, z }; }
+        }
+        if (!best) continue;
+        // the best of those whose top can be seen from the last mark, or from a few steps below it (or from the shore)
+        found.sort((p, q) => q.score - p.score);
+        const pg = this.heightG(px, pz), pl = Math.hypot(pg[1], pg[2]) || 1, eyes = [[px, pz]];
+        for (const d of [3, 6]) eyes.push([px - (pg[1] / pl) * d, pz - (pg[2] / pl) * d]);
+        for (let q = 0; q < Math.min(60, found.length); q++) {
+          const c = found[q];
+          if (c.score < bs - 30) break;
+          if (eyes.some(([ex, ez]) => this.sees(ex, this.height(ex, ez) + 1.6, ez, c.x, c.y + 12, c.z))) { best = c; break; }
+        }
+        const x = Math.round(best.x / XZ) * XZ, z = Math.round(best.z / XZ) * XZ;
+        out.push({ x, z, y: this.height(x, z), kind: KINDS[out.length % KINDS.length], n: out.length, tone: r.int(0, 7) });
+        px = x; pz = z; py = out[out.length - 1].y;
+      }
+      this.marks = out;
+    }
+    // whether nothing of the mountain stands between two points (the coarse height, sampled every few metres)
+    sees(ax, ay, az, bx, by, bz) {
+      const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 4);
+      for (let i = 1; i < n; i++) {
+        const t = i / n;
+        if (this.height(ax + (bx - ax) * t, az + (bz - az) * t) > ay + (by - ay) * t - 0.5) return false;
+      }
+      return true;
+    }
+    // the way the marks set out, from the shore up through each of them to the summit: [[x, z], ...]
+    route() {
+      if (!this._route) this._route = [[this.start.x, this.start.z], ...this.marks.map((m) => [m.x, m.z]), [this.summit.x, this.summit.z]];
+      return this._route;
+    }
+
     // ------------------------------------------------------------ places
     placeAt(x, y, z) {
       const S = this.summit;
@@ -316,6 +379,7 @@
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
       const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
+      const PL = this.plateaus(H, CW, GN);
 
       // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
       // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
@@ -323,6 +387,12 @@
       const density = (ci, k, cj) => {
         const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
         const h0 = H0[g], U = UU[g], dr = DR[g], gu = GU[g], f = U - Math.floor(U);
+        const pl = PL[g];
+        // the flat top of a pillar: open above it, solid for a little way below it
+        if (pl === pl) {
+          if (y > pl) return Math.min(-0.5, pl - y);
+          if (y > Math.max(H[g] - 0.5, pl - 2.5)) return 0.5;
+        }
         const w = 0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2);
         if (dr < 3.2) return H[g] - y + 0.3 * w;
         const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
@@ -817,6 +887,39 @@
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
+    }
+
+    // Narrow tops: a pillar, the crest of a fin or the tip of a spur, where the ground falls away on most sides within
+    // a couple of metres. Erosion leaves these as needles, which nothing could stand on. Each one is given a flat top
+    // at its highest point, as wide as the ground within a metre of that height, and a pillar that stands clear of most
+    // of what is round it is never narrower than three cells, so a climber who gets there has somewhere to stand. For the tile's grid of terraced heights H: per cell, the
+    // height of the flat top over it, or NaN.
+    plateaus(H, CW, GN) {
+      const PL = new Float32Array(GN * GN).fill(NaN), R = 4, TOP = 2, SPREAD = 3, lo = PAD - 1 - SPREAD, hi = PAD + TN + SPREAD;
+      for (let j = lo; j <= hi; j++) for (let i = lo; i <= hi; i++) {
+        const g = j * GN + i, h = H[g];
+        if (CW[g] > 0 || h < 3) continue;
+        let top = true, low = 0, n = 0;
+        for (let b = -R; b <= R && top; b++) for (let a = -R; a <= R; a++) {
+          const d2 = a * a + b * b;
+          if (d2 > R * R + 1) continue;
+          const v = H[(j + b) * GN + i + a];
+          // the highest within a metre (ties go to the first in the grid, the same from whichever tile it is seen)
+          if (d2 <= TOP * TOP + 1 && (v > h || (v === h && (b < 0 || (b === 0 && a < 0))))) { top = false; break; }
+          n++;
+          if (v < h - 2.5) low++;
+        }
+        if (!top || low < 0.5 * n) continue;
+        // a pillar, standing clear of most of what is round it, is made wider; a point on the edge of a bench only level
+        const P = Math.floor(h / YL) * YL, pillar = low >= 0.7 * n;
+        for (let b = -SPREAD; b <= SPREAD; b++) for (let a = -SPREAD; a <= SPREAD; a++) {
+          if (a * a + b * b > SPREAD * SPREAD + 1) continue;
+          const q = (j + b) * GN + i + a;
+          if (CW[q] > 0 || !(H[q] >= P - 1 || (pillar && Math.abs(a) <= 1 && Math.abs(b) <= 1))) continue;
+          if (!(PL[q] >= P)) PL[q] = P;
+        }
+      }
+      return PL;
     }
 
     // crevasses: a slot sunk into the middle of a wide bench, running along it. Narrow ones can be jumped; the wide

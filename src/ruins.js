@@ -39,7 +39,7 @@
 
     // the ruin as cells
     finish() {
-      if (!this.ops.length && !this.extras.length) return null;
+      if (!this.ops.length && !this.extras.length && !this.props.length) return null;
       let i0 = 1e9, i1 = -1e9, j0 = 1e9, j1 = -1e9, k0 = 1e9, k1 = -1e9;
       const cells = (o) => [Math.round(o.x0 / XZ), Math.round(o.x1 / XZ) - 1, Math.round(o.z0 / XZ), Math.round(o.z1 / XZ) - 1, Math.round(o.y0 / YL), Math.round(o.y1 / YL) - 1];
       for (const o of this.ops) {
@@ -63,6 +63,11 @@
       // how far it reaches, in metres (things standing on their own too)
       let x0 = i0 * XZ, x1 = (i1 + 1) * XZ, z0 = j0 * XZ, z1 = (j1 + 1) * XZ;
       for (const e of this.extras) { x0 = Math.min(x0, e.x0); x1 = Math.max(x1, e.x1); z0 = Math.min(z0, e.z0); z1 = Math.max(z1, e.z1); }
+      for (const p of this.props) {
+        const xs = p.parts ? p.parts.flatMap((q) => (q.k === 'sheet' ? [q.c[0]] : [q.a[0], q.b[0]])).map((v) => v + p.x) : [p.x === undefined ? p.ax : p.x];
+        const zs = p.parts ? p.parts.flatMap((q) => (q.k === 'sheet' ? [q.c[2]] : [q.a[2], q.b[2]])).map((v) => v + p.z) : [p.z === undefined ? p.az : p.z];
+        x0 = Math.min(x0, ...xs) ; x1 = Math.max(x1, ...xs); z0 = Math.min(z0, ...zs); z1 = Math.max(z1, ...zs);
+      }
       out.box = { x0, x1, z0, z1 };
       return out;
     }
@@ -70,6 +75,41 @@
 
   const snap = (v) => Math.round(v / XZ) * XZ;
   const snapY = (v) => Math.round(v / YL) * YL;
+
+  // which scenes each stretch has, and how often
+  const SCENES = {
+    cistern: { camp: 3, ladder: 2, pack: 2, memorial: 1, quarry: 1 },
+    galleries: { quarry: 3, garden: 2, camp: 2, shrine: 1, ladder: 1 },
+    aviary: { bones: 2, shrine: 2, camp: 1, memorial: 1, pack: 1 },
+    foundry: { bones: 3, quarry: 2, camp: 1, pack: 2 },
+    choir: { shrine: 3, garden: 3, memorial: 1, camp: 1 },
+    glass: { memorial: 3, camp: 2, pack: 2, ladder: 1, bones: 1 },
+    crown: { memorial: 3, shrine: 2, camp: 1, pack: 2 },
+    summit: { shrine: 1 },
+  };
+  // those that stand at the foot of a riser
+  const RISER_SCENES = new Set(['memorial', 'shrine', 'ladder', 'pack']);
+
+  // Small things that are only to be seen, not touched: wood, cloth, iron, bone, rope. Gathered into one prop,
+  // { type: 'bits', x, y, z, parts }, its parts placed from (x, y, z) so the whole can be set down on the rock as it
+  // turns out to be under (x, z). Points are given as [x, z] in the world and a height above y.
+  class Bits {
+    // settle: whether to set it down on the rock where it lies (false: it hangs from, or stands on, something built)
+    constructor(D, x, y, z, settle) { this.D = D; this.x = x; this.y = y; this.z = z; this.parts = []; this.settle = settle !== false; }
+    v(p, h) { return [p[0] - this.x, h, p[1] - this.z]; }
+    pole(p, hp, q, hq, r, m) { this.parts.push({ k: 'pole', a: this.v(p, hp), b: this.v(q, hq), r, m }); }
+    box(x0, z0, x1, z1, y0, y1, m) { this.parts.push({ k: 'box', a: [x0 - this.x, y0, z0 - this.z], b: [x1 - this.x, y1, z1 - this.z], m }); }
+    rock(p, r, h, m) { this.parts.push({ k: 'rock', a: [p[0] - r - this.x, 0, p[1] - r - this.z], b: [p[0] + r - this.x, h, p[1] + r - this.z], m }); }
+    // stones piled one on another, each smaller
+    stack(p, n, r) { let y = 0; for (let i = 0; i < n; i++) { const s = r * (1 - i * 0.18), h = s * 1.1; this.parts.push({ k: 'rock', a: [p[0] - s - this.x, y, p[1] - s - this.z], b: [p[0] + s - this.x, y + h, p[1] + s - this.z], m: 'stone' }); y += h * 0.85; } }
+    // a flat sheet (or a slab, given a thickness) centred over p at height h, lying along U and V (unit vectors; a
+    // two-vector is taken as lying flat)
+    sheet(p, h, U, V, hu, hv, m, upright, th) {
+      const u3 = U.length === 2 ? [U[0], 0, U[1]] : U, v3 = V.length === 2 ? [V[0], 0, V[1]] : V;
+      this.parts.push({ k: 'sheet', c: this.v(p, h), u: u3, v: v3, hu, hv, t: th || 0.01, m, upright: !!upright });
+    }
+    done() { if (this.parts.length) this.D.props.push({ type: 'bits', x: this.x, y: this.y, z: this.z, parts: this.parts, settle: this.settle }); this.parts = []; }
+  }
 
   class Ruins {
     constructor(T) { this.T = T; this.seed = PA.hashInt(T.seed, 9001); this.sites = new Map(); }
@@ -100,7 +140,28 @@
 
     grow(si, sj) {
       const T = this.T, seed = PA.hashInt(this.seed, si * 7919 + sj * 104729), r = new PA.RNG(seed), out = [];
-      if (!r.chance(0.95)) return out;
+      // a waymark on this site is built first, and nothing else is built close round it
+      for (const m of T.marks || []) {
+        if (Math.floor(m.x / SITE) !== si || Math.floor(m.z / SITE) !== sj) continue;
+        const D = new Draft(T, PA.hashInt(seed, 0x77 + m.n), m.x, m.z);
+        this.waymark(D, m);
+        const R = D.finish();
+        if (R) out.push(R);
+      }
+      this.more(si, sj, seed, out);
+      this.along(si, sj, seed, out);
+      this.scene(si, sj, seed, out);
+      return out;
+    }
+
+    nearMark(x, z, d) { for (const m of this.T.marks || []) if (Math.hypot(x - m.x, z - m.z) < d) return true; return false; }
+    // whether a ruin R comes within m metres of any in out
+    crowds(out, R, m) { return out.some((o) => o.box.x0 < R.box.x1 + m && R.box.x0 < o.box.x1 + m && o.box.z0 < R.box.z1 + m && R.box.z0 < o.box.z1 + m); }
+
+    // what used to be all that grew on a site: a building, or something across a crevasse or against a riser
+    more(si, sj, seed, out) {
+      const T = this.T, r = new PA.RNG(seed);
+      if (!r.chance(0.95)) return;
       // a crevasse running through the site is the first thing to build over
       let cv = null;
       for (let i = 0; i < 60 && !cv; i++) {
@@ -118,7 +179,7 @@
         if (want === 'bench') { const m = (g.above - g.below) / 2; x += g.nx * m; z += g.nz * m; }
         else if (want === 'riser') { const m = g.above - r.range(1.2, 2.0); x += g.nx * m; z += g.nz * m; }
         x = snap(x); z = snap(z);
-        if (T.nearPad(x, z, 12)) continue;
+        if (T.nearPad(x, z, 12) || this.nearMark(x, z, 16)) continue;
         g = this.ground(x, z);
         const D = new Draft(T, PA.hashInt(seed, tries + 1), x, z);
         let ok = false;
@@ -128,7 +189,7 @@
         else ok = this.building(D, g);
         if (!ok) continue;
         const R = D.finish();
-        if (R) out.push(R);
+        if (R && !this.crowds(out, R, 1)) out.push(R);
       }
       // high up, where the benches are narrow and little else fits, a second thing against a riser
       const top = T.summit ? (T.height((si + 0.5) * SITE, (sj + 0.5) * SITE) / T.summit.y - 0.66) / 0.1 : 0;
@@ -137,15 +198,14 @@
         if (g.h < 2.5 || g.drop < 5) continue;
         const m = g.above - r.range(1.2, 2.0);
         x = snap(x + g.nx * m); z = snap(z + g.nz * m);
-        if (T.nearPad(x, z, 12)) continue;
+        if (T.nearPad(x, z, 12) || this.nearMark(x, z, 16)) continue;
         g = this.ground(x, z);
         if (g.crev.hw > 0 || g.above < 0.7 || g.above > 2.4) continue;
         const D = new Draft(T, PA.hashInt(seed, tries + 101), x, z);
         if (!this[r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
         const R = D.finish();
-        if (R && !out.some((o) => o.box.x0 < R.box.x1 + 2 && R.box.x0 < o.box.x1 + 2 && o.box.z0 < R.box.z1 + 2 && R.box.z0 < o.box.z1 + 2)) out.push(R);
+        if (R && !this.crowds(out, R, 2)) out.push(R);
       }
-      return out;
     }
 
     // the uphill direction snapped to an axis: [ax, az] and the one across it
@@ -480,6 +540,409 @@
 
     // one small room, low door
     hut(c) { this.huts(c, true); }
+
+    // ------------------------------------------------------------ waymarks
+    // How a waymark is laid out, worked out from the mark alone so that the ruin built on its site, the lights the
+    // renderer keeps burning on it and the shape it draws of it from far off all agree. a: the axis toward the riser
+    // above, b: the one across it. solids: what to draw of it from far off ({ a: [x0, y0, z0, x1, y1, z1], m }),
+    // signals: what burns or hangs on it, seen from anywhere (beacon, lamp, smoke, flags).
+    plan(m) {
+      if (m.plan) return m.plan;
+      const T = this.T, g = this.ground(m.x, m.z), { a, b } = this.axes(g), r = new PA.RNG(PA.hashInt(T.seed, 0x3a7 + m.n * 31));
+      const x = m.x, z = m.z, yf = snapY(T.height(x, z));
+      const at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const rect = (t0, t1, s0, s1, y0, y1, mm) => { const p = at(t0, s0), q = at(t1, s1); return { a: [Math.min(p[0], q[0]), y0, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y1, Math.max(p[1], q[1])], m: mm || 'stone' }; };
+      const P = { kind: m.kind, x, z, yf, a, b, at, rect, solids: [], signals: [] };
+      if (m.kind === 'tower') {
+        P.S = 2.5; P.H = snapY(r.range(15, 19));
+        P.solids.push(rect(-P.S, P.S, -P.S, P.S, yf - 1, yf + P.H + 1));
+        const f = at(-0.75, 0);
+        P.signals.push({ type: 'beacon', x: f[0], y: yf + P.H, z: f[1], s: 1.2, h: 46 });
+      } else if (m.kind === 'arch') {
+        P.w = snap(r.range(2.5, 3.5)); P.pw = 1.5; P.H = snapY(r.range(10, 12.5));
+        P.solids.push(rect(-0.75, 0.75, -P.w - P.pw, -P.w, yf - 1, yf + P.H), rect(-0.75, 0.75, P.w, P.w + P.pw, yf - 1, yf + P.H), rect(-1, 1, -P.w - P.pw - 0.5, P.w + P.pw + 0.5, yf + P.H, yf + P.H + 1.5));
+        // lamps hung under the lintel, and flags from its ends down to the ground either side
+        for (const sd of [-1, 1]) {
+          const l = at(0, sd * P.w * 0.45);
+          P.signals.push({ type: 'lamp', x: l[0], y: yf + P.H - 1.1, z: l[1], chain: 1.1, s: 2.6 });
+          const e = at(0, sd * (P.w + P.pw + 0.5)), q = at(r.range(-2, 2), sd * (P.w + P.pw + r.range(5, 7)));
+          P.signals.push({ type: 'flags', ax: e[0], ay: yf + P.H + 1.2, az: e[1], bx: q[0], by: yf + 0.4, bz: q[1], sag: 0.6, road: 'low', peg: true });
+        }
+        // and a fire kept before it, its smoke a sign from far off
+        const fp = at(-2.5, 0);
+        P.signals.push({ type: 'beacon', x: fp[0], y: snapY(T.height(fp[0], fp[1])), z: fp[1], s: 0.8, h: 34, settle: true });
+        const u = at(0.3, -P.w), v = at(0.3, P.w);
+        P.signals.push({ type: 'flags', ax: u[0], ay: yf + P.H - 0.3, az: u[1], bx: v[0], by: yf + P.H - 0.3, bz: v[1], sag: 1.2, road: 'low' });
+      } else if (m.kind === 'tree') {
+        P.H = r.range(13, 16); P.tw = 0.55;
+        P.solids.push(rect(-P.tw, P.tw, -P.tw, P.tw, yf - 1, yf + P.H - 3, 'wood'), rect(-4.5, 4.5, -4.5, 4.5, yf + P.H - 5, yf + P.H + 1.5, 'leaf'));
+        // someone is camped at its foot: their smoke shows from a long way off
+        const c = at(-3, r.sign() * 1.5);
+        P.camp = { x: c[0], z: c[1] };
+        P.signals.push({ type: 'smoke', x: c[0], y: snapY(T.height(c[0], c[1])) + 0.4, z: c[1], h: 30, w: 0.5 });
+      } else {
+        P.S = 0.75; P.H = snapY(r.range(11, 14));
+        P.solids.push(rect(-P.S, P.S, -P.S, P.S, yf - 1, yf + P.H), rect(-1, 1, -1, 1, yf + P.H, yf + P.H + 0.75));
+        P.signals.push({ type: 'lamp', x, y: yf + P.H + 0.79, z, s: 3.2 });
+        P.signals.push({ type: 'smoke', x, y: yf + P.H + 1.0, z, h: 26, w: 0.3 });
+        // flags from the cap out to pegs all round
+        for (let q = 0; q < 4; q++) {
+          const ang = q * Math.PI / 2 + Math.PI / 4, ex = x + Math.cos(ang) * 0.9, ez = z + Math.sin(ang) * 0.9, d = r.range(6, 8);
+          P.signals.push({ type: 'flags', ax: ex, ay: yf + P.H + 0.6, az: ez, bx: x + Math.cos(ang) * d, by: snapY(T.height(x + Math.cos(ang) * d, z + Math.sin(ang) * d)) + 0.4, bz: z + Math.sin(ang) * d, sag: 0.5, road: 'low', peg: true });
+        }
+      }
+      return (m.plan = P);
+    }
+
+    // the waymark itself, in stone (and wood) on its site
+    waymark(D, m) {
+      const P = this.plan(m), r = D.r, { yf, at } = P;
+      D.tone = m.tone; D.kind = 'waymark: ' + m.kind;
+      const box = (t0, t1, s0, s1, y0, y1, v) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], v, false); };
+      const stone = (t0, t1, s0, s1, y0, y1, tone) => box(t0, t1, s0, s1, y0, y1, STONE + (((tone === undefined ? m.tone : tone) % 8) + 8) % 8);
+      const bar = (t0, s0, t1, s1, y0, y1, kind) => { const p = at(t0, s0), q = at(t1, s1); D.bar(p[0], q[0], y0, y1, p[1], q[1], kind); };
+      const bits = new Bits(D, P.x, yf, P.z, false);
+      if (m.kind === 'tower') {
+        // a watchtower, kept: a fire burns on its top. A crawl in at the foot, rungs up the inside, a hatch to the roof.
+        const S = P.S, H = P.H, th = 0.5;
+        stone(-S, S, -S, S, yf - 2.5, yf + H + 1);
+        box(-S + th, S - th, -S + th, S - th, yf, yf + H + 2, AIR);
+        stone(-S, S, -S, S, yf - 1, yf);
+        box(-S - 0.1, -S + th + 0.1, -0.5, 0.5, yf, yf + 1.25, 0);
+        D.hint(...at(-S - 1.2, 0).slice(0, 1), yf, at(-S - 1.2, 0)[1], 'crouch');
+        // the roof, with a hatch over the rungs, and crenels round it
+        stone(-S + th, S - th - 1, -S + th, S - th, yf + H - 0.25, yf + H);
+        for (let u = -S; u < S; u += 1.0) {
+          box(-S - 0.1, -S + th + 0.1, u, u + 0.5, yf + H + 0.5, yf + H + 1, 0); box(S - th - 0.1, S + 0.1, u + 0.5, u + 1.0, yf + H + 0.5, yf + H + 1, 0);
+          box(u, u + 0.5, -S - 0.1, -S + th + 0.1, yf + H + 0.5, yf + H + 1, 0); box(u + 0.5, u + 1.0, S - th - 0.1, S + 0.1, yf + H + 0.5, yf + H + 1, 0);
+        }
+        // windows, a landing to rest on, and the rungs
+        for (let y = yf + 3.5; y < yf + H - 2; y += r.range(3, 4)) { const sd = r.sign(), w = snap(r.range(-S + 1, S - 1.5)); box(w, w + 0.5, sd * S - 0.6, sd * S + 0.6, y, y + 1, 0); }
+        for (let ly = yf + r.range(5, 6); ly < yf + H - 3; ly += r.range(5, 6)) stone(-S + th, 0, -S + th, 0, snapY(ly) - 0.25, snapY(ly));
+        for (let y = yf + r.range(1.0, 1.3); y < yf + H + 0.6; y += r.range(0.75, 0.9)) bar(S - th - 0.12, -0.6, S - th - 0.18, 0.6, y - 0.07, y, 'rung');
+        // the keeper's things by the door: firewood stacked, a water jar
+        const wp = at(-S - 0.5, -S + 0.9), wood = new Bits(D, wp[0], yf, wp[1]);
+        for (let i = 0; i < 6; i++) wood.pole(at(-S - 0.5, -S + 0.3 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, at(-S - 0.5, -S + 1.4 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, 0.06, 'wood');
+        wood.done();
+        const jp = at(-S - 0.6, S - 0.7), jar = new Bits(D, jp[0], yf, jp[1]);
+        jar.box(...this.around(jp, 0.18), 0, 0.5, 'clay');
+        jar.done();
+      } else if (m.kind === 'arch') {
+        // a gate standing alone where the old way passed: two piers and a lintel, hung with lamps and flags
+        const w = P.w, pw = P.pw, H = P.H;
+        for (const sd of [-1, 1]) {
+          const s0 = sd < 0 ? -w - pw : w, s1 = sd < 0 ? -w : w + pw;
+          stone(-0.75, 0.75, s0, s1, yf - 2.5, yf + H);
+          // bands of a darker stone up each pier
+          for (let y = yf + 2; y < yf + H - 1; y += 2.5) stone(-0.75, 0.75, s0, s1, y, y + 0.25, m.tone + 3);
+        }
+        stone(-1, 1, -w - pw - 0.5, w + pw + 0.5, yf + H, yf + H + 1.5);
+        stone(-0.5, 0.5, -w, w, yf + H - 0.5, yf + H, m.tone + 3);
+        for (const sg of P.signals) if (sg.type === 'lamp') bits.pole([sg.x, sg.z], sg.y + 0.3 - yf, [sg.x, sg.z], H - 0.5, 0.012, 'iron');
+        // what pilgrims left at its foot: small stacks of stones
+        for (let i = 0; i < 7; i++) { const p = at(r.range(-2.5, 2.5), r.range(-w + 0.4, w - 0.4)), o = new Bits(D, p[0], yf, p[1]); o.stack(p, r.int(2, 4), 0.14); o.done(); }
+      } else if (m.kind === 'tree') {
+        // an old tree, far taller than any other on the mountain; its branches go all the way up
+        const tw = P.tw, top = yf + P.H, x = P.x, z = P.z;
+        D.extras.push({ x0: x - tw, x1: x + tw, y0: yf - 1, y1: top - 2, z0: z - tw, z1: z + tw, kind: 'trunk', thin: false });
+        const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+        let y = yf + r.range(1.6, 2.0), d = r.int(0, 3);
+        while (y < top - 3) {
+          const [dx, dz] = dirs[d], L = r.range(1.2, 2.2), th = r.range(0.08, 0.12);
+          D.bar(dx ? x + dx * tw : x - th, dx ? x + dx * (tw + L) : x + th, y - th * 1.4, y, dz ? z + dz * tw : z - th, dz ? z + dz * (tw + L) : z + th, 'branch');
+          y += r.range(0.6, 0.9);
+          d = (d + r.pick([1, 1, 2, 3])) & 3;
+        }
+        D.props.push({ type: 'tree', veg: 'broadleaf', x, y: top - 7.2, z, s: 3.4, crown: true });
+        // and someone camped at its foot, a while yet: a fire, their bedroll, a pack against the trunk
+        const c = P.camp, cy = snapY(this.T.height(c.x, c.z));
+        D.props.push({ type: 'camp', x: c.x, y: cy, z: c.z, settle: true });
+        D.props.push({ type: 'traveler', pose: 'sit', x: c.x + P.b[0] * 0.9, y: cy, z: c.z + P.b[1] * 0.9, yaw: Math.atan2(-P.b[0], -P.b[1]), seed: PA.hashInt(D.seed, 5), greet: true, settle: true });
+        const cb = new Bits(D, c.x, cy, c.z);
+        cb.pole([c.x - P.b[0] * 1.0 + P.a[0] * 0.8, c.z - P.b[1] * 1.0 + P.a[1] * 0.8], 0.12, [c.x - P.b[0] * 1.0 - P.a[0] * 0.9, c.z - P.b[1] * 1.0 - P.a[1] * 0.9], 0.12, 0.13, 'cloth');
+        cb.box(...this.around(at(-tw - 0.35, 0), 0.2), 0, 0.5, 'cloth2');
+        cb.done();
+      } else {
+        // a standing stone, cut square and banded, raised to mark the way: a lamp burns in the cup on its top
+        const S = P.S, H = P.H;
+        stone(-S, S, -S, S, yf - 2.5, yf + H);
+        for (let y = yf + 1.5; y < yf + H - 1; y += r.pick([1.5, 2, 2.5])) stone(-S, S, -S, S, y, y + 0.25, m.tone + 5);
+        stone(-1, 1, -1, 1, yf + H, yf + H + 0.5); stone(-0.5, 0.5, -0.5, 0.5, yf + H + 0.5, yf + H + 0.75, m.tone + 5);
+        // offerings round its foot
+        for (let i = 0; i < 9; i++) {
+          const ang = (i / 9) * Math.PI * 2 + r.range(-0.2, 0.2), d = r.range(2.2, 3.2), p = [P.x + Math.cos(ang) * d, P.z + Math.sin(ang) * d], o = new Bits(D, p[0], snapY(this.T.height(p[0], p[1])), p[1]);
+          o.stack(p, r.int(2, 4), 0.13); o.done();
+        }
+      }
+      // pegs for the flags
+      for (const sg of P.signals) if (sg.type === 'flags' && sg.peg) { const o = new Bits(D, sg.bx, sg.by - 0.4, sg.bz); o.pole([sg.bx, sg.bz], -0.5, [sg.bx, sg.bz], 0.5, 0.04, 'wood'); o.done(); }
+      bits.done();
+    }
+    // a square r either side of p: [x0, z0, x1, z1]
+    around(p, r) { return [p[0] - r, p[1] - r, p[0] + r, p[1] + r]; }
+
+    // ------------------------------------------------------------ the way up
+    // Cairns along the way the marks set out, one to a site the way passes through, each on a bench near the line, with
+    // a pole and a strip of flags on it to be seen from a little way off: someone has been this way before.
+    along(si, sj, seed, out) {
+      const T = this.T, rt = T.route ? T.route() : null;
+      if (!rt) return;
+      const r = new PA.RNG(PA.hashInt(seed, 0xca1)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
+      let best = null;
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((cx - ax) * dx + (cz - az) * dz) / L2, 0, 1), px = ax + dx * t, pz = az + dz * t;
+        if (Math.floor(px / SITE) === si && Math.floor(pz / SITE) === sj) best = [px, pz];
+      }
+      if (!best || !r.chance(0.9)) return;
+      for (let tries = 0; tries < 14; tries++) {
+        let x = best[0] + r.range(-8, 8), z = best[1] + r.range(-8, 8), g = this.ground(x, z);
+        if (g.h < 2.5 || g.drop < 3 || g.crev.hw > 0 || g.above < 3.5 || g.below < 1.5) continue;
+        x = snap(x); z = snap(z);
+        if (T.nearPad(x, z, 6) || this.nearMark(x, z, 8)) continue;
+        const D = new Draft(T, PA.hashInt(seed, 0xca2 + tries), x, z);
+        this.cairn(D, x, z, true);
+        const R = D.finish();
+        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+      }
+    }
+    cairn(D, x, z, pole) {
+      const r = D.r, y = snapY(this.T.height(x + 0.5, z + 0.5));
+      D.kind = 'cairn';
+      D.stone(x, x + 1, y - 1.5, y + 0.5, z, z + 1, false);
+      const ox = r.pick([0, 0.5]), oz = r.pick([0, 0.5]);
+      D.stone(x + ox, x + ox + 0.5, y + 0.5, y + 1.0, z + oz, z + oz + 0.5, false);
+      if (!pole) return;
+      const bits = new Bits(D, x + ox + 0.25, y + 1.0, z + oz + 0.25, false), px = x + ox + 0.25, pz = z + oz + 0.25;
+      bits.pole([px, pz], 0, [px, pz], 1.7, 0.03, 'wood');
+      bits.done();
+      const a = r.range(0, Math.PI * 2), d = r.range(1.6, 2.4);
+      D.props.push({ type: 'flags', ax: px, ay: y + 2.65, az: pz, bx: px + Math.cos(a) * d, by: y + 0.15, bz: pz + Math.sin(a) * d, sag: 0.12, road: 'low' });
+    }
+
+    // ------------------------------------------------------------ what people left
+    // Small scenes, each a moment of someone else's climb: nothing in them to climb, but something to read. They come
+    // more often near the way the marks set out, and each stretch of the mountain has its own.
+    scene(si, sj, seed, out) {
+      const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0x5ce)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
+      let near = 1e9;
+      const rt = T.route ? T.route() : [];
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((cx - ax) * dx + (cz - az) * dz) / L2, 0, 1);
+        near = Math.min(near, Math.hypot(cx - ax - dx * t, cz - az - dz * t));
+      }
+      if (!r.chance(near < 30 ? 0.6 : 0.25)) return;
+      const place = T.placeAt(cx, T.height(cx, cz), cz), W = SCENES[place] || SCENES.cistern;
+      const kind = r.weighted(Object.entries(W)), foot = RISER_SCENES.has(kind);
+      for (let tries = 0; tries < 10; tries++) {
+        let x = (si + r.range(0.15, 0.85)) * SITE, z = (sj + r.range(0.15, 0.85)) * SITE, g = this.ground(x, z);
+        if (g.h < 2.5 || g.drop < 3 || g.crev.hw > 0) continue;
+        if (foot) { if (g.drop < 5) continue; const m = g.above - r.range(1.6, 2.2); x += g.nx * m; z += g.nz * m; }
+        else { const m = (g.above - g.below) / 2; x += g.nx * m; z += g.nz * m; }
+        x = snap(x); z = snap(z);
+        if (T.nearPad(x, z, 8) || this.nearMark(x, z, 12)) continue;
+        g = this.ground(x, z);
+        if (g.crev.hw > 0 || (foot ? g.above < 1.2 || g.above > 2.6 : g.above < 4.5 || g.below < 2.5)) continue;
+        const D = new Draft(T, PA.hashInt(seed, 0x5cf + tries), x, z);
+        if (!this['s_' + kind](D, g)) continue;
+        const R = D.finish();
+        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+      }
+    }
+
+    // a camp: a ring of stones round a fire, burning (whoever lit it is not far off) or long cold, and what they had
+    s_camp(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g), x = D.x + 0.25, z = D.z + 0.25, y = snapY(T.height(x, z)), lit = r.chance(0.4);
+      const at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s], bits = new Bits(D, x, y, z);
+      D.kind = lit ? 'camp' : 'cold camp';
+      if (lit) {
+        D.props.push({ type: 'camp', x, y, z, settle: true });
+        if (r.chance(0.6)) { const p = at(0, 1.0); D.props.push({ type: 'traveler', pose: 'sit', x: p[0], y, z: p[1], yaw: Math.atan2(-b[0], -b[1]), seed: D.seed, greet: true, settle: true }); }
+      } else {
+        for (let k = 0; k < 7; k++) { const an = (k / 7) * Math.PI * 2, s = r.range(0.08, 0.13); bits.rock([x + Math.cos(an) * 0.42, z + Math.sin(an) * 0.42], s, s * 1.1, 'dark'); }
+        bits.box(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0, 0.03, 'ash');
+        for (let i = 0; i < 3; i++) { const an = r.range(0, 6.3); bits.pole([x + Math.cos(an) * 0.05, z + Math.sin(an) * 0.05], 0.04, [x + Math.cos(an) * 0.3, z + Math.sin(an) * 0.3], 0.05, 0.035, 'char'); }
+      }
+      // a log to sit on, a bedroll, a pot (left upturned when they went), a shelter of two poles and a sheet
+      bits.pole(at(-1.0, -0.8), 0.14, at(-1.0, 0.7), 0.14, 0.14, 'wood');
+      bits.pole(at(0.9, -1.2), 0.12, at(1.1, 0.5), 0.12, 0.13, lit ? 'cloth' : 'cloth2');
+      const pot = at(0.55, -0.6);
+      bits.box(pot[0] - 0.12, pot[1] - 0.12, pot[0] + 0.12, pot[1] + 0.12, 0, 0.2, 'iron');
+      if (r.chance(0.6)) {
+        const s0 = at(1.6, -1.4), s1 = at(1.6, 0.8);
+        bits.pole([s0[0], s0[1]], 0, [s0[0] - a[0] * 0.5, s0[1] - a[1] * 0.5], 1.3, 0.04, 'wood');
+        bits.pole([s1[0], s1[1]], 0, [s1[0] - a[0] * 0.5, s1[1] - a[1] * 0.5], 1.3, 0.04, 'wood');
+        bits.sheet(at(1.7, -0.3), 0.65, [a[0] * 0.68, -0.73, a[1] * 0.68], b, 0.88, 1.15, lit ? 'cloth' : 'cloth2');
+      }
+      bits.done();
+      return true;
+    }
+
+    // where someone fell: a cairn raised at the foot of the face, a post with a strip of faded cloth, and from the
+    // lip above, the rope still hanging, parted a few metres short of the ground
+    s_memorial(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.75) return false;
+      D.kind = 'memorial';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const up = at(g.above + 1.2, 0), top = T.height(up[0], up[1]);
+      if (top - y0 < 4.5) return false;
+      const c = at(-0.75, r.range(-1.5, 1.5));
+      this.cairn(D, snap(c[0]), snap(c[1]), false);
+      D.kind = 'memorial';
+      const post = at(-0.6, r.chance(0.5) ? 1.2 : -1.2), bits = new Bits(D, post[0], y0, post[1]);
+      bits.pole(post, -0.2, post, 1.6, 0.04, 'wood');
+      bits.sheet([post[0] + b[0] * 0.18, post[1] + b[1] * 0.18], 1.3, b, [0, 1, 0], 0.18, 0.2, 'cloth2', true);
+      // the rope: from a peg on the lip, out over it, and straight down the face
+      bits.done();
+      const lean = this.T.C.lean(up[0], up[1]), t = g.above - lean - 0.45, ry = top - y0, end = r.range(2.2, 3.5);
+      const peg = at(g.above + 0.4, 0), lip = at(t, 0), rope = new Bits(D, x, y0, z, false);
+      rope.box(peg[0] - 0.04, peg[1] - 0.04, peg[0] + 0.04, peg[1] + 0.04, ry - 0.1, ry + 0.12, 'iron');
+      rope.pole(peg, ry + 0.06, lip, ry + 0.06, 0.018, 'rope');
+      rope.pole(lip, ry + 0.06, lip, end, 0.018, 'rope');
+      for (let i = 0; i < 3; i++) rope.pole(lip, end + 0.02, [lip[0] + r.range(-0.06, 0.06), lip[1] + r.range(-0.06, 0.06)], end - r.range(0.08, 0.18), 0.006, 'rope');
+      rope.done();
+      // and on the ground under it, the rest of the rope in a heap
+      const h = at(g.above - 0.9, r.range(-0.4, 0.4)), heap = new Bits(D, h[0], y0, h[1]);
+      heap.box(h[0] - 0.25, h[1] - 0.2, h[0] + 0.25, h[1] + 0.2, 0, 0.1, 'rope');
+      heap.done();
+      return true;
+    }
+
+    // a shrine: a niche cut into the foot of the face, lined in stone, with a figure of piled stones in it and little
+    // lamps burning before it, and flags strung from the face out to a pole
+    s_shrine(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.85 || g.drop < 5.5) return false;
+      D.kind = 'shrine';
+      const x = D.x, z = D.z, yf = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const box = (t0, t1, s0, s1, y0, y1, v) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], v, false); };
+      const f = snap(g.above), d = 1.0;
+      box(f - 0.5, f + d + 0.5, -1.0, 1.0, yf - 0.5, yf + 1.75, LINE);
+      box(f - 0.5, f + d, -0.5, 0.5, yf, yf + 1.25, AIR);
+      box(f - 0.5, f + d, -0.5, 0.5, yf - 0.5, yf, STONE + ((D.tone + 2) & 7));
+      const bits = new Bits(D, x, yf, z, false), fig = at(f + d - 0.3, 0);
+      bits.stack(fig, 4, 0.16);
+      for (let i = 0; i < 3; i++) { const p = at(f + 0.1 + r.range(-0.1, 0.1), -0.3 + i * 0.3); D.props.push({ type: 'lamp', x: p[0], y: yf, z: p[1], s: 0.7, small: true }); }
+      const pole = at(r.range(-3.5, -2.5), r.range(-1.5, 1.5)), face = at(f - 0.2, r.range(-1, 1)), pb = new Bits(D, pole[0], yf, pole[1]);
+      pb.pole(pole, -0.2, pole, 2.4, 0.035, 'wood');
+      pb.done();
+      D.props.push({ type: 'flags', ax: face[0], ay: yf + 3.1, az: face[1], bx: pole[0], by: yf + 2.35, bz: pole[1], sag: 0.35, road: r.chance(0.5) ? 'low' : 'high' });
+      bits.done();
+      return true;
+    }
+
+    // a ladder somebody brought to this face: the foot of it still leans there, the rest lies broken where it fell
+    s_ladder(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.8) return false;
+      D.kind = 'broken ladder';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const bits = new Bits(D, x, y0, z), lean = T.C.lean(...at(g.above, 0)), hgt = r.range(2.2, 2.8), tt = g.above - 0.35 - lean * Math.pow(hgt / g.drop, 1.6), tb = tt - 0.9;
+      for (const s of [-0.22, 0.22]) bits.pole(at(tb, s), 0, at(tt, s), hgt + (s > 0 ? 0 : -0.35), 0.035, 'wood');
+      for (let k = 1; k * 0.3 < hgt - 0.4; k++) if (k % 4 !== 2) { const u = (k * 0.3) / hgt, t = tb + (tt - tb) * u; bits.pole(at(t, -0.22), k * 0.3, at(t, 0.22), k * 0.3, 0.02, 'wood'); }
+      // the upper part, on the ground, its rails snapped at one end
+      const s0 = r.range(-1.5, 1.5), base = at(g.above - 2.4, s0);
+      for (const o of [-0.22, 0.22]) bits.pole(at(g.above - 2.4 + o, s0 - 1.6), 0.04, at(g.above - 2.4 + o, s0 + 1.4 + o), 0.04, 0.035, 'wood');
+      for (let k = 0; k < 9; k++) if (k % 3 !== 1) bits.pole(at(g.above - 2.62, s0 - 1.4 + k * 0.3), 0.05, at(g.above - 2.18, s0 - 1.4 + k * 0.3), 0.05, 0.02, 'wood');
+      void base;
+      bits.done();
+      return true;
+    }
+
+    // a pack, dropped at the foot of a face and never picked up again: its flap open, a flask, a coil of rope
+    s_pack(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'lost pack';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const bits = new Bits(D, x, y0, z), p = at(g.above - 0.6, 0);
+      bits.sheet([p[0], p[1]], 0.22, a, b, 0.17, 0.3, 'cloth2', false, 0.22);
+      const f = at(g.above - 1.1, 0.5);
+      bits.pole(f, 0.05, [f[0] + b[0] * 0.28, f[1] + b[1] * 0.28], 0.07, 0.05, 'iron');
+      const c = at(g.above - 1.2, -0.6);
+      bits.box(c[0] - 0.2, c[1] - 0.2, c[0] + 0.2, c[1] + 0.2, 0, 0.08, 'rope');
+      if (r.chance(0.5)) { const h = at(g.above - 1.6, r.range(-1, 1)); bits.pole(h, 0.03, [h[0] + a[0] * 0.6, h[1] + a[1] * 0.6], 0.03, 0.02, 'wood'); bits.box(h[0] - 0.03, h[1] - 0.03, h[0] + 0.03, h[1] + 0.03, 0.0, 0.1, 'iron'); }
+      bits.done();
+      return true;
+    }
+
+    // a quarry: a block squared and set out on rollers for a sledge that never came back for it, wedges still in a
+    // half-split stone, a mallet put down
+    s_quarry(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'quarry';
+      const x = D.x, z = D.z, yf = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const box = (t0, t1, s0, s1, y0, y1) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], STONE + D.tone, false); };
+      box(-0.5, 0.5, -1.5, 0, yf - 1.5, yf + 1);
+      box(-0.5, 0.5, 0.5, 1.5, yf - 1.5, yf + 0.75);
+      if (r.chance(0.6)) box(-0.5, 0.5, 0.5, 1.0, yf + 0.75, yf + 1.25);
+      const wedges = new Bits(D, x, yf, z, false);
+      for (let i = 0; i < 4; i++) { const p = at(-0.3 + i * 0.2, -0.75); wedges.box(p[0] - 0.03, p[1] - 0.06, p[0] + 0.03, p[1] + 0.06, 1.0, 1.12, 'iron'); }
+      wedges.done();
+      const sl = at(-1.9, 0), bits = new Bits(D, sl[0], yf, sl[1]);
+      // the sledge, with its rollers
+      const s0 = at(-2.2, -1.2), s1 = at(-2.2, 1.2), s2 = at(-1.6, -1.2), s3 = at(-1.6, 1.2);
+      bits.pole(s0, 0.08, s1, 0.08, 0.07, 'wood'); bits.pole(s2, 0.08, s3, 0.08, 0.07, 'wood');
+      for (let i = 0; i < 3; i++) { const u = -0.9 + i * 0.9; bits.pole(at(-2.3, u), 0.18, at(-1.5, u), 0.18, 0.04, 'wood'); }
+      for (let i = 0; i < 3; i++) { const u = r.range(-1.4, 1.4); bits.pole(at(1.2 + i * 0.5, u - 0.5), 0.07, at(1.2 + i * 0.5, u + 0.5), 0.07, 0.07, 'wood'); }
+      const m = at(0.9, r.range(-1.2, 1.2));
+      bits.pole(m, 0.06, [m[0] + a[0] * 0.6, m[1] + a[1] * 0.6], 0.06, 0.025, 'wood');
+      bits.box(m[0] - 0.08, m[1] - 0.08, m[0] + 0.08, m[1] + 0.08, 0, 0.14, 'iron');
+      bits.done();
+      return true;
+    }
+
+    // the bones of something very large, long dead: a spine half sunk in the ground and ribs arching over it
+    s_bones(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'bones';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const bits = new Bits(D, x, y0, z), L = r.range(3.5, 5), bend = r.range(-0.6, 0.6), ht = r.range(1.3, 1.8);
+      const sp = (u) => [bend * (u / L) * (u / L), u];
+      let prev = null;
+      for (let u = -L; u <= L + 1e-3; u += 0.5) {
+        const [t, s] = sp(u), p = at(t, s), hy = 0.15 + 0.25 * Math.cos((u / L) * 1.2);
+        if (prev) bits.pole(prev.p, prev.y, p, hy, 0.09, 'bone');
+        prev = { p, y: hy };
+        // ribs: those in the middle the longest, some broken off
+        const k = 1 - Math.abs(u / L);
+        if (k > 0.15 && Math.abs(u) > 0.2) for (const sd of [-1, 1]) {
+          if (r.chance(0.2)) continue;
+          const w = 1.4 * k + 0.4, hh = ht * Math.sqrt(k), q1 = at(t + sd * w * 0.7, s), q2 = at(t + sd * w, s + 0.15);
+          const broken = r.chance(0.25);
+          bits.pole(p, hy, q1, hy + hh, 0.045, 'bone');
+          if (!broken) bits.pole(q1, hy + hh, q2, -0.05, 0.04, 'bone');
+        }
+      }
+      // the skull, at one end, on its side
+      const sk = at(sp(L + 0.7)[0], L + 0.7);
+      bits.rock(sk, 0.5, 0.45, 'bone');
+      bits.rock([sk[0] + b[0] * 0.6, sk[1] + b[1] * 0.6], 0.3, 0.2, 'bone');
+      bits.done();
+      return true;
+    }
+
+    // a garden someone kept: a low wall round a patch of ground, a few trees grown in it, a seat, a jar for water
+    s_garden(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'garden';
+      const x = D.x, z = D.z, yf = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const box = (t0, t1, s0, s1, y0, y1) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], STONE + D.tone, true); };
+      const W = snap(r.range(2, 3)), H = snap(r.range(1.5, 2)), gate = snap(r.range(-W + 0.5, W - 1.5));
+      box(-H, -H + 0.5, -W, gate, yf - 1, yf + 0.5); box(-H, -H + 0.5, gate + 1, W, yf - 1, yf + 0.5);
+      box(H - 0.5, H, -W, W, yf - 1, yf + 0.5);
+      box(-H, H, -W, -W + 0.5, yf - 1, yf + 0.5); box(-H, H, W - 0.5, W, yf - 1, yf + 0.5);
+      D.fall = this.decay(D, x, z, yf, 0.2);
+      for (let i = r.int(2, 3); i > 0; i--) { const p = at(r.range(-H + 1, H - 1), r.range(-W + 1, W - 1)); D.props.push({ type: 'tree', veg: 'olive', x: p[0], y: yf, z: p[1], s: r.range(0.6, 0.9), settle: true }); }
+      const bits = new Bits(D, x, yf, z), s0 = at(-H + 0.9, -0.6), s1 = at(-H + 0.9, 0.6);
+      bits.pole(s0, 0.4, s1, 0.4, 0.09, 'wood');
+      bits.box(s0[0] - 0.05, s0[1] - 0.05, s0[0] + 0.05, s0[1] + 0.05, 0, 0.36, 'wood'); bits.box(s1[0] - 0.05, s1[1] - 0.05, s1[0] + 0.05, s1[1] + 0.05, 0, 0.36, 'wood');
+      const j = at(H - 1.0, W - 1.0);
+      bits.box(j[0] - 0.16, j[1] - 0.16, j[0] + 0.16, j[1] + 0.16, 0, 0.42, 'clay');
+      bits.done();
+      return true;
+    }
 
     pt(c, u, v) { const p = c.P(u, v); return [p[0], c.yf, p[1]]; }
 

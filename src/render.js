@@ -696,6 +696,7 @@
     // It is drawn first on a coarse grid, at once, and then again on a fine one, a few milliseconds a frame (tickFar).
     setTerrain(T) {
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
+      if (this.waymarks) { this.scene.remove(this.waymarks); this.waymarks.geometry.dispose(); this.waymarks = null; }
       this.T = T;
       PA.Rock.placeMountain(this.U, T);
       const it = this.farGeo(T, 8);
@@ -751,6 +752,8 @@
       const m = (this.far = new THREE.Mesh(g, mat));
       m.receiveShadow = true; m.frustumCulled = false;
       this.scene.add(m);
+      this.waymarks = this.markGeo(T, mat);
+      if (this.waymarks) this.scene.add(this.waymarks);
     }
     markTile(lvl, on) {
       const M = this.mask;
@@ -803,14 +806,25 @@
         }
         if (G.near.nv) { const m = G.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       }
+      // what people left lying about, and what they keep burning
+      const bag = { trees: [], flags: [], bridges: [], falls: [], walkers: [], fires: [], smokes: [], halos: [], lights: [] }, PG = { near: new PA.Rock.Geo() };
+      this.dress(lvl.props, PG, L, lvl.seed, bag);
+      if (PG.near.nv) { const m = PG.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       const add = (o) => { if (o) group.add(o); };
       add(Life.grass(spots, L, U));
-      add(Life.trees(lvl.props.filter((p) => p.type === 'tree'), U));
+      add(Life.trees(bag.trees, U));
+      add(Life.flags(bag.flags, U));
+      add(Life.flames(bag.fires, U));
+      add(Life.smoke(bag.smokes, U));
+      add(this.haloPoints(bag.halos));
+      const travelers = [];
+      for (const p of bag.walkers) { const tr = new Life.Traveler(p, U); travelers.push(tr); group.add(tr.root); }
       if ((lvl.tx + 2 * lvl.tz) % 7 === 0) add(Life.birds(lvl, U));
       yield;
       if (rec.dead || rec.ver !== ver) { this.disposeTree(group); return; }
       if (rec.group) { this.scene.remove(rec.group); this.disposeTree(rec.group); }
-      rec.group = group; rec.travelers = []; rec.mat = mat; rec.lights = [];
+      rec.group = group; rec.travelers = travelers; rec.mat = mat;
+      rec.lights = bag.lights.map((l) => ({ x: l.x, y: l.y, z: l.z, c: new THREE.Color(l.c[0], l.c[1], l.c[2]), k: l.k, d: 0 }));
       rec.box = { x0: lvl.bounds.x0, x1: lvl.bounds.x1, z0: lvl.bounds.z0, z1: lvl.bounds.z1, y0: lvl.bounds.y0, y1: lvl.bounds.y1 };
       this.scene.add(group);
       this.markTile(lvl, true);
@@ -837,7 +851,7 @@
         halos.push({ x: ln.x, y: ln.y, z: ln.z, c: c.map((v) => v * 1.2), s: 1.3 });
         lights.push({ x: ln.x, y: ln.y, z: ln.z, c, k: 1 });
       }
-      const brazier = (x, y, z, s) => { G.near.rock(x - 0.4 * s, y, z - 0.4 * s, x + 0.4 * s, y + 0.32 * s, z + 0.4 * s, O.gate, this.tone(L.plat, -0.6, 0.2, 0.5), [0, K.stone, 0, 0]); return y + 0.32 * s; };
+      const brazier = (x, y, z, s) => this.brazier(G, L, x, y, z, s);
       for (const g of lvl.gates) {
         if (g.lamp || !g.beacon || g.road === 'hidden' || !g.dest) continue;
         const b = g.beacon, y = brazier(b.x, b.y, b.z, 1), c = LIN((PA.EXIT[g.road] || PA.EXIT.low).color);
@@ -858,38 +872,11 @@
       // what grows and stands on the rock
       const props = lvl.props.slice();
       for (const p of lvl.pieces) if (p.alive) for (const q of p.props) if (!(q.other && !q.other.alive)) props.push(q);
-      const trees = [], flags = [], bridges = [], falls = [], walkers = [];
-      const rr = new PA.RNG(lvl.seed ^ 0x77);
-      for (const p of props) {
-        switch (p.type) {
-          case 'tree': if (p.veg && p.veg !== 'none') trees.push(p); break;
-          case 'flags': flags.push(p); break;
-          case 'bridge': bridges.push(p); break;
-          case 'fall': falls.push(p); break;
-          case 'traveler': walkers.push(p); break;
-          case 'camp': {
-            for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2, x = p.x + Math.cos(a) * 0.42, z = p.z + Math.sin(a) * 0.42, s = rr.range(0.08, 0.13); G.near.rock(x - s, p.y - 0.02, z - s, x + s, p.y + s * 1.1, z + s, O.band, this.tone(L.wall, -0.5, 0.2, 0.3), [0, K.rock, 0, 0]); }
-            fires.push({ x: p.x, y: p.y, z: p.z, col: [3.0, 1.5, 0.5], size: 0.5 });
-            smokes.push({ x: p.x, y: p.y + 0.4, z: p.z, h: 14, w: 0.35, col: [0.8, 0.78, 0.72] });
-            lights.push({ x: p.x, y: p.y + 0.4, z: p.z, c: [1, 0.55, 0.25], k: 0.8 });
-            break;
-          }
-          case 'keel': {
-            const w = p.x1 - p.x0, d = p.z1 - p.z0, dep = p.depth, o = Object.assign({}, O.keel, { deepRef: p.y - 100 });
-            G.near.rock(p.x0 + w * 0.1, p.y - dep * 0.55, p.z0 + d * 0.1, p.x1 - w * 0.1, p.y, p.z1 - d * 0.1, o, this.tone(L.wall, 0.2, 0.08, 0.4), [0, K.rock, 0, 0]);
-            G.near.rock(p.x0 + w * 0.28, p.y - dep, p.z0 + d * 0.3, p.x1 - w * 0.32, p.y - dep * 0.5, p.z1 - d * 0.26, o, this.tone(L.wall, -0.2, 0.08, 0.6), [0, K.rock, 0, 0]);
-            break;
-          }
-          case 'aframe': {
-            const wood = this.tone(L.trim, 0, 0, 0.5);
-            // shear-legs: two rough poles lashed where they cross, splayed and leaning back a little
-            const lean = 0.35, bx = p.x - p.fx * lean * (p.dir || 1), bz = p.z - p.fz * lean * (p.dir || 1);
-            for (const s of [-1, 1]) G.near.pole([bx + p.ax * s * 0.8, p.foot - 0.1, bz + p.az * s * 0.8], [p.x - p.ax * s * 0.12, p.y + 0.28, p.z - p.az * s * 0.12], 0.05, wood, [0, K.wood, 1, 0]);
-            break;
-          }
-        }
-      }
+      const bag = { trees: [], flags: [], bridges: [], falls: [], walkers: [], fires, smokes, halos, lights };
+      this.dress(props, G, L, lvl.seed, bag);
+      const { trees, flags, bridges, falls, walkers } = bag;
       yield;
+
 
       const mat = PA.Rock.stoneMaterial(U);
       const group = new THREE.Group();
@@ -920,6 +907,121 @@
       rec.box = { x0: lvl.bounds.x0, x1: lvl.bounds.x1, z0: lvl.bounds.z0, z1: lvl.bounds.z1, y0: lvl.bounds.y0, y1: lvl.bounds.y1 };
       this.scene.add(group);
       this.r.shadowMap.needsUpdate = true;
+    }
+
+    brazier(G, L, x, y, z, s) {
+      G.near.rock(x - 0.4 * s, y, z - 0.4 * s, x + 0.4 * s, y + 0.32 * s, z + 0.4 * s, O.gate, this.tone(L.plat, -0.6, 0.2, 0.5), [0, PA.Rock.K.stone, 0, 0]);
+      return y + 0.32 * s;
+    }
+
+    // what stands about on the rock: geometry into G.near, and the rest sorted into bag (trees, flags, bridges, falls,
+    // walkers, fires, smokes, halos, lights) for the caller to draw
+    dress(props, G, L, seed, bag) {
+      const K = PA.Rock.K, rr = new PA.RNG(seed ^ 0x77), iron = [0.05, 0.045, 0.04], warm = [1.0, 0.62, 0.28];
+      for (const p of props) {
+        switch (p.type) {
+          case 'tree': if (p.veg && p.veg !== 'none') bag.trees.push(p); break;
+          case 'flags': bag.flags.push(p); break;
+          case 'bridge': bag.bridges.push(p); break;
+          case 'fall': bag.falls.push(p); break;
+          case 'traveler': bag.walkers.push(p); break;
+          case 'camp': {
+            for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2, x = p.x + Math.cos(a) * 0.42, z = p.z + Math.sin(a) * 0.42, s = rr.range(0.08, 0.13); G.near.rock(x - s, p.y - 0.02, z - s, x + s, p.y + s * 1.1, z + s, O.band, this.tone(L.wall, -0.5, 0.2, 0.3), [0, K.rock, 0, 0]); }
+            bag.fires.push({ x: p.x, y: p.y, z: p.z, col: [3.0, 1.5, 0.5], size: 0.5 });
+            bag.smokes.push({ x: p.x, y: p.y + 0.4, z: p.z, h: 14, w: 0.35, col: [0.8, 0.78, 0.72] });
+            bag.lights.push({ x: p.x, y: p.y + 0.4, z: p.z, c: [1, 0.55, 0.25], k: 0.8 });
+            break;
+          }
+          // a fire kept burning on something built: seen from anywhere on the mountain, its smoke from further still
+          case 'beacon': {
+            const s = p.s || 1, y = this.brazier(G, L, p.x, p.y, p.z, s);
+            bag.fires.push({ x: p.x, y, z: p.z, col: [3.2, 1.7, 0.6], size: 1.2 * s });
+            bag.smokes.push({ x: p.x, y: y + 0.6, z: p.z, h: p.h || 42, w: 1.4, col: [1.0, 0.86, 0.62] });
+            bag.halos.push({ x: p.x, y: y + 0.4, z: p.z, c: [2.4, 1.4, 0.6], s: 5 * s });
+            bag.lights.push({ x: p.x, y: y + 0.6, z: p.z, c: [1, 0.62, 0.3], k: 2.2 });
+            break;
+          }
+          // a lamp: hung from something, set in a cup, or a little one left burning before a shrine
+          case 'lamp': {
+            const r = p.small ? 0.035 : 0.09, h = p.small ? 0.05 : 0.13, y = p.y + h;
+            G.near.box(p.x - r, y - h, p.z - r, p.x + r, y + h, p.z + r, warm, [6, K.glass, 0, 0]);
+            if (!p.small) {
+              G.near.box(p.x - r - 0.03, y + h, p.z - r - 0.03, p.x + r + 0.03, y + h + 0.04, p.z + r + 0.03, iron, [0, K.rope, 0, 0]);
+              G.near.box(p.x - r - 0.03, y - h - 0.04, p.z - r - 0.03, p.x + r + 0.03, y - h, p.z + r + 0.03, iron, [0, K.rope, 0, 0]);
+            } else G.near.box(p.x - r - 0.03, p.y, p.z - r - 0.03, p.x + r + 0.03, p.y + 0.03, p.z + r + 0.03, [0.45, 0.28, 0.16], [0, K.rope, 0, 0]);
+            bag.halos.push({ x: p.x, y, z: p.z, c: [1.8, 1.15, 0.55], s: p.s || 1.3 });
+            bag.lights.push({ x: p.x, y, z: p.z, c: [1, 0.66, 0.34], k: p.small ? 0.25 : 1 });
+            break;
+          }
+          case 'smoke': bag.smokes.push({ x: p.x, y: p.y, z: p.z, h: p.h || 30, w: p.w || 0.5, col: [0.85, 0.82, 0.76] }); break;
+          case 'bits': this.bits(p, G.near, L); break;
+          case 'keel': {
+            const w = p.x1 - p.x0, d = p.z1 - p.z0, dep = p.depth, o = Object.assign({}, O.keel, { deepRef: p.y - 100 });
+            G.near.rock(p.x0 + w * 0.1, p.y - dep * 0.55, p.z0 + d * 0.1, p.x1 - w * 0.1, p.y, p.z1 - d * 0.1, o, this.tone(L.wall, 0.2, 0.08, 0.4), [0, K.rock, 0, 0]);
+            G.near.rock(p.x0 + w * 0.28, p.y - dep, p.z0 + d * 0.3, p.x1 - w * 0.32, p.y - dep * 0.5, p.z1 - d * 0.26, o, this.tone(L.wall, -0.2, 0.08, 0.6), [0, K.rock, 0, 0]);
+            break;
+          }
+          case 'aframe': {
+            const wood = this.tone(L.trim, 0, 0, 0.5);
+            // shear-legs: two rough poles lashed where they cross, splayed and leaning back a little
+            const lean = 0.35, bx = p.x - p.fx * lean * (p.dir || 1), bz = p.z - p.fz * lean * (p.dir || 1);
+            for (const s of [-1, 1]) G.near.pole([bx + p.ax * s * 0.8, p.foot - 0.1, bz + p.az * s * 0.8], [p.x - p.ax * s * 0.12, p.y + 0.28, p.z - p.az * s * 0.12], 0.05, wood, [0, K.wood, 1, 0]);
+            break;
+          }
+        }
+      }
+    }
+
+    // the small things people left (ruins.js Bits): wood, cloth, iron, clay, bone, rope, ash and stones
+    bits(p, geo, L) {
+      const K = PA.Rock.K, h = PA.Rock.h3(Math.round(p.x * 7), Math.round(p.y * 7), Math.round(p.z * 7));
+      const CLOTH = [0x8a3a2a, 0x2e4a6a, 0x9a7a3a, 0x4a5a32], FADED = [0x8a7a6a, 0x7a8a92, 0x9a8a70, 0x8a7a80];
+      const col = (m, i) => {
+        switch (m) {
+          case 'wood': return this.tone(L.trim, (i % 3) * 0.1 - 0.1, 1, 0.5);
+          case 'cloth': return LIN(PA.hex(CLOTH[(Math.floor(h * 97) + i) & 3]));
+          case 'cloth2': return LIN(PA.hex(FADED[(Math.floor(h * 97) + i) & 3]));
+          case 'iron': return [0.05, 0.045, 0.04];
+          case 'clay': return LIN(PA.hex(0xa0603a));
+          case 'bone': return LIN(PA.hex(0xd8ceb2));
+          case 'rope': return LIN(PA.hex(0x9a8660));
+          case 'ash': return [0.11, 0.105, 0.1];
+          case 'char': return [0.03, 0.026, 0.022];
+          case 'dark': return this.tone(L.wall, -0.5, 0.2, 0.3);
+          default: return this.tone(L.wall, 0.15, 0.3, (i % 5) / 5);
+        }
+      };
+      const kind = (m) => (m === 'wood' ? K.wood : m === 'dark' || m === 'stone' ? K.rock : K.rope);
+      p.parts.forEach((q, i) => {
+        const c = col(q.m, i);
+        if (q.k === 'pole') {
+          const a = [p.x + q.a[0], p.y + q.a[1], p.z + q.a[2]], b = [p.x + q.b[0], p.y + q.b[1], p.z + q.b[2]];
+          const d = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(b[2] - a[2])], ax = d[1] >= d[0] && d[1] >= d[2] ? 1 : d[0] >= d[2] ? 0 : 2;
+          geo.pole(a, b, q.r, c, [0, kind(q.m), ax, h]);
+        } else if (q.k === 'box') geo.box(p.x + q.a[0], p.y + q.a[1], p.z + q.a[2], p.x + q.b[0], p.y + q.b[1], p.z + q.b[2], c, [0, kind(q.m), 0, h]);
+        else if (q.k === 'rock') geo.rock(p.x + q.a[0], p.y + q.a[1] - 0.02, p.z + q.a[2], p.x + q.b[0], p.y + q.b[1], p.z + q.b[2], q.m === 'bone' ? O.keel : O.band, c, [0, kind(q.m), 0, h]);
+        else if (q.k === 'sheet') {
+          const U = q.u, V = q.v, W = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]], wl = Math.hypot(W[0], W[1], W[2]) || 1;
+          geo.obox([p.x + q.c[0], p.y + q.c[1], p.z + q.c[2]], U, V, [W[0] / wl, W[1] / wl, W[2] / wl], q.hu, q.hv, q.t / 2, c, [0, kind(q.m), 0, h]);
+        }
+      });
+    }
+
+    // the waymarks as they look from a long way off, until the rock round each is grown and they stand there in stone
+    markGeo(T, mat) {
+      const geo = new PA.Rock.Geo(), K = PA.Rock.K;
+      const LEAF = { rs: 2.4, rt: 2.0, rb: 1.6, cell: 1.4, grow: 1e9, amp: 0.7, ampDeep: 0.7, deepLen: 1, topAmp: 0.5, freq: 0.35, yf: 1, oct: 2, flare: 0 };
+      for (const m of T.marks || []) {
+        if (!T.ruins) break;
+        const P = T.ruins.plan(m), L = PA.PLACES[T.placeAt(m.x, m.y, m.z)].look, st = STONE_SHADES[m.tone & 7], stone = shade(LIN(L.plat), st[0], st[1]);
+        for (const s of P.solids) {
+          const [x0, y0, z0, x1, y1, z1] = s.a;
+          if (s.m === 'leaf') geo.rock(x0, y0, z0, x1, y1, z1, LEAF, LIN(PA.hex(0x46602e)), [0, K.rope, 0, 0]);
+          else if (s.m === 'wood') geo.box(x0, y0, z0, x1, y1, z1, LIN(PA.hex(0x4a3828)), [0, K.wood, 1, 0]);
+          else geo.box(x0, y0, z0, x1, y1, z1, stone, [0, K.stone, 0, 0]);
+        }
+      }
+      return geo.nv ? geo.build(mat) : null;
     }
 
     haloPoints(list) {
