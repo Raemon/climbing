@@ -9353,8 +9353,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.state = 'title';
       this.held = {}; this.latch = {};
       this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, run: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
-      this.cam3 = { side: 0.42, d: 2.6, py: 0, init: false, pos: new root.THREE.Vector3(), near: false };
-      this.assist = { t: 0 };
+      this.cam3 = { d: 2.6, py: 0, init: false, pos: new root.THREE.Vector3(), near: false };
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
@@ -9720,7 +9719,6 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         case 'wallrunStart': this.learn('wallrunStart'); break;
         case 'wallJump': fx.fov.v += 26; fx.dip.v -= 1.1; break;
         case 'slideStart': this.learn('slideStart'); fx.dip.v -= 0.3; break;
-        case 'freed': this.assist.t = 0.7; break;
         case 'grab': {
           const sp = e.speed || 0;
           if (sp > 2.5) { fx.dip.v -= Math.min(sp * 0.075, 1.3); fx.roll.v += e.hand * Math.min(sp * 0.03, 0.5); if (sp > 9) { fx.shake = 0.3; fx.ab = 0.4; } }
@@ -9857,45 +9855,33 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1);
     }
 
-    // a hand let go on the wall: the view turns so the hand still holding sits to its own side, and the free hand's
-    // way on (further along, past the held hold, and a little higher) is straight ahead
-    assistLook(dt) {
-      const pl = this.player, A = this.assist;
-      A.t -= dt;
-      if (pl.mode !== 'hang' || this.state !== 'play') { A.t = 0; return; }
-      const g = pl.hands.find((h) => h.state === 'grip' && h.hold), fr = pl.hands.find((h) => h.state === 'free');
-      if (!g || !fr) { A.t = 0; return; }
-      const o = g.hold, s = fr.side, from = pl.aim.on ? pl.aim : pl.eye;
-      const dx = o.x + o.nz * s * 0.5 - from.x, dy = o.y + 0.18 - from.y, dz = o.z - o.nx * s * 0.5 - from.z;
-      const k = 1 - Math.exp(-7 * dt);
-      this.yaw += PA.angDiff(this.yaw, Math.atan2(-dx, -dz)) * k;
-      this.pitch += (clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.2, 1.2) - this.pitch) * k * 0.5;
-    }
-
-    // from behind and over a shoulder (over the free hand's, while one hand holds on), pulled in by the rock behind
+    // from behind and over the right shoulder, pulled in by the rock behind. The camera turns only with the mouse, and
+    // grabbing or letting go never moves it: what changes with the climber's mode (the boom's length, its rise when
+    // looking up the wall) eases over a second or so, so the point under the crosshair stays put while you aim
     thirdPerson(dt, yaw, pitch, roll) {
       const pl = this.player, C = this.cam3, cam = this.R.camera, e = this.eye, f = this.fwd;
-      let side = 0.36;
-      if (pl.mode === 'hang') { const fr = pl.hands.filter((h) => h.state === 'free'); if (fr.length === 1) side = 0.4 * fr[0].side; }
+      const side = 0.36; // always the same shoulder: a boom that swung across with the free hand moved the crosshair off what it was on
       C.zoom = C.init && C.zoom ? C.zoom + ((this.set.zoom || 1) - C.zoom) * (1 - Math.exp(-8 * dt)) : this.set.zoom || 1;
-      const D = (pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25) * C.zoom;
+      const wall = pl.mode === 'hang' || pl.mode === 'mantle', ease = (v, to, r) => (C.init && v !== undefined ? v + (to - v) * (1 - Math.exp(-r * dt)) : to);
+      C.boom = ease(C.boom, pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25, 2);
+      C.wall = ease(C.wall, wall ? 1 : 0, 1.5);
+      const D = C.boom * C.zoom;
       // on the wall, looking up: the camera rises over the head and stands off the rock, so what is above (where the
-      // hands go next) is in view, not the climber's own back
-      const upT = pl.mode === 'hang' || pl.mode === 'mantle' ? smoothstep(-0.05, 0.75, pitch) : 0;
-      C.up = C.init ? C.up + (upT - C.up) * (1 - Math.exp(-5 * dt)) : upT;
+      // hands go next) is in view, not the climber's own back. It follows the look quickly, but comes in and goes with the
+      // wall slowly
+      C.up = ease(C.up, C.wall * smoothstep(-0.05, 0.75, pitch), 5);
       const up = C.up, w = this.region.world;
       // how far the pivot may rise above the eye before it meets rock
       const lift = 0.62 * up, tl = up > 0.01 ? w.raycast(e.x, e.y + 0.14, e.z, pl.hn.x * 0.25 * up, lift, pl.hn.z * 0.25 * up) : 2;
       const lk = tl <= 1 ? Math.max(0, tl - 0.15) : 1;
       const px = e.x + pl.hn.x * 0.25 * up * lk, pz = e.z + pl.hn.z * 0.25 * up * lk;
       const py = e.y + 0.14 + lift * lk;
-      if (!C.init) { C.py = py; C.side = side; C.d = D; }
+      if (!C.init) { C.py = py; C.d = D; }
       C.py += (py - C.py) * (1 - Math.exp(-16 * dt));
-      C.side += (side - C.side) * (1 - Math.exp(-4 * dt));
       const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.max(0.2, Math.sqrt(f.x * f.x + f.z * f.z));
       // the boom keeps its length along the ground as the eye tips up, and swings under the head far less
       const hz = lerp(1, 1 / cp, up * 0.8);
-      const bx = -f.x * D * hz + cy * C.side, by = -f.y * D * (1 - 0.85 * up) + 0.16 + 0.1 * up, bz = -f.z * D * hz - sy * C.side, len = Math.hypot(bx, by, bz);
+      const bx = -f.x * D * hz + cy * side, by = -f.y * D * (1 - 0.85 * up) + 0.16 + 0.1 * up, bz = -f.z * D * hz - sy * side, len = Math.hypot(bx, by, bz);
       const t = w.raycast(px, C.py, pz, bx, by, bz);
       const d = t <= 1 ? Math.max(0.12, t * len - 0.22) : len;
       C.d = !C.init || d < C.d ? d : C.d + (d - C.d) * (1 - Math.exp(-3 * dt));
@@ -9910,7 +9896,6 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     draw(dt, alpha) {
       const pl = this.player, fx = this.fx, R = this.R, cam = R.camera, st = this.state, calm = this.set.calm ? 0.25 : 1;
       const playing = st === 'play', third = this.set.view === 'third' && st !== 'title';
-      if (this.assist.t > 0) this.assistLook(dt);
       // eye
       let ex = lerp(pl.prevEye.x, pl.eye.x, alpha), ey = lerp(this.camPY, this.camY, alpha), ez = lerp(pl.prevEye.z, pl.eye.z, alpha);
       let yaw = this.yaw, pitch = this.pitch;
