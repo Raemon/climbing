@@ -24,7 +24,7 @@ Play it at https://raemon.github.io/climbing/
 | Move | W A S D |
 | Run | Shift |
 | Look | Mouse |
-| Left hand / right hand | Left / right mouse button (or Q / E). Click a free hand to take the hold you look at. Click a holding hand to let go with it; it then follows your eye along the rock until you click it again to place it. Clicking the only hand that holds on, with the other one free, is taken for the wrong button: the free hand catches the nearest hold instead (click again at once to let go after all). |
+| Left hand / right hand | Left / right mouse button (or Q / E). Click a free hand to take the hold you look at. Click a holding hand to let go with it; it then follows your eye along the rock until you click it again to place it. Clicking the only hand that holds on, off the ground, is taken for the wrong button: the free hand catches the hold you look at, or else the nearest one, instead (click again at once to let go after all). |
 | Let go with both hands | Ctrl (or C), on the wall |
 | Jump | Space |
 | Crouch, slide, roll | Ctrl (or C) |

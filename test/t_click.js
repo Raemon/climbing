@@ -86,19 +86,30 @@ const click = (pl, k, x, y, after) => run(pl, 0.05 + after, (t, want, p) => { ai
 }
 {
   // the wrong button: the right hand is free and the left holds; a click on the left catches the nearest hold with the right
-  const pl = setupT([{ x: -0.25, y: 2.0, w: 0.3 }, { x: 0.3, y: 2.1, w: 0.3 }]);
+  const pl = setupT([{ x: -0.25, y: 2.0, w: 0.3 }, { x: 0.3, y: 2.1, w: 0.3 }, { x: -0.25, y: 2.6, w: 0.3 }, { x: 0.3, y: 2.7, w: 0.3 }]);
   click(pl, 0, -0.25, 2.0, 0.5); click(pl, 1, 0.3, 2.1, 0.5);
-  click(pl, 1, 0.3, 2.1, 0.3);
+  // (standing at the foot of the wall a click on the only holding hand just lets go)
+  click(pl, 1, 0.3, 2.1, 0.3); click(pl, 0, 0, -2, 0.3);
+  check('misclick: on the ground a click on the only holding hand lets go', pl.feet !== 'none' && pl.hands[0].state === 'free' && pl.hands[1].state === 'free', st(pl) + ' ' + pl.feet);
+  click(pl, 0, -0.25, 2.0, 0.5); click(pl, 1, 0.3, 2.1, 0.5);
+  click(pl, 0, -0.25, 2.6, 0.3); click(pl, 0, -0.25, 2.6, 0.6); click(pl, 1, 0.3, 2.7, 0.3); click(pl, 1, 0.3, 2.7, 0.6);
+  click(pl, 1, 0.3, 2.7, 0.3);
   run(pl, 0.4, (t, want) => { want.pitch = -1.0; });
-  check('misclick: (the right hand let go, the left holds)', pl.hands[1].state === 'free' && pl.hands[0].state === 'grip' && pl.mode === 'hang', st(pl));
+  check('misclick: (off the ground, the right hand let go, the left holds)', pl.hands[1].state === 'free' && pl.hands[0].state === 'grip' && pl.mode === 'hang' && pl.feet !== 'ground', st(pl) + ' ' + pl.feet);
   click(pl, 0, 0, -2, 0.6);
   check('misclick: a click on the only holding hand keeps it holding', pl.hands[0].state === 'grip', st(pl));
-  check('misclick: and the free hand takes the nearest hold', pl.hands[1].state === 'grip' && Math.abs(pl.hands[1].hold.y - 2.1) < 0.05, st(pl));
+  check('misclick: and the free hand takes the nearest hold (here the one below, by the hanging shoulder)', pl.hands[1].state === 'grip' && Math.abs(pl.hands[1].hold.y - 2.1) < 0.05, st(pl));
   // a second click right after means it
-  click(pl, 1, 0.3, 2.1, 0.3); run(pl, 0.6);
+  click(pl, 1, 0.3, 2.7, 0.3); run(pl, 0.6);
   run(pl, 0.12, (t, want) => { want.grab[0] = t < 0.05; });
   run(pl, 0.12, (t, want) => { want.grab[0] = t < 0.05; });
   check('misclick: two quick clicks let go after all', pl.hands[0].state === 'free', st(pl));
+  // with the free hand already on its way to a hold, a click on the holding one is let pass
+  click(pl, 0, -0.25, 2.6, 0.6); click(pl, 1, 0.3, 2.7, 0.3);
+  run(pl, 0.03, (t, want) => { aimAt(pl, want, 0.3, 2.7, 0.12); want.grab[1] = t < 0.02; });
+  const reaching = pl.hands[1].state === 'reach';
+  run(pl, 0.6, (t, want) => { want.grab[1] = false; want.grab[0] = t < 0.05; });
+  check('misclick: a click while the free hand reaches keeps the holding hand on', reaching && pl.hands[0].state === 'grip' && pl.hands[1].state === 'grip', st(pl));
 }
 {
   // Ctrl on the wall lets go with both
