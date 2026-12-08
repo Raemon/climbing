@@ -15,7 +15,7 @@
   const PA = root.PA;
   const { clamp } = PA;
   const XZ = 0.5, YL = 0.25, SITE = 24;
-  const AIR = 2, LINE = 3, STONE = 4;
+  const ROCK = 1, AIR = 2, LINE = 3, STONE = 4;
 
   // one ruin as it is being drawn: boxes of cells, in order, later ones over earlier ones
   class Draft {
@@ -87,6 +87,8 @@
     crown: { memorial: 3, shrine: 2, camp: 1, pack: 2 },
     summit: { shrine: 1 },
   };
+  // how often a site has a broken ledge, stretch by stretch
+  const LEDGES = { cistern: 0.5, galleries: 1, aviary: 0.7, foundry: 1, choir: 0.7, glass: 0.7, crown: 0.6, summit: 0 };
   // those that stand at the foot of a riser
   const RISER_SCENES = new Set(['memorial', 'shrine', 'ladder', 'pack']);
 
@@ -148,6 +150,10 @@
         const R = D.finish();
         if (R) out.push(R);
       }
+      // a broken ledge first, the mountain's own, and what was built goes round it; unless one on a neighbouring
+      // site (one before it, by the order of the sites) has come so near that the two would run into each other
+      const L = this.ledgeAt(si, sj);
+      if (L && !this.crowds(out, L, 1.5) && ![[-1, -1], [-1, 0], [-1, 1], [0, -1]].some(([a, b]) => { const o = this.ledgeAt(si + a, sj + b); return o && this.crowds([o], L, 2); })) out.push(L);
       this.more(si, sj, seed, out);
       this.along(si, sj, seed, out);
       this.scene(si, sj, seed, out);
@@ -169,7 +175,7 @@
         if (C.inside && C.depth > 8 && C.hw > 0.9) cv = [x, z];
       }
       const first = cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
-      for (let tries = 0; tries < 12 && !out.length; tries++) {
+      for (let tries = 0; tries < 12 && !out.some((o) => o.kind !== 'ledge'); tries++) {
         // if what was wanted will not fit anywhere here, settle for something else
         const want = tries < 6 ? first : first === 'bench' ? 'riser' : 'bench';
         let x = cv && want === 'cross' ? cv[0] : (si + r.range(0.15, 0.85)) * SITE, z = cv && want === 'cross' ? cv[1] : (sj + r.range(0.15, 0.85)) * SITE;
@@ -680,6 +686,93 @@
     }
     // a square r either side of p: [x0, z0, x1, z1]
     around(p, r) { return [p[0] - r, p[1] - r, p[0] + r, p[1] + r]; }
+
+    // ------------------------------------------------------------ broken ledges
+    // Not built: the mountain's own. Where a bench runs along the foot of a riser, a stretch of it has fallen away into
+    // a notch too wide to jump and deep enough to cost a climb out, and the riser above it has weathered to one smooth,
+    // straight face. Running along the bench and onto that face carries a body across. The face is laid along whichever
+    // way of the grid the riser runs nearer, with a level run-up and landing at either end.
+    ledgeAt(si, sj) {
+      const key = si + ',' + sj, C = this.ledges || (this.ledges = new Map());
+      if (!C.has(key)) C.set(key, this.ledge(si, sj, PA.hashInt(this.seed, si * 7919 + sj * 104729)));
+      return C.get(key);
+    }
+    ledge(si, sj, seed) {
+      const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0x1ed6e)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
+      const place = T.summit ? T.placeAt(cx, T.height(cx, cz), cz) : 'cistern';
+      if (!r.chance(LEDGES[place] || 0.4)) return null;
+      for (let tries = 0; tries < 40; tries++) {
+        let x = (si + r.range(0.2, 0.8)) * SITE, z = (sj + r.range(0.2, 0.8)) * SITE, g = this.ground(x, z);
+        if (g.h < 3 || g.drop < 5.5 || g.crev.hw > 0 || g.above > 12) continue;
+        // to the foot of the riser above, and which way of the grid it runs nearer
+        x += g.nx * g.above; z += g.nz * g.above;
+        const alongX = Math.abs(g.nz) >= Math.abs(g.nx), dev = alongX ? Math.abs(g.nx / g.nz) : Math.abs(g.nz / g.nx);
+        if (dev > 0.6) continue;
+        // a: along the face; b: out of it, downhill. The face is the plane b = 0, at bw across the grid
+        const sb = alongX ? -Math.sign(g.nz) : -Math.sign(g.nx), a0 = snap(alongX ? x : z);
+        let bw = snap(alongX ? z : x);
+        const at = (a, b) => (alongX ? [a, bw + sb * b] : [bw + sb * b, a]), H = (a, b) => { const [px, pz] = at(a, b); return T.height(px, pz); };
+        const gap = snap(r.range(5, 6.1)), run = 3.5, half = snap(gap / 2 + run), g0 = a0 - gap / 2, g1 = a0 + gap / 2;
+        // all along it, where the riser's foot is: the face is laid where the riser stands furthest back, and the
+        // rock standing further out than that is cut back to it, so the face never stands proud of the cliff
+        const foot = [];
+        for (let a = -half; a <= half; a += 1) {
+          let b = -8, hp = H(a0 + a, b), fb = NaN;
+          for (b = -7.5; b <= 8; b += 0.5) { const h = H(a0 + a, b); if (hp - h > 3) { fb = b - 0.25; break; } hp = h; }
+          if (fb !== fb) break;
+          foot.push(fb);
+        }
+        if (foot.length < 2 * half + 1) continue;
+        const back = Math.min(...foot), cut = Math.max(...foot) - back + 0.5;
+        if (cut > 4) continue;
+        bw += sb * snap(back - 0.24);
+        // the bench in front (the run-up and landing are made level with its highest), the riser's top behind the
+        // plane, and where the notch is, how far out the bench goes before it drops away
+        let ok = true, hb = -1e9, top = 1e9, tmax = -1e9, reach = 0;
+        for (let a = -half; a <= half && ok; a += 1) {
+          const [cx_, cz_] = at(a0 + a, cut + 1), ht = H(a0 + a, -1.5);
+          if (T.crevasseAt(cx_, cz_).hw > 0) ok = false;
+          top = Math.min(top, ht); tmax = Math.max(tmax, ht);
+          if (a0 + a < g0 - 0.5 || a0 + a > g1 + 0.5) { hb = Math.max(hb, H(a0 + a, cut + 0.75)); continue; }
+          let b = cut + 1, hp = H(a0 + a, cut + 0.5);
+          for (let h; b < cut + 13 && (h = H(a0 + a, b)) > hp - 2.5; b += 0.5) hp = h;
+          if (b >= cut + 13) ok = false;
+          reach = Math.max(reach, b);
+        }
+        if (!ok) continue;
+        hb = snapY(hb);
+        const wt = Math.floor(top / YL) * YL;
+        // the bench in front is nowhere higher than the run-up, nor much lower
+        for (let a = -half; a <= half && ok; a += 1) {
+          const h = H(a0 + a, cut + 0.75), out = a0 + a < g0 || a0 + a > g1;
+          if (h > hb + 1.6 || (out && h < hb - 3)) ok = false;
+        }
+        if (!ok || wt - hb < 5 || tmax - top > 2.5 || T.nearPad(x, z, 12) || this.nearMark(x, z, 16)) continue;
+        const D = new Draft(T, PA.hashInt(seed, 0x1ed6f + tries), x, z);
+        D.kind = 'ledge';
+        const box = (a0_, a1_, b0, b1, y0, y1, v) => {
+          const [x0, z0] = at(a0_, b0), [x1, z1] = at(a1_, b1);
+          D.put(x0, x1, y0, y1, z0, z1, v, false);
+        };
+        const depth = 5.5, wide = Math.max(2, snap(cut + 0.25));
+        // the face: solid rock behind the plane, from the floor of the notch to the top of the riser, and nothing in
+        // front of it but air; the run-up and the landing level with the bench; then the notch
+        box(a0 - half, a0 + half, -2, 0, hb - depth - 1, wt, ROCK);
+        box(a0 - half, a0 + half, 0, wide, hb, tmax + 1, AIR);
+        box(a0 - half, g0, 0, wide, hb - 3.5, hb, ROCK); box(g1, a0 + half, 0, wide, hb - 3.5, hb, ROCK);
+        box(g0, g1, 0, reach + 1, hb - depth, hb + 0.25, AIR);
+        const [h0x, h0z] = at(g0 - 2, 1), [h1x, h1z] = at(g1 + 2, 1);
+        D.hint(h0x, hb, h0z, 'wallrun'); D.hint(h1x, hb, h1z, 'wallrun');
+        const R = D.finish();
+        if (R) {
+          // where it lies, for whoever wants to cross it: the face along x (or z), the plane, which way is out of it,
+          // the bench's height, the notch from g0 to g1 along the face and the run-up and landing either side
+          R.ledge = { alongX, bw, sb, hb, g0, g1, a0: a0 - half, a1: a0 + half, top: wt };
+          return R;
+        }
+      }
+      return null;
+    }
 
     // ------------------------------------------------------------ the way up
     // Cairns along the way the marks set out, one to a site the way passes through, each on a bench near the line, with

@@ -22,7 +22,7 @@
   const { clamp, lerp, smoothstep } = PA;
 
   const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16;
-  const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 2;
+  const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 6;
   const TAU = Math.PI * 2;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
@@ -32,6 +32,27 @@
 
   // where on the mountain each stretch lies: by height (as a share of the summit's), and for two tiers, by flank
   const TIERS = [[0, 'cistern'], [0.13, 'galleries', 'aviary'], [0.33, 'foundry', 'choir'], [0.55, 'glass'], [0.76, 'crown']];
+
+  // How the cliffs of each stretch are shaped. Every top is level for a way back from its lip, and what changes from
+  // stretch to stretch is how far:
+  //   lean: how far a riser leans out at its top (times what the noise gives), rough: how uneven its face is,
+  //   cap: metres of level ground behind a lip, fine: how much of the finer gullies is left at a riser (gully: and
+  //   anywhere on the stretch), step: whether the rise of a bench comes in level terraces a hop apart, cols: whether
+  //   the benches stand in columns of basalt of a few heights (steps to hop between), joint: whether the rock breaks
+  //   into blocks a little proud of one another, flute: whether the faces are fluted in columns, bump: how uneven the
+  //   ground is, crev: how often the benches are split.
+  const SHAPES = {
+    cistern: { lean: 1.0, rough: 1.0, cap: 2.0, fine: 0.35, gully: 1.0, step: 0, cols: 0, joint: 0, flute: 0, bump: 1.0, crev: 1.0 },
+    galleries: { lean: 0.15, rough: 0.4, cap: 4.0, fine: 0.05, gully: 0.25, step: 1, cols: 0, joint: 0, flute: 0, bump: 0.2, crev: 0.35 },
+    aviary: { lean: 1.4, rough: 1.1, cap: 2.0, fine: 0.4, gully: 0.9, step: 0, cols: 0, joint: 0, flute: 0, bump: 0.9, crev: 1.0 },
+    foundry: { lean: 0.3, rough: 0.45, cap: 2.5, fine: 0.1, gully: 0.35, step: 0, cols: 1, joint: 0, flute: 1, bump: 0.25, crev: 0.8 },
+    choir: { lean: 0.6, rough: 0.8, cap: 2.5, fine: 0.25, gully: 0.7, step: 0, cols: 0, joint: 1, flute: 0, bump: 0.6, crev: 1.0 },
+    glass: { lean: 0.8, rough: 0.5, cap: 3.0, fine: 0.15, gully: 0.6, step: 0, cols: 0, joint: 0, flute: 0, bump: 0.4, crev: 1.0 },
+    crown: { lean: 0.9, rough: 1.0, cap: 1.75, fine: 0.25, gully: 0.8, step: 0, cols: 0, joint: 0, flute: 0, bump: 0.8, crev: 1.0 },
+  };
+  const SHAPE_KEYS = ['lean', 'rough', 'cap', 'fine', 'gully', 'step', 'cols', 'joint', 'flute', 'bump', 'crev'];
+  const SH = {}; SHAPE_KEYS.forEach((k, i) => { SH[k] = i; });
+  const SHAPE_V = {}; for (const k in SHAPES) SHAPE_V[k] = SHAPE_KEYS.map((q) => SHAPES[k][q]);
 
 
   // How a riser's face is shaped, as a displacement out of the face (metres; negative is cut back into it).
@@ -97,10 +118,17 @@
     blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > 0.42; }
     lean(x, z) { return clamp(0.1 + 0.8 * this.N.n2(x / 55 - 13, z / 55 + 6), 0, 0.85); }
 
-    // r: how far up the riser (0 at its foot, 1 at its top); base: the height of its foot
-    face(x, y, z, r, base, nx, nz) {
+    // r: how far up the riser (0 at its foot, 1 at its top); base: the height of its foot; the rest from SHAPES: how
+    // far it leans, how rough it is, whether it is broken into blocks or fluted in columns
+    face(x, y, z, r, base, nx, nz, ln, rg, jt, fl) {
       const rr = clamp(r, 0, 1);
-      let d = this.lean(x, z) * Math.pow(rr, 1.6) + 0.22 * this.M.n2(x / 2.7 + 3, z / 2.7 - 1);
+      let d = this.lean(x, z) * ln * Math.pow(rr, 1.6) + 0.22 * rg * this.M.n2(x / 2.7 + 3, z / 2.7 - 1);
+      // blocks and columns run the full height of the face, so neither leaves anything to stand on
+      if (jt > 0.01 || fl > 0.01) {
+        const sc = x * -nz + z * nx;
+        if (jt > 0.01) { const b = Math.floor(sc / 2.3 + 0.7 * this.M.n2(x / 9 + 2, z / 9 - 5)); d += jt * 0.32 * ((PA.hashInt(b, this.seed ^ 0x3c6ef372) & 3) / 3 - 0.5); }
+        if (fl > 0.01) { const u = sc / 1.1 + 0.4 * this.M.n2(x / 6 - 1, z / 6 + 4); d += fl * 0.2 * (Math.abs(u - Math.floor(u) - 0.5) * 4 - 1); }
+      }
       if (r > 0.03 && r < 0.96) {
         const foot = y - base < 2.7 && this.blankFoot(x, z);
         let pk;
@@ -118,25 +146,56 @@
       this.M = new PA.Noise(PA.hashInt(this.seed, 77));
       const r = new PA.RNG(PA.hashInt(this.seed, 5));
       this.dip = [r.range(-0.05, 0.05), r.range(-0.05, 0.05)];
-      // the bands of the strata, bottom up: where each starts and how tall it is
-      const rb = new PA.RNG(PA.hashInt(this.seed, 31));
-      // and how much of each is hillside and how much is cliff: some bands are nearly all cliff, others a long slope
-      // with a riser at its top. Every riser is still too tall to get up without hands.
       this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
-      let at = -7.6;
-      for (let i = 0; i < 80; i++) {
-        const bh = i === 0 ? 7.6 : rb.chance(0.4) ? rb.range(6.2, 9.4) : rb.range(9, 15), most = 1 - 5 / bh;
-        this.B0[i] = at; this.BH[i] = bh; this.BT[i] = most < 0.3 || rb.chance(0.3) ? rb.range(0.06, 0.14) : rb.range(0.3, most);
-        at += bh;
-      }
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
-      this.top = PEAK; this.pads = []; this._g = new Float64Array(8);
-      this.findSummit();
+      this._g = new Float64Array(8 + SHAPE_KEYS.length); this._sp = new Float64Array(SHAPE_KEYS.length);
+      // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
+      // bands of the terraces fall where the terraces are
+      this.top = 280; this.pads = [];
+      this.bands(); this.findSummit();
+      this.pads = []; this.bands(); this.findSummit();
       this.findStart(r);
       this.findMarks(new PA.RNG(PA.hashInt(this.seed, 61)));
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
+    }
+
+    // the bands of the strata, bottom up: where each starts and how tall it is, and how much of each is hillside and
+    // how much is cliff: some bands are nearly all cliff, others a long slope with a riser at its top. Every riser is
+    // still too tall to get up without hands. Through the terraces the bands are taller, so their benches are wider.
+    bands() {
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31));
+      let at = -7.6;
+      for (let i = 0; i < 80; i++) {
+        const a = rb.chance(0.4), r1 = rb.range(0, 1), b = rb.chance(0.3), r2 = rb.range(0, 1), t = (at + 4) / this.top;
+        let bh, bt;
+        if (i === 0) { bh = 7.6; bt = 0.1; }
+        else if (t > 0.12 && t < 0.34) { bh = 11 + 5 * r1; bt = 0.25 + 0.12 * r2; }
+        else {
+          bh = a ? lerp(6.2, 9.4, r1) : lerp(9, 15, r1);
+          const most = 1 - 5 / bh;
+          bt = most < 0.3 || b ? lerp(0.06, 0.14, r2) : lerp(0.3, most, r2);
+        }
+        this.B0[i] = at; this.BH[i] = bh; this.BT[i] = bt;
+        at += bh;
+      }
+    }
+
+    // How the cliffs are shaped about (x, z) at height h: SHAPES, blended across the edges of the stretches
+    shapeAt(x, h, z) {
+      const o = this._sp, t = h / this.top, S = this.summit, st = this.start;
+      const fl = S && st ? smoothstep(0.12, 0.38, Math.sin(Math.atan2(z - S.z, x - S.x) - st.a)) : 0;
+      o.fill(0);
+      let prev = 1;
+      for (let i = 0; i < TIERS.length; i++) {
+        const nxt = i + 1 < TIERS.length ? smoothstep(TIERS[i + 1][0] - 0.025, TIERS[i + 1][0] + 0.025, t) : 0, w = prev - nxt;
+        prev = nxt;
+        if (w <= 0) continue;
+        const A = SHAPE_V[TIERS[i][1]], B = TIERS[i].length > 2 ? SHAPE_V[TIERS[i][2]] : A, wa = w * (1 - fl), wb = w * fl;
+        for (let k = 0; k < A.length; k++) o[k] += A[k] * wa + B[k] * wb;
+      }
+      return o;
     }
 
     // ------------------------------------------------------------ the heightfield
@@ -152,7 +211,9 @@
       const body = Math.pow(Math.max(0, 1 - t), 1.35);
       // a shoulder: a second, lower top somewhere on the flank
       const sx = X - this.sh[0], sz = Z - this.sh[1], sh = 0.4 * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
-      return PEAK * (body + sh * Math.min(1, body * 3)) * (0.68 + 0.5 * ridge) + 7 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 3) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
+      const h = PEAK * (body + sh * Math.min(1, body * 3)) * (0.68 + 0.5 * ridge) + 7 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 3) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
+      // through the terraces the massif eases off, so their benches run wider
+      return h - 18 * smoothstep(0.1 * this.top, 0.34 * this.top, h);
     }
 
     // which band a height (with the dip) falls in
@@ -222,8 +283,49 @@
       // height and its share of slope are drawn once for the whole mountain, so they do not drift from place to place.
       const v = hs + this.dip[0] * x + this.dip[1] * z, n = this.bandOf(v), bh = this.BH[n];
       const U = n + (v - this.B0[n]) / bh, f = U - n;
-      let drop = smoothstep(3, 7, h) * (1 - this.BT[n]) * bh;
-      const gU = Math.hypot(gsx + this.dip[0], gsz + this.dip[1]) / bh;
+      const ter = smoothstep(3, 7, h);
+      let drop = ter * (1 - this.BT[n]) * bh;
+      const gU = Math.hypot(gsx + this.dip[0], gsz + this.dip[1]) / bh, dfx = (gsx + this.dip[0]) / bh, dfz = (gsz + this.dip[1]) / bh;
+      // (below the shore there are no risers, and the sea floor is left as it lies)
+      const sp = this.shapeAt(x, hs, z), rise = ter * (bh - drop), gu = Math.max(gU, 1e-3);
+      // Near a riser, on either side of it, the finer gullies are smoothed away: its top is level and nothing narrow
+      // stands on its lip, and (the same on both sides) the riser keeps its full height.
+      const near = Math.min(f, 1 - f) / gu, m = sp[SH.gully] * lerp(sp[SH.fine], 1, smoothstep(0.5, sp[SH.cap] + 4, near));
+      let dh = -(h - hs) * (1 - m);
+      gx -= (gx - gsx) * (1 - m); gz -= (gz - gsz) * (1 - m);
+      // and the bench is level for a way back from the lip, rising after that toward the next riser's foot: in the
+      // terraces in level steps a hop high, and in the vents in columns standing at a few heights
+      const c = clamp(sp[SH.cap] * gu, 0, 0.4), stw = sp[SH.step], ns = rise > 0.6 ? Math.max(1, Math.round(rise / (1.3 + 0.2 * this.M.n2(x / 40 + 3, z / 40)))) : 0;
+      const wob = ns ? (0.4 / ns) * this.M.n2(x / 11 - 7, z / 11 + 2) : 0;
+      const prof = (ff) => {
+        if (ff <= c) return 0;
+        const u = Math.min(1, (ff - c) / (1 - c));
+        return stw > 0.01 && ns ? lerp(u, Math.ceil(clamp(u + wob * (1 - u), 0, 1) * ns - 1e-9) / ns, stw) : u;
+      };
+      const pf = prof(f);
+      dh -= rise * (f - pf);
+      // (the slope given out stays the hillside's own, levelled or not, so it still says which way is up)
+      for (let q = 0; q < 2; q++) {
+        const w = sp[q ? SH.joint : SH.cols];
+        if (w < 0.01) continue;
+        // the nearest column (or block): the whole of it stands at the height its middle would, raised by a few steps
+        const S = q ? 2.4 : 1.4, ci = Math.floor(x / S), cj = Math.floor(z / S);
+        let bd = 1e9, bx = 0, bz = 0, bhsh = 0;
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          const hh = PA.hashInt((ci + a) * 92837111 + q, (cj + b) * 689287499 + this.seed), px = (ci + a + 0.2 + 0.6 * ((hh & 255) / 255)) * S, pz = (cj + b + 0.2 + 0.6 * (((hh >>> 8) & 255) / 255)) * S;
+          const d = (px - x) * (px - x) + (pz - z) * (pz - z);
+          if (d < bd) { bd = d; bx = px; bz = pz; bhsh = hh; }
+        }
+        const fc = f + (bx - x) * dfx + (bz - z) * dfz;
+        if (fc <= 0 || fc >= 1) continue;
+        // never close to a riser's foot (which would make it shorter) nor at a lip
+        const safe = Math.min(smoothstep(1.0, 2.0, Math.min(f, fc) / gu), smoothstep(2.25, 3.25, (1 - Math.max(f, fc)) / gu));
+        if (safe <= 0) continue;
+        const patch = q ? 1 : smoothstep(-0.15, 0.2, this.M.n2(bx / 17 + 9.5, bz / 17 - 3.5));
+        const lv = (bhsh >>> 16) & 3, extra = q ? [0, 0.25, 0.5, 0.25][lv] : [0, 0.5, 1.0, 1.5][lv] * patch;
+        dh += w * safe * (rise * (prof(fc) - pf) + extra);
+      }
+      h += dh;
       const h0 = h, gx0 = gx, gz0 = gz;
       // the summit and the shore where the climb begins are flattened into something to stand on
       let pw = 0, py = 0;
@@ -239,6 +341,7 @@
       out[0] = h; out[1] = gx; out[2] = gz;
       // what a tile needs to cut the risers itself: the height before terracing, the band coordinate, the drop
       out[3] = lerp(h0, py, pw); out[4] = U; out[5] = drop; out[6] = gU; out[7] = bh;
+      for (let k = 0; k < sp.length; k++) out[8 + k] = sp[k];
       return out;
     }
     height(x, z) { return this.heightG(x, z)[0]; }
@@ -366,19 +469,26 @@
       const H = new Float32Array(GG), H0 = new Float32Array(GG), UU = new Float64Array(GG), DR = new Float32Array(GG), GU = new Float32Array(GG), BB = new Float32Array(GG);
       const CV = new Float32Array(GG), CW = new Float32Array(GG); // crevasse depth and half width
       const NX = new Float32Array(GG), NZ = new Float32Array(GG); // which way the bands face (downhill)
+      // the shape of the cliffs (SHAPES): lean, roughness, blocks, flutes, and how uneven the ground is
+      const SL = new Float32Array(GG), SR = new Float32Array(GG), SJ = new Float32Array(GG), SF = new Float32Array(GG), SB = new Float32Array(GG);
+      const HC = new Float32Array(GG); // the height with no crevasse cut in it
       for (let j = 0; j < GN; j++) {
         for (let i = 0; i < GN; i++) {
           const g = j * GN + i, x = gx0 + i * XZ, z = gz0 + j * XZ, o = this.heightG(x, z);
           H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
+          SL[g] = o[8 + SH.lean]; SR[g] = o[8 + SH.rough]; SJ[g] = o[8 + SH.joint]; SF[g] = o[8 + SH.flute]; SB[g] = o[8 + SH.bump];
           const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
           this.crevasse(x, z, o, CW, CV, g);
           const f = UU[g] - Math.floor(UU[g]);
-          H[g] = H0[g] - DR[g] * f - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
+          HC[g] = H0[g] - DR[g] * f;
+          H[g] = HC[g] - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
         }
         if ((j & 7) === 7) yield;
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
-      const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
+      // (a broken ledge goes in last, over anything built that strays into it, so it can always be crossed)
+      const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ).sort((a, b) => (a.kind === 'ledge') - (b.kind === 'ledge'));
+      const CP = this.spires(H, HC, GN);
       const PL = this.plateaus(H, CW, GN);
 
       // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
@@ -387,20 +497,22 @@
       const density = (ci, k, cj) => {
         const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
         const h0 = H0[g], U = UU[g], dr = DR[g], gu = GU[g], f = U - Math.floor(U);
-        const pl = PL[g];
+        const pl = PL[g], cp = CP[g];
+        // what was too narrow to stand on a top is gone
+        if (cp === cp && y > cp) return Math.min(-0.5, cp - y);
         // the flat top of a pillar: open above it, solid for a little way below it
         if (pl === pl) {
           if (y > pl) return Math.min(-0.5, pl - y);
           if (y > Math.max(H[g] - 0.5, pl - 2.5)) return 0.5;
         }
-        const w = 0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2);
+        const w = (0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2)) * SB[g];
         if (dr < 3.2) return H[g] - y + 0.3 * w;
         const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
         let disp = 0, wr = 0;
         if (near < 2.4) {
           wr = smoothstep(2.4, 1.3, near);
           const base = dAbove < dBelow ? h0 - dr * f : h0 - dr * f - dr, r = (y - base) / dr;
-          if (r > -0.05 && r < 1.05) disp = wr * C.face(x, y, z, r, base, NX[g], NZ[g]);
+          if (r > -0.05 && r < 1.05) disp = wr * C.face(x, y, z, r, base, NX[g], NZ[g], SL[g], SR[g], SJ[g], SF[g]);
         }
         // a crevasse's walls get pockets too, by widening it there
         let hw = CW[g];
@@ -430,7 +542,7 @@
       for (let cj = -1; cj <= TN; cj++) for (let ci = -1; ci <= TN; ci++) {
         const g = (cj + PAD) * GN + (ci + PAD), c = (cj + 1) * CN + (ci + 1);
         klo[c] = Math.max(Math.floor(BOTTOM / YL), Math.floor((lo[g] - 0.7) / YL));
-        khi[c] = Math.ceil((hi[g] + 0.7) / YL);
+        khi[c] = Math.max(klo[c], Math.ceil((hi[g] + 0.7) / YL)); // (sea floor deeper than the rock is kept)
       }
       // what people built reaches above and below the ground it stands on
       const gi0 = tx * TN, gj0 = tz * TN;
@@ -446,7 +558,7 @@
       for (let c = 0; c < NC; c++) { if (klo[c] < kmin) kmin = klo[c]; if (khi[c] > kmax) kmax = khi[c]; }
       kmin -= 3; kmax += 3;
       const NL = kmax - kmin + 1, D = scratch('D', NC * NL).fill(NaN);
-      // the ruins, as cells: 1 stone, 2 kept open
+      // the ruins, as cells: 1 the mountain's own rock (a broken ledge's face), 2 kept open, 3 lining, 4 + tone stone
       const RO = new Uint8Array(NC * NL);
       let anyRuin = false;
       for (const R of rz) {
@@ -468,7 +580,7 @@
         let v = D[idx];
         if (v !== v) {
           const ro = anyRuin ? RO[idx] : 0;
-          v = D[idx] = ro >= 4 ? 1 : ro === 2 ? -1 : density(ci, k, cj);
+          v = D[idx] = ro >= 4 || ro === 1 ? 1 : ro === 2 ? -1 : density(ci, k, cj);
         }
         return v;
       };
@@ -571,7 +683,8 @@
       const EC = scratch('E', NC * NL * 4).fill(NaN), RAW = new Float64Array(4);
       const rawExt = (ci, k, cj, out) => {
         const d0 = dv(ci, k, cj), xc = X0 + (ci + 0.5) * XZ, zc = Z0 + (cj + 0.5) * XZ, h = XZ / 2;
-        if (d0 >= 1 && ruin(ci, k, cj)) { out[0] = xc - h; out[1] = xc + h; out[2] = zc - h; out[3] = zc + h; return out; }
+        const rv = d0 >= 1 ? ruinV(ci, k, cj) : 0;
+        if (rv >= 4 || rv === 1) { out[0] = xc - h; out[1] = xc + h; out[2] = zc - h; out[3] = zc + h; return out; }
         const off = (d1) => clamp((d0 / (d0 - d1)) * XZ, 0.06, h);
         let d;
         out[0] = (d = dv(ci - 1, k, cj)) > 0 ? xc - h : xc - off(d);
@@ -603,7 +716,8 @@
             if (CAP[o + 2] < cz0) cz0 = CAP[o + 2];
             if (CAP[o + 3] > cz1) cz1 = CAP[o + 3];
           }
-          if (any) {
+          // (a broken ledge's face is laid flat on purpose, and keeps to its plane)
+          if (any && ruinV(ci, k, cj) !== 1) {
             if (!solid(ci - 1, k, cj)) RAW[0] = Math.max(RAW[0], cx0);
             if (!solid(ci + 1, k, cj)) RAW[1] = Math.min(RAW[1], cx1);
             if (!solid(ci, k, cj - 1)) RAW[2] = Math.max(RAW[2], cz0);
@@ -889,6 +1003,35 @@
       };
     }
 
+    // Spires: whatever stands up out of the ground narrower than a body could stand on (a needle, a fin, the frayed
+    // crest of a spur) is taken down to the ground round it: the heights are opened (the lowest within a square two
+    // and a half metres across, then the highest of those), which leaves any broader shape as it was. A riser is a
+    // step, not a spire, and keeps its height; crevasses are left out of it, so the strip between one and a lip is
+    // not taken for a fin. For the tile's grid of heights H (and HC, without crevasses): per cell, the height the
+    // rock is cut down to, or NaN; H is lowered to match.
+    spires(H, HC, GN) {
+      const R = 3, A = new Float32Array(GN * GN), B = new Float32Array(GN * GN), CP = new Float32Array(GN * GN).fill(NaN);
+      const pass = (src, dst, fn, init, dx) => {
+        for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+          let v = init;
+          for (let d = -R; d <= R; d++) {
+            const ii = dx ? i + d : i, jj = dx ? j : j + d;
+            if (ii < 0 || jj < 0 || ii >= GN || jj >= GN) continue;
+            v = fn(v, src[jj * GN + ii]);
+          }
+          dst[j * GN + i] = v;
+        }
+      };
+      pass(HC, A, Math.min, 1e9, true); pass(A, B, Math.min, 1e9, false);
+      pass(B, A, Math.max, -1e9, true); pass(A, B, Math.max, -1e9, false);
+      for (let g = 0; g < GN * GN; g++) {
+        if (HC[g] - B[g] < 0.6) continue;
+        const c = Math.ceil(B[g] / YL) * YL;
+        CP[g] = c; if (H[g] > c) H[g] = c;
+      }
+      return CP;
+    }
+
     // Narrow tops: a pillar, the crest of a fin or the tip of a spur, where the ground falls away on most sides within
     // a couple of metres. Erosion leaves these as needles, which nothing could stand on. Each one is given a flat top
     // at its highest point, as wide as the ground within a metre of that height, and a pillar that stands clear of most
@@ -931,7 +1074,7 @@
       // up on the ridge the benches are narrow and split more often, by cracks a body can jump
       const hi = this.summit ? smoothstep(0.72, 0.86, o[0] / this.summit.y) : 0, g0 = -0.02 - 0.3 * hi;
       const gate = this.M.n2(x / 52 + 11.5, z / 52 - 23.5);
-      if (gate < g0) return;
+      if (gate < g0 + 0.45 * (1 - o[8 + SH.crev])) return;
       const wn = this.M.n2(x / 90 - 4.5, z / 90 + 9.5);
       let hw = wn > 0.2 ? 2.8 + 0.9 * smoothstep(0.2, 0.6, wn) : 0.8 + 1.3 * smoothstep(-0.6, 0.2, wn);
       hw += (0.8 + 0.5 * smoothstep(-0.4, 0.4, wn) - hw) * hi;
