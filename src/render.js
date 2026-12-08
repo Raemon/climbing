@@ -138,6 +138,9 @@
   }
   const copyLook = (t) => JSON.parse(JSON.stringify(t));
 
+  // the width of a hand's grip on an edge: four fingers, or two
+  const HAND_W = 0.085, HAND_W2 = 0.045;
+
   class Renderer {
     constructor(canvas, opts) {
       THREE = root.THREE;
@@ -302,19 +305,22 @@
         scene.add(this.motes);
       }
 
-      // ---- where each hand would land: an inked ring round a spot of colour
+      // ---- where each hand would land: a white line along the edge as wide as the hand that would take it, glowing out
       this.marks = [];
       for (let i = 0; i < 2; i++) {
-        const u = { uCol: { value: new THREE.Color(1, 1, 1) }, uA: { value: 0 } };
+        const u = { uA: { value: 0 }, uLen: { value: 0.08 }, uG: { value: 0.01 }, uCore: { value: 0.002 } };
         const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial(Object.assign({
           uniforms: u, depthTest: false, fog: false,
           vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: `varying vec2 vUv; uniform vec3 uCol; uniform float uA;
-            void main(){ vec2 p = vUv * 2.0 - 1.0; float r = length(p) + 0.04 * sin(atan(p.y, p.x) * 3.0 + 1.3);
-              float ring = 1.0 - smoothstep(0.03, 0.1, abs(r - 0.7)); float core = 1.0 - smoothstep(0.2, 0.42, r);
-              gl_FragColor = vec4(uCol * core * uA * 2.6, ring * uA * 0.9); }`,
+          fragmentShader: `varying vec2 vUv; uniform float uA, uLen, uG, uCore;
+            void main(){ vec2 p = (vUv - 0.5) * vec2(uLen + 2.0 * uG, 2.0 * uG);
+              float d = length(vec2(max(abs(p.x) - 0.5 * uLen, 0.0), p.y));
+              float core = 1.0 - smoothstep(uCore, uCore * 1.8, d), glow = exp(-3.2 * d / uG) * (1.0 - smoothstep(0.7, 1.0, d / uG));
+              float a = clamp(core + glow * 0.55, 0.0, 1.0) * uA;
+              gl_FragColor = vec4(vec3(core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
         }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true })));
         m.renderOrder = 20; m.visible = false; m.frustumCulled = false; m.userData.u = u; m.userData.a = 0;
+        m.userData.axis = new THREE.Vector3(1, 0, 0);
         scene.add(m); this.marks.push(m);
       }
 
@@ -1007,15 +1013,33 @@
 
       // grip markers
       for (let i = 0; i < 2; i++) {
-        const m = this.marks[i], t = s.marks && s.marks[i];
-        const target = t ? 1 : 0; m.userData.a += (target - m.userData.a) * (1 - Math.exp(-18 * dt));
-        if (t) { m.position.set(t.x, t.y, t.z); m.userData.cls = t.cls; }
-        m.visible = m.userData.a > 0.01;
+        const m = this.marks[i], t = s.marks && s.marks[i], ud = m.userData;
+        const target = t ? 1 : 0; ud.a += (target - ud.a) * (1 - Math.exp(-18 * dt));
+        if (t) {
+          // the span of the edge the fingers would cover, centred on the hold and kept on the edge
+          const L = t.L, w = t.two ? HAND_W2 : HAND_W, at = L ? (L.alongZ ? t.z : t.x) : 0;
+          let a0 = at - w / 2, a1 = at + w / 2;
+          if (L) { if (a0 < L.lo) { a1 = Math.min(L.hi, a1 + L.lo - a0); a0 = L.lo; } if (a1 > L.hi) { a0 = Math.max(L.lo, a0 - (a1 - L.hi)); a1 = L.hi; } }
+          const c = (a0 + a1) / 2, out = 0.004;
+          m.position.set(L && !L.alongZ ? c : t.x, t.y + 0.002, L && L.alongZ ? c : t.z);
+          m.position.x += (t.nx || 0) * out; m.position.z += (t.nz || 0) * out;
+          ud.axis.set(L && L.alongZ ? 0 : 1, 0, L && L.alongZ ? 1 : 0); ud.len = Math.max(0.02, a1 - a0);
+        }
+        m.visible = ud.a > 0.01;
         if (m.visible) {
-          const d = m.position.distanceTo(cam.position); m.scale.setScalar(d * 0.04); m.quaternion.copy(cam.quaternion);
-          const c = m.userData.u.uCol.value, cls = m.userData.cls;
-          if (cls === 2) c.setRGB(1.0, 0.85, 0.45); else if (cls === 1) c.setRGB(1.0, 0.5, 0.12); else c.setRGB(1.0, 0.16, 0.1);
-          m.userData.u.uA.value = m.userData.a * 0.9;
+          // laid along the edge and turned about it to face the eye; the glow keeps a steady size on screen
+          const d = m.position.distanceTo(cam.position), ax = ud.axis, v = this._v.copy(cam.position).sub(m.position).normalize();
+          const up = this._v2.crossVectors(v, ax), ul = up.length();
+          if (ul > 1e-4) {
+            up.multiplyScalar(1 / ul);
+            const nz = this._v3.crossVectors(ax, up);
+            this._mm = this._mm || new THREE.Matrix4();
+            this._mm.makeBasis(ax, up, nz); m.quaternion.setFromRotationMatrix(this._mm);
+          }
+          const g = d * 0.012, U2 = ud.u;
+          U2.uLen.value = ud.len; U2.uG.value = g; U2.uCore.value = d * 0.0016;
+          m.scale.set(ud.len + 2 * g, 2 * g, 1);
+          U2.uA.value = ud.a;
         }
       }
 
