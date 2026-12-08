@@ -1983,7 +1983,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     // the ruin as cells
     finish() {
-      if (!this.ops.length && !this.extras.length) return null;
+      if (!this.ops.length && !this.extras.length && !this.props.length) return null;
       let i0 = 1e9, i1 = -1e9, j0 = 1e9, j1 = -1e9, k0 = 1e9, k1 = -1e9;
       const cells = (o) => [Math.round(o.x0 / XZ), Math.round(o.x1 / XZ) - 1, Math.round(o.z0 / XZ), Math.round(o.z1 / XZ) - 1, Math.round(o.y0 / YL), Math.round(o.y1 / YL) - 1];
       for (const o of this.ops) {
@@ -2007,6 +2007,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // how far it reaches, in metres (things standing on their own too)
       let x0 = i0 * XZ, x1 = (i1 + 1) * XZ, z0 = j0 * XZ, z1 = (j1 + 1) * XZ;
       for (const e of this.extras) { x0 = Math.min(x0, e.x0); x1 = Math.max(x1, e.x1); z0 = Math.min(z0, e.z0); z1 = Math.max(z1, e.z1); }
+      for (const p of this.props) {
+        const xs = p.parts ? p.parts.flatMap((q) => (q.k === 'sheet' ? [q.c[0]] : [q.a[0], q.b[0]])).map((v) => v + p.x) : [p.x === undefined ? p.ax : p.x];
+        const zs = p.parts ? p.parts.flatMap((q) => (q.k === 'sheet' ? [q.c[2]] : [q.a[2], q.b[2]])).map((v) => v + p.z) : [p.z === undefined ? p.az : p.z];
+        x0 = Math.min(x0, ...xs) ; x1 = Math.max(x1, ...xs); z0 = Math.min(z0, ...zs); z1 = Math.max(z1, ...zs);
+      }
       out.box = { x0, x1, z0, z1 };
       return out;
     }
@@ -2014,6 +2019,41 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
   const snap = (v) => Math.round(v / XZ) * XZ;
   const snapY = (v) => Math.round(v / YL) * YL;
+
+  // which scenes each stretch has, and how often
+  const SCENES = {
+    cistern: { camp: 3, ladder: 2, pack: 2, memorial: 1, quarry: 1 },
+    galleries: { quarry: 3, garden: 2, camp: 2, shrine: 1, ladder: 1 },
+    aviary: { bones: 2, shrine: 2, camp: 1, memorial: 1, pack: 1 },
+    foundry: { bones: 3, quarry: 2, camp: 1, pack: 2 },
+    choir: { shrine: 3, garden: 3, memorial: 1, camp: 1 },
+    glass: { memorial: 3, camp: 2, pack: 2, ladder: 1, bones: 1 },
+    crown: { memorial: 3, shrine: 2, camp: 1, pack: 2 },
+    summit: { shrine: 1 },
+  };
+  // those that stand at the foot of a riser
+  const RISER_SCENES = new Set(['memorial', 'shrine', 'ladder', 'pack']);
+
+  // Small things that are only to be seen, not touched: wood, cloth, iron, bone, rope. Gathered into one prop,
+  // { type: 'bits', x, y, z, parts }, its parts placed from (x, y, z) so the whole can be set down on the rock as it
+  // turns out to be under (x, z). Points are given as [x, z] in the world and a height above y.
+  class Bits {
+    // settle: whether to set it down on the rock where it lies (false: it hangs from, or stands on, something built)
+    constructor(D, x, y, z, settle) { this.D = D; this.x = x; this.y = y; this.z = z; this.parts = []; this.settle = settle !== false; }
+    v(p, h) { return [p[0] - this.x, h, p[1] - this.z]; }
+    pole(p, hp, q, hq, r, m) { this.parts.push({ k: 'pole', a: this.v(p, hp), b: this.v(q, hq), r, m }); }
+    box(x0, z0, x1, z1, y0, y1, m) { this.parts.push({ k: 'box', a: [x0 - this.x, y0, z0 - this.z], b: [x1 - this.x, y1, z1 - this.z], m }); }
+    rock(p, r, h, m) { this.parts.push({ k: 'rock', a: [p[0] - r - this.x, 0, p[1] - r - this.z], b: [p[0] + r - this.x, h, p[1] + r - this.z], m }); }
+    // stones piled one on another, each smaller
+    stack(p, n, r) { let y = 0; for (let i = 0; i < n; i++) { const s = r * (1 - i * 0.18), h = s * 1.1; this.parts.push({ k: 'rock', a: [p[0] - s - this.x, y, p[1] - s - this.z], b: [p[0] + s - this.x, y + h, p[1] + s - this.z], m: 'stone' }); y += h * 0.85; } }
+    // a flat sheet (or a slab, given a thickness) centred over p at height h, lying along U and V (unit vectors; a
+    // two-vector is taken as lying flat)
+    sheet(p, h, U, V, hu, hv, m, upright, th) {
+      const u3 = U.length === 2 ? [U[0], 0, U[1]] : U, v3 = V.length === 2 ? [V[0], 0, V[1]] : V;
+      this.parts.push({ k: 'sheet', c: this.v(p, h), u: u3, v: v3, hu, hv, t: th || 0.01, m, upright: !!upright });
+    }
+    done() { if (this.parts.length) this.D.props.push({ type: 'bits', x: this.x, y: this.y, z: this.z, parts: this.parts, settle: this.settle }); this.parts = []; }
+  }
 
   class Ruins {
     constructor(T) { this.T = T; this.seed = PA.hashInt(T.seed, 9001); this.sites = new Map(); }
@@ -2044,7 +2084,28 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     grow(si, sj) {
       const T = this.T, seed = PA.hashInt(this.seed, si * 7919 + sj * 104729), r = new PA.RNG(seed), out = [];
-      if (!r.chance(0.95)) return out;
+      // a waymark on this site is built first, and nothing else is built close round it
+      for (const m of T.marks || []) {
+        if (Math.floor(m.x / SITE) !== si || Math.floor(m.z / SITE) !== sj) continue;
+        const D = new Draft(T, PA.hashInt(seed, 0x77 + m.n), m.x, m.z);
+        this.waymark(D, m);
+        const R = D.finish();
+        if (R) out.push(R);
+      }
+      this.more(si, sj, seed, out);
+      this.along(si, sj, seed, out);
+      this.scene(si, sj, seed, out);
+      return out;
+    }
+
+    nearMark(x, z, d) { for (const m of this.T.marks || []) if (Math.hypot(x - m.x, z - m.z) < d) return true; return false; }
+    // whether a ruin R comes within m metres of any in out
+    crowds(out, R, m) { return out.some((o) => o.box.x0 < R.box.x1 + m && R.box.x0 < o.box.x1 + m && o.box.z0 < R.box.z1 + m && R.box.z0 < o.box.z1 + m); }
+
+    // what used to be all that grew on a site: a building, or something across a crevasse or against a riser
+    more(si, sj, seed, out) {
+      const T = this.T, r = new PA.RNG(seed);
+      if (!r.chance(0.95)) return;
       // a crevasse running through the site is the first thing to build over
       let cv = null;
       for (let i = 0; i < 60 && !cv; i++) {
@@ -2062,7 +2123,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (want === 'bench') { const m = (g.above - g.below) / 2; x += g.nx * m; z += g.nz * m; }
         else if (want === 'riser') { const m = g.above - r.range(1.2, 2.0); x += g.nx * m; z += g.nz * m; }
         x = snap(x); z = snap(z);
-        if (T.nearPad(x, z, 12)) continue;
+        if (T.nearPad(x, z, 12) || this.nearMark(x, z, 16)) continue;
         g = this.ground(x, z);
         const D = new Draft(T, PA.hashInt(seed, tries + 1), x, z);
         let ok = false;
@@ -2072,7 +2133,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         else ok = this.building(D, g);
         if (!ok) continue;
         const R = D.finish();
-        if (R) out.push(R);
+        if (R && !this.crowds(out, R, 1)) out.push(R);
       }
       // high up, where the benches are narrow and little else fits, a second thing against a riser
       const top = T.summit ? (T.height((si + 0.5) * SITE, (sj + 0.5) * SITE) / T.summit.y - 0.66) / 0.1 : 0;
@@ -2081,15 +2142,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (g.h < 2.5 || g.drop < 5) continue;
         const m = g.above - r.range(1.2, 2.0);
         x = snap(x + g.nx * m); z = snap(z + g.nz * m);
-        if (T.nearPad(x, z, 12)) continue;
+        if (T.nearPad(x, z, 12) || this.nearMark(x, z, 16)) continue;
         g = this.ground(x, z);
         if (g.crev.hw > 0 || g.above < 0.7 || g.above > 2.4) continue;
         const D = new Draft(T, PA.hashInt(seed, tries + 101), x, z);
         if (!this[r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
         const R = D.finish();
-        if (R && !out.some((o) => o.box.x0 < R.box.x1 + 2 && R.box.x0 < o.box.x1 + 2 && o.box.z0 < R.box.z1 + 2 && R.box.z0 < o.box.z1 + 2)) out.push(R);
+        if (R && !this.crowds(out, R, 2)) out.push(R);
       }
-      return out;
     }
 
     // the uphill direction snapped to an axis: [ax, az] and the one across it
@@ -2425,6 +2485,409 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // one small room, low door
     hut(c) { this.huts(c, true); }
 
+    // ------------------------------------------------------------ waymarks
+    // How a waymark is laid out, worked out from the mark alone so that the ruin built on its site, the lights the
+    // renderer keeps burning on it and the shape it draws of it from far off all agree. a: the axis toward the riser
+    // above, b: the one across it. solids: what to draw of it from far off ({ a: [x0, y0, z0, x1, y1, z1], m }),
+    // signals: what burns or hangs on it, seen from anywhere (beacon, lamp, smoke, flags).
+    plan(m) {
+      if (m.plan) return m.plan;
+      const T = this.T, g = this.ground(m.x, m.z), { a, b } = this.axes(g), r = new PA.RNG(PA.hashInt(T.seed, 0x3a7 + m.n * 31));
+      const x = m.x, z = m.z, yf = snapY(T.height(x, z));
+      const at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const rect = (t0, t1, s0, s1, y0, y1, mm) => { const p = at(t0, s0), q = at(t1, s1); return { a: [Math.min(p[0], q[0]), y0, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y1, Math.max(p[1], q[1])], m: mm || 'stone' }; };
+      const P = { kind: m.kind, x, z, yf, a, b, at, rect, solids: [], signals: [] };
+      if (m.kind === 'tower') {
+        P.S = 2.5; P.H = snapY(r.range(15, 19));
+        P.solids.push(rect(-P.S, P.S, -P.S, P.S, yf - 1, yf + P.H + 1));
+        const f = at(-0.75, 0);
+        P.signals.push({ type: 'beacon', x: f[0], y: yf + P.H, z: f[1], s: 1.2, h: 46 });
+      } else if (m.kind === 'arch') {
+        P.w = snap(r.range(2.5, 3.5)); P.pw = 1.5; P.H = snapY(r.range(10, 12.5));
+        P.solids.push(rect(-0.75, 0.75, -P.w - P.pw, -P.w, yf - 1, yf + P.H), rect(-0.75, 0.75, P.w, P.w + P.pw, yf - 1, yf + P.H), rect(-1, 1, -P.w - P.pw - 0.5, P.w + P.pw + 0.5, yf + P.H, yf + P.H + 1.5));
+        // lamps hung under the lintel, and flags from its ends down to the ground either side
+        for (const sd of [-1, 1]) {
+          const l = at(0, sd * P.w * 0.45);
+          P.signals.push({ type: 'lamp', x: l[0], y: yf + P.H - 1.1, z: l[1], chain: 1.1, s: 2.6 });
+          const e = at(0, sd * (P.w + P.pw + 0.5)), q = at(r.range(-2, 2), sd * (P.w + P.pw + r.range(5, 7)));
+          P.signals.push({ type: 'flags', ax: e[0], ay: yf + P.H + 1.2, az: e[1], bx: q[0], by: yf + 0.4, bz: q[1], sag: 0.6, road: 'low', peg: true });
+        }
+        // and a fire kept before it, its smoke a sign from far off
+        const fp = at(-2.5, 0);
+        P.signals.push({ type: 'beacon', x: fp[0], y: snapY(T.height(fp[0], fp[1])), z: fp[1], s: 0.8, h: 34, settle: true });
+        const u = at(0.3, -P.w), v = at(0.3, P.w);
+        P.signals.push({ type: 'flags', ax: u[0], ay: yf + P.H - 0.3, az: u[1], bx: v[0], by: yf + P.H - 0.3, bz: v[1], sag: 1.2, road: 'low' });
+      } else if (m.kind === 'tree') {
+        P.H = r.range(13, 16); P.tw = 0.55;
+        P.solids.push(rect(-P.tw, P.tw, -P.tw, P.tw, yf - 1, yf + P.H - 3, 'wood'), rect(-4.5, 4.5, -4.5, 4.5, yf + P.H - 5, yf + P.H + 1.5, 'leaf'));
+        // someone is camped at its foot: their smoke shows from a long way off
+        const c = at(-3, r.sign() * 1.5);
+        P.camp = { x: c[0], z: c[1] };
+        P.signals.push({ type: 'smoke', x: c[0], y: snapY(T.height(c[0], c[1])) + 0.4, z: c[1], h: 30, w: 0.5 });
+      } else {
+        P.S = 0.75; P.H = snapY(r.range(11, 14));
+        P.solids.push(rect(-P.S, P.S, -P.S, P.S, yf - 1, yf + P.H), rect(-1, 1, -1, 1, yf + P.H, yf + P.H + 0.75));
+        P.signals.push({ type: 'lamp', x, y: yf + P.H + 0.79, z, s: 3.2 });
+        P.signals.push({ type: 'smoke', x, y: yf + P.H + 1.0, z, h: 26, w: 0.3 });
+        // flags from the cap out to pegs all round
+        for (let q = 0; q < 4; q++) {
+          const ang = q * Math.PI / 2 + Math.PI / 4, ex = x + Math.cos(ang) * 0.9, ez = z + Math.sin(ang) * 0.9, d = r.range(6, 8);
+          P.signals.push({ type: 'flags', ax: ex, ay: yf + P.H + 0.6, az: ez, bx: x + Math.cos(ang) * d, by: snapY(T.height(x + Math.cos(ang) * d, z + Math.sin(ang) * d)) + 0.4, bz: z + Math.sin(ang) * d, sag: 0.5, road: 'low', peg: true });
+        }
+      }
+      return (m.plan = P);
+    }
+
+    // the waymark itself, in stone (and wood) on its site
+    waymark(D, m) {
+      const P = this.plan(m), r = D.r, { yf, at } = P;
+      D.tone = m.tone; D.kind = 'waymark: ' + m.kind;
+      const box = (t0, t1, s0, s1, y0, y1, v) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], v, false); };
+      const stone = (t0, t1, s0, s1, y0, y1, tone) => box(t0, t1, s0, s1, y0, y1, STONE + (((tone === undefined ? m.tone : tone) % 8) + 8) % 8);
+      const bar = (t0, s0, t1, s1, y0, y1, kind) => { const p = at(t0, s0), q = at(t1, s1); D.bar(p[0], q[0], y0, y1, p[1], q[1], kind); };
+      const bits = new Bits(D, P.x, yf, P.z, false);
+      if (m.kind === 'tower') {
+        // a watchtower, kept: a fire burns on its top. A crawl in at the foot, rungs up the inside, a hatch to the roof.
+        const S = P.S, H = P.H, th = 0.5;
+        stone(-S, S, -S, S, yf - 2.5, yf + H + 1);
+        box(-S + th, S - th, -S + th, S - th, yf, yf + H + 2, AIR);
+        stone(-S, S, -S, S, yf - 1, yf);
+        box(-S - 0.1, -S + th + 0.1, -0.5, 0.5, yf, yf + 1.25, 0);
+        D.hint(...at(-S - 1.2, 0).slice(0, 1), yf, at(-S - 1.2, 0)[1], 'crouch');
+        // the roof, with a hatch over the rungs, and crenels round it
+        stone(-S + th, S - th - 1, -S + th, S - th, yf + H - 0.25, yf + H);
+        for (let u = -S; u < S; u += 1.0) {
+          box(-S - 0.1, -S + th + 0.1, u, u + 0.5, yf + H + 0.5, yf + H + 1, 0); box(S - th - 0.1, S + 0.1, u + 0.5, u + 1.0, yf + H + 0.5, yf + H + 1, 0);
+          box(u, u + 0.5, -S - 0.1, -S + th + 0.1, yf + H + 0.5, yf + H + 1, 0); box(u + 0.5, u + 1.0, S - th - 0.1, S + 0.1, yf + H + 0.5, yf + H + 1, 0);
+        }
+        // windows, a landing to rest on, and the rungs
+        for (let y = yf + 3.5; y < yf + H - 2; y += r.range(3, 4)) { const sd = r.sign(), w = snap(r.range(-S + 1, S - 1.5)); box(w, w + 0.5, sd * S - 0.6, sd * S + 0.6, y, y + 1, 0); }
+        for (let ly = yf + r.range(5, 6); ly < yf + H - 3; ly += r.range(5, 6)) stone(-S + th, 0, -S + th, 0, snapY(ly) - 0.25, snapY(ly));
+        for (let y = yf + r.range(1.0, 1.3); y < yf + H + 0.6; y += r.range(0.75, 0.9)) bar(S - th - 0.12, -0.6, S - th - 0.18, 0.6, y - 0.07, y, 'rung');
+        // the keeper's things by the door: firewood stacked, a water jar
+        const wp = at(-S - 0.5, -S + 0.9), wood = new Bits(D, wp[0], yf, wp[1]);
+        for (let i = 0; i < 6; i++) wood.pole(at(-S - 0.5, -S + 0.3 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, at(-S - 0.5, -S + 1.4 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, 0.06, 'wood');
+        wood.done();
+        const jp = at(-S - 0.6, S - 0.7), jar = new Bits(D, jp[0], yf, jp[1]);
+        jar.box(...this.around(jp, 0.18), 0, 0.5, 'clay');
+        jar.done();
+      } else if (m.kind === 'arch') {
+        // a gate standing alone where the old way passed: two piers and a lintel, hung with lamps and flags
+        const w = P.w, pw = P.pw, H = P.H;
+        for (const sd of [-1, 1]) {
+          const s0 = sd < 0 ? -w - pw : w, s1 = sd < 0 ? -w : w + pw;
+          stone(-0.75, 0.75, s0, s1, yf - 2.5, yf + H);
+          // bands of a darker stone up each pier
+          for (let y = yf + 2; y < yf + H - 1; y += 2.5) stone(-0.75, 0.75, s0, s1, y, y + 0.25, m.tone + 3);
+        }
+        stone(-1, 1, -w - pw - 0.5, w + pw + 0.5, yf + H, yf + H + 1.5);
+        stone(-0.5, 0.5, -w, w, yf + H - 0.5, yf + H, m.tone + 3);
+        for (const sg of P.signals) if (sg.type === 'lamp') bits.pole([sg.x, sg.z], sg.y + 0.3 - yf, [sg.x, sg.z], H - 0.5, 0.012, 'iron');
+        // what pilgrims left at its foot: small stacks of stones
+        for (let i = 0; i < 7; i++) { const p = at(r.range(-2.5, 2.5), r.range(-w + 0.4, w - 0.4)), o = new Bits(D, p[0], yf, p[1]); o.stack(p, r.int(2, 4), 0.14); o.done(); }
+      } else if (m.kind === 'tree') {
+        // an old tree, far taller than any other on the mountain; its branches go all the way up
+        const tw = P.tw, top = yf + P.H, x = P.x, z = P.z;
+        D.extras.push({ x0: x - tw, x1: x + tw, y0: yf - 1, y1: top - 2, z0: z - tw, z1: z + tw, kind: 'trunk', thin: false });
+        const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+        let y = yf + r.range(1.6, 2.0), d = r.int(0, 3);
+        while (y < top - 3) {
+          const [dx, dz] = dirs[d], L = r.range(1.2, 2.2), th = r.range(0.08, 0.12);
+          D.bar(dx ? x + dx * tw : x - th, dx ? x + dx * (tw + L) : x + th, y - th * 1.4, y, dz ? z + dz * tw : z - th, dz ? z + dz * (tw + L) : z + th, 'branch');
+          y += r.range(0.6, 0.9);
+          d = (d + r.pick([1, 1, 2, 3])) & 3;
+        }
+        D.props.push({ type: 'tree', veg: 'broadleaf', x, y: top - 7.2, z, s: 3.4, crown: true });
+        // and someone camped at its foot, a while yet: a fire, their bedroll, a pack against the trunk
+        const c = P.camp, cy = snapY(this.T.height(c.x, c.z));
+        D.props.push({ type: 'camp', x: c.x, y: cy, z: c.z, settle: true });
+        D.props.push({ type: 'traveler', pose: 'sit', x: c.x + P.b[0] * 0.9, y: cy, z: c.z + P.b[1] * 0.9, yaw: Math.atan2(-P.b[0], -P.b[1]), seed: PA.hashInt(D.seed, 5), greet: true, settle: true });
+        const cb = new Bits(D, c.x, cy, c.z);
+        cb.pole([c.x - P.b[0] * 1.0 + P.a[0] * 0.8, c.z - P.b[1] * 1.0 + P.a[1] * 0.8], 0.12, [c.x - P.b[0] * 1.0 - P.a[0] * 0.9, c.z - P.b[1] * 1.0 - P.a[1] * 0.9], 0.12, 0.13, 'cloth');
+        cb.box(...this.around(at(-tw - 0.35, 0), 0.2), 0, 0.5, 'cloth2');
+        cb.done();
+      } else {
+        // a standing stone, cut square and banded, raised to mark the way: a lamp burns in the cup on its top
+        const S = P.S, H = P.H;
+        stone(-S, S, -S, S, yf - 2.5, yf + H);
+        for (let y = yf + 1.5; y < yf + H - 1; y += r.pick([1.5, 2, 2.5])) stone(-S, S, -S, S, y, y + 0.25, m.tone + 5);
+        stone(-1, 1, -1, 1, yf + H, yf + H + 0.5); stone(-0.5, 0.5, -0.5, 0.5, yf + H + 0.5, yf + H + 0.75, m.tone + 5);
+        // offerings round its foot
+        for (let i = 0; i < 9; i++) {
+          const ang = (i / 9) * Math.PI * 2 + r.range(-0.2, 0.2), d = r.range(2.2, 3.2), p = [P.x + Math.cos(ang) * d, P.z + Math.sin(ang) * d], o = new Bits(D, p[0], snapY(this.T.height(p[0], p[1])), p[1]);
+          o.stack(p, r.int(2, 4), 0.13); o.done();
+        }
+      }
+      // pegs for the flags
+      for (const sg of P.signals) if (sg.type === 'flags' && sg.peg) { const o = new Bits(D, sg.bx, sg.by - 0.4, sg.bz); o.pole([sg.bx, sg.bz], -0.5, [sg.bx, sg.bz], 0.5, 0.04, 'wood'); o.done(); }
+      bits.done();
+    }
+    // a square r either side of p: [x0, z0, x1, z1]
+    around(p, r) { return [p[0] - r, p[1] - r, p[0] + r, p[1] + r]; }
+
+    // ------------------------------------------------------------ the way up
+    // Cairns along the way the marks set out, one to a site the way passes through, each on a bench near the line, with
+    // a pole and a strip of flags on it to be seen from a little way off: someone has been this way before.
+    along(si, sj, seed, out) {
+      const T = this.T, rt = T.route ? T.route() : null;
+      if (!rt) return;
+      const r = new PA.RNG(PA.hashInt(seed, 0xca1)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
+      let best = null;
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((cx - ax) * dx + (cz - az) * dz) / L2, 0, 1), px = ax + dx * t, pz = az + dz * t;
+        if (Math.floor(px / SITE) === si && Math.floor(pz / SITE) === sj) best = [px, pz];
+      }
+      if (!best || !r.chance(0.9)) return;
+      for (let tries = 0; tries < 14; tries++) {
+        let x = best[0] + r.range(-8, 8), z = best[1] + r.range(-8, 8), g = this.ground(x, z);
+        if (g.h < 2.5 || g.drop < 3 || g.crev.hw > 0 || g.above < 3.5 || g.below < 1.5) continue;
+        x = snap(x); z = snap(z);
+        if (T.nearPad(x, z, 6) || this.nearMark(x, z, 8)) continue;
+        const D = new Draft(T, PA.hashInt(seed, 0xca2 + tries), x, z);
+        this.cairn(D, x, z, true);
+        const R = D.finish();
+        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+      }
+    }
+    cairn(D, x, z, pole) {
+      const r = D.r, y = snapY(this.T.height(x + 0.5, z + 0.5));
+      D.kind = 'cairn';
+      D.stone(x, x + 1, y - 1.5, y + 0.5, z, z + 1, false);
+      const ox = r.pick([0, 0.5]), oz = r.pick([0, 0.5]);
+      D.stone(x + ox, x + ox + 0.5, y + 0.5, y + 1.0, z + oz, z + oz + 0.5, false);
+      if (!pole) return;
+      const bits = new Bits(D, x + ox + 0.25, y + 1.0, z + oz + 0.25, false), px = x + ox + 0.25, pz = z + oz + 0.25;
+      bits.pole([px, pz], 0, [px, pz], 1.7, 0.03, 'wood');
+      bits.done();
+      const a = r.range(0, Math.PI * 2), d = r.range(1.6, 2.4);
+      D.props.push({ type: 'flags', ax: px, ay: y + 2.65, az: pz, bx: px + Math.cos(a) * d, by: y + 0.15, bz: pz + Math.sin(a) * d, sag: 0.12, road: 'low' });
+    }
+
+    // ------------------------------------------------------------ what people left
+    // Small scenes, each a moment of someone else's climb: nothing in them to climb, but something to read. They come
+    // more often near the way the marks set out, and each stretch of the mountain has its own.
+    scene(si, sj, seed, out) {
+      const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0x5ce)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
+      let near = 1e9;
+      const rt = T.route ? T.route() : [];
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((cx - ax) * dx + (cz - az) * dz) / L2, 0, 1);
+        near = Math.min(near, Math.hypot(cx - ax - dx * t, cz - az - dz * t));
+      }
+      if (!r.chance(near < 30 ? 0.6 : 0.25)) return;
+      const place = T.placeAt(cx, T.height(cx, cz), cz), W = SCENES[place] || SCENES.cistern;
+      const kind = r.weighted(Object.entries(W)), foot = RISER_SCENES.has(kind);
+      for (let tries = 0; tries < 10; tries++) {
+        let x = (si + r.range(0.15, 0.85)) * SITE, z = (sj + r.range(0.15, 0.85)) * SITE, g = this.ground(x, z);
+        if (g.h < 2.5 || g.drop < 3 || g.crev.hw > 0) continue;
+        if (foot) { if (g.drop < 5) continue; const m = g.above - r.range(1.6, 2.2); x += g.nx * m; z += g.nz * m; }
+        else { const m = (g.above - g.below) / 2; x += g.nx * m; z += g.nz * m; }
+        x = snap(x); z = snap(z);
+        if (T.nearPad(x, z, 8) || this.nearMark(x, z, 12)) continue;
+        g = this.ground(x, z);
+        if (g.crev.hw > 0 || (foot ? g.above < 1.2 || g.above > 2.6 : g.above < 4.5 || g.below < 2.5)) continue;
+        const D = new Draft(T, PA.hashInt(seed, 0x5cf + tries), x, z);
+        if (!this['s_' + kind](D, g)) continue;
+        const R = D.finish();
+        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+      }
+    }
+
+    // a camp: a ring of stones round a fire, burning (whoever lit it is not far off) or long cold, and what they had
+    s_camp(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g), x = D.x + 0.25, z = D.z + 0.25, y = snapY(T.height(x, z)), lit = r.chance(0.4);
+      const at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s], bits = new Bits(D, x, y, z);
+      D.kind = lit ? 'camp' : 'cold camp';
+      if (lit) {
+        D.props.push({ type: 'camp', x, y, z, settle: true });
+        if (r.chance(0.6)) { const p = at(0, 1.0); D.props.push({ type: 'traveler', pose: 'sit', x: p[0], y, z: p[1], yaw: Math.atan2(-b[0], -b[1]), seed: D.seed, greet: true, settle: true }); }
+      } else {
+        for (let k = 0; k < 7; k++) { const an = (k / 7) * Math.PI * 2, s = r.range(0.08, 0.13); bits.rock([x + Math.cos(an) * 0.42, z + Math.sin(an) * 0.42], s, s * 1.1, 'dark'); }
+        bits.box(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0, 0.03, 'ash');
+        for (let i = 0; i < 3; i++) { const an = r.range(0, 6.3); bits.pole([x + Math.cos(an) * 0.05, z + Math.sin(an) * 0.05], 0.04, [x + Math.cos(an) * 0.3, z + Math.sin(an) * 0.3], 0.05, 0.035, 'char'); }
+      }
+      // a log to sit on, a bedroll, a pot (left upturned when they went), a shelter of two poles and a sheet
+      bits.pole(at(-1.0, -0.8), 0.14, at(-1.0, 0.7), 0.14, 0.14, 'wood');
+      bits.pole(at(0.9, -1.2), 0.12, at(1.1, 0.5), 0.12, 0.13, lit ? 'cloth' : 'cloth2');
+      const pot = at(0.55, -0.6);
+      bits.box(pot[0] - 0.12, pot[1] - 0.12, pot[0] + 0.12, pot[1] + 0.12, 0, 0.2, 'iron');
+      if (r.chance(0.6)) {
+        const s0 = at(1.6, -1.4), s1 = at(1.6, 0.8);
+        bits.pole([s0[0], s0[1]], 0, [s0[0] - a[0] * 0.5, s0[1] - a[1] * 0.5], 1.3, 0.04, 'wood');
+        bits.pole([s1[0], s1[1]], 0, [s1[0] - a[0] * 0.5, s1[1] - a[1] * 0.5], 1.3, 0.04, 'wood');
+        bits.sheet(at(1.7, -0.3), 0.65, [a[0] * 0.68, -0.73, a[1] * 0.68], b, 0.88, 1.15, lit ? 'cloth' : 'cloth2');
+      }
+      bits.done();
+      return true;
+    }
+
+    // where someone fell: a cairn raised at the foot of the face, a post with a strip of faded cloth, and from the
+    // lip above, the rope still hanging, parted a few metres short of the ground
+    s_memorial(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.75) return false;
+      D.kind = 'memorial';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const up = at(g.above + 1.2, 0), top = T.height(up[0], up[1]);
+      if (top - y0 < 4.5) return false;
+      const c = at(-0.75, r.range(-1.5, 1.5));
+      this.cairn(D, snap(c[0]), snap(c[1]), false);
+      D.kind = 'memorial';
+      const post = at(-0.6, r.chance(0.5) ? 1.2 : -1.2), bits = new Bits(D, post[0], y0, post[1]);
+      bits.pole(post, -0.2, post, 1.6, 0.04, 'wood');
+      bits.sheet([post[0] + b[0] * 0.18, post[1] + b[1] * 0.18], 1.3, b, [0, 1, 0], 0.18, 0.2, 'cloth2', true);
+      // the rope: from a peg on the lip, out over it, and straight down the face
+      bits.done();
+      const lean = this.T.C.lean(up[0], up[1]), t = g.above - lean - 0.45, ry = top - y0, end = r.range(2.2, 3.5);
+      const peg = at(g.above + 0.4, 0), lip = at(t, 0), rope = new Bits(D, x, y0, z, false);
+      rope.box(peg[0] - 0.04, peg[1] - 0.04, peg[0] + 0.04, peg[1] + 0.04, ry - 0.1, ry + 0.12, 'iron');
+      rope.pole(peg, ry + 0.06, lip, ry + 0.06, 0.018, 'rope');
+      rope.pole(lip, ry + 0.06, lip, end, 0.018, 'rope');
+      for (let i = 0; i < 3; i++) rope.pole(lip, end + 0.02, [lip[0] + r.range(-0.06, 0.06), lip[1] + r.range(-0.06, 0.06)], end - r.range(0.08, 0.18), 0.006, 'rope');
+      rope.done();
+      // and on the ground under it, the rest of the rope in a heap
+      const h = at(g.above - 0.9, r.range(-0.4, 0.4)), heap = new Bits(D, h[0], y0, h[1]);
+      heap.box(h[0] - 0.25, h[1] - 0.2, h[0] + 0.25, h[1] + 0.2, 0, 0.1, 'rope');
+      heap.done();
+      return true;
+    }
+
+    // a shrine: a niche cut into the foot of the face, lined in stone, with a figure of piled stones in it and little
+    // lamps burning before it, and flags strung from the face out to a pole
+    s_shrine(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.85 || g.drop < 5.5) return false;
+      D.kind = 'shrine';
+      const x = D.x, z = D.z, yf = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const box = (t0, t1, s0, s1, y0, y1, v) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], v, false); };
+      const f = snap(g.above), d = 1.0;
+      box(f - 0.5, f + d + 0.5, -1.0, 1.0, yf - 0.5, yf + 1.75, LINE);
+      box(f - 0.5, f + d, -0.5, 0.5, yf, yf + 1.25, AIR);
+      box(f - 0.5, f + d, -0.5, 0.5, yf - 0.5, yf, STONE + ((D.tone + 2) & 7));
+      const bits = new Bits(D, x, yf, z, false), fig = at(f + d - 0.3, 0);
+      bits.stack(fig, 4, 0.16);
+      for (let i = 0; i < 3; i++) { const p = at(f + 0.1 + r.range(-0.1, 0.1), -0.3 + i * 0.3); D.props.push({ type: 'lamp', x: p[0], y: yf, z: p[1], s: 0.7, small: true }); }
+      const pole = at(r.range(-3.5, -2.5), r.range(-1.5, 1.5)), face = at(f - 0.2, r.range(-1, 1)), pb = new Bits(D, pole[0], yf, pole[1]);
+      pb.pole(pole, -0.2, pole, 2.4, 0.035, 'wood');
+      pb.done();
+      D.props.push({ type: 'flags', ax: face[0], ay: yf + 3.1, az: face[1], bx: pole[0], by: yf + 2.35, bz: pole[1], sag: 0.35, road: r.chance(0.5) ? 'low' : 'high' });
+      bits.done();
+      return true;
+    }
+
+    // a ladder somebody brought to this face: the foot of it still leans there, the rest lies broken where it fell
+    s_ladder(D, g) {
+      const T = this.T, r = D.r, { a, b, cos } = this.axes(g);
+      if (cos < 0.8) return false;
+      D.kind = 'broken ladder';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const bits = new Bits(D, x, y0, z), lean = T.C.lean(...at(g.above, 0)), hgt = r.range(2.2, 2.8), tt = g.above - 0.35 - lean * Math.pow(hgt / g.drop, 1.6), tb = tt - 0.9;
+      for (const s of [-0.22, 0.22]) bits.pole(at(tb, s), 0, at(tt, s), hgt + (s > 0 ? 0 : -0.35), 0.035, 'wood');
+      for (let k = 1; k * 0.3 < hgt - 0.4; k++) if (k % 4 !== 2) { const u = (k * 0.3) / hgt, t = tb + (tt - tb) * u; bits.pole(at(t, -0.22), k * 0.3, at(t, 0.22), k * 0.3, 0.02, 'wood'); }
+      // the upper part, on the ground, its rails snapped at one end
+      const s0 = r.range(-1.5, 1.5), base = at(g.above - 2.4, s0);
+      for (const o of [-0.22, 0.22]) bits.pole(at(g.above - 2.4 + o, s0 - 1.6), 0.04, at(g.above - 2.4 + o, s0 + 1.4 + o), 0.04, 0.035, 'wood');
+      for (let k = 0; k < 9; k++) if (k % 3 !== 1) bits.pole(at(g.above - 2.62, s0 - 1.4 + k * 0.3), 0.05, at(g.above - 2.18, s0 - 1.4 + k * 0.3), 0.05, 0.02, 'wood');
+      void base;
+      bits.done();
+      return true;
+    }
+
+    // a pack, dropped at the foot of a face and never picked up again: its flap open, a flask, a coil of rope
+    s_pack(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'lost pack';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const bits = new Bits(D, x, y0, z), p = at(g.above - 0.6, 0);
+      bits.sheet([p[0], p[1]], 0.22, a, b, 0.17, 0.3, 'cloth2', false, 0.22);
+      const f = at(g.above - 1.1, 0.5);
+      bits.pole(f, 0.05, [f[0] + b[0] * 0.28, f[1] + b[1] * 0.28], 0.07, 0.05, 'iron');
+      const c = at(g.above - 1.2, -0.6);
+      bits.box(c[0] - 0.2, c[1] - 0.2, c[0] + 0.2, c[1] + 0.2, 0, 0.08, 'rope');
+      if (r.chance(0.5)) { const h = at(g.above - 1.6, r.range(-1, 1)); bits.pole(h, 0.03, [h[0] + a[0] * 0.6, h[1] + a[1] * 0.6], 0.03, 0.02, 'wood'); bits.box(h[0] - 0.03, h[1] - 0.03, h[0] + 0.03, h[1] + 0.03, 0.0, 0.1, 'iron'); }
+      bits.done();
+      return true;
+    }
+
+    // a quarry: a block squared and set out on rollers for a sledge that never came back for it, wedges still in a
+    // half-split stone, a mallet put down
+    s_quarry(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'quarry';
+      const x = D.x, z = D.z, yf = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const box = (t0, t1, s0, s1, y0, y1) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], STONE + D.tone, false); };
+      box(-0.5, 0.5, -1.5, 0, yf - 1.5, yf + 1);
+      box(-0.5, 0.5, 0.5, 1.5, yf - 1.5, yf + 0.75);
+      if (r.chance(0.6)) box(-0.5, 0.5, 0.5, 1.0, yf + 0.75, yf + 1.25);
+      const wedges = new Bits(D, x, yf, z, false);
+      for (let i = 0; i < 4; i++) { const p = at(-0.3 + i * 0.2, -0.75); wedges.box(p[0] - 0.03, p[1] - 0.06, p[0] + 0.03, p[1] + 0.06, 1.0, 1.12, 'iron'); }
+      wedges.done();
+      const sl = at(-1.9, 0), bits = new Bits(D, sl[0], yf, sl[1]);
+      // the sledge, with its rollers
+      const s0 = at(-2.2, -1.2), s1 = at(-2.2, 1.2), s2 = at(-1.6, -1.2), s3 = at(-1.6, 1.2);
+      bits.pole(s0, 0.08, s1, 0.08, 0.07, 'wood'); bits.pole(s2, 0.08, s3, 0.08, 0.07, 'wood');
+      for (let i = 0; i < 3; i++) { const u = -0.9 + i * 0.9; bits.pole(at(-2.3, u), 0.18, at(-1.5, u), 0.18, 0.04, 'wood'); }
+      for (let i = 0; i < 3; i++) { const u = r.range(-1.4, 1.4); bits.pole(at(1.2 + i * 0.5, u - 0.5), 0.07, at(1.2 + i * 0.5, u + 0.5), 0.07, 0.07, 'wood'); }
+      const m = at(0.9, r.range(-1.2, 1.2));
+      bits.pole(m, 0.06, [m[0] + a[0] * 0.6, m[1] + a[1] * 0.6], 0.06, 0.025, 'wood');
+      bits.box(m[0] - 0.08, m[1] - 0.08, m[0] + 0.08, m[1] + 0.08, 0, 0.14, 'iron');
+      bits.done();
+      return true;
+    }
+
+    // the bones of something very large, long dead: a spine half sunk in the ground and ribs arching over it
+    s_bones(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'bones';
+      const x = D.x, z = D.z, y0 = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const bits = new Bits(D, x, y0, z), L = r.range(3.5, 5), bend = r.range(-0.6, 0.6), ht = r.range(1.3, 1.8);
+      const sp = (u) => [bend * (u / L) * (u / L), u];
+      let prev = null;
+      for (let u = -L; u <= L + 1e-3; u += 0.5) {
+        const [t, s] = sp(u), p = at(t, s), hy = 0.15 + 0.25 * Math.cos((u / L) * 1.2);
+        if (prev) bits.pole(prev.p, prev.y, p, hy, 0.09, 'bone');
+        prev = { p, y: hy };
+        // ribs: those in the middle the longest, some broken off
+        const k = 1 - Math.abs(u / L);
+        if (k > 0.15 && Math.abs(u) > 0.2) for (const sd of [-1, 1]) {
+          if (r.chance(0.2)) continue;
+          const w = 1.4 * k + 0.4, hh = ht * Math.sqrt(k), q1 = at(t + sd * w * 0.7, s), q2 = at(t + sd * w, s + 0.15);
+          const broken = r.chance(0.25);
+          bits.pole(p, hy, q1, hy + hh, 0.045, 'bone');
+          if (!broken) bits.pole(q1, hy + hh, q2, -0.05, 0.04, 'bone');
+        }
+      }
+      // the skull, at one end, on its side
+      const sk = at(sp(L + 0.7)[0], L + 0.7);
+      bits.rock(sk, 0.5, 0.45, 'bone');
+      bits.rock([sk[0] + b[0] * 0.6, sk[1] + b[1] * 0.6], 0.3, 0.2, 'bone');
+      bits.done();
+      return true;
+    }
+
+    // a garden someone kept: a low wall round a patch of ground, a few trees grown in it, a seat, a jar for water
+    s_garden(D, g) {
+      const T = this.T, r = D.r, { a, b } = this.axes(g);
+      D.kind = 'garden';
+      const x = D.x, z = D.z, yf = snapY(T.height(x, z)), at = (t, s) => [x + a[0] * t + b[0] * s, z + a[1] * t + b[1] * s];
+      const box = (t0, t1, s0, s1, y0, y1) => { const p = at(t0, s0), q = at(t1, s1); D.put(p[0], q[0], y0, y1, p[1], q[1], STONE + D.tone, true); };
+      const W = snap(r.range(2, 3)), H = snap(r.range(1.5, 2)), gate = snap(r.range(-W + 0.5, W - 1.5));
+      box(-H, -H + 0.5, -W, gate, yf - 1, yf + 0.5); box(-H, -H + 0.5, gate + 1, W, yf - 1, yf + 0.5);
+      box(H - 0.5, H, -W, W, yf - 1, yf + 0.5);
+      box(-H, H, -W, -W + 0.5, yf - 1, yf + 0.5); box(-H, H, W - 0.5, W, yf - 1, yf + 0.5);
+      D.fall = this.decay(D, x, z, yf, 0.2);
+      for (let i = r.int(2, 3); i > 0; i--) { const p = at(r.range(-H + 1, H - 1), r.range(-W + 1, W - 1)); D.props.push({ type: 'tree', veg: 'olive', x: p[0], y: yf, z: p[1], s: r.range(0.6, 0.9), settle: true }); }
+      const bits = new Bits(D, x, yf, z), s0 = at(-H + 0.9, -0.6), s1 = at(-H + 0.9, 0.6);
+      bits.pole(s0, 0.4, s1, 0.4, 0.09, 'wood');
+      bits.box(s0[0] - 0.05, s0[1] - 0.05, s0[0] + 0.05, s0[1] + 0.05, 0, 0.36, 'wood'); bits.box(s1[0] - 0.05, s1[1] - 0.05, s1[0] + 0.05, s1[1] + 0.05, 0, 0.36, 'wood');
+      const j = at(H - 1.0, W - 1.0);
+      bits.box(j[0] - 0.16, j[1] - 0.16, j[0] + 0.16, j[1] + 0.16, 0, 0.42, 'clay');
+      bits.done();
+      return true;
+    }
+
     pt(c, u, v) { const p = c.P(u, v); return [p[0], c.yf, p[1]]; }
 
     // how it fell: a slope of collapse through one side, tops worn ragged, a hole or two knocked through
@@ -2588,6 +3051,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.top = PEAK; this.pads = []; this._g = new Float64Array(8);
       this.findSummit();
       this.findStart(r);
+      this.findMarks(new PA.RNG(PA.hashInt(this.seed, 61)));
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -2724,6 +3188,68 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.start = { x: S.x + 200, z: S.z, y: 3, a: 0 };
     }
 
+    // Waymarks: a chain of things built high on the mountain, each a stage of the climb, each higher than the last. Each
+    // stands toward the outer edge of a bench, where the ground round about falls away, so it shows against the sky
+    // from below and a long way off (and the renderer draws it, and its fire or lamps, from anywhere on the mountain), near the line from the last one up toward the summit but
+    // wandering from side to side. What each one is, ruins.js builds (and the renderer lights) from what is kept here:
+    // { x, z, y (the ground), kind, n (its place in the chain), tone }.
+    findMarks(r) {
+      const S = this.summit, st = this.start, out = [], KINDS = ['tower', 'tree', 'arch', 'stele'];
+      for (let i = KINDS.length - 1; i > 0; i--) { const j = r.int(0, i); [KINDS[i], KINDS[j]] = [KINDS[j], KINDS[i]]; }
+      const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
+      let px = st.x, pz = st.z, py = st.y, side = r.sign();
+      for (let n = 0; n < FR.length; n++) {
+        const want = st.y + (S.y - st.y) * FR[n], dx = S.x - px, dz = S.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+        side = r.chance(0.7) ? -side : side;
+        let best = null, bs = -1e9;
+        const found = [];
+        // look for the best place near the height wanted; if there is none, settle for less
+        for (let k = 0; k < 1000; k++) {
+          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, 45 + 20 * lax) + r.range(-15, 15);
+          const x = px + dx * t - uz * w, z = pz + dz * t + ux * w, g = this.heightG(x, z);
+          if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < 3.5 || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
+          // room on the bench: the riser above well back, the edge below a few steps off
+          const f = g[4] - Math.floor(g[4]), gu = Math.max(1e-3, g[6]), above = (1 - f) / gu, below = f / gu;
+          if (above < 5.5 - lax || below < 3.5 || below > 10 + 8 * lax) continue;
+          if (this.crevasseAt(x, z).hw > 0 || out.some((m) => Math.hypot(m.x - x, m.z - z) < 40)) continue;
+          // how far it stands out over what is round it, as seen from below
+          let ring = 0;
+          for (let q = 0; q < 8; q++) ring += this.height(x + Math.cos(q * 0.785) * 22, z + Math.sin(q * 0.785) * 22);
+          const score = g[0] - ring / 8 - Math.abs(g[0] - want) * 0.3 - below * 0.4 - 10 * lax;
+          found.push({ x, z, y: g[0], score });
+          if (score > bs) { bs = score; best = { x, z }; }
+        }
+        if (!best) continue;
+        // the best of those whose top can be seen from the last mark, or from a few steps below it (or from the shore)
+        found.sort((p, q) => q.score - p.score);
+        const pg = this.heightG(px, pz), pl = Math.hypot(pg[1], pg[2]) || 1, eyes = [[px, pz]];
+        for (const d of [3, 6]) eyes.push([px - (pg[1] / pl) * d, pz - (pg[2] / pl) * d]);
+        for (let q = 0; q < Math.min(60, found.length); q++) {
+          const c = found[q];
+          if (c.score < bs - 30) break;
+          if (eyes.some(([ex, ez]) => this.sees(ex, this.height(ex, ez) + 1.6, ez, c.x, c.y + 12, c.z))) { best = c; break; }
+        }
+        const x = Math.round(best.x / XZ) * XZ, z = Math.round(best.z / XZ) * XZ;
+        out.push({ x, z, y: this.height(x, z), kind: KINDS[out.length % KINDS.length], n: out.length, tone: r.int(0, 7) });
+        px = x; pz = z; py = out[out.length - 1].y;
+      }
+      this.marks = out;
+    }
+    // whether nothing of the mountain stands between two points (the coarse height, sampled every few metres)
+    sees(ax, ay, az, bx, by, bz) {
+      const L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 4);
+      for (let i = 1; i < n; i++) {
+        const t = i / n;
+        if (this.height(ax + (bx - ax) * t, az + (bz - az) * t) > ay + (by - ay) * t - 0.5) return false;
+      }
+      return true;
+    }
+    // the way the marks set out, from the shore up through each of them to the summit: [[x, z], ...]
+    route() {
+      if (!this._route) this._route = [[this.start.x, this.start.z], ...this.marks.map((m) => [m.x, m.z]), [this.summit.x, this.summit.z]];
+      return this._route;
+    }
+
     // ------------------------------------------------------------ places
     placeAt(x, y, z) {
       const S = this.summit;
@@ -2770,6 +3296,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
       const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
+      const PL = this.plateaus(H, CW, GN);
 
       // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
       // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
@@ -2777,6 +3304,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const density = (ci, k, cj) => {
         const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
         const h0 = H0[g], U = UU[g], dr = DR[g], gu = GU[g], f = U - Math.floor(U);
+        const pl = PL[g];
+        // the flat top of a pillar: open above it, solid for a little way below it
+        if (pl === pl) {
+          if (y > pl) return Math.min(-0.5, pl - y);
+          if (y > Math.max(H[g] - 0.5, pl - 2.5)) return 0.5;
+        }
         const w = 0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2);
         if (dr < 3.2) return H[g] - y + 0.3 * w;
         const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
@@ -3273,6 +3806,39 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       };
     }
 
+    // Narrow tops: a pillar, the crest of a fin or the tip of a spur, where the ground falls away on most sides within
+    // a couple of metres. Erosion leaves these as needles, which nothing could stand on. Each one is given a flat top
+    // at its highest point, as wide as the ground within a metre of that height, and a pillar that stands clear of most
+    // of what is round it is never narrower than three cells, so a climber who gets there has somewhere to stand. For the tile's grid of terraced heights H: per cell, the
+    // height of the flat top over it, or NaN.
+    plateaus(H, CW, GN) {
+      const PL = new Float32Array(GN * GN).fill(NaN), R = 4, TOP = 2, SPREAD = 3, lo = PAD - 1 - SPREAD, hi = PAD + TN + SPREAD;
+      for (let j = lo; j <= hi; j++) for (let i = lo; i <= hi; i++) {
+        const g = j * GN + i, h = H[g];
+        if (CW[g] > 0 || h < 3) continue;
+        let top = true, low = 0, n = 0;
+        for (let b = -R; b <= R && top; b++) for (let a = -R; a <= R; a++) {
+          const d2 = a * a + b * b;
+          if (d2 > R * R + 1) continue;
+          const v = H[(j + b) * GN + i + a];
+          // the highest within a metre (ties go to the first in the grid, the same from whichever tile it is seen)
+          if (d2 <= TOP * TOP + 1 && (v > h || (v === h && (b < 0 || (b === 0 && a < 0))))) { top = false; break; }
+          n++;
+          if (v < h - 2.5) low++;
+        }
+        if (!top || low < 0.5 * n) continue;
+        // a pillar, standing clear of most of what is round it, is made wider; a point on the edge of a bench only level
+        const P = Math.floor(h / YL) * YL, pillar = low >= 0.7 * n;
+        for (let b = -SPREAD; b <= SPREAD; b++) for (let a = -SPREAD; a <= SPREAD; a++) {
+          if (a * a + b * b > SPREAD * SPREAD + 1) continue;
+          const q = (j + b) * GN + i + a;
+          if (CW[q] > 0 || !(H[q] >= P - 1 || (pillar && Math.abs(a) <= 1 && Math.abs(b) <= 1))) continue;
+          if (!(PL[q] >= P)) PL[q] = P;
+        }
+      }
+      return PL;
+    }
+
     // crevasses: a slot sunk into the middle of a wide bench, running along it. Narrow ones can be jumped; the wide
     // ones mean a drop and a roll, a way round, or whatever was built across them. Writes half width and depth.
     crevasse(x, z, o, CW, CV, g) {
@@ -3340,6 +3906,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         boxes: [], props: [], pieces: [], lanterns: [], hints: [], gates: [gate], lamp: { x: S.x, y: S.y + 2.2, z: S.z },
         bounds: { x0: S.x - 10, x1: S.x + 10, z0: S.z - 10, z1: S.z + 10, y0: S.y - 20, y1: S.y + 10 }, origin: { x: S.x, y: S.y, z: S.z },
       };
+      // the waymarks: their fires, lamps, smoke and flags are kept burning from the start, to be seen from anywhere
+      this.marks = (T.marks || []).map((m) => ({
+        key: 'mark' + m.n, mark: m, place: PA.PLACES[T.placeAt(m.x, m.y, m.z)], seed: PA.hashInt(this.seed, 0x3a7 + m.n), world: this.world, alive: true, dirty: false,
+        boxes: [], props: T.ruins ? T.ruins.plan(m).signals : [], pieces: [], lanterns: [], hints: [], gates: [], lamp: null,
+        bounds: { x0: m.x - 12, x1: m.x + 12, z0: m.z - 12, z1: m.z + 12, y0: m.y - 5, y1: m.y + 25 }, origin: { x: m.x, y: m.y, z: m.z },
+      }));
       this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
@@ -3349,6 +3921,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     begin(all, later) {
       const sp = this.spawn;
       this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
+      for (const c of this.marks) { this.chunks.push(c); this.log.push({ raised: c }); }
       if (later) { sp.y = this.T.height(sp.x, sp.z) + 0.02; this.settled = false; return this.here; }
       this.update(sp.x, sp.z, Infinity, all ? LOAD : NEAR);
       this.settle();
@@ -3426,9 +3999,28 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       W.addLedges(c.boxes);
       W.reledge(this.seam(c).filter((b) => b.chunk !== c));
+      for (const p of c.props) if (p.settle) this.settleProp(p);
+      // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
+      for (const m of this.marks) for (const p of m.props) {
+        if (!p.settle || p.x < t.x0 || p.x >= t.x1 || p.z < t.z0 || p.z >= t.z1) continue;
+        const y = p.y;
+        this.settleProp(p);
+        if (p.y !== y) m.dirty = true;
+      }
       this.tiles.set(c.key, c); this.chunks.push(c);
       this.gatherHints();
       this.log.push({ raised: c });
+    }
+
+    // set something left lying about down on the rock as it turned out to be (the ruin that left it only knew the
+    // height of the ground roughly): onto the top of the highest stone under it within a step of where it was meant
+    // to be
+    settleProp(p) {
+      if (p.y0 === undefined) p.y0 = p.y;
+      const q = this.world.query(p.x - 0.05, p.y0 - 0.6, p.z - 0.05, p.x + 0.05, p.y0 + 0.6, p.z + 0.05, []);
+      let y = -1e9;
+      for (const b of q) if (!b.thin && !b.extra && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
+      if (y > -1e8) p.y = y;
     }
 
     // boxes along the edges of a tile, on both sides: whose ledges change when a neighbour comes or goes
@@ -5707,22 +6299,44 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // wall: the rock; grass: what grows on rock and ground; soil: the ground; acc: the rock's one accent; flower: the ground's
     struct PaPal { vec3 wall; vec3 soil; vec3 grass; vec3 acc; vec3 flower; vec4 rock; vec4 cov; vec4 more; };
     #define PA_ADD(i, q) { float a_ = (q); o.wall += a_ * uPWall[i]; o.soil += a_ * uPSoil[i]; o.grass += a_ * uPGrass[i]; o.acc += a_ * uPAcc[i]; o.flower += a_ * uPFlower[i]; o.rock += a_ * uPRock[i]; o.cov += a_ * uPCov[i]; o.more += a_ * uPMore[i]; }
-    // which stretch a point is in: bands of height, two flanks on some of them, and the summit; blended across borders
-    PaPal paPal(vec3 p){
+    // t in thirds, the step chosen by d (0..1) so that, block by block, the thirds come out as often as t asks; k: how
+    // far apart the blocks can be told (0: not at all, so t as it is)
+    float paQ(float t, float d, float k){ return mix(t, clamp(floor(t * 3.0 + d) / 3.0, 0.0, 1.0), k); }
+    // which stretch a point is in: bands of height, two flanks on some of them, and the summit. Across a border the
+    // blocks go over a few at a time: some all of one stretch, some a third or two thirds of the way to the next (d: the
+    // block's own draw, k: how far apart blocks can be told from here)
+    PaPal paPal(vec3 p, float d, float k){
       PaPal o; o.wall = vec3(0.0); o.soil = vec3(0.0); o.grass = vec3(0.0); o.acc = vec3(0.0); o.flower = vec3(0.0); o.rock = vec4(0.0); o.cov = vec4(0.0); o.more = vec4(0.0);
       float jit = (paN3(p * 0.035) - 0.5) * 10.0 + (paN3(p * 0.19 + 7.0) - 0.5) * 3.0;
-      float tp = max(uPlace.w, 1.0), f = (p.y + jit) / tp, e = 2.0 / tp;
-      float t1 = smoothstep(uTiers.x - e, uTiers.x + e, f), t2 = smoothstep(uTiers.y - e, uTiers.y + e, f);
-      float t3 = smoothstep(uTiers.z - e, uTiers.z + e, f), t4 = smoothstep(uTiers.w - e, uTiers.w + e, f);
-      float s2 = smoothstep(0.2, 0.3, sin(atan(p.z - uPlace.z, p.x - uPlace.x) - uStartA));
-      float sm = (1.0 - smoothstep(37.0, 43.0, length(p.xz - uPlace.xz) + jit * 0.3)) * smoothstep(uPlace.y - 12.0, uPlace.y - 8.0, p.y + jit * 0.3), k = 1.0 - sm;
-      PA_ADD(0, (1.0 - t1) * k) PA_ADD(1, (t1 - t2) * (1.0 - s2) * k) PA_ADD(2, (t1 - t2) * s2 * k)
-      PA_ADD(3, (t2 - t3) * (1.0 - s2) * k) PA_ADD(4, (t2 - t3) * s2 * k) PA_ADD(5, (t3 - t4) * k) PA_ADD(6, t4 * k) PA_ADD(7, sm)
+      float tp = max(uPlace.w, 1.0), f = (p.y + jit) / tp, e = mix(2.0, 7.0, k) / tp;
+      float t1 = paQ(smoothstep(uTiers.x - e, uTiers.x + e, f), d, k), t2 = paQ(smoothstep(uTiers.y - e, uTiers.y + e, f), d, k);
+      float t3 = paQ(smoothstep(uTiers.z - e, uTiers.z + e, f), d, k), t4 = paQ(smoothstep(uTiers.w - e, uTiers.w + e, f), d, k);
+      float s2 = paQ(smoothstep(0.1, 0.4, sin(atan(p.z - uPlace.z, p.x - uPlace.x) - uStartA)), fract(d * 7.31), k);
+      float sm = paQ((1.0 - smoothstep(35.0, 45.0, length(p.xz - uPlace.xz) + jit * 0.3)) * smoothstep(uPlace.y - 13.0, uPlace.y - 7.0, p.y + jit * 0.3), fract(d * 3.7), k);
+      float ks = 1.0 - sm;
+      PA_ADD(0, (1.0 - t1) * ks) PA_ADD(1, (t1 - t2) * (1.0 - s2) * ks) PA_ADD(2, (t1 - t2) * s2 * ks)
+      PA_ADD(3, (t2 - t3) * (1.0 - s2) * ks) PA_ADD(4, (t2 - t3) * s2 * ks) PA_ADD(5, (t3 - t4) * ks) PA_ADD(6, t4 * ks) PA_ADD(7, sm)
       return o;
     }
 
     // c made v times as bright and s times as rich: the one way a surface's colour is let vary, so its hue holds
     vec3 paTone(vec3 c, float v, float s){ float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return max(mix(vec3(l), c, s) * v, 0.0); }
+
+    // Every block of the mountain is one stone of one colour. Its shade is the stretch's own, moved a little: lighter or
+    // darker, richer or duller, warmer (toward the stretch's earth) or cooler (toward grey), by drifts a few metres
+    // across, so that a face reads as patches of kindred stones; and each block is moved a little more on its own, so no
+    // two neighbours are quite alike. b: the block's centre; h: its own draws; k: how far apart blocks can be told
+    void paBlockPal(inout PaPal L, vec3 b, vec4 h, float k){
+      float n1 = paN3(b * 0.12 + 2.0), n2 = paN3(b * 0.45 + 9.0), n3 = paN3(b * 0.08 - 4.0);
+      float v = 1.0 + k * (0.22 * (n1 - 0.5) + 0.1 * (n2 - 0.5) + 0.13 * (h.y - 0.5));
+      float s = 1.0 + k * (0.36 * (n2 - 0.5) + 0.2 * (h.z - 0.5));
+      float lean = k * clamp((n3 - 0.5) * 2.6 + (h.w - 0.5) * 0.7, -1.0, 1.0);
+      vec3 warm = mix(L.wall, L.soil, 0.55), cool = paTone(L.wall, 1.02, 0.45);
+      vec3 w = mix(L.wall, lean > 0.0 ? warm : cool, abs(lean) * 0.45);
+      L.wall = paTone(w, v, s);
+      L.soil = paTone(L.soil, 1.0 + k * (0.14 * (n1 - 0.5) + 0.1 * (h.y - 0.5)), 1.0 + k * 0.2 * (h.z - 0.5));
+      L.grass = paTone(L.grass, 1.0 + k * (0.12 * (n2 - 0.5) + 0.1 * (h.w - 0.5)), 1.0 + k * 0.24 * (n1 - 0.5));
+    }
 
     // ---- the pen. Ink is near black, warmed a little by what it is drawn on.
     const vec3 PA_INK = vec3(0.028, 0.024, 0.034);
@@ -5751,22 +6365,24 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // bare rock of whatever the stretch is made of: very nearly a solid fill of its colour, its bedding, joints and cracks
     // drawn in ink, and light strokes where whoever drew it caught the sun on it.
     // w: where on the face (along it and up it, or across a top); hi: how much light stroke lies here
-    vec3 paRock(vec3 p, vec2 w, float top, PaPal L, inout float h, inout float hi){
+    // pb: the middle of the block p is on (what its colours are drawn from: one to a block)
+    vec3 paRock(vec3 p, vec3 pb, vec2 w, float top, PaPal L, inout float h, inout float hi){
       vec4 rk = L.rock; float gr = clamp(1.0 - rk.x - rk.y - rk.z - rk.w, 0.0, 1.0), side = 1.0 - top;
+      // where its lines run
       float b1 = paN3(p * 0.09), b2 = paN3(p * 0.33 + 5.0), b3 = paN3(p * 1.4 + 9.0);
-      vec3 W = L.wall;
-      vec3 c = paTone(W, 0.94 + 0.12 * b1, 0.9 + 0.2 * b2);
-      // weathered grain, felt in the relief more than seen in the colour
+      // and what colour the block is
+      float c1 = paN3(pb * 0.09), c2 = paN3(pb * 0.33 + 5.0), c3 = paN3(pb * 1.4 + 9.0), ca = pb.x + pb.z;
+      vec3 W = L.wall, c = W;
+      // weathered grain, felt in the relief only
       float m1 = mix(0.5, paN3(p * 4.0 + 1.0), paVis(0.12)), m2 = mix(0.5, paN3(p * 13.0 + 2.0), paVis(0.04)), m3 = mix(0.5, paN3(p * 41.0 + 3.0), paVis(0.012));
-      c *= 0.96 + 0.08 * (m1 * 0.45 + m2 * 0.33 + m3 * 0.22);
       h += (m1 * 0.5 + m2 * 0.3 + m3 * 0.2) * 0.006;
       // the pen lifts now and then along any line it draws
       float lift = smoothstep(0.3, 0.42, paN3(p * 2.2 + 50.0));
       vec3 col = vec3(0.0); float lt = 0.0;
       if (rk.x > 0.01) { // slate: thin tilted plates, some of their edges drawn and the lip above lit, dark seeps, pale veins
         float cl = (p.y + 0.36 * w.x) * 6.0 + b2 * 1.4, fl = fract(cl), on = side * lift * step(0.35, paHash(vec2(floor(cl + 0.5), 4.0)));
-        vec3 s = c * (0.94 + 0.12 * mix(0.5, paBand(cl, 11.0), paVis(0.17)));
-        s = mix(s, paTone(s, 0.8, 1.2), paStep(0.64, paN3(p * vec3(0.8, 0.3, 0.8) + 3.0) * 0.7 + b3 * 0.3) * 0.35);
+        vec3 s = c;
+        s = mix(s, paTone(s, 0.8, 1.2), step(0.64, paN3(pb * vec3(0.8, 0.3, 0.8) + 3.0) * 0.7 + c3 * 0.3) * 0.35);
         float gap = paLine(min(fl, 1.0 - fl) / 6.0, 0.006 * (0.5 + paN3(p * 3.0))) * on;
         s = paInk(s, gap * 0.85);
         float l0 = paLine(abs(fract(cl - 0.075 + 0.5) - 0.5) / 6.0, 0.004) * on;
@@ -5777,28 +6393,29 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       if (rk.y > 0.01) { // sandstone: pale beds and deep ones, their seams drawn with the top lip lit, laminae, varnish, honeycomb
         float by = p.y * 1.25 + b1 * 1.8 + b2 * 0.5, bf = fract(by), on = side * lift * step(0.4, paHash(vec2(floor(by + 0.5), 9.0)));
-        float band = mix(0.5, paBand(by, 5.0), paVis(0.3)), band2 = mix(0.5, paBand(by * 2.9 + 1.3, 6.0), paVis(0.12));
+        // the beds, a block at a time: each block takes the colour of the bed its middle lies in
+        float band = paHash(vec2(floor(pb.y * 1.25 + c1 * 1.8 + c2 * 0.5), 5.0));
         vec3 cream = paTone(W, 1.14, 0.75), red = paTone(W, 0.86, 1.15);
         vec3 s = mix(red, c, smoothstep(0.15, 0.5, band));
-        s = mix(s, cream, smoothstep(0.65, 0.95, band)) * (0.97 + 0.06 * band2);
+        s = mix(s, cream, smoothstep(0.65, 0.95, band));
         float lam = fract((p.y - w.x * (0.3 + 0.6 * paHash(vec2(floor(by), 2.0)))) * 20.0);
         s = paInk(s, 0.18 * paLine(min(lam, 1.0 - lam) / 20.0, 0.0025) * side);
         s = paInk(s, 0.8 * paLine(min(bf, 1.0 - bf) / 1.25, 0.007) * on);
         float l0 = paLine(abs(fract(by - 0.016 + 0.5) - 0.5) / 1.25, 0.0045) * on;
-        float var = smoothstep(0.55, 0.8, paNoise(vec2(w.x * 2.2, p.y * 0.09 + 3.0))) * side;
-        s = mix(s, paTone(s, 0.6, 1.1), paStep(0.5, var) * 0.35);
+        float var = smoothstep(0.55, 0.8, paNoise(vec2(ca * 2.2, pb.y * 0.09 + 3.0))) * side;
+        s = mix(s, paTone(s, 0.6, 1.1), step(0.5, var) * 0.35);
         float hm = smoothstep(0.74, 0.86, b2 * 0.6 + b3 * 0.4);
         s = paInk(s, 0.5 * paStipple(w, 0.045, 0.007, 0.45, 2.0) * hm);
         col += rk.y * s; lt += rk.y * 0.7 * l0;
       }
       if (rk.z > 0.01) { // limestone: pale, runnelled by rain with one side of each runnel lit, streaked dark where water runs, pocked
-        vec3 s = c * (0.97 + 0.06 * b2);
+        vec3 s = c;
         float rn = w.x * 16.0 + paNoise(vec2(w.x * 2.5, p.y * 1.2)) * 2.0;
         float rv = side * smoothstep(0.35, 0.7, paN3(p * 0.3 + 2.0)) * lift;
         s = paInk(s, 0.35 * paLine(abs(fract(rn) - 0.5) / 16.0, 0.0025) * rv);
         float l0 = paLine(abs(fract(rn) - 0.62) / 16.0, 0.002) * rv;
-        float st = paNoise(vec2(w.x * 1.3, p.y * 0.05 + 7.0)) * 0.7 + mix(0.5, paNoise(vec2(w.x * 5.0, p.y * 0.18)), paVis(0.1)) * 0.3;
-        s = mix(s, paTone(s, 0.55, 0.8), paStep(0.62, st) * side * 0.4);
+        float st = paNoise(vec2(ca * 1.3, pb.y * 0.05 + 7.0)) * 0.7 + paNoise(vec2(ca * 5.0, pb.y * 0.18)) * 0.3;
+        s = mix(s, paTone(s, 0.55, 0.8), step(0.62, st) * side * 0.4);
         s = paInk(s, 0.75 * paStipple(w, 0.09, 0.006, 0.35, 3.0));
         col += rk.z * s; lt += rk.z * 0.55 * l0;
       }
@@ -5809,12 +6426,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           float cy = p.y * 1.1 + paHash(vec2(ci, 1.0)) * 7.0, cyf = fract(cy);
           jt = max(paLine(min(cf, 1.0 - cf) / 1.6, 0.012), 0.8 * lift * paLine(min(cyf, 1.0 - cyf) / 1.1, 0.008));
           l0 = paLine(abs(cf - 0.035) / 1.6, 0.005) * lift;
-          s = c * mix(1.0, 0.92 + 0.16 * paHash(vec2(ci, floor(cy))), paVis(0.6));
+          s = c;
         } else {
           vec4 cc = paCell(w * 1.7, 0.6);
           float ed = (cc.z - cc.x) * 0.5 / 1.7;
           jt = paLine(ed, 0.012); l0 = paLine(abs(ed - 0.02), 0.005) * lift;
-          s = c * mix(1.0, 0.92 + 0.16 * cc.y, paVis(0.6));
+          s = c;
         }
         s = paInk(s, 0.9 * jt); h -= jt * 0.01;
         s = paInk(s, 0.7 * paStipple(w, 0.035, 0.004, 0.5, 5.0));
@@ -5937,49 +6554,59 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             float su = an.x > an.z ? P.z : P.x;
             vec2 wuv = vec2(su, P.y), tuv = P.xz;
             if (kind < 1.5 || (kind > 3.5 && kind < 4.5)) { // the mountain: rock, the holds on it, the far slopes
-              PaPal L = paPal(P);
               float far = step(3.5, kind), hold = step(0.5, kind) * (1.0 - far);
-              float ao = vMisc.w > 1.5 ? vMisc.w - 2.0 : 1.0, nook = smoothstep(0.95, 0.5, ao);
+              // the block (voxel) this point is on: everything about its colour and what lies on it is drawn once for
+              // the whole block, so blocks differ from one another but no colour runs across one. From far enough off
+              // that blocks cannot be told apart, the slope takes their average instead.
+              vec3 BS = vec3(0.5, 0.25, 0.5), bi = floor((P - N * 0.01) / BS), bc = (bi + 0.5) * BS;
+              float bk = smoothstep(3.0, 7.0, 0.5 / paPx);
+              vec4 bh = vec4(paH3(bi + 0.31), paH3(bi + 17.7), paH3(bi + 5.13), paH3(bi + 9.91));
+              vec3 PB = mix(P, bc, bk);
+              PaPal L = paPal(PB, bh.x, bk);
+              paBlockPal(L, bc, bh, bk);
+              float ao = vMisc.w > 1.5 ? vMisc.w - 2.0 : 1.0;
               ao = mix(1.0, ao, 0.35);
+              // whether a block is earth or bare rock is the block's, not a blend
               float earth = clamp(vMisc.z, 0.0, 1.0) * (1.0 - hold);
+              earth = mix(earth, step(paH3(bi + 41.0) * 0.98 + 0.01, earth), bk);
               float topW = smoothstep(0.6, 0.85, up), moss = L.cov.x * (1.0 - hold);
               vec3 cw = vec3(0.0), ct = vec3(0.0); float hw = 0.0, ht = 0.0, iw = 0.0, it = 0.0;
               if (topW < 0.999) { // a face: rock, or where it is only a step high, a bank of earth
                 float hr = 0.0, he = 0.0, ir = 0.0, ie = 0.0, mh;
-                vec3 r = paRock(P, wuv, 0.0, L, hr, ir);
+                vec3 r = paRock(P, PB, wuv, 0.0, L, hr, ir);
                 float lw = 0.9 * paLichen(P, wuv, L.more.y) * (1.0 - hold);
-                r = mix(r, L.acc * (0.92 + 0.16 * paN3(P * 9.0)), lw); ir *= 1.0 - lw;
-                float mw = paMoss(P, moss * 0.3, nook); vec3 mc = paMossCol(P, wuv, L, mh);
+                r = mix(r, L.acc * (0.92 + 0.16 * paN3(PB * 9.0)), lw); ir *= 1.0 - lw;
+                float mw = paMoss(PB, moss * 0.3, 0.0); vec3 mc = paMossCol(PB, wuv, L, mh);
                 r = mix(r, mc, mw); ir = mix(ir, mh, mw); hr += mw * 0.01;
                 vec3 e = r;
-                if (earth > 0.01) { e = paSoil(P, wuv, 1.0, L, he, ie); e = paGrass(P, wuv, e, moss * 0.35, 1.0, L, he, ie); }
+                if (earth > 0.01) { e = paSoil(PB, wuv, 1.0, L, he, ie); e = paGrass(PB, wuv, e, moss * 0.35, 1.0, L, he, ie); }
                 cw = mix(r, e, earth); hw = mix(hr, he, earth); iw = mix(ir, ie, earth);
               }
               if (topW > 0.001) { // a top: bare rock on a ledge, or ground, grassed as the stretch is green
                 float hr = 0.0, he = 0.0, ir = 0.0, ie = 0.0, mh;
-                vec3 r = paRock(P, tuv, 1.0, L, hr, ir);
+                vec3 r = paRock(P, PB, tuv, 1.0, L, hr, ir);
                 float lt_ = 0.9 * paLichen(P + 3.0, tuv, L.more.y) * (1.0 - hold);
-                r = mix(r, L.acc * (0.92 + 0.16 * paN3(P * 9.0)), lt_); ir *= 1.0 - lt_;
-                float mt = paMoss(P, moss * 0.45, nook); vec3 mc = paMossCol(P, tuv, L, mh);
+                r = mix(r, L.acc * (0.92 + 0.16 * paN3(PB * 9.0)), lt_); ir *= 1.0 - lt_;
+                float mt = paMoss(PB, moss * 0.45, 0.0); vec3 mc = paMossCol(PB, tuv, L, mh);
                 r = mix(r, mc, mt); ir = mix(ir, mh, mt); hr += mt * 0.012;
                 vec3 e = r;
-                if (earth > 0.01) { e = paSoil(P, tuv, 0.0, L, he, ie); e = paGrass(P, tuv, e, moss, 0.0, L, he, ie); }
+                if (earth > 0.01) { e = paSoil(PB, tuv, 0.0, L, he, ie); e = paGrass(PB, tuv, e, moss, 0.0, L, he, ie); }
                 ct = mix(r, e, earth); ht = mix(hr, he, earth); it = mix(ir, ie, earth);
               }
               vec3 col = mix(cw, ct, topW); paH = mix(hw, ht, topW); paHi = mix(iw, it, topW);
               col *= 1.0 + 0.12 * hold;
-              // snow lies on what faces up, and in plastered patches on the faces
-              float sg = paN3(P * 0.6 + 4.0) * 0.55 + paN3(P * 2.3 + 1.0) * 0.25 + mix(0.5, paN3(P * 9.0), paVis(0.04)) * 0.2;
-              float sw = sg + nook * 0.6 + (paN3(P * vec3(1.5, 6.0, 1.5)) - 0.5) * 0.25, tw = 1.12 - 0.1 * L.cov.y;
-              float snow = L.cov.y * mix(paStep(tw, sw) * smoothstep(-0.35, -0.1, up), paStep(0.38 - 0.25 * L.cov.y, sg), topW);
-              col = mix(col, vec3(0.86, 0.9, 0.98) * (0.96 + 0.06 * sg) * (1.0 - 0.08 * nook), snow);
+              // snow lies on whole blocks: on the tops, and plastered over some of the faces
+              float sg = paN3(PB * 0.6 + 4.0) * 0.55 + paN3(PB * 2.3 + 1.0) * 0.25 + paN3(PB * 9.0) * 0.2;
+              float sw = sg + 0.18 + (paN3(PB * vec3(1.5, 6.0, 1.5)) - 0.5) * 0.25, tw = 1.12 - 0.1 * L.cov.y;
+              float snow = L.cov.y * mix(step(tw, sw) * smoothstep(-0.35, -0.1, up), step(0.38 - 0.25 * L.cov.y, sg), topW);
+              col = mix(col, vec3(0.86, 0.9, 0.98) * (0.95 + 0.08 * bh.y), snow);
               paHi = mix(paHi, 0.8 * paStipple(topW > 0.5 ? tuv : wuv, 0.05, 0.003, 0.3, 17.0), snow);
               // sulfur crusts round the vents
-              float sf = L.cov.z * paStep(0.6, paN3(P * 0.7 + 21.0) * 0.6 + paN3(P * 3.1) * 0.4) * (0.35 + 0.65 * topW) * (1.0 - hold);
-              col = mix(col, L.acc * (0.92 + 0.16 * mix(0.5, paN3(P * 12.0), paVis(0.03))), sf * 0.85);
+              float sf = L.cov.z * step(0.6, paN3(PB * 0.7 + 21.0) * 0.6 + paN3(PB * 3.1) * 0.4) * step(0.5 - 0.35 * topW, bh.z) * (1.0 - hold);
+              col = mix(col, L.acc * (0.9 + 0.2 * bh.w), sf * 0.85);
               // wet rock is darker; puddles stand on wet ground
               float wet = max(L.cov.w, uWet);
-              float puddle = paStep(0.64, paN3(P * 0.5) * 0.7 + paN3(P * 2.0) * 0.3) * step(0.9, up) * wet * earth * (1.0 - snow);
+              float puddle = step(0.64, paN3(PB * 0.5) * 0.7 + paN3(PB * 2.0) * 0.3) * step(0.9, up) * wet * earth * (1.0 - snow);
               col *= (1.0 - 0.3 * puddle) * (1.0 - 0.15 * wet * (1.0 - topW));
               // chalk where people have held on
               float ch = vMisc.x * hold * smoothstep(0.25, 0.75, paN3(P * 23.0) * 0.7 + paN3(P * 41.0) * 0.3 + 0.15 * step(0.5, up));
@@ -5998,24 +6625,27 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
               paH = gr * 0.004; paHi = 0.45 * paStep(0.66, gr) * paVis(0.03) * paInkK;
               diffuseColor.rgb = mix(diffuseColor.rgb, paTone(diffuseColor.rgb, 1.2, 0.35), 0.35 * max(up, 0.0));
               paRough = 0.82;
-            } else if (kind < 3.5) { // dressed stone in courses, each block a shade lighter or darker, worn at the arrises, moss in the joints
-              PaPal L = paPal(P);
+            } else if (kind < 3.5) { // dressed stone in courses, each block a shade lighter or darker, worn at the arrises, some mossed
+              vec3 vb = floor((P - N * 0.01) / vec3(0.5, 0.25, 0.5));
+              PaPal L = paPal((vb + 0.5) * vec3(0.5, 0.25, 0.5), paH3(vb + 0.31), smoothstep(3.0, 7.0, 0.5 / paPx));
               float flat_ = step(0.6, an.y), row = floor(P.y / 0.25 + 1e-3);
               vec2 g = flat_ > 0.5 ? vec2(P.x + 0.5 * mod(floor(P.z / 0.5), 2.0), P.z / 0.5) : vec2(su + 0.5 * mod(row, 2.0), P.y / 0.25);
               vec2 gi = floor(g), gf = fract(g);
+              // each stone's own draws: which stone it is, and which face of the wall
+              vec3 sk = vec3(gi, floor(dot(P - N * 0.01, an) / 0.5) + 7.0 * sign(dot(N, vec3(1.0, 2.0, 3.0))));
+              float sh1 = paH3(sk + 1.7), sh2 = paH3(sk + 8.3), sh3 = paH3(sk + 4.1);
               float sy = flat_ > 0.5 ? 0.5 : 0.25;
               float dj = min(min(gf.x, 1.0 - gf.x), min(gf.y, 1.0 - gf.y) * sy);
               float joint = paLine(dj, 0.012), lift = smoothstep(0.3, 0.42, paN3(P * 2.2 + 50.0));
               vec3 c = paTone(diffuseColor.rgb, mix(1.0, 0.92 + 0.16 * paHash(gi + 0.5), paVis(0.25)), mix(1.0, 0.85 + 0.3 * paHash(gi + 3.7), paVis(0.25)));
-              c *= 1.0 + (mix(0.5, paN3(P * 14.0), paVis(0.03)) - 0.5) * 0.08;
               c = paInk(c, joint * mix(0.45, 0.9, lift));
-              c *= 1.0 - 0.15 * paStep(0.65, paNoise(vec2(su * 0.8, P.y * 0.08))) * (1.0 - flat_);
+              c *= 1.0 - 0.15 * step(0.8, sh1) * (1.0 - flat_) * paVis(0.25);
               float ay = flat_ > 0.5 ? gf.y * 0.5 - 0.018 : (1.0 - gf.y) * 0.25 - 0.018;
               float arris = max(paLine(abs(ay), 0.005), 0.6 * paLine(abs(gf.x - 0.018), 0.004)) * lift;
-              float mo = paStep(1.0 - L.cov.x * 0.75, paN3(P * 0.9 + 3.0) * 0.6 + joint * 0.35 + up * 0.25 + mix(0.5, paN3(P * 9.0), paVis(0.05)) * 0.15);
-              float mh; vec3 mc = paMossCol(P, flat_ > 0.5 ? P.xz : wuv, L, mh); mo *= step(0.005, L.cov.x);
+              float mo = step(1.0 - L.cov.x * 0.4, paN3((vb + 0.5) * 0.45 + 3.0) * 0.6 + up * 0.3 + sh2 * 0.2) * paVis(0.25);
+              float mh; vec3 mc = paMossCol((vb + 0.5) * vec3(0.5, 0.25, 0.5), flat_ > 0.5 ? P.xz : wuv, L, mh); mo *= step(0.005, L.cov.x);
               c = mix(c, mc, mo);
-              float snow = L.cov.y * paStep(0.35, up + (paN3(P * 1.3) - 0.5) * 0.5);
+              float snow = L.cov.y * step(0.35, up + (sh3 - 0.5) * 0.5);
               diffuseColor.rgb = mix(c, vec3(0.86, 0.91, 1.0), snow);
               paHi = mix(0.65 * arris, mh, mo) * (1.0 - snow) * paInkK;
               paH = -joint * 0.015 + (paN3(P * 14.0) - 0.5) * 0.004 * paVis(0.03);
@@ -7198,6 +7828,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // It is drawn first on a coarse grid, at once, and then again on a fine one, a few milliseconds a frame (tickFar).
     setTerrain(T) {
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
+      if (this.waymarks) { this.scene.remove(this.waymarks); this.waymarks.geometry.dispose(); this.waymarks = null; }
       this.T = T;
       PA.Rock.placeMountain(this.U, T);
       const it = this.farGeo(T, 8);
@@ -7253,6 +7884,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const m = (this.far = new THREE.Mesh(g, mat));
       m.receiveShadow = true; m.frustumCulled = false;
       this.scene.add(m);
+      this.waymarks = this.markGeo(T, mat);
+      if (this.waymarks) this.scene.add(this.waymarks);
     }
     markTile(lvl, on) {
       const M = this.mask;
@@ -7305,14 +7938,25 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         }
         if (G.near.nv) { const m = G.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       }
+      // what people left lying about, and what they keep burning
+      const bag = { trees: [], flags: [], bridges: [], falls: [], walkers: [], fires: [], smokes: [], halos: [], lights: [] }, PG = { near: new PA.Rock.Geo() };
+      this.dress(lvl.props, PG, L, lvl.seed, bag);
+      if (PG.near.nv) { const m = PG.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       const add = (o) => { if (o) group.add(o); };
       add(Life.grass(spots, L, U));
-      add(Life.trees(lvl.props.filter((p) => p.type === 'tree'), U));
+      add(Life.trees(bag.trees, U));
+      add(Life.flags(bag.flags, U));
+      add(Life.flames(bag.fires, U));
+      add(Life.smoke(bag.smokes, U));
+      add(this.haloPoints(bag.halos));
+      const travelers = [];
+      for (const p of bag.walkers) { const tr = new Life.Traveler(p, U); travelers.push(tr); group.add(tr.root); }
       if ((lvl.tx + 2 * lvl.tz) % 7 === 0) add(Life.birds(lvl, U));
       yield;
       if (rec.dead || rec.ver !== ver) { this.disposeTree(group); return; }
       if (rec.group) { this.scene.remove(rec.group); this.disposeTree(rec.group); }
-      rec.group = group; rec.travelers = []; rec.mat = mat; rec.lights = [];
+      rec.group = group; rec.travelers = travelers; rec.mat = mat;
+      rec.lights = bag.lights.map((l) => ({ x: l.x, y: l.y, z: l.z, c: new THREE.Color(l.c[0], l.c[1], l.c[2]), k: l.k, d: 0 }));
       rec.box = { x0: lvl.bounds.x0, x1: lvl.bounds.x1, z0: lvl.bounds.z0, z1: lvl.bounds.z1, y0: lvl.bounds.y0, y1: lvl.bounds.y1 };
       this.scene.add(group);
       this.markTile(lvl, true);
@@ -7339,7 +7983,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         halos.push({ x: ln.x, y: ln.y, z: ln.z, c: c.map((v) => v * 1.2), s: 1.3 });
         lights.push({ x: ln.x, y: ln.y, z: ln.z, c, k: 1 });
       }
-      const brazier = (x, y, z, s) => { G.near.rock(x - 0.4 * s, y, z - 0.4 * s, x + 0.4 * s, y + 0.32 * s, z + 0.4 * s, O.gate, this.tone(L.plat, -0.6, 0.2, 0.5), [0, K.stone, 0, 0]); return y + 0.32 * s; };
+      const brazier = (x, y, z, s) => this.brazier(G, L, x, y, z, s);
       for (const g of lvl.gates) {
         if (g.lamp || !g.beacon || g.road === 'hidden' || !g.dest) continue;
         const b = g.beacon, y = brazier(b.x, b.y, b.z, 1), c = LIN((PA.EXIT[g.road] || PA.EXIT.low).color);
@@ -7360,38 +8004,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // what grows and stands on the rock
       const props = lvl.props.slice();
       for (const p of lvl.pieces) if (p.alive) for (const q of p.props) if (!(q.other && !q.other.alive)) props.push(q);
-      const trees = [], flags = [], bridges = [], falls = [], walkers = [];
-      const rr = new PA.RNG(lvl.seed ^ 0x77);
-      for (const p of props) {
-        switch (p.type) {
-          case 'tree': if (p.veg && p.veg !== 'none') trees.push(p); break;
-          case 'flags': flags.push(p); break;
-          case 'bridge': bridges.push(p); break;
-          case 'fall': falls.push(p); break;
-          case 'traveler': walkers.push(p); break;
-          case 'camp': {
-            for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2, x = p.x + Math.cos(a) * 0.42, z = p.z + Math.sin(a) * 0.42, s = rr.range(0.08, 0.13); G.near.rock(x - s, p.y - 0.02, z - s, x + s, p.y + s * 1.1, z + s, O.band, this.tone(L.wall, -0.5, 0.2, 0.3), [0, K.rock, 0, 0]); }
-            fires.push({ x: p.x, y: p.y, z: p.z, col: [3.0, 1.5, 0.5], size: 0.5 });
-            smokes.push({ x: p.x, y: p.y + 0.4, z: p.z, h: 14, w: 0.35, col: [0.8, 0.78, 0.72] });
-            lights.push({ x: p.x, y: p.y + 0.4, z: p.z, c: [1, 0.55, 0.25], k: 0.8 });
-            break;
-          }
-          case 'keel': {
-            const w = p.x1 - p.x0, d = p.z1 - p.z0, dep = p.depth, o = Object.assign({}, O.keel, { deepRef: p.y - 100 });
-            G.near.rock(p.x0 + w * 0.1, p.y - dep * 0.55, p.z0 + d * 0.1, p.x1 - w * 0.1, p.y, p.z1 - d * 0.1, o, this.tone(L.wall, 0.2, 0.08, 0.4), [0, K.rock, 0, 0]);
-            G.near.rock(p.x0 + w * 0.28, p.y - dep, p.z0 + d * 0.3, p.x1 - w * 0.32, p.y - dep * 0.5, p.z1 - d * 0.26, o, this.tone(L.wall, -0.2, 0.08, 0.6), [0, K.rock, 0, 0]);
-            break;
-          }
-          case 'aframe': {
-            const wood = this.tone(L.trim, 0, 0, 0.5);
-            // shear-legs: two rough poles lashed where they cross, splayed and leaning back a little
-            const lean = 0.35, bx = p.x - p.fx * lean * (p.dir || 1), bz = p.z - p.fz * lean * (p.dir || 1);
-            for (const s of [-1, 1]) G.near.pole([bx + p.ax * s * 0.8, p.foot - 0.1, bz + p.az * s * 0.8], [p.x - p.ax * s * 0.12, p.y + 0.28, p.z - p.az * s * 0.12], 0.05, wood, [0, K.wood, 1, 0]);
-            break;
-          }
-        }
-      }
+      const bag = { trees: [], flags: [], bridges: [], falls: [], walkers: [], fires, smokes, halos, lights };
+      this.dress(props, G, L, lvl.seed, bag);
+      const { trees, flags, bridges, falls, walkers } = bag;
       yield;
+
 
       const mat = PA.Rock.stoneMaterial(U);
       const group = new THREE.Group();
@@ -7422,6 +8039,121 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       rec.box = { x0: lvl.bounds.x0, x1: lvl.bounds.x1, z0: lvl.bounds.z0, z1: lvl.bounds.z1, y0: lvl.bounds.y0, y1: lvl.bounds.y1 };
       this.scene.add(group);
       this.r.shadowMap.needsUpdate = true;
+    }
+
+    brazier(G, L, x, y, z, s) {
+      G.near.rock(x - 0.4 * s, y, z - 0.4 * s, x + 0.4 * s, y + 0.32 * s, z + 0.4 * s, O.gate, this.tone(L.plat, -0.6, 0.2, 0.5), [0, PA.Rock.K.stone, 0, 0]);
+      return y + 0.32 * s;
+    }
+
+    // what stands about on the rock: geometry into G.near, and the rest sorted into bag (trees, flags, bridges, falls,
+    // walkers, fires, smokes, halos, lights) for the caller to draw
+    dress(props, G, L, seed, bag) {
+      const K = PA.Rock.K, rr = new PA.RNG(seed ^ 0x77), iron = [0.05, 0.045, 0.04], warm = [1.0, 0.62, 0.28];
+      for (const p of props) {
+        switch (p.type) {
+          case 'tree': if (p.veg && p.veg !== 'none') bag.trees.push(p); break;
+          case 'flags': bag.flags.push(p); break;
+          case 'bridge': bag.bridges.push(p); break;
+          case 'fall': bag.falls.push(p); break;
+          case 'traveler': bag.walkers.push(p); break;
+          case 'camp': {
+            for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2, x = p.x + Math.cos(a) * 0.42, z = p.z + Math.sin(a) * 0.42, s = rr.range(0.08, 0.13); G.near.rock(x - s, p.y - 0.02, z - s, x + s, p.y + s * 1.1, z + s, O.band, this.tone(L.wall, -0.5, 0.2, 0.3), [0, K.rock, 0, 0]); }
+            bag.fires.push({ x: p.x, y: p.y, z: p.z, col: [3.0, 1.5, 0.5], size: 0.5 });
+            bag.smokes.push({ x: p.x, y: p.y + 0.4, z: p.z, h: 14, w: 0.35, col: [0.8, 0.78, 0.72] });
+            bag.lights.push({ x: p.x, y: p.y + 0.4, z: p.z, c: [1, 0.55, 0.25], k: 0.8 });
+            break;
+          }
+          // a fire kept burning on something built: seen from anywhere on the mountain, its smoke from further still
+          case 'beacon': {
+            const s = p.s || 1, y = this.brazier(G, L, p.x, p.y, p.z, s);
+            bag.fires.push({ x: p.x, y, z: p.z, col: [3.2, 1.7, 0.6], size: 1.2 * s });
+            bag.smokes.push({ x: p.x, y: y + 0.6, z: p.z, h: p.h || 42, w: 1.4, col: [1.0, 0.86, 0.62] });
+            bag.halos.push({ x: p.x, y: y + 0.4, z: p.z, c: [2.4, 1.4, 0.6], s: 5 * s });
+            bag.lights.push({ x: p.x, y: y + 0.6, z: p.z, c: [1, 0.62, 0.3], k: 2.2 });
+            break;
+          }
+          // a lamp: hung from something, set in a cup, or a little one left burning before a shrine
+          case 'lamp': {
+            const r = p.small ? 0.035 : 0.09, h = p.small ? 0.05 : 0.13, y = p.y + h;
+            G.near.box(p.x - r, y - h, p.z - r, p.x + r, y + h, p.z + r, warm, [6, K.glass, 0, 0]);
+            if (!p.small) {
+              G.near.box(p.x - r - 0.03, y + h, p.z - r - 0.03, p.x + r + 0.03, y + h + 0.04, p.z + r + 0.03, iron, [0, K.rope, 0, 0]);
+              G.near.box(p.x - r - 0.03, y - h - 0.04, p.z - r - 0.03, p.x + r + 0.03, y - h, p.z + r + 0.03, iron, [0, K.rope, 0, 0]);
+            } else G.near.box(p.x - r - 0.03, p.y, p.z - r - 0.03, p.x + r + 0.03, p.y + 0.03, p.z + r + 0.03, [0.45, 0.28, 0.16], [0, K.rope, 0, 0]);
+            bag.halos.push({ x: p.x, y, z: p.z, c: [1.8, 1.15, 0.55], s: p.s || 1.3 });
+            bag.lights.push({ x: p.x, y, z: p.z, c: [1, 0.66, 0.34], k: p.small ? 0.25 : 1 });
+            break;
+          }
+          case 'smoke': bag.smokes.push({ x: p.x, y: p.y, z: p.z, h: p.h || 30, w: p.w || 0.5, col: [0.85, 0.82, 0.76] }); break;
+          case 'bits': this.bits(p, G.near, L); break;
+          case 'keel': {
+            const w = p.x1 - p.x0, d = p.z1 - p.z0, dep = p.depth, o = Object.assign({}, O.keel, { deepRef: p.y - 100 });
+            G.near.rock(p.x0 + w * 0.1, p.y - dep * 0.55, p.z0 + d * 0.1, p.x1 - w * 0.1, p.y, p.z1 - d * 0.1, o, this.tone(L.wall, 0.2, 0.08, 0.4), [0, K.rock, 0, 0]);
+            G.near.rock(p.x0 + w * 0.28, p.y - dep, p.z0 + d * 0.3, p.x1 - w * 0.32, p.y - dep * 0.5, p.z1 - d * 0.26, o, this.tone(L.wall, -0.2, 0.08, 0.6), [0, K.rock, 0, 0]);
+            break;
+          }
+          case 'aframe': {
+            const wood = this.tone(L.trim, 0, 0, 0.5);
+            // shear-legs: two rough poles lashed where they cross, splayed and leaning back a little
+            const lean = 0.35, bx = p.x - p.fx * lean * (p.dir || 1), bz = p.z - p.fz * lean * (p.dir || 1);
+            for (const s of [-1, 1]) G.near.pole([bx + p.ax * s * 0.8, p.foot - 0.1, bz + p.az * s * 0.8], [p.x - p.ax * s * 0.12, p.y + 0.28, p.z - p.az * s * 0.12], 0.05, wood, [0, K.wood, 1, 0]);
+            break;
+          }
+        }
+      }
+    }
+
+    // the small things people left (ruins.js Bits): wood, cloth, iron, clay, bone, rope, ash and stones
+    bits(p, geo, L) {
+      const K = PA.Rock.K, h = PA.Rock.h3(Math.round(p.x * 7), Math.round(p.y * 7), Math.round(p.z * 7));
+      const CLOTH = [0x8a3a2a, 0x2e4a6a, 0x9a7a3a, 0x4a5a32], FADED = [0x8a7a6a, 0x7a8a92, 0x9a8a70, 0x8a7a80];
+      const col = (m, i) => {
+        switch (m) {
+          case 'wood': return this.tone(L.trim, (i % 3) * 0.1 - 0.1, 1, 0.5);
+          case 'cloth': return LIN(PA.hex(CLOTH[(Math.floor(h * 97) + i) & 3]));
+          case 'cloth2': return LIN(PA.hex(FADED[(Math.floor(h * 97) + i) & 3]));
+          case 'iron': return [0.05, 0.045, 0.04];
+          case 'clay': return LIN(PA.hex(0xa0603a));
+          case 'bone': return LIN(PA.hex(0xd8ceb2));
+          case 'rope': return LIN(PA.hex(0x9a8660));
+          case 'ash': return [0.11, 0.105, 0.1];
+          case 'char': return [0.03, 0.026, 0.022];
+          case 'dark': return this.tone(L.wall, -0.5, 0.2, 0.3);
+          default: return this.tone(L.wall, 0.15, 0.3, (i % 5) / 5);
+        }
+      };
+      const kind = (m) => (m === 'wood' ? K.wood : m === 'dark' || m === 'stone' ? K.rock : K.rope);
+      p.parts.forEach((q, i) => {
+        const c = col(q.m, i);
+        if (q.k === 'pole') {
+          const a = [p.x + q.a[0], p.y + q.a[1], p.z + q.a[2]], b = [p.x + q.b[0], p.y + q.b[1], p.z + q.b[2]];
+          const d = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(b[2] - a[2])], ax = d[1] >= d[0] && d[1] >= d[2] ? 1 : d[0] >= d[2] ? 0 : 2;
+          geo.pole(a, b, q.r, c, [0, kind(q.m), ax, h]);
+        } else if (q.k === 'box') geo.box(p.x + q.a[0], p.y + q.a[1], p.z + q.a[2], p.x + q.b[0], p.y + q.b[1], p.z + q.b[2], c, [0, kind(q.m), 0, h]);
+        else if (q.k === 'rock') geo.rock(p.x + q.a[0], p.y + q.a[1] - 0.02, p.z + q.a[2], p.x + q.b[0], p.y + q.b[1], p.z + q.b[2], q.m === 'bone' ? O.keel : O.band, c, [0, kind(q.m), 0, h]);
+        else if (q.k === 'sheet') {
+          const U = q.u, V = q.v, W = [U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0]], wl = Math.hypot(W[0], W[1], W[2]) || 1;
+          geo.obox([p.x + q.c[0], p.y + q.c[1], p.z + q.c[2]], U, V, [W[0] / wl, W[1] / wl, W[2] / wl], q.hu, q.hv, q.t / 2, c, [0, kind(q.m), 0, h]);
+        }
+      });
+    }
+
+    // the waymarks as they look from a long way off, until the rock round each is grown and they stand there in stone
+    markGeo(T, mat) {
+      const geo = new PA.Rock.Geo(), K = PA.Rock.K;
+      const LEAF = { rs: 2.4, rt: 2.0, rb: 1.6, cell: 1.4, grow: 1e9, amp: 0.7, ampDeep: 0.7, deepLen: 1, topAmp: 0.5, freq: 0.35, yf: 1, oct: 2, flare: 0 };
+      for (const m of T.marks || []) {
+        if (!T.ruins) break;
+        const P = T.ruins.plan(m), L = PA.PLACES[T.placeAt(m.x, m.y, m.z)].look, st = STONE_SHADES[m.tone & 7], stone = shade(LIN(L.plat), st[0], st[1]);
+        for (const s of P.solids) {
+          const [x0, y0, z0, x1, y1, z1] = s.a;
+          if (s.m === 'leaf') geo.rock(x0, y0, z0, x1, y1, z1, LEAF, LIN(PA.hex(0x46602e)), [0, K.rope, 0, 0]);
+          else if (s.m === 'wood') geo.box(x0, y0, z0, x1, y1, z1, LIN(PA.hex(0x4a3828)), [0, K.wood, 1, 0]);
+          else geo.box(x0, y0, z0, x1, y1, z1, stone, [0, K.stone, 0, 0]);
+        }
+      }
+      return geo.nv ? geo.build(mat) : null;
     }
 
     haloPoints(list) {
