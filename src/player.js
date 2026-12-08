@@ -81,7 +81,7 @@
       this.mode = 'loco'; this.onGround = false; this.crouched = false; this.sliding = false; this.slideT = 0;
       this.coyote = 0; this.jumpBuf = 0; this.jumping = false; this.airTime = 0; this.momentum = 0; this.stun = 0;
       this.lastCrouchPress = -9; this.rollT = 0; this.kickAvail = true; this.lastWall = null; this.wrCool = 0; this.wr = null;
-      this.stamina = 1; this.exhausted = false; this.feet = 'none'; this.feetCls = 2; this.feetTick = 0; this.hangGrounded = false;
+      this.stamina = 1; this.exhausted = false; this.feet = 'none'; this.feetCls = 2; this.feetTick = 0; this.footBoxes = []; this.hangGrounded = false;
       this.charging = false; this.charge = 0; this.wHold = 0; this.latSign = 1; this.mt = null; this.vaultCool = 0;
       this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
       this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0;
@@ -766,6 +766,8 @@
     probeFeet(nx, nz, ex, ey, ez) {
       const w = this.world;
       let feet = 'none', cls = 2;
+      // (what the feet are on, for the body to put them there: the tops of the holds and ledges in reach)
+      const fb = this.footBoxes; fb.length = 0;
       if (this.hangGrounded) feet = 'ground';
       else {
         // footholds: any top surface in the zone the feet can reach
@@ -777,6 +779,9 @@
         let bestC = -1, stand = false;
         for (const b of bs) {
           if (b.y1 < yLo || b.y1 > yHi) continue;
+          // (a hold is one only where a foot goes: not so high the knee is in the chest, nor lower than a leg reaches on its toes)
+          if (b.thin && (b.y1 > ey - 1.0 || b.y1 < ey - 1.6)) continue;
+          fb.push(b);
           let c = 2;
           if (b.thin) { const dep = Math.abs(nx) > 0.5 ? b.x1 - b.x0 : b.z1 - b.z0; c = dep < 0.036 ? 0 : dep < 0.092 ? 1 : 2; }
           else if (b.y1 < ey - 1.45) stand = true;

@@ -17,6 +17,7 @@ class Tally {
     this.n = 0; this.bone = 0; this.fold = 9; this.up = 0; this.dn = 0; this.off = 0; this.deep = 0; this.bad = 0;
     this.steps = 0; this.both = 0; this.on = 0; this.hung = 0; this.hang = 0;
     this.offRun = [0, 0]; this.deepRun = [0, 0]; this.was = [false, false]; this.slide = 0; this.toe = [null, null];
+    this.high = 9; this.apart = 0; this.apartLong = 0;
   }
   add(rig, legs, t, tag) {
     const hang = rig.pl.mode === 'hang';
@@ -45,15 +46,22 @@ class Tally {
       if (bad) { this.bad++; if (VERBOSE) console.log('   bad', tag || '', rig.pl.mode, i ? 'R' : 'L', 't', t.toFixed(2), 'bone', (m.th - BONE).toFixed(3), (m.sh - BONE).toFixed(3), 'fold', m.fold.toFixed(2), 'ankle', m.ankle.toFixed(0), 'off', m.off.toFixed(3), 'deep', m.deep.toFixed(3), JSON.stringify(m.parts), m.at, m.stepping ? 'stepping' : ''); }
     });
     if (hang) { this.hang++; if (stepping > 1) this.both++; }
+    // (a foot on the rock is under its hip, not folded up beside it; and where the sim has the feet on a ledge the body
+    // has a foot on one, or on its way to one, but for a moment)
+    if (hang) for (const g of rig.body.legs) if (g.at && g.at.kind !== 'ground' && g.step <= 0) this.high = Math.min(this.high, g.hip.y - g.pos.y);
+    this.apart = hang && rig.pl.feet === 'ledge' && !rig.body.legs.some((g) => g.at && g.at.kind === 'edge') ? this.apart + 1 : 0;
+    if (this.apart > 24) this.apartLong++;
   }
   report(title) {
     const f = (x, n) => x.toFixed(n === undefined ? 0 : n);
     console.log(title + ': ' + this.n + ' leg-frames; bone ' + f(this.bone, 3) + ', fold ' + f(this.fold, 2) + ', ankle up ' + f(this.up) + ' down ' + f(this.dn)
-      + (this.rock ? ', off ' + f(this.off, 3) + ', deep ' + f(this.deep, 3) + ', dragged ' + f(this.slide, 2) + ' m' : '') + '; steps ' + this.steps + ', both at once ' + this.both + '; bad ' + this.bad);
+      + (this.rock ? ', off ' + f(this.off, 3) + ', deep ' + f(this.deep, 3) + ', dragged ' + f(this.slide, 2) + ' m' : '') + ', highest foot ' + (this.high < 9 ? f(this.high, 2) + ' m under its hip' : '-') + ', off a ledge the sim stands on ' + this.apartLong + ' frames; steps ' + this.steps + ', both at once ' + this.both + '; bad ' + this.bad);
     // (a foot is lifted off the rock before it goes anywhere, and comes in onto its place: it is not dragged up the face)
     if (this.rock && this.slide > 0.002 * this.steps + 0.01) { console.log('FAIL: stepping feet were dragged ' + f(this.slide, 2) + ' m over the rock in ' + this.steps + ' steps'); fails++; }
     // (both feet off the rock at once: only for the moment the body is hauled up faster than one foot can follow)
     if (this.both > 0.02 * this.hang) { console.log('FAIL: both feet stepped at once in ' + this.both + ' of ' + this.hang + ' frames'); fails++; }
+    if (this.high < 0.1) { console.log('FAIL: a foot on the rock rode up to ' + f(this.high, 2) + ' m under its hip'); fails++; }
+    if (this.apartLong > 0.01 * this.hang) { console.log('FAIL: no foot was on the ledge the sim stands on for ' + this.apartLong + ' frames past the first 0.4 s'); fails++; }
     return this.bad;
   }
 }

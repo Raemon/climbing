@@ -619,6 +619,9 @@
       // what bare rock counts against a place: more when the sim has the climber standing on an edge, and much more
       // when neither foot is on one (then a foot goes to an edge if any is in reach)
       W.bare = pl.feet === 'ledge' && !legs.some((g) => g.at && g.at.kind !== 'smear') ? 1.1 : pl.feet === 'ledge' ? 0.5 : 0.3;
+      // (and the holds it has them on: with neither foot on one yet, a foot may step higher or reach lower for one of
+      // those, on its toes)
+      W.sim = W.bare > 1 ? pl.footBoxes : null;
       // (the sim has not looked for footing in its first moment on the wall)
       this.hangT = this.wasHang ? this.hangT + dt : 0;
       const none = pl.feet === 'none' && !pl.hangGrounded && this.hangT > 0.1, dur = clamp(0.27 - 0.07 * Math.hypot(vl, v.y), 0.15, 0.27);
@@ -641,8 +644,9 @@
         let u = 3;
         if (g.at) {
           u = g.strain = this.footStrain(g, g.at, hx, hy, hz);
-          // it cannot stay there: the foot comes off
-          if (g.step <= 0 && (W.far > (g.at.kind === 'ground' ? 0.9 : 0.84) || W.far < 0.19)) { g.at = null; u = 3; }
+          // it cannot stay there: the foot comes off. (So too one the body is coming down onto faster than the feet can
+          // step in turn: it drops off the rock rather than ride up past the hip folded tight, and waits for the other)
+          if (g.step <= 0 && (W.far > (g.at.kind === 'ground' ? 0.9 : 0.84) || W.far < 0.19 || u > 4)) { g.drop = u > 4; g.at = null; u = 3; }
         }
         if (g.step > 0) continue;
         g.scanT -= dt;
@@ -655,10 +659,10 @@
         if (u >= 1 && u > dueU) { due = g; dueU = u; }
       }
       // (a foot that has lost its place does not wait for the other to come down: on a hard pull they both go)
-      if (due && (!mover || (!due.at && mover.step < 0.65)) && (this.footCool <= 0 || dueU >= 2) && (!busy || dueU >= 1.6 || !due.at)) {
+      if (due && (!mover || (!due.at && !due.drop && mover.step < 0.65)) && (this.footCool <= 0 || dueU >= 2) && (!busy || dueU >= 1.6 || !due.at)) {
         const g = due, o = legs[g.s < 0 ? 1 : 0];
         // (quicker when the other foot is waiting on it)
-        g.at = g.best; g.best = null; g.step = this.init ? 1 : 0; g.stepFrom.copy(g.pos); g.stepDur = dur * (o.at && o.strain > 0.6 ? 0.72 : 1);
+        g.at = g.best; g.best = null; g.drop = false; g.step = this.init ? 1 : 0; g.stepFrom.copy(g.pos); g.stepDur = dur * (o.at && o.strain > 0.6 ? 0.72 : 1);
         o.scanT = 0;
         mover = g;
       }
@@ -721,15 +725,16 @@
 
     // how badly a foot wants to be elsewhere than a: at 1 and over it steps. (W.far: hip to ankle, with the foot there)
     footStrain(g, a, hx, hy, hz) {
-      const W = this.wf, gr = a.kind === 'ground', off = gr ? 0 : 0.1;
+      const W = this.wf, gr = a.kind === 'ground', off = gr ? 0 : 0.1, toes = a.sim ? 0.02 : 0;
       const ax = a.x + a.nx * off, ay = a.y + ankleUp(a), az = a.z + a.nz * off;
       const d = Math.hypot(ax - hx, ay - hy, az - hz), dl = Math.hypot(ax - hx - W.tx * W.gl, ay - hy - W.gy, az - hz - W.tz * W.gl);
       const lat = ((ax - hx) * W.tx + (az - hz) * W.tz) * g.s;
       W.far = d;
       // out of leg (now, or where the body is going), folded tight, too far out to its side or across the body; and on
-      // the rock, too high: under the hip going down, where the feet go first
-      const high = gr ? (ay - hy + 0.09) / 0.04 : W.gy < -0.02 ? (ay - (hy + W.gy) + 0.36) / 0.08 : (ay - hy + 0.2) / 0.06;
-      return Math.max((d - (gr ? 0.825 : 0.74)) / 0.035, (dl - (gr ? 0.825 : 0.71)) / 0.035, (0.31 - Math.min(d, dl)) / 0.05, (lat - (gr ? 0.46 : 0.33)) / 0.08, (-lat - 0.09) / 0.05, high);
+      // the rock, too high: under the hip going down, where the feet go first, and a smear (with no edge to push on, it
+      // is no use folded up under the hip) sooner than an edge
+      const high = gr ? (ay - hy + 0.09) / 0.04 : W.gy < -0.02 ? (ay - (hy + W.gy) + 0.36) / 0.08 : (ay - hy + (a.kind === 'smear' ? 0.27 : 0.2 - 2 * toes)) / 0.06;
+      return Math.max((d - (gr ? 0.825 : 0.74 + toes)) / 0.035, (dl - (gr ? 0.825 : 0.71 + toes)) / 0.035, (0.31 - 2 * toes - Math.min(d, dl)) / 0.05, (lat - (gr ? 0.46 : 0.33)) / 0.08, (-lat - 0.09) / 0.05, high);
     }
 
     // the best place for a foot, for where the body will be when the foot gets there: the ground if it is under the
@@ -746,11 +751,13 @@
       // (a foot above where it would best be is a leg with push left in it: it counts less than one below)
       const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI) + pen;
       // (y: the ankle's height there)
-      const fits = (px, y, pz, lat) => {
-        if (y > hyL - 0.27 || y < hyL - 0.73 || y > hy - 0.24 || Math.abs(lat - hlL - s * 0.1) > 0.32) return false;
+      // (on a hold the sim stands the climber on, a foot steps up nearly to the hip, or reaches down on its toes)
+      const fits = (px, y, pz, lat, sim) => {
+        const hi = sim ? 0.15 : 0.27, toes = sim ? 0.02 : 0;
+        if (y > hyL - hi || y < hyL - 0.73 - toes || y > hy - Math.min(hi, 0.24) || Math.abs(lat - hlL - s * 0.1) > 0.32) return false;
         if (lo !== null && (lat - lo) * s < 0.2) return false;
         const d = Math.hypot(px + nx * 0.1 - hx - tx * W.gl, y - hyL, pz + nz * 0.1 - hz - tz * W.gl);
-        return d > 0.33 && d < 0.73;
+        return d > (sim ? 0.25 : 0.33) && d < 0.73 + toes;
       };
       let best = null, bc = 1e9;
       // the ground, where it is under the body: wider apart the lower the hips come to it, so the knees have room to fold
@@ -771,12 +778,13 @@
       }
       // edges
       if (!best) {
-        const Ls = w.ledgesNear(hx, hz, 0.85, this._l, hyL - 0.8, hyL - 0.2);
+        const Ls = w.ledgesNear(hx, hz, 0.85, this._l, hyL - 0.86, hyL - 0.1);
         for (const Ld of Ls) {
           if (Ld.nx * nx + Ld.nz * nz < 0.6 || (Ld.box && Ld.box.dead)) continue;
+          const sim = !!(W.sim && Ld.box && W.sim.includes(Ld.box));
           const m = Ld.hi - Ld.lo < 0.1 ? (Ld.hi - Ld.lo) / 2 : 0.05, t = clamp(Ld.alongZ ? iz : ix, Ld.lo + m, Ld.hi - m);
           const px = Ld.alongZ ? Ld.e : t, pz = Ld.alongZ ? t : Ld.e, lat = px * tx + pz * tz, dn = px * nx + pz * nz - W.plane;
-          if (dn > 0.25 || dn < -0.32 || !fits(px, Ld.y + D.ankle, pz, lat)) continue;
+          if (dn > 0.25 || dn < -0.32 || !fits(px, Ld.y + D.ankle, pz, lat, sim)) continue;
           const cs = cost(Ld.y + D.ankle, lat, (2 - Ld.cls) * 0.04);
           if (cs >= bc) continue;
           // room over the lip for the toe of a boot, and how far in it may go
@@ -784,7 +792,7 @@
           const rt = Math.min(w.raycast(px + Ld.nx * 0.14, Ld.y + 0.045, pz + Ld.nz * 0.14, -Ld.nx * 0.24, 0, -Ld.nz * 0.24),
             w.raycast(px + Ld.nx * 0.14, Ld.y + 0.09, pz + Ld.nz * 0.14, -Ld.nx * 0.24, 0, -Ld.nz * 0.24));
           if (rt * 0.24 < 0.138) continue;
-          bc = cs; best = { kind: 'edge', x: px, y: Ld.y, z: pz, nx: Ld.nx, nz: Ld.nz, in: rt > 1 ? 0.055 : clamp(rt * 0.24 - 0.152, 0, 0.055), lift: 0, box: Ld.box || null, cost: cs };
+          bc = cs; best = { kind: 'edge', x: px, y: Ld.y, z: pz, nx: Ld.nx, nz: Ld.nz, in: rt > 1 ? 0.055 : clamp(rt * 0.24 - 0.152, 0, 0.055), lift: 0, box: Ld.box || null, cost: cs, sim };
         }
         // a smear: the face itself, where the foot would best be; or the nearest to that the leg can get to (higher,
         // where the face stands back from the body; further in, where it ends to one side)
