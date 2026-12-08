@@ -845,6 +845,12 @@
       return true;
     }
 
+    // room under an edge, out from it, for the forearm and chest of a body hanging from it
+    roomBelow(x, y, z, nx, nz) {
+      const ax = x + nx * 0.08, az = z + nz * 0.08, bx = x + nx * 0.3, bz = z + nz * 0.3, lx = nx ? 0 : 0.15, lz = nx ? 0.15 : 0;
+      return !this.world.blocked(Math.min(ax, bx) - lx, y - 0.35, Math.min(az, bz) - lz, Math.max(ax, bx) + lx, y - 0.08, Math.max(az, bz) + lz);
+    }
+
     // best grip for a hand. aim: weight toward the crosshair. preview: evaluate as if the hand were free.
     findGrip(h, quiet, preview, nearest) {
       if (this.exhausted) return null;
@@ -919,6 +925,9 @@
         if (side < -0.3) continue;
         if (side < 0.02 && S.y > L.y + 0.1) continue; // standing on top of it
         if (grounded && L.y < e.y - 0.32) continue;
+        // the body hangs square to what it holds: an edge it would have to turn to (the side of a nub, the wall of a
+        // slot, round an arete) needs room for a chest in front of it, and the face the body is on beside a nub has none
+        if ((this.mode === 'hang' ? this.hn.x * L.nx + this.hn.z * L.nz : -(this.fh.x * L.nx + this.fh.z * L.nz)) < 0.35 && !this.roomBelow(px, L.y, pz, L.nx, L.nz)) continue;
         // keep hands apart
         let matched = false;
         if (og) {
@@ -943,7 +952,7 @@
         for (let i = this.ignore.length - 1; i >= 0; i--) {
           const g = this.ignore[i];
           if (g.until < this.time) { this.ignore.splice(i, 1); continue; }
-          if (Math.hypot(px - g.x, L.y - g.y, pz - g.z) < 0.5) ign = true;
+          if (Math.hypot(px - g.x, L.y - g.y, pz - g.z) < (g.r || 0.5)) ign = true;
         }
         if (ign) continue;
         const moved = Math.abs(px - rawX) + Math.abs(pz - rawZ);
@@ -1020,7 +1029,7 @@
       const dist = Math.hypot(c.x - h.fx, c.y - h.fy, c.z - h.fz);
       const air = this.mode !== 'hang' && !this.onGround;
       h.rdur = dur || (air ? clamp(dist / 7, 0.06, 0.16) : clamp(dist / 4.2, 0.11, 0.24));
-      h.rt = 0; h.state = 'reach'; h.hold = c;
+      h.rt = 0; h.rd = Infinity; h.state = 'reach'; h.hold = c;
       this.emit('reach', { hand: h.side });
     }
 
@@ -1042,7 +1051,12 @@
             const o = h.hold;
             const d = Math.hypot(S.x - o.x, S.y - o.y, S.z - o.z);
             if (d <= T.armLen + 0.3 && !this.exhausted) this.grip(h);
-            else { h.state = 'free'; h.hold = null; h.cool = 0.05; }
+            else if (this.mode === 'hang' && !this.exhausted && h.rt < h.rdur + 0.4 && d < h.rd - 1e-4) h.rd = d; // the body is still coming up to it
+            else {
+              // the body could not get close enough: try something else before that again, rather than flail at it
+              if (!this.exhausted) this.ignore.push({ x: o.x, y: o.y, z: o.z, r: 0.15, until: this.time + 0.6 });
+              h.state = 'free'; h.hold = null; h.cool = 0.05;
+            }
           }
           continue;
         }

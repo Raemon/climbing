@@ -31,7 +31,7 @@ console.log('nubs', W.boxes.filter((b) => !b.dead && b.kind === 'nub').length, '
 if (spots.length < 12) fail('too few nubs over open ground', spots.length);
 const use = spots.filter((_, i) => i % Math.max(1, Math.floor(spots.length / 24)) === 0).slice(0, 24);
 
-let slid = 0, took = 0, went = 0, best = 0, onNubs = 0;
+let slid = 0, sideTook = 0, took = 0, went = 0, best = 0, onNubs = 0;
 for (const S of use) {
   const { b, nx, nz } = S, yaw = Math.atan2(nx, nz), hold = { x: nx ? (nx > 0 ? b.x1 : b.x0) : S.t, y: b.y1, z: nz ? (nz > 0 ? b.z1 : b.z0) : S.t };
 
@@ -43,6 +43,24 @@ for (const S of use) {
     run(pl, 1.2, (t, w, p) => { w.yaw = yaw; if (p.onGround) low = Math.min(low, p.pos.y); });
     if (low < b.y0 - 0.05 && Math.abs(pl.pos.y - S.g) < 0.6) slid++;
     else fail('a body came to rest on a nub', b.x0.toFixed(2), b.y1.toFixed(2), b.z0.toFixed(2), 'at', pl.pos.y.toFixed(2), pl.mode);
+  }
+
+  // (a2) stand under it and click at one side of it: the hand takes it, and the body still faces the face (it cannot
+  // turn to hang square off the side, with the face it stands from right there)
+  {
+    const L = b.ledges.find((l) => l.nx * nx + l.nz * nz === 0);
+    if (L) {
+      const m = (L.lo + L.hi) / 2, pl = new PA.Player(W);
+      pl.gripMode = 'toggle';
+      pl.reset({ x: S.x + nx * 0.05, y: S.g + 0.02, z: S.z + nz * 0.05, yaw });
+      run(pl, 0.3, (t, w) => { w.yaw = yaw; });
+      run(pl, 0.8, (t, w, p) => { aimAt(p, w, L.alongZ ? L.e : m, L.y, L.alongZ ? m : L.e); w.grab[0] = t < 0.06; });
+      const h = pl.hands[0];
+      if (h.state === 'grip' && h.hold.L.box === b) {
+        sideTook++;
+        if (Math.abs(PA.angDiff(pl.bodyYaw, yaw)) > 0.5) fail('a body turned side on to the face to hang off the side of a nub', h.hold.nx, h.hold.nz, nx, nz, b.x0.toFixed(2), b.y1.toFixed(2), b.z0.toFixed(2));
+      }
+    }
   }
 
   // (b) stand under it and click at it
@@ -99,7 +117,7 @@ for (const S of use) {
   best = Math.max(best, top);
   if (process.env.VERBOSE) console.log('nub at', b.x0.toFixed(1), b.y1.toFixed(2), b.z0.toFixed(1), 'moves', moves, 'up', top.toFixed(2), 'body', (pl.pos.y - start).toFixed(2), pl.mode);
 }
-console.log('tried', use.length, '| slid past', slid, '| taken from the ground', took, '| went on up from', went, '(highest', best.toFixed(2), 'm, moves onto other nubs', onNubs + ')');
+console.log('tried', use.length, '| slid past', slid, '| taken from the ground', took, '(from one side', sideTook + ')', '| went on up from', went, '(highest', best.toFixed(2), 'm, moves onto other nubs', onNubs + ')');
 if (took < use.length * 0.6) fail('a body standing under a nub could not take it', took, '/', use.length);
 if (went < 3) fail('too few nubs lead on up the face', went);
 console.log('fails', fails);
