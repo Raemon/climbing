@@ -3,6 +3,8 @@
   'use strict';
   const PA = root.PA;
   const { clamp, lerp, smoothstep, angDiff } = PA;
+  // where a body may end up behind an edge it pulls over: how far back, and how far to either side
+  const SPOT_D = [0.34, 0.24, 0.44, 0.14, 0.56, 0.04, -0.04], SPOT_U = [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36];
 
   const T = (PA.TUNE = {
     halfW: 0.28, standH: 1.75, crouchH: 1.0, eyeStand: 1.62, eyeCrouch: 0.88,
@@ -25,7 +27,12 @@
     freeReach: 0.82, groundReach: 0.9,
     tapTime: 0.2, // a press shorter than this is a click: the hand keeps what it took
     feelTime: 0.5, // a hand sent out while hanging with nothing aimed at pats the wall this long, then comes back
-    noCross: 0.06, // how far one hand may reach past the other along the wall
+    // Hands do not cross. No hand is ever put past the other along the face (body-right for the right hand) by
+    // anything but the player, and the player gets it only by asking twice: a press for a hold looked right at and
+    // well past the other hand takes nothing, and a second press for the same hold soon after means it.
+    noCross: 0, // how far one hand may go past the other along the wall
+    crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
+    crossAgain: 1.2, // how soon the second press must come
     misClick: 0.5, // a click on the only holding hand again within this lets go after all
     climbUp: 1.05, climbDown: 1.6, climbLat: 1.15, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
@@ -163,10 +170,11 @@
           const down = inp.grab[i];
           if (inp.grabPressed[i]) {
             h.block = false; h.pressT = this.time; h.drop = false;
+            this.confirmCross(h);
             if (h.latched) {
               // pressing again on a hand that a click left holding: move it to the hold being looked at, or let go when the button comes up
               h.latched = false;
-              const c = h.state === 'grip' ? this.findGrip(h, false, true) : null;
+              const c = h.state === 'grip' ? this.findGrip(h, false, true, false, true) : null;
               if (c) this.startReach(h, c); else h.drop = true;
             }
           }
@@ -194,10 +202,22 @@
             h.armed = false; h.cool = Math.max(h.cool, 0.06);
             if (had) this.releaseHand(h); else { h.state = 'free'; h.hold = null; }
             if (had) this.emit('freed', { hand: h.side });
-          } else if (h.armed) h.armed = false;
-          else { h.armed = true; h.pressT = this.time; }
+          } else if (h.armed && !(h.crossWant && this.time - h.crossWant.t < T.crossAgain)) h.armed = false;
+          else { h.armed = true; h.pressT = this.time; this.confirmCross(h); }
         }
       }
+    }
+
+    // a press soon after one that was refused a hold across the other hand asks for that hold after all
+    confirmCross(h) {
+      const w = h.crossWant;
+      h.crossOK = w && this.time - w.t < T.crossAgain ? w : null;
+      h.crossWant = null;
+    }
+
+    // how far hand h's grip at (x, z) would be past the other hand's hold o along the face (> 0: across it)
+    pastOther(h, x, z, o) {
+      return -h.side * ((x - o.x) * o.nz - (z - o.z) * o.nx);
     }
 
     // ------------------------------------------------------------ collision
@@ -514,13 +534,51 @@
     }
 
     // ------------------------------------------------------- mantle / vault
-    standSpot(px, py, pz, nx, nz) {
-      const ds = [0.34, 0.2, 0.08];
-      for (let i = 0; i < 3; i++) {
-        const x = px - nx * ds[i], z = pz - nz * ds[i];
-        if (this.fits(x, py + 0.02, z, T.crouchH)) return { x, y: py + 0.02, z, stand: this.fits(x, py + 0.02, z, T.standH) };
+    // Somewhere behind an edge to get onto: room for a crouched body, and under it a patch of top a foot deep and a foot
+    // across, all within a few cm of one height. Straight back from the edge first, then a little to either side, then
+    // further back; the edge's own height first, then a step up to `up` higher. And a way to it over the edge, from just
+    // in front of it level with `from` (or the edge). Only `back` or more behind the edge, if given. Room to stand up
+    // in comes before room only to crouch.
+    standSpot(px, py, pz, nx, nz, up, from, back) {
+      up = up || 0;
+      const tx = -nz, tz = nx, hw = T.halfW, bs = this._sb || (this._sb = []);
+      const lat = from ? clamp((from.x - px) * tx + (from.z - pz) * tz, -0.4, 0.4) : 0;
+      const ax = px - nx * 0.75, az = pz - nz * 0.75, ox = px + nx * 0.12 + tx * lat, oz = pz + nz * 0.12 + tz * lat;
+      bs.length = 0;
+      for (const b of this.world.query(Math.min(px, ax, ox) - 0.75, py - 0.12, Math.min(pz, az, oz) - 0.75, Math.max(px, ax, ox) + 0.75, py + up + T.standH + 0.05, Math.max(pz, az, oz) + 0.75, this._q2 || (this._q2 = []))) if (!b.thin) bs.push(b);
+      const hit = (x0, y0, z0, x1, y1, z1) => { for (const b of bs) if (b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1 && b.z1 > z0 && b.z0 < z1) return true; return false; };
+      const fit = (x, y, z, h, w) => !hit(x - w, y + 0.005, z - w, x + w, y + h, z + w);
+      // rock to put a foot on at this point: a top a few cm under y at most
+      const under = (x, y, z) => { for (const b of bs) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 >= y - 0.06 && b.y1 <= y + 0.025) return true; return false; };
+      const ys = this._sy || (this._sy = []);
+      ys.length = 0; ys.push(py);
+      for (const b of bs) if (b.y1 > py + 0.01 && b.y1 <= py + up && !ys.includes(b.y1)) ys.push(b.y1);
+      ys.sort((a, c) => a - c);
+      const sup = this._sup || (this._sup = []);
+      let low = null;
+      for (const y of ys) for (const d of SPOT_D) for (const u of SPOT_U) {
+        if (back !== undefined && d < back) continue;
+        const x = px - nx * d + tx * u, z = pz - nz * d + tz * u, sy = y + 0.02;
+        if (!fit(x, sy, z, T.crouchH, hw)) continue;
+        // a 0.2 x 0.2 patch of top inside the footprint (any 3 x 3 of a 6 x 5 grid at 0.1)
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) sup[i * 5 + j] = under(x - nx * (i - 2.5) * 0.1 + tx * (j - 2) * 0.1, y, z - nz * (i - 2.5) * 0.1 + tz * (j - 2) * 0.1);
+        let ok = false;
+        for (let i = 0; i < 4 && !ok; i++) for (let j = 0; j < 3 && !ok; j++) {
+          let all = true;
+          for (let a = 0; a < 3 && all; a++) for (let c = 0; c < 3 && all; c++) all = sup[(i + a) * 5 + j + c];
+          ok = all;
+        }
+        if (!ok) continue;
+        // the way there: up in front of the edge, then over it (the middle of the body: it can twist past a corner)
+        const wy = Math.max(sy, py + 0.02);
+        let way = true;
+        for (let k = 0; k <= 4 && way; k++) way = fit(lerp(ox, x, k / 4), wy, lerp(oz, z, k / 4), T.crouchH * 0.8, 0.1);
+        if (!way) continue;
+        // (somewhere to stand up rather than crouch, if there is one)
+        if (fit(x, sy, z, T.standH, hw)) return { x, y: sy, z, stand: true };
+        if (!low) low = { x, y: sy, z, stand: false };
       }
-      return null;
+      return low;
     }
 
     findVault(wx, wz) {
@@ -538,7 +596,7 @@
         if (along < L.lo - 0.1 || along > L.hi + 0.1) continue;
         const t = clamp(along, L.lo + 0.05, L.hi - 0.05);
         const px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
-        const s = this.standSpot(px, L.y, pz, L.nx, L.nz);
+        const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.1, p, 0.1);
         if (!s) continue;
         if (L.y > bestY) { bestY = L.y; best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s }; }
       }
@@ -546,15 +604,31 @@
     }
 
     findMantleFromHang() {
-      // any gripped ledge whose top can be stood on
-      let best = null;
-      for (const h of this.hands) {
-        if (h.state !== 'grip') continue;
-        const o = h.hold, L = o.L;
-        const along = clamp(L.alongZ ? this.eye.z : this.eye.x, L.lo + 0.02, L.hi - 0.02);
+      // a top to get onto: behind a gripped edge (a step up included), or behind another edge the hands could get over
+      // from here, facing the same way and no more than a forearm above them
+      let best = null, lo = 1e9, hi = -1e9;
+      const e = this.eye, cand = this._mc || (this._mc = []);
+      cand.length = 0;
+      for (const h of this.hands) if (h.state === 'grip') { cand.push(h.hold.L); lo = Math.min(lo, h.hold.y); hi = Math.max(hi, h.hold.y); }
+      const held = cand.length;
+      if (!held) return null;
+      for (const L of this.world.ledgesNear(e.x, e.z, 0.9, this._l, lo - 0.08, hi + 0.35)) {
+        if (cand.includes(L) || L.box.thin || L.y < lo - 0.08 || L.y > hi + 0.35 || L.y > e.y + 0.6) continue;
+        if (L.nx * this.hn.x + L.nz * this.hn.z < 0.7) continue;
+        cand.push(L);
+      }
+      for (let i = 0; i < cand.length; i++) {
+        const L = cand[i];
+        const along = clamp(L.alongZ ? e.z : e.x, L.lo + 0.02, L.hi - 0.02);
         const px = L.alongZ ? L.e : along, pz = L.alongZ ? along : L.e;
-        const s = this.standSpot(px, L.y, pz, L.nx, L.nz);
-        if (s && (!best || L.y > best.py)) best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
+        if (i >= held) {
+          // (not held: the edge must be in front of the body and within an arm of the shoulders)
+          const dn = (e.x - px) * L.nx + (e.z - pz) * L.nz;
+          if (dn < -0.05 || Math.hypot(px - e.x, L.y - (e.y - T.shoulderDrop), pz - e.z) > T.armLen + 0.25) continue;
+        }
+        if (best && L.y <= best.py) continue;
+        const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.3, this.pos);
+        if (s) best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
       }
       return best;
     }
@@ -857,7 +931,8 @@
     }
 
     // best grip for a hand. aim: weight toward the crosshair. preview: evaluate as if the hand were free.
-    findGrip(h, quiet, preview, nearest) {
+    // ask: the player is sending this hand (only then can it go across the other, and only as noCross says)
+    findGrip(h, quiet, preview, nearest, ask) {
       if (this.exhausted) return null;
       if (this.crouched && this.onGround && this.mode === 'loco') return this.findLowering(h);
       const other = this.hands[h.side < 0 ? 1 : 0];
@@ -888,7 +963,7 @@
         if (al < 0.05) return 9;
         return Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - al * al)) * Math.max(1, tRef / Math.max(al, 0.25));
       };
-      let best = null, bestScore = 1e9;
+      let best = null, bestScore = 1e9, want = null, wantAng = T.crossSnap;
       for (const L of Ls) {
         if (L.y > e.y + 1.9 || L.y < e.y - 2.2) continue;
         // closest point on the ledge to the look ray
@@ -934,7 +1009,7 @@
         // slot, round an arete) needs room for a chest in front of it, and the face the body is on beside a nub has none
         if ((this.mode === 'hang' ? this.hn.x * L.nx + this.hn.z * L.nz : -(this.fh.x * L.nx + this.fh.z * L.nz)) < 0.35 && !this.roomBelow(px, L.y, pz, L.nx, L.nz)) continue;
         // keep hands apart
-        let matched = false;
+        let crossing = false, refused = false;
         if (og) {
           const o = og.hold;
           const sep = Math.hypot(px - o.x, L.y - o.y, pz - o.z);
@@ -943,14 +1018,18 @@
           if (sep < 0.24 && L.len >= 0.3) {
             const oa = (L.alongZ ? o.z : o.x) - lo;
             const sg = h.side * (L.alongZ ? -L.nx : L.nz) > 0 ? 1 : -1; // right hand to the body's right
-            let t2 = clamp(oa + sg * 0.28, 0, hi - lo);
-            if (Math.abs(t2 - oa) < 0.15) { t2 = clamp(oa - sg * 0.28, 0, hi - lo); matched = true; } // no room that side (the end of a rail): match hands
-            if (Math.abs(t2 - oa) < 0.15) continue;
+            const t2 = clamp(oa + sg * 0.28, 0, hi - lo);
+            if (Math.abs(t2 - oa) < 0.15) continue; // no room that side (the end of a rail): never across it instead
             t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
           }
-          // and never across each other: the left hand goes left of the right one
-          const tx = o.nz, tz = -o.nx;
-          if (!matched && h.side * ((px - o.x) * tx + (pz - o.z) * tz) < -T.noCross) continue;
+          // and never across each other: the left hand goes left of the right one (see noCross)
+          const across = this.pastOther(h, px, pz, o);
+          if (across > T.noCross) {
+            if (!ask || nearest || across < T.crossAim) continue;
+            const ok = h.crossOK;
+            crossing = true;
+            refused = !ok || Math.hypot(px - ok.x, L.y - ok.y, pz - ok.z) > 0.1; // (noted below, if looked right at)
+          }
         }
         // skip the hold being held (when previewing a move) and freshly thrown-from holds
         if (preview && h.hold && Math.hypot(px - h.hold.x, L.y - h.hold.y, pz - h.hold.z) < 0.2) continue;
@@ -979,10 +1058,16 @@
           if (moved > 0.01) ang = Math.min(ang, off(rawX, L.y, rawZ) + 0.5 * moved);
           if (ang > T.snap && !nearest) continue;
         }
+        if (crossing && (byAngle || moved > 0.03 || ang >= T.crossSnap)) continue; // (only ever the very spot looked at)
+        if (refused) {
+          if (ang < wantAng) { wantAng = ang; want = { x: px, y: L.y, z: pz, t: this.time }; }
+          continue;
+        }
         // (nearest: whatever the hand can get to soonest, wherever the eye is)
         const score = (nearest ? 0 : ang) + (nearest ? 1 : 0.12) * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
         if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); }
       }
+      if (want && !best && this.time - h.pressT < 0.05) h.crossWant = want; // (where the press was aimed, not where the eye goes after)
       return best;
     }
 
@@ -1021,6 +1106,7 @@
         if (d >= bd) continue;
         if (other && other.hold) {
           if (Math.hypot(px - other.hold.x, L.y - other.hold.y, pz - other.hold.z) < 0.16) continue;
+          if (this.pastOther(h, px, pz, other.hold) > T.noCross) continue;
           if (!this.feasibleWith(h, px, L.y, pz, L.nx, L.nz, other)) continue;
         }
         bd = d; best = this.makeHold(L, t);
@@ -1035,7 +1121,7 @@
       const dist = Math.hypot(c.x - h.fx, c.y - h.fy, c.z - h.fz);
       const air = this.mode !== 'hang' && !this.onGround;
       h.rdur = dur || (air ? clamp(dist / 7, 0.06, 0.16) : clamp(dist / 4.2, 0.11, 0.24));
-      h.rt = 0; h.rd = Infinity; h.state = 'reach'; h.hold = c;
+      h.rt = 0; h.rd = Infinity; h.state = 'reach'; h.hold = c; h.crossOK = null;
       this.emit('reach', { hand: h.side });
     }
 
@@ -1070,7 +1156,7 @@
           // on the ground a grab needs a fresh press, so a held button never snags passing ledges
           h.pre = null;
           if (this.onGround && this.mode === 'loco' && this.time - h.pressT > 0.35) continue;
-          const c = this.findGrip(h);
+          const c = this.findGrip(h, false, false, false, true);
           if (c) this.startReach(h, c);
           else if (this.gripMode === 'toggle' && this.mode === 'hang' && this.time - h.pressT > T.feelTime) h.armed = false;
         } else if (((this.tickN + (h.side > 0 ? 2 : 0)) & 3) === 0) {
