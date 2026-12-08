@@ -17,7 +17,7 @@ R.update(st.x + (sm.x - st.x) * 0.2, st.z + (sm.z - st.z) * 0.2, Infinity);
 const spots = [];
 for (const b of W.boxes) {
   if (b.dead || b.kind !== 'nub' || !b.ledges || !b.ledges.length) continue;
-  const nx = b.sides & 1 ? 1 : b.sides & 2 ? -1 : 0, nz = b.sides & 4 ? 1 : b.sides & 8 ? -1 : 0;
+  const back = 15 & ~b.sides, nx = back & 1 ? -1 : back & 2 ? 1 : 0, nz = back & 4 ? -1 : back & 8 ? 1 : 0;
   const face = nx > 0 ? b.x0 : nx < 0 ? b.x1 : nz > 0 ? b.z0 : b.z1;
   const t = nx ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
   // the body touching the face, square under the nub (which it overlaps, since a nub is thinner than a body)

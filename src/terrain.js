@@ -603,14 +603,16 @@
           const c = (cj + 1) * CN + (ci + 1), k0 = klo[c], k1 = khi[c];
           const xa = X0 + ci * XZ, za = Z0 + cj * XZ;
           let run = null;
+          // a top can be held anywhere the rock above leaves room for fingers; the world measures where that is,
+          // so a top is only passed over here when the cell above covers all of it
+          const covered = (k, x0, x1, z0, z1) => {
+            if (!solid(ci, k + 1, cj) || notchAt(ci, k + 1, cj)) return false;
+            ext(ci, k + 1, cj, B);
+            return B[0] <= x0 + 1e-6 && B[1] >= x1 - 1e-6 && B[2] <= z0 + 1e-6 && B[3] >= z1 - 1e-6;
+          };
           const flush = (kTop) => {
             if (!run) return;
-            // the top of a run can only be held where something above it is open
-            let open = true;
-            if (solid(ci, kTop + 1, cj) && !notchAt(ci, kTop + 1, cj)) { ext(ci, kTop + 1, cj, B); open = B[0] > run.x0 + 1e-6 || B[1] < run.x1 - 1e-6 || B[2] > run.z0 + 1e-6 || B[3] < run.z1 - 1e-6; }
-            // and only along a side with air in front of it
-            const sides = (solid(ci + 1, kTop, cj) ? 0 : 1) | (solid(ci - 1, kTop, cj) ? 0 : 2) | (solid(ci, kTop, cj + 1) ? 0 : 4) | (solid(ci, kTop, cj - 1) ? 0 : 8);
-            run.y1 = (kTop + 1) * YL; run.noLedge = !open || !sides; run.sides = sides;
+            run.y1 = (kTop + 1) * YL; run.noLedge = covered(kTop, run.x0, run.x1, run.z0, run.z1);
             boxes.push(run); run = null;
           };
           // the rock goes down for ever; only the last few metres of it, which anything could reach, are kept
@@ -622,7 +624,7 @@
             ext(ci, k, cj, A);
             const nb = nubAt(ci, k, cj), nbb = nb && nubBox(nb, k, A);
             // hands and feet only: a body slides past it, so there is no standing on it
-            if (nbb) nubs.push(Object.assign(nbb, { kind: 'nub', thin: true, sides: 1 << (nb.s ^ 1) }));
+            if (nbb) nubs.push(Object.assign(nbb, { kind: 'nub', thin: true, sides: 15 & ~(1 << nb.s) })); // held from the front or either side, never from the face it stands out of
             // a cell with an inset: the rock either side of and behind the slot, as boxes of their own
             const nt = notchAt(ci, k, cj);
             if (nt) {
@@ -631,7 +633,7 @@
                 if (run) flush(last);
                 const sg = nt.s & 1 ? 1 : -1, pl = A[nt.s], d0 = Math.min(pl, pl - sg * nt.dd), d1 = Math.max(pl, pl - sg * nt.dd);
                 const N = lat ? [d0, d1, a0, a0 + nt.w] : [a0, a0 + nt.w, d0, d1];
-                cutRect(A, N, (x0, x1, z0, z1) => boxes.push({ x0, x1, z0, z1, y0: k * YL, y1: (k + 1) * YL, noLedge: true, sides: 0 }));
+                cutRect(A, N, (x0, x1, z0, z1) => boxes.push({ x0, x1, z0, z1, y0: k * YL, y1: (k + 1) * YL, noLedge: covered(k, x0, x1, z0, z1) }));
                 last = k;
                 continue;
               }

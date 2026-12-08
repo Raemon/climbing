@@ -275,10 +275,11 @@
         const sgn = alongZ ? nx : nz;
         const e = alongZ ? (nx > 0 ? b.x1 : b.x0) : (nz > 0 ? b.z1 : b.z0);
         const own = alongZ ? b.x1 - b.x0 : b.z1 - b.z0;
-        probe(alongZ, e, sgn, lo, hi, 0.02, 0.26, y - 0.10, y + 0.22, iv[0]); // free space in front
-        probe(alongZ, e, sgn, lo, hi, -0.02, -0.001, y + 0.004, y + 0.10, iv[1]); // finger room
-        probe(alongZ, e, sgn, lo, hi, -0.036, -0.02, y + 0.004, y + 0.10, iv[2]); // beyond tips
-        probe(alongZ, e, sgn, lo, hi, -0.092, -0.036, y + 0.004, y + 0.10, iv[3]); // beyond half pad
+        // a hand fits wherever there is room for it: its thickness in front of the face, and fingers' height over the top
+        probe(alongZ, e, sgn, lo, hi, 0.01, 0.09, y - 0.06, y + 0.06, iv[0]); // room in front for the hand
+        probe(alongZ, e, sgn, lo, hi, -0.02, -0.001, y + 0.004, y + 0.05, iv[1]); // finger room
+        probe(alongZ, e, sgn, lo, hi, -0.036, -0.02, y + 0.004, y + 0.05, iv[2]); // beyond tips
+        probe(alongZ, e, sgn, lo, hi, -0.092, -0.036, y + 0.004, y + 0.05, iv[3]); // beyond half pad
         const pts = [lo, hi];
         for (let k = 0; k < 4; k++) for (const t of iv[k]) if (t > lo && t < hi) pts.push(t);
         pts.sort((a, c) => a - c);
