@@ -10,13 +10,15 @@ module.exports = async (page, shot) => {
       const th = (a / 32) * Math.PI * 2, x = sp.x + Math.cos(th) * r, z = sp.z + Math.sin(th) * r;
       R.update(x, z, Infinity);
       const gy = R.groundAt(x, z);
-      for (const L of w.ledgesNear(x, z, 1.6, [], gy + 1.6, gy + 2.0)) {
+      for (const L of w.ledgesNear(x, z, 1.6, [], gy + 1.2, gy + 2.4)) {
         if (L.cls < 2 || L.hi - L.lo < 0.8) continue;
         const t = (L.lo + L.hi) / 2, px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
         // a run-up straight out from the face, level with where we stand
         const sx = px + L.nx * 1.4, sz = pz + L.nz * 1.4, sy = R.groundAt(sx, sz), fy = R.groundAt(px + L.nx * 0.45, pz + L.nz * 0.45);
-        if (Math.abs(sy - gy) > 0.1 || Math.abs(fy - gy) > 0.1 || L.y - gy < 1.6) continue;
-        return { x: sx, z: sz, yaw: Math.atan2(L.nx, L.nz), h: L.y - gy, px, pz };
+        if (!(Math.abs(fy - sy) < 0.3 && L.y - sy > 1.6 && L.y - sy < 2.05)) continue;
+        // (nothing in the way of the run-up)
+        if (w.raycast(sx, sy + 0.6, sz, px - sx + L.nx * 0.3, 0, pz - sz + L.nz * 0.3) < 1) continue;
+        return { x: sx, z: sz, yaw: Math.atan2(L.nx, L.nz), h: L.y - sy, px, pz };
       }
     }
     return null;
