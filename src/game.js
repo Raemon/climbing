@@ -52,7 +52,7 @@
       this.state = 'title';
       this.held = {}; this.latch = {};
       this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, run: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
-      this.cam3 = { d: 2.6, py: 0, init: false, pos: new root.THREE.Vector3(), near: false };
+      this.cam3 = { d: 2.6, po: 0, init: false, pos: new root.THREE.Vector3(), near: false };
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
@@ -556,16 +556,19 @@
     }
 
     // where the camera stands for a look (yaw, pitch), a boom D long that rises by up: from a pivot over the eye, out
-    // along the boom until rock gets in the way. py0 and k0 are the pivot's height and how much of the boom was out, as
-    // they were, brought on by dt toward what they would be now: the pivot follows the eye, and the boom comes in at once
-    // when rock is in the way and goes out again slowly. Into st: x, y, z, py, k, d (how far out the camera is).
-    place(dt, yaw, pitch, D, up, py0, k0, st) {
-      const C = this.cam3, e = this.eye, w = this.region.world;
+    // along the boom until rock gets in the way. The pivot keeps with the body (the eye less the knees' give) wherever it
+    // goes, so the crosshair stays on what it was on as the body moves; what eases is only how far it stands above it
+    // (how high the rise takes it, how much of the knees' give it shares, and how far rock overhead lets it go). po0 and
+    // k0 are that height and how much of the boom was out, as they were, brought on by dt toward what they would be now:
+    // the boom comes in at once when rock is in the way and goes out again slowly. (sx, sz) is the way the pivot leans
+    // as it rises. Into st: x, y, z, po, k, d (how far out the camera is).
+    place(dt, yaw, pitch, D, up, po0, k0, sx, sz, st) {
+      const e = this.eye, w = this.region.world, base = e.y - (this.eyeDip || 0);
       // how far the pivot may rise above the eye before it meets rock
-      const lift = 0.62 * up, tl = up > 0.01 ? w.raycast(e.x, e.y + 0.14, e.z, C.sx * 0.25 * up, lift, C.sz * 0.25 * up) : 2;
+      const lift = 0.62 * up, tl = up > 0.01 ? w.raycast(e.x, e.y + 0.14, e.z, sx * 0.25 * up, lift, sz * 0.25 * up) : 2;
       const lk = tl <= 1 ? Math.max(0, tl - 0.15) : 1;
-      const px = e.x + C.sx * 0.25 * up * lk, pz = e.z + C.sz * 0.25 * up * lk, py = e.y + 0.14 + lift * lk;
-      const pyN = py0 === undefined ? py : py0 + (py - py0) * (1 - Math.exp(-16 * dt));
+      const px = e.x + sx * 0.25 * up * lk, pz = e.z + sz * 0.25 * up * lk, po = e.y - base + 0.14 + lift * lk;
+      const poN = po0 === undefined ? po : po0 + (po - po0) * (1 - Math.exp(-16 * dt)), pyN = base + poN;
       const cy = Math.cos(yaw), sy = Math.sin(yaw), c = Math.cos(pitch), cp = Math.max(0.2, Math.abs(c));
       // the boom keeps its length along the ground as the eye tips up, and swings under the head far less
       const hz = lerp(1, 1 / cp, up * 0.8);
@@ -573,7 +576,7 @@
       const t = w.raycast(px, pyN, pz, bx, by, bz);
       const kt = t <= 1 ? Math.max(0.12, t * len - 0.22) / len : 1;
       const k = k0 === undefined || kt < k0 ? kt : k0 + (kt - k0) * (1 - Math.exp(-3 * dt));
-      st.x = px + bx * k; st.y = pyN + by * k; st.z = pz + bz * k; st.py = pyN; st.k = k; st.d = k * len;
+      st.x = px + bx * k; st.y = pyN + by * k; st.z = pz + bz * k; st.po = poN; st.k = k; st.d = k * len;
       return st;
     }
 
@@ -583,7 +586,7 @@
     // and as each eases in the view turns just enough to keep the crosshair on the point it was on
     thirdPerson(dt, yaw, pitch, roll) {
       const pl = this.player, C = this.cam3, cam = this.R.camera, f = this.fwd;
-      const zoom0 = C.zoom, boom0 = C.boom, look0 = C.look;
+      const zoom0 = C.zoom, boom0 = C.boom, look0 = C.look, sx0 = C.sx, sz0 = C.sz;
       C.zoom = C.init && C.zoom ? C.zoom + ((this.set.zoom || 1) - C.zoom) * (1 - Math.exp(-8 * dt)) : this.set.zoom || 1;
       const ease = (v, to, r) => (C.init && v !== undefined ? v + (to - v) * (1 - Math.exp(-r * dt)) : to);
       C.boom = ease(C.boom, pl.mode === 'hang' ? 1.95 : pl.crouched ? 1.9 : 2.25, 2);
@@ -595,9 +598,9 @@
         const bx = lerp(Math.sin(yaw), pl.hn.x, C.wall), bz = lerp(Math.cos(yaw), pl.hn.z, C.wall), bl = Math.hypot(bx, bz) || 1;
         C.sx = bx / bl; C.sz = bz / bl;
       }
-      const D = C.boom * C.zoom, st = this._cs || (this._cs = { x: 0, y: 0, z: 0, py: 0, d: 0 });
-      const a = C.init && this.state === 'play' && pl.mode !== 'dead' ? this.place(dt, yaw, pitch, boom0 * zoom0, look0, C.py, C.k, this._co || (this._co = {})) : null;
-      const n = a && this.place(dt, yaw, pitch, D, C.look, C.py, C.k, st);
+      const D = C.boom * C.zoom, st = this._cs || (this._cs = { x: 0, y: 0, z: 0, po: 0, d: 0 });
+      const a = C.init && this.state === 'play' && pl.mode !== 'dead' ? this.place(dt, yaw, pitch, boom0 * zoom0, look0, C.po, C.k, sx0, sz0, this._co || (this._co = {})) : null;
+      const n = a && this.place(dt, yaw, pitch, D, C.look, C.po, C.k, C.sx, C.sz, st);
       if (a && Math.hypot(n.x - a.x, n.y - a.y, n.z - a.z) > 1e-5) {
         // where the crosshair would be had the boom kept its length and rise, along the line of sight
         const w = this.region.world, L = 40, t = w.raycast(a.x, a.y, a.z, f.x * L, f.y * L, f.z * L), k = Math.min(t, 1) * L;
@@ -605,7 +608,7 @@
         P.x = a.x + f.x * k; P.y = a.y + f.y * k; P.z = a.z + f.z * k;
         // and the look that keeps it there from where the camera goes now (Newton's method on yaw and pitch)
         const r = (y, p, o) => {
-          this.place(dt, y, p, D, C.look, C.py, C.k, st);
+          this.place(dt, y, p, D, C.look, C.po, C.k, C.sx, C.sz, st);
           const dx = P.x - st.x, dy = P.y - st.y, dz = P.z - st.z;
           o[0] = PA.angDiff(y, Math.atan2(-dx, -dz)); o[1] = Math.atan2(dy, Math.hypot(dx, dz)) - p;
         };
@@ -627,8 +630,8 @@
           f.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
         }
       }
-      this.place(dt, yaw, pitch, D, C.look, C.init ? C.py : undefined, C.init ? C.k : undefined, st);
-      C.py = st.py; C.k = st.k; C.d = st.d; C.up = C.look; C.init = true;
+      this.place(dt, yaw, pitch, D, C.look, C.init ? C.po : undefined, C.init ? C.k : undefined, C.sx, C.sz, st);
+      C.po = st.po; C.k = st.k; C.d = st.d; C.up = C.look; C.init = true;
       C.pos.set(st.x, st.y, st.z);
       C.near = C.d < 0.65;
       cam.position.copy(C.pos);
@@ -671,7 +674,8 @@
       this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
       if (third) {
         // the body carries the knees' give, not the camera's bob and shake
-        this.eye.set(ex, ey + dip * (this.set.calm ? 0.5 : 1), ez);
+        this.eyeDip = dip * (this.set.calm ? 0.5 : 1);
+        this.eye.set(ex, ey + this.eyeDip, ez);
         this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll);
       } else {
         this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
@@ -693,9 +697,14 @@
           }
           this.cand[i] = c;
           this.marks[i] = c && h.state === 'free' ? c : null;
-          // a hold across the other hand that a press was refused: marked, blinking, until a second press would take it
+          // a hold across the other hand that a press was refused: marked, blinking, until a second press would take it.
+          // So long as the crosshair is still on it (the next press would take it) it is the mark, not the next best hold
           const cw = h.crossWant;
-          if (!this.marks[i] && h.state === 'free' && cw && pl.time - cw.t < PA.TUNE.crossAgain) { this.marks[i] = c = cw; cw.ask = true; }
+          if (h.state === 'free' && cw && pl.time - cw.t < PA.TUNE.crossAgain) {
+            const o = pl.aim.on ? pl.aim : this.eye, f = this.fwd, dx = cw.x - o.x, dy = cw.y - o.y, dz = cw.z - o.z;
+            const on = (dx * f.x + dy * f.y + dz * f.z) / (Math.hypot(dx, dy, dz) || 1) > Math.cos(PA.TUNE.crossSnap * 1.5);
+            if (!this.marks[i] || on) { this.marks[i] = c = cw; cw.ask = true; }
+          }
           // a mark on an edge that rock stands in front of (seen from behind, past a bulge) is drawn faint
           if (this.marks[i]) { const P = cam.position, dx = c.x + c.nx * 0.03 - P.x, dy = c.y + 0.03 - P.y, dz = c.z + c.nz * 0.03 - P.z; c.hid = this.region.world.raycast(P.x, P.y, P.z, dx, dy, dz) < 0.97; }
         }
@@ -742,10 +751,15 @@
       for (let i = 0; i < 2; i++) {
         const h = pl.hands[i], g = $(i ? 'pips-r' : 'pips-l'), c = this.cand[i];
         let n = 0, lit = false, cls = 2, two = false;
-        if (h.state === 'grip' && h.hold) { n = h.hold.cls + 1; lit = true; cls = h.hold.cls; two = h.hold.two; }
+        // (a press refused, the hold being across the other hand: the hold it asked for, lit amber, shaking its head)
+        const cw = h.crossWant, no = h.state === 'free' && cw && pl.time - cw.t < PA.TUNE.crossAgain;
+        if (no) { n = cw.cls + 1; lit = true; two = cw.two; }
+        else if (h.state === 'grip' && h.hold) { n = h.hold.cls + 1; lit = true; cls = h.hold.cls; two = h.hold.two; }
         else if (h.state === 'reach' && h.hold) { n = h.hold.cls + 1; cls = h.hold.cls; two = h.hold.two; }
         else if (c) { n = c.cls + 1; cls = c.cls; two = c.two; }
-        g.setAttribute('color', cls === 2 ? '#ece5d6' : cls === 1 ? '#f0a650' : '#e8694c');
+        g.setAttribute('color', no ? '#ff9a3c' : cls === 2 ? '#ece5d6' : cls === 1 ? '#f0a650' : '#e8694c');
+        if (no && g.noT !== h.pressT) { g.noT = h.pressT; g.classList.remove('no'); g.getBoundingClientRect(); g.classList.add('no'); }
+        else if (!no && g.noT !== undefined) { g.noT = undefined; g.classList.remove('no'); }
         for (let k = 0; k < 3; k++) {
           const p = g.children[k];
           p.setAttribute('class', 'pip' + (k < n ? (lit ? ' lit' : ' ghost') : ''));

@@ -308,19 +308,19 @@
       // ---- where each hand would land: a white line along the edge as wide as the hand that would take it, glowing out
       this.marks = [];
       for (let i = 0; i < 2; i++) {
-        const u = { uA: { value: 0 }, uLen: { value: 0.08 }, uG: { value: 0.01 }, uCore: { value: 0.002 } };
+        const u = { uA: { value: 0 }, uLen: { value: 0.08 }, uG: { value: 0.01 }, uCore: { value: 0.002 }, uCol: { value: new THREE.Color(1, 1, 1) } };
         const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial(Object.assign({
           uniforms: u, depthTest: false, fog: false,
           vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: `varying vec2 vUv; uniform float uA, uLen, uG, uCore;
+          fragmentShader: `varying vec2 vUv; uniform float uA, uLen, uG, uCore; uniform vec3 uCol;
             void main(){ vec2 p = (vUv - 0.5) * vec2(uLen + 2.0 * uG, 2.0 * uG);
               float d = length(vec2(max(abs(p.x) - 0.5 * uLen, 0.0), p.y));
               float core = 1.0 - smoothstep(uCore, uCore * 1.8, d), glow = exp(-3.2 * d / uG) * (1.0 - smoothstep(0.7, 1.0, d / uG));
               float a = clamp(core + glow * 0.7, 0.0, 1.0) * uA;
-              gl_FragColor = vec4(vec3(core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
+              gl_FragColor = vec4(uCol * (core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
         }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthWrite: false, transparent: true })));
         m.renderOrder = 20; m.visible = false; m.frustumCulled = false; m.userData.u = u; m.userData.a = 0;
-        m.userData.axis = new THREE.Vector3(1, 0, 0); m.userData.see = 1;
+        m.userData.axis = new THREE.Vector3(1, 0, 0); m.userData.see = 1; m.userData.no = 0;
         scene.add(m); this.marks.push(m);
       }
 
@@ -1128,9 +1128,21 @@
           ud.axis.set(L && L.alongZ ? 0 : 1, 0, L && L.alongZ ? 1 : 0); ud.len = Math.max(0.02, a1 - a0);
         }
         m.visible = ud.a > 0.01;
-        if (m.visible) {
+        if (!m.visible) ud.no = 0;
+        else {
+          // a press refused (the hold is across the other hand): the mark turns amber and blinks. Through the eye that is
+          // all; from behind, where an edge is a few pixels across (and seen end on, fewer), it also swells to a size
+          // that holds on screen, and turns to lie across the view
+          ud.no += ((t && t.ask ? 1 : 0) - ud.no) * (1 - Math.exp(-(t && t.ask ? 30 : 8) * dt));
+          const big = s.first === false ? ud.no : 0;
           // laid along the edge and turned about it to face the eye; the glow keeps a steady size on screen
-          const d = m.position.distanceTo(cam.position), ax = ud.axis, v = this._v.copy(cam.position).sub(m.position).normalize();
+          let ax = ud.axis;
+          if (big > 0.001) {
+            const rt = (this._v4 || (this._v4 = new THREE.Vector3())).setFromMatrixColumn(cam.matrixWorld, 0);
+            if (rt.dot(ax) < 0) rt.negate();
+            ax = rt.lerp(ud.axis, 1 - big).normalize();
+          }
+          const d = m.position.distanceTo(cam.position), v = this._v.copy(cam.position).sub(m.position).normalize();
           const up = this._v2.crossVectors(v, ax), ul = up.length();
           if (ul > 1e-4) {
             up.multiplyScalar(1 / ul);
@@ -1138,12 +1150,14 @@
             this._mm = this._mm || new THREE.Matrix4();
             this._mm.makeBasis(ax, up, nz); m.quaternion.setFromRotationMatrix(this._mm);
           }
-          const g = d * 0.012, U2 = ud.u;
-          U2.uLen.value = ud.len; U2.uG.value = g; U2.uCore.value = d * 0.0022;
-          m.scale.set(ud.len + 2 * g, 2 * g, 1);
+          const len = Math.max(ud.len, d * 0.06 * big), g = d * (0.012 + 0.02 * big), U2 = ud.u;
+          U2.uLen.value = len; U2.uG.value = g; U2.uCore.value = d * 0.0022 * (1 + 1.2 * big);
+          U2.uCol.value.setRGB(1 - 0.4 * ud.no, 1 - 0.78 * ud.no, 1 - 0.96 * ud.no);
+          m.scale.set(len + 2 * g, 2 * g, 1);
           ud.see += ((t && t.hid ? 0.35 : 1) - ud.see) * (1 - Math.exp(-12 * dt)); // (faint behind rock)
-          if (t && t.ask) ud.see = Math.min(ud.see, 0.25 + 0.45 * (0.5 + 0.5 * Math.cos(s.time * 16))); // (asked for across the other hand: blinking)
-          U2.uA.value = ud.a * ud.see;
+          let see = ud.see;
+          if (t && t.ask) { const b = 0.5 + 0.5 * Math.cos(s.time * 16); see = big > 0 ? Math.max(see, 0.8) * (0.6 + 0.4 * b) : Math.min(see, 0.25 + 0.45 * b); } // (blinking)
+          U2.uA.value = ud.a * see;
         }
       }
 

@@ -35,6 +35,9 @@ body { user-select: none; -webkit-user-select: none; touch-action: none; }
 .pip { fill: none; stroke: var(--bone); stroke-width: 1.1; opacity: 0; transition: opacity 0.12s ease, fill 0.12s ease; }
 .pip.ghost { opacity: 0.42; }
 .pip.lit { opacity: 1; fill: currentColor; stroke: currentColor; }
+/* a press across the other hand, refused: that hand's pips shake their head */
+.no { animation: no 0.42s ease-out; }
+@keyframes no { 0%, 100% { transform: translateX(0); } 15% { transform: translateX(-3.5px); } 38% { transform: translateX(3px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(1px); } }
 #feet { stroke: var(--bone); stroke-width: 2; stroke-linecap: round; fill: none; opacity: 0; transition: opacity 0.15s; }
 #hint { position: absolute; left: 50%; bottom: 14vh; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; color: var(--bone); filter: drop-shadow(0 1px 8px rgba(0, 0, 0, 0.9)); opacity: 0; transition: opacity 0.5s ease; }
 #hint.on { opacity: 0.92; }
