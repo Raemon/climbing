@@ -257,7 +257,7 @@
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
       this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
-      this.grade = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
+      this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
@@ -291,7 +291,9 @@
       if (dead && !abyss) { if (!this.deadEye) this.deadEye = c.eye.clone(); } else this.deadEye = null;
       // (on the wall the holds keep the body where it is: the heave, sway and shake of feel.js are the eye's alone)
       const fo = c.feel ? c.feel.own : null;
-      const e = this.deadEye || (fo ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - fo.x, c.eye.y - fo.y, c.eye.z - fo.z) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
+      // (and a long stride takes the whole body down between the feet: sink, from the last frame's legs)
+      const sk = this.sink;
+      const e = this.deadEye || (fo || sk > 1e-4 ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - (fo ? fo.x : 0), c.eye.y - (fo ? fo.y : 0) - sk, c.eye.z - (fo ? fo.z : 0)) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
       const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
       const by = c.bodyYaw, sb = Math.sin(by), cb = Math.cos(by);
       const f = this.fwd.set(-sb, 0, -cb), r = this._r.set(cb, 0, -sb), up = _d.set(0, 1, 0);
@@ -329,7 +331,7 @@
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
       }
-      else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
+      else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = pl.mt.deep ? 0.75 * Math.sin(Math.PI * clamp((u - 0.3) / 0.65, 0, 1)) : 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
         if (pl.sliding) lean = -0.5;
@@ -363,6 +365,8 @@
       let need = 0;
       for (const g of this.legs) { this.hipAt(g, P0, f, r, L, R); const d = g.hip.distanceTo(g.tgt) - (D.thigh + D.shin) * 0.985; if (d > need) need = d; }
       const dropT = grounded || hang ? clamp(need, 0, grounded ? 0.05 : 0.08) : 0;
+      const sinkT = grounded && !pl.sliding ? clamp(this.sink + need - 0.04, 0, 0.1) : 0;
+      this.sink += (sinkT - this.sink) * (1 - Math.exp(-(sinkT > this.sink ? 22 : 10) * dt));
       this.drop += (dropT - this.drop) * (1 - Math.exp(-(dropT > this.drop ? 30 : 8) * dt));
       const P = this.P.copy(P0); P.y -= this.drop;
 
@@ -524,14 +528,15 @@
         // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
         const wr = mode === 'wallrun' && pl.wr;
         // (shorter steps up a hill or down one)
-        const A = sp > 0.15 ? clamp(0.1 + 0.075 * sp, 0.1, 0.52) * (pl.crouched ? 0.7 : 1) * (1 - 0.3 * this.up_ - 0.22 * this.dn_) : 0;
+        const A = sp > 0.15 ? clamp(0.14 + 0.1 * sp, 0.14, 0.6) * (pl.crouched ? 0.7 : 1) * (1 - 0.15 * this.up_ - 0.12 * this.dn_) : 0;
         const duty = lerp(0.62, 0.36, smoothstep(3.2, 5.6, sp));
         if (A > 0 && !pl.sliding) this.phase = (this.phase + (sp * dt) / ((2 * A) / duty)) % 1;
         const mx = sp > 0.05 ? v.x / sp : f.x, mz = sp > 0.05 ? v.z / sp : f.z, walking = smoothstep(0.15, 0.8, sp);
         for (const g of this.legs) {
           const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1;
           let o, lift = 0, pitch = 0;
-          if (u < duty) o = A - 2 * A * (u / duty);
+          // (the back foot rolls up onto its toes before it leaves the ground)
+          if (u < duty) { o = A - 2 * A * (u / duty); const tl = smoothstep(0.62, 1, u / duty) * walking; lift = 0.07 * tl; pitch = -0.6 * tl; }
           else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp + 0.07 * this.up_) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * (0.35 + 0.25 * this.up_) * walking; }
           // a heel coming down: what the ear hears and the eye feels (game.js)
           if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
@@ -587,9 +592,15 @@
         const tx = mt.nz, tz = -mt.nx;
         for (const g of this.legs) {
           const from = g.s < 0 ? this.mtFrom.a : this.mtFrom.b;
-          const k = smoothstep(g.s < 0 ? 0.3 : 0.45, g.s < 0 ? 0.85 : 1, u), arc = Math.sin(Math.PI * k);
+          // (from a lip caught on a jump the feet hang and scrabble at the face until the elbows are over it)
+          const k = mt.deep ? smoothstep(g.s < 0 ? 0.58 : 0.68, g.s < 0 ? 0.9 : 1, u) : smoothstep(g.s < 0 ? 0.3 : 0.45, g.s < 0 ? 0.85 : 1, u), arc = Math.sin(Math.PI * k);
           const ex = mt.ex + tx * g.s * 0.1, ez = mt.ez + tz * g.s * 0.1, ey = mt.ey - (mt.stand ? PA.TUNE.eyeStand : PA.TUNE.eyeCrouch) + D.ankle;
           g.tgt.set(lerp(from.x, ex, k) + mt.nx * 0.18 * arc, lerp(from.y, ey, k) + 0.22 * arc, lerp(from.z, ez, k) + mt.nz * 0.18 * arc);
+          if (mt.deep && k <= 0) {
+            // hanging under the body, pedalling against the face as it pulls
+            const sc = Math.sin(u * 26 + g.s * 1.6) * smoothstep(0.12, 0.3, u);
+            g.tgt.set(pl.eye.x - mt.nx * 0.05 + tx * g.s * 0.12, pl.eye.y - 1.45 + 0.12 * Math.max(0, sc), pl.eye.z - mt.nz * 0.05 + tz * g.s * 0.12);
+          }
           g.toeT.set(-mt.nx, 0, -mt.nz);
         }
         om = 34;
