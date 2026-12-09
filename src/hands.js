@@ -672,6 +672,9 @@
       let F = lerp(0.045 + 0.13 * sw * walkK, 0.1 + 0.22 * sw, run);
       let Dn = lerp(-0.583 + 0.025 * Math.abs(sw) * walkK, -0.34 + 0.12 * Math.max(0, sw), run);
       let Lt = lerp(0.028, 0.05, run), a = lerp(0.18 + 0.3 * sw * walkK, 1.15 + 0.35 * sw, run);
+      // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
+      const up = this.slUp || 0, dn = this.slDn || 0;
+      F += up * (0.06 + 0.07 * sw * walkK) + dn * 0.07; Dn += up * 0.07 + dn * 0.08; Lt += dn * 0.09; a += up * (0.35 + 0.25 * sw * walkK) + dn * 0.35;
       if (crouch) { F = lerp(F, 0.3, 0.75); Dn = lerp(Dn, -0.36, 0.75); Lt = 0.09; a = lerp(a, 1.2, 0.75); }
       tp.set(S.x + f.x * F + r.x * s * Lt, S.y + Dn, S.z + f.z * F + r.z * s * Lt);
       this.hangQuat(f, r, s, a, tq);
@@ -851,6 +854,9 @@
 
       const B = c.body, bf = this.bf.set(-sy, 0, -cy), br = this.br.set(cy, 0, -sy), dead = pl.mode === 'dead';
       const scr = B && grounded && !pl.sliding && roll === 0 ? B.scramble : 0;
+      this.slUp = B && grounded ? B.up_ : 0; this.slDn = B && grounded ? B.dn_ : 0;
+      // steep enough to bend into, not steep enough for the hands to go to the rock: a hand on each thigh, pushing
+      const thighK = B && grounded && !pl.sliding && !pl.crouched && roll === 0 ? smoothstep(0.45, 0.9, B.up_) * (1 - smoothstep(0.02, 0.25, scr)) * (1 - B.runK) : 0;
       const gait = B ? B.phase : this.runPhase / (Math.PI * 2);
       let scrTw = 0;
       for (let i = 0; i < 2; i++) {
@@ -1021,6 +1027,15 @@
             tp.y += Math.sin(this.breath * 1.3 + s) * 0.004;
             H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 8 + brace * 10;
             elbowBack = 1 - brace; carry = 1;
+            if (thighK > 0.01) {
+              // the palm a little above the knee, on the front of the thigh, the fingers round its inside
+              const g = B.legs[i], hx = g.hip.x, hy = g.hip.y, hz = g.hip.z, kx = g.knee.x, ky = g.knee.y, kz = g.knee.z;
+              _f.set(lerp(hx, kx, 0.7) + bf.x * 0.07 - br.x * s * 0.02, lerp(hy, ky, 0.7) + 0.06, lerp(hz, kz, 0.7) + bf.z * 0.07 - br.z * s * 0.02);
+              tp.lerp(_f, thighK);
+              tq.slerp(this.hangQuat(bf, br, s, 1.35, _q2), thighK);
+              om = lerp(om, 22, thighK); carry = 1 - thighK; elbowBack *= 1 - thighK;
+              if (thighK > 0.3) H.aim(POSES.relaxed, POSES.flat, thighK);
+            }
             if (scr > 0.02 && this.plant(H, i, S, bf, br, s, pl.world, pl.pos.y + pl.stepOff, dt, _f, _q2)) {
               // scrambling: a hand on the rock ahead, or on its way there
               const k = smoothstep(0.03, 0.3, scr), moving = H.plant.t < 1;

@@ -302,7 +302,7 @@
       const m = this.mix, T = this.tgt, k = 1 - Math.exp(-dt / this.fade);
       for (const key in T) m[key] += (T[key] - m[key]) * k;
       st.speed = Math.max(0, num(s.speed, 0)); st.vy = num(s.vy, 0); st.air = !!s.air; st.wallrun = !!s.wallrun; st.sliding = !!s.sliding;
-      st.stamina = clamp(num(s.stamina, 1), 0, 1); st.hanging = !!s.hanging; st.coil = unit(s.coil); st.dead = !!s.dead; st.alt = Math.max(0, num(s.alt, 0));
+      st.stamina = clamp(num(s.stamina, 1), 0, 1); st.hanging = !!s.hanging; st.coil = unit(s.coil); st.wind = unit(s.wind); st.bph = s.bph === undefined ? -1 : unit(s.bph); st.dead = !!s.dead; st.alt = Math.max(0, num(s.alt, 0));
       st.water = unit(s.water); st.fire = unit(s.fire); st.music = unit(s.music); st.musicPan = clamp(num(s.musicPan, 0), -1, 1);
       st.flags = unit(s.flags); st.bells = unit(s.bells); st.exposed = clamp(num(s.exposed, 0.3), 0, 1); st.gate = unit(s.gate);
       if (this.dead && !st.dead && t - this.dead.t > 1) this.dead = null;
@@ -357,11 +357,14 @@
     }
 
     // effort breathing: quicker and louder as the grip runs out, or after hard moves
+    // (given the breath the body is seen to take, a breath in each time it starts: hill, run or wall)
     lungs(t) {
-      const st = this.st, hang = st.hanging ? clamp((0.85 - st.stamina) / 0.7, 0, 1) : 0, e = Math.max(hang, Math.min(1, this.exert));
+      const st = this.st, hang = st.hanging ? clamp((0.85 - st.stamina) / 0.7, 0, 1) : 0, e = Math.max(hang, Math.min(1, this.exert), st.wind);
+      const ph = st.bph, wrap = ph >= 0 && this.bphP !== undefined && ph < this.bphP - 0.5;
+      this.bphP = ph;
       if (e < 0.15 || st.coil > 0) { this.brT = Math.max(this.brT, t + 0.4); return; }
-      if (t < this.brT) return;
-      const P = lerp(3.6, 1.1, e), v = 0.02 + 0.08 * e * e;
+      if (ph >= 0 ? !wrap || t < this.brT - 0.6 : t < this.brT) return;
+      const P = ph >= 0 ? 1 / lerp(0.24, 0.85, st.wind) : lerp(3.6, 1.1, e), v = 0.02 + 0.08 * e * e;
       this.breath('in', v * 0.7, P * 0.34, t + 0.01); this.breath('out', v, P * 0.48, t + P * 0.4);
       this.brT = t + P * rr(0.95, 1.08);
     }
