@@ -1,8 +1,8 @@
 // The arms, measured as a body: through standing at a wall, taking holds, hanging, letting go, looking about with the
 // free hand, moving it on, climbing, topping out, and scrambling and climbing on the mountain itself, no bone may
 // change length, no wrist or elbow may bend further than one does, no shoulder may leave the chest, a hand that holds
-// must be on its hold, and no hand may be in the rock. And the empty hand is the cursor: it waits where a click would
-// put it. VERBOSE=1 prints every frame that fails.
+// must be on its hold, and no hand may be in the rock. And the empty hand is the cursor: standing, it waits where a click
+// would put it; hanging, it waits low until the click. VERBOSE=1 prints every frame that fails.
 'use strict';
 const { Rig, wallWorld, PA, THREE } = require('./rig');
 let fails = 0;
@@ -152,8 +152,17 @@ function cursor() {
   over('standing: and goes to another when that is looked at', 0, holds[4], 0.16);
   click(rig, T, 0, -0.25, 2.03, 0.1, 0.6); click(rig, T, 1, 0.25, 2.03, 0.1, 0.6);
   watch(rig, T, 0.4, (t, want) => { rig.lookAt(0.25, 2.03, 0.1); want.grab[1] = t > 0.2 && t < 0.25; });
-  over('hanging: the freed right hand waits at the hold looked at', 1, holds[2], 0.14);
-  over('hanging: and at the next one looked at', 1, holds[3], 0.14);
+  // hanging, a hold looked at is the one a click would give, but the hand does not go up to it until then: it waits
+  // low, no higher than its shoulder
+  const waits = (name, k, o) => {
+    watch(rig, T, 0.7, () => { rig.lookAt(o.x, o.y + 0.03, 0.1); });
+    const pre = pl.hands[k].pre, H = rig.hands.hands[k], W = H.hand.position, S = rig.body.sh[k];
+    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && W.y <= S.y + 0.01;
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify([pre && [pre.x, pre.y], W.y - S.y])));
+    if (!ok) fails++;
+  };
+  waits('hanging: the freed right hand is set on the hold looked at, and waits low', 1, holds[2]);
+  waits('hanging: and on the next one looked at', 1, holds[3]);
   click(rig, T, 1, 0.8, 2.33, 0.1, 0.6);
   const h = pl.hands[1], ok = h.state === 'grip' && Math.abs(h.hold.x - 0.8) < 0.14 && Math.abs(h.hold.y - 2.3) < 0.01;
   console.log((ok ? 'ok   ' : 'FAIL ') + 'hanging: a click puts it on that hold'); if (!ok) fails++;
@@ -198,6 +207,61 @@ function mountain(seed) {
     }
   }
   return T.report('the mountain (seed ' + seed + '): a scramble and a wall');
+}
+
+// aiming at a hold is not yet going for it: hanging on the left hand, the right one waits by its resting spot, low and
+// out to its own side, while the crosshair is on a hold beside the head, above it or in front of it. It is never within
+// a head's radius of the head, nor up beside or over it; only a click sends it up to the hold.
+function aimWaiting(first) {
+  const holds = [];
+  for (let r = 0; r < 9; r++) for (let c = -3; c <= 3; c++) holds.push({ x: c * 0.45 + (r % 2) * 0.2, y: 1.7 + r * 0.42, w: 0.26, d: 0.12 });
+  const rig = new Rig(wallWorld(holds, { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true }), pl = rig.pl, h = pl.hands[1], T = new Tally();
+  const LIM_NEAR = 0.3, LIM_HIGH = -0.2, tag = first ? ', through the eye' : ', from behind';
+  // the look that puts the crosshair on a spot of the wall (from behind, the camera stands back and to the right of the
+  // eye and turns with the look, so this is searched for rather than aimed straight)
+  const sight = (x, y, z) => {
+    if (rig.first) return rig.lookAt(x, y, z);
+    const e = rig.pl.eye, w = rig.want;
+    let best = 9;
+    for (let yaw = -1.2; yaw <= 1.2; yaw += 0.01) for (let p = -0.6; p <= 1.3; p += 0.01) {
+      const cp = Math.cos(p), fx = -Math.sin(yaw) * cp, fy = Math.sin(p), fz = -Math.cos(yaw) * cp;
+      const ax = e.x - 2 * fx + Math.cos(yaw) * 0.36, ay = e.y - 2 * fy + 0.3, az = e.z - 2 * fz - Math.sin(yaw) * 0.36, t = (z - az) / fz;
+      const d = Math.hypot(ax + fx * t - x, ay + fy * t - y) + 0.01 * Math.abs(yaw);
+      if (d < best) { best = d; w.yaw = yaw; w.pitch = p; }
+    }
+  };
+  // onto two holds (through the eye, to be sure of which), the right let go, and then seen as asked
+  click(rig, T, 0, -0.25, 2.14, 0.1, 0.6); click(rig, T, 1, 0.2, 2.14, 0.1, 0.6);
+  watch(rig, T, 0.1, (t, want) => { want.grab[1] = t < 0.05; });
+  rig.first = first;
+  watch(rig, T, 0.6, (t, want) => { want.yaw = 0; want.pitch = 0.1; });
+  if (pl.mode !== 'hang' || h.state !== 'free' || pl.hands[0].state !== 'grip') { console.log('FAIL aim while waiting: not hanging on the left hand', pl.mode, pl.hands.map((o) => o.state)); fails++; return 0; }
+  const hd0 = rig.body.head.position.clone(), lx = pl.hands[0].hold.x;
+  // the hold the right hand could take nearest a spot by the head (dx: to the right, dy: up)
+  const near = (dx, dy) => holds.filter((o) => o.x > lx + 0.15).sort((a, b) => Math.hypot(a.x - hd0.x - dx, a.y - hd0.y - dy) - Math.hypot(b.x - hd0.x - dx, b.y - hd0.y - dy))[0];
+  for (const [name, dx, dy] of [['beside', 0.3, 0], ['above', 0.1, 0.42], ['in front of', 0.05, 0]]) {
+    const q = near(dx, dy);
+    let close = 9, high = -9, aimed = 0, n = 0;
+    rig.run(1.4, (t) => { if (Math.round(t * 60) % 15 === 0) sight(q.x, q.y + 0.02, q.z || 0.1); }, (ms) => {
+      for (const m of ms) T.add('aim ' + label(m), m);
+      if (h.state !== 'free' || pl.mode !== 'hang') return;
+      if (++n < 20) return; // (a moment to come from wherever it was)
+      if (h.pre && Math.abs(h.pre.x - q.x) < 0.14 && Math.abs(h.pre.y - q.y) < 0.01) aimed++;
+      const W = ms[1].W, hd = rig.body.head.position;
+      close = Math.min(close, W.distanceTo(hd)); high = Math.max(high, W.y - hd.y);
+    });
+    const ok = aimed > n * 0.6 && close >= LIM_NEAR && high <= LIM_HIGH;
+    console.log((ok ? 'ok   ' : 'FAIL ') + 'free hand waiting, aimed at a hold ' + name + ' the head (' + (q.x - hd0.x).toFixed(2) + ' right, ' + (q.y - hd0.y).toFixed(2) + ' up)' + tag + ': nearest the head ' + close.toFixed(2) + ' m, highest ' + high.toFixed(2) + ' m from the head (aimed ' + aimed + ' of ' + n + ' frames)');
+    if (!ok) fails++;
+  }
+  // and a click on the one above sends it up there
+  const q = near(0.1, 0.42);
+  sight(q.x, q.y + 0.02, 0.1);
+  watch(rig, T, 0.9, (t, want) => { want.grab[1] = t >= 0.2 && t < 0.25; });
+  const ok = h.state === 'grip' && Math.abs(h.hold.x - q.x) < 0.14 && Math.abs(h.hold.y - q.y) < 0.01;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'free hand: a click on the hold above the head takes it' + tag + (ok ? '' : ' (' + h.state + ')'));
+  if (!ok) fails++;
+  return T.report('  (the arms meanwhile)');
 }
 
 // an empty hand on the wall is never by the head: hanging on one hand, pulling up, and moving across, it waits
@@ -273,6 +337,7 @@ function holdingHand() {
 let bad = 0;
 bad += holdingHand();
 bad += freeHand();
+bad += aimWaiting(false) + aimWaiting(true);
 bad += cursor();
 bad += mountain(7);
 bad += wall(true);
