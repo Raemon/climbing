@@ -14,6 +14,9 @@
     walkSpeed: 2.8, runSpeed: 6.2, crouchSpeed: 1.4, momentumTime: 0.7, jogFrac: 0.4,
     groundAccel: 34, groundDecel: 46, airAccel: 12.5,
     coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54,
+    // a jump vaults onto a top this high over the feet, and catches a lip as high as catchTop; anything over vaultTop, or
+    // over tallTop above the ground it jumped from (taller than the climber, kicked up to or not), is a slow pull-up
+    vaultTop: 1.25, catchTop: 2.1, tallTop: 1.6,
     hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
     slideMin: 4.4, slideDecel: 3.2,
     // wallrun
@@ -35,7 +38,7 @@
     crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
     crossAgain: 1.2, // how soon the second press must come
     misClick: 0.5, // a click on the only holding hand again within this lets go after all
-    climbUp: 1.05, climbDown: 1.6, climbLat: 1.15, sag: 0.55,
+    climbUp: 0.75, climbDown: 1.2, climbLat: 0.85, sag: 0.55,
     hangOmega: 13, hangZeta: 1.0,
     dynoMin: 5.6, dynoMax: 9.2, dynoCharge: 0.5,
     catchFail: 17,
@@ -311,7 +314,7 @@
       else if (this.crouched && this.canStand()) this.setCrouch(false);
 
       if (this.onGround) {
-        this.coyote = T.coyote; this.kickAvail = true; this.lastWall = null; this.airTime = 0; this.fallPeak = p.y;
+        this.coyote = T.coyote; this.kickAvail = true; this.lastWall = null; this.airTime = 0; this.fallPeak = p.y; this.baseY = p.y;
         if (this.sliding) {
           this.slideT += dt;
           const ns = Math.max(0, sp - (T.slideDecel + (this.slideT > 0.75 ? 7 : 0)) * dt);
@@ -587,13 +590,15 @@
       return low;
     }
 
+    // a top in front of a jump: low enough to vault onto, or up to a lip the hands can catch above the head, to hang
+    // from it a moment and pull up onto the elbows, then press up and step over (deep)
     findVault(wx, wz) {
-      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l, p.y + 0.35, p.y + 1.3);
+      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l, p.y + 0.35, p.y + T.catchTop + 0.05);
       let best = null, bestY = -1e9;
       for (const L of Ls) {
         if (L.cls < 2) continue;
         const h = L.y - p.y;
-        if (h < 0.4 || h > 1.25) continue;
+        if (h < 0.4 || h > T.catchTop || L.y > this.eye.y + 0.6) continue;
         if (this.fh.x * L.nx + this.fh.z * L.nz > -0.5) continue;
         if (wx * L.nx + wz * L.nz > -0.35) continue;
         const dn = L.alongZ ? (p.x - L.e) * L.nx : (p.z - L.e) * L.nz;
@@ -604,7 +609,7 @@
         const px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
         const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.1, p, 0.1);
         if (!s) continue;
-        if (L.y > bestY) { bestY = L.y; best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s }; }
+        if (L.y > bestY) { bestY = L.y; best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s, deep: h > T.vaultTop || L.y - (this.baseY === undefined ? p.y : this.baseY) > T.tallTop }; }
       }
       return best;
     }
@@ -673,10 +678,10 @@
       const e = this.eye, v = this.vel, s = m.spot;
       const ey = s.y + (s.stand ? T.eyeStand : T.eyeCrouch);
       const raise = Math.max(0, ey - e.y), hd = Math.hypot(s.x - e.x, s.z - e.z);
-      let dur = clamp(0.3 + 0.2 * raise + 0.12 * hd, 0.34, 0.8);
+      let dur = m.deep ? clamp(1.05 + 0.35 * raise, 1.2, 1.7) : clamp(0.38 + 0.25 * raise + 0.14 * hd, 0.42, 1.0);
       if (this.stamina < 0.2) dur *= 1.3;
       this.mt = {
-        t: 0, dur, sx: e.x, sy: e.y, sz: e.z, ex: s.x, ey, ez: s.z, stand: s.stand, auto, go: 0,
+        t: 0, dur, sx: e.x, sy: e.y, sz: e.z, ex: s.x, ey, ez: s.z, stand: s.stand, auto, go: 0, deep: !!m.deep,
         px: m.px, py: m.py, pz: m.pz, nx: m.nx, nz: m.nz,
         ox: { x: 0, v: v.x }, oy: { x: 0, v: v.y }, oz: { x: 0, v: v.z },
       };
@@ -697,8 +702,14 @@
       m.t += dt;
       const s = Math.min(1, m.t / m.dur);
       if (m.t <= dt * 1.5) m.go = inp.mz > 0 ? 1 : 0;
-      const u = clamp((s - 0.3) / 0.7, 0, 1);
-      const sv = smoothstep(0, 0.72, s), sh = lerp(u * u * (3 - 2 * u), u * u, m.go); // carry speed out when W is held
+      const u = clamp((s - (m.deep ? 0.5 : 0.3)) / (m.deep ? 0.5 : 0.7), 0, 1);
+      let sv = smoothstep(0, 0.72, s);
+      if (m.deep) {
+        // caught: the body sags on its arms, pulls up until the elbows are over the lip, then presses over it
+        const ly = clamp((m.py + 0.24 - m.sy) / Math.max(0.01, m.ey - m.sy), 0, 1);
+        sv = s < 0.16 ? -0.05 * Math.sin(Math.PI * s / 0.16) : s < 0.6 ? ly * smoothstep(0.16, 0.6, s) : lerp(ly, 1, smoothstep(0.6, 0.97, s));
+      }
+      const sh = lerp(u * u * (3 - 2 * u), u * u, m.go); // carry speed out when W is held
       PA.spring(m.ox, 0, 18, 1, dt); PA.spring(m.oy, 0, 18, 1, dt); PA.spring(m.oz, 0, 18, 1, dt);
       const k = 1 - smoothstep(0.7, 1, s); // inertial offset fades out fully by the end
       const nx = lerp(m.sx, m.ex, sh) + m.ox.x * k, ny = lerp(m.sy, m.ey, sv) + m.oy.x * k, nz = lerp(m.sz, m.ez, sh) + m.oz.x * k;
@@ -1174,7 +1185,7 @@
       else { h.fx = S.x + this.look.x * 0.3; h.fy = S.y + this.look.y * 0.3; h.fz = S.z + this.look.z * 0.3; }
       const dist = Math.hypot(c.x - h.fx, c.y - h.fy, c.z - h.fz);
       const air = this.mode !== 'hang' && !this.onGround;
-      h.rdur = dur || (air ? clamp(dist / 7, 0.06, 0.16) : clamp(dist / 4.2, 0.11, 0.24));
+      h.rdur = dur || (air ? clamp(dist / 7, 0.06, 0.16) : clamp(dist / 3, 0.16, 0.34));
       h.rt = 0; h.rd = Infinity; h.state = 'reach'; h.hold = c; h.crossOK = null;
       this.emit('reach', { hand: h.side });
     }

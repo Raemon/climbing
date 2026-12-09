@@ -669,9 +669,9 @@
       const walkK = smoothstep(0.2, 2.2, sp), sw = -Math.cos(2 * Math.PI * (ph + (s > 0 ? 0.5 : 0)));
       // (standing, the arm hangs close by the side, the hand by the thigh a little ahead of the hip, the elbow a
       // little bent and back; walking, it swings a little either way of that)
-      let F = lerp(0.045 + 0.13 * sw * walkK, 0.1 + 0.22 * sw, run);
+      let F = lerp(0.045 + 0.18 * sw * walkK, 0.1 + 0.24 * sw, run);
       let Dn = lerp(-0.583 + 0.025 * Math.abs(sw) * walkK, -0.34 + 0.12 * Math.max(0, sw), run);
-      let Lt = lerp(0.028, 0.05, run), a = lerp(0.18 + 0.3 * sw * walkK, 1.15 + 0.35 * sw, run);
+      let Lt = lerp(0.028, 0.05, run), a = lerp(0.18 + 0.42 * sw * walkK, 1.15 + 0.35 * sw, run);
       // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
       const up = this.slUp || 0, dn = this.slDn || 0;
       F += up * (0.06 + 0.07 * sw * walkK) + dn * 0.07; Dn += up * 0.07 + dn * 0.08; Lt += dn * 0.09; a += up * (0.35 + 0.25 * sw * walkK) + dn * 0.35;
@@ -924,13 +924,19 @@
           const mt = pl.mt, tx = mt.nz, tz = -mt.nx, u = mt.t / mt.dur;
           // both palms press the top; the left comes away first, the right gives the last push, and either comes
           // away sooner if the body has risen past what its arm can still press on
-          tp.set(mt.px + tx * s * 0.2 - mt.nx * 0.07, mt.py + 0.03, mt.pz + tz * s * 0.2 - mt.nz * 0.07);
+          // a lip caught from a jump: the fingers hooked over it while the body hangs, then the forearms laid on the top,
+          // elbows at the lip, as it pulls up onto them, then the palms brought in to press over
+          const deep = mt.deep, e1 = deep ? smoothstep(0.3, 0.46, u) : 0, e2 = deep ? smoothstep(0.58, 0.72, u) : 1;
+          const back = 0.01 + 0.31 * e1 * (1 - e2) + 0.06 * e2, wide = 0.2 + (deep ? 0.04 * (1 - e2) : 0);
+          tp.set(mt.px + tx * s * wide - mt.nx * back, mt.py + 0.03 - 0.012 * (1 - e1) * (deep ? 1 : 0), mt.pz + tz * s * wide - mt.nz * back);
           if (H.mt !== mt) { H.mt = mt; H.mtOff = false; }
-          if (u >= (s < 0 ? 0.66 : 0.8) || tp.distanceTo(S) > REACH + 0.07) H.mtOff = true;
+          if (u >= (deep ? (s < 0 ? 0.84 : 0.92) : s < 0 ? 0.66 : 0.8) || (tp.distanceTo(S) > REACH + 0.07 && (!deep || u > 0.6))) H.mtOff = true;
           if (!H.mtOff) {
             _m.set(tx, 0, mt.nx, 0, 0, 1, 0, 0, tz, 0, mt.nz, 0, 0, 0, 0, 1);
             tq.setFromRotationMatrix(_m);
-            H.aim(POSES.flat, POSES.spread, 0.35); om = 32; pom = 30; qRate = 22; carry = 0; ext = WRIST.press;
+            const hook = deep ? 1 - e1 : 0;
+            if (hook > 0.5) { H.aim(POSES.half, POSES.full, 0.4); ext = WRIST.ext; } else { H.aim(POSES.flat, POSES.spread, 0.35); ext = WRIST.press; }
+            om = deep ? 22 : 32; pom = 30; qRate = 22; carry = 0;
           } else { this.lowered(S, bf, br, s, 0, 0, 0, false, 0, tp, tq); H.aim(POSES.relaxed); om = 14; elbowBack = 1; }
         } else if (pl.mode === 'wallrun' && pl.wr && pl.wr.side === s) {
           const w = pl.wr, face = w.plane;
