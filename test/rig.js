@@ -6,7 +6,7 @@ const warn = console.warn; console.warn = () => {}; // (three's note about its o
 const THREE = (globalThis.THREE = require(path.join(__dirname, '..', 'vendor', 'three.min.js')));
 console.warn = warn;
 const { PA, DT, mkInput } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'terrain', 'region', 'hands', 'body']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'terrain', 'region', 'hands', 'body', 'feel']) require(path.join(__dirname, '..', 'src', f + '.js'));
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const deg = (r) => (r * 180) / Math.PI;
@@ -24,7 +24,7 @@ class Rig {
     this.inp = mkInput();
     this.want = { mx: 0, mz: 0, run: false, jump: false, crouch: false, grab: [false, false], yaw: spawn.yaw || 0, pitch: 0 };
     this.eye = V(); this.fwd = V(0, 0, -1); this.aim = V();
-    this.time = 0; this.first = opts.first !== false; this.events = [];
+    this.time = 0; this.first = opts.first !== false; this.events = []; this.feel = new PA.Feel();
   }
 
   // one drawn frame: two ticks of the sim, then the body and the arms
@@ -45,11 +45,14 @@ class Rig {
     const dt = 1 / 60;
     this.time += dt;
     const yaw = want.yaw, pitch = want.pitch, cp = Math.cos(pitch);
-    this.eye.set(pl.eye.x, pl.eye.y + pl.stepOff, pl.eye.z);
+    // the body's effort moves the eye as the game has it (feel.js)
+    const F = this.feel.update(dt, pl, this.body, this.time, 1);
+    this.eye.set(pl.eye.x + F.x, pl.eye.y + pl.stepOff + F.y, pl.eye.z + F.z);
     this.fwd.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
     // seen from behind: the camera stands off behind the eye (no rock to push it in, here)
-    if (this.first) this.aim.copy(this.eye); else this.aim.copy(this.eye).addScaledVector(this.fwd, -2).add(V(Math.cos(yaw) * 0.36, 0.3, -Math.sin(yaw) * 0.36));
-    const c = { player: pl, eye: this.eye, yaw, pitch, bodyYaw: pl.bodyYaw, alpha: 1, time: this.time, fwd: this.fwd, visible: true, first: this.first, hideHead: false, aim: this.aim, body: this.body };
+    // (the camera behind carries only a fifth of the eye's feel, as in game.js)
+    if (this.first) this.aim.copy(this.eye); else this.aim.set(this.eye.x - F.x * 0.8, this.eye.y - F.y * 0.8, this.eye.z - F.z * 0.8).addScaledVector(this.fwd, -2).add(V(Math.cos(yaw) * 0.36, 0.3, -Math.sin(yaw) * 0.36));
+    const c = { player: pl, eye: this.eye, yaw, pitch, bodyYaw: pl.bodyYaw, alpha: 1, time: this.time, fwd: this.fwd, visible: true, first: this.first, hideHead: false, aim: this.aim, body: this.body, feel: this.feel };
     this.body.update(dt, c);
     this.hands.update(dt, c);
     return this.measure();

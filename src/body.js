@@ -257,6 +257,7 @@
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
       this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
+      this.grade = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
@@ -288,7 +289,9 @@
       dt = Math.min(dt, 1 / 20);
       // a body that has fallen is laid out from where its eye was when it fell, not from the eye on the ground
       if (dead && !abyss) { if (!this.deadEye) this.deadEye = c.eye.clone(); } else this.deadEye = null;
-      const e = this.deadEye || c.eye, v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
+      // (on the wall the holds keep the body where it is: the heave, sway and shake of feel.js are the eye's alone)
+      const fo = c.feel ? c.feel.own : null;
+      const e = this.deadEye || (fo ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - fo.x, c.eye.y - fo.y, c.eye.z - fo.z) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
       const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
       const by = c.bodyYaw, sb = Math.sin(by), cb = Math.cos(by);
       const f = this.fwd.set(-sb, 0, -cb), r = this._r.set(cb, 0, -sb), up = _d.set(0, 1, 0);
@@ -305,17 +308,34 @@
         scrT *= sp > 0.3 ? 1 : 0.7;
       }
       this.scramble += (scrT - this.scramble) * (1 - Math.exp(-(scrT > this.scramble ? 7 : 4) * dt));
+      // the grade underfoot, the way the body goes (or faces, standing): + uphill
+      if (grounded) {
+        const fy = pl.pos.y + pl.stepOff, mx = sp > 0.3 ? v.x / sp : f.x, mz = sp > 0.3 ? v.z / sp : f.z;
+        const ga = this.ground(w, pl.pos.x + mx * 0.55, fy, pl.pos.z + mz * 0.55, 0.7, 0.8), gb = this.ground(w, pl.pos.x - mx * 0.55, fy, pl.pos.z - mz * 0.55, 0.7, 0.8);
+        const gT = clamp(((ga === null ? fy : Math.min(ga, fy + 0.6)) - (gb === null ? fy : Math.max(gb, fy - 0.6))) / 1.1, -1, 1);
+        this.grade += (gT - this.grade) * (1 - Math.exp(-5 * dt));
+      } else this.grade *= Math.exp(-2 * dt);
+      {
+        const mv = 0.45 + 0.55 * smoothstep(0.2, 1.2, sp), on = grounded && !pl.sliding ? 1 : 0;
+        this.up_ = smoothstep(0.06, 0.6, this.grade) * mv * on; this.dn_ = smoothstep(0.06, 0.6, -this.grade) * mv * on;
+      }
 
       // ---- how the spine hangs from the neck: lean (hips back as the chest goes forward) and roll (hips to one side)
       let lean = 0.04, roll = 0;
       const rise = clamp(v.y / 7, 0, 1), fall = smoothstep(-2, -11, v.y);
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
-      if (hang) { lean = this.feetOn > 0.5 ? -0.16 : 0.0; roll = -0.07 * this.stepSide; }
+      if (hang) {
+        lean = this.feetOn > 0.5 ? -0.16 : 0.0; roll = -0.07 * this.stepSide;
+        // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
+        if (c.feel) roll -= c.feel.bd.x * 1.2;
+      }
       else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
         if (pl.sliding) lean = -0.5;
-        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.75 * this.scramble + (pl.rollT > 0 ? 0.9 : 0);
+        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.75 * this.scramble + (pl.rollT > 0 ? 0.9 : 0)
+          // (into a hill, the chest out over it; down one, sat back on the heels)
+          + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
       const L = this.lean.x, R = this.roll.x;
@@ -355,8 +375,11 @@
       const X = _c.crossVectors(Y, Z);
       frame(this.chest, X, Y, Z);
       if (this.twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, this.twist));
+      // a breath lifts and opens the chest (and off the wall, the shoulders with it)
+      const br = c.feel && !dead ? c.feel.breath : 0;
+      if (br) this.chest.quaternion.premultiply(_q.setFromAxisAngle(X, -0.05 * br));
       this.chest.position.copy(N);
-      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); }
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
       // the pelvis leans less than the chest, and swings a little with the stride
       const pl_ = L * 0.55, gaitTw = grounded && !pl.sliding ? Math.sin(this.phase * Math.PI * 2) * 0.12 * smoothstep(0.3, 2.5, sp) : 0;
       _eu.set(-pl_, by + gaitTw, R * 0.5, 'YXZ');
@@ -500,7 +523,8 @@
       if (grounded || mode === 'wallrun') {
         // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
         const wr = mode === 'wallrun' && pl.wr;
-        const A = sp > 0.15 ? clamp(0.1 + 0.075 * sp, 0.1, 0.52) * (pl.crouched ? 0.7 : 1) : 0;
+        // (shorter steps up a hill or down one)
+        const A = sp > 0.15 ? clamp(0.1 + 0.075 * sp, 0.1, 0.52) * (pl.crouched ? 0.7 : 1) * (1 - 0.3 * this.up_ - 0.22 * this.dn_) : 0;
         const duty = lerp(0.62, 0.36, smoothstep(3.2, 5.6, sp));
         if (A > 0 && !pl.sliding) this.phase = (this.phase + (sp * dt) / ((2 * A) / duty)) % 1;
         const mx = sp > 0.05 ? v.x / sp : f.x, mz = sp > 0.05 ? v.z / sp : f.z, walking = smoothstep(0.15, 0.8, sp);
@@ -508,7 +532,10 @@
           const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1;
           let o, lift = 0, pitch = 0;
           if (u < duty) o = A - 2 * A * (u / duty);
-          else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * 0.35 * walking; }
+          else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp + 0.07 * this.up_) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * (0.35 + 0.25 * this.up_) * walking; }
+          // a heel coming down: what the ear hears and the eye feels (game.js)
+          if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
+          g.u0 = u;
           // under the hip (ahead of it when crouched or sliding), a little wider when standing still
           const wide = (0.115 + 0.045 * (1 - smoothstep(0, 1, sp))) * g.s, ahead = pl.sliding ? 0.55 : pl.crouched ? 0.16 : 0.02 + (A === 0 && g.s > 0 ? 0.06 : 0);
           let x = P0.x + r.x * wide + f.x * ahead + mx * o, z = P0.z + r.z * wide + f.z * ahead + mz * o, y;
@@ -669,6 +696,8 @@
       this.stepSide = mover && mover.step > 0 && legs[mover.s < 0 ? 1 : 0].at ? mover.s : 0;
 
       const kT = 1 - Math.exp(-14 * dt);
+      this.t_ = (this.t_ || 0) + dt;
+      { const eT = smoothstep(0.4, 0.08, pl.stamina) * (pl.feet === 'smear' ? 1 : 0.8); this.elvis += (eT - this.elvis) * (1 - Math.exp(-3 * dt)); }
       for (const g of legs) {
         const hx = P0.x + r.x * g.s * D.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * D.hipW, a = g.at, T = g.toeT;
         if (a) {
@@ -686,6 +715,8 @@
           }
           // (in a step the toe points down at where it is going, as the heel came up first to peel it off)
           if (g.step > 0) pitch -= 0.4 * smoothstep(0.1, 0.3, 1 - g.step) * (1 - smoothstep(0.6, 0.85, 1 - g.step));
+          // a tired leg on a small foothold shakes: the heel bouncing on the toe
+          else if (this.elvis > 0.01 && !gr) pitch += this.elvis * (a.kind === 'smear' ? 0.12 : 0.2) * Math.sin(this.t_ * 52 + g.s * 1.3) * (0.6 + 0.4 * PA.noise1(this.t_ * 7 + g.s * 3));
           T.set(-a.nx * ct + a.nz * st, pitch, -a.nz * ct - a.nx * st);
           if (this.init) ankleLimit(T, g.knee, g.pos);
           g.toe.lerp(T, !this.init ? 1 : quick ? 1 - Math.exp(-34 * dt) : kT);

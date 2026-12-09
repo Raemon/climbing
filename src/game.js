@@ -56,8 +56,9 @@
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
-      this.fx = { dip: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, fov: { x: 0, v: 0 }, pit: { x: 0, v: 0 }, bob: 0, ground: 0, shake: 0, ab: 0, pulse: 0 };
-      this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1);
+      this.fx = { dip: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, fov: { x: 0, v: 0 }, pit: { x: 0, v: 0 }, shake: 0, ab: 0, pulse: 0 };
+      this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1); this.camEye = new root.THREE.Vector3();
+      this.feel = new PA.Feel();
       this.hintId = null; this.hintUntil = 0; this.hintMin = 0; this.shown = {};
       this.marks = [null, null]; this.cand = [null, null];
       this.slow = 0; this.slowN = 0;
@@ -90,6 +91,7 @@
       pl.reset(c.spawn);
       this.yaw = c.spawn.yaw; this.pitch = 0.04;
       this.camPY = this.camY = pl.eye.y;
+      this.feel.reset();
       this.drain(true);
       this.R.setWater(reg.waterY);
       this.R.setLook(c.place, { cloudY: -60 }, true);
@@ -405,12 +407,14 @@
 
     onEvent(e) {
       const fx = this.fx, pl = this.player;
-      this.snd.event(e, pl);
+      // (footsteps on the ground are heard as the feet are seen to land: see draw)
+      if (!(e.type === 'step' && !e.wall && this.R.body && !this.noDraw)) this.snd.event(e, pl);
       switch (e.type) {
         case 'jump': fx.dip.v -= 1.1; this.learn('jump'); break;
         case 'land': {
           // carry a third of the fall into the knees, so the eye decelerates instead of stopping dead
           fx.dip.v -= clamp(e.v * 0.34, 0.2, 4.6) * (e.roll ? 1.15 : 1);
+          if (!e.roll && e.v > 4) this.feel.kick('land', 0, e.v);
           if (e.roll) { fx.pit.v -= 3.2; this.learn('roll'); }
           if (e.hard) { fx.shake = 0.6; fx.ab = 0.8; fx.pulse = 1; }
           break; }
@@ -420,7 +424,7 @@
         case 'slideStart': this.learn('slideStart'); fx.dip.v -= 0.3; break;
         case 'grab': {
           const sp = e.speed || 0;
-          if (sp > 2.5) { fx.dip.v -= Math.min(sp * 0.075, 1.3); fx.roll.v += e.hand * Math.min(sp * 0.03, 0.5); if (sp > 9) { fx.shake = 0.3; fx.ab = 0.4; } }
+          if (sp > 2.5) { fx.dip.v -= Math.min(sp * 0.075, 1.3); this.feel.kick('catch', e.hand || 0, Math.min(1, sp / 9)); fx.roll.v += e.hand * Math.min(sp * 0.03, 0.5); if (sp > 9) { fx.shake = 0.3; fx.ab = 0.4; } }
           else fx.dip.v -= 0.06;
           this.learn('grab');
           break; }
@@ -563,7 +567,7 @@
     // the boom comes in at once when rock is in the way and goes out again slowly. (sx, sz) is the way the pivot leans
     // as it rises. Into st: x, y, z, po, k, d (how far out the camera is).
     place(dt, yaw, pitch, D, up, po0, k0, sx, sz, st) {
-      const e = this.eye, w = this.region.world, base = e.y - (this.eyeDip || 0);
+      const e = this.camEye, w = this.region.world, base = e.y - (this.eyeDip || 0);
       // how far the pivot may rise above the eye before it meets rock
       const lift = 0.62 * up, tl = up > 0.01 ? w.raycast(e.x, e.y + 0.14, e.z, sx * 0.25 * up, lift, sz * 0.25 * up) : 2;
       const lk = tl <= 1 ? Math.max(0, tl - 0.15) : 1;
@@ -660,30 +664,30 @@
       spring(fx.roll, rollT * calm, 9, 0.85, dt);
       const fovT = (6.5 * smoothstep(0, 1, pl.momentum) + (pl.mode === 'wallrun' ? 4 : 0) + clamp((-pl.vel.y - 9) / 14, 0, 1) * 8 + (pl.sliding ? 3 : 0) - (pl.charging ? 3 * pl.charge : 0)) * calm;
       spring(fx.fov, fovT, 6.5, 1, dt);
-      fx.ground += ((grounded && !pl.sliding ? 1 : 0) - fx.ground) * (1 - Math.exp(-10 * dt));
-      fx.bob += sp * dt * (Math.PI / 1.5);
-      const run = clamp(sp / PA.TUNE.runSpeed, 0, 1) * fx.ground * calm;
-      const bobY = Math.cos(fx.bob * 2) * 0.016 * run, bobX = Math.sin(fx.bob) * 0.011 * run;
+      // the body's effort in the eye: footfalls, the slope, breath, the swing and shake of the wall (feel.js)
+      const F = this.feel.update(st === 'title' ? 0 : dt, pl, R.body, this.clock, st === 'title' ? 0 : calm);
       fx.shake = Math.max(0, fx.shake - dt * 2.6); fx.ab = Math.max(0, fx.ab - dt * 2.2); fx.pulse = Math.max(0, fx.pulse - dt * 1.5);
       const shk = fx.shake * fx.shake * 0.05 * calm;
-      let roll = fx.roll.x + PA.noise1(this.clock * 31) * shk, dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
+      let roll = fx.roll.x + PA.noise1(this.clock * 31) * shk, dy = dip * (this.set.calm ? 0.5 : 1) + PA.noise1(this.clock * 37 + 5) * shk;
       // the fall
       if (pl.mode === 'dead' && this.deathCause !== 'abyss' && !third) { const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k); }
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
       const cp = Math.cos(pitch);
       this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
       if (third) {
-        // the body carries the knees' give, not the camera's bob and shake
+        // the body carries the knees' give and the feel of its effort; the camera only a little of the feel
         this.eyeDip = dip * (this.set.calm ? 0.5 : 1);
-        this.eye.set(ex, ey + this.eyeDip, ez);
-        this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll);
+        this.camEye.set(ex + F.x * 0.2, ey + this.eyeDip + F.y * 0.2, ez + F.z * 0.2);
+        this.eye.set(ex + F.x, ey + this.eyeDip + F.y, ez + F.z);
+        this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll + F.roll * 0.6);
       } else {
-        this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
+        this.eye.set(ex + F.x, ey + dy + F.y, ez + F.z);
+        this.camEye.copy(this.eye);
         cam.position.copy(this.eye);
-        cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
+        cam.rotation.set(pitch + fx.pit.x * 0.08 + F.pitch, yaw, roll + F.roll);
         this.cam3.init = false;
       }
-      const fov = this.set.fov + fx.fov.x;
+      const fov = this.set.fov + fx.fov.x + F.fov;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
 
@@ -723,16 +727,22 @@
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
-        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
+        dt, time: this.clock, player: pl, eye: this.eye, feel: this.feel, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
         first: !third, hideHead: third && this.cam3.near, aim: third ? this.aimFrom(this.cam3.pos, this.fwd.x, this.fwd.y, this.fwd.z, this.aimV || (this.aimV = this.eye.clone())) : this.eye,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
       this.hud(dt, low);
+      // footfalls as the legs land them: harder down a slope, heavier up one
+      const falls = R.body ? R.body.falls : null;
+      if (falls && falls.length) {
+        if (playing) for (const f of falls) this.snd.event({ type: 'step', speed: f.sp + 4 * f.dn + 1.5 * f.up, surface: this.surface }, pl);
+        falls.length = 0;
+      }
       const A = this.near || {};
       this.snd.update(dt, {
         speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang',
-        coil: pl.charging ? pl.charge : 0, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
+        coil: pl.charging ? pl.charge : 0, wind: this.feel.wind, bph: this.feel.bph, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
         water: A.water || 0, fire: A.fire || 0, music: A.music || 0, musicPan: A.musicPan || 0, flags: A.flags || 0, bells: A.bells || 0, exposed: A.exposed === undefined ? 0.3 : A.exposed, gate: A.gate || 0,
       });
     }
