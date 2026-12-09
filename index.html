@@ -5131,6 +5131,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       let F = lerp(0.045 + 0.13 * sw * walkK, 0.1 + 0.22 * sw, run);
       let Dn = lerp(-0.583 + 0.025 * Math.abs(sw) * walkK, -0.34 + 0.12 * Math.max(0, sw), run);
       let Lt = lerp(0.028, 0.05, run), a = lerp(0.18 + 0.3 * sw * walkK, 1.15 + 0.35 * sw, run);
+      // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
+      const up = this.slUp || 0, dn = this.slDn || 0;
+      F += up * (0.06 + 0.07 * sw * walkK) + dn * 0.07; Dn += up * 0.07 + dn * 0.08; Lt += dn * 0.09; a += up * (0.35 + 0.25 * sw * walkK) + dn * 0.35;
       if (crouch) { F = lerp(F, 0.3, 0.75); Dn = lerp(Dn, -0.36, 0.75); Lt = 0.09; a = lerp(a, 1.2, 0.75); }
       tp.set(S.x + f.x * F + r.x * s * Lt, S.y + Dn, S.z + f.z * F + r.z * s * Lt);
       this.hangQuat(f, r, s, a, tq);
@@ -5310,6 +5313,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
       const B = c.body, bf = this.bf.set(-sy, 0, -cy), br = this.br.set(cy, 0, -sy), dead = pl.mode === 'dead';
       const scr = B && grounded && !pl.sliding && roll === 0 ? B.scramble : 0;
+      this.slUp = B && grounded ? B.up_ : 0; this.slDn = B && grounded ? B.dn_ : 0;
+      // steep enough to bend into, not steep enough for the hands to go to the rock: a hand on each thigh, pushing
+      const thighK = B && grounded && !pl.sliding && !pl.crouched && roll === 0 ? smoothstep(0.45, 0.9, B.up_) * (1 - smoothstep(0.02, 0.25, scr)) * (1 - B.runK) : 0;
       const gait = B ? B.phase : this.runPhase / (Math.PI * 2);
       let scrTw = 0;
       for (let i = 0; i < 2; i++) {
@@ -5480,6 +5486,15 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             tp.y += Math.sin(this.breath * 1.3 + s) * 0.004;
             H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 8 + brace * 10;
             elbowBack = 1 - brace; carry = 1;
+            if (thighK > 0.01) {
+              // the palm a little above the knee, on the front of the thigh, the fingers round its inside
+              const g = B.legs[i], hx = g.hip.x, hy = g.hip.y, hz = g.hip.z, kx = g.knee.x, ky = g.knee.y, kz = g.knee.z;
+              _f.set(lerp(hx, kx, 0.7) + bf.x * 0.07 - br.x * s * 0.02, lerp(hy, ky, 0.7) + 0.06, lerp(hz, kz, 0.7) + bf.z * 0.07 - br.z * s * 0.02);
+              tp.lerp(_f, thighK);
+              tq.slerp(this.hangQuat(bf, br, s, 1.35, _q2), thighK);
+              om = lerp(om, 22, thighK); carry = 1 - thighK; elbowBack *= 1 - thighK;
+              if (thighK > 0.3) H.aim(POSES.relaxed, POSES.flat, thighK);
+            }
             if (scr > 0.02 && this.plant(H, i, S, bf, br, s, pl.world, pl.pos.y + pl.stepOff, dt, _f, _q2)) {
               // scrambling: a hand on the rock ahead, or on its way there
               const k = smoothstep(0.03, 0.3, scr), moving = H.plant.t < 1;
@@ -5831,6 +5846,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
       this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
+      this.grade = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
@@ -5862,7 +5878,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       dt = Math.min(dt, 1 / 20);
       // a body that has fallen is laid out from where its eye was when it fell, not from the eye on the ground
       if (dead && !abyss) { if (!this.deadEye) this.deadEye = c.eye.clone(); } else this.deadEye = null;
-      const e = this.deadEye || c.eye, v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
+      // (on the wall the holds keep the body where it is: the heave, sway and shake of feel.js are the eye's alone)
+      const fo = c.feel ? c.feel.own : null;
+      const e = this.deadEye || (fo ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - fo.x, c.eye.y - fo.y, c.eye.z - fo.z) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
       const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
       const by = c.bodyYaw, sb = Math.sin(by), cb = Math.cos(by);
       const f = this.fwd.set(-sb, 0, -cb), r = this._r.set(cb, 0, -sb), up = _d.set(0, 1, 0);
@@ -5879,17 +5897,34 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         scrT *= sp > 0.3 ? 1 : 0.7;
       }
       this.scramble += (scrT - this.scramble) * (1 - Math.exp(-(scrT > this.scramble ? 7 : 4) * dt));
+      // the grade underfoot, the way the body goes (or faces, standing): + uphill
+      if (grounded) {
+        const fy = pl.pos.y + pl.stepOff, mx = sp > 0.3 ? v.x / sp : f.x, mz = sp > 0.3 ? v.z / sp : f.z;
+        const ga = this.ground(w, pl.pos.x + mx * 0.55, fy, pl.pos.z + mz * 0.55, 0.7, 0.8), gb = this.ground(w, pl.pos.x - mx * 0.55, fy, pl.pos.z - mz * 0.55, 0.7, 0.8);
+        const gT = clamp(((ga === null ? fy : Math.min(ga, fy + 0.6)) - (gb === null ? fy : Math.max(gb, fy - 0.6))) / 1.1, -1, 1);
+        this.grade += (gT - this.grade) * (1 - Math.exp(-5 * dt));
+      } else this.grade *= Math.exp(-2 * dt);
+      {
+        const mv = 0.45 + 0.55 * smoothstep(0.2, 1.2, sp), on = grounded && !pl.sliding ? 1 : 0;
+        this.up_ = smoothstep(0.06, 0.6, this.grade) * mv * on; this.dn_ = smoothstep(0.06, 0.6, -this.grade) * mv * on;
+      }
 
       // ---- how the spine hangs from the neck: lean (hips back as the chest goes forward) and roll (hips to one side)
       let lean = 0.04, roll = 0;
       const rise = clamp(v.y / 7, 0, 1), fall = smoothstep(-2, -11, v.y);
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
-      if (hang) { lean = this.feetOn > 0.5 ? -0.16 : 0.0; roll = -0.07 * this.stepSide; }
+      if (hang) {
+        lean = this.feetOn > 0.5 ? -0.16 : 0.0; roll = -0.07 * this.stepSide;
+        // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
+        if (c.feel) roll -= c.feel.bd.x * 1.2;
+      }
       else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
         if (pl.sliding) lean = -0.5;
-        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.75 * this.scramble + (pl.rollT > 0 ? 0.9 : 0);
+        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.75 * this.scramble + (pl.rollT > 0 ? 0.9 : 0)
+          // (into a hill, the chest out over it; down one, sat back on the heels)
+          + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
       const L = this.lean.x, R = this.roll.x;
@@ -5929,8 +5964,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const X = _c.crossVectors(Y, Z);
       frame(this.chest, X, Y, Z);
       if (this.twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, this.twist));
+      // a breath lifts and opens the chest (and off the wall, the shoulders with it)
+      const br = c.feel && !dead ? c.feel.breath : 0;
+      if (br) this.chest.quaternion.premultiply(_q.setFromAxisAngle(X, -0.05 * br));
       this.chest.position.copy(N);
-      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); }
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
       // the pelvis leans less than the chest, and swings a little with the stride
       const pl_ = L * 0.55, gaitTw = grounded && !pl.sliding ? Math.sin(this.phase * Math.PI * 2) * 0.12 * smoothstep(0.3, 2.5, sp) : 0;
       _eu.set(-pl_, by + gaitTw, R * 0.5, 'YXZ');
@@ -6074,7 +6112,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (grounded || mode === 'wallrun') {
         // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
         const wr = mode === 'wallrun' && pl.wr;
-        const A = sp > 0.15 ? clamp(0.1 + 0.075 * sp, 0.1, 0.52) * (pl.crouched ? 0.7 : 1) : 0;
+        // (shorter steps up a hill or down one)
+        const A = sp > 0.15 ? clamp(0.1 + 0.075 * sp, 0.1, 0.52) * (pl.crouched ? 0.7 : 1) * (1 - 0.3 * this.up_ - 0.22 * this.dn_) : 0;
         const duty = lerp(0.62, 0.36, smoothstep(3.2, 5.6, sp));
         if (A > 0 && !pl.sliding) this.phase = (this.phase + (sp * dt) / ((2 * A) / duty)) % 1;
         const mx = sp > 0.05 ? v.x / sp : f.x, mz = sp > 0.05 ? v.z / sp : f.z, walking = smoothstep(0.15, 0.8, sp);
@@ -6082,7 +6121,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1;
           let o, lift = 0, pitch = 0;
           if (u < duty) o = A - 2 * A * (u / duty);
-          else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * 0.35 * walking; }
+          else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp + 0.07 * this.up_) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * (0.35 + 0.25 * this.up_) * walking; }
+          // a heel coming down: what the ear hears and the eye feels (game.js)
+          if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
+          g.u0 = u;
           // under the hip (ahead of it when crouched or sliding), a little wider when standing still
           const wide = (0.115 + 0.045 * (1 - smoothstep(0, 1, sp))) * g.s, ahead = pl.sliding ? 0.55 : pl.crouched ? 0.16 : 0.02 + (A === 0 && g.s > 0 ? 0.06 : 0);
           let x = P0.x + r.x * wide + f.x * ahead + mx * o, z = P0.z + r.z * wide + f.z * ahead + mz * o, y;
@@ -6243,6 +6285,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.stepSide = mover && mover.step > 0 && legs[mover.s < 0 ? 1 : 0].at ? mover.s : 0;
 
       const kT = 1 - Math.exp(-14 * dt);
+      this.t_ = (this.t_ || 0) + dt;
+      { const eT = smoothstep(0.4, 0.08, pl.stamina) * (pl.feet === 'smear' ? 1 : 0.8); this.elvis += (eT - this.elvis) * (1 - Math.exp(-3 * dt)); }
       for (const g of legs) {
         const hx = P0.x + r.x * g.s * D.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * D.hipW, a = g.at, T = g.toeT;
         if (a) {
@@ -6260,6 +6304,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           }
           // (in a step the toe points down at where it is going, as the heel came up first to peel it off)
           if (g.step > 0) pitch -= 0.4 * smoothstep(0.1, 0.3, 1 - g.step) * (1 - smoothstep(0.6, 0.85, 1 - g.step));
+          // a tired leg on a small foothold shakes: the heel bouncing on the toe
+          else if (this.elvis > 0.01 && !gr) pitch += this.elvis * (a.kind === 'smear' ? 0.12 : 0.2) * Math.sin(this.t_ * 52 + g.s * 1.3) * (0.6 + 0.4 * PA.noise1(this.t_ * 7 + g.s * 3));
           T.set(-a.nx * ct + a.nz * st, pitch, -a.nz * ct - a.nx * st);
           if (this.init) ankleLimit(T, g.knee, g.pos);
           g.toe.lerp(T, !this.init ? 1 : quick ? 1 - Math.exp(-34 * dt) : kT);
@@ -6504,6 +6550,160 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
   PA.Body = Body;
   PA.BODY = D;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+// feel.js — what the body's effort does to the eye. Every footfall lands in the view: a short give at the heel, a
+// lift over the planted foot and a sway onto it; up a slope each step is a heave and the head goes out over the hill,
+// down one each step jolts and the knees stay bent. The climber breathes, and the harder the going the deeper and
+// quicker: walking uphill, running, hanging pumped. On the wall the body swings on one arm when the other lets go,
+// shakes when the grip runs low or an arm is locked off, and heaves up in pulls. Over a lip the head goes forward and
+// down. Nothing here turns the look: it moves the eye a few centimetres and tips it about the line of sight, so the
+// crosshair stays on what it was on. Seen from behind the body carries all of it and the camera only a little.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const { clamp, lerp, smoothstep } = PA;
+  const TAU = Math.PI * 2;
+
+  // a pulse that rises from 0 at q = 0 to 1 at q = w and dies away: the give of a heel taking the weight
+  const strike = (q, w) => { const x = q / w; return x * Math.exp(1 - x); };
+
+  class Feel {
+    constructor() {
+      this.out = { x: 0, y: 0, z: 0, pitch: 0, roll: 0, fov: 0 };
+      // the part of out that is the eye's alone: on the wall the holds keep the body still, and only the head heaves
+      this.own = { x: 0, y: 0, z: 0 }; this.hk = 0;
+      this.wind = 0; this.bph = 0; this.breath = 0; this.depth = 0;
+      this.bd = { x: 0, v: 0 }; // the swing on one arm (radians of roll; + toward the body's right)
+      this.sag = { x: 0, v: 0 }; // a drop of the eye as weight comes onto fewer holds, or a foot leaves
+      this.nod = { x: 0, v: 0 }; // a tip of the head forward (-) or back
+      this.pullPh = 0; this.pullK = 0; this.trem = 0; this.mant = 0; this.post = { y: 0, f: 0 };
+      this.grips = -1; this.holdSide = 0; this.stepSide = 0; this.gaitK = 0;
+    }
+
+    reset() { this.grips = -1; this.bd.x = this.bd.v = this.sag.x = this.sag.v = this.nod.x = this.nod.v = 0; this.post.y = this.post.f = 0; }
+
+    // the spring kicks of a moment: a hand letting go, a foot taking the weight
+    kick(what, side, k) {
+      if (what === 'release') { this.bd.v += side * 0.42 * k; this.sag.v -= 0.22 * k; }
+      else if (what === 'catch') { this.sag.v -= 0.5 * k; this.nod.v -= 0.6 * k; }
+      else if (what === 'land') { this.nod.v -= clamp(k * 0.22, 0, 2.2); }
+      else if (what === 'foot') { this.sag.v -= 0.06; this.bd.v += side * 0.05; }
+    }
+
+    update(dt, pl, B, time, calm) {
+      const o = this.out, mode = pl.mode, v = pl.vel, sp = Math.hypot(v.x, v.z);
+      const grounded = pl.onGround && mode === 'loco' && !pl.sliding, hang = mode === 'hang';
+      const by = pl.bodyYaw, fx = -Math.sin(by), fz = -Math.cos(by), rx = Math.cos(by), rz = -Math.sin(by);
+      const up = B ? B.up_ : 0, dn = B ? B.dn_ : 0, run = B ? B.runK : clamp(sp / PA.TUNE.runSpeed, 0, 1);
+      let x = 0, y = 0, z = 0, pitch = 0, roll = 0, fov = 0;
+
+      // ---- how hard the body is working, and the breath that follows it
+      let wt = 0;
+      if (grounded) wt = clamp(Math.max(0, B ? B.grade : 0) * sp / 1.1, 0, 0.9) + 0.45 * run + (B ? 0.5 * B.scramble : 0);
+      else if (hang) wt = Math.max(smoothstep(0.9, 0.2, pl.stamina), 0.5 * (pl.lift || 0), pl.moveUp ? 0.55 : 0);
+      else if (mode === 'mantle') wt = 0.8;
+      else if (mode === 'wallrun') wt = 0.7;
+      wt = clamp(wt, 0, 1);
+      this.wind += (wt - this.wind) * (1 - Math.exp(-dt / (wt > this.wind ? 2.5 : 9)));
+      if (mode === 'dead') this.wind *= Math.exp(-dt * 3);
+      const W = this.wind;
+      this.bph = (this.bph + dt * lerp(0.24, 0.85, W)) % 1;
+      this.hk += ((hang ? 1 : 0) - this.hk) * (1 - Math.exp(-8 * dt));
+      this.depth = lerp(0.2, 1, W);
+      // in through the first part of a breath, out through the rest
+      const bp = this.bph;
+      this.breath = (bp < 0.38 ? smoothstep(0, 0.38, bp) : 1 - smoothstep(0.38, 1, bp)) * this.depth;
+      y += (this.breath - 0.5 * this.depth) * 0.011;
+      let oy = (this.breath - 0.5 * this.depth) * 0.011 * this.hk, ox = 0, oz = 0;
+      pitch += (this.breath - 0.5 * this.depth) * 0.006;
+
+      // ---- footfalls: the stride as the legs walk it (body.js), the left foot down at phase 0, the right at 0.5
+      const walking = grounded && B ? smoothstep(0.15, 0.9, sp) : 0;
+      this.gaitK += (walking - this.gaitK) * (1 - Math.exp(-10 * dt));
+      const gk = this.gaitK;
+      if (gk > 0.001 && B) {
+        const ph = B.phase, q = (ph * 2) % 1;
+        // the body is lowest as a heel takes the weight and highest over the planted foot; a run has the eye drop
+        // further into each stride, uphill each step is a push up onto the next, downhill each one lands hard
+        const amp = (0.008 + 0.02 * run + 0.018 * up + 0.006 * dn) * gk;
+        const jolt = (0.004 + 0.012 * run + 0.026 * dn) * gk;
+        const give = strike(q, lerp(0.09, 0.06, dn));
+        y += -amp * Math.cos(TAU * (q - 0.18)) - jolt * give;
+        // over onto the planted foot, and back the other way
+        const sway = (0.011 + 0.012 * up - 0.004 * run) * gk;
+        const lat = -sway * Math.sin(TAU * ph);
+        x += rx * lat; z += rz * lat;
+        roll += -lat * 0.35;
+        // the head nods with the landing, and uphill with each push off the back foot
+        pitch -= jolt * give * 0.55 + up * 0.012 * gk * Math.pow(Math.sin(Math.PI * q), 2);
+      }
+
+      // ---- the slope: up it the head goes out over the hill and down a little; down it the knees stay bent
+      const pyT = grounded ? -(0.05 * up + 0.07 * dn) : 0, pfT = grounded ? 0.08 * up - 0.02 * dn : 0;
+      const kp = 1 - Math.exp(-5 * dt);
+      this.post.y += (pyT - this.post.y) * kp; this.post.f += (pfT - this.post.f) * kp;
+      y += this.post.y; x += fx * this.post.f; z += fz * this.post.f;
+      // (and a run up a hill leans the view a touch narrower; a run down one opens it)
+      fov += (-1.5 * up * run + 1.5 * dn * run) * gk;
+
+      // ---- the wall
+      let grips = 0, side = 0;
+      for (const h of pl.hands) if (h.state === 'grip') { grips++; side += h.side; }
+      if (hang) {
+        if (this.grips === 2 && grips === 1) this.kick('release', side, pl.feet === 'none' ? 1 : 0.4);
+        // on one arm the body hangs off to that side and turns about it; less with the feet on
+        const feetK = pl.feet === 'none' ? 1 : pl.feet === 'smear' ? 0.45 : 0.25;
+        const bdT = grips === 1 ? side * 0.06 * feetK : 0;
+        PA.spring(this.bd, bdT, 4.2, grips === 1 ? 0.22 : 0.5, dt);
+        // a foot leaving its place drops the weight onto the arms for a moment
+        const ss = B ? B.stepSide : 0;
+        if (ss !== 0 && this.stepSide === 0) this.kick('foot', -ss, 1);
+        this.stepSide = ss;
+        // pulling up: heaves, a pull at a time, the weight going from one side to the other
+        const vy = Math.max(0, v.y), pk = smoothstep(0.12, 0.5, vy) * (pl.moveUp ? 1 : 0.4);
+        this.pullK += (pk - this.pullK) * (1 - Math.exp(-6 * dt));
+        this.pullPh += (vy * dt) / 0.3;
+        const pp = this.pullPh % 1;
+        y += -0.012 * this.pullK * Math.pow(Math.sin(Math.PI * pp), 2); oy += -0.012 * this.pullK * Math.pow(Math.sin(Math.PI * pp), 2);
+        roll += 0.014 * this.pullK * Math.sin(Math.PI * (this.pullPh % 2));
+        pitch += 0.008 * this.pullK * Math.sin(TAU * pp);
+        // shaking: a grip running out, or an arm locked off high
+        const tT = Math.max(smoothstep(0.42, 0.04, pl.stamina), 0.55 * smoothstep(0.6, 1, pl.lift || 0)) * (pl.feet === 'none' ? 1 : 0.75);
+        this.trem += (tT - this.trem) * (1 - Math.exp(-4 * dt));
+        // (the dyno's coil: the body sinks and gathers)
+        if (pl.charging) { y -= 0.025 * PA.easeOutCubic(pl.charge); oy -= 0.025 * PA.easeOutCubic(pl.charge); fov -= 2 * pl.charge; }
+      } else {
+        PA.spring(this.bd, 0, 5, 0.6, dt);
+        this.trem *= Math.exp(-5 * dt); this.pullK *= Math.exp(-6 * dt); this.stepSide = 0;
+      }
+      this.grips = hang ? grips : 0;
+      roll += this.bd.x;
+      if (this.trem > 0.002) {
+        const t = this.trem, n1 = PA.noise1(time * 13 + 1.7), n2 = PA.noise1(time * 17.3 + 9.1), n3 = PA.noise1(time * 11.1 + 4.4);
+        y += n1 * 0.0035 * t; x += rx * n2 * 0.0025 * t; z += rz * n2 * 0.0025 * t;
+        oy += n1 * 0.0035 * t; ox += rx * n2 * 0.0025 * t; oz += rz * n2 * 0.0025 * t;
+        roll += n3 * 0.006 * t; pitch += n2 * 0.0022 * t;
+      }
+
+      // ---- over a lip: the head goes forward over the top, down to it, and the shoulders rock as each arm presses
+      if (mode === 'mantle' && pl.mt) {
+        const u = clamp(pl.mt.t / pl.mt.dur, 0, 1), k = Math.sin(Math.PI * smoothstep(0.1, 0.85, u));
+        this.mant = k;
+        pitch -= 0.09 * k; roll += 0.025 * Math.sin(TAU * u) * k; fov -= 2.5 * k;
+      } else this.mant *= Math.exp(-8 * dt);
+
+      PA.spring(this.sag, 0, 9, 0.45, dt); PA.spring(this.nod, 0, 10, 0.55, dt);
+      y += this.sag.x * 0.06; oy += this.sag.x * 0.06; pitch += this.nod.x * 0.05;
+
+      // calm: a quarter of it
+      this.own.x = ox * calm; this.own.y = oy * calm; this.own.z = oz * calm;
+      o.x = x * calm; o.y = y * calm; o.z = z * calm; o.pitch = pitch * calm; o.roll = roll * calm; o.fov = fov * calm;
+      return o;
+    }
+  }
+
+  PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // rock.js — turning the world's boxes into stone: rounded, weathered, recessed where nobody touches it and true
@@ -8712,7 +8912,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
       // the climber: the body first, then the arms from its shoulders
       const hc = { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible,
-        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body };
+        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body, feel: s.feel };
       this.body.update(dt, hc);
       this.hands.update(dt, hc);
 
@@ -9116,7 +9316,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const m = this.mix, T = this.tgt, k = 1 - Math.exp(-dt / this.fade);
       for (const key in T) m[key] += (T[key] - m[key]) * k;
       st.speed = Math.max(0, num(s.speed, 0)); st.vy = num(s.vy, 0); st.air = !!s.air; st.wallrun = !!s.wallrun; st.sliding = !!s.sliding;
-      st.stamina = clamp(num(s.stamina, 1), 0, 1); st.hanging = !!s.hanging; st.coil = unit(s.coil); st.dead = !!s.dead; st.alt = Math.max(0, num(s.alt, 0));
+      st.stamina = clamp(num(s.stamina, 1), 0, 1); st.hanging = !!s.hanging; st.coil = unit(s.coil); st.wind = unit(s.wind); st.bph = s.bph === undefined ? -1 : unit(s.bph); st.dead = !!s.dead; st.alt = Math.max(0, num(s.alt, 0));
       st.water = unit(s.water); st.fire = unit(s.fire); st.music = unit(s.music); st.musicPan = clamp(num(s.musicPan, 0), -1, 1);
       st.flags = unit(s.flags); st.bells = unit(s.bells); st.exposed = clamp(num(s.exposed, 0.3), 0, 1); st.gate = unit(s.gate);
       if (this.dead && !st.dead && t - this.dead.t > 1) this.dead = null;
@@ -9171,11 +9371,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
 
     // effort breathing: quicker and louder as the grip runs out, or after hard moves
+    // (given the breath the body is seen to take, a breath in each time it starts: hill, run or wall)
     lungs(t) {
-      const st = this.st, hang = st.hanging ? clamp((0.85 - st.stamina) / 0.7, 0, 1) : 0, e = Math.max(hang, Math.min(1, this.exert));
+      const st = this.st, hang = st.hanging ? clamp((0.85 - st.stamina) / 0.7, 0, 1) : 0, e = Math.max(hang, Math.min(1, this.exert), st.wind);
+      const ph = st.bph, wrap = ph >= 0 && this.bphP !== undefined && ph < this.bphP - 0.5;
+      this.bphP = ph;
       if (e < 0.15 || st.coil > 0) { this.brT = Math.max(this.brT, t + 0.4); return; }
-      if (t < this.brT) return;
-      const P = lerp(3.6, 1.1, e), v = 0.02 + 0.08 * e * e;
+      if (ph >= 0 ? !wrap || t < this.brT - 0.6 : t < this.brT) return;
+      const P = ph >= 0 ? 1 / lerp(0.24, 0.85, st.wind) : lerp(3.6, 1.1, e), v = 0.02 + 0.08 * e * e;
       this.breath('in', v * 0.7, P * 0.34, t + 0.01); this.breath('out', v, P * 0.48, t + P * 0.4);
       this.brT = t + P * rr(0.95, 1.08);
     }
@@ -9802,8 +10005,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
       this.clock = 0; this.acc = 0; this.last = 0;
-      this.fx = { dip: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, fov: { x: 0, v: 0 }, pit: { x: 0, v: 0 }, bob: 0, ground: 0, shake: 0, ab: 0, pulse: 0 };
-      this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1);
+      this.fx = { dip: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, fov: { x: 0, v: 0 }, pit: { x: 0, v: 0 }, shake: 0, ab: 0, pulse: 0 };
+      this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1); this.camEye = new root.THREE.Vector3();
+      this.feel = new PA.Feel();
       this.hintId = null; this.hintUntil = 0; this.hintMin = 0; this.shown = {};
       this.marks = [null, null]; this.cand = [null, null];
       this.slow = 0; this.slowN = 0;
@@ -9836,6 +10040,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       pl.reset(c.spawn);
       this.yaw = c.spawn.yaw; this.pitch = 0.04;
       this.camPY = this.camY = pl.eye.y;
+      this.feel.reset();
       this.drain(true);
       this.R.setWater(reg.waterY);
       this.R.setLook(c.place, { cloudY: -60 }, true);
@@ -10151,12 +10356,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     onEvent(e) {
       const fx = this.fx, pl = this.player;
-      this.snd.event(e, pl);
+      // (footsteps on the ground are heard as the feet are seen to land: see draw)
+      if (!(e.type === 'step' && !e.wall && this.R.body && !this.noDraw)) this.snd.event(e, pl);
       switch (e.type) {
         case 'jump': fx.dip.v -= 1.1; this.learn('jump'); break;
         case 'land': {
           // carry a third of the fall into the knees, so the eye decelerates instead of stopping dead
           fx.dip.v -= clamp(e.v * 0.34, 0.2, 4.6) * (e.roll ? 1.15 : 1);
+          if (!e.roll && e.v > 4) this.feel.kick('land', 0, e.v);
           if (e.roll) { fx.pit.v -= 3.2; this.learn('roll'); }
           if (e.hard) { fx.shake = 0.6; fx.ab = 0.8; fx.pulse = 1; }
           break; }
@@ -10166,7 +10373,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         case 'slideStart': this.learn('slideStart'); fx.dip.v -= 0.3; break;
         case 'grab': {
           const sp = e.speed || 0;
-          if (sp > 2.5) { fx.dip.v -= Math.min(sp * 0.075, 1.3); fx.roll.v += e.hand * Math.min(sp * 0.03, 0.5); if (sp > 9) { fx.shake = 0.3; fx.ab = 0.4; } }
+          if (sp > 2.5) { fx.dip.v -= Math.min(sp * 0.075, 1.3); this.feel.kick('catch', e.hand || 0, Math.min(1, sp / 9)); fx.roll.v += e.hand * Math.min(sp * 0.03, 0.5); if (sp > 9) { fx.shake = 0.3; fx.ab = 0.4; } }
           else fx.dip.v -= 0.06;
           this.learn('grab');
           break; }
@@ -10309,7 +10516,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // the boom comes in at once when rock is in the way and goes out again slowly. (sx, sz) is the way the pivot leans
     // as it rises. Into st: x, y, z, po, k, d (how far out the camera is).
     place(dt, yaw, pitch, D, up, po0, k0, sx, sz, st) {
-      const e = this.eye, w = this.region.world, base = e.y - (this.eyeDip || 0);
+      const e = this.camEye, w = this.region.world, base = e.y - (this.eyeDip || 0);
       // how far the pivot may rise above the eye before it meets rock
       const lift = 0.62 * up, tl = up > 0.01 ? w.raycast(e.x, e.y + 0.14, e.z, sx * 0.25 * up, lift, sz * 0.25 * up) : 2;
       const lk = tl <= 1 ? Math.max(0, tl - 0.15) : 1;
@@ -10406,30 +10613,30 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       spring(fx.roll, rollT * calm, 9, 0.85, dt);
       const fovT = (6.5 * smoothstep(0, 1, pl.momentum) + (pl.mode === 'wallrun' ? 4 : 0) + clamp((-pl.vel.y - 9) / 14, 0, 1) * 8 + (pl.sliding ? 3 : 0) - (pl.charging ? 3 * pl.charge : 0)) * calm;
       spring(fx.fov, fovT, 6.5, 1, dt);
-      fx.ground += ((grounded && !pl.sliding ? 1 : 0) - fx.ground) * (1 - Math.exp(-10 * dt));
-      fx.bob += sp * dt * (Math.PI / 1.5);
-      const run = clamp(sp / PA.TUNE.runSpeed, 0, 1) * fx.ground * calm;
-      const bobY = Math.cos(fx.bob * 2) * 0.016 * run, bobX = Math.sin(fx.bob) * 0.011 * run;
+      // the body's effort in the eye: footfalls, the slope, breath, the swing and shake of the wall (feel.js)
+      const F = this.feel.update(st === 'title' ? 0 : dt, pl, R.body, this.clock, st === 'title' ? 0 : calm);
       fx.shake = Math.max(0, fx.shake - dt * 2.6); fx.ab = Math.max(0, fx.ab - dt * 2.2); fx.pulse = Math.max(0, fx.pulse - dt * 1.5);
       const shk = fx.shake * fx.shake * 0.05 * calm;
-      let roll = fx.roll.x + PA.noise1(this.clock * 31) * shk, dy = dip * (this.set.calm ? 0.5 : 1) + bobY + PA.noise1(this.clock * 37 + 5) * shk;
+      let roll = fx.roll.x + PA.noise1(this.clock * 31) * shk, dy = dip * (this.set.calm ? 0.5 : 1) + PA.noise1(this.clock * 37 + 5) * shk;
       // the fall
       if (pl.mode === 'dead' && this.deathCause !== 'abyss' && !third) { const k = PA.easeOutCubic(clamp(pl.deadT / 0.55, 0, 1)); dy -= k * (pl.eyeOff - 0.22); roll += k * 1.25; pitch = lerp(pitch, -0.2, k); }
       const cy = Math.cos(yaw), sy = Math.sin(yaw);
       const cp = Math.cos(pitch);
       this.fwd.set(-sy * cp, Math.sin(pitch), -cy * cp);
       if (third) {
-        // the body carries the knees' give, not the camera's bob and shake
+        // the body carries the knees' give and the feel of its effort; the camera only a little of the feel
         this.eyeDip = dip * (this.set.calm ? 0.5 : 1);
-        this.eye.set(ex, ey + this.eyeDip, ez);
-        this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll);
+        this.camEye.set(ex + F.x * 0.2, ey + this.eyeDip + F.y * 0.2, ez + F.z * 0.2);
+        this.eye.set(ex + F.x, ey + this.eyeDip + F.y, ez + F.z);
+        this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll + F.roll * 0.6);
       } else {
-        this.eye.set(ex + cy * bobX, ey + dy, ez - sy * bobX);
+        this.eye.set(ex + F.x, ey + dy + F.y, ez + F.z);
+        this.camEye.copy(this.eye);
         cam.position.copy(this.eye);
-        cam.rotation.set(pitch + fx.pit.x * 0.08, yaw, roll);
+        cam.rotation.set(pitch + fx.pit.x * 0.08 + F.pitch, yaw, roll + F.roll);
         this.cam3.init = false;
       }
-      const fov = this.set.fov + fx.fov.x;
+      const fov = this.set.fov + fx.fov.x + F.fov;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
 
@@ -10469,16 +10676,22 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
       R.frame(this.lastS = {
-        dt, time: this.clock, player: pl, eye: this.eye, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
+        dt, time: this.clock, player: pl, eye: this.eye, feel: this.feel, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
         first: !third, hideHead: third && this.cam3.near, aim: third ? this.aimFrom(this.cam3.pos, this.fwd.x, this.fwd.y, this.fwd.z, this.aimV || (this.aimV = this.eye.clone())) : this.eye,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina,
       });
       this.hud(dt, low);
+      // footfalls as the legs land them: harder down a slope, heavier up one
+      const falls = R.body ? R.body.falls : null;
+      if (falls && falls.length) {
+        if (playing) for (const f of falls) this.snd.event({ type: 'step', speed: f.sp + 4 * f.dn + 1.5 * f.up, surface: this.surface }, pl);
+        falls.length = 0;
+      }
       const A = this.near || {};
       this.snd.update(dt, {
         speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang',
-        coil: pl.charging ? pl.charge : 0, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
+        coil: pl.charging ? pl.charge : 0, wind: this.feel.wind, bph: this.feel.bph, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
         water: A.water || 0, fire: A.fire || 0, music: A.music || 0, musicPan: A.musicPan || 0, flags: A.flags || 0, bells: A.bells || 0, exposed: A.exposed === undefined ? 0.3 : A.exposed, gate: A.gate || 0,
       });
     }
