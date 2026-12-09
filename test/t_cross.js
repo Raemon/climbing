@@ -5,9 +5,11 @@
 // put the hand past the other along the face, and one the player asked for only when they insist on it: a press
 // for a hold across the other hand takes nothing, and only a second press soon after, aimed at the same spot,
 // takes it. The drawn wrists keep the order of the holds.
-const { Rig, wallWorld } = require('./rig');
+const { Rig, wallWorld, PA } = require('./rig');
 const N = +process.argv[2] || 24, SECS = +process.argv[3] || 40;
 const CROSS = 0.02; // a hand this far past the other along the face is crossed
+// (the player clicks as fast as the climber moves: as often as ever, at the speed the climbing had when this was tuned)
+const PACE = 1.05 / PA.TUNE.climbUp;
 
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify(got))); if (!ok) fails++; };
@@ -84,7 +86,7 @@ for (let s = 1; s <= N; s++) {
       else act = 'dyno';
       if (act === 'click' || act === 'misclick') last = { k, x: tgt.x, y: tgt.y, z: tgt.z, across: aimAcross };
       act = { kind: act, k, t0: t };
-      next = t + 0.25 + R() * 0.6;
+      next = t + (0.25 + R() * 0.6) * PACE;
     }
     if (act) {
       const dt = t - act.t0;

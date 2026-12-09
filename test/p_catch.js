@@ -11,7 +11,7 @@ module.exports = async (page, shot) => {
       R.update(x, z, Infinity);
       const gy = R.groundAt(x, z);
       for (const L of w.ledgesNear(x, z, 1.6, [], gy + 1.2, gy + 2.4)) {
-        if (L.cls < 2 || L.hi - L.lo < 0.8) continue;
+        if (L.cls < 2 || L.hi - L.lo < 0.45) continue;
         const t = (L.lo + L.hi) / 2, px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
         // a run-up straight out from the face, level with where we stand
         const sx = px + L.nx * 1.4, sz = pz + L.nz * 1.4, sy = R.groundAt(sx, sz), fy = R.groundAt(px + L.nx * 0.45, pz + L.nz * 0.45);
