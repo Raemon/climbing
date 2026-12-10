@@ -204,7 +204,7 @@
   }
   // where the stretches lie on this seed's mountain (as terrain.js placeAt has them)
   function placeMountain(U, T) {
-    const t = PA.Terrain.TIERS;
+    const t = (T.constructor && T.constructor.TIERS) || PA.Terrain.TIERS;
     U.uPlace.value.set(T.summit.x, T.summit.y, T.summit.z, T.top);
     U.uStartA.value = T.start.a;
     U.uTiers.value.set(t[1][0], t[2][0], t[3][0], t[4][0]);
