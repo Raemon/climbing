@@ -330,6 +330,11 @@
         lean = this.feetOn > 0.5 ? -0.16 : 0.0; roll = -0.07 * this.stepSide;
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
+        // a pull up: the hips sink back out from the wall as the body gathers, then drive in to it on the heave
+        if (pl.moveUp) {
+          const u = (pl.heavePh || 0) % 1, g = u < 0.3 ? Math.sin(Math.PI * u / 0.3) : 0;
+          lean += 0.14 * g - 0.16 * (pl.heave || 0);
+        }
       }
       else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = pl.mt.deep ? 0.75 * Math.sin(Math.PI * clamp((u - 0.3) / 0.65, 0, 1)) : 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }

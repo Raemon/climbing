@@ -47,7 +47,7 @@
       // ---- how hard the body is working, and the breath that follows it
       let wt = 0;
       if (grounded) wt = clamp(Math.max(0, B ? B.grade : 0) * sp / 1.1, 0, 0.9) + 0.45 * run + (B ? 0.5 * B.scramble : 0);
-      else if (hang) wt = Math.max(smoothstep(0.9, 0.2, pl.stamina), 0.5 * (pl.lift || 0), pl.moveUp ? 0.55 : 0);
+      else if (hang) wt = Math.max(smoothstep(0.9, 0.2, pl.stamina), 0.5 * (pl.lift || 0), pl.moveUp ? 0.55 + 0.3 * (pl.heave || 0) : 0, 0.9 * (pl.tire || 0));
       else if (mode === 'mantle') wt = 0.8;
       else if (mode === 'wallrun') wt = 0.7;
       wt = clamp(wt, 0, 1);
@@ -115,7 +115,8 @@
         roll += 0.014 * this.pullK * Math.sin(Math.PI * (this.pullPh % 2));
         pitch += 0.008 * this.pullK * Math.sin(TAU * pp);
         // shaking: a grip running out, or an arm locked off high
-        const tT = Math.max(smoothstep(0.42, 0.04, pl.stamina), 0.55 * smoothstep(0.6, 1, pl.lift || 0)) * (pl.feet === 'none' ? 1 : 0.75);
+        // (and the faster it is tiring, the more it shakes: two fingertips shake at once, a big hold not at all; a heave strains)
+        const tT = Math.max(smoothstep(0.42, 0.04, pl.stamina), 0.55 * smoothstep(0.6, 1, pl.lift || 0), 0.75 * smoothstep(0.25, 1, pl.tire || 0), 0.4 * (pl.heave || 0) * (pl.lift || 0)) * (pl.feet === 'none' ? 1 : 0.75);
         this.trem += (tT - this.trem) * (1 - Math.exp(-4 * dt));
         // (the dyno's coil: the body sinks and gathers)
         if (pl.charging) { y -= 0.025 * PA.easeOutCubic(pl.charge); oy -= 0.025 * PA.easeOutCubic(pl.charge); fov -= 2 * pl.charge; }

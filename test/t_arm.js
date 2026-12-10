@@ -125,7 +125,8 @@ function topOut() {
   const rig = new Rig(w, { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true });
   const T = new Tally();
   click(rig, T, 0, -0.2, 2.1, 0, 0.5); click(rig, T, 1, 0.2, 2.1, 0, 0.5);
-  watch(rig, T, 1.6, (t, want) => { want.yaw = 0; want.pitch = 0.2; want.mz = 1; }, 'mantle');
+  // (up onto the elbows first, then over)
+  watch(rig, T, 5, (t, want) => { want.yaw = 0; want.pitch = 0.2; want.mz = 1; }, 'mantle');
   // walk on, run, jump, crouch
   watch(rig, T, 1.2, (t, want) => { want.mz = 1; want.run = t > 0.4; want.jump = t > 0.8 && t < 0.9; }, 'move');
   watch(rig, T, 0.8, (t, want) => { want.mz = 0; want.run = false; want.crouch = t < 0.5; }, 'move');

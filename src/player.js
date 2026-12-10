@@ -38,12 +38,18 @@
     crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
     crossAgain: 1.2, // how soon the second press must come
     misClick: 0.5, // a click on the only holding hand again within this lets go after all
-    climbUp: 0.75, climbDown: 1.2, climbLat: 0.85, sag: 0.55,
+    climbUp: 0.5, climbDown: 1.2, climbLat: 0.85, sag: 0.55,
+    heaveDur: 0.85, heaveGather: 0.3, // one pull up: how long, and the share of it spent gathering before the pull
     hangOmega: 13, hangZeta: 1.0,
     dynoMin: 5.6, dynoMax: 9.2, dynoCharge: 0.5,
     catchFail: 17,
     // stamina per second, two hands sharing, feet dangling
-    strain: [0.085, 0.048, 0.026], twoFinger: 1.5, oneHand: 2.1,
+    // (so, both hands, feet off: two-finger tips 0.128 > tips 0.085 > two-finger half 0.072 > half 0.048 > two-finger
+    // full 0.039 > full 0.026 > an elbow over the top, which hardly tires at all)
+    strain: [0.085, 0.048, 0.026], twoFinger: 1.5, oneHand: 2.1, elbow: 0.006,
+    // an elbow comes down onto a top at least this deep, once the body has been up this high over it (eye over the
+    // lip, m) and held still a moment
+    elbowRoom: 0.26, elbowLo: 0.3, elbowHi: 0.62, elbowWait: 0.35,
     feetFactor: { ground: 0, ledge: 0.3, smear: 0.75, none: 1.0 },
     feetCls: [0.58, 0.42, 0.3],
     regenGround: 0.34, regenRest: 0.035, regenRestTips: 0.012,
@@ -56,6 +62,7 @@
       side, armed: false, block: false, latched: false, drop: false, pressT: -9, state: 'free', hold: null, rt: 0, rdur: 0.15, cool: 0, gripT: 0,
       fx: 0, fy: 0, fz: 0, // reach start (world)
       misT: -9, // when a click on this hand was taken for the other one
+      elbow: 0, elbowT: 0, // 1 while the forearm lies on the top with the elbow at the lip; how long it has been ready to
       seq: 0, // increments on each new grip (render uses it to retrigger finger stagger)
       pre: null, // the hold this hand would take if asked now (idle hands drift toward it)
     };
@@ -95,7 +102,7 @@
       this.stamina = 1; this.exhausted = false; this.feet = 'none'; this.feetCls = 2; this.feetTick = 0; this.footBoxes = []; this.hangGrounded = false;
       this.charging = false; this.charge = 0; this.wHold = 0; this.latSign = 1; this.mt = null; this.vaultCool = 0;
       this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
-      this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0;
+      this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0; this.heavePh = 0; this.heave = 0; this.elbowAt = -9;
       this.stats = { grips: 0, climbed: 0, maxY: sp.y };
       for (const h of this.hands) { h.armed = false; h.block = false; h.latched = false; h.drop = false; h.state = 'free'; h.hold = null; h.cool = 0; h.pre = null; }
       this.ignore.length = 0;
@@ -798,22 +805,34 @@
       if (mv > 0.5 && !this.charging) this.wHold += dt; else this.wHold = 0;
       if (this.wHold > 0.07 && this.fh.x * nx + this.fh.z * nz < 0.35) {
         const m = this.findMantleFromHang();
-        if (m) { this.startMantle(m, false); return; }
+        if (m && this.overElbows(m)) { this.startMantle(m, false); return; }
       }
 
       const feetOK = this.feet === 'ledge' || this.feet === 'ground';
       const tired = this.stamina < 0.15 ? 0.6 : 1;
       q.x += rx * mu * T.climbLat * dt; q.z += rz * mu * T.climbLat * dt;
-      if (mv > 0) q.y += mv * T.climbUp * tired * dt;
-      else if (mv < 0) q.y += mv * T.climbDown * dt;
-      else if (!feetOK) q.y -= T.sag * dt;
-      this.moveUp = mv > 0 && v.y > 0.25 ? 1 : 0;
+      // pulling up comes a heave at a time: a short gather (the body sinks a touch onto straight arms), then a hard
+      // pull that carries it up. The heaves come slower and carry less the higher the body already is and the more
+      // tired it gets, so going up is always slower and harder than going across.
+      if (mv > 0) {
+        const lk = this.lift || 0, dur = T.heaveDur * (1 + 0.5 * lk) / tired;
+        this.heavePh += dt / dur;
+        const u = this.heavePh % 1, push = u < T.heaveGather ? -0.25 * Math.sin(Math.PI * u / T.heaveGather) : 2.1 * Math.pow(Math.sin(Math.PI * (u - T.heaveGather) / (1 - T.heaveGather)), 2);
+        q.y += mv * T.climbUp * tired * (1 - 0.35 * lk) * push * dt;
+        this.heave = u < T.heaveGather ? 0 : Math.sin(Math.PI * (u - T.heaveGather) / (1 - T.heaveGather));
+      } else {
+        this.heavePh = 0; this.heave = 0;
+        if (mv < 0) q.y += mv * T.climbDown * dt;
+        else if (!feetOK && !this.elbows()) q.y -= T.sag * dt;
+      }
+      this.moveUp = mv > 0 ? 1 : 0;
       // how far up into a lift the body is pulled, from a bent-arm hang (0) to a full lock-off (1), over the hands
       // that hold (a lower hand pressing down works as hard as a higher one locked off)
       let lift = 0;
       for (const h of hs) if (h.state === 'grip') lift += clamp((e.y - h.hold.y - T.hangTopMax * 0.5) / (T.liftMax - T.hangTopMax * 0.5), 0, 1) / ng;
       this.lift = lift;
 
+      this.updateElbows(dt, e, mv, mu);
       if (mu !== 0) this.autoShuffle(mu, rx, rz);
 
       // pulling up on one hand, the hand is not in front of the face as it passes it: the body goes over to the other
@@ -836,12 +855,12 @@
         nc++;
         const o = h.hold;
         pl = Math.max(pl, o.x * nx + o.z * nz);
-        ymax = Math.max(ymax, o.y + T.liftMax); ylo = Math.min(ylo, o.y + T.pressMax);
+        ymax = Math.max(ymax, o.y + T.liftMax); ylo = Math.min(ylo, o.y + (h.elbow ? T.elbowHi : T.pressMax));
       }
       ymax = Math.min(ymax, ylo);
-      const L = T.armLen;
+      const L = T.armLen, so = T.standoff * (this.elbows() ? 0.55 : 1); // (on its elbows the chest is up against the lip)
       for (let it = 0; it < 4; it++) {
-        const dn = q.x * nx + q.z * nz - (pl + T.standoff);
+        const dn = q.x * nx + q.z * nz - (pl + so);
         q.x -= nx * dn; q.z -= nz * dn;
         for (const h of hs) {
           if (h.state === 'free') continue;
@@ -1255,10 +1274,41 @@
     }
 
     // --------------------------------------------------------------- stamina
+    elbows() { let n = 0; for (const h of this.hands) if (h.state === 'grip' && h.elbow) n++; return n; }
+
+    // A hold with a deep enough top behind it (a ledge, not an edge) takes a forearm: up high over it and held still,
+    // the elbow comes down on the lip and the forearm lies along the top. It rests the arm almost entirely. Moving
+    // off (down, or across) takes the elbow off again; pulling on up from it is a press.
+    elbowRoom(o) {
+      if (o.elbowRoom === undefined) {
+        const w = this.world, nx = o.nx, nz = o.nz, R = T.elbowRoom;
+        o.elbowRoom = o.cls === 2 && w.raycast(o.x - nx * 0.01, o.y + 0.05, o.z - nz * 0.01, -nx * R, 0, -nz * R) > 1 &&
+          w.raycast(o.x - nx * R * 0.8, o.y + 0.04, o.z - nz * R * 0.8, 0, -0.08, 0) <= 1;
+      }
+      return o.elbowRoom;
+    }
+    updateElbows(dt, e, mv, mu) {
+      for (const h of this.hands) {
+        if (h.state !== 'grip') { h.elbow = 0; h.elbowT = 0; continue; }
+        const o = h.hold, up = e.y - o.y;
+        const ready = up > T.elbowLo && up < T.elbowHi && mu === 0 && !this.charging && this.elbowRoom(o);
+        if (h.elbow) { if (mv < 0 || mu !== 0 || up < T.elbowLo - 0.08 || up > T.elbowHi + 0.1) { h.elbow = 0; h.elbowT = 0; this.emit('elbowOff', { hand: h.side }); } }
+        else if (ready) { h.elbowT += dt; if (h.elbowT > T.elbowWait) { h.elbow = 1; this.elbowAt = this.time; this.emit('elbow', { hand: h.side }); } }
+        else h.elbowT = 0;
+      }
+    }
+
+    // onto a top deep enough for the forearms, the body comes up onto its elbows first, and presses on over from there
+    overElbows(m) {
+      let deep = false;
+      for (const h of this.hands) if (h.state === 'grip' && Math.abs(h.hold.y - m.py) < 0.06 && this.elbowRoom(h.hold)) deep = true;
+      return !deep || (this.elbows() > 0 && this.time - this.elbowAt > 0.3);
+    }
+
     gripLoad() {
       // returns drain per second from the hands alone (before feet)
       let s = 0, n = 0;
-      for (const h of this.hands) if (h.state === 'grip') { s += T.strain[h.hold.cls] * (h.hold.two ? T.twoFinger : 1); n++; }
+      for (const h of this.hands) if (h.state === 'grip') { s += h.elbow ? T.elbow : T.strain[h.hold.cls] * (h.hold.two ? T.twoFinger : 1); n++; }
       return n === 2 ? s / 2 : n === 1 ? s * T.oneHand : 0;
     }
 
@@ -1271,8 +1321,8 @@
         d -= this.gripLoad() * ff;
         // pulling up costs more the higher it goes, and staying up there costs too; feet on something take much of it
         const legs = feet === 'none' ? 1 : feet === 'smear' ? 0.65 : feet === 'ground' ? 0.15 : 0.3, lift = this.lift || 0;
-        if (this.moveUp) d -= (0.05 + 0.08 * lift) * legs;
-        d -= T.liftCost * lift * lift * legs * (this.gripLoad() > 0 ? 1 : 0);
+        if (this.moveUp) d -= (0.06 + 0.1 * lift + 0.08 * (this.heave || 0)) * legs;
+        d -= T.liftCost * lift * lift * legs * (this.gripLoad() > 0 ? 1 : 0) * (this.elbows() ? 0.15 : 1);
         if (this.charging) d -= 0.05;
         if (feet === 'ground') d += T.regenGround;
         else if (feet === 'ledge') {
@@ -1283,6 +1333,9 @@
       } else if (this.mode === 'wallrun') d -= 0.03;
       else if (this.onGround && this.time - this.exert > 0.35) d += T.regenGround;
       this.drain = d;
+      // how fast the body is tiring, 0 (resting, or a big hold with both hands) to 1 (on one hand on two-finger tips):
+      // smoothed over a second or so, for the shake, the breath and the fingers to show
+      this.tire = (this.tire || 0) + (smoothstep(0.03, 0.22, -d) - (this.tire || 0)) * (1 - Math.exp(-2.5 * dt));
       this.stamina = clamp(this.stamina + d * dt, 0, 1);
       if (this.stamina <= 0 && !this.exhausted) {
         this.exhausted = true;

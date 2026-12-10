@@ -555,6 +555,8 @@
         let k = 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
         // (an elbow does not ride up above the shoulder, out to the side, unless the hand goes up overhead)
         k += ELBOW_UP * Math.max(0, E.y - S.y + 0.04) * (1 - smoothstep(0.25, 0.6, W.y - S.y));
+        // (an elbow set down on a top stays there)
+        if (o.elbowAt) k += 400 * o.elbowK * E.distanceToSquared(o.elbowAt);
         if (bs.length) k += 60 * (depthIn(bs, E.x, E.y, E.z, 0.055) + depthIn(bs, (E.x + W.x) / 2, (E.y + W.y) / 2, (E.z + W.z) / 2, 0.045) + depthIn(bs, (E.x + S.x) / 2, (E.y + S.y) / 2, (E.z + S.z) / 2, 0.05));
         if (B) {
           // not through the trunk (broad, and not as deep): the elbow and the middle of the forearm keep clear of it
@@ -801,7 +803,7 @@
       const grounded = pl.onGround && pl.mode === 'loco', hang = pl.mode === 'hang';
       if (grounded) this.runPhase += dt * (2.2 + sp * 0.95) * (sp > 0.3 ? 1 : 0);
       this.breath += dt;
-      const tremor = pl.stamina < 0.32 && hang ? (0.32 - pl.stamina) * 0.5 : 0;
+      const tremor = hang ? Math.max(pl.stamina < 0.32 ? (0.32 - pl.stamina) * 0.5 : 0, 0.14 * smoothstep(0.2, 1, pl.tire || 0)) : 0; // (the faster it tires, the more the fingers shake)
       const slip = hang ? smoothstep(0.3, 0.03, pl.stamina) : 0; // tired fingers creep toward the lip
       const press = hang ? smoothstep(0.25, 0.8, pl.lift || 0) : 0; // how far the body is pressed up over its holds
       this.U.uGlow.value = lerp(this.U.uGlow.value, (0.06 + 0.94 * pl.stamina) * (0.88 + 0.12 * PA.noise1(time * 7.0)), 1 - Math.exp(-4 * dt));
@@ -847,14 +849,30 @@
           // planted: the gripping joint stays on the edge, and the hand turns about it to lie along the forearm
           const o = h.hold, f = this.comes(H, o, S);
           let caught = false;
-          if (H.seq !== h.seq) { H.seq = h.seq; H.stagger(0.022); H.squeeze = 1; caught = true; H.press = 0; }
+          if (H.seq !== h.seq) { H.seq = h.seq; H.stagger(0.022); H.squeeze = 1; caught = true; H.press = 0; H.pressOn = false; }
           // pressed up over it: the hand comes over onto the top as the body rises
           // (on an edge too narrow for the heel of the hand the fingers keep their hold on it however high the body)
-          H.press += (press * smoothstep(0.035, 0.055, this.room(o)) - H.press) * (1 - Math.exp(-9 * dt));
+          // (a hand is on a hold or pressing on it, not somewhere between: it goes over onto the top in one quick shift
+          // once the body is well up, and back down off it once the body is well down)
+          const pw = press * smoothstep(0.035, 0.055, this.room(o));
+          if (caught) H.pressOn = pw > 0.55; else if (pw > 0.55) H.pressOn = true; else if (pw < 0.3) H.pressOn = false;
+          const pT = H.pressOn ? 1 : 0, shifting = Math.abs(pT - H.press) > 0.02;
+          H.press += (pT - H.press) * (1 - Math.exp(-11 * dt));
           if (H.press < 1e-3) H.press = 0;
           const pk = smoothstep(0, 1, H.press), leanT = lerp(this.leanFor(o, f), Math.PI / 2, pk), rollT = lerp(this.rollFor(o, f), pk > 0 ? this.pressTurn(H, o) : 0, pk);
-          if (H.lastState !== 'grip' && H.lastState !== 'reach') { H.lean = leanT; H.roll = rollT; }
-          else { const k = 1 - Math.exp(-(caught ? 30 : 10) * dt); H.lean += (leanT - H.lean) * k; H.roll += (rollT - H.roll) * k; }
+          // A hand that holds stays as it is while the body moves under it: the wrist takes up the change. Only when the
+          // wrist would be strained does it shift its grip, all at once, as fingers re-set on an edge.
+          if (H.lastState !== 'grip' && H.lastState !== 'reach') { H.lean = leanT; H.roll = rollT; H.regrip = false; }
+          else if (caught || shifting) { const k = 1 - Math.exp(-(caught ? 30 : 14) * dt); H.lean += (leanT - H.lean) * k; H.roll += (rollT - H.roll) * k; }
+          else {
+            const dl = leanT - H.lean, dr = rollT - H.roll;
+            if (!H.regrip && (Math.abs(dl) > 0.42 || Math.abs(dr) > 0.3 || H.over > 0.12)) { H.regrip = true; H.stagger(0.012); H.squeeze = 0.5; }
+            if (H.regrip) {
+              const k = 1 - Math.exp(-18 * dt);
+              H.lean += dl * k; H.roll += dr * k;
+              if (Math.abs(dl) < 0.04 && Math.abs(dr) < 0.04) H.regrip = false;
+            }
+          }
           this.edgeQuat(o, H.lean, H.roll, tq);
           if (!H.init) H.quat.copy(tq);
           H.quat.slerp(tq, 1 - Math.exp(-(caught ? 200 : 22) * dt));
@@ -868,7 +886,23 @@
           H.pos.copy(tp).add(H.off); H.vel.set(0, 0, 0);
           const t = H.aim(gp);
           if (slip && H.lean <= 0.8) for (let q = 0; q < 4; q++) { t[q * 4 + 1] -= slip * 0.2; t[q * 4 + 2] += slip * 0.22; }
+          // (bearing hard on it, heaving or tiring fast, the fingers clamp down on it)
+          H.squeeze = Math.max(H.squeeze, 0.45 * (pl.heave || 0) + 0.35 * (pl.tire || 0));
           pom = 34; pinned = true; held = o; if (this.flat(o, H.lean) > 0.3) ext = WRIST.press;
+          // an elbow over the top: the elbow down on the lip, the forearm along the top, the palm flat behind it
+          H.elb = (H.elb || 0) + ((h.elbow ? 1 : 0) - (H.elb || 0)) * (1 - Math.exp(-(h.elbow ? 7 : 10) * dt));
+          if (H.elb < 1e-3) H.elb = 0;
+          if (H.elb > 0) {
+            const k = smoothstep(0, 1, H.elb), tx = o.nz, tz = -o.nx, lat = H.side * 0.05;
+            // (the forearms angle a little in toward each other, as they would lying on a table)
+            const ix = -o.nx * 0.96 - tx * H.side * 0.28, iz = -o.nz * 0.96 - tz * H.side * 0.28, il = Math.hypot(ix, iz);
+            const ex = o.x + o.nx * 0.03 + tx * lat, ey = o.y + 0.045, ez = o.z + o.nz * 0.03 + tz * lat;
+            _f.set(ex + (ix / il) * FORE * 0.96, o.y + 0.04, ez + (iz / il) * FORE * 0.96);
+            this.palmQuat(ix / il, iz / il, 0, 0, _q2);
+            tp.lerp(_f, k); tq.slerp(_q2, k); H.quat.slerp(_q2, k); H.pos.copy(tp);
+            this.armO.elbowAt = (this._elbAt || (this._elbAt = V())).set(ex, ey, ez); this.armO.elbowK = k;
+            H.aim(gp, POSES.flat, k); ext = lerp(ext, WRIST.press, k); held = k > 0.5 ? null : o;
+          }
           // (pressing, the elbow goes back behind the hand and the wrist bends back as far as it goes under load)
           if (pk > 0) { ext = lerp(ext, WRIST.lift, pk); elbowBack = pk; }
         } else if (h.state === 'reach' && h.hold) {
@@ -1052,6 +1086,7 @@
         // the arm that carries it: the hand stays where a shoulder, an elbow and a wrist can have it
         this.armO.w = pl.world; this.armO.dt = dt; this.armO.ext = ext; this.armO.elbowBack = elbowBack; this.armO.body = B && B.deadK <= 0 ? B : null;
         this.arm(H, i, S, pinned ? tq : H.quat, this.armO);
+        this.armO.elbowAt = null; this.armO.elbowK = 0;
         if (held && H.over > 0) {
           // the wrist would not turn that far: the hand, turned as far as it will, is set back on its edge
           this.holdPos(H, held, H.lean, H.quat, H.pose, tp);
