@@ -332,7 +332,6 @@
   // wrist bends back, forward and to either side, each only so far (radians). A hand is never drawn outside these.
   const WRIST = { ext: 1.13, flex: 1.1, uln: 0.55, rad: 0.33, sup: 1.5, pro: 1.42, press: 1.3, lift: 1.25 };
   const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2, HEAD_CLEAR = 0.3, ELBOW_UP = 20;
-  const AIM_LEAN = 0.25, AIM_LIFT = 0.12; // how far a hand waiting on an aimed-at hold leans toward it from rest: share of the way, most (m)
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
   // how far a shoulder joint moves on the chest: up, down, forward, back, out, in
   const GIRDLE = { up: 0.105, dn: 0.03, fw: 0.09, bk: 0.04, out: 0.04, in: 0.03 };
@@ -526,31 +525,6 @@
       if (H.init && H.fdOK) return H.fd;
       return _h.set(hold.x - S.x, hold.y - S.y, hold.z - S.z).normalize();
     }
-    // an open hand held just short of an edge (back: off the face; down: under it; lat: along it, to the body's right)
-    hover(H, hold, S, back, down, outPos, outQuat, lat) {
-      const f = this.comes(H, hold, S), lean = this.leanFor(hold, f), k = this.flat(hold, lean);
-      this.edgeQuat(hold, lean - 0.32 * (1 - k), this.rollFor(hold, f), outQuat);
-      this.edgePos(H, hold, lean, outQuat, this.gripPose(H, hold, lean), outPos);
-      outPos.x += hold.nx * back * (1 - k); outPos.z += hold.nz * back * (1 - k); outPos.y += 0.07 * k - down * (1 - k);
-      if (lat) { outPos.x += hold.nz * lat; outPos.z -= hold.nx * lat; }
-      return lean;
-    }
-
-    // A waiting hand whose edge is further off than the arm goes is held where the arm ends, on the line from the eye
-    // to where it would wait: seen through the eye it is over that edge, and no nearer one
-    sight(S, eye, tp) {
-      const over = smoothstep(0.05, 0.55, tp.y - S.y), R = REACH + 0.04;
-      const sx = S.x + this.bf.x * 0.045 * over, sy = S.y + 0.07 * over, sz = S.z + this.bf.z * 0.045 * over;
-      if ((tp.x - sx) * (tp.x - sx) + (tp.y - sy) * (tp.y - sy) + (tp.z - sz) * (tp.z - sz) <= R * R) return false;
-      const dx = tp.x - eye.x, dy = tp.y - eye.y, dz = tp.z - eye.z, mx = eye.x - sx, my = eye.y - sy, mz = eye.z - sz;
-      const a = dx * dx + dy * dy + dz * dz, b = 2 * (dx * mx + dy * my + dz * mz), q = b * b - 4 * a * (mx * mx + my * my + mz * mz - R * R);
-      if (q < 0 || a < 1e-8) return false;
-      const u = (-b + Math.sqrt(q)) / (2 * a);
-      if (u < 0.2 || u >= 1) return false;
-      tp.set(eye.x + dx * u, eye.y + dy * u, eye.z + dz * u);
-      return true;
-    }
-
     // ---- the arm from a shoulder to the hand. S comes in as where the chest puts the shoulder and goes out as where
     // it is (see shrug). The bones keep their length, so a hand out of reach is brought back to where the arm ends:
     // it is the body that goes to a hold (body.js), never the arm that grows. The elbow swings to where the rock, the
@@ -848,9 +822,6 @@
       const wnx = pl.hn.x, wnz = pl.hn.z, wtx = wnz, wtz = -wnx;
       let plane = -1e9;
       for (const h of pl.hands) if (h.state !== 'free' && h.hold) plane = Math.max(plane, h.hold.x * wnx + h.hold.z * wnz);
-      // two empty hands drawn to the same spot on an edge go either side of it
-      const p0 = pl.hands[0].pre, p1 = pl.hands[1].pre;
-      const share = p0 && p1 && pl.hands[0].state === 'free' && pl.hands[1].state === 'free' ? 0.11 * (1 - smoothstep(0.02, 0.24, Math.hypot(p0.x - p1.x, p0.y - p1.y, p0.z - p1.z))) : 0;
 
       const B = c.body, bf = this.bf.set(-sy, 0, -cy), br = this.br.set(cy, 0, -sy), dead = pl.mode === 'dead';
       const scr = B && grounded && !pl.sliding && roll === 0 ? B.scramble : 0;
@@ -950,29 +921,15 @@
           tq.setFromRotationMatrix(_m);
           H.aim(POSES.spread); om = 34; pom = 30; ext = WRIST.press;
         } else if (hang) {
-          // a hand with nothing in it does not dangle. If you look at something it can take, it waits low by its
-          // resting spot, leaning a little toward it, until a click sends it there. Asked to take something with nothing there, it
-          // goes to the rock where you look and feels about there. Otherwise it rests, low and on its own side: by
-          // the rock below the shoulder, ready, and now and then down into the chalk bag at the back of the belt.
+          // a hand with nothing in it does not dangle, nor does it go toward a hold just because you look at one: only
+          // a click sends it. Asked to take something with nothing there, it goes to the rock where you look and feels
+          // about there. Otherwise it rests, low and on its own side: by the rock below the shoulder, ready, and now and
+          // then down into the chalk bag at the back of the belt.
           life = 1;
-          const pre = !h.armed && h.pre, ao = c.aim || c.eye, Lk = c.fwd;
-          H.restT = pre || h.armed ? 0 : (H.restT || 0) + dt;
+          const ao = c.aim || c.eye, Lk = c.fwd;
+          H.restT = h.armed ? 0 : (H.restT || 0) + dt;
           if (!H.restT) H.chalk = 0;
-          if (pre) {
-            // aimed at is not yet gone for: the hand stays by its resting spot, low and out on its own side, and
-            // only leans a little toward the hold, never above the shoulder. A click (a reach) takes it there.
-            const hp = this._hp || (this._hp = V()), hq = this._hq || (this._hq = new THREE.Quaternion());
-            H.lean = this.hover(H, pre, S, 0.07, 0.05, hp, hq, s * share);
-            this.rest(H, B, S, s, wnx, wnz, wtx, wtz, plane, time, dt, tp, tq);
-            _a.copy(hp).sub(tp);
-            const l = _a.length();
-            if (l > 1e-6) tp.addScaledVector(_a, Math.min(AIM_LEAN * l, AIM_LIFT) / l);
-            tp.y = Math.min(tp.y, S.y);
-            tq.slerp(hq, 0.3 * (1 - H.chalk));
-            H.aim(POSES.ready, POSES.open, 0.5 * (1 - H.chalk));
-            om = 14; qRate = 12; carry = 1; elbowBack = H.chalk;
-            this.clearHead(B, c.eye, S, s, br.x, br.z, tp);
-          } else if (!h.armed) {
+          if (!h.armed) {
             this.rest(H, B, S, s, wnx, wnz, wtx, wtz, plane, time, dt, tp, tq);
             om = 12; qRate = 10; carry = 1; elbowBack = H.chalk;
           } else {
@@ -1010,12 +967,6 @@
           tp.copy(S).addScaledVector(c.fwd, 0.5); tp.y += 0.06;
           this.raisedQuat(S, tp, bf, s, tq);
           H.aim(POSES.ready, POSES.reach, 0.3); om = 24;
-        } else if (h.pre && !grounded && pl.mode !== 'dead') {
-          // in the air with an edge in reach: the hand goes out to it
-          life = 0.5;
-          H.lean = this.hover(H, h.pre, S, 0.1, 0.06, tp, tq, s * share);
-          carry = this.sight(S, c.eye, tp) ? 1 : 0;
-          H.aim(POSES.reach, H.gp, 0.25); om = 27; qRate = 18;
         } else if (pl.mode === 'wallrun') {
           view(s * 0.42, -0.28, -0.3); baseQuat(-s * 0.9, 0.5, s * 0.3); H.aim(POSES.open); om = 16;
         } else if (grounded) {
@@ -1049,13 +1000,6 @@
               H.aim(POSES.relaxed, moving ? POSES.open : H.plant.pose, moving ? k * 0.7 : k);
               om = lerp(om, moving ? 70 : 48, k); qRate = lerp(qRate, 20, k); carry = 1 - k; elbowBack *= 1 - k; ext = lerp(ext, WRIST.press, k);
               if (moving) scrTw += s * 0.28 * k; // the chest turns a little after the reaching hand
-            }
-            if (h.pre) {
-              // standing where an edge can be taken: the hand goes to the one it would take and waits just short of
-              // it (or as far toward it as the arm goes), so what a click will do is there to be seen
-              this.hover(H, h.pre, S, 0.07, 0.05, tp, tq, s * share);
-              this.sight(S, c.eye, tp);
-              H.aim(POSES.ready, POSES.relaxed, 0.35); om = 20; elbowBack = 0;
             }
           }
         } else if (dead && B) {

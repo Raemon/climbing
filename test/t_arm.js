@@ -1,8 +1,8 @@
 // The arms, measured as a body: through standing at a wall, taking holds, hanging, letting go, looking about with the
 // free hand, moving it on, climbing, topping out, and scrambling and climbing on the mountain itself, no bone may
 // change length, no wrist or elbow may bend further than one does, no shoulder may leave the chest, a hand that holds
-// must be on its hold, and no hand may be in the rock. And the empty hand is the cursor: standing, it waits where a click
-// would put it; hanging, it waits low until the click. VERBOSE=1 prints every frame that fails.
+// must be on its hold, and no hand may be in the rock. And an empty hand only goes to the rock when clicked: looking at a
+// hold marks it, but the hand stays at the side (standing) or low at rest (hanging) until the click. VERBOSE=1 prints every frame that fails.
 'use strict';
 const { Rig, wallWorld, PA, THREE } = require('./rig');
 let fails = 0;
@@ -133,23 +133,21 @@ function topOut() {
   return T.report('top out and move: mode ' + rig.pl.mode + ' y ' + rig.pl.pos.y.toFixed(2));
 }
 
-// the empty hand is the cursor: it waits at the very hold a click would give it
+// looking at a hold marks the one a click would give, but the hand stays down until the click sends it
 function cursor() {
   const holds = [{ x: -0.25, y: 2.0, w: 0.26 }, { x: 0.25, y: 2.0, w: 0.26 }, { x: 0.3, y: 2.45, w: 0.26 }, { x: 0.8, y: 2.3, w: 0.26 }, { x: -0.3, y: 1.6, w: 0.26 }];
   const rig = new Rig(wallWorld(holds, { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true });
   const T = new Tally(), pl = rig.pl;
   const knuckles = (k) => { const H = rig.hands.hands[k]; return new THREE.Vector3(0, 0, -0.092).applyQuaternion(H.hand.quaternion).add(H.hand.position); };
-  const over = (name, k, o, lim) => {
+  const down = (name, k, o) => {
     watch(rig, T, 0.7, () => { rig.lookAt(o.x, o.y + 0.03, 0.1); });
-    // at it, or (if the arm does not go that far) over it as the eye sees it, the arm out as far as it goes
-    const pre = pl.hands[k].pre, kn = knuckles(k), e = rig.eye, P = pre && new THREE.Vector3(pre.x, pre.y, pre.z), d = pre ? kn.distanceTo(P) : 9;
-    const ang = pre ? kn.clone().sub(e).angleTo(P.clone().sub(e)) : 9, m = rig.measure()[k];
-    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && (d < lim || (ang < 0.14 && m.reach > 0.56));
-    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify([pre && [pre.x, pre.y], d, ang, m.reach])));
+    const pre = pl.hands[k].pre, kn = knuckles(k), S = rig.body.sh[k], d = kn.distanceTo(new THREE.Vector3(o.x, o.y, 0));
+    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && d > 0.3 && kn.y < S.y - 0.2;
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify([pre && [pre.x, pre.y], d, kn.y - S.y])));
     if (!ok) fails++;
   };
-  over('standing: the left hand waits at the edge it would take', 0, holds[0], 0.16);
-  over('standing: and goes to another when that is looked at', 0, holds[4], 0.16);
+  down('standing: an edge looked at is marked, and the left hand stays at the side', 0, holds[0]);
+  down('standing: and another, still at the side', 0, holds[4]);
   click(rig, T, 0, -0.25, 2.03, 0.1, 0.6); click(rig, T, 1, 0.25, 2.03, 0.1, 0.6);
   watch(rig, T, 0.4, (t, want) => { rig.lookAt(0.25, 2.03, 0.1); want.grab[1] = t > 0.2 && t < 0.25; });
   // hanging, a hold looked at is the one a click would give, but the hand does not go up to it until then: it waits
