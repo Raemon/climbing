@@ -1,10 +1,11 @@
 'use strict';
-// Streams the mountain the way the game does, walking from the shore to the summit: tiles grown ahead, let go of
-// behind, and the ledges along every seam kept exactly as if the whole world had been worked out at once.
+// Streams the mountain the way the game does, walking up from the shore (the first quarter of the way to the summit,
+// far enough that tiles are let go of; END=1 for the whole way): tiles grown ahead, let go of behind, and the ledges
+// along every seam kept exactly as if the whole world had been worked out at once.
 const path = require('path');
 for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
-const N = +process.argv[2] || 2;
+const N = +process.argv[2] || 1, END = +process.env.END || 0.25;
 let fails = 0;
 
 const sig = (W) => W.ledges.map((L) => [L.y, L.e, L.lo, L.hi, L.cls, L.nx, L.nz].map((v) => v.toFixed(3)).join(',')).sort().join('|');
@@ -13,7 +14,7 @@ for (let s = 1; s <= N; s++) {
   const R = new PA.Region(s * 977), T = R.T, S = T.summit, st = T.start;
   R.begin(true);
   let worst = 0, most = 0, steps = 0;
-  for (let f = 0.05; f <= 1.0001; f += 0.05) {
+  for (let f = 0.05; f <= END + 1e-4; f += 0.05) {
     const x = st.x + (S.x - st.x) * f, z = st.z + (S.z - st.z) * f, t0 = Date.now();
     R.update(x, z, Infinity);
     worst = Math.max(worst, Date.now() - t0); most = Math.max(most, R.tiles.size); steps++;

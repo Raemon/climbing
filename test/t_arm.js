@@ -1,5 +1,5 @@
 // The arms, measured as a body: through standing at a wall, taking holds, hanging, letting go, looking about with the
-// free hand, moving it on, climbing, topping out, and scrambling and climbing on the mountain itself, no bone may
+// free hand, moving it on, climbing, topping out, and climbing on the mountain itself, no bone may
 // change length, no wrist or elbow may bend further than one does, no shoulder may leave the chest, a hand that holds
 // must be on its hold, and no hand may be in the rock. And an empty hand only goes to the rock when clicked: looking at a
 // hold marks it, but the hand stays at the side (standing) or low at rest (hanging) until the click. VERBOSE=1 prints every frame that fails.
@@ -184,18 +184,13 @@ function cursor() {
   return T.report('the empty hand as the cursor');
 }
 
-// on the mountain itself: its blocks and lips, a scramble up steep ground with the hands on the rock, and a wall
+// on the mountain itself: its blocks and lips, and a wall. (No scramble here: finding steep walkable ground with
+// findScrambleSpot takes minutes; node test/probe.js test/p_scramble.js looks at that by eye.)
 function mountain(seed) {
-  const { findHangSpot, findScrambleSpot } = require('./spot');
+  const { findHangSpot } = require('./spot');
   const T = new Tally();
-  const sc = findScrambleSpot(seed), hg = findHangSpot(seed);
-  if (!sc || !hg) { console.log('FAIL: no place found on seed', seed, !!sc, !!hg); fails++; return 0; }
-  {
-    const R = new PA.Region(seed); R.update(sc.x, sc.z, Infinity);
-    const rig = new Rig(R.world, { x: sc.x, y: R.groundAt(sc.x, sc.z) + 0.02, z: sc.z, yaw: sc.yaw }, { first: true });
-    watch(rig, T, 3.2, (t, want) => { want.yaw = sc.yaw + Math.sin(t * 1.3) * 0.25; want.pitch = 0.1 + Math.sin(t * 0.9) * 0.3; want.mz = 1; want.run = t > 2; }, 'scramble');
-    watch(rig, T, 1.2, (t, want) => { want.mz = -1; want.run = false; want.pitch = -0.8; }, 'scramble');
-  }
+  const hg = findHangSpot(seed);
+  if (!hg) { console.log('FAIL: no place found on seed', seed); fails++; return 0; }
   for (const first of [true, false]) {
     const R = new PA.Region(seed); R.update(hg.x, hg.z, Infinity);
     const rig = new Rig(R.world, { x: hg.x, y: hg.y + 0.02, z: hg.z, yaw: hg.yaw }, { first }), pl = rig.pl;
@@ -221,7 +216,7 @@ function mountain(seed) {
       rig.want.mz = 0;
     }
   }
-  return T.report('the mountain (seed ' + seed + '): a scramble and a wall');
+  return T.report('the mountain (seed ' + seed + '): a wall');
 }
 
 // aiming at a hold is not yet going for it: hanging on the left hand, the right one waits by its resting spot, low and

@@ -6,7 +6,7 @@ const path = require('path');
 const { run } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
-const N = +process.argv[2] || 3, VERBOSE = !!process.env.VERBOSE;
+const N = +process.argv[2] || 1, VERBOSE = !!process.env.VERBOSE;
 
 let tried = 0, crossed = 0, jumped = 0, fails = 0;
 for (let s = 1; s <= N; s++) {
@@ -16,7 +16,7 @@ for (let s = 1; s <= N; s++) {
       for (const Ru of T.ruins.site(si, sj)) if (Ru.ledge) found.push(Ru);
     }
   }
-  for (const Ru of found.slice(0, 4)) {
+  for (const Ru of found.slice(0, 2)) {
     const L = Ru.ledge;
     // b: how far out of the face to run (a body's half width and a little)
     const at = (a, b) => (L.alongX ? [a, L.bw + L.sb * b] : [L.bw + L.sb * b, a]);

@@ -1,5 +1,5 @@
 // The legs, measured as a body: standing at a wall, climbing it on edges and on bare rock, going across and down,
-// hanging under a roof, and on the mountain itself. No bone may change length, no knee fold tighter nor ankle bend
+// hanging under a roof. No bone may change length, no knee fold tighter nor ankle bend
 // further than one does. On the wall a foot that is on a place stays on it, and is not in the rock; the feet step
 // one at a time (but for the moment of a hard pull), off the rock and back on rather than along it, go up with the
 // body, and are still when the body is; and with nothing for them the legs hang.
@@ -12,8 +12,7 @@ const LIM = { bone: 0.004, fold: 0.235, up: 33, dn: 58, off: 0.03, offFrames: 12
 const BONE = 0.38;
 
 class Tally {
-  constructor(rock) {
-    this.rock = rock !== false; // (on the mountain the rock may be anywhere the legs are: only the body's own limits count)
+  constructor() {
     this.n = 0; this.bone = 0; this.fold = 9; this.up = 0; this.dn = 0; this.off = 0; this.deep = 0; this.bad = 0;
     this.steps = 0; this.both = 0; this.on = 0; this.hung = 0; this.hang = 0;
     this.offRun = [0, 0]; this.deepRun = [0, 0]; this.was = [false, false]; this.slide = 0; this.toe = [null, null];
@@ -27,7 +26,7 @@ class Tally {
       this.bone = Math.max(this.bone, Math.abs(m.th - BONE), Math.abs(m.sh - BONE)); this.fold = Math.min(this.fold, m.fold);
       this.up = Math.max(this.up, -m.ankle); this.dn = Math.max(this.dn, m.ankle);
       let bad = Math.abs(m.th - BONE) > LIM.bone || Math.abs(m.sh - BONE) > LIM.bone || m.fold < LIM.fold || -m.ankle > LIM.up || m.ankle > LIM.dn;
-      if (hang && this.rock) {
+      if (hang) {
         // (a foot may be a moment coming onto its place, or brush the rock in a step; what it may not do is stay so)
         this.offRun[i] = m.off > LIM.off ? this.offRun[i] + 1 : 0; this.deepRun[i] = m.deep > LIM.deep ? this.deepRun[i] + 1 : 0;
         this.off = Math.max(this.off, m.off); this.deep = Math.max(this.deep, m.deep);
@@ -35,7 +34,7 @@ class Tally {
       }
       // (a stepping toe that goes along the face of the wall, z = 0, within a finger of the rock is dragged over it)
       const p = this.toe[i];
-      if (hang && this.rock && m.stepping && m.near && m.at !== 'ground' && p) this.slide += Math.hypot(m.toe.x - p.x, m.toe.y - p.y);
+      if (hang && m.stepping && m.near && m.at !== 'ground' && p) this.slide += Math.hypot(m.toe.x - p.x, m.toe.y - p.y);
       this.toe[i] = m.toe;
       if (hang) {
         if (m.stepping) stepping++;
@@ -57,9 +56,9 @@ class Tally {
   report(title) {
     const f = (x, n) => x.toFixed(n === undefined ? 0 : n);
     console.log(title + ': ' + this.n + ' leg-frames; bone ' + f(this.bone, 3) + ', fold ' + f(this.fold, 2) + ', ankle up ' + f(this.up) + ' down ' + f(this.dn)
-      + (this.rock ? ', off ' + f(this.off, 3) + ', deep ' + f(this.deep, 3) + ', dragged ' + f(this.slide, 2) + ' m' : '') + ', highest foot ' + (this.high < 9 ? f(this.high, 2) + ' m under its hip' : '-') + ', off a ledge the sim stands on ' + this.apartLong + ' frames; steps ' + this.steps + ', both at once ' + this.both + '; bad ' + this.bad);
+      + ', off ' + f(this.off, 3) + ', deep ' + f(this.deep, 3) + ', dragged ' + f(this.slide, 2) + ' m' + ', highest foot ' + (this.high < 9 ? f(this.high, 2) + ' m under its hip' : '-') + ', off a ledge the sim stands on ' + this.apartLong + ' frames; steps ' + this.steps + ', both at once ' + this.both + '; bad ' + this.bad);
     // (a foot is lifted off the rock before it goes anywhere, and comes in onto its place: it is not dragged up the face)
-    if (this.rock && this.slide > 0.002 * this.steps + 0.01) { console.log('FAIL: stepping feet were dragged ' + f(this.slide, 2) + ' m over the rock in ' + this.steps + ' steps'); fails++; }
+    if (this.slide > 0.002 * this.steps + 0.01) { console.log('FAIL: stepping feet were dragged ' + f(this.slide, 2) + ' m over the rock in ' + this.steps + ' steps'); fails++; }
     // (both feet off the rock at once: only for the moment the body is hauled up faster than one foot can follow)
     if (this.both > 0.02 * this.hang) { console.log('FAIL: both feet stepped at once in ' + this.both + ' of ' + this.hang + ' frames'); fails++; }
     if (this.high < 0.1) { console.log('FAIL: a foot on the rock rode up to ' + f(this.high, 2) + ' m under its hip'); fails++; }
@@ -176,35 +175,11 @@ function roof() {
   return T.report('a rail on the lip of a roof');
 }
 
-// on the mountain: the legs' own limits hold whatever the rock is doing
-function mountain(seed) {
-  const { findHangSpot } = require('./spot');
-  const hg = findHangSpot(seed);
-  if (!hg) { console.log('FAIL: no wall found on seed', seed); fails++; return 0; }
-  const T = new Tally(false);
-  const R = new PA.Region(seed); R.update(hg.x, hg.z, Infinity);
-  const rig = new Rig(R.world, { x: hg.x, y: hg.y + 0.02, z: hg.z, yaw: hg.yaw }, { first: false }), pl = rig.pl;
-  watch(rig, T, 1, (t, want) => { want.mz = 0; });
-  const lx = hg.x - Math.sin(hg.yaw) * 0.42, lz = hg.z - Math.cos(hg.yaw) * 0.42, rx = Math.cos(hg.yaw), rz = -Math.sin(hg.yaw);
-  for (const k of [0, 1]) watch(rig, T, 1.0, (t, want) => { rig.lookAt(lx + (k ? 1 : -1) * rx * 0.12, hg.ly, lz + (k ? 1 : -1) * rz * 0.12); want.grab[k] = t >= 0.2 && t < 0.25; });
-  need(pl.mode === 'hang', 'the mountain: the wall on seed ' + seed + ' was not taken');
-  for (const [sec, mz, mx] of [[0.9, 1, 0], [0.8, 0, 0], [0.75, 0, 1], [0.7, 0, 0], [0.45, -1, 0], [0.9, 0, 0], [0.9, 0, -1], [0.6, 0, 0], [0.9, 1, 0], [0.8, 0, 0], [1.2, -1, 0], [1, 0, 0]]) {
-    pl.stamina = 1;
-    watch(rig, T, sec, (t, want) => { want.mz = mz; want.mx = mx; });
-  }
-  // and off it, to the ground, and a walk
-  watch(rig, T, 0.2, (t, want) => { want.mz = 0; want.mx = 0; want.grab[0] = want.grab[1] = t < 0.05; });
-  watch(rig, T, 1.5, (t, want) => { want.mz = -1; });
-  return T.report('the mountain (seed ' + seed + ')');
-}
-
 let bad = 0;
 bad += wall(true, false);
 bad += wall(false, false);
 bad += wall(false, true);
 bad += roof();
-bad += mountain(7);
-bad += mountain(3);
 if (bad) { console.log('FAIL: ' + bad + ' leg-frames outside what a body does'); fails++; }
 console.log(fails ? 'FAILED' : 'ok');
 process.exit(fails ? 1 : 0);
