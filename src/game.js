@@ -44,7 +44,7 @@
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'first' }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'mountain' }, saved.set || {});
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
@@ -75,12 +75,13 @@
     save() { writeSave({ set: this.set, meta: this.meta }); }
 
     // ---------------------------------------------------------------- run
-    newRun(seed, from) {
-      this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
+    // world: which kind of mountain (the one chosen on the title screen unless named)
+    newRun(seed, from, world) {
+      this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
-      const reg = (this.region = new PA.Region(this.run.seed));
+      const reg = (this.region = new PA.Region(this.run.seed, this.run.world));
       this.R.setTerrain(reg.T);
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
       const c = reg.begin(false, true);
@@ -178,6 +179,15 @@
       $('keys').innerHTML = WASD + K('Shift') + GAP + K('Space') + GAP + K('Ctrl') + GAP + MS('l') + MS('r') + GAP + K('Esc') + GAP + K('P') + GAP + K('V') + GAP + K('Tab');
       $('title-cue').innerHTML = MS('l'); $('cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
+      // which world to climb: kept between visits, and shown behind the title at once
+      const worlds = [...document.querySelectorAll('#worlds button')], syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === S.world)); };
+      for (const b of worlds) b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (S.world === b.dataset.world) return;
+        S.world = b.dataset.world; syncWorld(); this.save();
+        if (this.state === 'title') this.newRun();
+      });
+      syncWorld();
       $('s-cue').addEventListener('click', () => this.begin());
       $('b-resume').addEventListener('click', () => this.begin());
       $('b-abandon').addEventListener('click', () => { if (this.state === 'pause') { this.state = 'play'; this.player.die('fall', 0); this.player.events.length = 0; this.snd.suspend(false); this.onDeath({ cause: 'gave' }); this.snd.event({ type: 'die', cause: 'gave' }); } });
@@ -861,7 +871,7 @@
         view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0, first: false, hideHead: false }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
         third(on) { if ((g.set.view === 'third') !== !!on) g.toggleView(); },
-        run(seed) { g.manual = true; g.newRun(seed); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
+        run(seed, world) { g.manual = true; g.newRun(seed, undefined, world); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
         info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.chunk.place.id, alt: g.altitude(), chunks: g.region.chunks.length, building: g.R.jobs.length }; },
         chunk() { return g.chunk; },
         region() { return g.region; },
