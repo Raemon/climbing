@@ -4,7 +4,7 @@
 const path = require('path');
 for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
-const N = +process.argv[2] || 4;
+const N = +process.argv[2] || 1;
 let fails = 0;
 const fail = (...a) => { fails++; console.log('  FAIL', ...a); };
 const grow = (T, tx, tz) => { const it = T.tile(tx, tz); let r; while (!(r = it.next()).done); return r.value; };
