@@ -51,7 +51,7 @@
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
-      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, run: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
+      this.inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, letGo: false, run: false, grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0 };
       this.cam3 = { d: 2.6, po: 0, init: false, pos: new root.THREE.Vector3(), near: false };
       this.yaw = 0; this.pitch = 0;
       this.locked = false; this.everLocked = false; this.free = false; this.wantPlay = false;
@@ -175,7 +175,7 @@
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
       sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
       this.syncView = sw('o-view', 'view', 'third', 'first');
-      $('keys').innerHTML = WASD + K('Shift') + GAP + K('Space') + GAP + K('Ctrl') + GAP + MS('l') + MS('r') + GAP + K('P') + GAP + K('Tab');
+      $('keys').innerHTML = WASD + K('Shift') + GAP + K('Space') + GAP + K('Ctrl') + GAP + MS('l') + MS('r') + GAP + K('Esc') + GAP + K('P') + GAP + K('V') + GAP + K('Tab');
       $('title-cue').innerHTML = MS('l'); $('cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
       $('s-cue').addEventListener('click', () => this.begin());
@@ -248,7 +248,7 @@
       if (z === 0 && notches > 0) n = ZOOM_MIN; // the first notch out leaves the eyes
       if (n < ZOOM_MIN) n = 0;
       n = Math.min(ZOOM_MAX, n);
-      this.set.zoom = n || 1; // (P brings back the usual distance after the wheel has gone into the eyes)
+      this.set.zoom = n || 1; // (V brings back the usual distance after the wheel has gone into the eyes)
       if ((n > 0) !== (this.set.view === 'third')) this.toggleView(); else this.save();
     }
 
@@ -265,6 +265,7 @@
     pause() {
       if (this.state !== 'play') return;
       this.state = 'pause'; this.pausedAt = root.performance.now();
+      if (this.locked) document.exitPointerLock();
       for (const k in this.held) this.held[k] = false;
       this.snd.suspend(true);
       this.show('s-pause');
@@ -277,7 +278,11 @@
         this.locked = doc.pointerLockElement === this.canvas;
         // a capture that arrives after a refused first request ends the free-mouse fallback
         if (this.locked) { this.everLocked = true; this.free = false; if (this.wantPlay || this.state === 'pause') this.play(); }
-        else if (this.state === 'play') { this.pause(); this.holdResume(1300); }
+        // the browser frees the mouse on Esc, and Esc is let go: the climb goes on, and a click takes the mouse back
+        else if (this.state === 'play') {
+          if (!doc.hasFocus()) { this.pause(); this.holdResume(1300); return; }
+          this.latch.letgo = true; this.show('s-cue');
+        }
         else if (this.state === 'dead') { /* stay; the death card will come */ }
       });
       doc.addEventListener('pointerlockerror', () => this.lockFailed());
@@ -285,19 +290,24 @@
         const k = KEYS[e.code], playing = this.state === 'play' || this.state === 'dead';
         if (e.code === 'Tab' || e.code === 'KeyM') { if (playing || this.state === 'pause') { e.preventDefault(); if (!e.repeat) this.map(e.code === 'KeyM' ? !this.mapOn : true); } return; }
         if (e.code === 'Escape') {
-          if (this.free && playing) { this.pause(); return; }
+          if (playing) { e.preventDefault(); if (!e.repeat) this.latch.letgo = true; return; }
           // the Esc that let the mouse go can arrive just after the pause it caused: not that one
           if (this.state === 'pause' && !e.repeat && root.performance.now() - (this.pausedAt || 0) > 350) {
             if ($('s-cue').classList.contains('on')) this.show('s-pause'); else this.unpause();
             return;
           }
         }
-        if (e.code === 'KeyP' && !e.repeat && (playing || this.state === 'pause')) { e.preventDefault(); this.toggleView(); return; }
+        if (e.code === 'KeyP' && !e.repeat && (this.state === 'play' || this.state === 'pause')) {
+          e.preventDefault();
+          if (this.state === 'play') this.pause(); else if (root.performance.now() - (this.pausedAt || 0) > 200) this.begin();
+          return;
+        }
+        if (e.code === 'KeyV' && !e.repeat && (playing || this.state === 'pause')) { e.preventDefault(); this.toggleView(); return; }
         // a fall should cost seconds, not a trip to the mouse: R or Enter starts the next attempt
         const go = !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === (this.state === 'title' ? 'Space' : 'KeyR'));
         if (go && this.state === 'over') { e.preventDefault(); this.again(); return; }
         if (go && this.state === 'title') { e.preventDefault(); this.begin(); return; }
-        if (go && this.state === 'pause' && $('s-cue').classList.contains('on')) { e.preventDefault(); this.begin(); return; }
+        if (go && (this.state === 'pause' || this.state === 'play') && $('s-cue').classList.contains('on')) { e.preventDefault(); this.begin(); return; }
         if (!playing) return;
         if (k) { e.preventDefault(); if (!e.repeat) { this.held[k] = true; this.latch[k] = true; } }
       });
@@ -305,7 +315,7 @@
         if (e.code === 'Tab') { this.map(false); return; }
         const k = KEYS[e.code]; if (k) this.held[k] = false;
       });
-      root.addEventListener('blur', () => { for (const k in this.held) this.held[k] = false; this.map(false); });
+      root.addEventListener('blur', () => { for (const k in this.held) this.held[k] = false; this.map(false); if (this.state === 'play') this.pause(); });
       // Ctrl is crouch, and Ctrl+W closes the tab before a page can stop it: ask first, rather than lose the climb
       root.addEventListener('beforeunload', (e) => { if (!this.manual && (this.state === 'play' || this.state === 'pause' || this.state === 'dead')) { e.preventDefault(); e.returnValue = ''; } });
       doc.addEventListener('wheel', (e) => {
@@ -369,11 +379,11 @@
       if (this.state === 'play') {
         inp.mx = (h.r ? 1 : 0) - (h.l ? 1 : 0); inp.mz = (h.f ? 1 : 0) - (h.b ? 1 : 0);
         inp.jumpPressed = !!la.jump; inp.jump = !!(h.jump || la.jump);
-        inp.crouchPressed = !!la.crouch; inp.crouch = !!(h.crouch || la.crouch); inp.run = !!h.run;
+        inp.crouchPressed = !!la.crouch; inp.crouch = !!(h.crouch || la.crouch); inp.run = !!h.run; inp.letGo = !!la.letgo;
         inp.grabPressed[0] = !!la.hl; inp.grab[0] = !!(h.hl || la.hl);
         inp.grabPressed[1] = !!la.hr; inp.grab[1] = !!(h.hr || la.hr);
       } else {
-        inp.mx = 0; inp.mz = 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = inp.run = false;
+        inp.mx = 0; inp.mz = 0; inp.jump = inp.jumpPressed = inp.crouch = inp.crouchPressed = inp.letGo = inp.run = false;
         inp.grab[0] = inp.grab[1] = inp.grabPressed[0] = inp.grabPressed[1] = false;
       }
       for (const k in la) la[k] = false;

@@ -143,7 +143,7 @@
       if (this.stun > 0) this.stun -= dt;
       if (this.rollT > 0) this.rollT -= dt;
       if (inp.crouchPressed) this.lastCrouchPress = this.time;
-      if (inp.crouchPressed && this.mode === 'hang' && this.gripMode === 'toggle') for (const h of this.hands) if (h.state !== 'free') { h.armed = false; h.cool = Math.max(h.cool, 0.2); if (h.state === 'grip') this.releaseHand(h); else { h.state = 'free'; h.hold = null; } }
+      if ((inp.crouchPressed || inp.letGo) && this.mode === 'hang' && this.gripMode === 'toggle') for (const h of this.hands) if (h.state !== 'free') { h.armed = false; h.cool = Math.max(h.cool, 0.2); if (h.state === 'grip') this.releaseHand(h); else { h.state = 'free'; h.hold = null; } }
       if (inp.jumpPressed) this.jumpBuf = T.jumpBuffer; else if (this.jumpBuf > 0) this.jumpBuf -= dt;
 
       if (this.mode === 'dead') { this.tickDead(dt); return; }

@@ -30,12 +30,12 @@ Play it at https://raemon.github.io/climbing/
 | Run | Shift |
 | Look | Mouse |
 | Left hand / right hand | Left / right mouse button (or Q / E). Click a free hand to take the hold you look at. Click a holding hand to let go with it; it then follows your eye along the rock until you click it again to place it. Clicking the only hand that holds on, off the ground, is taken for the wrong button: the free hand catches the hold you look at, or else the nearest one, instead (click again at once to let go after all). |
-| Let go with both hands | Ctrl (or C), on the wall |
+| Let go with both hands | Esc, or Ctrl (or C), on the wall. Where the mouse is held, Esc also frees it; the climb goes on, and a click takes it back |
 | Jump | Space |
 | Crouch, slide, roll | Ctrl (or C) |
-| Through the eyes / from behind | P, or the mouse wheel: rolled back it leaves the eyes and stands further and further behind; rolled forward it comes back into them |
+| Through the eyes / from behind | V, or the mouse wheel: rolled back it leaves the eyes and stands further and further behind; rolled forward it comes back into them |
 | Map | Tab |
-| Pause | Esc (and Esc again to carry on) |
+| Pause | P (and P again to carry on) |
 
 What a click takes is the edge under the crosshair: the one nearest the spot on the rock you are looking at, never one hidden behind that rock or far from it. Where an empty hand would land is marked by a white line along the edge, as wide as the hand that would take it (four fingers, or two on a narrow edge), and faint where rock stands in front of it. An empty hand does not go to the rock until you click it: looking at an edge only marks it, and the hand stays at your side, or resting low by the wall when you hang. Clicked with no edge under the crosshair, its fingers go to the spot you look at and feel about there.
 
