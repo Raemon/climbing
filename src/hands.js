@@ -645,15 +645,21 @@
       const walkK = smoothstep(0.2, 2.2, sp), sw = -Math.cos(2 * Math.PI * (ph + (s > 0 ? 0.5 : 0)));
       // (standing, the arm hangs close by the side, the hand by the thigh a little ahead of the hip, the elbow a
       // little bent and back; walking, it swings a little either way of that)
-      let F = lerp(0.045 + 0.18 * sw * walkK, 0.1 + 0.24 * sw, run);
-      let Dn = lerp(-0.583 + 0.025 * Math.abs(sw) * walkK, -0.34 + 0.12 * Math.max(0, sw), run);
-      let Lt = lerp(0.028, 0.05, run), a = lerp(0.18 + 0.42 * sw * walkK, 1.15 + 0.35 * sw, run);
+      // (running, the forearms come up and in, the hands loose by the lower chest, swinging a little ahead and back)
+      let F = lerp(0.045 + 0.18 * sw * walkK, 0.12 + 0.16 * sw, run);
+      let Dn = lerp(-0.583 + 0.025 * Math.abs(sw) * walkK, -0.25 + 0.07 * Math.max(0, sw), run);
+      let Lt = lerp(0.028, -0.04, run), a = lerp(0.18 + 0.42 * sw * walkK, 1.15 + 0.35 * sw, run);
       // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
       const up = this.slUp || 0, dn = this.slDn || 0;
       F += up * (0.06 + 0.07 * sw * walkK) + dn * 0.07; Dn += up * 0.07 + dn * 0.08; Lt += dn * 0.09; a += up * (0.35 + 0.25 * sw * walkK) + dn * 0.35;
       if (crouch) { F = lerp(F, 0.3, 0.75); Dn = lerp(Dn, -0.36, 0.75); Lt = 0.09; a = lerp(a, 1.2, 0.75); }
       tp.set(S.x + f.x * F + r.x * s * Lt, S.y + Dn, S.z + f.z * F + r.z * s * Lt);
       this.hangQuat(f, r, s, a, tq);
+      if (run > 0.01 && !crouch) {
+        // a running hand is not held on edge: the palm turns down and in toward the chest, the fingers loose across it
+        const ix = f.x * 0.55 - r.x * s * 0.8, iz = f.z * 0.55 - r.z * s * 0.8, il = Math.hypot(ix, iz);
+        tq.slerp(this.palmQuat(ix / il, iz / il, -0.3, -s * 0.5, _q2), run);
+      }
       if (brace > 0.01) {
         // a landing brings the hands up in front, palms down, to steady it
         tp.lerp(_f.set(S.x + f.x * 0.34 + r.x * s * 0.1, S.y - 0.24, S.z + f.z * 0.34 + r.z * s * 0.1), brace);
@@ -1052,13 +1058,14 @@
           this.lowered(S, bf, br, s, 0, 0, 0, false, 0, tp, tq);
           H.aim(POSES.loose); om = 10; carry = 0; elbowBack = 1;
         } else {
-          // airborne: the arms drive up with a jump, float at the top, and come out wide in a fall
+          // airborne: the arms come up with a jump, the hands loose and close in by the chest, and only go out wide
+          // in a long fall
           life = 0.5;
           const rise = clamp(vy / 7, 0, 1), fall = smoothstep(-2, -11, vy);
           const wob = PA.noise1(time * 3.3 + s * 5) * 0.06 * fall, wob2 = PA.noise1(time * 2.7 + s * 9 + 3) * 0.07 * fall;
-          view(s * (0.3 + 0.1 * fall - 0.03 * rise) + wob, -0.32 + 0.14 * fall + wob2 + 0.16 * rise * (0.4 + 0.6 * this.hop), -0.38 - 0.06 * fall - 0.04 * rise);
-          baseQuat(-s * (0.9 - 0.7 * fall), 0.55 - 0.3 * fall + 0.2 * rise, s * (0.15 + 0.2 * fall));
-          H.aim(POSES.open, POSES.spread, fall > 0.4 ? 1 : 0.25 * rise); om = 15;
+          view(s * (0.14 + 0.26 * fall) + wob, -0.44 + 0.24 * fall + wob2 + 0.08 * rise * (0.4 + 0.6 * this.hop), -0.27 - 0.17 * fall);
+          baseQuat(-s * (0.35 - 0.15 * fall), -0.2 + 0.45 * fall, s * (0.55 - 0.2 * fall));
+          H.aim(POSES.relaxed, POSES.spread, smoothstep(0.3, 0.8, fall)); om = 15;
         }
         H.lastState = h.state;
 
