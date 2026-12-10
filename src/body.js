@@ -327,9 +327,14 @@
       const rise = clamp(v.y / 7, 0, 1), fall = smoothstep(-2, -11, v.y);
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
       if (hang) {
-        lean = this.feetOn > 0.5 ? -0.16 : 0.0; roll = -0.07 * this.stepSide;
+        lean = (this.feetOn > 0.5 ? -0.16 : 0.0) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
+        // a pull up: the hips sink back out from the wall as the body gathers, then drive in to it on the heave
+        if (pl.moveUp) {
+          const u = (pl.heavePh || 0) % 1, g = u < 0.3 ? Math.sin(Math.PI * u / 0.3) : 0;
+          lean += 0.16 * g - 0.3 * (pl.heave || 0);
+        }
       }
       else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = pl.mt.deep ? 0.75 * Math.sin(Math.PI * clamp((u - 0.3) / 0.65, 0, 1)) : 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
@@ -354,6 +359,11 @@
       // an arm is as long as it is: where a hand holds on further off than its arm reaches, the body goes to it. The
       // chest goes all the way and the hips part of it, so the body leans toward the hold
       const pull = this.pullTo(dt, c, N, f, r, sdx, sdy, sdz, dead);
+      // on the elbows over a top the chest comes forward against the lip and up over it, so the shoulders stand over
+      // the elbows (the sim's body is kept further out by its box; this is the drawn body only)
+      let nEl = 0; for (const h of pl.hands) if (hang && h.state === 'grip' && h.elbow) nEl++;
+      this.elbK = (this.elbK || 0) + (nEl / 2 - (this.elbK || 0)) * (1 - Math.exp(-6 * dt));
+      if (this.elbK > 1e-3) { const k = smoothstep(0, 1, this.elbK); pull.addScaledVector(f, 0.21 * k); pull.y += 0.09 * k; }
       N.add(pull);
       { const ax = sdx * D.spine - pull.x * HIP_STAY, ay = sdy * D.spine, az = sdz * D.spine - pull.z * HIP_STAY, l = 1 / Math.hypot(ax, ay, az); sdx = ax * l; sdy = ay * l; sdz = az * l; }
       const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);

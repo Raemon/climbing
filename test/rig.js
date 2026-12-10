@@ -140,7 +140,8 @@ class Rig {
         // bears on the edge or on the top
         for (const z of [-0.03, -0.05, -0.07, -0.092]) {
           const q = V(0, -0.008, z).applyQuaternion(Q).add(W), back = -((q.x - o.x) * o.nx + (q.z - o.z) * o.nz), up = q.y - o.y - 0.008;
-          off = Math.min(off, back >= 0 ? Math.max(Math.abs(up), back - 0.1) : Math.hypot(back, up));
+          // (on the elbows the forearm lies along the top, so the palm is up to a forearm's length back from the lip)
+          off = Math.min(off, back >= 0 ? Math.max(Math.abs(up), back - (h.elbow ? 0.36 : 0.1)) : Math.hypot(back, up));
         }
       }
       // rock: how deep the knuckles, the palm and the wrist are in it

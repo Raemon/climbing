@@ -117,7 +117,9 @@ const pc = (a, b) => (b ? ((100 * a) / b).toFixed(1) + '%' : '-');
 console.log('grips', tot.grips, '| automatic placements', tot.auto, 'crossed', tot.autoX, '| asked for', tot.asked, 'crossed', tot.askedX, pc(tot.askedX, tot.asked), '(insisted on', tot.insisted + ')',
   '| aimed across the other hand', tot.across, 'crossed', tot.acrossX, pc(tot.acrossX, tot.across), '| frames drawn', tot.drawn, 'arms crossed', tot.drawnX);
 if (eg.length) console.log('   e.g.', JSON.stringify(eg));
-check('cross: (the climber gets about)', tot.grips > N * 12 && tot.auto > N * 3 && tot.across > N, tot);
+// (as many grips as the clicks allow: fewer, the slower the climbing)
+const K = Math.min(1, 1.4 / PACE);
+check('cross: (the climber gets about)', tot.grips > N * 12 * K && tot.auto > N * 3 * K && tot.across > N * K, tot);
 check('cross: nothing the game does by itself crosses the hands', tot.autoX === 0, tot.autoX);
 check('cross: what the player asks for seldom does (under 3%)', tot.askedX <= 0.03 * tot.asked, pc(tot.askedX, tot.asked));
 check('cross: and only when they insist on it', tot.askedX === tot.insisted, tot);

@@ -65,7 +65,8 @@ function tryEdge(W, L, t, opts) {
   if (pl.mode !== 'hang') return null;
   const y0 = pl.pos.y;
   let mantled = false, inWall = false, top = -1e9, headIn = false;
-  const r = run(pl, opts.time || 1.2, (tt, w, p) => {
+  // (long enough to come up onto the elbows first, where the top is deep enough for them)
+  const r = run(pl, opts.time || 4.5, (tt, w, p) => {
     w.yaw = yaw; w.pitch = opts.pitch === undefined ? 0.3 : opts.pitch; w.mz = 1;
     if (p.mode === 'mantle') {
       mantled = true;
