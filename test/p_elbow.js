@@ -19,13 +19,13 @@ module.exports = async (page, shot) => {
     PA.debug.view(p.pos.x - Math.sin(y) * dist, c + up, p.pos.z - Math.cos(y) * dist, p.pos.x, c, p.pos.z, 45);
   }, [ang, dist, up]);
   // looking down a little so W pulls over rather than climbing on up the face
-  await page.evaluate((sp) => { PA.debug.look(sp.yaw, -0.2); PA.debug.key('w', true); }, spot);
+  await page.evaluate((sp) => { PA.debug.look(sp.yaw, -0.2); PA.debug.key('f', true); }, spot);
   for (let n = 0; n < 60; n++) {
     const s = await page.evaluate(() => { PA.debug.sim(6); const p = PA.game.player; return { mode: p.mode, el: p.hands.map((h) => h.elbow), up: p.eye.y, st: p.stamina, hv: p.heave }; });
     if (n % 3 === 0) { await out(Math.PI * 0.55, 2.0, 0.1); await shot('e_pull' + n); }
     if (s.el.some((x) => x) || s.mode !== 'hang') { console.log('at', n, JSON.stringify(s)); break; }
   }
-  await page.evaluate(() => { PA.debug.key('w', false); PA.debug.sim(60); });
+  await page.evaluate(() => { PA.debug.key('f', false); PA.debug.sim(60); });
   console.log(JSON.stringify(await page.evaluate(() => { const p = PA.game.player; return { mode: p.mode, el: p.hands.map((h) => h.elbow), st: p.stamina }; })));
   await out(Math.PI * 0.55, 2.0, 0.2); await shot('e_rest_side');
   await out(Math.PI, 2.2, 0.5); await shot('e_rest_back');

@@ -31,18 +31,18 @@ module.exports = async (page, shot) => {
     await out(-Math.PI * 0.6, 2.2, 0.1); await shot(name + '_right');
   };
   await pose('g_hang', [], 1);
-  await pose('g_low', ['s'], 60);
+  await pose('g_low', ['b'], 60);
   // pulling up: a few frames through a heave, from the side
-  await key('w', true);
+  await key('f', true);
   for (let n = 0; n < 6; n++) { await step(9); await out(Math.PI * 0.55, 2.2, 0.1); await shot('g_heave' + n); }
-  await key('w', false);
-  await pose('g_high', ['w'], 120);
+  await key('f', false);
+  await pose('g_high', ['f'], 120);
   // held still up there: onto the elbows if the top is deep enough
   await step(60); console.log('elbows', await page.evaluate(() => PA.game.player.hands.map((h) => h.elbow)));
   await out(Math.PI * 0.6, 2.0, 0.4); await shot('g_elbow_left'); await out(Math.PI, 2.2, 0.6); await shot('g_elbow_back');
-  await pose('g_mid', ['s'], 40);
-  await pose('g_left', ['a'], 70);
-  await pose('g_right', ['d'], 140);
+  await pose('g_mid', ['b'], 40);
+  await pose('g_left', ['l'], 70);
+  await pose('g_right', ['r'], 140);
   await key('hr', true); await step(2); await key('hr', false); await step(60);
   await pose('g_one', [], 1);
 };
