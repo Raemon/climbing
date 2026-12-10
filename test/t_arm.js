@@ -134,6 +134,22 @@ function topOut() {
   return T.report('top out and move: mode ' + rig.pl.mode + ' y ' + rig.pl.pos.y.toFixed(2));
 }
 
+// a running jump at a lip taller than the climber catches it: the fingers hooked over it while the body hangs, then
+// up onto the forearms and over. The hands go over the corner of the lip, not through it.
+function catchOver() {
+  const w = new PA.World();
+  w.add(-20, -1, -8, 20, 0, 20);
+  w.add(-20, 0, -8, 20, 1.95, -3);
+  w.killY = -30; w.buildLedges();
+  const rig = new Rig(w, { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true });
+  const T = new Tally();
+  let deep = false;
+  watch(rig, T, 3.2, (t, want) => { if (rig.pl.mt && rig.pl.mt.deep) deep = true; want.yaw = 0; want.pitch = 0.1; want.mz = deep && rig.pl.mode === 'loco' ? 0 : 1; want.run = !deep; want.jump = t > 0.62 && t < 0.72; if (process.env.VERBOSE && Math.round(t * 60) % 6 === 0) console.log(t.toFixed(2), rig.pl.mode, rig.pl.pos.y.toFixed(2), rig.pl.pos.z.toFixed(2)); }, 'catch');
+  watch(rig, T, 0.5, (t, want) => { want.mz = 0; want.run = false; }, 'catch');
+  if (!deep || rig.pl.pos.y < 1.9) { console.log('FAIL catch: the running jump did not catch the lip and pull over', deep, rig.pl.mode, rig.pl.pos.y.toFixed(2)); fails++; }
+  return T.report('a running jump caught and pulled over: mode ' + rig.pl.mode + ' y ' + rig.pl.pos.y.toFixed(2));
+}
+
 // looking at a hold marks the one a click would give, but the hand stays down until the click sends it
 function cursor() {
   const holds = [{ x: -0.25, y: 2.0, w: 0.26 }, { x: 0.25, y: 2.0, w: 0.26 }, { x: 0.3, y: 2.45, w: 0.26 }, { x: 0.8, y: 2.3, w: 0.26 }, { x: -0.3, y: 1.6, w: 0.26 }];
@@ -342,6 +358,7 @@ bad += mountain(7);
 bad += wall(true);
 bad += wall(false);
 bad += topOut();
+bad += catchOver();
 console.log('frames outside what a body does:', bad);
 if (bad) fails++;
 console.log('fails', fails);

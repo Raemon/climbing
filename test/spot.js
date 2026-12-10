@@ -7,7 +7,7 @@ const { run } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 
-function findHangSpot(seed) {
+function findHangSpot(seed, accept) {
   const R = new PA.Region(seed), T = R.T, st = T.start, out = [];
   for (let i = 0; i < 600; i++) {
     const x = st.x + Math.sin(i * 7.1) * (4 + i * 0.05), z = st.z + Math.cos(i * 5.3) * (4 + i * 0.05);
@@ -29,7 +29,7 @@ function findHangSpot(seed) {
         w.yaw = yaw + (tt > 1 ? -0.25 : 0); w.pitch = pitch;
         w.grab[0] = tt > 0.1 && tt < 0.13; w.grab[1] = tt > 1.1 && tt < 1.13;
       });
-      if (pl.mode === 'hang' && pl.hands.every((h) => h.state === 'grip')) return { x: sx, z: sz, y: sy, yaw, pitch, ly: L.y, events: res.events.length };
+      if (pl.mode === 'hang' && pl.hands.every((h) => h.state === 'grip') && (!accept || accept(pl, yaw))) return { x: sx, z: sz, y: sy, yaw, pitch, ly: L.y, events: res.events.length };
     }
   }
   return null;
@@ -52,5 +52,13 @@ function findScrambleSpot(seed) {
   }
   return null;
 }
-module.exports = { findHangSpot, findScrambleSpot };
+// a lip the body can pull up onto its elbows from: W from the hang, looking a little down, and the elbows go over
+function findElbowSpot(seed) {
+  return findHangSpot(seed, (pl, yaw) => {
+    let el = false;
+    run(pl, 4, (tt, w) => { w.yaw = yaw; w.pitch = -0.2; w.mz = 1; if (pl.hands.some((h) => h.elbow)) el = true; });
+    return el;
+  });
+}
+module.exports = { findHangSpot, findScrambleSpot, findElbowSpot };
 if (require.main === module) console.log(JSON.stringify(process.argv[3] === 'scramble' ? findScrambleSpot(+process.argv[2] || 7) : findHangSpot(+process.argv[2] || 7)));

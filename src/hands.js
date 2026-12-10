@@ -933,14 +933,26 @@
           // elbows at the lip, as it pulls up onto them, then the palms brought in to press over
           const deep = mt.deep, e1 = deep ? smoothstep(0.3, 0.46, u) : 0, e2 = deep ? smoothstep(0.58, 0.72, u) : 1;
           const back = 0.01 + 0.31 * e1 * (1 - e2) + 0.06 * e2, wide = 0.2 + (deep ? 0.04 * (1 - e2) : 0);
-          tp.set(mt.px + tx * s * wide - mt.nx * back, mt.py + 0.03 - 0.012 * (1 - e1) * (deep ? 1 : 0), mt.pz + tz * s * wide - mt.nz * back);
+          // (from the hook up over the lip onto the top, the hand comes up and over the corner, not through it)
+          tp.set(mt.px + tx * s * wide - mt.nx * back, mt.py + 0.03 - 0.012 * (1 - e1) * (deep ? 1 : 0) + 0.09 * Math.sin(Math.PI * e1) * (1 - e2), mt.pz + tz * s * wide - mt.nz * back);
           if (H.mt !== mt) { H.mt = mt; H.mtOff = false; }
           if (u >= (deep ? (s < 0 ? 0.84 : 0.92) : s < 0 ? 0.66 : 0.8) || (tp.distanceTo(S) > REACH + 0.07 && (!deep || u > 0.6))) H.mtOff = true;
           if (!H.mtOff) {
-            _m.set(tx, 0, mt.nx, 0, 0, 1, 0, 0, tz, 0, mt.nz, 0, 0, 0, 0, 1);
-            tq.setFromRotationMatrix(_m);
             const hook = deep ? 1 - e1 : 0;
-            if (hook > 0.5) { H.aim(POSES.half, POSES.full, 0.4); ext = WRIST.ext; } else { H.aim(POSES.flat, POSES.spread, 0.35); ext = WRIST.press; }
+            if (hook > 0.5) {
+              // hanging from the lip: hooked over it as on any edge, turned to suit the forearm coming up to it
+              const L = this._mtL || (this._mtL = { cls: 2, two: false, roomy: false, room: 0 });
+              L.x = mt.px + tx * s * wide; L.y = mt.py; L.z = mt.pz + tz * s * wide; L.nx = mt.nx; L.nz = mt.nz;
+              const f = this.comes(H, L, S), lean = this.leanFor(L, f, 1.2);
+              this.edgeQuat(L, lean, this.rollFor(L, f), tq);
+              const gp = this.gripPose(H, L, lean);
+              this.edgePos(H, L, lean, tq, gp, tp);
+              H.aim(gp); ext = WRIST.ext;
+            } else {
+              _m.set(tx, 0, mt.nx, 0, 0, 1, 0, 0, tz, 0, mt.nz, 0, 0, 0, 0, 1);
+              tq.setFromRotationMatrix(_m);
+              H.aim(POSES.flat, POSES.spread, 0.35); ext = WRIST.press;
+            }
             om = deep ? 22 : 32; pom = 30; qRate = 22; carry = 0;
           } else { this.lowered(S, bf, br, s, 0, 0, 0, false, 0, tp, tq); H.aim(POSES.relaxed); om = 14; elbowBack = 1; }
         } else if (pl.mode === 'wallrun' && pl.wr && pl.wr.side === s) {
@@ -1063,7 +1075,7 @@
           H.quat.slerp(tq, 1 - Math.exp(-qRate * dt));
         }
         // whatever the hand is doing, it does not go into the rock (a hand on a hold is where it is meant to be)
-        const loose = !held && pl.mode !== 'mantle';
+        const loose = !held && (pl.mode !== 'mantle' || (H.mtOff || (pl.mt && pl.mt.deep && Math.abs(pl.mt.t / pl.mt.dur - 0.38) < 0.1)));
         if (loose) this.keepOut(pl.world, H, clear);
         if (tremor) { H.pos.x += PA.noise1(time * 19 + s) * tremor * 0.004; H.pos.y += PA.noise1(time * 17 + s * 3) * tremor * 0.004; }
 

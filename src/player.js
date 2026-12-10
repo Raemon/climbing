@@ -826,6 +826,7 @@
         else if (!feetOK && !this.elbows()) q.y -= T.sag * dt;
       }
       this.moveUp = mv > 0 ? 1 : 0;
+      this.stallT = mv > 0 && v.y < 0.06 ? (this.stallT || 0) + dt : 0; // (pulling and getting nowhere)
       // how far up into a lift the body is pulled, from a bent-arm hang (0) to a full lock-off (1), over the hands
       // that hold (a lower hand pressing down works as hard as a higher one locked off)
       let lift = 0;
@@ -1302,7 +1303,15 @@
     overElbows(m) {
       let deep = false;
       for (const h of this.hands) if (h.state === 'grip' && Math.abs(h.hold.y - m.py) < 0.06 && this.elbowRoom(h.hold)) deep = true;
-      return !deep || (this.elbows() > 0 && this.time - this.elbowAt > 0.3);
+      if (!deep || (this.elbows() > 0 && this.time - this.elbowAt > 0.3) || this.stallT > 0.6) return true;
+      // (where the lip juts out over the head the body cannot rise up to its elbows first: it goes round the lip and over)
+      const e = this.eye, need = m.py + T.elbowLo + 0.12 - e.y;
+      if (need <= 0) return false;
+      for (const dz of [-1, 1]) {
+        const ox = e.x + this.hn.z * dz * 0.15, oz = e.z - this.hn.x * dz * 0.15;
+        if (this.world.raycast(ox, e.y, oz, 0, need + 0.12, 0) <= 1) return true;
+      }
+      return this.world.raycast(e.x, e.y, e.z, 0, need + 0.12, 0) <= 1;
     }
 
     gripLoad() {

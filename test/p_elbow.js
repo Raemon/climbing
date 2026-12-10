@@ -3,7 +3,7 @@
 // usage: node test/probe.js test/p_elbow.js
 module.exports = async (page, shot) => {
   const seed = +process.env.SEED || 7;
-  const spot = require('./spot').findHangSpot(seed);
+  const spot = require('./spot').findElbowSpot(seed);
   if (!spot) { console.log('no spot'); return; }
   const r = await page.evaluate(([sp, seed]) => {
     const g = PA.game, D = PA.debug, click = (k) => { D.key(k, true); D.step(2); D.key(k, false); };
@@ -20,7 +20,7 @@ module.exports = async (page, shot) => {
   }, [ang, dist, up]);
   // looking down a little so W pulls over rather than climbing on up the face
   await page.evaluate((sp) => { PA.debug.look(sp.yaw, -0.2); PA.debug.key('w', true); }, spot);
-  for (let n = 0; n < 40; n++) {
+  for (let n = 0; n < 60; n++) {
     const s = await page.evaluate(() => { PA.debug.sim(6); const p = PA.game.player; return { mode: p.mode, el: p.hands.map((h) => h.elbow), up: p.eye.y, st: p.stamina, hv: p.heave }; });
     if (n % 3 === 0) { await out(Math.PI * 0.55, 2.0, 0.1); await shot('e_pull' + n); }
     if (s.el.some((x) => x) || s.mode !== 'hang') { console.log('at', n, JSON.stringify(s)); break; }
