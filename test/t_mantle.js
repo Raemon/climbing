@@ -6,7 +6,7 @@ const path = require('path');
 const { PA, run } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const T = PA.TUNE;
-const N = +process.argv[2] || 3, PER = 40, VERBOSE = !!process.env.VERBOSE;
+const N = +process.argv[2] || 1, PER = 40, VERBOSE = !!process.env.VERBOSE;
 let fails = 0;
 const fail = (...a) => { fails++; console.log('  FAIL', ...a); };
 

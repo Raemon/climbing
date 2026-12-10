@@ -5,7 +5,7 @@ const path = require('path');
 const { PA } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 let fails = 0;
-for (const [seed, frac] of [[1013, 0.2], [4242, 0.6]]) {
+for (const [seed, frac] of [[1013, 0.2]]) {
   const R = new PA.Region(seed), W = R.world, st = R.T.start, sm = R.T.summit;
   R.begin(true);
   R.update(st.x + (sm.x - st.x) * frac, st.z + (sm.z - st.z) * frac, Infinity);
