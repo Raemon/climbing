@@ -893,9 +893,9 @@
           H.elb = (H.elb || 0) + ((h.elbow ? 1 : 0) - (H.elb || 0)) * (1 - Math.exp(-(h.elbow ? 7 : 10) * dt));
           if (H.elb < 1e-3) H.elb = 0;
           if (H.elb > 0) {
-            const k = smoothstep(0, 1, H.elb), tx = o.nz, tz = -o.nx, lat = H.side * 0.05;
+            const k = smoothstep(0, 1, H.elb), tx = o.nz, tz = -o.nx, lat = (S.x - o.x) * tx + (S.z - o.z) * tz; // (the elbow under its shoulder)
             // (the forearms angle a little in toward each other, as they would lying on a table)
-            const ix = -o.nx * 0.96 - tx * H.side * 0.28, iz = -o.nz * 0.96 - tz * H.side * 0.28, il = Math.hypot(ix, iz);
+            const ix = -o.nx - tx * H.side * 0.12, iz = -o.nz - tz * H.side * 0.12, il = Math.hypot(ix, iz);
             const ex = o.x + o.nx * 0.03 + tx * lat, ey = o.y + 0.045, ez = o.z + o.nz * 0.03 + tz * lat;
             _f.set(ex + (ix / il) * FORE * 0.96, o.y + 0.04, ez + (iz / il) * FORE * 0.96);
             this.palmQuat(ix / il, iz / il, 0, 0, _q2);
