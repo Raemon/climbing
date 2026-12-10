@@ -648,7 +648,7 @@
         const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.3, this.pos);
         if (!s) continue;
         // (a shelf with the face going on up above it, while you look up that face: W is climbing on, not stepping onto it)
-        if (this.faceAbove(s, L.nx, L.nz) && this.lookingAbove(s.y + 0.5)) continue;
+        if (this.faceAbove(s, L.nx, L.nz) && this.lookingAbove(s.y + 0.3)) continue;
         // (and the body can get there: up from where it hangs, then across in front of the edge)
         if (!this.wayOver(e, px + L.nx * 0.12, L.y + 0.02, pz + L.nz * 0.12, s.y + (s.stand ? T.eyeStand : T.eyeCrouch))) continue;
         best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s };
@@ -803,9 +803,13 @@
 
       // mantle when W is held on a ledge whose top can be stood on
       if (mv > 0.5 && !this.charging) this.wHold += dt; else this.wHold = 0;
+      // (going over a top deep enough for the forearms, the body comes up onto its elbows first: the top found when the
+      // pull began is the one it goes over onto from there, however high over the lip the body has come by then)
+      if (this.wHold === 0 || mu !== 0) this.mWant = null;
       if (this.wHold > 0.07 && this.fh.x * nx + this.fh.z * nz < 0.35) {
-        const m = this.findMantleFromHang();
-        if (m && this.overElbows(m)) { this.startMantle(m, false); return; }
+        const m = this.findMantleFromHang() || this.mWant;
+        if (m) { this.elbowWant = this.time; this.mWant = m; }
+        if (m && this.overElbows(m)) { this.mWant = null; this.startMantle(m, false); return; }
       }
 
       const feetOK = this.feet === 'ledge' || this.feet === 'ground';
@@ -1292,8 +1296,10 @@
       for (const h of this.hands) {
         if (h.state !== 'grip') { h.elbow = 0; h.elbowT = 0; continue; }
         const o = h.hold, up = e.y - o.y;
-        const ready = up > T.elbowLo && up < T.elbowHi && mu === 0 && !this.charging && this.elbowRoom(o);
-        if (h.elbow) { if (mv < 0 || mu !== 0 || up < T.elbowLo - 0.08 || up > T.elbowHi + 0.1) { h.elbow = 0; h.elbowT = 0; this.emit('elbowOff', { hand: h.side }); } }
+        // (only stopped there, or pulling over the top: climbing on up past a shelf, the elbows stay off it)
+        const over = this.time - (this.elbowWant || -9) < 0.2;
+        const ready = up > T.elbowLo && up < T.elbowHi && mu === 0 && !this.charging && (mv <= 0 || over) && this.elbowRoom(o);
+        if (h.elbow) { if (mv < 0 || mu !== 0 || (mv > 0 && this.wHold > 0.15 && !over) || up < T.elbowLo - 0.08 || up > T.elbowHi + 0.1) { h.elbow = 0; h.elbowT = 0; this.emit('elbowOff', { hand: h.side }); } }
         else if (ready) { h.elbowT += dt; if (h.elbowT > T.elbowWait) { h.elbow = 1; this.elbowAt = this.time; this.emit('elbow', { hand: h.side }); } }
         else h.elbowT = 0;
       }
