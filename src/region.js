@@ -9,10 +9,14 @@
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
 
+  // the kinds of mountain there are to climb: the mountain itself, and the Tablelands
+  const WORLDS = { mountain: () => PA.Terrain, tablelands: () => PA.TerrainB };
+
   class Region {
-    constructor(seed) {
+    constructor(seed, kind) {
       this.seed = seed >>> 0;
-      this.T = new PA.Terrain(this.seed);
+      this.kind = WORLDS[kind] ? kind : 'mountain';
+      this.T = new (WORLDS[this.kind]())(this.seed);
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
       this.waterY = 0; this.world.killY = this.waterY - 1.3;
@@ -180,4 +184,5 @@
   }
 
   PA.Region = Region;
+  PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
