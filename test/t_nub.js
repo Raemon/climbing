@@ -58,7 +58,9 @@ for (const S of use) {
       const h = pl.hands[0];
       if (h.state === 'grip' && h.hold.L.box === b) {
         sideTook++;
-        if (Math.abs(PA.angDiff(pl.bodyYaw, yaw)) > 0.5) fail('a body turned side on to the face to hang off the side of a nub', h.hold.nx, h.hold.nz, nx, nz, b.x0.toFixed(2), b.y1.toFixed(2), b.z0.toFixed(2));
+        // (unless the nub stands at an outside corner of the face, where its side has room for a chest: an arete)
+        const arete = pl.roomBelow(L.alongZ ? L.e : m, L.y, L.alongZ ? m : L.e, L.nx, L.nz);
+        if (!arete && Math.abs(PA.angDiff(pl.bodyYaw, yaw)) > 0.5) fail('a body turned side on to the face to hang off the side of a nub', h.hold.nx, h.hold.nz, nx, nz, b.x0.toFixed(2), b.y1.toFixed(2), b.z0.toFixed(2));
       }
     }
   }

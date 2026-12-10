@@ -37,22 +37,31 @@
   // stretch to stretch is how far:
   //   lean: how far a riser leans out at its top (times what the noise gives), rough: how uneven its face is,
   //   cap: metres of level ground behind a lip, fine: how much of the finer gullies is left at a riser (gully: and
-  //   anywhere on the stretch), step: whether the rise of a bench comes in level terraces a hop apart, cols: whether
+  //   anywhere on the stretch), step: whether the rise of a bench comes in level terraces, sh: how high each of those
+  //   is (a vault is up to 1.25 m, a lip caught 2.1), cols: whether
   //   the benches stand in columns of basalt of a few heights (steps to hop between), joint: whether the rock breaks
   //   into blocks a little proud of one another, flute: whether the faces are fluted in columns, bump: how uneven the
-  //   ground is, crev: how often the benches are split.
+  //   ground is, crev: how often the benches are split, blk: how thickly the benches are strewn with blocks of rock
+  //   (BLOCKS) sized for the moves a body has without its hands: things to vault, jump to the lip of, hop between and
+  //   run along.
   const SHAPES = {
-    cistern: { lean: 1.0, rough: 1.0, cap: 2.0, fine: 0.35, gully: 1.0, step: 0, cols: 0, joint: 0, flute: 0, bump: 1.0, crev: 1.0 },
-    galleries: { lean: 0.15, rough: 0.4, cap: 4.0, fine: 0.05, gully: 0.25, step: 1, cols: 0, joint: 0, flute: 0, bump: 0.2, crev: 0.35 },
-    aviary: { lean: 1.4, rough: 1.1, cap: 2.0, fine: 0.4, gully: 0.9, step: 0, cols: 0, joint: 0, flute: 0, bump: 0.9, crev: 1.0 },
-    foundry: { lean: 0.3, rough: 0.45, cap: 2.5, fine: 0.1, gully: 0.35, step: 0, cols: 1, joint: 0, flute: 1, bump: 0.25, crev: 0.8 },
-    choir: { lean: 0.6, rough: 0.8, cap: 2.5, fine: 0.25, gully: 0.7, step: 0, cols: 0, joint: 1, flute: 0, bump: 0.6, crev: 1.0 },
-    glass: { lean: 0.8, rough: 0.5, cap: 3.0, fine: 0.15, gully: 0.6, step: 0, cols: 0, joint: 0, flute: 0, bump: 0.4, crev: 1.0 },
-    crown: { lean: 0.9, rough: 1.0, cap: 1.75, fine: 0.25, gully: 0.8, step: 0, cols: 0, joint: 0, flute: 0, bump: 0.8, crev: 1.0 },
+    cistern: { lean: 1.0, rough: 1.0, cap: 2.5, fine: 0.15, gully: 0.3, step: 1, sh: 1.0, cols: 0, joint: 0, flute: 0, bump: 0.3, crev: 1.0, blk: 0.6 },
+    galleries: { lean: 0.15, rough: 0.4, cap: 4.0, fine: 0.05, gully: 0.25, step: 1, sh: 1.0, cols: 0, joint: 0, flute: 0, bump: 0.2, crev: 0.35, blk: 0.4 },
+    aviary: { lean: 1.4, rough: 1.1, cap: 2.0, fine: 0.15, gully: 0.3, step: 1, sh: 1.6, cols: 0, joint: 0, flute: 0, bump: 0.3, crev: 1.0, blk: 0.55 },
+    foundry: { lean: 0.3, rough: 0.45, cap: 2.5, fine: 0.1, gully: 0.25, step: 0.5, sh: 1.0, cols: 1, joint: 0, flute: 1, bump: 0.2, crev: 0.8, blk: 0.3 },
+    choir: { lean: 0.6, rough: 0.8, cap: 2.5, fine: 0.15, gully: 0.3, step: 1, sh: 1.2, cols: 0, joint: 1, flute: 0, bump: 0.3, crev: 1.0, blk: 0.5 },
+    glass: { lean: 0.8, rough: 0.5, cap: 3.0, fine: 0.1, gully: 0.25, step: 1, sh: 0.9, cols: 0, joint: 0, flute: 0, bump: 0.25, crev: 1.0, blk: 0.45 },
+    crown: { lean: 0.9, rough: 1.0, cap: 1.75, fine: 0.15, gully: 0.3, step: 1, sh: 1.1, cols: 0, joint: 0, flute: 0, bump: 0.3, crev: 1.0, blk: 0.6 },
   };
-  const SHAPE_KEYS = ['lean', 'rough', 'cap', 'fine', 'gully', 'step', 'cols', 'joint', 'flute', 'bump', 'crev'];
+  const SHAPE_KEYS = ['lean', 'rough', 'cap', 'fine', 'gully', 'step', 'sh', 'cols', 'joint', 'flute', 'bump', 'crev', 'blk'];
   const SH = {}; SHAPE_KEYS.forEach((k, i) => { SH[k] = i; });
   const SHAPE_V = {}; for (const k in SHAPES) SHAPE_V[k] = SHAPE_KEYS.map((q) => SHAPES[k][q]);
+  // The blocks strewn on the benches, one at most to a cell of a grid this wide, each a box laid along the grid with a
+  // level top. Their heights are the moves a body has without its hands (TUNE: a step up is 0.52, a vault onto a top
+  // 1.25, a lip caught 2.1): low ones to vault, taller ones to jump to the lip of (or kick up off) and pull over, and
+  // none tall enough to take hands, nor ever close enough to a riser to make it shorter. Most are boulders a couple of
+  // metres across, with a metre or two between them to hop; some are long walls to run along or vault over.
+  const BLOCKS = { cell: 3.5, rise: [0.75, 1.0, 1.0, 1.25, 1.25, 1.5, 1.75, 1.75] };
 
 
   // How a riser's face is shaped, as a displacement out of the face (metres; negative is cut back into it).
@@ -149,7 +158,7 @@
       this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
-      this._g = new Float64Array(8 + SHAPE_KEYS.length); this._sp = new Float64Array(SHAPE_KEYS.length);
+      this._g = new Float64Array(9 + SHAPE_KEYS.length); this._sp = new Float64Array(SHAPE_KEYS.length);
       // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
       // bands of the terraces fall where the terraces are
       this.top = 280; this.pads = [];
@@ -294,13 +303,16 @@
       let dh = -(h - hs) * (1 - m);
       gx -= (gx - gsx) * (1 - m); gz -= (gz - gsz) * (1 - m);
       // and the bench is level for a way back from the lip, rising after that toward the next riser's foot: in the
-      // terraces in level steps a hop high, and in the vents in columns standing at a few heights
-      const c = clamp(sp[SH.cap] * gu, 0, 0.4), stw = sp[SH.step], ns = rise > 0.6 ? Math.max(1, Math.round(rise / (1.3 + 0.2 * this.M.n2(x / 40 + 3, z / 40)))) : 0;
+      // terraces in level steps (sh) high, and in the vents in columns standing at a few heights
+      const c = clamp(sp[SH.cap] * gu, 0, 0.4), cf = clamp(1.5 * gu, 0, 0.25), stw = sp[SH.step], ns = rise > 0.6 ? Math.max(1, Math.round(rise / (sp[SH.sh] + 0.15 * this.M.n2(x / 40 + 3, z / 40)))) : 0;
       const wob = ns ? (0.4 / ns) * this.M.n2(x / 11 - 7, z / 11 + 2) : 0;
       const prof = (ff) => {
         if (ff <= c) return 0;
         const u = Math.min(1, (ff - c) / (1 - c));
-        return stw > 0.01 && ns ? lerp(u, Math.ceil(clamp(u + wob * (1 - u), 0, 1) * ns - 1e-9) / ns, stw) : u;
+        if (!(stw > 0.01 && ns)) return u;
+        // (the last step up ends a body's width or two short of the next riser's foot, so it never makes a corner there)
+        const us = Math.min(1, (ff - c) / Math.max(0.05, 1 - c - cf));
+        return lerp(u, Math.ceil(clamp(us + wob * (1 - us), 0, 1) * ns - 1e-9) / ns, stw);
       };
       const pf = prof(f);
       dh -= rise * (f - pf);
@@ -322,8 +334,35 @@
         const safe = Math.min(smoothstep(1.0, 2.0, Math.min(f, fc) / gu), smoothstep(2.25, 3.25, (1 - Math.max(f, fc)) / gu));
         if (safe <= 0) continue;
         const patch = q ? 1 : smoothstep(-0.15, 0.2, this.M.n2(bx / 17 + 9.5, bz / 17 - 3.5));
-        const lv = (bhsh >>> 16) & 3, extra = q ? [0, 0.25, 0.5, 0.25][lv] : [0, 0.5, 1.0, 1.5][lv] * patch;
+        const lv = (bhsh >>> 16) & 3, extra = q ? [0, 0.5, 0.75, 1.0][lv] : [0, 0.5, 1.0, 1.5][lv] * patch;
         dh += w * safe * (rise * (prof(fc) - pf) + extra * rw);
+      }
+      // the blocks (BLOCKS): the one belonging to this cell of the grid, if (x, z) is inside it. The taller it is, the
+      // further from the foot of the riser above, so it is never a step up the riser.
+      let blk = 0;
+      if (sp[SH.blk] > 0.01 && rw > 0.5) {
+        const S = BLOCKS.cell, ci = Math.floor(x / S), cj = Math.floor(z / S);
+        const hh = PA.hashInt(ci * 73856093 + 5, cj * 19349663 + this.seed), u = (k) => ((hh >>> (4 * k)) & 15) / 15;
+        // thick fields and open ground: the chance a cell has a block follows a broad noise
+        const field = smoothstep(-0.55, 0.15, this.M.n2(ci * S / 23 - 4.5, cj * S / 23 + 7.5) + sp[SH.blk] - 0.4);
+        if (PA.hashInt(ci * 2654435761 + 11, cj * 40503 + this.seed) % 1000 < 1000 * field * Math.min(1, sp[SH.blk] * 2)) {
+          // a boulder 1.5 to 2.75 m across, or now and then a wall 3 m long and a metre thick
+          const wall = u(0) < 0.22, alongX = u(1) < 0.5;
+          let hx = wall ? 1.5 : 0.75 + 0.625 * u(2), hz = wall ? 0.5 : 0.75 + 0.625 * u(3);
+          if (wall && !alongX) { const t = hx; hx = hz; hz = t; }
+          const cx = (ci + 0.5) * S + (u(4) - 0.5) * (S - 2 * hx - 0.2), cz = (cj + 0.5) * S + (u(5) - 0.5) * (S - 2 * hz - 0.2);
+          if (Math.abs(x - cx) < hx && Math.abs(z - cz) < hz) {
+            const fc = f + (cx - x) * dfx + (cz - z) * dfz;
+            // never near a riser's foot nor its lip, on any corner of it
+            let lo = 1, hi = 0;
+            for (const [ax, az] of [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) { const fq = f + (cx + ax - x) * dfx + (cz + az - z) * dfz; lo = Math.min(lo, fq); hi = Math.max(hi, fq); }
+            const r = BLOCKS.rise[(hh >>> 24) & 7] - (wall ? 0.25 * ((hh >>> 27) & 1) : 0);
+            if (!this._inBlk && lo > 0 && hi < 1 && lo / gu > 1.5 && (1 - hi) / gu > 1.0 + 1.25 * r) {
+              const top = this.blockTop(ci, cj, cx, cz, hx, hz, r);
+              if (top === top) { dh = top + drop * f - h; blk = 1; }
+            }
+          }
+        }
       }
       h += dh;
       const h0 = h, gx0 = gx, gz0 = gz;
@@ -342,9 +381,33 @@
       // what a tile needs to cut the risers itself: the height before terracing, the band coordinate, the drop
       out[3] = lerp(h0, py, pw); out[4] = U; out[5] = drop; out[6] = gU; out[7] = bh;
       for (let k = 0; k < sp.length; k++) out[8 + k] = sp[k];
+      out[8 + sp.length] = blk;
       return out;
     }
     height(x, z) { return this.heightG(x, z)[0]; }
+
+    // the top of a block (BLOCKS) of the cell (ci, cj), r over the ground at its middle: on a slope it is lower over the
+    // ground uphill and taller downhill, but more than a step over the highest of the ground round it and no taller
+    // over the lowest than a kick and a catch reach; or NaN where the ground is too uneven for that
+    blockTop(ci, cj, cx, cz, hx, hz, r) {
+      const C = this._blkC || (this._blkC = new Map()), k = ci * 100003 + cj;
+      let v = C.get(k);
+      if (v !== undefined) return v;
+      if (C.size > 4096) C.clear();
+      const o = this._gb || (this._gb = new Float64Array(this._g.length));
+      this._inBlk = true;
+      let lo = 1e9, hi = -1e9, mid = 0;
+      for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const y = this.heightG(cx + a * (hx + 0.25), cz + b * (hz + 0.25), o)[0];
+        if (!a && !b) mid = y;
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+      this._inBlk = false;
+      v = Math.max(mid + r, hi + 0.6);
+      if (v - lo > 2.85) v = NaN;
+      C.set(k, v);
+      return v;
+    }
 
     findSummit() {
       let best = -1e9, bx = 0, bz = 0;
