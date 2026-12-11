@@ -144,8 +144,8 @@
       this.fields = true;
     }
 
-    // The waymarks, as on the mountain, but in the Vents only where none of a fissure is near (a tree and the camp at
-    // its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
+    // The waymarks, as on the mountain, but in the Vents only where no fissure is within three metres (a tree and the
+    // camp at its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
     findMarks(r) {
       // (the Vents' ways over the fissures are laid once the marks are set, and kept clear of them; where fewer than
       // four are found, a few more tries, the most found kept)
@@ -173,8 +173,8 @@
       for (let i = 0; i < this.zoneBand.length; i++) if (U >= this.zoneBand[i] + 1) k = i + 1;
       if (this.fields && k <= 3 && this.fieldSide(x, z) < EDGE) return false;
       if (this.fieldAt(x, z, U) !== 'vents') return true;
-      for (let k = 0; k < 9; k++) {
-        const a = (k * Math.PI) / 4, d = k === 8 ? 0 : 4;
+      for (let k = 0; k < 17; k++) {
+        const a = (k * Math.PI) / 8, d = k === 16 ? 0 : 3;
         if (this.heightG(x + Math.cos(a) * d, z + Math.sin(a) * d, g)[LAID] === 1) return false;
       }
       return true;
