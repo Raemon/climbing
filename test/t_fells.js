@@ -1,10 +1,12 @@
 'use strict';
-// The Fells: a lower, wider island than the Mountain, cut into the same bands and stretches, every band ending in a
-// riser, with the benches between wide and rolling (steeply here and there), and laid all over with courses
-// (courses.js): set pieces that walking and climbing alone will not get a body across or up. Checks the land (the same
-// from a seed every time, a summit, a start to stand on, waymarks, a riser at the top of every band and many of them on
-// the way up, steep hills as well as gentle ones) and that courses lie along the way up, one or more to each hundred
-// metres of it, of several kinds. Then drives a body through the courses near the way up:
+// The Fells: an island on the Mountain's footprint but lower and smoother, cut into the same bands and stretches, every band ending in a
+// riser and every stretch in a cliff, with the benches between rolling (steeply here and there), and laid all over
+// with courses (courses.js): places made of the land itself that walking and climbing alone will not get a body
+// across or up. Checks the land (the same from a seed every time, a summit, a start to stand on, waymarks, a riser at
+// the top of every band, a cliff at the top of every stretch that the way up climbs, and no other way from one
+// stretch to the next; steep hills as well as gentle ones; nothing built) and that courses lie along the way up, one
+// or more to each hundred metres of it, and several kinds of them beside it. Then drives a body through the courses
+// near the way up:
 //   channel: a run along the wall carries a body over the slot (jumping at the edge, early, or not at all), and a
 //            jump alone, a body's length off the wall, does not;
 //   gallery: each pillar is a jump from the one before (or, where they are too far apart, a run along the wall);
@@ -46,18 +48,25 @@ for (const seed of SEEDS) {
   // ------------------------------------------------------------ the land
   const again = new PA.TerrainC(seed);
   for (const [x, z] of [[0, 0], [T.start.x, T.start.z], [T.start.x * 0.5, T.start.z * 0.5]]) if (again.height(x, z) !== T.height(x, z)) fail(seed + ': not the same land from the same seed');
-  if (T.summit.y < 85 || T.summit.y > 140) fail(seed + ': summit ' + T.summit.y.toFixed(1));
+  if (T.summit.y < 100 || T.summit.y > 150) fail(seed + ': summit ' + T.summit.y.toFixed(1));
   if ((T.marks || []).length < 4) fail(seed + ': ' + (T.marks || []).length + ' waymarks');
   R.update(T.start.x, T.start.z, Infinity);
   const sy = R.groundAt(T.start.x, T.start.z);
   if (!(sy > 0 && sy < 8)) fail(seed + ': nothing to stand on at the start (' + sy + ')');
-  // every band up to the summit ends in a riser too tall to walk up, and the way up crosses many of them
+  // every band up to the summit ends in a riser too tall to walk up, and where one stretch gives way to the next, a
+  // cliff; the way up climbs every one of those, and nowhere else does it pass from one stretch to the next
   for (let i = 1; T.B0[i] < T.summit.y; i++) if ((1 - T.BT[i]) * T.BH[i] < 5) fail(seed + ': band ' + i + ' has no riser');
+  if (T.zoneBand.length !== 4) fail(seed + ': ' + T.zoneBand.length + ' stretches end in a cliff');
+  for (const i of T.zoneBand) if ((1 - T.BT[i]) * T.BH[i] < 8.5) fail(seed + ': the cliff atop band ' + i + ' is only ' + ((1 - T.BT[i]) * T.BH[i]).toFixed(1) + ' m');
+  const TIER = { cistern: 0, galleries: 1, aviary: 1, foundry: 2, choir: 2, glass: 3, crown: 4 };
   T._inBlk = true;
-  let risers = 0, prev = null;
+  let risers = 0, cliffs = 0, prev = null, prevTier = 0, badEdge = 0;
   for (const [x, z] of T.route().flatMap(([ax, az], i, rt) => { const o = []; if (i + 1 < rt.length) { const [bx, bz] = rt[i + 1], L = Math.hypot(bx - ax, bz - az); for (let d = 0; d < L; d += 0.5) o.push([ax + ((bx - ax) * d) / L, az + ((bz - az) * d) / L]); } return o; })) {
-    const h = T.height(x, z);
+    const h = T.height(x, z), place = T.placeAt(x, h, z), tier = TIER[place];
     if (prev !== null && Math.abs(h - prev) > 4) risers++;
+    if (prev !== null && h - prev > 8) cliffs++;
+    if (prev !== null && tier !== undefined && tier !== prevTier && !(Math.abs(h - prev) > 8)) badEdge++;
+    if (tier !== undefined) prevTier = tier;
     prev = h;
   }
   // and the land off the risers rolls: most of it gentle, but some of it steep (a third to two thirds)
@@ -72,11 +81,13 @@ for (const seed of SEEDS) {
   }
   T._inBlk = false;
   const steep = sl[1] / (sl[0] + sl[1] + sl[2]);
-  if (risers < 7) fail(seed + ': only ' + risers + ' risers on the way up');
+  if (cliffs < 4) fail(seed + ': the way up climbs only ' + cliffs + ' cliffs');
+  if (risers < 5) fail(seed + ': only ' + risers + ' risers on the way up');
+  if (badEdge) fail(seed + ': the way up passes from one stretch to the next ' + badEdge + ' times not at a cliff');
   if (steep < 0.08) fail(seed + ': hardly any steep hillside (' + (100 * steep).toFixed(0) + '%)');
 
   // ------------------------------------------------------------ the courses along the way up
-  const rt = T.route(), onWay = new Set(), all = new Set();
+  const rt = T.route(), onWay = new Set(), byWay = new Set(), all = new Set();
   let len = 0;
   for (let i = 0; i + 1 < rt.length; i++) {
     const [ax, az] = rt[i], [bx, bz] = rt[i + 1], L = Math.hypot(bx - ax, bz - az);
@@ -84,22 +95,26 @@ for (const seed of SEEDS) {
     for (let d = 0; d <= L; d += 2) {
       const x = ax + ((bx - ax) * d) / L, z = az + ((bz - az) * d) / L;
       for (const C of Ru.inRect(x - 6, z - 6, x + 6, z + 6)) if (C.course) onWay.add(C);
+      for (const C of Ru.inRect(x - 16, z - 16, x + 16, z + 16)) if (C.course) byWay.add(C);
       for (const C of Ru.inRect(x - 40, z - 40, x + 40, z + 40)) if (C.course) all.add(C);
     }
   }
-  const kinds = {};
+  const kinds = {}, beside = {};
   for (const C of onWay) kinds[C.course.kind] = (kinds[C.course.kind] || 0) + 1;
+  for (const C of byWay) beside[C.course.kind] = (beside[C.course.kind] || 0) + 1;
   const near = {};
   for (const C of all) near[C.course.kind] = (near[C.course.kind] || 0) + 1;
-  console.log('seed', seed, 'summit', T.summit.y.toFixed(0), 'risers', risers, 'steep', (100 * steep).toFixed(0) + '%', 'way up', len.toFixed(0), 'm: courses on it', onWay.size, JSON.stringify(kinds), '| within 40 m', all.size, JSON.stringify(near));
+  console.log('seed', seed, 'summit', T.summit.y.toFixed(0), 'risers', risers, 'cliffs', cliffs, 'steep', (100 * steep).toFixed(0) + '%', 'way up', len.toFixed(0), 'm: courses on it', onWay.size, JSON.stringify(kinds), '| within 16 m', byWay.size, JSON.stringify(beside), '| within 40 m', all.size, JSON.stringify(near));
   if ((onWay.size / len) * 100 < 1) fail(seed + ': too few courses on the way up');
-  if (Object.keys(kinds).length < 3) fail(seed + ': too few kinds of course on the way up');
+  if (Object.keys(beside).length < 3) fail(seed + ': too few kinds of course beside the way up');
   // (and what else was built keeps out of them)
   for (const C of all) for (const O of Ru.inRect(C.box.x0, C.box.z0, C.box.x1, C.box.z1)) {
     if (O === C || O.kind === 'ledge' || (O.course && O !== C)) continue;
     const b = O.box, c = C.box;
     if (b.x0 < c.x1 && c.x0 < b.x1 && b.z0 < c.z1 && c.z0 < b.z1) { fail(seed + ': a ' + O.kind + ' stands in a ' + C.course.kind); break; }
   }
+  // (and nothing is built: no halls, towers, bridges, scaffolds, shrines or ladders)
+  for (const x of [...new Set(rt.flatMap(([x, z]) => Ru.inRect(x - 60, z - 60, x + 60, z + 60)))]) if (!x.course && /hall|tower|hut|colonnade|rampart|arch|stub|wall|span|bars|bridge|scaffold|facing|shaft|shrine|memorial|quarry|garden|ladder/.test(x.kind)) { fail(seed + ': a ' + x.kind + ' is built on the Fells'); break; }
   const cs = [...all];
   for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
     const b = cs[i].box, c = cs[j].box;

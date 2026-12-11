@@ -449,7 +449,7 @@
     // wandering from side to side. What each one is, ruins.js builds (and the renderer lights) from what is kept here:
     // { x, z, y (the ground), kind, n (its place in the chain), tone }.
     findMarks(r) {
-      const S = this.summit, st = this.start, out = [], KINDS = ['tower', 'tree', 'arch', 'stele'];
+      const S = this.summit, st = this.start, out = [], KINDS = this.markKinds || ['tower', 'tree', 'arch', 'stele'];
       for (let i = KINDS.length - 1; i > 0; i--) { const j = r.int(0, i); [KINDS[i], KINDS[j]] = [KINDS[j], KINDS[i]]; }
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
       let px = st.x, pz = st.z, py = st.y, side = r.sign();
