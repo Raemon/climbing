@@ -2303,6 +2303,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     crown: { memorial: 3, shrine: 2, camp: 1, pack: 2 },
     summit: { shrine: 1 },
   };
+  // in a wild place (the Fells) nothing built, and no ladders: only what climbers leave behind them
+  const WILD_SCENES = { camp: 2, pack: 2, bones: 1 };
   // how often a site has a broken ledge, stretch by stretch
   const LEDGES = { cistern: 0.5, galleries: 1, aviary: 0.7, foundry: 1, choir: 0.7, glass: 0.7, crown: 0.6, summit: 0 };
   // those that stand at the foot of a riser
@@ -2406,10 +2408,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const x = (si + r.range(0.1, 0.9)) * SITE, z = (sj + r.range(0.1, 0.9)) * SITE, C = T.crevasseAt(x, z);
         if (C.inside && C.depth > 8 && C.hw > 0.9) cv = [x, z];
       }
-      const first = cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
+      // (in a wild place (the Fells) nothing is built: only an old tree now and then at a riser's foot)
+      const first = T.wild ? 'riser' : cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
       for (let tries = 0; tries < 12 && !out.some((o) => o.kind !== 'ledge' && !o.course); tries++) {
         // if what was wanted will not fit anywhere here, settle for something else
-        const want = tries < 6 ? first : first === 'bench' ? 'riser' : 'bench';
+        const want = tries < 6 || T.wild ? first : first === 'bench' ? 'riser' : 'bench';
         let x = cv && want === 'cross' ? cv[0] : (si + r.range(0.15, 0.85)) * SITE, z = cv && want === 'cross' ? cv[1] : (sj + r.range(0.15, 0.85)) * SITE;
         let g = this.ground(x, z);
         if (g.h < 2.5 || g.drop < 3) continue;
@@ -2423,7 +2426,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         let ok = false;
         if (want === 'cross') ok = g.crev.hw > 0 && this.crossing(D, g);
         else if (g.crev.hw > 0) ok = false;
-        else if (want === 'riser') ok = g.drop > 5 && g.above > 0.7 && g.above < 2.4 && this[r.pick(['cave', 'cave', 'cave', 'tree', 'tree', 'facing', 'facing', 'scaffold', 'scaffold', 'scaffold'])](D, g);
+        else if (want === 'riser') ok = g.drop > 5 && g.above > 0.7 && g.above < 2.4 && this[T.wild ? 'tree' : r.pick(['cave', 'cave', 'cave', 'tree', 'tree', 'facing', 'facing', 'scaffold', 'scaffold', 'scaffold'])](D, g);
         else ok = this.building(D, g);
         if (!ok) continue;
         const R = D.finish();
@@ -2440,7 +2443,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         g = this.ground(x, z);
         if (g.crev.hw > 0 || g.above < 0.7 || g.above > 2.4) continue;
         const D = new Draft(T, PA.hashInt(seed, tries + 101), x, z);
-        if (!this[r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
+        if (!this[T.wild ? 'tree' : r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
         const R = D.finish();
         if (R && !this.crowds(out, R, 2) && !this.coursed(si, sj, R)) out.push(R);
       }
@@ -3058,7 +3061,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         near = Math.min(near, Math.hypot(cx - ax - dx * t, cz - az - dz * t));
       }
       if (!r.chance(near < 30 ? 0.6 : 0.25)) return;
-      const place = T.placeAt(cx, T.height(cx, cz), cz), W = SCENES[place] || SCENES.cistern;
+      const place = T.placeAt(cx, T.height(cx, cz), cz), W = T.wild ? WILD_SCENES : SCENES[place] || SCENES.cistern;
       const kind = r.weighted(Object.entries(W)), foot = RISER_SCENES.has(kind);
       for (let tries = 0; tries < 10; tries++) {
         let x = (si + r.range(0.15, 0.85)) * SITE, z = (sj + r.range(0.15, 0.85)) * SITE, g = this.ground(x, z);
@@ -3296,20 +3299,22 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   PA.Ruins = Ruins;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-// The Fells' courses: set pieces laid into the hills and benches and against the foot of the risers, each a place
-// that walking and climbing alone will not get a body across or up. Flat-topped pillars standing in a sunken gallery,
-// a jump apart; a slot too wide to jump with a wall standing out of it to run along; low walls and lintels across a
-// lane, to vault and to slide under; a long dyke with nothing through it but holes to crawl; and at a riser, terraces
-// to leap up, a stair of blocks to catch, or a low door into the rock with stairs inside to the bench above.
+// The Fells' courses: places in the hills and benches and at the foot of the risers that walking and climbing alone
+// will not get a body across or up, made of the land itself. Flat-topped stacks of rock standing in a hollow, a jump
+// apart; a slot too wide to jump with a fin of rock standing out of it to run along; low ribs of rock and overhangs
+// across a gully, to vault and to slide under; a long dyke of rock with nothing through it but holes to crawl; and at a
+// riser, shelves to leap up, a stair of boulders to catch, or a low cave into the rock with a way up inside to the
+// bench above.
 //
-// Each is drawn as a ruin (ruins.js): boxes of cells, the hill's own rock where it is earthwork and dressed stone where
-// it is built, so the tiles cut them out of the mountain like everything else built on it. Each is laid on its own
-// ground: s up the hill (along a, one way of the grid), t across it.
+// Each is drawn as a ruin (ruins.js): boxes of cells, all of them the hill's own rock, so the tiles cut them out of the
+// mountain like everything else on it. What a move is made on (a lip, a gap, the face of a fin) is laid exactly; the
+// rest is worn ragged (Lay.wob), so none of it looks built. Each is laid on its own ground: s up the hill (along a, one
+// way of the grid), t across it.
 (function (root) {
   'use strict';
   const PA = root.PA;
   const { clamp } = PA;
-  const Ruins = PA.Ruins, Draft = Ruins.Draft, ROCK = Ruins.ROCK, AIR = Ruins.AIR, STONE = Ruins.STONE;
+  const Ruins = PA.Ruins, Draft = Ruins.Draft, ROCK = Ruins.ROCK, AIR = Ruins.AIR;
   const XZ = 0.5, YL = 0.25, SITE = 24;
   // (why a course would not go where it was tried, counted when PA.courseWhy is an object: for tuning)
   const no = (k) => { if (PA.courseWhy) PA.courseWhy[k] = (PA.courseWhy[k] || 0) + 1; return null; };
@@ -3317,13 +3322,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
   // what is laid where, stretch by stretch: anywhere on the open hill or a bench, and against the foot of a riser
   const OPEN = {
-    cistern: { gallery: 2, channel: 2, hurdles: 2, culvert: 2 },
+    cistern: { gallery: 2, channel: 2, hurdles: 2, culvert: 1 },
     galleries: { gallery: 4, channel: 1, hurdles: 1, culvert: 1 },
     aviary: { gallery: 1, channel: 4, hurdles: 1, culvert: 1 },
-    foundry: { gallery: 1, channel: 1, hurdles: 3, culvert: 3 },
-    choir: { gallery: 2, channel: 2, hurdles: 1, culvert: 2 },
-    glass: { gallery: 1, channel: 3, hurdles: 1, culvert: 2 },
-    crown: { gallery: 2, channel: 2, hurdles: 1, culvert: 1 },
+    foundry: { gallery: 1, channel: 1, hurdles: 3, culvert: 2 },
+    choir: { gallery: 2, channel: 2, hurdles: 2, culvert: 1 },
+    glass: { gallery: 2, channel: 3, hurdles: 1, culvert: 1 },
+    crown: { gallery: 2, channel: 2, hurdles: 2, culvert: 1 },
   };
   const FOOT = {
     cistern: { terraces: 2, adit: 1, blocks: 1 },
@@ -3368,7 +3373,34 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const [x0, z0] = this.at(s0, t0), [x1, z1] = this.at(s1, t1);
       this.D.put(x0, x1, y0, y1, z0, z1, v, false);
     }
-    stone(s0, s1, t0, t1, y0, y1) { this.box(s0, s1, t0, t1, y0, y1, STONE + this.D.tone); }
+    // the hill's own rock: nothing on the Fells is dressed or built
+    rock(s0, s1, t0, t1, y0, y1) { if (t1 < t0) [t0, t1] = [t1, t0]; this.box(s0, s1, t0, t1, y0, y1, ROCK); }
+    // Smooth wobbles, from lo to hi, along a line (wob: u) or over the ground (wob2: u, w): a value every k metres,
+    // eased between. They are drawn from the course's own second stream, so how ragged it is changes nothing else
+    // about it. They make what is not used ragged, as weathered rock is: the far side of a wall, the ends of a dyke,
+    // the floor of a slot, the edges of a cut; never a lip, a gap or a face that a move is made on.
+    wob(lo, hi, k) {
+      const R = this.rough(), v = new Map(), kn = (i) => { let q = v.get(i); if (q === undefined) v.set(i, (q = R.f())); return q; };
+      return (u) => { const i = Math.floor(u / k), f = u / k - i, e = f * f * (3 - 2 * f); return lo + (hi - lo) * (kn(i) + (kn(i + 1) - kn(i)) * e); };
+    }
+    wob2(lo, hi, k) {
+      const R = this.rough(), v = new Map(), kn = (i, j) => { const key = i * 8191 + j; let q = v.get(key); if (q === undefined) v.set(key, (q = R.f())); return q; };
+      return (u, w) => {
+        const i = Math.floor(u / k), j = Math.floor(w / k), f = u / k - i, g = w / k - j, e = f * f * (3 - 2 * f), h = g * g * (3 - 2 * g);
+        const a = kn(i, j) + (kn(i + 1, j) - kn(i, j)) * e, b = kn(i, j + 1) + (kn(i + 1, j + 1) - kn(i, j + 1)) * e;
+        return lo + (hi - lo) * (a + (b - a) * h);
+      };
+    }
+    rough() { return this.D.rough || (this.D.rough = new PA.RNG(PA.hashInt(this.D.seed, 0x0e0))); }
+    // rubble over a floor at y across a rectangle: lumps of rock up to hi high, where keep(s, t) allows
+    rubble(s0, s1, t0, t1, y, hi, keep) {
+      const n = this.wob2(-hi, hi, 1.5);
+      for (let s = s0; s < s1 - 1e-6; s += XZ) for (let t = t0; t < t1 - 1e-6; t += XZ) {
+        const d = qz(n(s, t));
+        const yy = typeof y === 'function' ? y(s + XZ / 2) : y;
+        if (d > 0 && (!keep || keep(s + XZ / 2, t + XZ / 2))) this.rock(s, s + XZ, t, t + XZ, yy - 1, yy + d);
+      }
+    }
     // rock filled up to h; the air above h cleared; both
     raise(s0, s1, t0, t1, h) { this.box(s0, s1, t0, t1, Math.min(this.span(s0, s1, t0, t1)[0], h) - 2, h, ROCK); }
     cut(s0, s1, t0, t1, h) { this.box(s0, s1, t0, t1, h, Math.max(this.span(s0, s1, t0, t1)[1], h) + 5, AIR); }
@@ -3544,17 +3576,24 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (!on && !r.chance(this.offRoute(cx, cz) < 36 ? 0.9 : 0.6)) return no('chance');
       // what is wanted here is chosen first: against a riser if the site is on a bench under one, half the time; if
       // it will not fit anywhere on the site, something on the open ground instead
-      const pick = (foot) => r.weighted(Object.entries((foot ? FOOT : OPEN)[place] || (foot ? FOOT : OPEN).cistern));
+      const tried = new Set(), r2 = new PA.RNG(PA.hashInt(seed, 0xc0e1)), pick = (foot, again) => {
+        const all = Object.entries((foot ? FOOT : OPEN)[place] || (foot ? FOOT : OPEN).cistern), left = all.filter(([k]) => !tried.has(k));
+        const k = (again ? r2 : r).weighted(left.length ? left : all);
+        tried.add(k);
+        return k;
+      };
       let foot = T.heightG(cx, cz)[5] > 4.5 && r.chance(0.5), kind = pick(foot);
       const memo = this.lie || (this.lie = new Map()), feet = foot ? this.risersIn(si, sj) : [];
       if (foot && !feet.length) { foot = false; kind = pick(false); }
       // (first where the way the marks set out passes, then anywhere on the site)
       if (on) feet.sort((p, q) => Math.hypot(p.x - on[0], p.z - on[1]) - Math.hypot(q.x - on[0], q.z - on[1]));
-      // (a few tries at a riser, then the full count on the open ground)
-      const NF = foot ? (on ? 8 : 5) : 0, N = NF + (on ? 16 : 10);
+      // (a few tries at a riser, then the full count on the open ground, where a kind that will not lie here after a
+      // few tries gives way to another)
+      const NF = foot ? (on ? 8 : 5) : 0, N = NF + (on ? 24 : 10), turn = on ? 8 : 5;
       for (let tries = 0; tries < N; tries++) {
         if (tries === NF && foot) { foot = false; kind = pick(false); }
-        const near = on && (foot ? tries < NF : tries - NF < 8);
+        else if (!foot && tries > NF && (tries - NF) % turn === 0) kind = pick(false, true);
+        const near = on && (foot ? tries < NF : tries - NF < 16);
         let up;
         if (foot) {
           const c = near ? feet[Math.min(feet.length - 1, r.int(0, 2))] : r.pick(feet), u = this.upAt(c.x, c.z);
@@ -3590,7 +3629,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     },
 
     // ------------------------------------------------------------ on the open hill
-    // A slot across the way, too wide to jump, with a wall standing out of it along the way to run on: the way to it
+    // A slot across the way, too wide to jump, with a fin of rock standing out of it along the way to run on: the way to it
     // cut level into the hill for the length of the wall before it (stairs down to that from further back), and the
     // far side as high as the near for as far as the wall goes, then stairs up to meet the hill. Stairs out of the
     // slot at the end away from the wall; on a wide one, a second wall five metres in.
@@ -3606,36 +3645,61 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (back >= 12) return no('channel:back');
       if (L.sheer(-back, w + fwd, -half - ext, half + ext)) return no('channel:sheer');
       if (fwd >= 14) return no('channel:far');
+      // (nor where the hill falls away past the far side: a run along the wall carries a body past it)
+      if (L.span(w + fwd, w + fwd + 5, -half, half)[0] < rim - 1) return no('channel:drop');
       if (L.span(0, w, -half - ext, half + ext)[0] < rim - 2.5) return no('channel:slot');
       // (nowhere it would fill with the sea)
       if (rim < 5.5) return no('channel:sea');
       const floor = qz(rim - r.range(3.8, 4.2)), rl = rim - floor + 0.5, tEnd = -side * (half + ext);
-      L.each(-back, 0, (a, b, m) => { const d = Math.max(0, -m - 4.5); L.cut(a, b, -half, half, qz(rim + 0.5 * d)); L.raise(a, b, -half, half, qu(rim - d)); });
-      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3); L.cut(a, b, -half, half, qz(rim + 0.25 + 0.75 * d)); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); });
-      // the slot: about four metres down, stairs up out of it at the end away from the walls
-      for (let t = -half - ext; t < half + ext; t += XZ) L.level(0, w, t, t + XZ, Math.min(rim + 0.5, qz(floor + Math.max(0, rl - Math.abs(t + XZ / 2 - tEnd)))));
       const walls = [];
       for (let k = 0; k < (half >= 6.5 ? 2 : 1); k++) walls.push(side * (half - 1.25 - 5 * k));
-      for (const tw of walls) L.stone(-4, w + 3, tw - 0.25, tw + 0.25, floor - 1, rim + 2.5);
+      // (the stairs worn narrower here and there, their sides ragged: a way worn through the hill, not a flight)
+      const bl = L.wob(0, 3, 2.5), br = L.wob(0, 3, 2.5), sl = (m, d) => (d > 0 ? snap(bl(m)) : 0), sr = (m, d) => (d > 0 ? snap(br(m)) : 0);
+      L.each(-back, 0, (a, b, m) => { const d = Math.max(0, -m - 4.5), t0 = -half + sl(m, d), t1 = half - sr(m, d); L.cut(a, b, t0, t1, qz(rim + 0.5 * d)); L.raise(a, b, t0, t1, qu(rim - d)); });
+      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3); L.cut(a, b, -half + sl(m, d), half - sr(m, d), qz(rim + 0.25 + 0.75 * d)); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); });
+      // the slot: about four metres down, a way up out of it at the end away from the walls. Away from where a body
+      // runs along a wall and leaps, its edges are worn back unevenly; rubble lies on its floor.
+      // The way out is a path worn up a bank of broken rock that closes the slot's end.
+      const used = (t) => walls.some((tw) => Math.abs(t - tw) < 3), e0 = L.wob(0, 1.25, 2), e1 = L.wob(0, 1.25, 2);
+      const pc = L.wob(1.5, w - 1.5, 3), pw = L.wob(0.75, 1.25, 2), bank = L.wob2(0.5, 1.75, 1.5);
+      for (let t = -half - ext; t < half + ext; t += XZ) {
+        const m = t + XZ / 2, a = used(m) ? 0 : snap(e0(m)), b = used(m) ? 0 : snap(e1(m));
+        const top = Math.min(rim + 0.5, qz(floor + Math.max(0, rl - Math.abs(m - tEnd))));
+        L.level(-a, w + b, t, t + XZ, top);
+        if (top > floor) L.each(-a, w + b, (s0, s1, ms) => { if (Math.abs(ms - pc(m)) > pw(m)) L.rock(s0, s1, t, t + XZ, floor - 1, qz(Math.min(rim + 1, top + bank(ms, m)))); });
+      }
+      L.rubble(0, w, -half - ext, half + ext, floor, 0.9, (_, t) => Math.abs(t - tEnd) > rl + 1.5);
+      // the walls: fins of rock standing up out of the slot, the face toward its middle sheer and straight to run
+      // along, the far side and the top weathered, each end sinking into the ground
+      const R = L.rough();
+      for (const tw of walls) {
+        const inner = tw - side * 0.25, thick = L.wob(0, 0.75, 1.5), tp = L.wob(-0.25, 1, 2), e = snap(R.range(1.5, 3));
+        L.each(-4, w + 3, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + snap(thick(m))), floor - 1, qz(rim + 2.5 + tp(m))));
+        L.each(-4 - e, -4, (a, b, m) => L.rock(a, b, inner, tw + side * 0.25, floor - 1, qz(rim + 0.5 + (2 * (m + 4 + e)) / e)));
+        L.each(w + 3, w + 3 + e, (a, b, m) => L.rock(a, b, inner, tw + side * 0.25, floor - 1, qz(rim + 2.5 - (2 * (m - w - 3)) / e)));
+      }
       L.hint(-5, walls[0] - side * 1.3, rim, 'wallrun');
       return { ox: L.x, oz: L.z, s0: 0, w, rim, floor, half, ext, side, walls, top: rim + 2.5, back, fwd };
     },
 
-    // A sunken gallery running up the hill, flat-topped pillars standing in it a jump apart, their tops climbing more
-    // slowly than the hill; where two stand too far apart for a jump, a wall between them to run along. Stairs down
-    // into it at the bottom, and up out of it from the last pillar.
+    // A hollow running up the hill, flat-topped stacks of rock standing in it a jump apart, their tops climbing more
+    // slowly than the hill; where two stand too far apart for a jump, a fin of rock between them to run along. A way
+    // down into it at the bottom, and up out of it from the last stack.
     c_gallery(L0, r) {
       const L = L0.from(-12), half = snap(r.range(4.5, 6)), DP = 4.25;
       const P0 = qz(L.g(0, 0)), gp = clamp(((L.g(24, 0) - P0) / 24) * 0.35, 0.03, 0.1);
       const topAt = (s) => qz(P0 + gp * s), floorAt = (s) => topAt(s) - DP;
       if (floorAt(0) < 1.5) return no('gallery:sea');
-      if (L.sheer(-1, 30, -half - 1, half + 1)) return no('gallery:sheer');
       const Lc = r.range(12, 17), pil = [], walls = [];
       let t = snap(r.range(-half + 3, half - 3)), wid = snap(r.range(2.5, 3.5)), len = snap(r.range(2.5, 3.5)), s = 0, wideLast = true;
       pil.push({ s0: 0, s1: len, t0: snap(t - wid / 2), t1: snap(t - wid / 2) + wid });
       while (s + len < Lc) {
         const prev = pil[pil.length - 1], wide = !wideLast && r.chance(0.35);
-        const gap = wide ? snap(r.range(4.5, 5.5)) : snap(r.range(1.5, 3));
+        // (the stack a wall starts beside is long enough that a body jumping onto it lands before the wall begins, and
+        // is not carried off along it)
+        if (wide) prev.s1 = Math.max(prev.s1, prev.s0 + 3.5);
+        // (a jump is at most two and a half metres: the stacks climb, and a run taken off a stride early still lands)
+        const gap = wide ? snap(r.range(4.5, 5.5)) : snap(r.range(1.5, 2.7));
         // (a run along a wall carries a body well past its end: the pillar after one is a long one)
         const nw = snap(r.range(2.5, 3.5)), nl = wide ? snap(r.range(4.5, 5.5)) : snap(r.range(2.5, 3.5));
         const lim = (prev.t1 - prev.t0 + nw) / 2 - 1.25;
@@ -3646,23 +3710,50 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           // the same side, so a run along the pillar's edge is a run along the wall and lands on the next
           const up = prev.t1 <= half - 1;
           if (up) { q.t1 = prev.t1; q.t0 = Math.max(-half + 0.5, q.t1 - nw); } else { q.t0 = prev.t0; q.t1 = Math.min(half - 0.5, q.t0 + nw); }
-          walls.push({ s0: prev.s1 - 1.5, s1: q.s0 + 1, t0: up ? prev.t1 : prev.t0 - 0.5, h: qz(topAt((prev.s1 + q.s0) / 2) + 2.25) });
+          walls.push({ s0: prev.s1 - 1.5, s1: q.s0 + 1, t0: up ? prev.t1 : prev.t0 - 0.5, out: up ? 1 : -1, h: qz(topAt((prev.s1 + q.s0) / 2) + 2.25) });
         }
         pil.push(q);
         wideLast = wide; t = (q.t0 + q.t1) / 2; s = q.s0; len = nl; wid = q.t1 - q.t0;
       }
-      const last = pil[pil.length - 1], Pl = topAt((last.s0 + last.s1) / 2), lm = (last.t0 + last.t1) / 2;
-      let out = 4;
-      for (let k = 0; k < 3; k++) out = Math.max(4, Math.ceil(L.g(last.s1 + out, lm) - Pl) + 1.5);
-      const Lf = snap(last.s1 + out);
+      // the way up out of it from the last stack; on a narrow bench or a steep one, fewer stacks (three at the least)
+      const outOf = (q) => {
+        const Pl = topAt((q.s0 + q.s1) / 2), lm = (q.t0 + q.t1) / 2;
+        let out = 4;
+        for (let k = 0; k < 3; k++) out = Math.max(4, Math.ceil(L.g(q.s1 + out, lm) - Pl) + 1.5);
+        return snap(q.s1 + out);
+      };
+      let Lf = outOf(pil[pil.length - 1]);
+      while (pil.length > 3 && (Lf > 34 || L.sheer(-1, Lf + 1, -half - 1, half + 1))) {
+        pil.pop();
+        const q = pil[pil.length - 1];
+        for (let i = walls.length - 1; i >= 0; i--) if (walls[i].s1 > q.s1) walls.splice(i, 1);
+        Lf = outOf(q);
+      }
+      const last = pil[pil.length - 1], Pl = topAt((last.s0 + last.s1) / 2);
       if (Lf > 34) return no('gallery:long');
+      if (L.sheer(-1, Lf + 1, -half - 1, half + 1)) return no('gallery:sheer');
       // sunk deep all along, and walled to either side
       for (let u = 0; u <= Lf; u += 1) for (const tt of [-half, 0, half]) if (L.g(u, tt) < floorAt(u) + 2) return no('gallery:shallow');
-      L.each(0, Lf, (a, b, m) => L.level(a, b, -half, half, floorAt(m)));
-      // stairs down into it at the bottom end, on the side away from the first pillar
+      // (its sides worn back unevenly, rubble on its floor)
+      const eL = L.wob(0, 1.5, 2.5), eR = L.wob(0, 1.5, 2.5);
+      L.each(0, Lf, (a, b, m) => L.level(a, b, -half - snap(eL(m)), half + snap(eR(m)), floorAt(m)));
+      // a way down into it at the bottom end, on the side away from the first pillar
       const first = pil[0], sideT = first.t0 + first.t1 > 0 ? -half : half - 2;
+      L.rubble(0, Lf, -half, half, floorAt, 0.75, (ss, tt) => !(ss < DP + 3 && tt > sideT - 0.5 && tt < sideT + 2.5));
       L.each(0, DP + 2, (a, b, m) => L.raise(a, b, sideT, sideT + 2, Math.min(qz(L.span(a, b, sideT, sideT + 2)[0]), qz(Math.max(floorAt(m), P0 + 0.25 - m * 0.9)))));
-      for (const q of pil) L.box(q.s0, q.s1, q.t0, q.t1, floorAt(q.s0) - 1, topAt((q.s0 + q.s1) / 2), ROCK);
+      // the pillars: stacks of rock, flat on top, broader at the foot here and there; the ones off the line worn at
+      // the corners too
+      const R = L.rough();
+      const stack = (q, top, worn) => {
+        L.box(q.s0, q.s1, q.t0, q.t1, floorAt(q.s0) - 1, top, ROCK);
+        for (const [a0, a1, b0, b1] of [[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -1, 0], [0, 0, 0, 1]]) {
+          if (!R.chance(0.6)) continue;
+          const f = snap(R.range(0.5, 1));
+          L.rock(q.s0 + a0 * f, q.s1 + a1 * f, q.t0 + b0 * f, q.t1 + b1 * f, floorAt(q.s0) - 1, qz(top - R.range(2.25, 3.25)));
+        }
+        if (worn) for (const [cs, ct] of [[q.s0, q.t0], [q.s1 - XZ, q.t0], [q.s0, q.t1 - XZ], [q.s1 - XZ, q.t1 - XZ]]) if (R.chance(0.5)) L.box(cs, cs + XZ, ct, ct + XZ, top - 0.5, top + 1, AIR);
+      };
+      for (const q of pil) stack(q, topAt((q.s0 + q.s1) / 2), false);
       // and stairs up from the last pillar to the hill
       L.each(last.s1, Lf, (a, b, m) => L.raise(a, b, last.t0, last.t1, Math.min(qz(L.span(a, b, last.t0, last.t1)[0]), qz(Pl + (m - last.s1) + 0.5))));
       // a few more pillars about the floor, off the line
@@ -3672,17 +3763,22 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (pil.some((q) => s0 < q.s1 + 1.5 && s0 + l > q.s0 - 1.5 && t0 < q.t1 + 1.5 && t0 + w > q.t0 - 1.5)) continue;
         if (walls.some((q) => s0 < q.s1 + 1 && s0 + l > q.s0 - 1 && t0 < q.t0 + 1.5 && t0 + w > q.t0 - 1)) continue;
         pil.push({ s0, s1: s0 + l, t0, t1: t0 + w });
-        L.box(s0, s0 + l, t0, t0 + w, floorAt(s0) - 1, qz(topAt(s0 + l / 2) + r.range(-0.5, 0.75)), ROCK);
+        stack(pil[pil.length - 1], qz(topAt(s0 + l / 2) + r.range(-0.5, 0.75)), true);
         k++;
       }
-      for (const q of walls) L.stone(q.s0, q.s1, q.t0, q.t0 + 0.5, floorAt(q.s0) - 1, q.h);
+      // a wall: a fin of rock, the face along the pillars sheer and straight to run along, the far side and the top
+      // weathered
+      for (const q of walls) {
+        const inner = q.out > 0 ? q.t0 : q.t0 + 0.5, thick = L.wob(0, 0.75, 1.5), tp = L.wob(0, 0.75, 2);
+        L.each(q.s0, q.s1, (a, b, m) => L.rock(a, b, inner, inner + q.out * (0.5 + snap(thick(m))), floorAt(q.s0) - 1, qz(q.h + tp(m))));
+      }
       L.hint(-1.5, (first.t0 + first.t1) / 2, P0, 'leap');
       const [ox, oz] = L.at(0, 0);
       return { ox, oz, half, P0, gp, depth: DP, Lf, pillars: pil.slice(0, line), walls };
     },
 
-    // Low walls across a lane and lintels over it, one after another, to be vaulted and slid under at a run. The lane
-    // is worn level from side to side.
+    // Low ribs of rock across a gully and overhangs over it, one after another, to be vaulted and slid under at a run.
+    // The gully's floor is worn level from side to side.
     c_hurdles(L0, r) {
       const L = L0.from(-12), n = r.int(4, 5), half = snap(r.range(3.5, 5));
       const lane = (s) => { let g = 1e9; for (let t = -half - 0.25; t <= half + 0.25; t += XZ) g = Math.min(g, L.g(s + 0.25, t)); return qz(g); };
@@ -3695,25 +3791,43 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         end += it.d + snap(r.range(3.5, 4.5));
       }
       if (end > 30) return no('hurdles:long');
+      // (on a narrow bench, fewer: three at the least)
+      while (row.length > 3 && L.sheer(-1, end + 1, -half - 1, half + 1)) end = row.pop().s;
       if (L.sheer(-1, end + 1, -half - 1, half + 1)) return no('hurdles:sheer');
       const steps = [];
       // (and never rising by more than a quarter at a time, so a body runs up it without a stumble)
       for (let s = 0; s < end; s += XZ) steps.push(steps.length ? Math.min(lane(s), steps[steps.length - 1] + 0.25) : lane(s));
       const laneAt = (s) => steps[clamp(Math.floor(s / XZ + 1e-6), 0, steps.length - 1)];
+      if (Math.min(...steps) < 1.5) return no('hurdles:sea');
+      // (nor up a hill so steep that it is a stair rather than a run)
+      if ((steps[steps.length - 1] - steps[0]) / end > 0.35) return no('hurdles:steep');
       // (not across a hollow or a hump the lane would have to be cut or built far out of)
       const [lo, hi] = L.span(0, end, -half - 0.5, half + 0.5);
       if (hi - Math.min(...steps) > 4 + (end * 0.45)) return no('hurdles:hump');
-      L.each(0, end, (a, b) => L.cut(a, b, -half - 0.5, half + 0.5, laneAt(a)));
+      // (the gully's sides worn back unevenly)
+      const eL = L.wob(0, 1.25, 2.5), eR = L.wob(0, 1.25, 2.5), wl = (m) => -half - 0.5 - snap(eL(m)), wr = (m) => half + 0.5 + snap(eR(m));
+      L.each(0, end, (a, b, m) => L.cut(a, b, wl(m), wr(m), laneAt(a)));
       let slabbed = false;
       for (const it of row) {
-        if (it.wall) { L.each(it.s, it.s + it.d, (a, b) => L.stone(a, b, -half, half, laneAt(a) - 1, laneAt(a) + it.dh)); continue; }
+        if (it.wall) {
+          // a rib of rock across the gully, the hurdle's height in the middle, where a body runs, rougher to either side
+          const tp = L.wob(-0.25, 0.75, 1.5);
+          L.each(it.s, it.s + it.d, (a, b, m) => {
+            for (let t = wl(m); t < wr(m) - 1e-6; t += XZ) { const c = t + XZ / 2; L.rock(a, b, t, t + XZ, laneAt(a) - 1, laneAt(a) + it.dh + (Math.abs(c) < 1.5 ? 0 : qz(tp(c)))); }
+          });
+          continue;
+        }
         // (at least the lift over the lane wherever a body is under it, even partly: the lane a body's width before and
         // after included; never as high as a body standing)
         let g = -1e9;
         for (let a = it.s - XZ; a <= it.s + it.d + XZ; a += XZ) g = Math.max(g, laneAt(a));
-        const y0 = qu(g + it.lift), y1 = y0 + 0.5;
-        L.stone(it.s, it.s + it.d, -half - 0.5, half + 0.5, y0, y1);
-        L.each(it.s, it.s + it.d, (a, b) => { L.stone(a, b, -half - 0.5, -half, laneAt(a) - 1, y1); L.stone(a, b, half, half + 0.5, laneAt(a) - 1, y1); });
+        // an overhang of rock across the gully: flat beneath, where a body slides under it, rough on top, and grown into
+        // the banks either side
+        const y0 = qu(g + it.lift), y1 = y0 + 0.5, tk = L.wob(0.5, 1.5, 1.5);
+        L.each(it.s, it.s + it.d, (a, b, m) => {
+          for (let t = wl(m); t < wr(m) - 1e-6; t += XZ) L.rock(a, b, t, t + XZ, y0, qz(y0 + tk(t + XZ / 2)));
+          L.rock(a, b, wl(m), -half, laneAt(a) - 1, y1); L.rock(a, b, half, wr(m), laneAt(a) - 1, y1);
+        });
         it.y0 = y0;
         if (!slabbed) { L.hint(it.s - 3, 0, laneAt(it.s - 3), 'crouch'); slabbed = true; }
       }
@@ -3722,25 +3836,38 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return { ox, oz, half, end, row, lane: steps };
     },
 
-    // A long dyke of dressed stone across the hill, too tall to get over, with nothing through it but two or three
-    // holes a body can only crawl through; the ground either side of each worn level with its floor.
+    // A long dyke of rock across the hill, too tall to get over, with nothing through it but two or three holes a body
+    // can only crawl through; the ground either side of each worn level with its floor.
     c_culvert(L, r) {
       const half = snap(r.range(9, 12)), th = snap(r.range(1.5, 2)), H = r.range(4.0, 4.5);
       // (not where the hill falls so steeply across its length that it would stand twice as tall at one end)
       const [lo, hi] = L.span(0, th, -half, half);
       if (hi - lo > 6) return no('culvert:steep');
+      if (lo < 1.5) return no('culvert:sea');
       if (L.sheer(-3, th + 3, -half, half)) return no('culvert:sheer');
-      for (let t = -half; t < half; t += 1) { const [a, b] = L.span(0, th, t, t + 1); L.stone(0, th, t, t + 1, a - 2, qz(b + H)); }
       const n = half > 10.5 ? 3 : 2, holes = [];
       for (let k = 0; k < n; k++) {
         const wd = r.chance(0.5) ? 1 : 1.5, t0 = snap(-half + ((k + 0.5) * 2 * half) / n + r.range(-1.5, 1.5) - wd / 2);
-        const y = qz((L.g(-1, t0 + wd / 2) + L.g(th + 1, t0 + wd / 2)) / 2);
-        L.level(-2, 0, t0 - 0.5, t0 + wd + 0.5, y);
-        L.level(th, th + 2, t0 - 0.5, t0 + wd + 0.5, y);
-        L.stone(0, th, t0, t0 + wd, y - 1, y);
-        L.box(0, th, t0, t0 + wd, y, y + 1.25, AIR);
-        L.hint(-3, t0 + wd / 2, y, 'crouch', 2.5);
-        holes.push({ t0, t1: t0 + wd, y });
+        holes.push({ t0, t1: t0 + wd });
+      }
+      // the dyke: a rib of rock, its top uneven, thicker here and there (not at the holes), sinking toward its ends
+      const tp = L.wob(-0.5, 0.75, 2), e0 = L.wob(0, 0.75, 2), e1 = L.wob(0, 0.75, 2);
+      for (let t = -half; t < half; t += 1) {
+        const [a, b] = L.span(0, th, t, t + 1), m = t + 0.5, f = clamp((half - Math.abs(m)) / 2, 0, 1), ease = f * f * (3 - 2 * f);
+        const plain = holes.some((q) => t + 1 > q.t0 - 1 && t < q.t1 + 1);
+        L.rock(plain ? 0 : -snap(e0(m)), plain ? th : th + snap(e1(m)), t, t + 1, a - 2, qz(b + 1.25 + (H - 1.25 + tp(m)) * ease));
+      }
+      for (const q of holes) {
+        const { t0, t1 } = q, y = qz((L.g(-1, (t0 + t1) / 2) + L.g(th + 1, (t0 + t1) / 2)) / 2);
+        L.level(-2, 0, t0 - 0.5, t1 + 0.5, y);
+        L.level(th, th + 2, t0 - 0.5, t1 + 0.5, y);
+        L.rock(0, th, t0, t1, y - 1, y);
+        L.box(0, th, t0, t1, y, y + 1.25, AIR);
+        // (the mouths worn a little wider and taller)
+        L.box(0, 0.5, t0 - 0.5, t1 + 0.5, y, y + 1.5, AIR);
+        L.box(th - 0.5, th, t0 - 0.5, t1 + 0.5, y, y + 1.5, AIR);
+        L.hint(-3, (t0 + t1) / 2, y, 'crouch', 2.5);
+        q.y = y;
       }
       return { ox: L.x, oz: L.z, half, th, holes };
     },
@@ -3769,12 +3896,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       hb = qu(hb);
       const wt = qz(top);
-      if (wt - hb < 4.5 || wt - hb > 8.5) return no('face:height'); if (hb - hlo > 2) return no('face:foot'); if (tmax - top > 3) return no('face:top');
+      if (wt - hb < 4.5 || wt - hb > 8) return no('face:height'); if (hb - hlo > 2) return no('face:foot'); if (tmax - top > 3) return no('face:top');
       return { sF, hb, wt };
     },
 
-    // Terraces up the riser, flat-topped and each a little higher than the last, standing in a pit dug into the bench
-    // at its foot: a jump from one to the next, and from the last onto the top.
+    // Shelves of rock up the riser, flat-topped and each a little higher than the last, standing in a pit worn into
+    // the bench at its foot: a jump from one to the next, and from the last onto the top.
     c_terraces(L, r) {
       const half = snap(r.range(2, 2.5)), F = this.faceOf(L, half + 1);
       if (!F) return null;
@@ -3797,12 +3924,19 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       L.level(sPit, sF, -half - 1, -half, hb); L.level(sPit, sF, half, half + 1, hb);
       L.box(sF, sF + 2, -half - 1, half + 1, hb - pit - 1, wt, ROCK);
       L.cut(sF, sF + 3, -half - 1, half + 1, wt);
-      for (const q of terr) L.box(q.s0, q.s1, -half, half, hb - pit - 1, q.top, ROCK);
+      // shelves of rock: their lips straight, where a body leaps from and lands, a little wider than the pit and ragged
+      // to either side, broader at the foot down in the pit; rubble between them
+      const R = L.rough();
+      L.rubble(sPit, sF, -half, half, hb - pit, 0.6);
+      for (const q of terr) {
+        L.rock(q.s0 - 0.5, q.s1 + 0.5, -half, half, hb - pit - 1, qz(hb - pit + R.range(0.5, 1.25)));
+        L.rock(q.s0, q.s1, -half - snap(R.range(0, 0.5)), half + snap(R.range(0, 0.5)), hb - pit - 1, q.top);
+      }
       L.hint(sRun + 1, 0, hb, 'leap');
       return { ox: L.x, oz: L.z, sF, hb, wt, half, pit, sPit, sRun, terraces: terr };
     },
 
-    // A stair of blocks up the riser, each a lip to catch above the last, or now and then one too high to catch from
+    // A stair of boulders up the riser, each a lip to catch above the last, or now and then one too high to catch from
     // the ground, to kick up to.
     c_blocks(L, r) {
       const half = snap(r.range(1.5, 2.5)), F = this.faceOf(L, half + 1);
@@ -3837,12 +3971,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       L.level(sRun, sF, -half - 1, half + 1, hb);
       L.box(sF, sF + 2, -half - 1, half + 1, hb - 1, wt, ROCK);
       L.cut(sF, sF + 3, -half - 1, half + 1, wt);
-      for (const q of blocks) L.box(q.s0, q.s1, -half, half, hb - 1, q.top, ROCK);
+      // (boulders, ragged to either side)
+      const R = L.rough();
+      for (const q of blocks) L.rock(q.s0, q.s1, -half - snap(R.range(0, 0.75)), half + snap(R.range(0, 0.75)), hb - 1, q.top);
       L.hint(blocks[0].s0 - 1.5, 0, hb, blocks[0].top - hb > 2.2 ? 'kick' : 'catch', 2.5);
       return { ox: L.x, oz: L.z, sF, hb, wt, half, blocks };
     },
 
-    // A low door in the foot of the riser, a crawl in, then stairs up inside the rock, coming out into the open on the
+    // A low cave in the foot of the riser, a crawl in, then a way up inside the rock, coming out into the open on the
     // bench above.
     c_adit(L, r) {
       const F = this.faceOf(L, 2.5);
@@ -3852,6 +3988,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       L.box(sF, sF + 2, -2.5, 2.5, hb - 1, wt, ROCK);
       L.level(sF - 4, sF, -2.5, 2.5, hb);
       L.box(sF, sF + crawl, -0.5, 0.5, hb, hb + 1.25, AIR);
+      // (its mouth worn a little wider and taller)
+      L.box(sF, sF + 0.5, -1, 1, hb, hb + 1.5, AIR);
       // (room to stand up again before the stairs begin)
       L.box(sF + crawl, sF + crawl + 1.5, -1, 1, hb - 1, hb, ROCK);
       L.box(sF + crawl, sF + crawl + 1.5, -1, 1, hb, hb + 2.75, AIR);
@@ -4327,7 +4465,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // wandering from side to side. What each one is, ruins.js builds (and the renderer lights) from what is kept here:
     // { x, z, y (the ground), kind, n (its place in the chain), tone }.
     findMarks(r) {
-      const S = this.summit, st = this.start, out = [], KINDS = ['tower', 'tree', 'arch', 'stele'];
+      const S = this.summit, st = this.start, out = [], KINDS = this.markKinds || ['tower', 'tree', 'arch', 'stele'];
       for (let i = KINDS.length - 1; i > 0; i--) { const j = r.int(0, i); [KINDS[i], KINDS[j]] = [KINDS[j], KINDS[i]]; }
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
       let px = st.x, pz = st.z, py = st.y, side = r.sign();
@@ -5884,11 +6022,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   PA.TerrainB = TerrainB;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-// terrain_c.js — the Fells: a third island, grown the way the mountain is, but lower and broader, and more of it
-// rolling hill. Pure.
+// terrain_c.js — the Fells: a third island, grown the way the mountain is and on the same footprint, but lower, and
+// smoother in every stretch. Pure.
 // The massif is the mountain's (a warped, lobed cone with a shoulder, cut into bands of strata, each ending in a riser
-// as tall as the mountain's), but its flanks are gentle and long, so its benches are wide, and the ground rolls over
-// them (roll): gently for the most part, steeply here and there. Between the risers the ground asks for more than
+// as tall as the mountain's), but its flanks are gentler, so its benches are wider, and the ground rolls over them
+// (roll): gently for the most part, steeply here and there. What makes the mountain's stretches jagged is turned down:
+// the benches rise as ramps, not stairs of terraces; no fields of columns or jointed blocks; fewer gullies, boulders
+// and crevasses; risers leaning out less, with plainer faces. Between the risers the ground asks for more than
 // walking: what is built on the Fells (courses, in courses.js) is laid out to be leapt, run along, vaulted, crawled
 // through and jumped up, and there is more of it than on the mountain.
 (function (root) {
@@ -5896,20 +6036,22 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const PA = root.PA;
   const { clamp, lerp, smoothstep } = PA;
   const Terrain = PA.Terrain;
-  const PEAK = 100, RAD = 460;
+  const PEAK = 115, RAD = 380;
 
-  // the stretches' cliffs are the mountain's, leaning out less, and the ground between them is smoother
+  // the stretches' cliffs are the mountain's, smoothed: risers leaning out less, plainer faces, wider level tops, the
+  // benches ramps (no terraces, columns or jointed blocks), and fewer gullies, bumps, crevasses and boulders
   const SHAPES = {};
   for (const k in Terrain.SHAPES) {
     const o = Object.assign({}, Terrain.SHAPES[k]);
-    o.lean *= 0.7; o.bump *= 0.6; o.gully *= 0.6; o.blk *= 0.8;
+    o.lean *= 0.5; o.rough *= 0.6; o.cap *= 1.3; o.fine *= 0.4; o.gully *= 0.35; o.step = 0; o.cols = 0; o.joint = 0;
+    o.flute *= 0.5; o.bump *= 0.4; o.crev *= 0.6; o.blk *= 0.35;
     SHAPES[k] = o;
   }
   const SHAPE_V = {};
   for (const k in SHAPES) SHAPE_V[k] = Terrain.shapeVector(SHAPES[k]);
 
   class TerrainC extends Terrain {
-    // A broad cone, gentle at its foot and steepening toward the top, with the mountain's lobes and shoulder, the
+    // The mountain's cone, lower, so gentler: steepening toward the top, with the mountain's lobes and shoulder, the
     // ridges turned well down, and broad swells over it.
     base(x, z) {
       const N = this.N;
@@ -5930,19 +6072,75 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
 
     // The bands, bottom up, each ending in a riser of five to seven metres, as tall as the mountain's (too tall to get
-    // up without hands, or something built to get up by). Most are short, so their benches are fifty or sixty metres
-    // across; now and then a taller one, whose bench climbs further before its riser.
+    // up without hands, or something built to get up by); now and then a taller band, whose bench climbs further
+    // before its riser. And where one stretch gives way to the next (TIERS), a cliff of eight and a half to ten metres
+    // stands across the edge, its bench below at least a few metres deep: every stretch is left by climbing one, and
+    // none of the courses at a riser's foot is laid against one (see faceOf). Half the stretches have one more riser
+    // below that, with a bench between; the others are one long bench under their cliff. (zoneBand: the bands whose
+    // risers are those cliffs.)
     bands() {
-      const rb = new PA.RNG(PA.hashInt(this.seed, 31));
-      let at = -7.6;
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = Terrain.TIERS.slice(1).map((t) => t[0] * this.top);
+      this.zoneBand = [];
+      let at = -7.6, k = 0, R = lerp(8.5, 10, rb.range(0, 1)), more = rb.chance(0.5);
       for (let i = 0; i < 80; i++) {
         const r1 = rb.range(0, 1), r2 = rb.range(0, 1), tall = rb.chance(0.25);
         let bh, bt;
         if (i === 0) { bh = 7.6; bt = 0.1; }
-        else { bh = tall ? lerp(12, 16, r1) : lerp(8, 11.5, r1); bt = 1 - lerp(5.2, 6.6, r2) / bh; }
+        else {
+          bh = tall ? lerp(12, 16, r1) : lerp(8, 11.5, r1);
+          let rise = lerp(5.2, 6.6, r2);
+          if (k < edges.length && (!more || at + bh > edges[k] - R / 2 - 3.5)) {
+            bh = edges[k] + R / 2 - at; rise = R;
+            this.zoneBand.push(i); k++; R = lerp(8.5, 10, rb.range(0, 1)); more = rb.chance(0.5);
+          }
+          bt = 1 - rise / bh;
+        }
         this.B0[i] = at; this.BH[i] = bh; this.BT[i] = bt;
         at += bh;
       }
+    }
+
+    // Which stretch (x, z) is in: by the cliffs at their edges (bands), not by the height, so a stretch begins at the
+    // top of its cliff wherever the ground rolls.
+    placeAt(x, y, z) {
+      const S = this.summit;
+      if (!this.zoneBand || !S) return super.placeAt(x, y, z);
+      if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
+      const U = this.heightG(x, z, this._pg || (this._pg = new Float64Array(this._g.length)))[4];
+      let k = 0;
+      for (let i = 0; i < this.zoneBand.length; i++) if (U >= this.zoneBand[i] + 1) k = i + 1;
+      const tier = Terrain.TIERS[Math.min(k, Terrain.TIERS.length - 1)];
+      if (tier.length < 3) return tier[1];
+      const a = Math.atan2(z - S.z, x - S.x) - this.start.a;
+      return Math.sin(a) > 0.25 ? tier[2] : tier[1];
+    }
+
+    // The climb starts on the beach, below the first cliff: where a bench comes down to the sea under it, the
+    // mountain's way (the first ground three metres up) would set the start on the cliff's top. Nor is there a riser
+    // within a few steps of it, which the flattened ground at the start would smooth into a ramp.
+    findStart(r) {
+      const S = this.summit, first = this.zoneBand[0] + 1, g = new Float64Array(this._g.length);
+      const at = (x, z) => this.heightG(x, z, g);
+      for (let tries = 0; tries < 40; tries++) {
+        const a = r.range(0, Math.PI * 2), dx = Math.cos(a), dz = Math.sin(a);
+        let d = 40;
+        while (d < 600 && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
+        if (d >= 600) continue;
+        while (d > 40 && this.height(S.x + dx * d, S.z + dz * d) < 1.8) d -= 0.5;
+        const x = S.x + dx * (d - 1.5), z = S.z + dz * (d - 1.5);
+        const y = at(x, z)[0], U = g[4], sl = Math.hypot(g[1], g[2]);
+        if (U >= first || (sl > 0.8 && tries < 36)) continue;
+        let near = false;
+        for (let k = 0; k < 16 && !near; k++) for (const rr of [3, 6]) {
+          const h = at(x + rr * Math.cos((k * Math.PI) / 8), z + rr * Math.sin((k * Math.PI) / 8))[0];
+          if (Math.floor(g[4]) !== Math.floor(U) || h - y > 3) near = true;
+        }
+        if (near && tries < 36) continue;
+        this.start = { x, z, y, a };
+        this.pads.push({ x, z, y: Math.max(2.2, y), r: 4 });
+        return;
+      }
+      super.findStart(r);
     }
 
     // The rolling of the ground over the bands at (x, z), where the ground there would be h: [height, d/dx, d/dz]. It is
@@ -5972,11 +6170,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
   }
   TerrainC.prototype.erode = 1.4;
-  // (the island reaches further from its summit than the mountain does: the far mesh has to as well)
-  TerrainC.prototype.farHalf = 600;
   TerrainC.prototype.shapeV = SHAPE_V;
   // what is built on the Fells: courses, more of them, and one of each on the shore
   TerrainC.prototype.courses = true;
+  // and nothing else built: no halls, towers, huts, bridges or scaffolds, only the land (see Ruins.grow). The waymarks
+  // are great trees.
+  TerrainC.prototype.wild = true;
+  TerrainC.prototype.markKinds = ['tree'];
   Object.assign(TerrainC, { XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
 
   PA.TerrainC = TerrainC;
