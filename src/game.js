@@ -33,7 +33,9 @@
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
-  const NODES = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
+  // the map: where each stretch sits on it, for each world
+  const HNODES = { shoals: [200, 438], harbour: [200, 384], h_hollows: [200, 318], h_shrouds: [200, 250], h_crest: [200, 180], h_heights: [200, 108], h_summit: [200, 36] };
+  const NODES_M = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
 
   function loadSave() { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
   function writeSave(o) { try { root.localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage is a convenience */ } }
@@ -44,7 +46,9 @@
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'mountain' }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'haar' }, saved.set || {});
+      // (the Mountain and the Tablelands are gone: a climber who last chose one of them comes to the Haar)
+      if (!{ haar: 1, fells: 1 }[this.set.world]) this.set.world = 'haar';
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
@@ -89,13 +93,13 @@
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
       pl.gripMode = 'toggle';
-      pl.reset(c.spawn);
+      pl.reset(c.spawn); this.prevEye = null;
       this.yaw = c.spawn.yaw; this.pitch = 0.04;
       this.camPY = this.camY = pl.eye.y;
       this.feel.reset();
       this.drain(true);
       this.R.setWater(reg.waterY);
-      this.R.setLook(c.place, { cloudY: -60 }, true);
+      this.R.setLook(c.place, this.lookOpts(), true);
       this.snd.setPlace(c.place, true);
       this.arrived(c);
       this.shown = {}; this.hintId = null; this.surface = 'rock';
@@ -106,7 +110,7 @@
     // the start's ground has grown: put the climber on it
     placeAtStart() {
       const pl = this.player, sp = this.region.spawn;
-      pl.reset(sp);
+      pl.reset(sp); this.prevEye = null;
       this.camPY = this.camY = pl.eye.y;
     }
 
@@ -141,7 +145,7 @@
       if (P === c.place || !(pl.onGround || pl.mode === 'hang')) return;
       c.place = P;
       this.surface = this.surfaceOf(P.look);
-      this.R.setLook(P, { cloudY: -60 });
+      this.R.setLook(P, this.lookOpts());
       this.snd.setPlace(P);
       this.arrived(c);
     }
@@ -497,9 +501,12 @@
       this.show('s-over');
     }
 
+    // the sea of cloud: where this world has one, at its height (otherwise far below the shore, out of sight)
+    lookOpts() { const T = this.region && this.region.T; return { cloudY: T && T.cloud ? T.cloud.y : -60, cloud: T && T.cloud ? T.cloud : null }; }
+
     // ---------------------------------------------------------------- map
     mapSvg(fell) {
-      const m = this.meta, here = this.chunk.place.id, path = this.run.path;
+      const m = this.meta, here = this.chunk.place.id, path = this.run.path, NODES = this.region && this.region.T.cloud ? HNODES : NODES_M;
       let edges = '', nodes = '';
       const seenNode = {};
       for (const id in PA.PLACES) {
@@ -510,6 +517,7 @@
           if (kind === 'hidden' && !m.hidden[id]) continue;
           seenNode[ex.to] = seenNode[ex.to] || 2;
           const a = NODES[id], b = NODES[ex.to];
+          if (!a || !b) continue;
           const col = kind === 'low' ? '#f0a650' : kind === 'high' ? '#a8d4ff' : '#b99aff';
           const walked = path.some((p, i) => p === id && path[i + 1] === ex.to);
           const bow = Math.abs(a[0] - b[0]) < 1 && a[1] - b[1] > 100 ? 70 : 0;
@@ -518,10 +526,10 @@
         }
       }
       for (const id in NODES) {
-        const n = NODES[id], s = seenNode[id], r = id === 'summit' ? 7 : 5;
+        const n = NODES[id], s = seenNode[id], r = PA.PLACES[id].final ? 7 : 5;
         // a stretch you have stood in takes its own colour; one you have only seen a way on to is a ring; the rest are specks
         const c = PA.PLACES[id].look.horizon, col = 'rgb(' + c.map((v) => Math.round(lerp(v, 1, 0.3) * 255)).join(',') + ')';
-        const style = s === 1 ? 'stroke:' + col + (path.indexOf(id) >= 0 || (id === 'summit' && m.lit) ? ';fill:' + col : '') : s ? 'stroke:var(--dim)' : '';
+        const style = s === 1 ? 'stroke:' + col + (path.indexOf(id) >= 0 || (PA.PLACES[id].final && m.lit) ? ';fill:' + col : '') : s ? 'stroke:var(--dim)' : '';
         nodes += '<circle class="node" cx="' + n[0] + '" cy="' + n[1] + '" r="' + (s ? r : 2) + '" style="' + style + '"/>';
         if (id === here) nodes += '<circle class="halo' + (fell ? ' fell' : '') + '" cx="' + n[0] + '" cy="' + n[1] + '" r="' + (r + 5) + '"/>';
       }
@@ -760,7 +768,18 @@
         falls.length = 0;
       }
       const A = this.near || {};
+      // how hard the climber is driving up and on (for the score): the eye's speed toward the summit, and upward
+      // counted twice over, as a share of a good run
+      {
+        const e = pl.eye, S = this.region.T.summit, pe = this.prevEye || (this.prevEye = { x: e.x, y: e.y, z: e.z });
+        const k = dt > 0 ? 1 / dt : 0, vx = (e.x - pe.x) * k, vy = (e.y - pe.y) * k, vz = (e.z - pe.z) * k, dl = Math.hypot(S.x - e.x, S.z - e.z) || 1;
+        pe.x = e.x; pe.y = e.y; pe.z = e.z;
+        const on = clamp((vx * (S.x - e.x) + vz * (S.z - e.z)) / dl, -8, 9) + 2 * clamp(vy, -3, 6);
+        this.driveR = lerp(this.driveR || 0, playing && pl.mode !== 'dead' ? on : 0, 1 - Math.exp(-dt / 0.35));
+      }
+      const cl = this.region.T.cloud;
       this.snd.update(dt, {
+        drive: clamp((this.driveR - 0.6) / 6.5, 0, 1), above: !!cl && this.camEye && this.camEye.y > cl.hi,
         speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang',
         coil: pl.charging ? pl.charge : 0, wind: this.feel.wind, bph: this.feel.bph, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
         water: A.water || 0, fire: A.fire || 0, music: A.music || 0, musicPan: A.musicPan || 0, flags: A.flags || 0, bells: A.bells || 0, exposed: A.exposed === undefined ? 0.3 : A.exposed, gate: A.gate || 0,

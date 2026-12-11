@@ -541,6 +541,8 @@
       // the shape of the cliffs (SHAPES): lean, roughness, blocks, flutes, and how uneven the ground is
       const SL = new Float32Array(GG), SR = new Float32Array(GG), SJ = new Float32Array(GG), SF = new Float32Array(GG), SB = new Float32Array(GG);
       const HC = new Float32Array(GG); // the height with no crevasse cut in it
+      // where a world has risers that lean back as they rise (slab: TerrainD), how the nearest one does, per column
+      const SLB = this.slabs ? new Float64Array(GG * 7) : null;
       for (let j = 0; j < GN; j++) {
         for (let i = 0; i < GN; i++) {
           const g = j * GN + i, x = gx0 + i * XZ, z = gz0 + j * XZ, o = this.heightG(x, z);
@@ -548,6 +550,7 @@
           SL[g] = o[8 + SH.lean]; SR[g] = o[8 + SH.rough]; SJ[g] = o[8 + SH.joint]; SF[g] = o[8 + SH.flute]; SB[g] = o[8 + SH.bump];
           const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
           this.crevasse(x, z, o, CW, CV, g);
+          if (SLB) this.slab(x, z, o, SLB, g * 7);
           const f = UU[g] - Math.floor(UU[g]);
           HC[g] = H0[g] - DR[g] * f;
           H[g] = HC[g] - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
@@ -580,10 +583,15 @@
         if (dr < 3.2) return H[g] - y + 0.3 * w;
         const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
         let disp = 0, wr = 0;
-        if (near < 2.4) {
-          wr = smoothstep(2.4, 1.3, near);
+        // (a slab reaches as far in from the riser's line as its top stands back)
+        const sw = SLB ? SLB[g * 7] : 0, sb = sw > 0 ? SLB[g * 7 + 5] : 0;
+        if (near < 2.4 + sb) {
+          wr = smoothstep(2.4 + sb, 1.3 + sb, near);
           const base = dAbove < dBelow ? h0 - dr * f : h0 - dr * f - dr, r = (y - base) / dr;
-          if (r > -0.05 && r < 1.05) disp = wr * C.face(x, y, z, r, base, NX[g], NZ[g], SL[g], SR[g], SJ[g], SF[g]);
+          if (r > -0.05 && r < 1.05) {
+            disp = wr * (1 - sw) * C.face(x, y, z, r, base, NX[g], NZ[g], SL[g], SR[g], SJ[g], SF[g]);
+            if (sw > 0) disp -= wr * sw * this.slabBack(SLB, g * 7, y - base, dr);
+          }
         }
         // a crevasse's walls get pockets too, by widening it there
         let hw = CW[g];
@@ -660,6 +668,20 @@
       const ruinV = (ci, k, cj) => (!anyRuin || k < kmin || k > kmax ? 0 : RO[((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)]);
       const ruin = (ci, k, cj) => ruinV(ci, k, cj) >= 4;
       const matOf = (ci, k, cj) => { const v = ruinV(ci, k, cj); return v >= 4 ? v - 2 : v === 3 ? 1 : 0; };
+      // A cell of a slab's face: { w, s: how far it is in from the riser's line, back: how far in the face stands at
+      // its height } (null: not one). Only the face between a riser's foot and its lip: the ground at either is ground.
+      const SC = { w: 0, s: 0, back: 0 };
+      const slabCell = (ci, k, cj) => {
+        if (!SLB) return null;
+        const g = G(ci, cj), sw = SLB[g * 7];
+        if (sw < 0.3 || DR[g] < 3.2) return null;
+        const f = UU[g] - Math.floor(UU[g]), gu = GU[g], dr = DR[g];
+        if ((1 - f) / gu < f / gu) return null;
+        const base = H0[g] - dr * f - dr, y = (k + 0.5) * YL;
+        if (y < base + YL || y > base + dr - YL) return null;
+        SC.w = sw; SC.s = f / gu; SC.back = sw * this.slabBack(SLB, g * 7, y - base, dr); SC.top = base + dr;
+        return SC;
+      };
       // insets: a cell of riser face with a slot cut into its open side, just deep enough for fingertips, half a pad
       // or a hand. The edge it leaves is the top of the cell below.
       const NT = new Map();
@@ -670,7 +692,7 @@
         if (nt !== undefined) return nt;
         nt = null;
         const g = G(ci, cj);
-        if (DR[g] >= 3.2 && CW[g] === 0 && !ruinV(ci, k, cj) && solid(ci, k, cj) && solid(ci, k - 1, cj) && solid(ci, k + 1, cj)) {
+        if (DR[g] >= 3.2 && CW[g] === 0 && !ruinV(ci, k, cj) && !slabCell(ci, k, cj) && solid(ci, k, cj) && solid(ci, k - 1, cj) && solid(ci, k + 1, cj)) {
           // the open side that looks most nearly the way the face does
           let side = -1, n = 0, bd = -2;
           for (let q = 0; q < 4; q++) {
@@ -707,7 +729,7 @@
         const g = G(ci, cj);
         let rock = true;
         for (let kk = k - 1; kk <= k + 2 && rock; kk++) if (!solid(ci, kk, cj) || ruinV(ci, kk, cj)) rock = false;
-        if (rock && !notchAt(ci, k, cj) && !notchAt(ci, k + 1, cj) && !notchAt(ci, k - 1, cj)) {
+        if (rock && !slabCell(ci, k, cj) && !notchAt(ci, k, cj) && !notchAt(ci, k + 1, cj) && !notchAt(ci, k - 1, cj)) {
           let side = -1, bd = -0.3;
           for (let q = 0; q < 4; q++) {
             const dx = q === 0 ? -1 : q === 1 ? 1 : 0, dz = q === 2 ? -1 : q === 3 ? 1 : 0;
@@ -762,6 +784,18 @@
         out[1] = (d = dv(ci + 1, k, cj)) > 0 ? xc + h : xc + off(d);
         out[2] = (d = dv(ci, k, cj - 1)) > 0 ? zc - h : zc - off(d);
         out[3] = (d = dv(ci, k, cj + 1)) > 0 ? zc + h : zc + off(d);
+        // on a slab, a side facing out of the hill stands where the step's face is, to the centimetre: the density
+        // only knows the face to the cell
+        const sc = ruinV(ci, k, cj) ? null : slabCell(ci, k, cj);
+        if (sc) {
+          const g = G(ci, cj);
+          for (let q = 0; q < 4; q++) {
+            const dx = q === 0 ? -1 : q === 1 ? 1 : 0, dz = q === 2 ? -1 : q === 3 ? 1 : 0, aN = dx * NX[g] + dz * NZ[g];
+            if (aN < 0.25 || dv(ci + dx, k, cj + dz) > 0) continue;
+            const tau = clamp((sc.s - sc.back) / aN, 0.04, h);
+            out[q] = q === 0 ? xc - tau : q === 1 ? xc + tau : q === 2 ? zc - tau : zc + tau;
+          }
+        }
         return out;
       };
       const colDone = new Uint8Array(NC);
@@ -788,7 +822,7 @@
             if (CAP[o + 3] > cz1) cz1 = CAP[o + 3];
           }
           // (a broken ledge's face is laid flat on purpose, and keeps to its plane)
-          if (any && ruinV(ci, k, cj) !== 1) {
+          if (any && ruinV(ci, k, cj) !== 1 && !slabCell(ci, k, cj)) {
             if (!solid(ci - 1, k, cj)) RAW[0] = Math.max(RAW[0], cx0);
             if (!solid(ci + 1, k, cj)) RAW[1] = Math.min(RAW[1], cx1);
             if (!solid(ci, k, cj - 1)) RAW[2] = Math.max(RAW[2], cz0);
@@ -868,6 +902,15 @@
           const flush = (kTop) => {
             if (!run) return;
             run.y1 = (kTop + 1) * YL; run.noLedge = covered(kTop, run.x0, run.x1, run.z0, run.z1);
+            // a step of a slab's face: to be held, never stood on (Player.slipping)
+            // (and so is any top in the face of a riser with slab on it or near it, either side of its line)
+            if (SLB) {
+              const g = G(ci, cj), dr = DR[g], f = UU[g] - Math.floor(UU[g]), gu = GU[g], dB = f / gu, dA = (1 - f) / gu;
+              const base = dA < dB ? H0[g] - dr * f : H0[g] - dr * f - dr;
+              let sb = -1;
+              if (dr >= 3.2 && run.y1 > base + 0.3 && run.y1 < base + dr - 0.6) for (let q = 0; q < 25; q++) { const gq = G(ci + (q % 5) - 2, cj + Math.floor(q / 5) - 2); if (SLB[gq * 7] >= 0.3) sb = Math.max(sb, SLB[gq * 7 + 5]); }
+              if (sb >= 0 && Math.min(dA, dB) < 2.4 + sb + 1) run.slab = [NX[g], NZ[g]];
+            }
             boxes.push(run); run = null;
           };
           // the rock goes down for ever; only the last few metres of it, which anything could reach, are kept
@@ -1185,6 +1228,9 @@
   Terrain.prototype.erode = 7.5;
   // (a waymark stands on a bench under a riser at least this tall)
   Terrain.prototype.markDrop = 3.5;
+  // which stretch (x, z) is for what is laid out on it: where a world names its stretches otherwise (TerrainD), the
+  // stretch of the mountain it stands for
+  Terrain.prototype.stretchAt = function (x, y, z) { return this.placeAt(x, y, z); };
   Terrain.prototype.shapeV = SHAPE_V;
   // how much of a face is sparse (pockets, insets and nubs far apart, to throw for) and how much of a riser's foot is
   // kept blank (jump for the first hold, or kick off the wall): the lower sparseCut and blankCut, the more of each

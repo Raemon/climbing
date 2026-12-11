@@ -8,8 +8,8 @@
   const unit = (v) => clamp(num(v, 0), 0, 1);
   const R = Math.random, rr = (a, b) => a + (b - a) * R(), pick = (arr) => arr[Math.floor(R() * arr.length)];
   const SURFS = ['rock', 'gravel', 'grass', 'wood', 'stone', 'snow', 'ice'];
-  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss'];
-  const BIRDS = ['swift', 'song', 'swallow', 'crow'];
+  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn'];
+  const BIRDS = ['swift', 'song', 'swallow', 'crow', 'gull'];
   const DEF = { root: 45, scale: [0, 2, 4, 7, 9, 12, 14], tone: 'flute', tempo: 0.7, wind: 0.4, gust: 0.4, echo: 0.3, birds: 'none' };
   const REST = { speed: 0, vy: 0, air: false, wallrun: false, sliding: false, stamina: 1, hanging: false, coil: 0, dead: false, alt: 0, water: 0, fire: 0, music: 0, musicPan: 0, flags: 0, bells: 0, exposed: 0.3, gate: 0 };
   // sliding: [band centre, skin/cloth noise, grit]
@@ -212,6 +212,18 @@
       this.white = loopBuf(ctx, 3, 1, GEN.white); this.pink = loopBuf(ctx, 7.3, 1, GEN.pink); this.brown = loopBuf(ctx, 6.1, 1, GEN.brown);
       this.grit = loopBuf(ctx, 3, 1, GEN.grit); this.crackle = loopBuf(ctx, 5.3, 1, GEN.crackle); this.flutter = loopBuf(ctx, 4.7, 1, GEN.flutter);
       this.crickBuf = loopBuf(ctx, 7, 2, GEN.crickets); this.cicadaBuf = loopBuf(ctx, 7.7, 2, GEN.cicadas);
+      // the recorded sounds carried in the page (PA.SAMPLES), decoded as they come; until then (or without them) what
+      // they stand for is made here
+      this.buf = {};
+      const S = PA.SAMPLES || {};
+      for (const k in S) {
+        try {
+          const bin = root.atob ? root.atob(S[k]) : '', u8 = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          const p = ctx.decodeAudioData(u8.buffer, (b) => { this.buf[k] = b; this.sampled(k); }, () => {});
+          if (p && p.catch) p.catch(() => {});
+        } catch (err) { /* no sample: the synthesised stand-in it is */ }
+      }
 
       // outdoors: a few hard reflections off nearby rock, no hall
       const n = Math.floor(sr * 0.6), ir = ctx.createBuffer(2, n, sr);
@@ -258,6 +270,10 @@
       A.flag = this.bed(this.loop(this.flutter, 1, 0), [this.filt('bandpass', 1300, 0.6), this.filt('highpass', 350, 0)], lg, 0.25, 0.15, 0);
       A.fire = this.bed(this.loop(this.crackle, 1, 0), [this.filt('highpass', 900, 0)], lg, 0.1, 0.2, 0.15);
       A.flame = this.bed(this.loop(this.brown, 1.3, 2), [this.filt('lowpass', 300, 0)], lg, 0, 0.1, 0);
+      // the sea: a swell drawn in and let go on the stones, and the wash of it
+      A.sea = this.bed(this.loop(this.brown, 0.7, 1.4), [this.filt('lowpass', 420, 0.3)], lg, -0.2, 0.2, 0.2);
+      A.surf = this.bed(this.loop(this.pink, 0.9, 5.1), [this.filt('bandpass', 1400, 0.4)], lg, 0.25, 0.2, 0.1);
+      A.wave = null;
       // body loops: a slide or a wallrun dragging, and a held breath
       const sf = this.filt('bandpass', 1500, 1.2), sa = this.amp(1), sb = this.amp(0), sg = this.amp(0);
       this.loop(this.white, 1.3, 0).connect(sa); this.loop(this.grit, 1, 0.7).connect(sb); sa.connect(sf); sb.connect(sf); sf.connect(sg);
@@ -270,6 +286,29 @@
       for (const [det, l] of [[0, 0.5], [8, 0.4], [-1200, 0.4]]) { const o = this.osc('sawtooth', 110), g = this.amp(l); o.detune.value = det; vg.connect(o.detune); o.connect(g); g.connect(sum); o.start(); ch.o.push(o); }
       VOWEL[0].forEach((f, i) => { const b = this.filt('bandpass', f, [6, 9, 14][i]), g = this.amp([1, 0.55, 0.2][i]); sum.connect(b); b.connect(g); g.connect(clp); ch.F.push(b); });
       clp.connect(ch.g); ch.g.connect(ch.lv); this.out(ch.lv, lg, 0.15, 0.9, 0.5, true);
+      // the score (music.js), where there is one
+      this.music = PA.Music && !ctx.startRendering ? new PA.Music(this) : null;
+    }
+
+    // a recorded sound has come: the sea is the recording from now on
+    sampled(k) {
+      if (k !== 'waves' || !this.ctx) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buf.waves; src.loop = true; src.loopStart = 0.06; src.loopEnd = this.buf.waves.duration - 0.06;
+      const g = this.amp(0);
+      src.connect(g); this.out(g, this.g.world, 0, 0.15, 0.2, true); src.start(0, 0.06);
+      this.A.wave = { s: src, g };
+    }
+    // a recording played once (rate: its pitch; null when it has not come)
+    sample(k, t, v, pan, rate, far, grp) {
+      const b = this.buf && this.buf[k];
+      if (!b) return null;
+      const s = this.ctx.createBufferSource(), g = this.amp(v);
+      s.buffer = b; s.playbackRate.value = rate || 1;
+      const lp = this.filt('lowpass', lerp(16000, 1800, far || 0), 0);
+      s.connect(lp); lp.connect(g); this.out(g, grp || this.g.world, pan || 0, 0.2 + 0.5 * (far || 0), 0.2 + 0.6 * (far || 0), true);
+      s.start(t); this.busy(t + b.duration / (rate || 1));
+      return s;
     }
 
     // ---------------------------------------------------------------- places
@@ -306,6 +345,7 @@
       st.water = unit(s.water); st.fire = unit(s.fire); st.music = unit(s.music); st.musicPan = clamp(num(s.musicPan, 0), -1, 1);
       st.flags = unit(s.flags); st.bells = unit(s.bells); st.exposed = clamp(num(s.exposed, 0.3), 0, 1); st.gate = unit(s.gate);
       if (this.dead && !st.dead && t - this.dead.t > 1) this.dead = null;
+      if (this.music) try { this.music.tick(t, dt, { drive: s.drive, above: s.above, dead: st.dead || !!this.dead }); } catch (err) { this.err = err; }
       this.acc += dt;
       if (this.acc >= 0.05) { this.acc = 0; this.beds(t); }
       const dead = st.dead || !!this.dead;
@@ -340,6 +380,10 @@
       const fl = Math.max(st.flags, st.gate * 0.8);
       set(A.flag.g.gain, 0.1 * fl * clamp(0.3 + 0.7 * gust, 0.3, 1.6)); set(A.flag.s.playbackRate, 0.75 + 0.3 * gust, 0.5);
       set(A.fire.g.gain, 0.08 * st.fire); set(A.flame.g.gain, 0.07 * st.fire * (0.8 + 0.2 * n3));
+      // the sea: loud at the water and gone a little way up
+      const sea = m.sea * clamp(1 - st.alt / 45, 0, 1), swell = 0.55 + 0.45 * Math.sin(t * 0.86 + 0.6 * Math.sin(t * 0.21)), wash = Math.max(0, Math.sin(t * 0.86 - 1.1));
+      if (A.wave) { set(A.wave.g.gain, 0.5 * sea); set(A.sea.g.gain, 0.03 * sea * swell); set(A.surf.g.gain, 0); }
+      else { set(A.sea.g.gain, 0.16 * sea * swell, 0.3); set(A.sea.f.frequency, 260 + 320 * swell, 0.3); set(A.surf.g.gain, 0.05 * sea * wash * wash, 0.2); }
       set(this.ch.lv.gain, 0.25 * m.chant * (0.65 + 0.35 * n1), 0.8);
       // how much comes back off the far wall, and from how far
       set(this.echoIn.gain, 0.8 * m.echo, 0.5);
@@ -407,12 +451,15 @@
       if (this.due('boom', t, 9, 22, m.rumble)) this.boom();
       if (this.due('whistle', t, 6, 16, m.wind * (0.2 + 0.8 * open))) this.whistle();
       if (m.chant > 0.02) this.chant(t);
+      if (this.due('horn', t, 24, 50, m.horn)) this.foghorn(rr(0.3, 0.8));
+      if (this.due('gull', t, 5, 15, m.gull * clamp(1 - st.alt / 70, 0.15, 1))) this.gulls();
+      if (this.due('buoy', t, 9, 20, m.sea * m.bells * 2)) { if (!this.sample('bell', this.now(), 0.12, rr(-0.8, 0.8), rr(0.85, 1.05), rr(0.4, 0.9))) this.bell(mtof(num(a.root, 45) + 12), 0.02, rr(-0.8, 0.8), 3, 'small', 0, this.g.world, 0.7); }
     }
 
     tunes(t) {
       const st = this.st, a = this.au(), tempo = this.tempo();
       if (!this.nextMus) this.nextMus = t + rr(20, 40) / tempo;
-      if (t >= this.nextMus) { this.nextMus = t + rr(25, 60) / tempo; if (st.music < 0.15 && this.room(t)) this.phrase(); }
+      if (t >= this.nextMus) { this.nextMus = t + rr(25, 60) / tempo; if (st.music < 0.15 && (!this.music || this.music.level < 0.2) && this.room(t)) this.phrase(); }
       // a traveler nearby, playing for no one in particular
       if (st.music < 0.01) { this.tuneAt = 0; return; }
       if (!this.tune) this.tune = this.mkTune();
@@ -644,6 +691,29 @@
     }
 
     // struck metal: temple bells far off, hand bells, chimes; and the soft bell of the music
+    // a lighthouse's horn far out in the fog: two low reeds a fifth apart, swelling and dying
+    foghorn(far) {
+      const t = this.now();
+      if (this.sample('foghorn', t, 0.35 * (1 - 0.5 * far), rr(-0.7, 0.7), rr(0.9, 1.0), far)) return;
+      const lp = this.filt('lowpass', 380, 0.7), g = this.amp(0);
+      for (const f of [55, 82.4]) { const o = this.osc('sawtooth', f); o.connect(lp); o.start(t); o.stop(t + 4); }
+      lp.connect(g); this.out(g, this.g.world, rr(-0.6, 0.6), 0.5, 0.7);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * (1 - 0.5 * far), t + 0.5); g.gain.setTargetAtTime(0.0001, t + 2.8, 0.35);
+      this.busy(t + 4);
+    }
+    // gulls wheeling over: the recording, or cries made of a falling whistle with a rasp in it
+    gulls() {
+      const t = this.now(), pan = rr(-0.9, 0.9);
+      if (this.sample('gulls', t, rr(0.12, 0.25), pan, rr(0.9, 1.12), rr(0.2, 0.8))) return;
+      for (let i = 0, n = this.rng.int(2, 5); i < n; i++) {
+        const t0 = t + i * rr(0.25, 0.5), o = this.osc('sawtooth', 1500), bp = this.filt('bandpass', 1800, 3), g = this.amp(0);
+        o.frequency.setValueAtTime(rr(1300, 1700), t0); o.frequency.exponentialRampToValueAtTime(rr(800, 1000), t0 + 0.3);
+        o.connect(bp); bp.connect(g); this.out(g, this.g.world, pan, 0.3, 0.4);
+        this.env(g.gain, t0, 0.03, 0.012, 0.3); o.start(t0); o.stop(t0 + 0.4);
+      }
+      this.busy(t + 2);
+    }
+
     bell(f, v, pan, dur, kind, t, grp, far) {
       t = t || this.now(); far = far || 0;
       const bus = this.amp(1), atk = kind === 'temple' ? 0.012 : 0.003;
@@ -765,6 +835,7 @@
         this.flute(mtof(this.mid(4, 1)), t + 4.6, 3.2, 0.06, 0.1, 0.35, M); this.flute(mtof(this.mid(5, 1)), t + 7.9, 0.9, 0.05, 0.1, 0.35, M); this.flute(mtof(this.mid(4, 1)), t + 8.9, 3.5, 0.05, 0.1, 0.4, M);
         this.horn(mtof(this.mid(0, 1)), t + 9.6, 3, 0.08, -0.6, 0.8, M);
         this.nextMus = this.ctx.currentTime + 60;
+        if (this.music) this.music.finale();
       } catch (err) { this.err = err; }
     }
 
@@ -789,7 +860,7 @@
     // ---------------------------------------------------------------- the body
     event(e, pl) {
       if (!this.ctx || !e) return;
-      try { this.hit(e); } catch (err) { this.err = err; }
+      try { this.hit(e); if (this.music) this.music.event(e); } catch (err) { this.err = err; }
     }
 
     hit(e) {
