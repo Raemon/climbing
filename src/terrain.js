@@ -193,7 +193,7 @@
 
     // How the cliffs are shaped about (x, z) at height h: SHAPES, blended across the edges of the stretches
     shapeAt(x, h, z) {
-      const o = this._sp, t = h / this.top, S = this.summit, st = this.start;
+      const o = this._sp, t = h / this.top, S = this.summit, st = this.start, SV = this.shapeV;
       const fl = S && st ? smoothstep(0.12, 0.38, Math.sin(Math.atan2(z - S.z, x - S.x) - st.a)) : 0;
       o.fill(0);
       let prev = 1;
@@ -201,7 +201,7 @@
         const nxt = i + 1 < TIERS.length ? smoothstep(TIERS[i + 1][0] - 0.025, TIERS[i + 1][0] + 0.025, t) : 0, w = prev - nxt;
         prev = nxt;
         if (w <= 0) continue;
-        const A = SHAPE_V[TIERS[i][1]], B = TIERS[i].length > 2 ? SHAPE_V[TIERS[i][2]] : A, wa = w * (1 - fl), wb = w * fl;
+        const A = SV[TIERS[i][1]], B = TIERS[i].length > 2 ? SV[TIERS[i][2]] : A, wa = w * (1 - fl), wb = w * fl;
         for (let k = 0; k < A.length; k++) o[k] += A[k] * wa + B[k] * wb;
       }
       return o;
@@ -266,7 +266,7 @@
 
       // erosion: gullies, finer and finer, each confined by the last
       const fadeT = clamp(h / this.top, 0, 1) * 2 - 1;
-      let cell = 44, amp = 7.5, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
+      let cell = 44, amp = this.erode, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
       // the gullies are steered by the slope of the massif taken over a few metres: at the crease of an arête the
       // slope turns at once, and stripes steered by it there would fray the rock into needles
       const E = 6, sgx = this.base(x + E, z) - this.base(x - E, z), sgz = this.base(x, z + E) - this.base(x, z - E);
@@ -456,7 +456,7 @@
         for (let k = 0; k < 1000; k++) {
           const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, 45 + 20 * lax) + r.range(-15, 15);
           const x = px + dx * t - uz * w, z = pz + dz * t + ux * w, g = this.heightG(x, z);
-          if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < 3.5 || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
+          if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < this.markDrop || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
           // room on the bench: the riser above well back, the edge below a few steps off
           const f = g[4] - Math.floor(g[4]), gu = Math.max(1e-3, g[6]), above = (1 - f) / gu, below = f / gu;
           if (above < 5.5 - lax || below < 3.5 || below > 10 + 8 * lax) continue;
@@ -1172,6 +1172,13 @@
     }
   }
 
-  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS });
+  // how deep the coarsest gullies cut (m), and how the cliffs of each stretch are shaped: a kind of mountain made after
+  // this one may change either
+  Terrain.prototype.erode = 7.5;
+  // (a waymark stands on a bench under a riser at least this tall)
+  Terrain.prototype.markDrop = 3.5;
+  Terrain.prototype.shapeV = SHAPE_V;
+  Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
+  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES });
   PA.Terrain = Terrain;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

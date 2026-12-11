@@ -9,8 +9,8 @@
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
 
-  // the kinds of mountain there are to climb: the mountain itself, and the Tablelands
-  const WORLDS = { mountain: () => PA.Terrain, tablelands: () => PA.TerrainB };
+  // the kinds of mountain there are to climb: the mountain itself, the Tablelands and the Fells
+  const WORLDS = { mountain: () => PA.Terrain, tablelands: () => PA.TerrainB, fells: () => PA.TerrainC };
 
   class Region {
     constructor(seed, kind) {

@@ -714,7 +714,7 @@
       }
     }
     *farGeo(T, step) {
-      const half = 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
+      const half = T.farHalf || 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
       for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((j & 3) === 3) yield; }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -736,7 +736,7 @@
     }
     farMesh(g) {
       // which tiles are built, one texel each
-      const T = this.T, half = 480, TILE = PA.Terrain.TILE, mt = Math.ceil((2 * half + 4) / TILE) + 2, mx0 = Math.floor((T.summit.x - half) / TILE) - 1, mz0 = Math.floor((T.summit.z - half) / TILE) - 1;
+      const T = this.T, half = T.farHalf || 480, TILE = PA.Terrain.TILE, mt = Math.ceil((2 * half + 4) / TILE) + 2, mx0 = Math.floor((T.summit.x - half) / TILE) - 1, mz0 = Math.floor((T.summit.z - half) / TILE) - 1;
       const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
       tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
       this.mask = { data, tex, mt, mx0, mz0 };
