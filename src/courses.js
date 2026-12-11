@@ -268,7 +268,7 @@
 
     course(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
-      const place = T.placeAt(cx, T.height(cx, cz), cz);
+      const place = T.stretchAt(cx, T.height(cx, cz), cz);
       if (place === 'summit') return null;
       // (a site the way up passes through always tries for one)
       const on = this.routeIn(si, sj);

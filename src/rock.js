@@ -208,6 +208,13 @@
     U.uPlace.value.set(T.summit.x, T.summit.y, T.summit.z, T.top);
     U.uStartA.value = T.start.a;
     U.uTiers.value.set(t[1][0], t[2][0], t[3][0], t[4][0]);
+    // (a world of its own stretches paints with theirs)
+    const L = (T.palette || ORDER).map((id) => PA.PLACES[id].look), C = (c, a) => c.setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace);
+    L.forEach((l, i) => {
+      C(U.uPWall.value[i], l.wall); C(U.uPSoil.value[i], l.soil); C(U.uPGrass.value[i], l.grass); C(U.uPAcc.value[i], l.accent); C(U.uPFlower.value[i], l.flower);
+      U.uPRock.value[i].set(l.rock === 'slate' ? 1 : 0, l.rock === 'sandstone' ? 1 : 0, l.rock === 'limestone' ? 1 : 0, l.rock === 'basalt' ? 1 : 0);
+      U.uPCov.value[i].set(l.moss || 0, l.snow || 0, l.sulfur || 0, l.wet || 0); U.uPMore.value[i].set(l.flowers || 0, l.lichen || 0, 0, 0);
+    });
   }
 
   // The rock is cut on a grid, but no mason cut it: every corner of the grid is pushed a little off true, sideways only,

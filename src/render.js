@@ -15,6 +15,18 @@
       float s = max(dot(d, uSunDir), 0.0);
       c += uSunCol * (pow(s, 5.0) * 0.10 + pow(s, 40.0) * 0.32) * uSunGlow;
       return c;
+    }
+    uniform float uCloudLo; uniform float uCloudHi; uniform float uCloudK; uniform vec3 uCloudCol;
+    // how much of a ray from y0 going dy per metre for len metres lies in the haar (its top and bottom heaving a little)
+    float paHaar(float y0, float dy, float len, vec2 at){
+      if (uCloudK <= 0.0) return 0.0;
+      float w = sin(at.x * 0.021 + 1.3) * sin(at.y * 0.017 - 0.4) + 0.5 * sin(at.x * 0.057 - at.y * 0.049);
+      float lo = uCloudLo + 1.6 * w, hi = uCloudHi + 2.4 * w;
+      if (abs(dy) < 1e-4) return (y0 > lo && y0 < hi) ? len : 0.0;
+      float t0 = (lo - y0) / dy, t1 = (hi - y0) / dy;
+      float a = clamp(min(t0, t1), 0.0, len), b = clamp(max(t0, t1), 0.0, len);
+      // (thicker in its middle than at its edges)
+      return (b - a) * (0.55 + 0.45 * smoothstep(0.0, 1.0, clamp(min(y0 + dy * (a + b) * 0.5 - lo, hi - y0 - dy * (a + b) * 0.5) / max(hi - lo, 1.0) * 3.0, 0.0, 1.0)));
     }`;
 
   function installFog() {
@@ -82,6 +94,8 @@
           gl_FragColor.rgb += fill - reflectedLight.indirectDiffuse - sunDD - 0.5 * (reflectedLight.directSpecular + reflectedLight.indirectSpecular); }
         #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT));
+        float haar = uCloudK * paHaar(cameraPosition.y, fogDir.y, max(fogD - 1.5, 0.0), cameraPosition.xz + vFogDir.xz * 0.5);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uCloudCol, 1.0 - exp(-haar));
       }
     #endif`;
   }
@@ -152,6 +166,8 @@
       wet: L.wet || 0, ice: L.ice ? 1 : 0, dark, sunDisc: clamp(L.sunI / 2.4, 0.3, 1.4), sunGlow: 0.5 + 0.25 * L.sunI,
       ridgeSnow: Math.max(L.snow || 0, P.tier >= 4 ? 0.7 : P.tier >= 3 ? 0.45 : 0.25), lampI: P.final ? 0 : 0.35 + 0.22 * P.tier, lampEl: lerp(0.07, 0.2, P.tier / 6),
       cloudY: extra && extra.cloudY !== undefined ? extra.cloudY : -100,
+      haar: extra && extra.cloud ? [extra.cloud.lo, extra.cloud.hi, L.haarK === undefined ? 0.07 : L.haarK] : [-200, -190, 0],
+      haarCol: LIN(L.haarCol || L.horizon).map((v, i) => lerp(v, LIN(L.sun)[i] * 0.4 + 0.5, L.haarCol ? 0 : 0.35)),
       moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1), mSquash: M.squash, mBox: M.box, mMax: M.max,
     };
   }
@@ -182,6 +198,8 @@
       const U = (this.U = Object.assign({
         uZenith: { value: col() }, uHorizon: { value: col() }, uAbyss: { value: col() }, uSunDir: { value: v3(0, 1, 0) }, uSunCol: { value: col() }, uSunGlow: { value: 1 },
         uFogA: { value: 0.01 }, uFogB: { value: 0.01 }, uFogY: { value: 0 }, uTime: { value: 0 }, uPx: { value: 500 },
+        // the haar: a layer of cloud lying over the land between two heights, and how thick it is (0: none)
+        uCloudLo: { value: -200 }, uCloudHi: { value: -190 }, uCloudK: { value: 0 }, uCloudCol: { value: col() },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
         uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 },
@@ -264,6 +282,8 @@
               vec3 cc = mix(uAbyss * 0.7, uHorizon * 1.05 + uSunCol * 0.14, smoothstep(0.3, 0.72, n) * lit);
               c = mix(c, cc, uClouds * exp(-t * 0.0011) * (1.0 - smoothstep(-0.12, -0.01, d.y)));
             }
+            // the haar between the eye and the sky: from under it, a grey lid; from inside it, all grey
+            if (uCloudK > 0.0) c = mix(c, uCloudCol, 1.0 - exp(-uCloudK * paHaar(uCam.y, d.y, 4000.0, uCam.xz)));
             { float ld = dot(d, uLampDir);
               if (ld > 0.99) {
                 float tw = 0.8 + 0.2 * sin(uTime * 2.3) * sin(uTime * 5.1);
@@ -620,6 +640,7 @@
       U.uSunDir.value.set(c.sunDir[0], c.sunDir[1], c.sunDir[2]).normalize();
       U.uSunCol.value.setRGB(c.sun[0], c.sun[1], c.sun[2]); U.uSunGlow.value = c.sunGlow;
       U.uFogA.value = c.fog; U.uFogB.value = c.fogFall; U.uWet.value = c.wet; U.uIce.value = c.ice;
+      U.uCloudLo.value = c.haar[0]; U.uCloudHi.value = c.haar[1]; U.uCloudK.value = c.haar[2]; U.uCloudCol.value.setRGB(c.haarCol[0], c.haarCol[1], c.haarCol[2]);
       S.uStars.value = c.stars; S.uClouds.value = c.clouds; S.uCirrus.value = c.cirrus; S.uCloudY.value = c.cloudY; S.uSunDisc.value = c.sunDisc; S.uRidgeSnow.value = c.ridgeSnow;
       S.uLampI.value = c.lampI; S.uLampDir.value.set(0.12, c.lampEl, -1).normalize();
       this.sun.color.setRGB(c.sun[0], c.sun[1], c.sun[2]); this.sun.intensity = c.sunI;
