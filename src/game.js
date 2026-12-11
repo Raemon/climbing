@@ -45,10 +45,10 @@
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'mountain' }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'mountain' }, saved.set || {});
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
-      this.R = new PA.Renderer(this.canvas, { quality: this.set.quality });
+      this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style });
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
@@ -175,6 +175,11 @@
       const Q = ['low', 'medium', 'high', 'ultra'], q = $('o-quality');
       q.value = Math.max(0, Q.indexOf(S.quality));
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
+      // how the mountain is drawn: the name of the style shows beside its slider
+      const ST = PA.STYLE_ORDER, st = $('o-style'), stName = $('o-style-name'), syncStyle = () => { stName.textContent = PA.STYLES[S.style] ? PA.STYLES[S.style].name : ''; };
+      st.value = Math.max(0, ST.indexOf(S.style));
+      st.addEventListener('input', () => { S.style = ST[+st.value]; this.R.setStyle(S.style); syncStyle(); this.save(); });
+      syncStyle();
       sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
       this.syncView = sw('o-view', 'view', 'third', 'first');
       $('keys').innerHTML = WASD + K('Shift') + GAP + K('Space') + GAP + K('Ctrl') + GAP + MS('l') + MS('r') + GAP + K('Esc') + GAP + K('P') + GAP + K('V') + GAP + K('Tab');

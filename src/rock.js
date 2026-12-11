@@ -210,16 +210,39 @@
     U.uTiers.value.set(t[1][0], t[2][0], t[3][0], t[4][0]);
   }
 
+  // The rock is cut on a grid, but no mason cut it: every corner of the grid is pushed a little off true, sideways only,
+  // so faces lean and bulge and edges wander while every top stays level where a foot or a hand goes. The push is
+  // blended straight between grid corners (and a coarser grid of whole multiples of it), so a corner that lies part way
+  // along another face's edge moves exactly as that edge does, and no crack opens between them. uJit: how far.
+  const DISP = `
+    uniform float uJit;
+    float paLH(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+    vec3 paLat(vec3 q){
+      vec3 i = floor(q), f = q - i, s = vec3(0.0);
+      for (int k = 0; k < 8; k++) {
+        vec3 o = vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1)), c = i + o;
+        vec3 w = mix(1.0 - f, f, o);
+        s += w.x * w.y * w.z * (vec3(paLH(c), paLH(c + 19.19), paLH(c + 41.7)) - 0.5);
+      }
+      return s * 2.0;
+    }
+    vec3 paDisp(vec3 p, float kind){
+      if (uJit <= 0.0) return vec3(0.0);
+      if (kind > 3.5 && kind < 4.5) return paLat(p / 6.0) * vec3(1.2, 0.0, 1.2) * uJit;
+      vec3 a = paLat(p / vec3(0.5, 0.25, 0.5)), b = paLat(p / vec3(1.5, 0.75, 1.5) + 7.0);
+      return vec3(a.x * 0.034 + b.x * 0.055, 0.0, a.z * 0.034 + b.z * 0.055) * uJit;
+    }`;
+
   // Every mark below is fixed to the world at its own size. One too small to see from here gives way to its own average
   // colour (paVis), so the rock keeps its colour and look as the climber comes nearer and only gains detail.
   const STONE = `
     varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;
-    uniform float uTime, uIce, uWet;
+    uniform float uTime, uIce, uWet, uFacet, uHatch;
     uniform vec3 uPWall[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
     uniform vec4 uPRock[8]; uniform vec4 uPCov[8]; uniform vec4 uPMore[8];
     uniform vec4 uPlace; uniform vec4 uTiers; uniform float uStartA;
     ${NOISE}
-    float paRough = 0.9; vec3 paEmit = vec3(0.0); float paH = 0.0; float paPx = 0.01; float paHi = 0.0; float paInkK = 1.0;
+    float paRough = 0.9; vec3 paEmit = vec3(0.0); float paH = 0.0; float paPx = 0.01; float paHi = 0.0; float paInkK = 1.0; vec2 paHUV = vec2(0.0);
     vec3 paBump(vec3 sp, vec3 sn, float h){
       vec3 sx = dFdx(sp), sy = dFdy(sp), r1 = cross(sy, sn), r2 = cross(sn, sx);
       float det = dot(sx, r1); vec2 dh = vec2(dFdx(h), dFdy(h));
@@ -504,8 +527,8 @@
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;' + DISP)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y);');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + STONE)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -516,6 +539,7 @@
             paInkK = 1.0 - 0.75 * smoothstep(10.0, 60.0, length(vViewPosition));
             float su = an.x > an.z ? P.z : P.x;
             vec2 wuv = vec2(su, P.y), tuv = P.xz;
+            paHUV = an.y > 0.6 ? tuv : wuv;
             if (kind < 1.5 || (kind > 3.5 && kind < 4.5)) { // the mountain: rock, the holds on it, the far slopes
               float far = step(3.5, kind), hold = step(0.5, kind) * (1.0 - far);
               // the block (voxel) this point is on: everything about its colour and what lies on it is drawn once for
@@ -620,6 +644,10 @@
             }
           }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = paRough;')
+        // where the rock was pushed off true, each face is lit as the flat facet it now is
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          if (uFacet > 0.0) { vec3 fN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); fN *= sign(dot(fN, normal) + 1e-6);
+            normal = normalize(mix(normal, fN, uFacet)); nonPerturbedNormal = normal; }`)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = paBump(-vViewPosition, normal, paH);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;');
     };
@@ -627,5 +655,20 @@
     return m;
   }
 
-  PA.Rock = { Geo, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, setThree: (T) => { THREE = T; } };
+  // the shadow pass sees the rock where it is drawn
+  function stoneDepthMaterial(U) {
+    THREE = root.THREE;
+    const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uJit = U.uJit;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc;' + DISP)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += paDisp(position, aMisc.y);');
+    };
+    m.customProgramCacheKey = () => 'pa-stone-depth';
+    m.userData.keep = true;
+    return m;
+  }
+
+  PA.Rock = { Geo, stoneDepthMaterial, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, setThree: (T) => { THREE = T; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
