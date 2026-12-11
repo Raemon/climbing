@@ -95,15 +95,15 @@
     ultra: { scale: 2.0, msaa: 4, shadow: 4096, rays: true, motes: 1, grass: 1.3 },
   };
 
-  // How the mountain is drawn. jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
+  // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
   // the flat it is; hatch: strokes over what is in shade; wob/boil/lineVar: how the pen wanders off the edge, how
   // often it redraws, how its weight varies; paper/canvas/paperCol: what it is drawn on; poster/dot/mis: a few inks
   // printed in a dot screen, the line off the fill; kuw: paint laid in strokes; inkK: the weight of the line; sat
   const STYLES = {
-    ink: { name: 'Ink', jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.75 },
-    sketch: { name: 'Sketchbook', jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
-    gouache: { name: 'Gouache', jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
-    riso: { name: 'Riso', jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
+    ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.75 },
+    sketch: { name: 'Sketchbook', bevel: 0.7, jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
+    gouache: { name: 'Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
+    riso: { name: 'Riso', bevel: 0.6, jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
   };
   const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'riso'];
 
@@ -184,7 +184,7 @@
         uFogA: { value: 0.01 }, uFogB: { value: 0.01 }, uFogY: { value: 0 }, uTime: { value: 0 }, uPx: { value: 500 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 },
+        uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -377,7 +377,7 @@
     setStyle(name) {
       const S = STYLES[name] || STYLES.sketch, U = this.U, F = this.mFinal.uniforms;
       this.style = STYLES[name] ? name : 'sketch';
-      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch;
+      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0;
       F.uWob.value = S.wob; F.uBoil.value = S.boil; F.uLineVar.value = S.lineVar; F.uPaper.value = S.paper; F.uCanvas.value = S.canvas;
       F.uPaperCol.value.setRGB(S.paperCol[0], S.paperCol[1], S.paperCol[2]); F.uPoster.value = S.poster; F.uDot.value = S.dot; F.uMis.value = S.mis;
       F.uKuw.value = S.kuw; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat;
@@ -869,6 +869,9 @@
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(M.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
+      yield;
+      // the edges blunted, as far as the style asks (uBevel)
+      g.setAttribute('aBevel', new THREE.BufferAttribute(yield* PA.Rock.bevelIt(M.pos, M.nrm, 0.1, 0.025), 3));
       g.computeBoundingSphere();
       const mat = PA.Rock.stoneMaterial(U), group = new THREE.Group();
       const mesh = new THREE.Mesh(g, mat);

@@ -215,7 +215,7 @@
   // blended straight between grid corners (and a coarser grid of whole multiples of it), so a corner that lies part way
   // along another face's edge moves exactly as that edge does, and no crack opens between them. uJit: how far.
   const DISP = `
-    uniform float uJit;
+    uniform float uJit, uBevel; attribute vec3 aBevel;
     float paLH(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
     vec3 paLat(vec3 q){
       vec3 i = floor(q), f = q - i, s = vec3(0.0);
@@ -528,7 +528,7 @@
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;' + DISP)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y);');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + STONE)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -655,20 +655,105 @@
     return m;
   }
 
+  // How far each corner of a tile's voxel rock would draw back to blunt the edges it stands on: the upright arrises of a
+  // block by up to ra, the lips over a top by no more than rl (a hand takes the lip where it truly is), and nothing in
+  // an inner corner. Only ever sideways, so tops stay level, and never more than a share of the face it draws back
+  // across, so a nub a fingertip deep is not turned inside out. How far varies from corner to corner, as if chipped.
+  // A corner lying part way along another face's edge goes where that edge goes, so no crack opens.
+  // pos: the tile's triangles, three corners each; nrm: one axis normal per corner. Returns a push per corner.
+  function* bevelIt(pos, nrm, ra, rl) {
+    const n = pos.length / 3, Q = 1000, key = (i) => Math.round(pos[i * 3] * Q) + ',' + Math.round(pos[i * 3 + 1] * Q) + ',' + Math.round(pos[i * 3 + 2] * Q);
+    const id = new Int32Array(n), map = new Map(), P = [];
+    for (let i = 0; i < n; i++) {
+      const k = key(i); let u = map.get(k);
+      if (u === undefined) { u = P.length / 3; map.set(k, u); P.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); }
+      id[i] = u;
+      if ((i & 32767) === 32767) yield;
+    }
+    const nu = P.length / 3, mask = new Uint8Array(nu), lip = new Uint8Array(nu);
+    // the six axis normals as bits: +x -x +y -y +z -z
+    const bit = (i) => { const x = nrm[i * 3], y = nrm[i * 3 + 1], z = nrm[i * 3 + 2]; return x > 0 ? 0 : x < 0 ? 1 : y > 0 ? 2 : y < 0 ? 3 : z > 0 ? 4 : 5; };
+    const AX = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    for (let i = 0; i < n; i++) mask[id[i]] |= 1 << bit(i);
+    const amt = new Float32Array(nu * 4), cap = new Float32Array(nu * 4).fill(1e9); // per +x -x +z -z
+    const HB = [0, 1, 4, 5];
+    for (let t = 0; t < n; t += 3) {
+      if ((t & 32767) < 3) yield;
+      const b = bit(t), cx = (pos[t * 3] + pos[t * 3 + 3] + pos[t * 3 + 6]) / 3, cy = (pos[t * 3 + 1] + pos[t * 3 + 4] + pos[t * 3 + 7]) / 3, cz = (pos[t * 3 + 2] + pos[t * 3 + 5] + pos[t * 3 + 8]) / 3;
+      for (let c = 0; c < 3; c++) {
+        const v = id[t + c], m = mask[v], vx = P[v * 3], vy = P[v * 3 + 1], vz = P[v * 3 + 2];
+        for (let h = 0; h < 4; h++) {
+          const nb = HB[h];
+          if (nb === b || !(m & (1 << nb))) continue;
+          const A = AX[nb], d = (cx - vx) * A[0] + (cy - vy) * A[1] + (cz - vz) * A[2];
+          if (d > -2e-3) continue;
+          // this face lies back from the plane of a face beside it: the edge between them stands out
+          amt[v * 4 + h] = Math.max(amt[v * 4 + h], b === 2 || b === 3 ? rl : ra);
+          if (b === 2) lip[v] = 1;
+          cap[v * 4 + h] = Math.min(cap[v * 4 + h], -d * 3 * 0.35);
+        }
+      }
+    }
+    const D = new Float32Array(nu * 3);
+    for (let v = 0; v < nu; v++) {
+      if (!(amt[v * 4] || amt[v * 4 + 1] || amt[v * 4 + 2] || amt[v * 4 + 3])) continue;
+      const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2], k = 0.45 + 0.9 * vnoise(x * 2.3, y * 3.1, z * 2.3);
+      for (let h = 0; h < 4; h++) {
+        const a = Math.min(amt[v * 4 + h] * k, cap[v * 4 + h]);
+        if (a > 0) { const A = AX[HB[h]]; D[v * 3] -= A[0] * a; D[v * 3 + 2] -= A[2] * a; }
+      }
+      // on a lip, wherever the corners beside it go, no further back than rl
+      const m = Math.hypot(D[v * 3], D[v * 3 + 2]);
+      if (lip[v] && m > rl * k) { D[v * 3] *= (rl * k) / m; D[v * 3 + 2] *= (rl * k) / m; }
+    }
+    // corners part way along another face's edge follow that edge
+    const lines = new Map(), lk = (ax, i, j) => ax + ':' + i + ',' + j;
+    for (let t = 0; t < n; t += 3) for (let c = 0; c < 3; c++) {
+      if (c === 0 && (t & 32767) < 3) yield;
+      const a = id[t + c], b = id[t + (c + 1) % 3];
+      for (let ax = 0; ax < 3; ax++) {
+        const o1 = (ax + 1) % 3, o2 = (ax + 2) % 3;
+        if (Math.abs(P[a * 3 + o1] - P[b * 3 + o1]) > 1e-4 || Math.abs(P[a * 3 + o2] - P[b * 3 + o2]) > 1e-4) continue;
+        const lo = P[a * 3 + ax] < P[b * 3 + ax] ? a : b, hi = lo === a ? b : a;
+        if (P[hi * 3 + ax] - P[lo * 3 + ax] < 2e-3) continue;
+        const K2 = lk(ax, Math.round(P[a * 3 + o1] * Q), Math.round(P[a * 3 + o2] * Q));
+        let L = lines.get(K2); if (!L) lines.set(K2, (L = []));
+        L.push(lo, hi);
+      }
+    }
+    for (let pass = 0; pass < 2; pass++) for (let v = 0; v < nu; v++) for (let ax = 0; ax < 3; ax++) {
+      if (ax === 0 && (v & 16383) === 16383) yield;
+      const o1 = (ax + 1) % 3, o2 = (ax + 2) % 3, L = lines.get(lk(ax, Math.round(P[v * 3 + o1] * Q), Math.round(P[v * 3 + o2] * Q)));
+      if (!L) continue;
+      const p = P[v * 3 + ax];
+      for (let e = 0; e < L.length; e += 2) {
+        const lo = L[e], hi = L[e + 1], a = P[lo * 3 + ax], b = P[hi * 3 + ax];
+        if (p <= a + 1e-3 || p >= b - 1e-3) continue;
+        const f = (p - a) / (b - a);
+        for (let q = 0; q < 3; q++) D[v * 3 + q] = D[lo * 3 + q] + (D[hi * 3 + q] - D[lo * 3 + q]) * f;
+      }
+    }
+    const out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const v = id[i]; out[i * 3] = D[v * 3]; out[i * 3 + 1] = D[v * 3 + 1]; out[i * 3 + 2] = D[v * 3 + 2]; }
+    return out;
+  }
+
+  function bevel(pos, nrm, ra, rl) { const it = bevelIt(pos, nrm, ra, rl); let r; while (!(r = it.next()).done); return r.value; }
+
   // the shadow pass sees the rock where it is drawn
   function stoneDepthMaterial(U) {
     THREE = root.THREE;
     const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     m.onBeforeCompile = (s) => {
-      s.uniforms.uJit = U.uJit;
+      s.uniforms.uJit = U.uJit; s.uniforms.uBevel = U.uBevel;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec4 aMisc;' + DISP)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += paDisp(position, aMisc.y);');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += paDisp(position, aMisc.y) + aBevel * uBevel;');
     };
     m.customProgramCacheKey = () => 'pa-stone-depth';
     m.userData.keep = true;
     return m;
   }
 
-  PA.Rock = { Geo, stoneDepthMaterial, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, setThree: (T) => { THREE = T; } };
+  PA.Rock = { Geo, stoneDepthMaterial, bevel, bevelIt, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, setThree: (T) => { THREE = T; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
