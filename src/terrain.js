@@ -72,7 +72,7 @@
 
     // pockets: hand-sized holes on a jittered lattice; dense in places, and in others so far apart that the
     // climber has to throw for the next one
-    sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < -0.22; }
+    sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut; }
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
@@ -124,7 +124,7 @@
       };
     }
     // where the first hold is out of reach from the ground: jump for it, or kick off the wall
-    blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > 0.42; }
+    blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > this.T.blankCut; }
     lean(x, z) { return clamp(0.1 + 0.8 * this.N.n2(x / 55 - 13, z / 55 + 6), 0, 0.85); }
 
     // r: how far up the riser (0 at its foot, 1 at its top); base: the height of its foot; the rest from SHAPES: how
@@ -1186,6 +1186,10 @@
   // (a waymark stands on a bench under a riser at least this tall)
   Terrain.prototype.markDrop = 3.5;
   Terrain.prototype.shapeV = SHAPE_V;
+  // how much of a face is sparse (pockets, insets and nubs far apart, to throw for) and how much of a riser's foot is
+  // kept blank (jump for the first hold, or kick off the wall): the lower sparseCut and blankCut, the more of each
+  Terrain.prototype.sparseCut = -0.22;
+  Terrain.prototype.blankCut = 0.42;
   Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
   Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES });
   PA.Terrain = Terrain;

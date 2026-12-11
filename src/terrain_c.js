@@ -14,12 +14,13 @@
   const Terrain = PA.Terrain;
   const PEAK = 115, RAD = 380;
 
-  // the stretches' cliffs are the mountain's, smoothed: risers leaning out less, plainer faces, wider level tops, the
-  // benches ramps (no terraces, columns or jointed blocks), and fewer gullies, bumps, crevasses and boulders
+  // the stretches' cliffs are the mountain's, with smoother ground: wider level tops, the benches ramps (no terraces,
+  // columns or jointed blocks), and fewer gullies, bumps, crevasses and boulders. The risers themselves are no kinder:
+  // every one leans out, most of them further than the mountain's.
   const SHAPES = {};
   for (const k in Terrain.SHAPES) {
     const o = Object.assign({}, Terrain.SHAPES[k]);
-    o.lean *= 0.5; o.rough *= 0.6; o.cap *= 1.3; o.fine *= 0.4; o.gully *= 0.35; o.step = 0; o.cols = 0; o.joint = 0;
+    o.lean = Math.max(0.6, o.lean * 1.25); o.rough *= 0.8; o.cap *= 1.3; o.fine *= 0.4; o.gully *= 0.35; o.step = 0; o.cols = 0; o.joint = 0;
     o.flute *= 0.5; o.bump *= 0.4; o.crev *= 0.6; o.blk *= 0.35;
     SHAPES[k] = o;
   }
@@ -47,9 +48,9 @@
       return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
     }
 
-    // The bands, bottom up, each ending in a riser of five to seven metres, as tall as the mountain's (too tall to get
+    // The bands, bottom up, each ending in a riser of six to eight metres, taller than the mountain's (too tall to get
     // up without hands, or something built to get up by); now and then a taller band, whose bench climbs further
-    // before its riser. And where one stretch gives way to the next (TIERS), a cliff of eight and a half to ten metres
+    // before its riser. And where one stretch gives way to the next (TIERS), a cliff of nine and a half to twelve metres
     // stands across the edge, its bench below at least a few metres deep: every stretch is left by climbing one, and
     // none of the courses at a riser's foot is laid against one (see faceOf). Half the stretches have one more riser
     // below that, with a bench between; the others are one long bench under their cliff. (zoneBand: the bands whose
@@ -57,17 +58,17 @@
     bands() {
       const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = Terrain.TIERS.slice(1).map((t) => t[0] * this.top);
       this.zoneBand = [];
-      let at = -7.6, k = 0, R = lerp(8.5, 10, rb.range(0, 1)), more = rb.chance(0.5);
+      let at = -7.6, k = 0, R = lerp(9.5, 12, rb.range(0, 1)), more = rb.chance(0.5);
       for (let i = 0; i < 80; i++) {
         const r1 = rb.range(0, 1), r2 = rb.range(0, 1), tall = rb.chance(0.25);
         let bh, bt;
         if (i === 0) { bh = 7.6; bt = 0.1; }
         else {
-          bh = tall ? lerp(12, 16, r1) : lerp(8, 11.5, r1);
-          let rise = lerp(5.2, 6.6, r2);
+          bh = tall ? lerp(13, 17, r1) : lerp(9.5, 13, r1);
+          let rise = lerp(6, 8, r2);
           if (k < edges.length && (!more || at + bh > edges[k] - R / 2 - 3.5)) {
             bh = edges[k] + R / 2 - at; rise = R;
-            this.zoneBand.push(i); k++; R = lerp(8.5, 10, rb.range(0, 1)); more = rb.chance(0.5);
+            this.zoneBand.push(i); k++; R = lerp(9.5, 12, rb.range(0, 1)); more = rb.chance(0.5);
           }
           bt = 1 - rise / bh;
         }
@@ -146,6 +147,10 @@
     }
   }
   TerrainC.prototype.erode = 1.4;
+  // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
+  // blank
+  TerrainC.prototype.sparseCut = 0.02;
+  TerrainC.prototype.blankCut = 0.2;
   TerrainC.prototype.shapeV = SHAPE_V;
   // what is built on the Fells: courses, more of them, and one of each on the shore
   TerrainC.prototype.courses = true;
