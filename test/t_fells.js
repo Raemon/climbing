@@ -49,8 +49,9 @@ const names = (res) => res.events.map((e) => e.type).filter((e) => e !== 'step')
 
 // Across a bench of the Terraces or the Vents along the stretch of the way on it: from where the way comes up onto it
 // to the foot of the riser above, within 8 m of where the way climbs it, keeping within FC of the way, on a half-metre
-// grid of the ground. walk: walking (half a metre up a cell), dropping (four and a half down) and catching or kicking up
-// a wall (2.8 m, to the next cell) gets there; leap: so does that and leaping (2.5 m across and a metre up, or 2 m
+// grid of the ground. walk: walking (half a metre up a cell, or a stride of up to a metre over a gap to ground no more
+// than half a metre up or a metre down), dropping (four and a half down) and catching or kicking up a wall (2.8 m, to
+// the next cell) gets there; leap: so does that and leaping (2.5 m across and a metre up, or 2 m
 // across to catch a lip 2 m up), too.
 function across(T, way, leaps) {
   const CELL = 0.5, E = way[way.length - 1], A = way[1], n = A.n;
@@ -72,17 +73,18 @@ function across(T, way, leaps) {
     if ((da || db) && d <= 2.5) ring.push([da, db, Math.abs(da) + Math.abs(db) === 1 ? 2.8 : d <= 2.01 ? 2 : 1]);
   }
   const step = [[1, 0, 2.8], [-1, 0, 2.8], [0, 1, 2.8], [0, -1, 2.8]];
+  for (let db = -2; db <= 2; db++) for (let da = -2; da <= 2; da++) if (Math.abs(da) + Math.abs(db) > 1 && Math.hypot(da, db) * CELL <= 1.01) step.push([da, db, 0.5, -1]);
   const bfs = (leap) => {
     const seen = new Uint8Array(nx * nz), s0 = Math.floor((A.z - z0) / CELL) * nx + Math.floor((A.x - x0) / CELL), Q = [s0];
     seen[s0] = 1;
     for (let h = 0; h < Q.length; h++) {
       const c = Q[h], a = c % nx, b = (c - a) / nx;
       if (goal[c]) return true;
-      for (const [da, db, up] of leap ? ring : step) {
+      for (const [da, db, up, down = -4.6] of leap ? ring : step) {
         const a2 = a + da, b2 = b + db;
         if (a2 < 0 || b2 < 0 || a2 >= nx || b2 >= nz) continue;
         const c2 = b2 * nx + a2, dh = H[c2] - H[c];
-        if (seen[c2] || !IN[c2] || dh < -4.6 || dh > up) continue;
+        if (seen[c2] || !IN[c2] || dh < down || dh > up) continue;
         seen[c2] = 1; Q.push(c2);
       }
     }
