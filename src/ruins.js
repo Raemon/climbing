@@ -87,6 +87,8 @@
     crown: { memorial: 3, shrine: 2, camp: 1, pack: 2 },
     summit: { shrine: 1 },
   };
+  // in a wild place (the Fells) nothing built, and no ladders: only what climbers leave behind them
+  const WILD_SCENES = { camp: 2, pack: 2, bones: 1 };
   // how often a site has a broken ledge, stretch by stretch
   const LEDGES = { cistern: 0.5, galleries: 1, aviary: 0.7, foundry: 1, choir: 0.7, glass: 0.7, crown: 0.6, summit: 0 };
   // those that stand at the foot of a riser
@@ -190,10 +192,11 @@
         const x = (si + r.range(0.1, 0.9)) * SITE, z = (sj + r.range(0.1, 0.9)) * SITE, C = T.crevasseAt(x, z);
         if (C.inside && C.depth > 8 && C.hw > 0.9) cv = [x, z];
       }
-      const first = cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
+      // (in a wild place (the Fells) nothing is built: only an old tree now and then at a riser's foot)
+      const first = T.wild ? 'riser' : cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
       for (let tries = 0; tries < 12 && !out.some((o) => o.kind !== 'ledge' && !o.course); tries++) {
         // if what was wanted will not fit anywhere here, settle for something else
-        const want = tries < 6 ? first : first === 'bench' ? 'riser' : 'bench';
+        const want = tries < 6 || T.wild ? first : first === 'bench' ? 'riser' : 'bench';
         let x = cv && want === 'cross' ? cv[0] : (si + r.range(0.15, 0.85)) * SITE, z = cv && want === 'cross' ? cv[1] : (sj + r.range(0.15, 0.85)) * SITE;
         let g = this.ground(x, z);
         if (g.h < 2.5 || g.drop < 3) continue;
@@ -207,7 +210,7 @@
         let ok = false;
         if (want === 'cross') ok = g.crev.hw > 0 && this.crossing(D, g);
         else if (g.crev.hw > 0) ok = false;
-        else if (want === 'riser') ok = g.drop > 5 && g.above > 0.7 && g.above < 2.4 && this[r.pick(['cave', 'cave', 'cave', 'tree', 'tree', 'facing', 'facing', 'scaffold', 'scaffold', 'scaffold'])](D, g);
+        else if (want === 'riser') ok = g.drop > 5 && g.above > 0.7 && g.above < 2.4 && this[T.wild ? 'tree' : r.pick(['cave', 'cave', 'cave', 'tree', 'tree', 'facing', 'facing', 'scaffold', 'scaffold', 'scaffold'])](D, g);
         else ok = this.building(D, g);
         if (!ok) continue;
         const R = D.finish();
@@ -224,7 +227,7 @@
         g = this.ground(x, z);
         if (g.crev.hw > 0 || g.above < 0.7 || g.above > 2.4) continue;
         const D = new Draft(T, PA.hashInt(seed, tries + 101), x, z);
-        if (!this[r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
+        if (!this[T.wild ? 'tree' : r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
         const R = D.finish();
         if (R && !this.crowds(out, R, 2) && !this.coursed(si, sj, R)) out.push(R);
       }
@@ -842,7 +845,7 @@
         near = Math.min(near, Math.hypot(cx - ax - dx * t, cz - az - dz * t));
       }
       if (!r.chance(near < 30 ? 0.6 : 0.25)) return;
-      const place = T.placeAt(cx, T.height(cx, cz), cz), W = SCENES[place] || SCENES.cistern;
+      const place = T.placeAt(cx, T.height(cx, cz), cz), W = T.wild ? WILD_SCENES : SCENES[place] || SCENES.cistern;
       const kind = r.weighted(Object.entries(W)), foot = RISER_SCENES.has(kind);
       for (let tries = 0; tries < 10; tries++) {
         let x = (si + r.range(0.15, 0.85)) * SITE, z = (sj + r.range(0.15, 0.85)) * SITE, g = this.ground(x, z);
