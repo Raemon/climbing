@@ -11,8 +11,30 @@
   'use strict';
   const PA = root.PA;
   const { clamp, lerp, smoothstep } = PA;
-  const Terrain = PA.Terrain;
+  const Terrain = PA.Terrain, LAID = Terrain.LAID, UDIR = Terrain.UDIR;
   const PEAK = 115, RAD = 380;
+  // The Terraces are a field of pillars: round stacks of rock on a jittered grid of hexagons PC apart, their tops at
+  // different heights, at least PGAP apart (never so close that a body could step across), over gaps PDEEP deep: the
+  // lowest pillars a kick up from the gaps, to climb back onto, but not the bench. A strip PLIP wide is left whole at
+  // the top of each riser, to come up onto, and PFOOT at the foot of the next, to climb from; the gaps sink PSINK
+  // deeper over the last pillars before that, out of a kick's reach, so that the way on is over the pillars and not
+  // along the gaps between. (All in metres along the bench.)
+  const PC = 4.6, PJ = 0.35, PGAP = 0.9, PDEEP = 3.25, PSINK = 1.5, PLIP = 3, PFOOT = 2.5, POFF = [-1, -0.5, 0, 0, 0.5, 1, 1.5];
+  // The Vents are cut by fissures along the benches, VDEEP deep and seven to nine metres wide (too wide to cross
+  // but by running along a wall and leaping off it to another: the crossings, below), the first VLIP up from the lip
+  // of the riser below, then one to every 9 + VRIB metres up the bench (a rib VRIB wide or a little more between),
+  // wherever there is room for it and VFOOT more before the riser above; where there is not, it ends square.
+  const VLIP = 6, VRIB = 7, VFOOT = 3.5, VDEEP = 6, VRAMP = 6;
+  // (the crossings: one to a cell of a grid XG across at most, none within XS of another nor the ground it squares
+  // near another's; fins FD apart, the second tapering over FE; the fissure squared XW out beyond the face of each, far
+  // enough that nothing there is a wall to run along straight off the back of a fin)
+  const XG = 18, XS = 12, FD = 3.5, FE = 2, XW = 3.5;
+  const snapH = (v) => Math.round(v * 2) / 2, qy = (v) => Math.floor(v / Terrain.YL) * Terrain.YL;
+  // A waymark in the Terraces stands on a stack of its own, broader than the rest (MESA across, within a lumpy edge),
+  // with the pillars kept PGAP clear of it.
+  const MESA = 5.5, EDGE = 30;
+  // (the bench's distances (benchAt) are measured on a grid BG apart, in BS steps each way)
+  const BG = 3, BS = 8;
 
   // the stretches' cliffs are the mountain's, smoothed: risers leaning out less, plainer faces, wider level tops, the
   // benches ramps (no terraces, columns or jointed blocks), and fewer gullies, bumps, crevasses and boulders
@@ -82,7 +104,7 @@
       const S = this.summit;
       if (!this.zoneBand || !S) return super.placeAt(x, y, z);
       if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
-      const U = this.heightG(x, z, this._pg || (this._pg = new Float64Array(this._g.length)))[4];
+      const U = this.bandAt(x, z);
       let k = 0;
       for (let i = 0; i < this.zoneBand.length; i++) if (U >= this.zoneBand[i] + 1) k = i + 1;
       const tier = Terrain.TIERS[Math.min(k, Terrain.TIERS.length - 1)];
@@ -114,9 +136,458 @@
         if (near && tries < 36) continue;
         this.start = { x, z, y, a };
         this.pads.push({ x, z, y: Math.max(2.2, y), r: 4 });
+        this.fields = true;
         return;
       }
       super.findStart(r);
+      this.fields = true;
+    }
+
+    // The waymarks, as on the mountain, but in the Vents only where none of a fissure is near (a tree and the camp at
+    // its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
+    findMarks(r) {
+      // (the Vents' ways over the fissures are laid once the marks are set, and kept clear of them; where fewer than
+      // four are found, a few more tries, the most found kept)
+      super.findMarks(r);
+      let best = this.marks;
+      for (let t = 0; t < 6 && best.length < 4; t++) {
+        super.findMarks(new PA.RNG(PA.hashInt(this.seed, 0x3a1 + t)));
+        if (this.marks.length > best.length) best = this.marks;
+      }
+      this.marks = best;
+      this.finsOn = true;
+      const g = new Float64Array(this._g.length);
+      this.mesas = [];
+      for (const m of this.marks) {
+        if (this.fieldAt(m.x, m.z, super.heightG(m.x, m.z, g)[4]) !== 'pillars') continue;
+        this.mesas.push({ x: m.x, z: m.z, top: Math.floor(g[0] / Terrain.YL) * Terrain.YL, ph: (m.n * 2.3) % 6.28 });
+      }
+      for (const m of this.marks) m.y = this.height(m.x, m.z);
+    }
+    // Below the Glass, each mark stands well inside the fields' side of the mountain (EDGE metres from where it gives
+    // way to the Aviary's and the Choir's), so the way up keeps to the Terraces and the Vents and can't skirt them.
+    markFits(x, z) {
+      const g = this._mf || (this._mf = new Float64Array(this._g.length)), U = this.heightG(x, z, g)[4];
+      let k = 0;
+      for (let i = 0; i < this.zoneBand.length; i++) if (U >= this.zoneBand[i] + 1) k = i + 1;
+      if (k <= 3 && this.fieldSide(x, z) < EDGE) return false;
+      if (this.fieldAt(x, z, U) !== 'vents') return true;
+      for (let k = 0; k < 9; k++) {
+        const a = (k * Math.PI) / 4, d = k === 8 ? 0 : 4;
+        if (this.heightG(x + Math.cos(a) * d, z + Math.sin(a) * d, g)[LAID] === 1) return false;
+      }
+      return true;
+    }
+    // the mesa (x, z) is on, or null
+    mesaOver(x, z) {
+      for (const M of this.mesas || []) {
+        const dx = x - M.x, dz = z - M.z;
+        if (Math.hypot(dx, dz) < MESA * (1 + 0.08 * Math.sin(3 * Math.atan2(dz, dx) + M.ph))) return M;
+      }
+      return null;
+    }
+
+    // (which way the next mark, at about the height want, is looked for off the line from the last (px, pz) on by
+    // (dx, dz): below the Crown, away from the edge of the fields' side when that is near)
+    markSide(px, pz, dx, dz, want, side) {
+      if (want > this.B0[this.zoneBand[3] + 1]) return side;
+      const L = Math.hypot(dx, dz) || 1, mx = px + dx / 2, mz = pz + dz / 2, at = (s) => this.fieldSide(mx - (dz / L) * s * 40, mz + (dx / L) * s * 40);
+      return at(side) < EDGE && at(-side) > at(side) ? -side : side;
+    }
+    // how far (x, z) is inside the fields' side (sin of its bearing from the start's ≤ ¼; see placeAt), in metres
+    // from the nearer of the two lines out from the summit where that side ends; less than 0 outside it
+    fieldSide(x, z) {
+      const S = this.summit, r = Math.hypot(x - S.x, z - S.z), a = Math.atan2(z - S.z, x - S.x) - this.start.a;
+      let d = Infinity;
+      for (const e of [Math.asin(0.25), Math.PI - Math.asin(0.25)]) {
+        const D = Math.atan2(Math.sin(a - e), Math.cos(a - e));
+        d = Math.min(d, Math.abs(D) < Math.PI / 2 ? r * Math.abs(Math.sin(D)) : r);
+      }
+      return Math.sin(a) > 0.25 ? -d : d;
+    }
+
+    // the band coordinate at (x, z) (which the fields leave as it is: so worked out without them)
+    bandAt(x, z) { return super.heightG(x, z, this._pg || (this._pg = new Float64Array(this._g.length)))[4]; }
+    // which field (x, z) lies in, if any (see fieldAt)
+    fieldHere(x, z) { return this.fieldAt(x, z, this.bandAt(x, z)); }
+
+    // Which field (x, z) lies in, where U is its band coordinate: 'pillars' (the Terraces), 'vents', or null. By the
+    // stretch it is in (see placeAt), only once the start is known; never on the summit's dome.
+    fieldAt(x, z, U) {
+      if (!this.fields) return null;
+      let k = 0;
+      for (let i = 0; i < this.zoneBand.length; i++) if (U >= this.zoneBand[i] + 1) k = i + 1;
+      if (k !== 1 && k !== 2) return null;
+      const S = this.summit, a = Math.atan2(z - S.z, x - S.x) - this.start.a;
+      if (Math.sin(a) > 0.25) return null;
+      return k === 1 ? 'pillars' : 'vents';
+    }
+
+    // The ground with the fields laid over it: in the Terraces the pillars and the gaps between them, in the Vents the
+    // fissures and the fins standing up out of them, each laid exactly (out[LAID] 1); the rest of the bench in either
+    // kept as it is, narrow or not (2).
+    // (While the boulders are left out (_inBlk: finding one's top from the ground round it, or the ground under them
+    // for a course), the ground as it lies, without the fields: so nothing of the fields is ever worked out then.)
+    heightG(x, z, out) {
+      if (this._inBlk) return super.heightG(x, z, out);
+      out = this.fieldG(x, z, out);
+      if (this._fk === 'vents' && this.finsOn) this.fins(x, z, out);
+      return out;
+    }
+    // (the same without the Vents' fins; _fk: the field it is in)
+    fieldG(x, z, out) {
+      out = super.heightG(x, z, out);
+      this._fk = null;
+      if (!this.fields || out[5] < 4) return out;
+      const U = out[4], kind = (this._fk = this.fieldAt(x, z, U));
+      if (!kind) return out;
+      out[LAID] = 2;
+      if (kind === 'pillars') {
+        const d = this.benchAt(x, z, out), dA = d[1];
+        if (d[0] < PLIP || dA < PFOOT) return out;
+        const P = this.mesaOver(x, z) || this.pillarOver(x, z);
+        if (P) { out[0] = P.top; out[1] = out[2] = 0; } else out[0] -= PDEEP + PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
+        out[LAID] = 1;
+      } else {
+        // (by the distances measured down and up the bench: the band coordinate alone is no measure of metres)
+        const f = U - Math.floor(U);
+        if (f / out[6] < VLIP && (1 - f) / out[6] < VLIP) return out;
+        const d = this.benchAt(x, z, out), u = d[0] - VLIP;
+        if (u < 0) return out;
+        const w = this.ventWidth(x, z), per = 9 + VRIB, k = Math.floor(u / per), a = u - k * per;
+        const ux = out[UDIR], uz = out[UDIR + 1], g2 = this._fg || (this._fg = new Float64Array(this._g.length));
+        // (the fissure k is cut only where there is room for it and a ledge VFOOT wide past it, before the riser
+        // above: judged at its near side, so that where the bench narrows it ends square, all its width at once)
+        if (a < w + VRAMP) {
+          const sx = x - ux * a, sz = z - uz * a;
+          if (this.benchAt(sx, sz, super.heightG(sx, sz, g2))[1] < w + VFOOT) return out;
+        }
+        // (the ground at the near side of the fissure k, back down the bench)
+        const near = () => super.heightG(x - ux * (a + 0.5), z - uz * (a + 0.5), g2)[0];
+        if (a < w) {
+          // in the fissure: its floor VDEEP under the near side
+          out[0] = near() - VDEEP; out[1] = out[2] = 0; out[LAID] = 1;
+          return out;
+        }
+        // On the rib past it: where the bench is steep, the rib's near end is let down so that the far side of the
+        // fissure is no more than a metre and a half over the near; the rib climbs back up to the hill over VRAMP.
+        const r0 = a - w;
+        if (r0 >= VRAMP) return out;
+        const nr = near(), nf = super.heightG(x - ux * r0, z - uz * r0, g2)[0], dn = Math.max(0, nf - nr - 1.5), q = r0 / VRAMP;
+        if (dn > 0) {
+          out[0] -= dn * (1 - q * q * (3 - 2 * q));
+          const ds = (dn * 6 * q * (1 - q)) / VRAMP;
+          out[1] += ds * ux; out[2] += ds * uz;
+        }
+      }
+      return out;
+    }
+    // How far (x, z) is from the lip of the riser below, down the bench, and from the foot of the riser above, up it,
+    // in metres along the way the bands rise: [down, up]. Worked out on a grid BG apart (kept) and eased between, but
+    // where a corner of the grid lies in another band, at (x, z) itself. o: heightG at (x, z).
+    benchAt(x, z, o) {
+      const n = Math.floor(o[4]), i = Math.floor(x / BG), j = Math.floor(z / BG), fx = x / BG - i, fz = z / BG - j;
+      const a = this.benchNode(i, j), b = this.benchNode(i + 1, j), c = this.benchNode(i, j + 1), d = this.benchNode(i + 1, j + 1);
+      const r = this._bd || (this._bd = [0, 0]);
+      if (a[2] !== n || b[2] !== n || c[2] !== n || d[2] !== n) { const q = this.bench(x, z); r[0] = q[0]; r[1] = q[1]; return r; }
+      for (let k = 0; k < 2; k++) r[k] = lerp(lerp(a[k], b[k], fx), lerp(c[k], d[k], fx), fz);
+      return r;
+    }
+    benchNode(i, j) {
+      const M = this._bn || (this._bn = new Map()), key = (i + 32768) * 65536 + (j + 32768);
+      let v = M.get(key);
+      if (!v) { if (M.size > 200000) M.clear(); v = this.bench(i * BG, j * BG); M.set(key, v); }
+      return v;
+    }
+    // (stepping down the bench, and up it, in BS equal steps of the band coordinate, each as many metres as that step
+    // is at the rate the bands rise where it starts)
+    bench(x, z) {
+      const g = this._bg || (this._bg = new Float64Array(this._g.length));
+      super.heightG(x, z, g);
+      const n = Math.floor(g[4]), f = g[4] - n, out = [0, 0, n];
+      for (let s = 0; s < 2; s++) {
+        const df = (s ? 1 - f : f) / BS, sg = s ? 1 : -1;
+        let px = x, pz = z;
+        for (let k = 0; k < BS; k++) {
+          // (each step taken from its middle: half a step at the rate where it starts, then the whole at the middle's)
+          super.heightG(px, pz, g);
+          const h = df / 2 / Math.max(g[6], 1e-3);
+          super.heightG(px + sg * g[UDIR] * h, pz + sg * g[UDIR + 1] * h, g);
+          const m = df / Math.max(g[6], 1e-3);
+          out[s] += m; px += sg * g[UDIR] * m; pz += sg * g[UDIR + 1] * m;
+        }
+      }
+      return out;
+    }
+    // The Vents' ways over their fissures, one to a cell of a grid XG across at most, where a fissure passes through
+    // the cell near enough along a way of the grid: two fins of rock standing up out of it, FD apart across the way,
+    // the face of each toward the other sheer and straight. The first stands out four metres from the near side
+    // (from six metres back on the rib before it); the second from a metre past that to two and a half beyond the far
+    // side. The fissure is too wide to jump, or to cross by running along the first alone: a body runs along the
+    // first, leaps off it toward the second, and runs along that to the far side. (Their tops are out of reach, four
+    // metres up or more, worn uneven, the first sheer at its end on the rib too, so that none climbs onto it to leap
+    // from its top; the far side of each is ragged, and the second sinks into the far side at its outer end.)
+    fins(x, z, out) {
+      const i0 = Math.floor(x / XG), j0 = Math.floor(z / XG);
+      for (let j = j0 - 2; j <= j0 + 2; j++) for (let i = i0 - 2; i <= i0 + 2; i++) {
+        const C = this.crossing(i, j);
+        if (C && x >= C.box.x0 && x <= C.box.x1 && z >= C.box.z0 && z <= C.box.z1) this.finOne(C, x, z, out);
+      }
+      return out;
+    }
+    finOne(C, x, z, out) {
+      const q = C.ax ? z * C.sa : x * C.sa, p = (C.ax ? x : z) * C.sg, qn = q - C.qN;
+      // (here the fissure is cut square across the way, XW beyond the face of either fin: its near side straight,
+      // filled up where the fissure reaches past it; and its far side, as far as the second fin goes, a metre over
+      // the near, then stairs up a metre to each metre to meet the rib: cut down into it, or filled up, and all of it
+      // laid exactly, so that no face of the riser above leans out over where the second run comes down)
+      // (and the run up to the near side between the fins, from six metres back, cleared of boulders)
+      if (q < C.qN && qn >= -4 - FE && p >= C.pA && p < C.pA + FD) {
+        const g = this._fo || (this._fo = new Float64Array(this._g.length)), was = this._inBlk, fk = this._fk;
+        this._inBlk = true; this.fieldG(x, z, g); this._inBlk = was; this._fk = fk;
+        if (out[0] > g[0] + 0.25) { out.set(g); out[LAID] = 1; }
+      }
+      if (qn >= -3 && q < C.qF + 7 && p >= C.pA - XW && p < C.pA + FD + XW) {
+        if (q < C.qN) { if (out[0] < C.rim - 2) { out[0] = qy(C.rim); out[1] = out[2] = 0; out[LAID] = 1; } }
+        else if (q < C.qF) { out[0] = C.floor; out[1] = out[2] = 0; out[LAID] = 1; }
+        else {
+          const st = C.land + Math.max(0, Math.ceil((q - C.qF - 2.5) * 2) / 2);
+          out[0] = qy(out[0] > st || out[0] < C.land - 2 ? st : out[0]); out[1] = out[2] = 0; out[LAID] = 1;
+        }
+      }
+      const y = this.finAt(C, q, p);
+      if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; }
+      return out;
+    }
+    // the top of a fin of the crossing C at (q along it, p across it toward the second fin), or -1e9 where none stands
+    finAt(C, q, p) {
+      const N = this.M, wb = (v, k) => 0.5 + 0.5 * N.n2(v / 1.7 + C.ph, k * 7.3 + C.ph);
+      const qn = q - C.qN, qf = q - C.qF;
+      // the first: its face at pA, standing back from it
+      if (qn >= -4 - FE && qn < 4 && p <= C.pA && p > C.pA - (0.75 + snapH(0.75 * wb(q, 1)))) {
+        return qy(C.rim + 3.5 + wb(q, 2));
+      }
+      // the second: its face at pA + FD, standing out beyond it
+      const pB = C.pA + FD;
+      if (qn >= 5 && qf < 2.5 + FE && p >= pB && p < pB + 0.75 + snapH(0.75 * wb(q, 3))) {
+        const hi = Math.max(C.rim, C.far);
+        return qy(qf > 2.5 ? hi + 0.5 + (3 * (2.5 + FE - qf)) / FE : hi + 3.5 + wb(q, 4));
+      }
+      return -1e9;
+    }
+    // the crossing of the cell (i, j) of the grid, or null: kept. One is dropped where a neighbour's that comes first
+    // (by a hash of the cells) and is kept itself stands within XS of it, or squares the ground of its run up, fissure
+    // or landing (or within a metre of those). (The stairs up from one landing may run on under the next
+    // crossing's run up. A crossing may stand most of a cell off its own, moved to a fissure; hence three cells round.)
+    crossing(i, j) {
+      const M = this._xc || (this._xc = new Map()), key = (i + 32768) * 65536 + (j + 32768);
+      let C = M.get(key);
+      if (C !== undefined) return C;
+      C = this.crossingRaw(i, j);
+      if (C) {
+        // (those where the way goes over come first)
+        const pr = (a, b, O) => (O.way ? 2 ** 32 : 0) + PA.hashInt(PA.hashInt(a + 17, b - 31), this.seed + 0x5e5);
+        const c = C.core;
+        for (let b = -3; b <= 3 && C; b++) for (let a = -3; a <= 3 && C; a++) {
+          if (!a && !b) continue;
+          const O = this.crossingRaw(i + a, j + b);
+          if (!O || pr(i + a, j + b, O) < pr(i, j, C)) continue;
+          const o = O.core, near = o.x0 < c.x1 + 1 && c.x0 < o.x1 + 1 && o.z0 < c.z1 + 1 && c.z0 < o.z1 + 1;
+          if ((near || Math.hypot(O.x - C.x, O.z - C.z) < XS) && this.crossing(i + a, j + b)) C = null;
+        }
+      }
+      M.set(key, C);
+      return C;
+    }
+    crossingRaw(i, j) {
+      const M = this._xr || (this._xr = new Map()), key = (i + 32768) * 65536 + (j + 32768);
+      let C = M.get(key);
+      if (C !== undefined) return C;
+      M.set(key, (C = this.makeCrossing(i, j)));
+      return C;
+    }
+    // (a few places in the cell are tried, the first that will take one kept; first, where the way the waymarks set out
+    // goes over a fissure in the cell, there or a few steps along the fissure either side)
+    makeCrossing(i, j) {
+      const h = PA.hashInt(PA.hashInt(i - 7703, j + 1201), this.seed + 0x7e7), u = (n) => (PA.hashInt(h, n) >>> 0) / 4294967296;
+      for (const P of this.wayOver()) {
+        if (Math.floor(P.x / XG) !== i || Math.floor(P.z / XG) !== j) continue;
+        for (const m of [0, 3, -3, 6, -6, 9, -9, 12, -12]) for (const sg of [1, -1]) {
+          const C = this.crossingAt(P.x - P.uz * m, P.z + P.ux * m, sg, 0.7);
+          if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
+        }
+      }
+      for (let c = 0; c < 3; c++) {
+        const C = this.crossingAt((i + 0.15 + 0.7 * u(10 + 2 * c)) * XG, (j + 0.15 + 0.7 * u(11 + 2 * c)) * XG, u(3) < 0.5 ? 1 : -1);
+        if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; return C; }
+      }
+      return null;
+    }
+    // where the way the waymarks set out goes over a fissure of the Vents: the middle of each stretch of it in one,
+    // with the way up the bench there
+    wayOver() {
+      if (this._wo) return this._wo;
+      const out = (this._wo = []), g = new Float64Array(this._g.length);
+      const rt = this.route();
+      let run = null;
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], L = Math.hypot(bx - ax, bz - az);
+        for (let d = 0; d <= L; d += 1) {
+          const x = ax + ((bx - ax) * d) / L, z = az + ((bz - az) * d) / L;
+          this.fieldG(x, z, g);
+          const inF = this._fk === 'vents' && g[LAID] === 1;
+          if (inF && !run) run = [x, z, x, z];
+          else if (inF) { run[2] = x; run[3] = z; }
+          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1] }); run = null; }
+        }
+      }
+      return out;
+    }
+    crossingAt(x, z, sg, cos) {
+      const g = this._xg || (this._xg = new Float64Array(this._g.length));
+      const why = PA.crossWhy ? (k) => { PA.crossWhy[k] = (PA.crossWhy[k] || 0) + 1; return null; } : () => null;
+      this.fieldG(x, z, g);
+      if (this._fk !== 'vents' || g[5] < 4) return null;
+      // to the middle of the nearest fissure, up or down the bench
+      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = 9 + VRIB, k = Math.max(0, Math.round((d[0] - VLIP - w / 2) / per));
+      const off = VLIP + k * per + w / 2 - d[0];
+      if (Math.abs(off) > per) return why('off');
+      x += g[UDIR] * off; z += g[UDIR + 1] * off;
+      this.fieldG(x, z, g);
+      if (this._fk !== 'vents' || g[LAID] !== 1) return why('none');
+      // along the way of the grid nearest the way up the bench
+      const ux = g[UDIR], uz = g[UDIR + 1], ax = Math.abs(uz) > Math.abs(ux) ? 1 : 0, sa = Math.sign(ax ? uz : ux);
+      if (Math.max(Math.abs(ux), Math.abs(uz)) < (cos || 0.8)) return why('skew');
+      x = Math.round(x * 2) / 2; z = Math.round(z * 2) / 2;
+      const at = (s, t) => (ax ? [x + t * sg, z + s * sa] : [x + s * sa, z + t * sg]);
+      const H = (s, t) => { const [px, pz] = at(s, t); return this.fieldG(px, pz, g)[0]; };
+      // its walls, where the ground steps three metres or more within a cell, along the middle of the way between the fins
+      let sN = null, sF = null;
+      for (let s = 0; s > -12 && sN === null; s -= 0.5) if (H(s - 0.25, 0) - H(s + 0.25, 0) > 3) sN = s;
+      for (let s = 0; s < 12 && sF === null; s += 0.5) if (H(s + 0.25, 0) - H(s - 0.25, 0) > 3) sF = s;
+      if (sN === null || sF === null) return why('walls');
+      const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sF + 0.75, 0);
+      if (W < 7 || W > 12.5) return why('width');
+      if (far - rim > 4.5 || far - rim < -3) return why('rise');
+      // and a fin's width either side, the fissure there too, and the ribs either side of it (none where the fissure
+      // ends within the way over it), all slid up or down the bench as the fissure runs aslant the grid
+      const sk = (ax ? ux : uz) * sg / Math.max(Math.abs(ux), Math.abs(uz)), lo = Math.min(rim, far);
+      for (const t of [-FD / 2 - 1, FD / 2 + 1]) {
+        const n = sN - t * sk, f = sF - t * sk;
+        if (!(H(n + 2.75, t) < lo - 3 && H(f - 2.75, t) < lo - 3)) return why('sides:fissure');
+        if (!(H(n - 2.75, t) > rim - 2.5 && H(f + 2.75, t) > lo - 2.5)) return why('sides:rib');
+      }
+      // (and the fissure going on, out to ten metres either side, six metres wide at the least, square across)
+      const c = Math.max(Math.abs(ux), Math.abs(uz));
+      for (const t of [-10, -6.5, 6.5 + FD, 10 + FD]) {
+        const m = (sN + sF) / 2 - t * sk;
+        let run = 0, best = 0;
+        for (let s = m - W; s <= m + W; s += 0.5) {
+          const [px, pz] = at(s, t);
+          this.fieldG(px, pz, g);
+          run = this._fk === 'vents' && g[LAID] === 1 ? run + 0.5 : 0;
+          best = Math.max(best, run);
+        }
+        if (best * c < 6) return why('sides:far');
+      }
+      // and no waymark within three metres of anything it squares
+      const qC = (ax ? z : x) * sa, pC = (ax ? x : z) * sg;
+      // (all the ground it squares or stands fins on; and of that, its run up, the fissure and the landing)
+      const rect = (q0, q1, p0 = -XW, p1 = FD + XW) => {
+        const qa = (qC + q0) * sa, qb = (qC + q1) * sa, pa = (pC - 1.5 + p0) * sg, pb = (pC - 1.5 + p1) * sg;
+        return ax ? { x0: Math.min(pa, pb), x1: Math.max(pa, pb), z0: Math.min(qa, qb), z1: Math.max(qa, qb) } : { x0: Math.min(qa, qb), x1: Math.max(qa, qb), z0: Math.min(pa, pb), z1: Math.max(pa, pb) };
+      };
+      const box = rect(sN - 4 - FE, sF + 7), core = rect(sN - 4 - FE, sF + 2.5);
+      const C = { x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, land: qy(Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
+      // (and no waymark on or by ground it changes)
+      const g2 = this._xm || (this._xm = new Float64Array(this._g.length));
+      const moves = (px, pz) => { const h = this.fieldG(px, pz, g2)[0]; return Math.abs(this.finOne(C, px, pz, g2)[0] - h) > 0.25; };
+      for (const m of this.marks) {
+        if (m.x < box.x0 - 2 || m.x > box.x1 + 2 || m.z < box.z0 - 2 || m.z > box.z1 + 2) continue;
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (moves(m.x + a * 0.75, m.z + b * 0.75)) return why('mark');
+      }
+      return C;
+    }
+    // (the crossings the ground in a rectangle could be laid by, worked out one at a time ahead of it, yielding after
+    // each: first those of the cells round it whose crossings could reach it (see fins), with the cells those look at
+    // to be kept (see crossing), and those the cells they look at look at, a few times over; then which are kept)
+    *warmLand(x0, z0, x1, z1) {
+      if (!this.finsOn) return;
+      const i0 = Math.floor(x0 / XG) - 2, i1 = Math.floor(x1 / XG) + 2, j0 = Math.floor(z0 / XG) - 2, j1 = Math.floor(z1 / XG) + 2;
+      const raw = this._xr || (this._xr = new Map()), kept = this._xc || (this._xc = new Map()), key = (i, j) => (i + 32768) * 65536 + (j + 32768);
+      for (let j = j0 - 8; j <= j1 + 8; j++) for (let i = i0 - 8; i <= i1 + 8; i++) if (!raw.has(key(i, j))) { this.crossingRaw(i, j); yield; }
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!kept.has(key(i, j))) { this.crossing(i, j); yield; }
+    }
+    // the crossings whose middles lie in a rectangle
+    crossingsIn(x0, z0, x1, z1) {
+      const out = [];
+      for (let j = Math.floor(z0 / XG) - 2; j <= Math.floor(z1 / XG) + 2; j++) for (let i = Math.floor(x0 / XG) - 2; i <= Math.floor(x1 / XG) + 2; i++) {
+        const C = this.crossing(i, j);
+        if (C && C.x >= x0 && C.x <= x1 && C.z >= z0 && C.z <= z1) out.push(C);
+      }
+      return out;
+    }
+
+    // where to say how the crossings in a rectangle are crossed: on the run up beside the first fin
+    hintsIn(x0, z0, x1, z1) {
+      if (!this.finsOn) return [];
+      return this.crossingsIn(x0 - 12, z0 - 12, x1 + 12, z1 + 12).map((C) => {
+        const q = C.qN - 3.5, p = C.pA + FD / 2;
+        return { x: C.ax ? p * C.sg : q * C.sa, z: C.ax ? q * C.sa : p * C.sg, y: C.rim + 1, r: 3.5, id: 'walljump' };
+      }).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
+    }
+
+    // (a fissure's width where it passes (x, z): seven to nine metres, wandering along it)
+    ventWidth(x, z) { return 8 + this.M.n2(x / 37 + 5.1, z / 37 - 2.3); }
+
+    // the pillar whose footprint (x, z) is in, or null
+    pillarOver(x, z) {
+      const row = PC * 0.866, j0 = Math.round(z / row);
+      for (let j = j0 - 1; j <= j0 + 1; j++) {
+        const i0 = Math.round(x / PC - (j & 1) * 0.5);
+        for (let i = i0 - 1; i <= i0 + 1; i++) {
+          const P = this.pillar(i, j);
+          if (!P || (this.mesas && this.mesas.some((M) => Math.hypot(P.x - M.x, P.z - M.z) < MESA * 1.08 + P.r * 1.1 + PGAP))) continue;
+          const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
+          if (d < P.r * (1 + 0.1 * Math.sin(3 * Math.atan2(dz, dx) + P.ph))) return P;
+        }
+      }
+      return null;
+    }
+    // where the pillar of hexagon (i, j) stands (jittered), from the seed alone
+    pillarCentre(i, j) {
+      const h = PA.hashInt(PA.hashInt(i + 7919, j - 104729), this.seed + 0x9111), u = (n) => (PA.hashInt(h, n) >>> 0) / 4294967296;
+      return { x: (i + (j & 1) * 0.5) * PC + PJ * (2 * u(1) - 1), z: j * PC * 0.866 + PJ * (2 * u(2) - 1), u };
+    }
+    // the pillar of hexagon (i, j): { x, z, r, top, ph }, or null where one is missing (one in fourteen). Its radius is
+    // one and a quarter to nearly two metres, but never so wide that it comes within PGAP of a neighbour's widest; its
+    // top is flat, at the height of the ground at its middle and up to a metre below or a metre and a half above it.
+    pillar(i, j) {
+      const M = this._pil || (this._pil = new Map()), key = (i + 32768) * 65536 + (j + 32768);
+      let P = M.get(key);
+      if (P !== undefined) return P;
+      const c = this.pillarCentre(i, j);
+      P = null;
+      if (c.u(3) >= 1 / 14) {
+        let r = 1.25 + 0.6 * c.u(4);
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          if (!a && !b) continue;
+          const q = this.pillarCentre(i + a, j + b);
+          r = Math.min(r, (Math.hypot(q.x - c.x, q.z - c.z) - PGAP) / 2 / 1.1);
+        }
+        const g = super.heightG(c.x, c.z, this._pg2 || (this._pg2 = new Float64Array(this._g.length)));
+        // (on steep ground the hill already sets each a metre or two over the last: there they differ less)
+        const s = clamp(1 - 2 * Math.hypot(g[1], g[2]), 0.15, 1);
+        const top = Math.floor((g[0] + s * POFF[Math.floor(c.u(5) * POFF.length)]) / Terrain.YL) * Terrain.YL;
+        P = { x: c.x, z: c.z, r, top, ph: c.u(6) * Math.PI * 2, i, j };
+      }
+      M.set(key, P);
+      return P;
+    }
+    // (no crevasses of the mountain's kind cut through either field)
+    crevasse(x, z, o, CW, CV, g) {
+      if (o[LAID]) { CW[g] = 0; CV[g] = 0; return; }
+      super.crevasse(x, z, o, CW, CV, g);
     }
 
     // The rolling of the ground over the bands at (x, z), where the ground there would be h: [height, d/dx, d/dz]. It is

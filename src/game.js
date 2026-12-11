@@ -22,6 +22,7 @@
     holds: MS('l') + MS('r') + THEN + K('W'),
     shuffle: MS('lr') + THEN + K('A') + K('D'),
     wallrun: K('Shift') + K('W') + THEN + K('Space') + THEN + K('W', 'hold'),
+    walljump: K('Shift') + K('W') + THEN + K('Space') + THEN + MS('') + THEN + K('Space'), // (onto the wall; look across; off it)
     crouch: K('Shift') + K('W') + THEN + K('Ctrl'),
     roll: K('Ctrl'),
     catch: K('Space') + THEN + MS('lr'),
@@ -30,7 +31,7 @@
     bar: K('Space') + THEN + MS('lr') + THEN + K('W'),
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
-  const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
+  const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', walljump: 'wallJump', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
   const NODES = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
