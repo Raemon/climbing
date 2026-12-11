@@ -316,6 +316,9 @@
       };
       const pf = prof(f);
       dh -= rise * (f - pf);
+      // A world may roll its ground over the bands (TerrainC.roll): the same smooth rise and fall on both sides of every
+      // riser, so the risers wander up and down with it but none is any shorter, and their lines are where they were.
+      const rl = this.roll ? this.roll(x, z, h) : null, R0 = rl ? rl[0] : 0, R1 = rl ? rl[1] : 0, R2 = rl ? rl[2] : 0;
       // (the slope given out stays the hillside's own, levelled or not, so it still says which way is up)
       for (let q = 0; q < 2; q++) {
         const w = sp[q ? SH.joint : SH.cols];
@@ -335,7 +338,8 @@
         if (safe <= 0) continue;
         const patch = q ? 1 : smoothstep(-0.15, 0.2, this.M.n2(bx / 17 + 9.5, bz / 17 - 3.5));
         const lv = (bhsh >>> 16) & 3, extra = q ? [0, 0.5, 0.75, 1.0][lv] : [0, 0.5, 1.0, 1.5][lv] * patch;
-        dh += w * safe * (rise * (prof(fc) - pf) + extra * rw);
+        // (a column's top is level, at the rolling of its middle)
+        dh += w * safe * (rise * (prof(fc) - pf) + extra * rw + (rl ? this.roll(bx, bz, h)[0] - R0 : 0));
       }
       // the blocks (BLOCKS): the one belonging to this cell of the grid, if (x, z) is inside it. The taller it is, the
       // further from the foot of the riser above, so it is never a step up the riser.
@@ -364,6 +368,8 @@
           }
         }
       }
+      // (a block's top was found with the rolling already under it)
+      if (rl && !blk) { dh += R0; gx += R1; gz += R2; }
       h += dh;
       const h0 = h, gx0 = gx, gz0 = gz;
       // the summit and the shore where the climb begins are flattened into something to stand on
@@ -549,6 +555,8 @@
         if ((j & 7) === 7) yield;
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
+      // (what was built here is worked out a piece at a time, so as not to hold up a frame)
+      if (this.ruins) yield* this.ruins.warm(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
       // (a broken ledge goes in last, over anything built that strays into it, so it can always be crossed)
       const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ).sort((a, b) => (a.kind === 'ledge') - (b.kind === 'ledge'));
       const CP = this.spires(H, HC, GN);
