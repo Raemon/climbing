@@ -3,7 +3,7 @@
 // apart; a slot too wide to jump with a fin of rock standing out of it to run along; low ribs of rock and overhangs
 // across a gully, to vault and to slide under; a long dyke of rock with nothing through it but holes to crawl; and at a
 // riser, shelves to leap up, a stair of boulders to catch, or a low cave into the rock with a way up inside to the
-// bench above.
+// bench above. (None in the Terraces or the Vents, whose pillars and fissures (TerrainC) are course enough.)
 //
 // Each is drawn as a ruin (ruins.js): boxes of cells, all of them the hill's own rock, so the tiles cut them out of the
 // mountain like everything else on it. What a move is made on (a lip, a gap, the face of a fin) is laid exactly; the
@@ -270,6 +270,8 @@
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const place = T.stretchAt(cx, T.height(cx, cz), cz);
       if (place === 'summit') return null;
+      // (nor in the Fells' fields: the Terraces' pillars and the Vents' fissures are course enough)
+      if (T.fieldAt && T.fieldAt(cx, cz, T.heightG(cx, cz)[4])) return no('field');
       // (a site the way up passes through always tries for one)
       const on = this.routeIn(si, sj);
       if (!on && !r.chance(this.offRoute(cx, cz) < 36 ? 0.9 : 0.6)) return no('chance');
@@ -321,10 +323,19 @@
         let split = false;
         for (let qx = b.x0; qx <= b.x1 + 1.9 && !split; qx += 2) for (let qz_ = b.z0; qz_ <= b.z1 + 1.9 && !split; qz_ += 2) split = this.inCrevasse(Math.min(qx, b.x1), Math.min(qz_, b.z1), 1);
         if (split) { no('crevasse'); continue; }
+        // (nor over the pillars or fissures the land has laid, but for a way over a fissure)
+        if (T.fields && this.overField(b)) { no(kind + ':field'); continue; }
         R.course = Object.assign({ kind, x: px, z: pz, a: up.a }, info);
         return R;
       }
       return null;
+    },
+
+    // whether any of a box is over ground the land has laid exactly (a pillar or the gap round it, or a fissure)
+    overField(b) {
+      const T = this.T, LAID = PA.Terrain.LAID;
+      for (let x = b.x0; x <= b.x1 + 0.9; x += 1) for (let z = b.z0; z <= b.z1 + 0.9; z += 1) if (T.heightG(Math.min(x, b.x1), Math.min(z, b.z1))[LAID] === 1) return true;
+      return false;
     },
 
     // ------------------------------------------------------------ on the open hill

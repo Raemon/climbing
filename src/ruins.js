@@ -135,6 +135,8 @@
     // it comes out does not depend on the order it was worked out in.
     *warm(x0, z0, x1, z1) {
       const m = 26, si0 = Math.floor((x0 - m) / SITE), si1 = Math.floor((x1 + m) / SITE), sj0 = Math.floor((z0 - m) / SITE), sj1 = Math.floor((z1 + m) / SITE);
+      // (first what the land lays out over the ground all of those look at: the Fells' crossings)
+      if (this.T.warmLand) yield* this.T.warmLand(x0 - m - 7 * SITE, z0 - m - 7 * SITE, x1 + m + 7 * SITE, z1 + m + 7 * SITE);
       for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { this.ledgeAt(si, sj); yield; }
       if (this.T.courses) for (let si = si0 - 2; si <= si1 + 2; si++) for (let sj = sj0 - 2; sj <= sj1 + 2; sj++) yield* this.warmCourse(si, sj);
       for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { this.site(si, sj); yield; }
@@ -149,9 +151,15 @@
     }
 
     // what the ground at (x, z) is like, for choosing what to build there
+    // whether (x, z) is in one of the Fells' fields (TerrainC: the Terraces' pillars, the Vents' fissures), where
+    // nothing is left lying about and no ledge has fallen away
+    inField(x, z) { return !!(this.T.fieldHere && this.T.fieldHere(x, z)); }
+    // (which way is uphill: on a top laid flat (TerrainC's), the way up the bench)
     ground(x, z) {
-      const T = this.T, o = T.heightG(x, z), f = o[4] - Math.floor(o[4]), gu = Math.max(1e-3, o[6]), gl = Math.hypot(o[1], o[2]) || 1;
-      return { h: o[0], drop: o[5], gu, above: (1 - f) / gu, below: f / gu, nx: o[1] / gl, nz: o[2] / gl, crev: T.crevasseAt(x, z) };
+      const T = this.T, o = T.heightG(x, z), f = o[4] - Math.floor(o[4]), gu = Math.max(1e-3, o[6]), gl = Math.hypot(o[1], o[2]);
+      const U = PA.Terrain.UDIR, flat = gl < 1e-9 && o[PA.Terrain.LAID] === 1;
+      const nx = flat ? o[U] : o[1] / (gl || 1), nz = flat ? o[U + 1] : o[2] / (gl || 1);
+      return { h: o[0], drop: o[5], gu, above: (1 - f) / gu, below: f / gu, nx, nz, crev: T.crevasseAt(x, z) };
     }
 
     grow(si, sj) {
@@ -721,12 +729,16 @@
       const place = T.summit ? T.stretchAt(cx, T.height(cx, cz), cz) : 'cistern';
       if (!r.chance(LEDGES[place] || 0.4)) return null;
       for (let tries = 0; tries < 40; tries++) {
-        let x = (si + r.range(0.2, 0.8)) * SITE, z = (sj + r.range(0.2, 0.8)) * SITE, g = this.ground(x, z);
+        let x = (si + r.range(0.2, 0.8)) * SITE, z = (sj + r.range(0.2, 0.8)) * SITE;
+        if (this.inField(x, z)) continue;
+        let g = this.ground(x, z);
         if (g.h < 3 || g.drop < 5.5 || g.crev.hw > 0 || g.above > 12) continue;
         // to the foot of the riser above, and which way of the grid it runs nearer
         x += g.nx * g.above; z += g.nz * g.above;
         const alongX = Math.abs(g.nz) >= Math.abs(g.nx), dev = alongX ? Math.abs(g.nx / g.nz) : Math.abs(g.nz / g.nx);
         if (dev > 0.6) continue;
+        // (nor on a riser with one of the Fells' fields at its foot or on its top)
+        if (this.inField(x, z) || this.inField(x + g.nx * 1.5, z + g.nz * 1.5)) continue;
         // a: along the face; b: out of it, downhill. The face is the plane b = 0, at bw across the grid
         const sb = alongX ? -Math.sign(g.nz) : -Math.sign(g.nx), a0 = snap(alongX ? x : z);
         let bw = snap(alongX ? z : x);
@@ -853,7 +865,7 @@
         if (foot) { if (g.drop < 5) continue; const m = g.above - r.range(1.6, 2.2); x += g.nx * m; z += g.nz * m; }
         else { const m = (g.above - g.below) / 2; x += g.nx * m; z += g.nz * m; }
         x = snap(x); z = snap(z);
-        if (T.nearPad(x, z, 8) || this.nearMark(x, z, 12)) continue;
+        if (T.nearPad(x, z, 8) || this.nearMark(x, z, 12) || this.inField(x, z)) continue;
         g = this.ground(x, z);
         if (g.crev.hw > 0 || (foot ? g.above < 1.2 || g.above > 2.6 : g.above < 4.5 || g.below < 2.5)) continue;
         const D = new Draft(T, PA.hashInt(seed, 0x5cf + tries), x, z);

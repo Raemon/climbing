@@ -54,6 +54,12 @@
     crown: { lean: 0.9, rough: 1.0, cap: 1.75, fine: 0.15, gully: 0.3, step: 1, sh: 1.1, cols: 0, joint: 0, flute: 0, bump: 0.3, crev: 1.0, blk: 0.6 },
   };
   const SHAPE_KEYS = ['lean', 'rough', 'cap', 'fine', 'gully', 'step', 'sh', 'cols', 'joint', 'flute', 'bump', 'crev', 'blk'];
+  // (the last of what heightG gives out: 0 for the mountain's own ground; 1 where a kind of mountain made after this
+  // one has laid the top of the rock exactly (out[0], flat, with sheer sides, nothing worn off it); 2 where it has
+  // kept narrow tops on purpose, so they are not taken down as spires)
+  const LAID = 9 + SHAPE_KEYS.length;
+  // (and after it, the way the bands rise there, a unit step [x, z])
+  const UDIR = LAID + 1;
   const SH = {}; SHAPE_KEYS.forEach((k, i) => { SH[k] = i; });
   const SHAPE_V = {}; for (const k in SHAPES) SHAPE_V[k] = SHAPE_KEYS.map((q) => SHAPES[k][q]);
   // The blocks strewn on the benches, one at most to a cell of a grid this wide, each a box laid along the grid with a
@@ -158,7 +164,7 @@
       this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
-      this._g = new Float64Array(9 + SHAPE_KEYS.length); this._sp = new Float64Array(SHAPE_KEYS.length);
+      this._g = new Float64Array(12 + SHAPE_KEYS.length); this._sp = new Float64Array(SHAPE_KEYS.length);
       // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
       // bands of the terraces fall where the terraces are
       this.top = 280; this.pads = [];
@@ -388,6 +394,9 @@
       out[3] = lerp(h0, py, pw); out[4] = U; out[5] = drop; out[6] = gU; out[7] = bh;
       for (let k = 0; k < sp.length; k++) out[8 + k] = sp[k];
       out[8 + sp.length] = blk;
+      out[LAID] = 0;
+      const dl = Math.hypot(dfx, dfz) || 1;
+      out[UDIR] = dfx / dl; out[UDIR + 1] = dfz / dl;
       return out;
     }
     height(x, z) { return this.heightG(x, z)[0]; }
@@ -456,6 +465,7 @@
       for (let n = 0; n < FR.length; n++) {
         const want = st.y + (S.y - st.y) * FR[n], dx = S.x - px, dz = S.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
         side = r.chance(0.7) ? -side : side;
+        if (this.markSide) side = this.markSide(px, pz, dx, dz, want, side);
         let best = null, bs = -1e9;
         const found = [];
         // look for the best place near the height wanted; if there is none, settle for less
@@ -467,6 +477,7 @@
           const f = g[4] - Math.floor(g[4]), gu = Math.max(1e-3, g[6]), above = (1 - f) / gu, below = f / gu;
           if (above < 5.5 - lax || below < 3.5 || below > 10 + 8 * lax) continue;
           if (this.crevasseAt(x, z).hw > 0 || out.some((m) => Math.hypot(m.x - x, m.z - z) < 40)) continue;
+          if (this.markFits && !this.markFits(x, z)) continue;
           // how far it stands out over what is round it, as seen from below
           let ring = 0;
           for (let q = 0; q < 8; q++) ring += this.height(x + Math.cos(q * 0.785) * 22, z + Math.sin(q * 0.785) * 22);
@@ -541,6 +552,9 @@
       // the shape of the cliffs (SHAPES): lean, roughness, blocks, flutes, and how uneven the ground is
       const SL = new Float32Array(GG), SR = new Float32Array(GG), SJ = new Float32Array(GG), SF = new Float32Array(GG), SB = new Float32Array(GG);
       const HC = new Float32Array(GG); // the height with no crevasse cut in it
+      const LD = new Uint8Array(GG); // where the top of the rock was laid exactly (1), or narrow tops kept (2)
+      // (what the land lays out over more than a tile, worked out first a piece at a time: the Fells' crossings)
+      if (this.warmLand) yield* this.warmLand(gx0, gz0, gx0 + GN * XZ, gz0 + GN * XZ);
       // where a world has risers that lean back as they rise (slab: TerrainD), how the nearest one does, per column
       const SLB = this.slabs ? new Float64Array(GG * 7) : null;
       for (let j = 0; j < GN; j++) {
@@ -549,6 +563,8 @@
           H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
           SL[g] = o[8 + SH.lean]; SR[g] = o[8 + SH.rough]; SJ[g] = o[8 + SH.joint]; SF[g] = o[8 + SH.flute]; SB[g] = o[8 + SH.bump];
           const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
+          LD[g] = o[LAID];
+          if (LD[g] === 1) { CW[g] = 0; CV[g] = 0; HC[g] = H[g] = o[0]; continue; }
           this.crevasse(x, z, o, CW, CV, g);
           if (SLB) this.slab(x, z, o, SLB, g * 7);
           const f = UU[g] - Math.floor(UU[g]);
@@ -562,14 +578,16 @@
       if (this.ruins) yield* this.ruins.warm(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
       // (a broken ledge goes in last, over anything built that strays into it, so it can always be crossed)
       const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ).sort((a, b) => (a.kind === 'ledge') - (b.kind === 'ledge'));
-      const CP = this.spires(H, HC, GN);
-      const PL = this.plateaus(H, CW, GN);
+      const CP = this.spires(H, HC, GN, LD);
+      const PL = this.plateaus(H, CW, GN, LD);
 
       // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
       // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
       // has pockets and seams cut back into it, but nothing ever sticks out of it to stand on.
       const density = (ci, k, cj) => {
         const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
+        // (a top laid exactly is flat, its sides sheer)
+        if (LD[g] === 1) return H[g] - y;
         const h0 = H0[g], U = UU[g], dr = DR[g], gu = GU[g], f = U - Math.floor(U);
         const pl = PL[g], cp = CP[g];
         // what was too narrow to stand on a top is gone
@@ -1185,6 +1203,8 @@
         for (const p of R.props) if (mine(p.x, p.z)) props.push(p);
         for (const h of R.hints) if (mine(h.x, h.z)) hints.push(h);
       }
+      // (and where the land itself asks for a move: the Fells' crossings)
+      if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
         mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv) },
@@ -1199,7 +1219,7 @@
     // step, not a spire, and keeps its height; crevasses are left out of it, so the strip between one and a lip is
     // not taken for a fin. For the tile's grid of heights H (and HC, without crevasses): per cell, the height the
     // rock is cut down to, or NaN; H is lowered to match.
-    spires(H, HC, GN) {
+    spires(H, HC, GN, LD) {
       const R = 4, A = new Float32Array(GN * GN), B = new Float32Array(GN * GN), CP = new Float32Array(GN * GN).fill(NaN);
       const pass = (src, dst, fn, init, dx) => {
         for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
@@ -1222,7 +1242,7 @@
       }
       pass(W, W2, Math.max, 0, true); pass(W2, W, Math.max, 0, false);
       for (let g = 0; g < GN * GN; g++) {
-        if (HC[g] - B[g] < 0.6 || W[g] < 2) continue;
+        if ((LD && LD[g]) || HC[g] - B[g] < 0.6 || W[g] < 2) continue;
         const c = Math.ceil(B[g] / YL) * YL;
         CP[g] = c; if (H[g] > c) H[g] = c;
       }
@@ -1234,11 +1254,11 @@
     // at its highest point, as wide as the ground within a metre of that height, and a pillar that stands clear of most
     // of what is round it is never narrower than three cells, so a climber who gets there has somewhere to stand. For the tile's grid of terraced heights H: per cell, the
     // height of the flat top over it, or NaN.
-    plateaus(H, CW, GN) {
+    plateaus(H, CW, GN, LD) {
       const PL = new Float32Array(GN * GN).fill(NaN), R = 4, TOP = 2, SPREAD = 3, lo = PAD - 1 - SPREAD, hi = PAD + TN + SPREAD;
       for (let j = lo; j <= hi; j++) for (let i = lo; i <= hi; i++) {
         const g = j * GN + i, h = H[g];
-        if (CW[g] > 0 || h < 3) continue;
+        if (CW[g] > 0 || h < 3 || (LD && LD[g])) continue;
         let top = true, low = 0, n = 0;
         for (let b = -R; b <= R && top; b++) for (let a = -R; a <= R; a++) {
           const d2 = a * a + b * b;
@@ -1255,7 +1275,7 @@
         for (let b = -SPREAD; b <= SPREAD; b++) for (let a = -SPREAD; a <= SPREAD; a++) {
           if (a * a + b * b > SPREAD * SPREAD + 1) continue;
           const q = (j + b) * GN + i + a;
-          if (CW[q] > 0 || !(H[q] >= P - 1 || (pillar && Math.abs(a) <= 1 && Math.abs(b) <= 1))) continue;
+          if (CW[q] > 0 || (LD && LD[q]) || !(H[q] >= P - 1 || (pillar && Math.abs(a) <= 1 && Math.abs(b) <= 1))) continue;
           if (!(PL[q] >= P)) PL[q] = P;
         }
       }
@@ -1313,6 +1333,6 @@
   Terrain.prototype.sparseCut = -0.22;
   Terrain.prototype.blankCut = 0.42;
   Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
-  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES });
+  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES, LAID, UDIR });
   PA.Terrain = Terrain;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
