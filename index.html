@@ -145,7 +145,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   <section id="s-title" class="screen on" role="button" tabindex="0" aria-label="Start">
     <h1>Onsight</h1>
     <span id="title-cue"></span>
-    <div id="worlds" role="group" aria-label="World"><button data-world="mountain">Mountain</button><button data-world="tablelands">Tablelands</button></div>
+    <div id="worlds" role="group" aria-label="World"><button data-world="mountain">Mountain</button><button data-world="tablelands">Tablelands</button><button data-world="fells">Fells</button></div>
   </section>
 
   <section id="s-pause" class="screen">
@@ -690,7 +690,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
     slideMin: 4.4, slideDecel: 3.2,
     // wallrun
-    wrMax: 1.6, wrSpeed: 7.6, wrGrav: 7.5, wrMinSpeed: 3.8,
+    // a run along a wall starts from a run of at least wrMinSpeed, with the wall up to wrReach off the body's side; a
+    // jump pressed within wrGrace of its start is taken for the jump onto the wall
+    wrMax: 1.6, wrSpeed: 7.6, wrGrav: 5.0, wrHold: 0.9, wrMinSpeed: 3.6, wrReach: 0.85, wrGrace: 0.25,
     kickV: 5.6, kickMax: 6.4,
     // arms
     faceClear: 0.15, // a hand that holds at face height is at least this far out to its own side of the head
@@ -1129,31 +1131,54 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
 
     // -------------------------------------------------------------- wallrun
-    probeWall(dx, dz, reach) {
-      // is there a wall beside the body in direction (dx,dz), covering shin and shoulder height?
-      const p = this.pos, hw = T.halfW, w = this.world;
+    // The face of a wall beside the body, toward (dx, dz), within reach of its side, between heights y0 and y1 over the
+    // feet: where its nearest plane is (NaN: none there)
+    wallFace(dx, dz, reach, y0, y1) {
+      const p = this.pos, hw = T.halfW, q = this._wq || (this._wq = []);
       const x0 = dx > 0 ? p.x + hw : dx < 0 ? p.x - hw - reach : p.x - hw * 0.6;
       const x1 = dx > 0 ? p.x + hw + reach : dx < 0 ? p.x - hw : p.x + hw * 0.6;
       const z0 = dz > 0 ? p.z + hw : dz < 0 ? p.z - hw - reach : p.z - hw * 0.6;
       const z1 = dz > 0 ? p.z + hw + reach : dz < 0 ? p.z - hw : p.z + hw * 0.6;
-      const lo = w.blocked(x0, p.y + 0.35, z0, x1, p.y + 0.5, z1);
-      if (!lo) return null;
-      const hi = w.blocked(x0, p.y + 1.3, z0, x1, p.y + 1.45, z1);
-      if (!hi) return null;
-      return { plane: dx > 0 ? lo.x0 : dx < 0 ? lo.x1 : dz > 0 ? lo.z0 : lo.z1 };
+      let best = NaN;
+      for (const b of this.world.query(x0, p.y + y0, z0, x1, p.y + y1, z1, q)) {
+        if (b.thin) continue;
+        const e = dx > 0 ? b.x0 : dx < 0 ? b.x1 : dz > 0 ? b.z0 : b.z1;
+        if (best !== best || (dx + dz > 0 ? e < best : e > best)) best = e;
+      }
+      return best;
+    }
+    // A wall beside the body: standing at the knee and at the hip, within reach of its side. Its plane (the nearer of
+    // the two), and whether it still reaches the hip (a body risen over its top comes back down beside it). null: none.
+    probeWall(dx, dz, reach) {
+      const lo = this.wallFace(dx, dz, reach, 0.3, 0.45);
+      if (lo !== lo) return null;
+      const hi = this.wallFace(dx, dz, reach, 0.85, 1.0), hip = hi === hi && Math.abs(hi - lo) < 0.35;
+      return { plane: !hip ? lo : dx + dz > 0 ? Math.min(lo, hi) : Math.max(lo, hi), hip };
+    }
+    // how high the wall whose face is at plane stands, over the feet (from the hip up to 4 m)
+    wallHeight(dx, dz, plane) {
+      const p = this.pos, w = this.world, ax = dx !== 0, D = 0.5;
+      const a0 = ax ? (dx > 0 ? plane : plane - D) : p.x - 0.2, a1 = ax ? (dx > 0 ? plane + D : plane) : p.x + 0.2;
+      const c0 = ax ? p.z - 0.2 : dz > 0 ? plane : plane - D, c1 = ax ? p.z + 0.2 : dz > 0 ? plane + D : plane;
+      let y = 0.85;
+      while (y < 4 && w.blocked(a0, p.y + y, c0, a1, p.y + y + 0.2, c1)) y += 0.2;
+      return y;
     }
 
+    // A wall run starts in the air, running (W held) along a wall that stands beside the body at least as high as the
+    // body is tall, whether the body jumped or dropped off something. The wall may be a long stride off: the body is
+    // drawn in to it.
     tryWallrun(inp) {
       const v = this.vel, sp = Math.hypot(v.x, v.z);
-      if (this.wrCool > 0 || inp.mz <= 0 || this.crouched || v.y < -11 || sp < 4.2 || this.airTime < 0.06) return false;
+      if (this.wrCool > 0 || inp.mz <= 0 || this.crouched || v.y < -11 || sp < T.wrMinSpeed || this.airTime < 0.06) return false;
       const vx = v.x / sp, vz = v.z / sp;
       let best = null, bestS = 0;
       for (let s = 0; s < 4; s++) {
         const nx = s === 0 ? 1 : s === 1 ? -1 : 0, nz = s === 2 ? 1 : s === 3 ? -1 : 0;
         const into = -(vx * nx + vz * nz);
-        if (into < -0.2 || into > 0.8) continue;
-        const pr = this.probeWall(-nx, -nz, 0.4);
-        if (!pr) continue;
+        if (into < -0.25 || into > 0.8) continue;
+        const pr = this.probeWall(-nx, -nz, T.wrReach);
+        if (!pr || !pr.hip) continue;
         const k = s * 100000 + Math.round(pr.plane * 10);
         if (this.lastWall === k) continue;
         let ax = vx - (vx * nx + vz * nz) * nx, az = vz - (vx * nx + vz * nz) * nz;
@@ -1161,17 +1186,21 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (al < 1e-3) continue;
         ax /= al; az /= al;
         const as = sp * al;
-        if (as < T.wrMinSpeed) continue;
-        if (this.fh.x * ax + this.fh.z * az < 0.15) continue;
+        if (as < T.wrMinSpeed * 0.85) continue;
+        if (this.fh.x * ax + this.fh.z * az < 0.3) continue;
+        // (a wall no taller than a body, over the ground it left, is something to vault, not to run along)
+        const top = this.pos.y + this.wallHeight(-nx, -nz, pr.plane), from = this.baseY === undefined ? this.pos.y : Math.min(this.pos.y, this.baseY);
+        if (top - from < 1.9) continue;
         if (as > bestS) { bestS = as; best = { nx, nz, ax, az, key: k, plane: pr.plane }; }
       }
       if (!best) return false;
       const side = -(this.rt.x * best.nx + this.rt.z * best.nz) > 0 ? 1 : -1;
-      this.wr = { nx: best.nx, nz: best.nz, ax: best.ax, az: best.az, t: 0, key: best.key, side, release: 0, plane: best.plane };
+      this.wr = { nx: best.nx, nz: best.nz, ax: best.ax, az: best.az, t: 0, key: best.key, side, release: 0, plane: best.plane, lifted: this.jumping };
       this.mode = 'wallrun';
       const sa = Math.max(bestS, 6.6);
       v.x = best.ax * sa; v.z = best.az * sa;
-      v.y = clamp(v.y * 0.4 + 1.3, 1.0, 3.0);
+      // (a body that only ran off something is kicked up the wall nearly as well as one that jumped)
+      v.y = clamp(v.y * 0.4 + 1.3, v.y > -4 ? 2.6 : 1.0, 3.0);
       this.jumping = false;
       this.emit('wallrunStart', { side });
       return true;
@@ -1181,7 +1210,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const w = this.wr, v = this.vel, p = this.pos, res = this._res || (this._res = {});
       w.t += dt;
       let sa = v.x * w.ax + v.z * w.az;
-      if (this.jumpBuf > 0) {
+      if (this.jumpBuf > 0 && (w.t < (w.lifted ? 0.12 : T.wrGrace))) {
+        // pressed just as the run began (a jump at the gap a step late, having already run off the edge): it is the
+        // jump onto the wall, not one off it
+        this.jumpBuf = 0;
+        if (!w.lifted) { w.lifted = true; v.y = Math.max(v.y, 3.0); }
+      } else if (this.jumpBuf > 0) {
         // wall jump: leave along the run, pushed off the wall, biased toward the look direction
         let dx = w.ax * 0.55 + this.fh.x * 0.45 + w.nx * 0.5, dz = w.az * 0.55 + this.fh.z * 0.45 + w.nz * 0.5;
         let l = Math.hypot(dx, dz); dx /= l; dz /= l;
@@ -1194,7 +1228,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         this.tickLoco(dt, inp); // keep moving on the tick that changes mode: a skipped step reads as a hitch
         return;
       }
-      const pr = this.probeWall(-w.nx, -w.nz, 0.55);
+      // (the body is drawn in from as far off as the run began, and then kept against the face)
+      const gap0 = Math.max(0, w.nx !== 0 ? (p.x - w.plane) * w.nx - T.halfW : (p.z - w.plane) * w.nz - T.halfW);
+      const pr = this.probeWall(-w.nx, -w.nz, Math.max(0.55, gap0 + 0.2));
       let end = !pr || w.t > T.wrMax || inp.crouchPressed;
       if (inp.mz <= 0) { w.release += dt; if (w.release > 0.12) end = true; } else w.release = 0;
       if (end) {
@@ -1203,12 +1239,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         this.tickLoco(dt, inp);
         return;
       }
+      w.plane = pr.plane;
       sa += (T.wrSpeed - sa) * Math.min(1, 3 * dt);
-      v.y -= (w.t < 0.75 ? T.wrGrav : T.wrGrav + (w.t - 0.75) * 26) * dt;
+      v.y -= (w.t < T.wrHold ? T.wrGrav : T.wrGrav + (w.t - T.wrHold) * 26) * dt;
+      // (risen with the hips over the wall's top: back down beside it)
+      if (!pr.hip && v.y > -0.8) v.y = -0.8;
       // hold against the wall
-      const face = pr.plane;
-      const gap = Math.max(0, w.nx !== 0 ? (p.x - face) * w.nx - T.halfW : (p.z - face) * w.nz - T.halfW);
-      const vn = clamp(-gap * 14, -3, 3);
+      const gap = Math.max(0, w.nx !== 0 ? (p.x - pr.plane) * w.nx - T.halfW : (p.z - pr.plane) * w.nz - T.halfW);
+      const vn = clamp(-gap * 12, -4.5, 3);
       v.x = w.ax * sa + w.nx * vn; v.z = w.az * sa + w.nz * vn;
       this.moveCollide(v.x * dt, v.y * dt, v.z * dt, false, res);
       const blockedAlong = (res.hx && w.ax !== 0) || (res.hz && w.az !== 0);
@@ -2305,6 +2343,18 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return out;
     }
 
+    // Works out, a little at a time (it yields after each piece), everything that ruinsIn will need for the
+    // rectangle: the broken ledges round about, the courses (where there are any), each after those it must keep
+    // clear of, then the sites themselves. Each is kept, so what was worked out here is not worked out again, and how
+    // it comes out does not depend on the order it was worked out in.
+    *warm(x0, z0, x1, z1) {
+      const m = 26, si0 = Math.floor((x0 - m) / SITE), si1 = Math.floor((x1 + m) / SITE), sj0 = Math.floor((z0 - m) / SITE), sj1 = Math.floor((z1 + m) / SITE);
+      for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { this.ledgeAt(si, sj); yield; }
+      if (this.T.courses) for (let si = si0 - 2; si <= si1 + 2; si++) for (let sj = sj0 - 2; sj <= sj1 + 2; sj++) yield* this.warmCourse(si, sj);
+      for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { this.site(si, sj); yield; }
+    }
+    has(what, si, sj) { return !!this[what] && this[what].has(si + ',' + sj); }
+
     site(si, sj) {
       const key = si + ',' + sj;
       let s = this.sites.get(key);
@@ -2332,12 +2382,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // site (one before it, by the order of the sites) has come so near that the two would run into each other
       const L = this.ledgeAt(si, sj);
       if (L && !this.crowds(out, L, 1.5) && ![[-1, -1], [-1, 0], [-1, 1], [0, -1]].some(([a, b]) => { const o = this.ledgeAt(si + a, sj + b); return o && this.crowds([o], L, 2); })) out.push(L);
+      // then, where the land is laid out in courses (courses.js), this site's, if it has room
+      if (T.courses) { const C = this.courseAt(si, sj); if (C && this.courseFits(si, sj, C, out)) out.push(C); }
       this.more(si, sj, seed, out);
       this.along(si, sj, seed, out);
       this.scene(si, sj, seed, out);
       return out;
     }
 
+    // (where there are no courses, nothing stands in one: courses.js says otherwise for the Fells)
+    coursed() { return false; }
     nearMark(x, z, d) { for (const m of this.T.marks || []) if (Math.hypot(x - m.x, z - m.z) < d) return true; return false; }
     // whether a ruin R comes within m metres of any in out
     crowds(out, R, m) { return out.some((o) => o.box.x0 < R.box.x1 + m && R.box.x0 < o.box.x1 + m && o.box.z0 < R.box.z1 + m && R.box.z0 < o.box.z1 + m); }
@@ -2353,7 +2407,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (C.inside && C.depth > 8 && C.hw > 0.9) cv = [x, z];
       }
       const first = cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
-      for (let tries = 0; tries < 12 && !out.some((o) => o.kind !== 'ledge'); tries++) {
+      for (let tries = 0; tries < 12 && !out.some((o) => o.kind !== 'ledge' && !o.course); tries++) {
         // if what was wanted will not fit anywhere here, settle for something else
         const want = tries < 6 ? first : first === 'bench' ? 'riser' : 'bench';
         let x = cv && want === 'cross' ? cv[0] : (si + r.range(0.15, 0.85)) * SITE, z = cv && want === 'cross' ? cv[1] : (sj + r.range(0.15, 0.85)) * SITE;
@@ -2373,7 +2427,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         else ok = this.building(D, g);
         if (!ok) continue;
         const R = D.finish();
-        if (R && !this.crowds(out, R, 1)) out.push(R);
+        if (R && !this.crowds(out, R, 1) && !this.coursed(si, sj, R)) out.push(R);
       }
       // high up, where the benches are narrow and little else fits, a second thing against a riser
       const top = T.summit ? (T.height((si + 0.5) * SITE, (sj + 0.5) * SITE) / T.summit.y - 0.66) / 0.1 : 0;
@@ -2388,7 +2442,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const D = new Draft(T, PA.hashInt(seed, tries + 101), x, z);
         if (!this[r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
         const R = D.finish();
-        if (R && !this.crowds(out, R, 2)) out.push(R);
+        if (R && !this.crowds(out, R, 2) && !this.coursed(si, sj, R)) out.push(R);
       }
     }
 
@@ -2974,7 +3028,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const D = new Draft(T, PA.hashInt(seed, 0xca2 + tries), x, z);
         this.cairn(D, x, z, true);
         const R = D.finish();
-        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+        if (R && !this.crowds(out, R, 1.5) && !this.coursed(si, sj, R)) { out.push(R); return; }
       }
     }
     cairn(D, x, z, pole) {
@@ -3018,7 +3072,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const D = new Draft(T, PA.hashInt(seed, 0x5cf + tries), x, z);
         if (!this['s_' + kind](D, g)) continue;
         const R = D.finish();
-        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+        if (R && !this.crowds(out, R, 1.5) && !this.coursed(si, sj, R)) { out.push(R); return; }
       }
     }
 
@@ -3238,8 +3292,588 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
   }
 
-  Ruins.STONE = STONE; Ruins.AIR = AIR; Ruins.LINE = LINE;
+  Ruins.STONE = STONE; Ruins.AIR = AIR; Ruins.LINE = LINE; Ruins.ROCK = ROCK; Ruins.Draft = Draft;
   PA.Ruins = Ruins;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+// The Fells' courses: set pieces laid into the hills and benches and against the foot of the risers, each a place
+// that walking and climbing alone will not get a body across or up. Flat-topped pillars standing in a sunken gallery,
+// a jump apart; a slot too wide to jump with a wall standing out of it to run along; low walls and lintels across a
+// lane, to vault and to slide under; a long dyke with nothing through it but holes to crawl; and at a riser, terraces
+// to leap up, a stair of blocks to catch, or a low door into the rock with stairs inside to the bench above.
+//
+// Each is drawn as a ruin (ruins.js): boxes of cells, the hill's own rock where it is earthwork and dressed stone where
+// it is built, so the tiles cut them out of the mountain like everything else built on it. Each is laid on its own
+// ground: s up the hill (along a, one way of the grid), t across it.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const { clamp } = PA;
+  const Ruins = PA.Ruins, Draft = Ruins.Draft, ROCK = Ruins.ROCK, AIR = Ruins.AIR, STONE = Ruins.STONE;
+  const XZ = 0.5, YL = 0.25, SITE = 24;
+  // (why a course would not go where it was tried, counted when PA.courseWhy is an object: for tuning)
+  const no = (k) => { if (PA.courseWhy) PA.courseWhy[k] = (PA.courseWhy[k] || 0) + 1; return null; };
+  const snap = (v) => Math.round(v / XZ) * XZ, qz = (v) => Math.floor(v / YL + 1e-6) * YL, qu = (v) => Math.ceil(v / YL - 1e-6) * YL;
+
+  // what is laid where, stretch by stretch: anywhere on the open hill or a bench, and against the foot of a riser
+  const OPEN = {
+    cistern: { gallery: 2, channel: 2, hurdles: 2, culvert: 2 },
+    galleries: { gallery: 4, channel: 1, hurdles: 1, culvert: 1 },
+    aviary: { gallery: 1, channel: 4, hurdles: 1, culvert: 1 },
+    foundry: { gallery: 1, channel: 1, hurdles: 3, culvert: 3 },
+    choir: { gallery: 2, channel: 2, hurdles: 1, culvert: 2 },
+    glass: { gallery: 1, channel: 3, hurdles: 1, culvert: 2 },
+    crown: { gallery: 2, channel: 2, hurdles: 1, culvert: 1 },
+  };
+  const FOOT = {
+    cistern: { terraces: 2, adit: 1, blocks: 1 },
+    galleries: { terraces: 3, adit: 1, blocks: 1 },
+    aviary: { terraces: 2, adit: 1, blocks: 2 },
+    foundry: { terraces: 1, adit: 3, blocks: 2 },
+    choir: { terraces: 2, adit: 2, blocks: 1 },
+    glass: { terraces: 2, adit: 2, blocks: 2 },
+    crown: { terraces: 2, adit: 1, blocks: 3 },
+  };
+  // (how far a course may reach past its own site: no further than halfway into the next, so that only those next to
+  // each other can run into each other)
+  const SPILL = 12;
+
+  // a course's own ground: s along a (a unit step of the grid), t across it, from (x, z)
+  class Lay {
+    constructor(T, D, x, z, a, memo) { this.T = T; this.D = D; this.x = x; this.z = z; this.a = a; this.b = [-a[1], a[0]]; this.memo = memo || new Map(); }
+    at(s, t) { return [this.x + this.a[0] * s + this.b[0] * t, this.z + this.a[1] * s + this.b[1] * t]; }
+    // the ground as it lies under any boulder strewn on it (a course is cut through those), kept for all the courses
+    // being laid round about, as many lay over the same ground
+    g(s, t) {
+      const [x, z] = this.at(s, t), k = (Math.round(x * 4) + 8192) * 16384 + Math.round(z * 4) + 8192;
+      let h = this.memo.get(k);
+      if (h === undefined) {
+        const T = this.T, was = T._inBlk;
+        T._inBlk = true; h = T.height(x, z); T._inBlk = was;
+        if (this.memo.size > 400000) this.memo.clear();
+        this.memo.set(k, h);
+      }
+      return h;
+    }
+    // the same ground, from further along
+    from(s) { const [x, z] = this.at(s, 0); return new Lay(this.T, this.D, x, z, this.a, this.memo); }
+    // the lowest and the highest of the ground over a rectangle
+    span(s0, s1, t0, t1) {
+      let lo = 1e9, hi = -1e9;
+      for (let s = s0 + XZ / 2; s < s1; s += XZ) for (let t = t0 + XZ / 2; t < t1; t += XZ) { const h = this.g(s, t); if (h < lo) lo = h; if (h > hi) hi = h; }
+      return [lo, hi];
+    }
+    box(s0, s1, t0, t1, y0, y1, v) {
+      if (y1 <= y0 || s1 <= s0 || t1 <= t0) return;
+      const [x0, z0] = this.at(s0, t0), [x1, z1] = this.at(s1, t1);
+      this.D.put(x0, x1, y0, y1, z0, z1, v, false);
+    }
+    stone(s0, s1, t0, t1, y0, y1) { this.box(s0, s1, t0, t1, y0, y1, STONE + this.D.tone); }
+    // rock filled up to h; the air above h cleared; both
+    raise(s0, s1, t0, t1, h) { this.box(s0, s1, t0, t1, Math.min(this.span(s0, s1, t0, t1)[0], h) - 2, h, ROCK); }
+    cut(s0, s1, t0, t1, h) { this.box(s0, s1, t0, t1, h, Math.max(this.span(s0, s1, t0, t1)[1], h) + 5, AIR); }
+    level(s0, s1, t0, t1, h) { this.raise(s0, s1, t0, t1, h); this.cut(s0, s1, t0, t1, h); }
+    // whether a riser (or anything as sheer) runs through a rectangle: a step of more than two metres between any two
+    // points of it a cell apart
+    // (looked for a metre apart: a riser is a step in the ground, not a slope, so none slips between)
+    sheer(s0, s1, t0, t1) {
+      for (let t = t0 + XZ / 2; t < t1; t += 2) {
+        let hp = this.g(s0 + XZ / 2, t);
+        for (let s = s0 + 1.5 * XZ; s < s1; s += 1) { const h = this.g(s, t); if (Math.abs(h - hp) > 2) return true; hp = h; }
+      }
+      for (let s = s0 + XZ / 2; s < s1; s += 2) {
+        let hp = this.g(s, t0 + XZ / 2);
+        for (let t = t0 + 1.5 * XZ; t < t1; t += 1) { const h = this.g(s, t); if (Math.abs(h - hp) > 2) return true; hp = h; }
+      }
+      return false;
+    }
+    // strip by strip along s: f(s0, s1, middle)
+    each(s0, s1, f) { for (let s = s0; s < s1 - 1e-6; s += XZ) f(s, s + XZ, s + XZ / 2); }
+    hint(s, t, y, id, r) { const [x, z] = this.at(s, t); this.D.hint(x, y, z, id, r); }
+  }
+
+  Object.assign(Ruins.prototype, {
+    // the course on a site, if it has one, worked out from the site alone (and kept)
+    courseAt(si, sj) {
+      const key = si + ',' + sj, C = this.courses || (this.courses = new Map());
+      if (!C.has(key)) C.set(key, this.course(si, sj, PA.hashInt(this.seed, si * 7919 + sj * 104729)));
+      return C.get(key);
+    },
+
+    // whether the course C can go on its site, with what is built there already (out). (Where it was laid it was
+    // already kept clear of everything that could be in its way: see course.)
+    courseFits(si, sj, C, out) { return !this.crowds(out, C, 1); },
+
+    // what a course must keep clear of: the waymarks round about, every broken ledge on its site or one next to it, and
+    // the courses of the sites next to it that are laid before it. The sites are laid in four turns, by whether each
+    // is odd or even along x and along z, so that working out a course never needs more than three turns' worth.
+    inWay(si, sj, R) {
+      for (const m of this.T.marks || []) if (Math.abs(m.x - (si + 0.5) * SITE) < 80 && Math.abs(m.z - (sj + 0.5) * SITE) < 80 && this.crowds([this.markBox(m)], R, 3)) return 'mark';
+      const turn = (i, j) => (i & 1) + 2 * (j & 1), mine = turn(si, sj);
+      const B = R.box;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        // (a ledge keeps to within a few metres of its own site: only those whose sites it comes near are looked for)
+        const x0 = (si + a) * SITE - 10, z0 = (sj + b) * SITE - 10;
+        const L = B.x1 > x0 && B.x0 < x0 + SITE + 20 && B.z1 > z0 && B.z0 < z0 + SITE + 20 ? this.ledgeAt(si + a, sj + b) : null;
+        if (L && this.crowds([L], R, 2)) return 'ledge';
+        if (turn(si + a, sj + b) >= mine) continue;
+        const C = this.courseAt(si + a, sj + b);
+        if (C && this.crowds([C], R, 2)) return 'course';
+      }
+      return null;
+    },
+
+    // how far a waymark's ruin reaches
+    markBox(m) {
+      if (!m.reach) {
+        const D = new Draft(this.T, 1, m.x, m.z);
+        this.waymark(D, m);
+        const R = D.finish();
+        m.reach = R || { box: { x0: m.x - 6, x1: m.x + 6, z0: m.z - 6, z1: m.z + 6 } };
+      }
+      return m.reach;
+    },
+
+    // a course worked out a piece at a time (see Ruins.warm): first the courses it must keep clear of and the ledges
+    // round it, then itself
+    *warmCourse(si, sj) {
+      if (this.has('courses', si, sj)) return;
+      const turn = (i, j) => (i & 1) + 2 * (j & 1), mine = turn(si, sj);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        if (turn(si + a, sj + b) < mine) yield* this.warmCourse(si + a, sj + b);
+        if (!this.has('ledges', si + a, sj + b)) { this.ledgeAt(si + a, sj + b); yield; }
+      }
+      this.courseAt(si, sj);
+      yield;
+    },
+
+    // whether a ruin R would stand in a course on this site or one round it
+    coursed(si, sj, R) {
+      if (!this.T.courses) return false;
+      // (a course keeps to within SPILL of its own site: only those whose sites R comes near are looked for)
+      const B = R.box, m = 1.5 + SPILL;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+        const i = si + a, j = sj + b;
+        if (B.x1 + m <= i * SITE || B.x0 - m >= (i + 1) * SITE || B.z1 + m <= j * SITE || B.z0 - m >= (j + 1) * SITE) continue;
+        const C = this.courseAt(i, j);
+        if (C && this.crowds([C], R, 1.5)) return true;
+      }
+      return false;
+    },
+
+    // how far (x, z) is from the way the marks set out
+    offRoute(x, z) {
+      const rt = this.T.route ? this.T.route() : [];
+      let near = 1e9;
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1);
+        near = Math.min(near, Math.hypot(x - ax - dx * t, z - az - dz * t));
+      }
+      return near;
+    },
+
+    // where the way the marks set out passes nearest the middle of a site, if it passes through it
+    routeIn(si, sj) {
+      const rt = this.T.route ? this.T.route() : [], cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
+      let best = null, bd = 1e9;
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+        const t = clamp(((cx - ax) * dx + (cz - az) * dz) / L2, 0, 1), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - cx, pz - cz);
+        if (Math.floor(px / SITE) === si && Math.floor(pz / SITE) === sj && d < bd) { bd = d; best = [px, pz]; }
+      }
+      return best;
+    },
+
+    // which way is up the bedding at (x, z): a unit step (ux, uz), the way of the grid nearest it (a) and how near
+    upAt(x, z) {
+      const T = this.T, e = 1.5, U = (px, pz) => T.heightG(px, pz)[4];
+      const gx = U(x + e, z) - U(x - e, z), gz = U(x, z + e) - U(x, z - e), l = Math.hypot(gx, gz);
+      if (l < 1e-6) return null;
+      const ux = gx / l, uz = gz / l, a = Math.abs(ux) > Math.abs(uz) ? [Math.sign(ux), 0] : [0, Math.sign(uz)];
+      return { ux, uz, a, cos: Math.max(Math.abs(ux), Math.abs(uz)) };
+    },
+
+    // where risers run through a site: points on the line of each foot, every few metres, with the way up there
+    risersIn(si, sj) {
+      const T = this.T, S = 3, n = SITE / S + 1, U = [], out = [];
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = T.heightG(si * SITE + i * S, sj * SITE + j * S); U.push([o[4], o[5]]); }
+      const cross = (i0, j0, i1, j1) => {
+        const A = U[j0 * n + i0], B = U[j1 * n + i1], na = Math.floor(A[0]), nb = Math.floor(B[0]);
+        if (na === nb) return;
+        // (the riser at the top of the lower band, if it is one)
+        const lo = Math.min(na, nb), dropLo = na < nb ? A[1] : B[1];
+        if (dropLo < 4.5) return;
+        let ax = si * SITE + i0 * S, az = sj * SITE + j0 * S, bx = si * SITE + i1 * S, bz = sj * SITE + j1 * S;
+        for (let k = 0; k < 7; k++) {
+          const mx = (ax + bx) / 2, mz = (az + bz) / 2, m = T.heightG(mx, mz)[4] >= lo + 1;
+          if (m === (na > lo)) { ax = mx; az = mz; } else { bx = mx; bz = mz; }
+        }
+        out.push({ x: (ax + bx) / 2, z: (az + bz) / 2 });
+      };
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { if (i + 1 < n) cross(i, j, i + 1, j); if (j + 1 < n) cross(i, j, i, j + 1); }
+      return out;
+    },
+
+    // a place on the site for something on open ground: in the middle of its band (clear of the riser at its foot,
+    // and of the one at its top if it has one), as near as can be to (x, z)
+    openAt(x, z) {
+      const o = this.T.heightG(x, z), f = o[4] - Math.floor(o[4]), u = this.upAt(x, z);
+      if (!u) return null;
+      const e = 1.5, gl = Math.hypot(this.T.heightG(x + u.ux * e, z + u.uz * e)[4] - this.T.heightG(x - u.ux * e, z - u.uz * e)[4]) / (2 * e);
+      let m = clamp((0.5 - f) / Math.max(gl, 1e-3), -12, 12);
+      // (where a crevasse runs down the middle of the bench, the middle of the half beside it nearer (x, z))
+      const cv = this.T.crevasseAt(x + u.ux * m, z + u.uz * m);
+      if (cv.hw > 0) m += (f < 0.5 ? -1 : 1) * clamp((cv.hw + 0.5 / Math.max(gl, 1e-3)) / 2, 0, 14);
+      const p = this.upAt(x + u.ux * m, z + u.uz * m);
+      return p && { x: x + u.ux * m, z: z + u.uz * m, a: p.a, cos: p.cos };
+    },
+
+    // whether (x, z) is in a crevasse, or within m of its edge
+    inCrevasse(x, z, m) {
+      const C = this.T.crevasseAt(x, z);
+      return C.hw > 0 && Math.abs(C.off) < C.hw + m;
+    },
+
+    course(si, sj, seed) {
+      const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
+      const place = T.placeAt(cx, T.height(cx, cz), cz);
+      if (place === 'summit') return null;
+      // (a site the way up passes through always tries for one)
+      const on = this.routeIn(si, sj);
+      if (!on && !r.chance(this.offRoute(cx, cz) < 36 ? 0.9 : 0.6)) return no('chance');
+      // what is wanted here is chosen first: against a riser if the site is on a bench under one, half the time; if
+      // it will not fit anywhere on the site, something on the open ground instead
+      const pick = (foot) => r.weighted(Object.entries((foot ? FOOT : OPEN)[place] || (foot ? FOOT : OPEN).cistern));
+      let foot = T.heightG(cx, cz)[5] > 4.5 && r.chance(0.5), kind = pick(foot);
+      const memo = this.lie || (this.lie = new Map()), feet = foot ? this.risersIn(si, sj) : [];
+      if (foot && !feet.length) { foot = false; kind = pick(false); }
+      // (first where the way the marks set out passes, then anywhere on the site)
+      if (on) feet.sort((p, q) => Math.hypot(p.x - on[0], p.z - on[1]) - Math.hypot(q.x - on[0], q.z - on[1]));
+      // (a few tries at a riser, then the full count on the open ground)
+      const NF = foot ? (on ? 8 : 5) : 0, N = NF + (on ? 16 : 10);
+      for (let tries = 0; tries < N; tries++) {
+        if (tries === NF && foot) { foot = false; kind = pick(false); }
+        const near = on && (foot ? tries < NF : tries - NF < 8);
+        let up;
+        if (foot) {
+          const c = near ? feet[Math.min(feet.length - 1, r.int(0, 2))] : r.pick(feet), u = this.upAt(c.x, c.z);
+          up = u && { x: c.x, z: c.z, a: u.a, cos: u.cos };
+        } else if (near) up = this.openAt(on[0] + r.range(-5, 5), on[1] + r.range(-5, 5));
+        else up = this.openAt((si + r.range(0.2, 0.8)) * SITE, (sj + r.range(0.2, 0.8)) * SITE);
+        if (!up || up.cos < 0.72) { no(foot ? 'foot:skew' : 'open:skew'); continue; }
+        const px = snap(up.x), pz = snap(up.z);
+        if (T.height(px, pz) < 3) { no('low'); continue; }
+        if (this.inCrevasse(px, pz, 3)) { no('crevasse'); continue; }
+        if (px < si * SITE - 6 || px > (si + 1) * SITE + 6 || pz < sj * SITE - 6 || pz > (sj + 1) * SITE + 6) { no('off'); continue; }
+        const D = new Draft(T, PA.hashInt(seed, 0xc0df + tries), px, pz), L = new Lay(T, D, px, pz, up.a, memo);
+        D.kind = kind;
+        const info = this['c_' + kind](L, D.r);
+        if (!info) continue;
+        const R = D.finish();
+        if (!R) { no('empty'); continue; }
+        const b = R.box;
+        if (b.x0 < si * SITE - SPILL || b.x1 > (si + 1) * SITE + SPILL || b.z0 < sj * SITE - SPILL || b.z1 > (sj + 1) * SITE + SPILL) { no(kind + ':spill'); continue; }
+        // clear of the shore where the climb starts, the summit, the waymarks, ledges and courses round about, and of
+        // any crevasse
+        const away = (p, m) => p.x > b.x0 - m && p.x < b.x1 + m && p.z > b.z0 - m && p.z < b.z1 + m;
+        if (T.pads.some((p) => away(p, p.r + 4))) { no('pad'); continue; }
+        const why = this.inWay(si, sj, R);
+        if (why) { no(why); continue; }
+        let split = false;
+        for (let qx = b.x0; qx <= b.x1 + 1.9 && !split; qx += 2) for (let qz_ = b.z0; qz_ <= b.z1 + 1.9 && !split; qz_ += 2) split = this.inCrevasse(Math.min(qx, b.x1), Math.min(qz_, b.z1), 1);
+        if (split) { no('crevasse'); continue; }
+        R.course = Object.assign({ kind, x: px, z: pz, a: up.a }, info);
+        return R;
+      }
+      return null;
+    },
+
+    // ------------------------------------------------------------ on the open hill
+    // A slot across the way, too wide to jump, with a wall standing out of it along the way to run on: the way to it
+    // cut level into the hill for the length of the wall before it (stairs down to that from further back), and the
+    // far side as high as the near for as far as the wall goes, then stairs up to meet the hill. Stairs out of the
+    // slot at the end away from the wall; on a wide one, a second wall five metres in.
+    c_channel(L0, r) {
+      const half = snap(r.range(5, 7)), ext = snap(r.range(3, 4.5)), w = snap(r.range(5, 6)), side = r.sign();
+      const L = L0.from(-3), rim = qz(L.g(-0.5, 0));
+      // the way to it level with its near edge for 4.5 m, then stairs down to the hill (or through a hump, cut down
+      // to it), as far back as it takes to meet the hill; the far side a quarter higher for three metres, then stairs
+      // up until they meet the hill
+      let back = 4.5, fwd = 3;
+      for (; back < 12; back += XZ) { const [lo, hi] = L.span(-back - XZ, -back, -half, half), d = back - 4.5; if (lo >= rim - d - 0.25 && hi <= rim + 0.5 * d + 0.25) break; }
+      for (; fwd < 14; fwd += XZ) { const [, hi] = L.span(w + fwd, w + fwd + XZ, -half, half); if (hi <= rim + 0.25 + 0.75 * (fwd - 3) + 0.25) break; }
+      if (back >= 12) return no('channel:back');
+      if (L.sheer(-back, w + fwd, -half - ext, half + ext)) return no('channel:sheer');
+      if (fwd >= 14) return no('channel:far');
+      if (L.span(0, w, -half - ext, half + ext)[0] < rim - 2.5) return no('channel:slot');
+      // (nowhere it would fill with the sea)
+      if (rim < 5.5) return no('channel:sea');
+      const floor = qz(rim - r.range(3.8, 4.2)), rl = rim - floor + 0.5, tEnd = -side * (half + ext);
+      L.each(-back, 0, (a, b, m) => { const d = Math.max(0, -m - 4.5); L.cut(a, b, -half, half, qz(rim + 0.5 * d)); L.raise(a, b, -half, half, qu(rim - d)); });
+      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3); L.cut(a, b, -half, half, qz(rim + 0.25 + 0.75 * d)); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); });
+      // the slot: about four metres down, stairs up out of it at the end away from the walls
+      for (let t = -half - ext; t < half + ext; t += XZ) L.level(0, w, t, t + XZ, Math.min(rim + 0.5, qz(floor + Math.max(0, rl - Math.abs(t + XZ / 2 - tEnd)))));
+      const walls = [];
+      for (let k = 0; k < (half >= 6.5 ? 2 : 1); k++) walls.push(side * (half - 1.25 - 5 * k));
+      for (const tw of walls) L.stone(-4, w + 3, tw - 0.25, tw + 0.25, floor - 1, rim + 2.5);
+      L.hint(-5, walls[0] - side * 1.3, rim, 'wallrun');
+      return { ox: L.x, oz: L.z, s0: 0, w, rim, floor, half, ext, side, walls, top: rim + 2.5, back, fwd };
+    },
+
+    // A sunken gallery running up the hill, flat-topped pillars standing in it a jump apart, their tops climbing more
+    // slowly than the hill; where two stand too far apart for a jump, a wall between them to run along. Stairs down
+    // into it at the bottom, and up out of it from the last pillar.
+    c_gallery(L0, r) {
+      const L = L0.from(-12), half = snap(r.range(4.5, 6)), DP = 4.25;
+      const P0 = qz(L.g(0, 0)), gp = clamp(((L.g(24, 0) - P0) / 24) * 0.35, 0.03, 0.1);
+      const topAt = (s) => qz(P0 + gp * s), floorAt = (s) => topAt(s) - DP;
+      if (floorAt(0) < 1.5) return no('gallery:sea');
+      if (L.sheer(-1, 30, -half - 1, half + 1)) return no('gallery:sheer');
+      const Lc = r.range(12, 17), pil = [], walls = [];
+      let t = snap(r.range(-half + 3, half - 3)), wid = snap(r.range(2.5, 3.5)), len = snap(r.range(2.5, 3.5)), s = 0, wideLast = true;
+      pil.push({ s0: 0, s1: len, t0: snap(t - wid / 2), t1: snap(t - wid / 2) + wid });
+      while (s + len < Lc) {
+        const prev = pil[pil.length - 1], wide = !wideLast && r.chance(0.35);
+        const gap = wide ? snap(r.range(4.5, 5.5)) : snap(r.range(1.5, 3));
+        // (a run along a wall carries a body well past its end: the pillar after one is a long one)
+        const nw = snap(r.range(2.5, 3.5)), nl = wide ? snap(r.range(4.5, 5.5)) : snap(r.range(2.5, 3.5));
+        const lim = (prev.t1 - prev.t0 + nw) / 2 - 1.25;
+        const nt = snap(clamp(t + r.range(-lim, lim), -half + 1.5 + nw / 2, half - 1.5 - nw / 2));
+        const q = { s0: prev.s1 + gap, s1: prev.s1 + gap + nl, t0: snap(nt - nw / 2), t1: snap(nt - nw / 2) + nw };
+        if (wide) {
+          // the wall goes along whichever side of the pillar before has room for it, and the next stands flush with
+          // the same side, so a run along the pillar's edge is a run along the wall and lands on the next
+          const up = prev.t1 <= half - 1;
+          if (up) { q.t1 = prev.t1; q.t0 = Math.max(-half + 0.5, q.t1 - nw); } else { q.t0 = prev.t0; q.t1 = Math.min(half - 0.5, q.t0 + nw); }
+          walls.push({ s0: prev.s1 - 1.5, s1: q.s0 + 1, t0: up ? prev.t1 : prev.t0 - 0.5, h: qz(topAt((prev.s1 + q.s0) / 2) + 2.25) });
+        }
+        pil.push(q);
+        wideLast = wide; t = (q.t0 + q.t1) / 2; s = q.s0; len = nl; wid = q.t1 - q.t0;
+      }
+      const last = pil[pil.length - 1], Pl = topAt((last.s0 + last.s1) / 2), lm = (last.t0 + last.t1) / 2;
+      let out = 4;
+      for (let k = 0; k < 3; k++) out = Math.max(4, Math.ceil(L.g(last.s1 + out, lm) - Pl) + 1.5);
+      const Lf = snap(last.s1 + out);
+      if (Lf > 34) return no('gallery:long');
+      // sunk deep all along, and walled to either side
+      for (let u = 0; u <= Lf; u += 1) for (const tt of [-half, 0, half]) if (L.g(u, tt) < floorAt(u) + 2) return no('gallery:shallow');
+      L.each(0, Lf, (a, b, m) => L.level(a, b, -half, half, floorAt(m)));
+      // stairs down into it at the bottom end, on the side away from the first pillar
+      const first = pil[0], sideT = first.t0 + first.t1 > 0 ? -half : half - 2;
+      L.each(0, DP + 2, (a, b, m) => L.raise(a, b, sideT, sideT + 2, Math.min(qz(L.span(a, b, sideT, sideT + 2)[0]), qz(Math.max(floorAt(m), P0 + 0.25 - m * 0.9)))));
+      for (const q of pil) L.box(q.s0, q.s1, q.t0, q.t1, floorAt(q.s0) - 1, topAt((q.s0 + q.s1) / 2), ROCK);
+      // and stairs up from the last pillar to the hill
+      L.each(last.s1, Lf, (a, b, m) => L.raise(a, b, last.t0, last.t1, Math.min(qz(L.span(a, b, last.t0, last.t1)[0]), qz(Pl + (m - last.s1) + 0.5))));
+      // a few more pillars about the floor, off the line
+      const line = pil.length;
+      for (let k = 0, tries = 0; k < 3 && tries < 20; tries++) {
+        const w = snap(r.range(2, 3)), l = snap(r.range(2, 3)), s0 = snap(r.range(DP + 3, Lf - 8)), t0 = snap(r.range(-half + 0.5, half - 0.5 - w));
+        if (pil.some((q) => s0 < q.s1 + 1.5 && s0 + l > q.s0 - 1.5 && t0 < q.t1 + 1.5 && t0 + w > q.t0 - 1.5)) continue;
+        if (walls.some((q) => s0 < q.s1 + 1 && s0 + l > q.s0 - 1 && t0 < q.t0 + 1.5 && t0 + w > q.t0 - 1)) continue;
+        pil.push({ s0, s1: s0 + l, t0, t1: t0 + w });
+        L.box(s0, s0 + l, t0, t0 + w, floorAt(s0) - 1, qz(topAt(s0 + l / 2) + r.range(-0.5, 0.75)), ROCK);
+        k++;
+      }
+      for (const q of walls) L.stone(q.s0, q.s1, q.t0, q.t0 + 0.5, floorAt(q.s0) - 1, q.h);
+      L.hint(-1.5, (first.t0 + first.t1) / 2, P0, 'leap');
+      const [ox, oz] = L.at(0, 0);
+      return { ox, oz, half, P0, gp, depth: DP, Lf, pillars: pil.slice(0, line), walls };
+    },
+
+    // Low walls across a lane and lintels over it, one after another, to be vaulted and slid under at a run. The lane
+    // is worn level from side to side.
+    c_hurdles(L0, r) {
+      const L = L0.from(-12), n = r.int(4, 5), half = snap(r.range(3.5, 5));
+      const lane = (s) => { let g = 1e9; for (let t = -half - 0.25; t <= half + 0.25; t += XZ) g = Math.min(g, L.g(s + 0.25, t)); return qz(g); };
+      const row = [];
+      let end = 2;
+      for (let i = 0; i < n; i++) {
+        const wall = i % 3 !== 2;
+        const it = wall ? { wall, s: end, d: r.chance(0.5) ? 0.5 : 1, dh: qz(r.range(0.8, 1.1)) } : { wall, s: end, d: snap(r.range(1.5, 3)), lift: r.range(1.2, 1.4) };
+        row.push(it);
+        end += it.d + snap(r.range(3.5, 4.5));
+      }
+      if (end > 30) return no('hurdles:long');
+      if (L.sheer(-1, end + 1, -half - 1, half + 1)) return no('hurdles:sheer');
+      const steps = [];
+      // (and never rising by more than a quarter at a time, so a body runs up it without a stumble)
+      for (let s = 0; s < end; s += XZ) steps.push(steps.length ? Math.min(lane(s), steps[steps.length - 1] + 0.25) : lane(s));
+      const laneAt = (s) => steps[clamp(Math.floor(s / XZ + 1e-6), 0, steps.length - 1)];
+      // (not across a hollow or a hump the lane would have to be cut or built far out of)
+      const [lo, hi] = L.span(0, end, -half - 0.5, half + 0.5);
+      if (hi - Math.min(...steps) > 4 + (end * 0.45)) return no('hurdles:hump');
+      L.each(0, end, (a, b) => L.cut(a, b, -half - 0.5, half + 0.5, laneAt(a)));
+      let slabbed = false;
+      for (const it of row) {
+        if (it.wall) { L.each(it.s, it.s + it.d, (a, b) => L.stone(a, b, -half, half, laneAt(a) - 1, laneAt(a) + it.dh)); continue; }
+        // (at least the lift over the lane wherever a body is under it, even partly: the lane a body's width before and
+        // after included; never as high as a body standing)
+        let g = -1e9;
+        for (let a = it.s - XZ; a <= it.s + it.d + XZ; a += XZ) g = Math.max(g, laneAt(a));
+        const y0 = qu(g + it.lift), y1 = y0 + 0.5;
+        L.stone(it.s, it.s + it.d, -half - 0.5, half + 0.5, y0, y1);
+        L.each(it.s, it.s + it.d, (a, b) => { L.stone(a, b, -half - 0.5, -half, laneAt(a) - 1, y1); L.stone(a, b, half, half + 0.5, laneAt(a) - 1, y1); });
+        it.y0 = y0;
+        if (!slabbed) { L.hint(it.s - 3, 0, laneAt(it.s - 3), 'crouch'); slabbed = true; }
+      }
+      L.hint(0.5, 0, laneAt(0), 'leap');
+      const [ox, oz] = L.at(0, 0);
+      return { ox, oz, half, end, row, lane: steps };
+    },
+
+    // A long dyke of dressed stone across the hill, too tall to get over, with nothing through it but two or three
+    // holes a body can only crawl through; the ground either side of each worn level with its floor.
+    c_culvert(L, r) {
+      const half = snap(r.range(9, 12)), th = snap(r.range(1.5, 2)), H = r.range(4.0, 4.5);
+      // (not where the hill falls so steeply across its length that it would stand twice as tall at one end)
+      const [lo, hi] = L.span(0, th, -half, half);
+      if (hi - lo > 6) return no('culvert:steep');
+      if (L.sheer(-3, th + 3, -half, half)) return no('culvert:sheer');
+      for (let t = -half; t < half; t += 1) { const [a, b] = L.span(0, th, t, t + 1); L.stone(0, th, t, t + 1, a - 2, qz(b + H)); }
+      const n = half > 10.5 ? 3 : 2, holes = [];
+      for (let k = 0; k < n; k++) {
+        const wd = r.chance(0.5) ? 1 : 1.5, t0 = snap(-half + ((k + 0.5) * 2 * half) / n + r.range(-1.5, 1.5) - wd / 2);
+        const y = qz((L.g(-1, t0 + wd / 2) + L.g(th + 1, t0 + wd / 2)) / 2);
+        L.level(-2, 0, t0 - 0.5, t0 + wd + 0.5, y);
+        L.level(th, th + 2, t0 - 0.5, t0 + wd + 0.5, y);
+        L.stone(0, th, t0, t0 + wd, y - 1, y);
+        L.box(0, th, t0, t0 + wd, y, y + 1.25, AIR);
+        L.hint(-3, t0 + wd / 2, y, 'crouch', 2.5);
+        holes.push({ t0, t1: t0 + wd, y });
+      }
+      return { ox: L.x, oz: L.z, half, th, holes };
+    },
+
+    // ------------------------------------------------------------ at the foot of a riser
+    // The riser a course is laid against, across [-half, half]: the plane of its face (s, from the course's origin;
+    // where it stands furthest back, so that what stands out further is cut back to it), the bench at its foot and its
+    // top; null if it is no plain riser there.
+    faceOf(L, half) {
+      let back = -1e9, front = 1e9;
+      const foot = [];
+      for (let t = -half; t <= half; t += XZ) {
+        let at = NaN, hp = L.g(-4, t);
+        for (let s = -3.5; s <= 4; s += XZ) { const h = L.g(s, t); if (h - hp > 2.5) { at = s; break; } hp = h; }
+        if (at !== at) return no('face:none');
+        foot.push(at);
+        back = Math.max(back, at); front = Math.min(front, at);
+      }
+      if (back - front > 3.5) return no('face:skew');
+      const sF = snap(back);
+      // (the bench: in front of the face where it stands, the top: behind the plane)
+      let hb = -1e9, hlo = 1e9, top = 1e9, tmax = -1e9;
+      for (let i = 0, t = -half; t <= half; t += XZ, i++) {
+        for (let s = foot[i] - 4; s < foot[i] - 0.5; s += XZ) { const h = L.g(s, t); hb = Math.max(hb, h); hlo = Math.min(hlo, h); }
+        for (let s = sF + 0.5; s <= sF + 3; s += XZ) { const h = L.g(s, t); top = Math.min(top, h); tmax = Math.max(tmax, h); }
+      }
+      hb = qu(hb);
+      const wt = qz(top);
+      if (wt - hb < 4.5 || wt - hb > 8.5) return no('face:height'); if (hb - hlo > 2) return no('face:foot'); if (tmax - top > 3) return no('face:top');
+      return { sF, hb, wt };
+    },
+
+    // Terraces up the riser, flat-topped and each a little higher than the last, standing in a pit dug into the bench
+    // at its foot: a jump from one to the next, and from the last onto the top.
+    c_terraces(L, r) {
+      const half = snap(r.range(2, 2.5)), F = this.faceOf(L, half + 1);
+      if (!F) return null;
+      const { sF, hb, wt } = F, H = wt - hb, n = Math.ceil(H / 1.0 - 1e-6) - 1, pit = 2;
+      if (hb - pit < 1.5) return no('terraces:sea');
+      const terr = [];
+      let s = sF;
+      for (let k = n; k >= 1; k--) {
+        const gap = snap(r.range(1.5, 2)), dep = snap(r.range(1.5, 2));
+        s -= gap;
+        terr.unshift({ s0: s - dep, s1: s, top: qz(hb + (k * H) / (n + 1)) });
+        s -= dep;
+      }
+      const sPit = s - snap(r.range(1.5, 2)), sRun = sPit - 5;
+      if (sF - sRun > 32) return no('terraces:long');
+      // (the bench in front level, not cut into the hill nor built far out of it)
+      if (L.span(sRun, sPit, -half - 1, half + 1)[0] < hb - 2.5 || L.sheer(sRun, sF - 4, -half - 1, half + 1)) return no('terraces:bench');
+      L.level(sRun, sPit, -half - 1, half + 1, hb);
+      L.level(sPit, sF, -half, half, hb - pit);
+      L.level(sPit, sF, -half - 1, -half, hb); L.level(sPit, sF, half, half + 1, hb);
+      L.box(sF, sF + 2, -half - 1, half + 1, hb - pit - 1, wt, ROCK);
+      L.cut(sF, sF + 3, -half - 1, half + 1, wt);
+      for (const q of terr) L.box(q.s0, q.s1, -half, half, hb - pit - 1, q.top, ROCK);
+      L.hint(sRun + 1, 0, hb, 'leap');
+      return { ox: L.x, oz: L.z, sF, hb, wt, half, pit, sPit, sRun, terraces: terr };
+    },
+
+    // A stair of blocks up the riser, each a lip to catch above the last, or now and then one too high to catch from
+    // the ground, to kick up to.
+    c_blocks(L, r) {
+      const half = snap(r.range(1.5, 2.5)), F = this.faceOf(L, half + 1);
+      if (!F) return null;
+      const { sF, hb, wt } = F, H = wt - hb;
+      // Every rise between a metre and a half (too high to vault) and two metres (a catch), on the quarter-metre: the
+      // riser's own lip a catch above the last block, the height from the bench to that split as evenly as the
+      // quarters allow. Now and then one rise is a kick instead, if the rest still splits so.
+      const split = (h) => {
+        const n = Math.ceil(h / 2.0 - 1e-6), o = [];
+        if (h / n < 1.5 - 1e-6) return null;
+        for (let k = 1; k <= n; k++) o.push(qz((k * h) / n + 1e-6) - qz(((k - 1) * h) / n + 1e-6));
+        return o;
+      };
+      const I = qz(wt - 1.75) - hb;
+      let kick = H > 5.5 && r.chance(0.4) ? qz(r.range(2.4, 2.8)) : 0, rises = kick ? split(I - kick) : null;
+      if (rises) rises.splice(r.int(0, rises.length), 0, kick);
+      else { kick = 0; rises = split(I); }
+      if (!rises) return no('blocks:share');
+      // the blocks, from the riser back
+      const blocks = [];
+      let y = hb;
+      const tops = rises.map((d) => (y += d));
+      let s = sF;
+      for (let k = tops.length - 1; k >= 0; k--) {
+        const dep = snap(r.range(2, 3));
+        blocks.unshift({ s0: s - dep, s1: s, top: tops[k] });
+        s -= dep;
+      }
+      const sRun = s - 4;
+      if (L.span(sRun, s, -half - 1, half + 1)[0] < hb - 2.5 || L.sheer(sRun, sF - 4, -half - 1, half + 1)) return no('blocks:bench');
+      L.level(sRun, sF, -half - 1, half + 1, hb);
+      L.box(sF, sF + 2, -half - 1, half + 1, hb - 1, wt, ROCK);
+      L.cut(sF, sF + 3, -half - 1, half + 1, wt);
+      for (const q of blocks) L.box(q.s0, q.s1, -half, half, hb - 1, q.top, ROCK);
+      L.hint(blocks[0].s0 - 1.5, 0, hb, blocks[0].top - hb > 2.2 ? 'kick' : 'catch', 2.5);
+      return { ox: L.x, oz: L.z, sF, hb, wt, half, blocks };
+    },
+
+    // A low door in the foot of the riser, a crawl in, then stairs up inside the rock, coming out into the open on the
+    // bench above.
+    c_adit(L, r) {
+      const F = this.faceOf(L, 2.5);
+      if (!F) return null;
+      const { sF, hb, wt } = F, crawl = snap(r.range(2.5, 3.5));
+      if (L.span(sF - 4, sF, -2.5, 2.5)[0] < hb - 2.5) return no('adit:bench');
+      L.box(sF, sF + 2, -2.5, 2.5, hb - 1, wt, ROCK);
+      L.level(sF - 4, sF, -2.5, 2.5, hb);
+      L.box(sF, sF + crawl, -0.5, 0.5, hb, hb + 1.25, AIR);
+      // (room to stand up again before the stairs begin)
+      L.box(sF + crawl, sF + crawl + 1.5, -1, 1, hb - 1, hb, ROCK);
+      L.box(sF + crawl, sF + crawl + 1.5, -1, 1, hb, hb + 2.75, AIR);
+      let s = sF + crawl + 1.5, y = hb, steps = 0;
+      for (; steps < 60; steps++, s += XZ) {
+        y += 0.5;
+        const [glo, ghi] = L.span(s, s + XZ, -1, 1);
+        L.box(s, s + XZ, -1, 1, hb - 1, y, ROCK);
+        // (headroom over each step for a body standing a step higher, its back still over this one)
+        L.box(s, s + XZ, -1, 1, y, Math.max(y + 2.75, ghi + 1), AIR);
+        // (out when the ground for a step or two ahead is no higher than this step)
+        if (y >= L.span(s, s + 1.5, -1, 1)[1] - 0.25 && glo >= y - 1) break;
+        if (y > wt + 5) return no('adit:deep');
+      }
+      if (steps >= 60) return null;
+      L.level(s + XZ, s + 1.5, -1, 1, y);
+      L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
+      return { ox: L.x, oz: L.z, sF, hb, wt, crawl, out: s + XZ };
+    },
+  });
+
+  Ruins.Lay = Lay;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // terrain.js — the mountain, grown from noise rather than laid out in boxes. Pure.
@@ -3437,7 +4071,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     // How the cliffs are shaped about (x, z) at height h: SHAPES, blended across the edges of the stretches
     shapeAt(x, h, z) {
-      const o = this._sp, t = h / this.top, S = this.summit, st = this.start;
+      const o = this._sp, t = h / this.top, S = this.summit, st = this.start, SV = this.shapeV;
       const fl = S && st ? smoothstep(0.12, 0.38, Math.sin(Math.atan2(z - S.z, x - S.x) - st.a)) : 0;
       o.fill(0);
       let prev = 1;
@@ -3445,7 +4079,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const nxt = i + 1 < TIERS.length ? smoothstep(TIERS[i + 1][0] - 0.025, TIERS[i + 1][0] + 0.025, t) : 0, w = prev - nxt;
         prev = nxt;
         if (w <= 0) continue;
-        const A = SHAPE_V[TIERS[i][1]], B = TIERS[i].length > 2 ? SHAPE_V[TIERS[i][2]] : A, wa = w * (1 - fl), wb = w * fl;
+        const A = SV[TIERS[i][1]], B = TIERS[i].length > 2 ? SV[TIERS[i][2]] : A, wa = w * (1 - fl), wb = w * fl;
         for (let k = 0; k < A.length; k++) o[k] += A[k] * wa + B[k] * wb;
       }
       return o;
@@ -3510,7 +4144,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
       // erosion: gullies, finer and finer, each confined by the last
       const fadeT = clamp(h / this.top, 0, 1) * 2 - 1;
-      let cell = 44, amp = 7.5, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
+      let cell = 44, amp = this.erode, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
       // the gullies are steered by the slope of the massif taken over a few metres: at the crease of an arête the
       // slope turns at once, and stripes steered by it there would fray the rock into needles
       const E = 6, sgx = this.base(x + E, z) - this.base(x - E, z), sgz = this.base(x, z + E) - this.base(x, z - E);
@@ -3560,6 +4194,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       };
       const pf = prof(f);
       dh -= rise * (f - pf);
+      // A world may roll its ground over the bands (TerrainC.roll): the same smooth rise and fall on both sides of every
+      // riser, so the risers wander up and down with it but none is any shorter, and their lines are where they were.
+      const rl = this.roll ? this.roll(x, z, h) : null, R0 = rl ? rl[0] : 0, R1 = rl ? rl[1] : 0, R2 = rl ? rl[2] : 0;
       // (the slope given out stays the hillside's own, levelled or not, so it still says which way is up)
       for (let q = 0; q < 2; q++) {
         const w = sp[q ? SH.joint : SH.cols];
@@ -3579,7 +4216,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (safe <= 0) continue;
         const patch = q ? 1 : smoothstep(-0.15, 0.2, this.M.n2(bx / 17 + 9.5, bz / 17 - 3.5));
         const lv = (bhsh >>> 16) & 3, extra = q ? [0, 0.5, 0.75, 1.0][lv] : [0, 0.5, 1.0, 1.5][lv] * patch;
-        dh += w * safe * (rise * (prof(fc) - pf) + extra * rw);
+        // (a column's top is level, at the rolling of its middle)
+        dh += w * safe * (rise * (prof(fc) - pf) + extra * rw + (rl ? this.roll(bx, bz, h)[0] - R0 : 0));
       }
       // the blocks (BLOCKS): the one belonging to this cell of the grid, if (x, z) is inside it. The taller it is, the
       // further from the foot of the riser above, so it is never a step up the riser.
@@ -3608,6 +4246,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           }
         }
       }
+      // (a block's top was found with the rolling already under it)
+      if (rl && !blk) { dh += R0; gx += R1; gz += R2; }
       h += dh;
       const h0 = h, gx0 = gx, gz0 = gz;
       // the summit and the shore where the climb begins are flattened into something to stand on
@@ -3700,7 +4340,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         for (let k = 0; k < 1000; k++) {
           const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, 45 + 20 * lax) + r.range(-15, 15);
           const x = px + dx * t - uz * w, z = pz + dz * t + ux * w, g = this.heightG(x, z);
-          if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < 3.5 || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
+          if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < this.markDrop || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
           // room on the bench: the riser above well back, the edge below a few steps off
           const f = g[4] - Math.floor(g[4]), gu = Math.max(1e-3, g[6]), above = (1 - f) / gu, below = f / gu;
           if (above < 5.5 - lax || below < 3.5 || below > 10 + 8 * lax) continue;
@@ -3793,6 +4433,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if ((j & 7) === 7) yield;
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
+      // (what was built here is worked out a piece at a time, so as not to hold up a frame)
+      if (this.ruins) yield* this.ruins.warm(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ);
       // (a broken ledge goes in last, over anything built that strays into it, so it can always be crossed)
       const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ).sort((a, b) => (a.kind === 'ledge') - (b.kind === 'ledge'));
       const CP = this.spires(H, HC, GN);
@@ -4416,7 +5058,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
   }
 
-  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS });
+  // how deep the coarsest gullies cut (m), and how the cliffs of each stretch are shaped: a kind of mountain made after
+  // this one may change either
+  Terrain.prototype.erode = 7.5;
+  // (a waymark stands on a bench under a riser at least this tall)
+  Terrain.prototype.markDrop = 3.5;
+  Terrain.prototype.shapeV = SHAPE_V;
+  Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
+  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES });
   PA.Terrain = Terrain;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
@@ -4801,8 +5450,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     // a slot across the way, w wide and about four metres deep, with stairs out of it at one end. wall: -1 or 1, the side
     // the walls stand from, to run across it on; n of them, five metres apart, a long jump from one to the
-    // next. cap: no higher than this at its near edge; lead: how far beyond it the way out is cut down to it
-    slot(P, rng, s0, w, half, wall, n, cap, lead = 14) {
+    // next. cap: no higher than this at its near edge; lead: how far beyond it the way out is cut down to it; from: how
+    // far back the way to it may be worked (not into a slot before it, nor onto the landing beyond that)
+    slot(P, rng, s0, w, half, wall, n, cap, lead = 14, from = s0 - 10) {
       const F = P.F, stone = 2 + P.tone;
       let rim = cap === undefined ? 1e9 : cap;
       for (let b = -half; b <= half; b += 1) rim = Math.min(rim, qz(F.g(s0 - 0.5, b)), wall ? 1e9 : qz(F.g(s0 + w + 0.5, b)));
@@ -4811,22 +5461,28 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (wall && rim < 3.25) {
         // (down by the sea, where there is no depth to cut, it is built up instead: stairs up to it, a step down after)
         rim = 3.25;
-        this.op(P, 'raise', F.rect(s0 - 10, s0, -half, half), { h: (x, z) => rim - 0.5 * Math.max(0, s0 - 3 - F.s(x, z)), mat: 2 + P.tone, earth: 0 });
+        this.op(P, 'raise', F.rect(s0 - 11, s0, -half, half), { h: (x, z) => rim - 0.5 * Math.max(0, s0 - 4.5 - F.s(x, z)), mat: 2 + P.tone, earth: 0 });
         this.op(P, 'raise', F.rect(s0 + w, s0 + w + Math.max(lead, 2), -half, half), { h: rim + 0.25, mat: 2 + P.tone, earth: 0 });
       }
       if (wall) {
-        // the way to the walls is cut level into the hill, and the far side of the slot no higher than the near, then
-        // steps up again to meet the hill
-        this.op(P, 'cut', F.rect(s0 - 3, s0, -half, half), { h: rim, earth: 160 });
+        // the way to the walls is cut level into the hill for the length of the wall before the slot, and before that
+        // comes down to it in quarter steps, so a body running at the slot stays on its feet until it jumps; the far
+        // side of the slot is no higher than the near, then steps up again to meet the hill
+        this.op(P, 'cut', F.rect(from, s0, -half, half), { h: (x, z) => rim + 0.25 * Math.max(0, s0 - 4.5 - F.s(x, z)), earth: 160 });
+        // (and where the hill lies lower than that, it is built up to it, with stairs up)
+        this.op(P, 'raise', F.rect(from, s0, -half, half), { h: (x, z) => rim - 0.5 * Math.max(0, s0 - 4.5 - F.s(x, z)), earth: 160 });
         this.op(P, 'cut', F.rect(s0 + w, s0 + w + lead, -half, half), { h: (x, z) => after(F.s(x, z)), earth: 160 });
+        // the landing is no lower than the take-off either, for as far as the walls go, so the slot is a gap to cross
+        // and not a jump down
+        this.op(P, 'raise', F.rect(s0 + w, s0 + w + 3, -half, half), { h: rim + 0.25, earth: 160 });
       }
       const floor = Math.max(qz(rim - rng.range(3.8, 4.2)), 0.5), rl = rim - floor + 0.5, tEnd = (wall === 1 ? -1 : 1) * half;
       this.op(P, 'cut', F.rect(s0, s0 + w, -half, half), { h: (x, z) => floor + Math.max(0, rl - Math.abs(F.t(x, z) - tEnd)), earth: 160 });
       if (!wall) return after;
       const lines = [];
       for (let k = 0; k < n; k++) lines.push(wall * (half - 1.25 - 5 * k));
-      for (const tw of lines) this.op(P, 'raise', F.rect(s0 - 3, s0 + w + 3, tw - 0.25, tw + 0.25), { h: rim + 2.25, mat: stone, earth: 0 });
-      this.hint(P, 'wallrun', s0 - 4, lines[0] - wall * 1.3);
+      for (const tw of lines) this.op(P, 'raise', F.rect(s0 - 4, s0 + w + 3, tw - 0.25, tw + 0.25), { h: rim + 2.5, mat: stone, earth: 0 });
+      this.hint(P, 'wallrun', s0 - 5, lines[0] - wall * 1.3);
       return after;
     }
 
@@ -4837,8 +5493,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       let s = 2, after;
       const ws = [sn(rng.range(5, 6)), sn(rng.range(6, 7)), sn(rng.range(7, 8))];
       for (let k = 0; k < 3; k++) {
-        after = this.slot(P, rng, s, ws[k], half, k % 2 ? -side : side, 2, after && qz(after(s - 0.5)));
-        s += ws[k] + sn(rng.range(6.5, 8));
+        // (each way in begins past the landing of the slot before it)
+        after = this.slot(P, rng, s, ws[k], half, k % 2 ? -side : side, 2, after && qz(after(s - 0.5)), 14, k ? s - 6 : s - 10);
+        s += ws[k] + sn(rng.range(9, 10));
       }
     }
 
@@ -5227,6 +5884,104 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   PA.TerrainB = TerrainB;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
+// terrain_c.js — the Fells: a third island, grown the way the mountain is, but lower and broader, and more of it
+// rolling hill. Pure.
+// The massif is the mountain's (a warped, lobed cone with a shoulder, cut into bands of strata, each ending in a riser
+// as tall as the mountain's), but its flanks are gentle and long, so its benches are wide, and the ground rolls over
+// them (roll): gently for the most part, steeply here and there. Between the risers the ground asks for more than
+// walking: what is built on the Fells (courses, in courses.js) is laid out to be leapt, run along, vaulted, crawled
+// through and jumped up, and there is more of it than on the mountain.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const { clamp, lerp, smoothstep } = PA;
+  const Terrain = PA.Terrain;
+  const PEAK = 100, RAD = 460;
+
+  // the stretches' cliffs are the mountain's, leaning out less, and the ground between them is smoother
+  const SHAPES = {};
+  for (const k in Terrain.SHAPES) {
+    const o = Object.assign({}, Terrain.SHAPES[k]);
+    o.lean *= 0.7; o.bump *= 0.6; o.gully *= 0.6; o.blk *= 0.8;
+    SHAPES[k] = o;
+  }
+  const SHAPE_V = {};
+  for (const k in SHAPES) SHAPE_V[k] = Terrain.shapeVector(SHAPES[k]);
+
+  class TerrainC extends Terrain {
+    // A broad cone, gentle at its foot and steepening toward the top, with the mountain's lobes and shoulder, the
+    // ridges turned well down, and broad swells over it.
+    base(x, z) {
+      const N = this.N;
+      const wx = 60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7);
+      const wz = 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6);
+      const X = x + wx, Z = z + wz, r = Math.sqrt(X * X + Z * Z) + 1e-6;
+      const lobe = 1 + 0.24 * N.n2((X / r) * 1.4 + 5.5, (Z / r) * 1.4 - 2.5) + 0.1 * N.n2((X / r) * 3.1 - 9.2, (Z / r) * 3.1 + 4.4);
+      const t = r / (RAD * lobe);
+      const ridge = N.ridged2(X / 150 + 3.1, Z / 150 + 8.4, 3);
+      const body = Math.pow(Math.max(0, 1 - t), 1.15);
+      const sx = X - this.sh[0], sz = Z - this.sh[1], sh = 0.3 * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
+      let h = PEAK * (body + sh * Math.min(1, body * 3)) * (0.92 + 0.16 * ridge);
+      // the hills: none on the beach nor on the summit's dome
+      // (these bend the bands' lines, so the risers wander; the rolling of the benches themselves is roll's)
+      const e = smoothstep(0.0, 0.1, 1 - t) * (1 - smoothstep(0.55, 0.85, body));
+      if (e > 0) h += e * (3.5 * N.n2(x / 105 + 1.3, z / 105 - 7.9) + 1.2 * N.n2(x / 44 + 7.1, z / 44 - 3.3));
+      return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
+    }
+
+    // The bands, bottom up, each ending in a riser of five to seven metres, as tall as the mountain's (too tall to get
+    // up without hands, or something built to get up by). Most are short, so their benches are fifty or sixty metres
+    // across; now and then a taller one, whose bench climbs further before its riser.
+    bands() {
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31));
+      let at = -7.6;
+      for (let i = 0; i < 80; i++) {
+        const r1 = rb.range(0, 1), r2 = rb.range(0, 1), tall = rb.chance(0.25);
+        let bh, bt;
+        if (i === 0) { bh = 7.6; bt = 0.1; }
+        else { bh = tall ? lerp(12, 16, r1) : lerp(8, 11.5, r1); bt = 1 - lerp(5.2, 6.6, r2) / bh; }
+        this.B0[i] = at; this.BH[i] = bh; this.BT[i] = bt;
+        at += bh;
+      }
+    }
+
+    // The rolling of the ground over the bands at (x, z), where the ground there would be h: [height, d/dx, d/dz]. It is
+    // smooth and the same on both sides of a riser (see Terrain.heightG), so a riser rises and falls along its length
+    // with the hills it crosses and keeps its height. Low swells everywhere a few metres high; and in patches, a
+    // quarter or so of the island, steep round hills, up to half as steep as they are wide. None on the shore, nor on
+    // the summit's dome.
+    roll(x, z, h) {
+      const N = this.N, o = this._rl || (this._rl = [0, 0, 0]);
+      const w = smoothstep(4, 12, h) * (1 - smoothstep(0.72, 0.92, h / this.top));
+      o[0] = o[1] = o[2] = 0;
+      if (w <= 0) return o;
+      let v = 0, gx = 0, gz = 0;
+      const add = (a, L, ox, oz) => { const d = N.n2d(x / L + ox, z / L + oz); v += a * d[0]; gx += (a * d[1]) / L; gz += (a * d[2]) / L; };
+      add(4.2, 72, 3.7, -1.9); add(1.5, 30, -6.2, 5.3);
+      const p = N.n2d(x / 240 + 4.4, z / 240 - 8.8), pv = p[0], px = p[1] / 240, pz = p[2] / 240, P0 = 0.05, PW = 0.35;
+      const S = smoothstep(P0, P0 + PW, pv);
+      if (S > 0) {
+        const v0 = v, gx0 = gx, gz0 = gz;
+        v = 0; gx = 0; gz = 0;
+        add(10.5, 42, -2.6, 7.4); add(2.2, 18, 9.1, -4.8);
+        const q = (pv - P0) / PW, dS = q < 1 ? (6 * q * (1 - q)) / PW : 0;
+        gx = gx0 + S * gx + dS * px * v; gz = gz0 + S * gz + dS * pz * v; v = v0 + S * v;
+      }
+      o[0] = w * v; o[1] = w * gx; o[2] = w * gz;
+      return o;
+    }
+  }
+  TerrainC.prototype.erode = 1.4;
+  // (the island reaches further from its summit than the mountain does: the far mesh has to as well)
+  TerrainC.prototype.farHalf = 600;
+  TerrainC.prototype.shapeV = SHAPE_V;
+  // what is built on the Fells: courses, more of them, and one of each on the shore
+  TerrainC.prototype.courses = true;
+  Object.assign(TerrainC, { XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
+
+  PA.TerrainC = TerrainC;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
 // region.js — the mountain as it is loaded: one shared world holding the tiles of voxel rock around the climber.
 // Tiles are grown (a little each frame) as the climber nears them and let go of once well behind. Pure.
 (function (root) {
@@ -5238,8 +5993,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
 
-  // the kinds of mountain there are to climb: the mountain itself, and the Tablelands
-  const WORLDS = { mountain: () => PA.Terrain, tablelands: () => PA.TerrainB };
+  // the kinds of mountain there are to climb: the mountain itself, the Tablelands and the Fells
+  const WORLDS = { mountain: () => PA.Terrain, tablelands: () => PA.TerrainB, fells: () => PA.TerrainC };
 
   class Region {
     constructor(seed, kind) {
@@ -9502,7 +10257,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
     }
     *farGeo(T, step) {
-      const half = 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
+      const half = T.farHalf || 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
       for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((j & 3) === 3) yield; }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -9524,7 +10279,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
     farMesh(g) {
       // which tiles are built, one texel each
-      const T = this.T, half = 480, TILE = PA.Terrain.TILE, mt = Math.ceil((2 * half + 4) / TILE) + 2, mx0 = Math.floor((T.summit.x - half) / TILE) - 1, mz0 = Math.floor((T.summit.z - half) / TILE) - 1;
+      const T = this.T, half = T.farHalf || 480, TILE = PA.Terrain.TILE, mt = Math.ceil((2 * half + 4) / TILE) + 2, mx0 = Math.floor((T.summit.x - half) / TILE) - 1, mz0 = Math.floor((T.summit.z - half) / TILE) - 1;
       const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
       tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
       this.mask = { data, tex, mt, mx0, mz0 };
@@ -10955,7 +11710,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     grip: K('Space') + THEN + MS('lr') + THEN + K('W'),
     holds: MS('l') + MS('r') + THEN + K('W'),
     shuffle: MS('lr') + THEN + K('A') + K('D'),
-    wallrun: K('Shift') + K('W') + K('Space') + THEN + K('Space'),
+    wallrun: K('Shift') + K('W') + THEN + K('Space') + THEN + K('W', 'hold'),
     crouch: K('Shift') + K('W') + THEN + K('Ctrl'),
     roll: K('Ctrl'),
     catch: K('Space') + THEN + MS('lr'),
