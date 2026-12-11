@@ -28,6 +28,7 @@
     kick: K('W') + K('Space') + THEN + MS('lr'),
     throw: K('Space', 'hold') + THEN + MS('lr'),
     bar: K('Space') + THEN + MS('lr') + THEN + K('W'),
+    drop: K('Ctrl'), // (a click will not let go of the last hand holding on)
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
@@ -455,6 +456,7 @@
         case 'slip': fx.shake = 0.4; fx.pulse = 0.8; break;
         case 'dyno': fx.fov.v += 22 + 26 * e.charge; fx.dip.v -= 1.5; this.learn('dyno'); break;
         case 'mantleEnd': fx.dip.v -= 0.25; break;
+        case 'lastHand': this.hint('drop', 2); break;
         case 'crossAsk': { const L = this.meta.learned; if ((L.cross || 0) < 4) { L.cross = (L.cross || 0) + 1; this.hint(e.hand < 0 ? 'crossL' : 'crossR', 2); } break; }
         case 'exhaust': fx.pulse = 1; break;
         case 'die': this.onDeath(e); break;

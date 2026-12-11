@@ -213,6 +213,8 @@
               const c = o.state === 'reach' ? o.hold : this.findGrip(o) || this.findGrip(o, false, false, true);
               if (c) { h.misT = this.time; if (o.state === 'free') { o.armed = false; this.startReach(o, c); } continue; }
             }
+            // a click never lets go of the last hand holding on while the feet are off the ground: Ctrl or Esc does
+            if (this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground') { this.emit('lastHand', { hand: h.side }); continue; }
             // a click frees a hand that holds (or is going for) something; putting it somewhere takes another click
             const had = h.state === 'grip';
             h.armed = false; h.cool = Math.max(h.cool, 0.06);
