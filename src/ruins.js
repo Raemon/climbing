@@ -127,6 +127,18 @@
       return out;
     }
 
+    // Works out, a little at a time (it yields after each piece), everything that ruinsIn will need for the
+    // rectangle: the broken ledges round about, the courses (where there are any), each after those it must keep
+    // clear of, then the sites themselves. Each is kept, so what was worked out here is not worked out again, and how
+    // it comes out does not depend on the order it was worked out in.
+    *warm(x0, z0, x1, z1) {
+      const m = 26, si0 = Math.floor((x0 - m) / SITE), si1 = Math.floor((x1 + m) / SITE), sj0 = Math.floor((z0 - m) / SITE), sj1 = Math.floor((z1 + m) / SITE);
+      for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { this.ledgeAt(si, sj); yield; }
+      if (this.T.courses) for (let si = si0 - 2; si <= si1 + 2; si++) for (let sj = sj0 - 2; sj <= sj1 + 2; sj++) yield* this.warmCourse(si, sj);
+      for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { this.site(si, sj); yield; }
+    }
+    has(what, si, sj) { return !!this[what] && this[what].has(si + ',' + sj); }
+
     site(si, sj) {
       const key = si + ',' + sj;
       let s = this.sites.get(key);
@@ -154,12 +166,16 @@
       // site (one before it, by the order of the sites) has come so near that the two would run into each other
       const L = this.ledgeAt(si, sj);
       if (L && !this.crowds(out, L, 1.5) && ![[-1, -1], [-1, 0], [-1, 1], [0, -1]].some(([a, b]) => { const o = this.ledgeAt(si + a, sj + b); return o && this.crowds([o], L, 2); })) out.push(L);
+      // then, where the land is laid out in courses (courses.js), this site's, if it has room
+      if (T.courses) { const C = this.courseAt(si, sj); if (C && this.courseFits(si, sj, C, out)) out.push(C); }
       this.more(si, sj, seed, out);
       this.along(si, sj, seed, out);
       this.scene(si, sj, seed, out);
       return out;
     }
 
+    // (where there are no courses, nothing stands in one: courses.js says otherwise for the Fells)
+    coursed() { return false; }
     nearMark(x, z, d) { for (const m of this.T.marks || []) if (Math.hypot(x - m.x, z - m.z) < d) return true; return false; }
     // whether a ruin R comes within m metres of any in out
     crowds(out, R, m) { return out.some((o) => o.box.x0 < R.box.x1 + m && R.box.x0 < o.box.x1 + m && o.box.z0 < R.box.z1 + m && R.box.z0 < o.box.z1 + m); }
@@ -175,7 +191,7 @@
         if (C.inside && C.depth > 8 && C.hw > 0.9) cv = [x, z];
       }
       const first = cv && r.chance(0.8) ? 'cross' : r.chance(0.72) ? 'bench' : 'riser';
-      for (let tries = 0; tries < 12 && !out.some((o) => o.kind !== 'ledge'); tries++) {
+      for (let tries = 0; tries < 12 && !out.some((o) => o.kind !== 'ledge' && !o.course); tries++) {
         // if what was wanted will not fit anywhere here, settle for something else
         const want = tries < 6 ? first : first === 'bench' ? 'riser' : 'bench';
         let x = cv && want === 'cross' ? cv[0] : (si + r.range(0.15, 0.85)) * SITE, z = cv && want === 'cross' ? cv[1] : (sj + r.range(0.15, 0.85)) * SITE;
@@ -195,7 +211,7 @@
         else ok = this.building(D, g);
         if (!ok) continue;
         const R = D.finish();
-        if (R && !this.crowds(out, R, 1)) out.push(R);
+        if (R && !this.crowds(out, R, 1) && !this.coursed(si, sj, R)) out.push(R);
       }
       // high up, where the benches are narrow and little else fits, a second thing against a riser
       const top = T.summit ? (T.height((si + 0.5) * SITE, (sj + 0.5) * SITE) / T.summit.y - 0.66) / 0.1 : 0;
@@ -210,7 +226,7 @@
         const D = new Draft(T, PA.hashInt(seed, tries + 101), x, z);
         if (!this[r.pick(['scaffold', 'scaffold', 'facing', 'facing', 'cave', 'cave', 'tree'])](D, g)) continue;
         const R = D.finish();
-        if (R && !this.crowds(out, R, 2)) out.push(R);
+        if (R && !this.crowds(out, R, 2) && !this.coursed(si, sj, R)) out.push(R);
       }
     }
 
@@ -796,7 +812,7 @@
         const D = new Draft(T, PA.hashInt(seed, 0xca2 + tries), x, z);
         this.cairn(D, x, z, true);
         const R = D.finish();
-        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+        if (R && !this.crowds(out, R, 1.5) && !this.coursed(si, sj, R)) { out.push(R); return; }
       }
     }
     cairn(D, x, z, pole) {
@@ -840,7 +856,7 @@
         const D = new Draft(T, PA.hashInt(seed, 0x5cf + tries), x, z);
         if (!this['s_' + kind](D, g)) continue;
         const R = D.finish();
-        if (R && !this.crowds(out, R, 1.5)) { out.push(R); return; }
+        if (R && !this.crowds(out, R, 1.5) && !this.coursed(si, sj, R)) { out.push(R); return; }
       }
     }
 
@@ -1060,6 +1076,6 @@
     }
   }
 
-  Ruins.STONE = STONE; Ruins.AIR = AIR; Ruins.LINE = LINE;
+  Ruins.STONE = STONE; Ruins.AIR = AIR; Ruins.LINE = LINE; Ruins.ROCK = ROCK; Ruins.Draft = Draft;
   PA.Ruins = Ruins;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

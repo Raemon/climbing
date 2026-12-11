@@ -20,7 +20,9 @@
     hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
     slideMin: 4.4, slideDecel: 3.2,
     // wallrun
-    wrMax: 1.6, wrSpeed: 7.6, wrGrav: 7.5, wrMinSpeed: 3.8,
+    // a run along a wall starts from a run of at least wrMinSpeed, with the wall up to wrReach off the body's side; a
+    // jump pressed within wrGrace of its start is taken for the jump onto the wall
+    wrMax: 1.6, wrSpeed: 7.6, wrGrav: 5.0, wrHold: 0.9, wrMinSpeed: 3.6, wrReach: 0.85, wrGrace: 0.25,
     kickV: 5.6, kickMax: 6.4,
     // arms
     faceClear: 0.15, // a hand that holds at face height is at least this far out to its own side of the head
@@ -459,31 +461,54 @@
     }
 
     // -------------------------------------------------------------- wallrun
-    probeWall(dx, dz, reach) {
-      // is there a wall beside the body in direction (dx,dz), covering shin and shoulder height?
-      const p = this.pos, hw = T.halfW, w = this.world;
+    // The face of a wall beside the body, toward (dx, dz), within reach of its side, between heights y0 and y1 over the
+    // feet: where its nearest plane is (NaN: none there)
+    wallFace(dx, dz, reach, y0, y1) {
+      const p = this.pos, hw = T.halfW, q = this._wq || (this._wq = []);
       const x0 = dx > 0 ? p.x + hw : dx < 0 ? p.x - hw - reach : p.x - hw * 0.6;
       const x1 = dx > 0 ? p.x + hw + reach : dx < 0 ? p.x - hw : p.x + hw * 0.6;
       const z0 = dz > 0 ? p.z + hw : dz < 0 ? p.z - hw - reach : p.z - hw * 0.6;
       const z1 = dz > 0 ? p.z + hw + reach : dz < 0 ? p.z - hw : p.z + hw * 0.6;
-      const lo = w.blocked(x0, p.y + 0.35, z0, x1, p.y + 0.5, z1);
-      if (!lo) return null;
-      const hi = w.blocked(x0, p.y + 1.3, z0, x1, p.y + 1.45, z1);
-      if (!hi) return null;
-      return { plane: dx > 0 ? lo.x0 : dx < 0 ? lo.x1 : dz > 0 ? lo.z0 : lo.z1 };
+      let best = NaN;
+      for (const b of this.world.query(x0, p.y + y0, z0, x1, p.y + y1, z1, q)) {
+        if (b.thin) continue;
+        const e = dx > 0 ? b.x0 : dx < 0 ? b.x1 : dz > 0 ? b.z0 : b.z1;
+        if (best !== best || (dx + dz > 0 ? e < best : e > best)) best = e;
+      }
+      return best;
+    }
+    // A wall beside the body: standing at the knee and at the hip, within reach of its side. Its plane (the nearer of
+    // the two), and whether it still reaches the hip (a body risen over its top comes back down beside it). null: none.
+    probeWall(dx, dz, reach) {
+      const lo = this.wallFace(dx, dz, reach, 0.3, 0.45);
+      if (lo !== lo) return null;
+      const hi = this.wallFace(dx, dz, reach, 0.85, 1.0), hip = hi === hi && Math.abs(hi - lo) < 0.35;
+      return { plane: !hip ? lo : dx + dz > 0 ? Math.min(lo, hi) : Math.max(lo, hi), hip };
+    }
+    // how high the wall whose face is at plane stands, over the feet (from the hip up to 4 m)
+    wallHeight(dx, dz, plane) {
+      const p = this.pos, w = this.world, ax = dx !== 0, D = 0.5;
+      const a0 = ax ? (dx > 0 ? plane : plane - D) : p.x - 0.2, a1 = ax ? (dx > 0 ? plane + D : plane) : p.x + 0.2;
+      const c0 = ax ? p.z - 0.2 : dz > 0 ? plane : plane - D, c1 = ax ? p.z + 0.2 : dz > 0 ? plane + D : plane;
+      let y = 0.85;
+      while (y < 4 && w.blocked(a0, p.y + y, c0, a1, p.y + y + 0.2, c1)) y += 0.2;
+      return y;
     }
 
+    // A wall run starts in the air, running (W held) along a wall that stands beside the body at least as high as the
+    // body is tall, whether the body jumped or dropped off something. The wall may be a long stride off: the body is
+    // drawn in to it.
     tryWallrun(inp) {
       const v = this.vel, sp = Math.hypot(v.x, v.z);
-      if (this.wrCool > 0 || inp.mz <= 0 || this.crouched || v.y < -11 || sp < 4.2 || this.airTime < 0.06) return false;
+      if (this.wrCool > 0 || inp.mz <= 0 || this.crouched || v.y < -11 || sp < T.wrMinSpeed || this.airTime < 0.06) return false;
       const vx = v.x / sp, vz = v.z / sp;
       let best = null, bestS = 0;
       for (let s = 0; s < 4; s++) {
         const nx = s === 0 ? 1 : s === 1 ? -1 : 0, nz = s === 2 ? 1 : s === 3 ? -1 : 0;
         const into = -(vx * nx + vz * nz);
-        if (into < -0.2 || into > 0.8) continue;
-        const pr = this.probeWall(-nx, -nz, 0.4);
-        if (!pr) continue;
+        if (into < -0.25 || into > 0.8) continue;
+        const pr = this.probeWall(-nx, -nz, T.wrReach);
+        if (!pr || !pr.hip) continue;
         const k = s * 100000 + Math.round(pr.plane * 10);
         if (this.lastWall === k) continue;
         let ax = vx - (vx * nx + vz * nz) * nx, az = vz - (vx * nx + vz * nz) * nz;
@@ -491,17 +516,21 @@
         if (al < 1e-3) continue;
         ax /= al; az /= al;
         const as = sp * al;
-        if (as < T.wrMinSpeed) continue;
-        if (this.fh.x * ax + this.fh.z * az < 0.15) continue;
+        if (as < T.wrMinSpeed * 0.85) continue;
+        if (this.fh.x * ax + this.fh.z * az < 0.3) continue;
+        // (a wall no taller than a body, over the ground it left, is something to vault, not to run along)
+        const top = this.pos.y + this.wallHeight(-nx, -nz, pr.plane), from = this.baseY === undefined ? this.pos.y : Math.min(this.pos.y, this.baseY);
+        if (top - from < 1.9) continue;
         if (as > bestS) { bestS = as; best = { nx, nz, ax, az, key: k, plane: pr.plane }; }
       }
       if (!best) return false;
       const side = -(this.rt.x * best.nx + this.rt.z * best.nz) > 0 ? 1 : -1;
-      this.wr = { nx: best.nx, nz: best.nz, ax: best.ax, az: best.az, t: 0, key: best.key, side, release: 0, plane: best.plane };
+      this.wr = { nx: best.nx, nz: best.nz, ax: best.ax, az: best.az, t: 0, key: best.key, side, release: 0, plane: best.plane, lifted: this.jumping };
       this.mode = 'wallrun';
       const sa = Math.max(bestS, 6.6);
       v.x = best.ax * sa; v.z = best.az * sa;
-      v.y = clamp(v.y * 0.4 + 1.3, 1.0, 3.0);
+      // (a body that only ran off something is kicked up the wall nearly as well as one that jumped)
+      v.y = clamp(v.y * 0.4 + 1.3, v.y > -4 ? 2.6 : 1.0, 3.0);
       this.jumping = false;
       this.emit('wallrunStart', { side });
       return true;
@@ -511,7 +540,12 @@
       const w = this.wr, v = this.vel, p = this.pos, res = this._res || (this._res = {});
       w.t += dt;
       let sa = v.x * w.ax + v.z * w.az;
-      if (this.jumpBuf > 0) {
+      if (this.jumpBuf > 0 && (w.t < (w.lifted ? 0.12 : T.wrGrace))) {
+        // pressed just as the run began (a jump at the gap a step late, having already run off the edge): it is the
+        // jump onto the wall, not one off it
+        this.jumpBuf = 0;
+        if (!w.lifted) { w.lifted = true; v.y = Math.max(v.y, 3.0); }
+      } else if (this.jumpBuf > 0) {
         // wall jump: leave along the run, pushed off the wall, biased toward the look direction
         let dx = w.ax * 0.55 + this.fh.x * 0.45 + w.nx * 0.5, dz = w.az * 0.55 + this.fh.z * 0.45 + w.nz * 0.5;
         let l = Math.hypot(dx, dz); dx /= l; dz /= l;
@@ -524,7 +558,9 @@
         this.tickLoco(dt, inp); // keep moving on the tick that changes mode: a skipped step reads as a hitch
         return;
       }
-      const pr = this.probeWall(-w.nx, -w.nz, 0.55);
+      // (the body is drawn in from as far off as the run began, and then kept against the face)
+      const gap0 = Math.max(0, w.nx !== 0 ? (p.x - w.plane) * w.nx - T.halfW : (p.z - w.plane) * w.nz - T.halfW);
+      const pr = this.probeWall(-w.nx, -w.nz, Math.max(0.55, gap0 + 0.2));
       let end = !pr || w.t > T.wrMax || inp.crouchPressed;
       if (inp.mz <= 0) { w.release += dt; if (w.release > 0.12) end = true; } else w.release = 0;
       if (end) {
@@ -533,12 +569,14 @@
         this.tickLoco(dt, inp);
         return;
       }
+      w.plane = pr.plane;
       sa += (T.wrSpeed - sa) * Math.min(1, 3 * dt);
-      v.y -= (w.t < 0.75 ? T.wrGrav : T.wrGrav + (w.t - 0.75) * 26) * dt;
+      v.y -= (w.t < T.wrHold ? T.wrGrav : T.wrGrav + (w.t - T.wrHold) * 26) * dt;
+      // (risen with the hips over the wall's top: back down beside it)
+      if (!pr.hip && v.y > -0.8) v.y = -0.8;
       // hold against the wall
-      const face = pr.plane;
-      const gap = Math.max(0, w.nx !== 0 ? (p.x - face) * w.nx - T.halfW : (p.z - face) * w.nz - T.halfW);
-      const vn = clamp(-gap * 14, -3, 3);
+      const gap = Math.max(0, w.nx !== 0 ? (p.x - pr.plane) * w.nx - T.halfW : (p.z - pr.plane) * w.nz - T.halfW);
+      const vn = clamp(-gap * 12, -4.5, 3);
       v.x = w.ax * sa + w.nx * vn; v.z = w.az * sa + w.nz * vn;
       this.moveCollide(v.x * dt, v.y * dt, v.z * dt, false, res);
       const blockedAlong = (res.hx && w.ax !== 0) || (res.hz && w.az !== 0);

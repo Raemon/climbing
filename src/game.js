@@ -21,7 +21,7 @@
     grip: K('Space') + THEN + MS('lr') + THEN + K('W'),
     holds: MS('l') + MS('r') + THEN + K('W'),
     shuffle: MS('lr') + THEN + K('A') + K('D'),
-    wallrun: K('Shift') + K('W') + K('Space') + THEN + K('Space'),
+    wallrun: K('Shift') + K('W') + THEN + K('Space') + THEN + K('W', 'hold'),
     crouch: K('Shift') + K('W') + THEN + K('Ctrl'),
     roll: K('Ctrl'),
     catch: K('Space') + THEN + MS('lr'),

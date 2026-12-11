@@ -379,8 +379,9 @@
 
     // a slot across the way, w wide and about four metres deep, with stairs out of it at one end. wall: -1 or 1, the side
     // the walls stand from, to run across it on; n of them, five metres apart, a long jump from one to the
-    // next. cap: no higher than this at its near edge; lead: how far beyond it the way out is cut down to it
-    slot(P, rng, s0, w, half, wall, n, cap, lead = 14) {
+    // next. cap: no higher than this at its near edge; lead: how far beyond it the way out is cut down to it; from: how
+    // far back the way to it may be worked (not into a slot before it, nor onto the landing beyond that)
+    slot(P, rng, s0, w, half, wall, n, cap, lead = 14, from = s0 - 10) {
       const F = P.F, stone = 2 + P.tone;
       let rim = cap === undefined ? 1e9 : cap;
       for (let b = -half; b <= half; b += 1) rim = Math.min(rim, qz(F.g(s0 - 0.5, b)), wall ? 1e9 : qz(F.g(s0 + w + 0.5, b)));
@@ -389,22 +390,28 @@
       if (wall && rim < 3.25) {
         // (down by the sea, where there is no depth to cut, it is built up instead: stairs up to it, a step down after)
         rim = 3.25;
-        this.op(P, 'raise', F.rect(s0 - 10, s0, -half, half), { h: (x, z) => rim - 0.5 * Math.max(0, s0 - 3 - F.s(x, z)), mat: 2 + P.tone, earth: 0 });
+        this.op(P, 'raise', F.rect(s0 - 11, s0, -half, half), { h: (x, z) => rim - 0.5 * Math.max(0, s0 - 4.5 - F.s(x, z)), mat: 2 + P.tone, earth: 0 });
         this.op(P, 'raise', F.rect(s0 + w, s0 + w + Math.max(lead, 2), -half, half), { h: rim + 0.25, mat: 2 + P.tone, earth: 0 });
       }
       if (wall) {
-        // the way to the walls is cut level into the hill, and the far side of the slot no higher than the near, then
-        // steps up again to meet the hill
-        this.op(P, 'cut', F.rect(s0 - 3, s0, -half, half), { h: rim, earth: 160 });
+        // the way to the walls is cut level into the hill for the length of the wall before the slot, and before that
+        // comes down to it in quarter steps, so a body running at the slot stays on its feet until it jumps; the far
+        // side of the slot is no higher than the near, then steps up again to meet the hill
+        this.op(P, 'cut', F.rect(from, s0, -half, half), { h: (x, z) => rim + 0.25 * Math.max(0, s0 - 4.5 - F.s(x, z)), earth: 160 });
+        // (and where the hill lies lower than that, it is built up to it, with stairs up)
+        this.op(P, 'raise', F.rect(from, s0, -half, half), { h: (x, z) => rim - 0.5 * Math.max(0, s0 - 4.5 - F.s(x, z)), earth: 160 });
         this.op(P, 'cut', F.rect(s0 + w, s0 + w + lead, -half, half), { h: (x, z) => after(F.s(x, z)), earth: 160 });
+        // the landing is no lower than the take-off either, for as far as the walls go, so the slot is a gap to cross
+        // and not a jump down
+        this.op(P, 'raise', F.rect(s0 + w, s0 + w + 3, -half, half), { h: rim + 0.25, earth: 160 });
       }
       const floor = Math.max(qz(rim - rng.range(3.8, 4.2)), 0.5), rl = rim - floor + 0.5, tEnd = (wall === 1 ? -1 : 1) * half;
       this.op(P, 'cut', F.rect(s0, s0 + w, -half, half), { h: (x, z) => floor + Math.max(0, rl - Math.abs(F.t(x, z) - tEnd)), earth: 160 });
       if (!wall) return after;
       const lines = [];
       for (let k = 0; k < n; k++) lines.push(wall * (half - 1.25 - 5 * k));
-      for (const tw of lines) this.op(P, 'raise', F.rect(s0 - 3, s0 + w + 3, tw - 0.25, tw + 0.25), { h: rim + 2.25, mat: stone, earth: 0 });
-      this.hint(P, 'wallrun', s0 - 4, lines[0] - wall * 1.3);
+      for (const tw of lines) this.op(P, 'raise', F.rect(s0 - 4, s0 + w + 3, tw - 0.25, tw + 0.25), { h: rim + 2.5, mat: stone, earth: 0 });
+      this.hint(P, 'wallrun', s0 - 5, lines[0] - wall * 1.3);
       return after;
     }
 
@@ -415,8 +422,9 @@
       let s = 2, after;
       const ws = [sn(rng.range(5, 6)), sn(rng.range(6, 7)), sn(rng.range(7, 8))];
       for (let k = 0; k < 3; k++) {
-        after = this.slot(P, rng, s, ws[k], half, k % 2 ? -side : side, 2, after && qz(after(s - 0.5)));
-        s += ws[k] + sn(rng.range(6.5, 8));
+        // (each way in begins past the landing of the slot before it)
+        after = this.slot(P, rng, s, ws[k], half, k % 2 ? -side : side, 2, after && qz(after(s - 0.5)), 14, k ? s - 6 : s - 10);
+        s += ws[k] + sn(rng.range(9, 10));
       }
     }
 
