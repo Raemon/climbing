@@ -9,13 +9,13 @@
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
 
-  // the kinds of mountain there are to climb: the mountain itself, the Tablelands and the Fells
-  const WORLDS = { mountain: () => PA.Terrain, tablelands: () => PA.TerrainB, fells: () => PA.TerrainC };
+  // the islands there are to climb: the Haar and the Fells
+  const WORLDS = { haar: () => PA.TerrainD, fells: () => PA.TerrainC };
 
   class Region {
     constructor(seed, kind) {
       this.seed = seed >>> 0;
-      this.kind = WORLDS[kind] ? kind : 'mountain';
+      this.kind = WORLDS[kind] ? kind : 'haar';
       this.T = new (WORLDS[this.kind]())(this.seed);
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
@@ -24,7 +24,7 @@
       // the fire on the summit: reach it and the climb is done
       const gate = { lamp: true, x: S.x, z: S.z, y: S.y, hw: 3.2, h: 5 };
       this.beacon = {
-        key: 'beacon', place: PA.PLACES.summit, seed: this.seed, world: this.world, alive: true, dirty: false,
+        key: 'beacon', place: PA.PLACES[T.summitPlace || 'summit'], seed: this.seed, world: this.world, alive: true, dirty: false,
         boxes: [], props: [], pieces: [], lanterns: [], hints: [], gates: [gate], lamp: { x: S.x, y: S.y + 2.2, z: S.z },
         bounds: { x0: S.x - 10, x1: S.x + 10, z0: S.z - 10, z1: S.z + 10, y0: S.y - 20, y1: S.y + 10 }, origin: { x: S.x, y: S.y, z: S.z },
       };
@@ -111,7 +111,7 @@
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
       for (const s of t.boxes) {
-        const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge });
+        const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge, slab: s.slab });
         b.chunk = c; c.boxes.push(b);
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks

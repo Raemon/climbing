@@ -39,6 +39,7 @@
     noCross: 0, // how far one hand may go past the other along the wall
     crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
     crossAgain: 1.2, // how soon the second press must come
+    misCatch: false, // the misclick catch below (see updateArming): off for now
     misClick: 0.5, // a click on the only holding hand again within this lets go after all
     climbUp: 0.5, climbDown: 1.2, climbLat: 0.85, sag: 0.55,
     heaveDur: 0.85, heaveGather: 0.3, // one pull up: how long, and the share of it spent gathering before the pull
@@ -205,11 +206,15 @@
             // a click on the only hand holding on, off the ground, is the wrong button: the free hand catches the hold
             // looked at, or failing that the nearest one, instead (and if it is already on its way, the click is let
             // pass). A second click soon after means it, and Ctrl lets go with both. With nothing in reach it lets go.
+            // DISABLED 2026-12-11 (T.misCatch): it was making the climber fall when jumping down. If it is still off
+            // after 2026-12-18, delete this block, T.misCatch, T.misClick, h.misT and the misclick tests.
             const o = this.hands[1 - i];
-            if (this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground' && this.time - h.misT > T.misClick) {
+            if (T.misCatch && this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground' && this.time - h.misT > T.misClick) {
               const c = o.state === 'reach' ? o.hold : this.findGrip(o) || this.findGrip(o, false, false, true);
               if (c) { h.misT = this.time; if (o.state === 'free') { o.armed = false; this.startReach(o, c); } continue; }
             }
+            // a click never lets go of the last hand holding on while the feet are off the ground: Ctrl or Esc does
+            if (this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground') { this.emit('lastHand', { hand: h.side }); continue; }
             // a click frees a hand that holds (or is going for) something; putting it somewhere takes another click
             const had = h.state === 'grip';
             h.armed = false; h.cool = Math.max(h.cool, 0.06);
@@ -293,6 +298,21 @@
         if (bx) res.hx = true;
         if (bz) res.hz = true;
       }
+    }
+
+    // which way out of the hill a body is pushed when all it stands on is the steps of a slab (null: it stands)
+    slabUnder() {
+      // (by how much of the feet each top bears: a sliver of ordinary rock beside a slab step is no footing)
+      const p = this.pos, hw = T.halfW - 0.005;
+      let n = null, as = 0, an = 0;
+      for (const b of this.world.query(p.x - hw, p.y - 0.03, p.z - hw, p.x + hw, p.y + 0.01, p.z + hw, this._sq || (this._sq = []))) {
+        if (b.thin || Math.abs(b.y1 - p.y) > 0.02) continue;
+        const a = Math.max(0, Math.min(b.x1, p.x + hw) - Math.max(b.x0, p.x - hw)) * Math.max(0, Math.min(b.z1, p.z + hw) - Math.max(b.z0, p.z - hw));
+        if (!b.slab) { an += a; continue; }
+        if (a > as) n = b.slab;
+        as += a;
+      }
+      return n && an < 0.05 ? n : null;
     }
 
     probeDown(maxD) {
@@ -402,6 +422,16 @@
         this.land(-preVy);
         if (this.mode === 'dead') return;
       }
+      // the steps of a slab are for the hands: a body on them and on nothing else slides off, out from the hill
+      if (this.onGround) {
+        const n = this.slabUnder();
+        if (n) {
+          this.onGround = false; this.coyote = 0; this.jumpBuf = 0;
+          v.x = v.x * 0.3 + n[0] * 2.4; v.z = v.z * 0.3 + n[1] * 2.4; v.y = Math.min(v.y, -0.5);
+          if (this.time - (this.slabT || -9) > 0.8) this.emit('slip', { slab: true });
+          this.slabT = this.time;
+        }
+      }
 
       if (!this.onGround) {
         // kick-up: one extra step up a wall struck head-on
@@ -440,7 +470,7 @@
           this.stamina = Math.max(0, this.stamina - (0.1 + 0.3 * k));
           this.emit('land', { v: impact, hard: true, k });
         }
-      } else this.emit('land', { v: impact });
+      } else if (!(impact < 5 && this.time - (this.slabT || -9) < 0.3)) this.emit('land', { v: impact }); // (not every step slid down a slab)
       if (this.crouched && !this.sliding && Math.hypot(v.x, v.z) > T.slideMin) { this.sliding = true; this.slideT = 0; this.emit('slideStart'); }
       this.stride = 0;
     }
@@ -1283,7 +1313,10 @@
           // on the ground a grab needs a fresh press, so a held button never snags passing ledges
           h.pre = null;
           if (this.onGround && this.mode === 'loco' && this.time - h.pressT > 0.35) continue;
-          const c = this.findGrip(h, false, false, false, true);
+          let c = this.findGrip(h, false, false, false, true);
+          // hanging and looking out from the wall (as after lowering over an edge), there is no rock in view to aim at:
+          // the hand takes the nearest hold instead
+          if (!c && this.mode === 'hang' && this.fh.x * this.hn.x + this.fh.z * this.hn.z > 0.2) c = this.findGrip(h, false, false, true);
           if (c) this.startReach(h, c);
           // (refused a hold across the other hand: this press is spent, and the next one takes it)
           else if (h.crossWant && h.crossWant.t >= h.pressT) { if (this.gripMode === 'toggle') h.armed = false; else h.block = true; }

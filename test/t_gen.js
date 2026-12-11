@@ -2,7 +2,7 @@
 // The voxel mountain: same seed, same rock; a summit well above the shore; a start you can stand on; holds of every
 // class growing out of the rock by themselves; tiles that meet flush.
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'terrain', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 const N = +process.argv[2] || 1;
 let fails = 0;
@@ -50,6 +50,8 @@ for (let s = 1; s <= N; s++) {
   const inp = { mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: here.spawn.yaw, pitch: 0 };
   for (let i = 0; i < 240; i++) pl.tick(1 / 120, inp);
   if (!pl.onGround || pl.mode === 'dead' || Math.abs(pl.pos.y - here.spawn.y) > 0.6) fail('seed', s, 'cannot stand at the start', pl.mode, pl.pos.y.toFixed(2), here.spawn.y.toFixed(2));
+  // (the start is out at sea: the holds are counted on the hills between the shore and the summit)
+  { const T2 = R.T, S2 = T2.summit, o = T2.shore || T2.start; for (const f of [0.35, 0.55]) R.update(o.x + (S2.x - o.x) * f, o.z + (S2.z - o.z) * f, Infinity, 24); }
   const cls = [0, 0, 0];
   for (const L of R.world.ledges) cls[L.cls]++;
   if (cls.some((n) => n < 50)) fail('seed', s, 'too few holds of some class', cls);
@@ -57,7 +59,8 @@ for (let s = 1; s <= N; s++) {
   const nubs = R.world.boxes.filter((b) => !b.dead && b.kind === 'nub');
   const nubCls = [0, 0, 0];
   for (const b of nubs) for (const L of b.ledges || []) nubCls[L.cls]++;
-  if (nubs.length < 100 || nubCls.some((n) => n < 20)) fail('seed', s, 'too few nubs', nubs.length, nubCls);
+  // (fewer on the Haar, where so many risers are slab and its steps are the holds)
+  if (nubs.length < 30 || nubCls.some((n) => n < 15)) fail('seed', s, 'too few nubs', nubs.length, nubCls);
   if (nubs.some((b) => !b.thin || Math.min(b.x1 - b.x0, b.z1 - b.z0) > 0.12)) fail('seed', s, 'a nub could be stood on');
   console.log('seed', s, 'summit', S.y.toFixed(0), 'start', st.y.toFixed(1), '| init ms', tInit, 'tile ms', tTile, 'boxes', a.boxes.length, 'tris', a.mesh.shade.length / 3,
     '| loaded', R.tiles.size, 'tiles, holds tips/half/full', cls.join('/'), 'nubs', nubs.length, 'seam', seamDiff.toFixed(2));

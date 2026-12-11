@@ -85,6 +85,34 @@ const click = (pl, k, x, y, after) => run(pl, 0.05 + after, (t, want, p) => { ai
   check('toggle: a second click puts the free hand on the hold looked at', pl.hands[0].state === 'grip' && Math.abs(pl.hands[0].hold.y - 2.6) < 0.05, st(pl));
 }
 {
+  // the misclick catch is off for now (PA.TUNE.misCatch); off the ground, a click never lets go of the last hand
+  const pl = setupT([{ x: -0.25, y: 2.0, w: 0.3 }, { x: 0.3, y: 2.1, w: 0.3 }, { x: -0.25, y: 2.6, w: 0.3 }, { x: 0.3, y: 2.7, w: 0.3 }]);
+  click(pl, 0, -0.25, 2.0, 0.5); click(pl, 1, 0.3, 2.1, 0.5);
+  click(pl, 0, -0.25, 2.6, 0.3); click(pl, 0, -0.25, 2.6, 0.6); click(pl, 1, 0.3, 2.7, 0.3); click(pl, 1, 0.3, 2.7, 0.6);
+  click(pl, 1, 0.3, 2.7, 0.3);
+  run(pl, 0.4, (t, want) => { want.pitch = -1.0; });
+  const was = pl.hands[0].state === 'grip' && pl.hands[1].state === 'free' && pl.feet !== 'ground';
+  click(pl, 0, 0, -2, 0.1);
+  check('last hand: off the ground, a click on the only holding hand keeps it holding', was && pl.hands[0].state === 'grip' && pl.hands[1].state === 'free', st(pl));
+  run(pl, 0.12, (t, want) => { want.grab[0] = t < 0.05; }); run(pl, 0.3, (t, want) => { want.grab[0] = t < 0.05; });
+  check('last hand: and so does a quick double click', pl.hands[0].state === 'grip' && pl.mode === 'hang', st(pl));
+}
+{
+  // lowered over a lip, the view still looks out from the wall: a click on the free hand takes the lip beside the other
+  const w = new PA.World();
+  w.add(-20, -12, 0, 20, -11, 20); w.add(-20, -11, -10, 20, 0, 0);
+  w.killY = -30; w.buildLedges();
+  const pl = new PA.Player(w); pl.gripMode = 'toggle'; pl.reset({ x: 0, y: 0.05, z: -0.4, yaw: Math.PI });
+  const out = (want) => { want.yaw = Math.PI; want.pitch = -0.9; };
+  run(pl, 0.3, (t, want) => { out(want); });
+  run(pl, 0.3, (t, want) => { out(want); want.crouch = true; want.mz = t < 0.2 ? 1 : 0; });
+  run(pl, 1.2, (t, want) => { out(want); want.crouch = t < 0.2; want.grab[0] = t < 0.04; });
+  const one = pl.mode === 'hang' && pl.hands[0].state === 'grip' && pl.hands[1].state === 'free';
+  run(pl, 0.8, (t, want) => { out(want); want.grab[1] = t < 0.04; });
+  check('lowered, looking out: a click on the free hand takes the lip', one && pl.hands[1].state === 'grip' && Math.abs(pl.hands[1].hold.y) < 0.05, st(pl));
+}
+PA.TUNE.misCatch = true;
+{
   // the wrong button: the right hand is free and the left holds; a click on the left catches the nearest hold with the right
   const pl = setupT([{ x: -0.25, y: 2.0, w: 0.3 }, { x: 0.3, y: 2.1, w: 0.3 }, { x: -0.25, y: 2.6, w: 0.3 }, { x: 0.3, y: 2.7, w: 0.3 }]);
   click(pl, 0, -0.25, 2.0, 0.5); click(pl, 1, 0.3, 2.1, 0.5);
@@ -99,11 +127,12 @@ const click = (pl, k, x, y, after) => run(pl, 0.05 + after, (t, want, p) => { ai
   click(pl, 0, 0, -2, 0.6);
   check('misclick: a click on the only holding hand keeps it holding', pl.hands[0].state === 'grip', st(pl));
   check('misclick: and the free hand takes the nearest hold (here the one below, by the hanging shoulder)', pl.hands[1].state === 'grip' && Math.abs(pl.hands[1].hold.y - 2.1) < 0.05, st(pl));
-  // a second click right after means it
+  // a second click right after does not let go either: off the ground, no click lets go of the last hand
   click(pl, 1, 0.3, 2.7, 0.3); run(pl, 0.6);
   run(pl, 0.12, (t, want) => { want.grab[0] = t < 0.05; });
   run(pl, 0.12, (t, want) => { want.grab[0] = t < 0.05; });
-  check('misclick: two quick clicks let go after all', pl.hands[0].state === 'free', st(pl));
+  check('misclick: two quick clicks keep holding', pl.hands[0].state === 'grip', st(pl));
+  click(pl, 0, -0.25, 2.6, 0.3);
   // with the free hand already on its way to a hold, a click on the holding one is let pass
   click(pl, 0, -0.25, 2.6, 0.6); click(pl, 1, 0.3, 2.7, 0.3);
   run(pl, 0.03, (t, want) => { aimAt(pl, want, 0.3, 2.7, 0.12); want.grab[1] = t < 0.02; });
@@ -111,6 +140,7 @@ const click = (pl, k, x, y, after) => run(pl, 0.05 + after, (t, want, p) => { ai
   run(pl, 0.6, (t, want) => { want.grab[1] = false; want.grab[0] = t < 0.05; });
   check('misclick: a click while the free hand reaches keeps the holding hand on', reaching && pl.hands[0].state === 'grip' && pl.hands[1].state === 'grip', st(pl));
 }
+PA.TUNE.misCatch = false;
 {
   // Ctrl on the wall lets go with both
   const pl = setupT([{ x: -0.25, y: 2.0, w: 0.3 }, { x: 0.25, y: 2.0, w: 0.3 }]);

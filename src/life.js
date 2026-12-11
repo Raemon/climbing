@@ -143,6 +143,7 @@
     swallow: { n: 60, flock: 10, size: [0.16, 0.22], speed: [0.3, 0.5], R: [6, 20], hi: [-8, 20], col: 0x232838, flap: 12 },
     crow: { n: 12, flock: 3, size: [0.42, 0.55], speed: [0.08, 0.14], R: [14, 40], hi: [6, 40], col: 0x121214, flap: 5 },
     song: { n: 16, flock: 4, size: [0.12, 0.16], speed: [0.2, 0.35], R: [4, 12], hi: [1, 10], col: 0x5a4a38, flap: 16 },
+    gull: { n: 14, flock: 4, size: [0.5, 0.65], speed: [0.1, 0.18], R: [10, 34], hi: [3, 24], col: 0xd8dcdc, flap: 4 },
   };
   function birds(level, U) {
     T();

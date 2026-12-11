@@ -6,7 +6,7 @@ const warn = console.warn; console.warn = () => {}; // (three's note about its o
 const THREE = (globalThis.THREE = require(path.join(__dirname, '..', 'vendor', 'three.min.js')));
 console.warn = warn;
 const { PA, DT, mkInput } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'terrain', 'region', 'hands', 'body', 'feel']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region', 'hands', 'body', 'feel']) require(path.join(__dirname, '..', 'src', f + '.js'));
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const deg = (r) => (r * 180) / Math.PI;

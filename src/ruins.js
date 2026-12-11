@@ -726,7 +726,7 @@
     }
     ledge(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0x1ed6e)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
-      const place = T.summit ? T.placeAt(cx, T.height(cx, cz), cz) : 'cistern';
+      const place = T.summit ? T.stretchAt(cx, T.height(cx, cz), cz) : 'cistern';
       if (!r.chance(LEDGES[place] || 0.4)) return null;
       for (let tries = 0; tries < 40; tries++) {
         let x = (si + r.range(0.2, 0.8)) * SITE, z = (sj + r.range(0.2, 0.8)) * SITE;
@@ -857,7 +857,7 @@
         near = Math.min(near, Math.hypot(cx - ax - dx * t, cz - az - dz * t));
       }
       if (!r.chance(near < 30 ? 0.6 : 0.25)) return;
-      const place = T.placeAt(cx, T.height(cx, cz), cz), W = T.wild ? WILD_SCENES : SCENES[place] || SCENES.cistern;
+      const place = T.stretchAt(cx, T.height(cx, cz), cz), W = T.wild ? WILD_SCENES : SCENES[place] || SCENES.cistern;
       const kind = r.weighted(Object.entries(W)), foot = RISER_SCENES.has(kind);
       for (let tries = 0; tries < 10; tries++) {
         let x = (si + r.range(0.15, 0.85)) * SITE, z = (sj + r.range(0.15, 0.85)) * SITE, g = this.ground(x, z);
