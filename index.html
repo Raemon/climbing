@@ -709,6 +709,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     noCross: 0, // how far one hand may go past the other along the wall
     crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
     crossAgain: 1.2, // how soon the second press must come
+    misCatch: false, // the misclick catch below (see updateArming): off for now
     misClick: 0.5, // a click on the only holding hand again within this lets go after all
     climbUp: 0.5, climbDown: 1.2, climbLat: 0.85, sag: 0.55,
     heaveDur: 0.85, heaveGather: 0.3, // one pull up: how long, and the share of it spent gathering before the pull
@@ -875,8 +876,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             // a click on the only hand holding on, off the ground, is the wrong button: the free hand catches the hold
             // looked at, or failing that the nearest one, instead (and if it is already on its way, the click is let
             // pass). A second click soon after means it, and Ctrl lets go with both. With nothing in reach it lets go.
+            // DISABLED 2026-12-11 (T.misCatch): it was making the climber fall when jumping down. If it is still off
+            // after 2026-12-18, delete this block, T.misCatch, T.misClick, h.misT and the misclick tests.
             const o = this.hands[1 - i];
-            if (this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground' && this.time - h.misT > T.misClick) {
+            if (T.misCatch && this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground' && this.time - h.misT > T.misClick) {
               const c = o.state === 'reach' ? o.hold : this.findGrip(o) || this.findGrip(o, false, false, true);
               if (c) { h.misT = this.time; if (o.state === 'free') { o.armed = false; this.startReach(o, c); } continue; }
             }
@@ -1953,7 +1956,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           // on the ground a grab needs a fresh press, so a held button never snags passing ledges
           h.pre = null;
           if (this.onGround && this.mode === 'loco' && this.time - h.pressT > 0.35) continue;
-          const c = this.findGrip(h, false, false, false, true);
+          let c = this.findGrip(h, false, false, false, true);
+          // hanging and looking out from the wall (as after lowering over an edge), there is no rock in view to aim at:
+          // the hand takes the nearest hold instead
+          if (!c && this.mode === 'hang' && this.fh.x * this.hn.x + this.fh.z * this.hn.z > 0.2) c = this.findGrip(h, false, false, true);
           if (c) this.startReach(h, c);
           // (refused a hold across the other hand: this press is spent, and the next one takes it)
           else if (h.crossWant && h.crossWant.t >= h.pressT) { if (this.gripMode === 'toggle') h.armed = false; else h.block = true; }
