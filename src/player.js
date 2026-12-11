@@ -300,6 +300,21 @@
       }
     }
 
+    // which way out of the hill a body is pushed when all it stands on is the steps of a slab (null: it stands)
+    slabUnder() {
+      // (by how much of the feet each top bears: a sliver of ordinary rock beside a slab step is no footing)
+      const p = this.pos, hw = T.halfW - 0.005;
+      let n = null, as = 0, an = 0;
+      for (const b of this.world.query(p.x - hw, p.y - 0.03, p.z - hw, p.x + hw, p.y + 0.01, p.z + hw, this._sq || (this._sq = []))) {
+        if (b.thin || Math.abs(b.y1 - p.y) > 0.02) continue;
+        const a = Math.max(0, Math.min(b.x1, p.x + hw) - Math.max(b.x0, p.x - hw)) * Math.max(0, Math.min(b.z1, p.z + hw) - Math.max(b.z0, p.z - hw));
+        if (!b.slab) { an += a; continue; }
+        if (a > as) n = b.slab;
+        as += a;
+      }
+      return n && an < 0.05 ? n : null;
+    }
+
     probeDown(maxD) {
       const p = this.pos, hw = T.halfW;
       const m = this.world.clip(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + this.height, p.z + hw, 1, -maxD, this._hit);
@@ -407,6 +422,16 @@
         this.land(-preVy);
         if (this.mode === 'dead') return;
       }
+      // the steps of a slab are for the hands: a body on them and on nothing else slides off, out from the hill
+      if (this.onGround) {
+        const n = this.slabUnder();
+        if (n) {
+          this.onGround = false; this.coyote = 0; this.jumpBuf = 0;
+          v.x = v.x * 0.3 + n[0] * 2.4; v.z = v.z * 0.3 + n[1] * 2.4; v.y = Math.min(v.y, -0.5);
+          if (this.time - (this.slabT || -9) > 0.8) this.emit('slip', { slab: true });
+          this.slabT = this.time;
+        }
+      }
 
       if (!this.onGround) {
         // kick-up: one extra step up a wall struck head-on
@@ -445,7 +470,7 @@
           this.stamina = Math.max(0, this.stamina - (0.1 + 0.3 * k));
           this.emit('land', { v: impact, hard: true, k });
         }
-      } else this.emit('land', { v: impact });
+      } else if (!(impact < 5 && this.time - (this.slabT || -9) < 0.3)) this.emit('land', { v: impact }); // (not every step slid down a slab)
       if (this.crouched && !this.sliding && Math.hypot(v.x, v.z) > T.slideMin) { this.sliding = true; this.slideT = 0; this.emit('slideStart'); }
       this.stride = 0;
     }

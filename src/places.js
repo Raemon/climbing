@@ -131,6 +131,78 @@
       audio: { root: 45, scale: [0, 4, 7, 11, 12, 14, 16], tone: 'horn', tempo: 1.0, wind: 0.6, gust: 0.5, water: 0, birds: 'none', insects: 0.2, bells: 0.3, chant: 0, rumble: 0, ice: 0.2, echo: 0.2 },
     },
   };
+  // The Haar: a sea mist that lies over the island up to a layer of cloud, and clear air above it. The stretches are
+  // the Fells' (like: which of those each stands for, for what is laid on it), seen through the mist.
+  const haze = (o) => Object.assign({ stars: 0, grade: [0.97, 1.0, 1.03], exposure: 1.0, lichen: 0.35, flower: hex(0xd8d6c8), snow: 0, flowers: 0.05, falls: 0, flags: 0, ruins: 0, motes: 'mist', moteCol: hex(0xe4ebec), wet: 0.8 }, o);
+  Object.assign(PLACES, {
+    shoals: {
+      name: 'The Shoals', tier: 1, alt: 0, like: 'cistern', diff: [0.5, 2], low: { n: 0, to: 'harbour' }, links: {},
+      look: haze({
+        zenith: hex(0x3e4a52), horizon: hex(0x8e9a9a), abyss: hex(0x26343a), sun: hex(0xc9cdc2), sunDir: [0.62, 0.16, -0.77],
+        sunI: 0.55, amb: hex(0x7d8c92), ambI: 1.2, ground: hex(0x243034), fog: 0.034, fogFall: 0.01,
+        wall: hex(0x485256), plat: hex(0x8c8e88), hold: hex(0x6a7476), far: hex(0x55605f), trim: hex(0x3a2c22),
+        rock: 'slate', moss: 0.55, grass: hex(0x56684a), soil: hex(0x4a4438), accent: hex(0xb4ae88), veg: 'none', vegN: 0, water: true, birds: 'gull',
+      }),
+      audio: { root: 45, scale: [0, 2, 3, 5, 7, 8, 10, 12], tone: 'horn', tempo: 0.5, wind: 0.45, gust: 0.4, water: 0, sea: 1, horn: 1, birds: 'gull', echo: 0.45 },
+    },
+    harbour: {
+      name: 'Saltgrave', tier: 1, alt: 0, like: 'cistern', diff: [1, 3], low: { n: 0, to: 'h_hollows' }, links: {},
+      look: haze({
+        zenith: hex(0x434e56), horizon: hex(0x96a09e), abyss: hex(0x2c383c), sun: hex(0xd2d0c2), sunDir: [0.62, 0.18, -0.77],
+        sunI: 0.6, amb: hex(0x828e92), ambI: 1.2, ground: hex(0x2c3634), fog: 0.03, fogFall: 0.012,
+        wall: hex(0x4e5858), plat: hex(0xb4b0a4), hold: hex(0x7a8282), far: hex(0x5a6462), trim: hex(0x3e2e24),
+        rock: 'slate', moss: 0.6, grass: hex(0x5a6c48), soil: hex(0x4e463a), accent: hex(0xb8b088), veg: 'none', vegN: 0, water: true, birds: 'gull',
+      }),
+      audio: { root: 45, scale: [0, 2, 3, 5, 7, 8, 10, 12], tone: 'bell', tempo: 0.5, wind: 0.35, gust: 0.3, water: 0, sea: 0.7, horn: 0.6, bells: 0.25, birds: 'gull', echo: 0.6 },
+    },
+    h_hollows: {
+      name: 'The Drowned Hollows', tier: 2, alt: 30, like: 'galleries', diff: [2, 4], low: { n: 0, to: 'h_shrouds' }, links: {},
+      look: haze({
+        zenith: hex(0x48525a), horizon: hex(0x9ea6a2), abyss: hex(0x3a4644), sun: hex(0xd8d4c4), sunDir: [0.5, 0.26, -0.83],
+        sunI: 0.75, amb: hex(0x8a9494), ambI: 1.35, ground: hex(0x343e38), fog: 0.03, fogFall: 0.01,
+        wall: hex(0x5a6260), plat: hex(0x8e908a), hold: hex(0x7a8280), far: hex(0x5e6866), trim: hex(0x3e2e24),
+        rock: 'slate', moss: 0.75, grass: hex(0x566e46), soil: hex(0x4c4436), accent: hex(0xa8b078), veg: 'pine', vegN: 0.3, birds: 'crow',
+      }),
+      audio: { root: 43, scale: [0, 2, 3, 5, 7, 8, 10, 12], tone: 'flute', tempo: 0.55, wind: 0.5, gust: 0.45, water: 0.15, sea: 0.3, horn: 0.3, birds: 'crow', echo: 0.7 },
+    },
+    h_shrouds: {
+      name: 'The Shrouds', tier: 3, alt: 60, like: 'choir', diff: [3, 6], low: { n: 0, to: 'h_crest' }, links: {},
+      look: haze({
+        zenith: hex(0x525a62), horizon: hex(0xaab0ae), abyss: hex(0x46504e), sun: hex(0xe0dccc), sunDir: [0.4, 0.34, -0.85],
+        sunI: 0.85, amb: hex(0x949c9e), ambI: 1.35, ground: hex(0x3a423e), fog: 0.036, fogFall: 0.008,
+        wall: hex(0x5e5c64), plat: hex(0x928e90), hold: hex(0x82808a), far: hex(0x646268), trim: hex(0x3a2a22),
+        rock: 'granite', moss: 0.5, grass: hex(0x5e6c4a), soil: hex(0x4a4238), accent: hex(0xb8c098), veg: 'dead', vegN: 0.18, birds: 'crow',
+      }),
+      audio: { root: 41, scale: [0, 1, 3, 5, 7, 8, 10, 12], tone: 'horn', tempo: 0.6, wind: 0.65, gust: 0.6, water: 0, sea: 0.1, horn: 0.15, birds: 'crow', echo: 0.8 },
+    },
+    h_crest: {
+      name: 'Above the Haar', tier: 4, alt: 90, like: 'glass', diff: [5, 7], low: { n: 0, to: 'h_heights' }, links: {},
+      look: {
+        zenith: hex(0x2f68b8), horizon: hex(0xeadcc4), abyss: hex(0xe6eaee), sun: hex(0xfff0d6), sunDir: [-0.55, 0.32, -0.77],
+        sunI: 2.9, amb: hex(0xa6b6cc), ambI: 0.95, ground: hex(0x9aa0a0), fog: 0.0045, fogFall: 0.004,
+        wall: hex(0x8c8478), plat: hex(0x9e968a), hold: hex(0xb0a898), far: hex(0x8a8274), trim: hex(0x5a3e28),
+        rock: 'granite', moss: 0.2, grass: hex(0xa4a254), soil: hex(0x7e6a50), accent: hex(0xe0a040), lichen: 0.35, flower: hex(0xf2efe0), snow: 0.1, veg: 'pine', vegN: 0.12, flowers: 0.15, falls: 0, flags: 0, ruins: 0,
+        motes: 'dust', moteCol: hex(0xfff2d4), stars: 0, clouds: true, grade: [1.03, 1.0, 0.97], exposure: 0.9, wet: 0.0, birds: 'swift',
+      },
+      audio: { root: 48, scale: [0, 2, 4, 6, 7, 9, 11, 12], tone: 'string', tempo: 0.8, wind: 0.6, gust: 0.5, water: 0, birds: 'swift', echo: 0.35 },
+    },
+    h_heights: {
+      name: 'The Heights', tier: 5, alt: 110, like: 'crown', diff: [6, 8], low: { n: 0, to: 'h_summit' }, links: {},
+      look: {
+        zenith: hex(0x2a4a8e), horizon: hex(0xf4c48a), abyss: hex(0xf0e2d0), sun: hex(0xffc888), sunDir: [-0.78, 0.14, -0.61],
+        sunI: 3.1, amb: hex(0x8090b4), ambI: 0.85, ground: hex(0xb89a7c), fog: 0.004, fogFall: 0.02,
+        wall: hex(0xa47c64), plat: hex(0xae8e74), hold: hex(0xbc9e84), far: hex(0x9a7c68), trim: hex(0x603c24),
+        rock: 'granite', moss: 0.1, grass: hex(0xc29c3c), soil: hex(0x8a5e3a), accent: hex(0xe0702a), lichen: 0.3, flower: hex(0xe8c41c), snow: 0.25, veg: 'none', vegN: 0, flowers: 0, falls: 0, flags: 0, ruins: 0,
+        motes: 'dust', moteCol: hex(0xffe0b0), stars: 0.15, clouds: true, grade: [1.05, 1.0, 0.95], exposure: 0.9, wet: 0.0, birds: 'crow',
+      },
+      audio: { root: 45, scale: [0, 2, 4, 7, 9, 11, 12, 14], tone: 'horn', tempo: 0.8, wind: 0.75, gust: 0.65, water: 0, birds: 'crow', echo: 0.3 },
+    },
+    h_summit: {
+      name: 'The Summit', tier: 6, alt: 125, final: true, like: 'summit', diff: [1, 1], low: { n: 0, to: null }, links: {},
+      look: Object.assign({}, PLACES.summit.look, { abyss: hex(0xeed6c8), clouds: true, stars: 0.6 }),
+      audio: PLACES.summit.audio,
+    },
+  });
   for (const k in PLACES) PLACES[k].id = k;
 
   // lamp colours by way on

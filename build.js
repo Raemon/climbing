@@ -2,8 +2,11 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
-const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'terrain', 'terrain_b', 'terrain_c', 'region', 'hands', 'body', 'feel', 'rock', 'life', 'render', 'audio', 'game'];
-const js = order.map((f) => src(f + '.js')).join('\n');
+const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region', 'hands', 'body', 'feel', 'rock', 'life', 'render', 'audio', 'music', 'game'];
+// recorded sounds (src/samples): carried in the page as base64, decoded by the music (music.js) when sound starts
+const sdir = path.join(__dirname, 'src', 'samples');
+const samples = fs.existsSync(sdir) ? fs.readdirSync(sdir).filter((f) => f.endsWith('.mp3')).sort().map((f) => JSON.stringify(f.slice(0, -4)) + ':' + JSON.stringify(fs.readFileSync(path.join(sdir, f)).toString('base64'))) : [];
+const js = order.map((f) => (f === 'music' ? '(globalThis.PA || (globalThis.PA = {})).SAMPLES = {' + samples.join(',') + '};\n' : '') + src(f + '.js')).join('\n');
 if (js.includes('</script')) throw new Error('script terminator inside source');
 const html = src('shell.html').replace('/*__JS__*/', () => js);
 // `node build.js` writes index.html here; `node build.js dist` writes it into dist/ (what gets deployed)
