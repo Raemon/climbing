@@ -626,6 +626,73 @@
           if (b.k0 - 1 < klo[c]) klo[c] = Math.max(Math.floor(BOTTOM / YL), b.k0 - 1);
         }
       }
+      // Each column is drawn from klo - 2 to khi + 2 and taken as solid below that. Wherever pockets, a leaning face or a
+      // cut take the surface deeper, its band goes down until its lowest cell is rock, and a neighbour's band goes down
+      // to the cell under the lowest open cell beside it (or on a diagonal), since open air trims the rock beside it and
+      // bares the top of what is under that: rock taken as solid never shows a face to open air. This
+      // is worked out over a margin round the tile as well, so that two tiles agree on the columns along their seam.
+      const E = 8, EN = CN + 2 * E, ENC = EN * EN, eA = -1 - E, eB = TN + E;
+      if (this.ruins) yield* this.ruins.warm(X0 - (E + 1) * XZ, Z0 - (E + 1) * XZ, X0 + TILE + (E + 1) * XZ, Z0 + TILE + (E + 1) * XZ);
+      const rzE = this.ruinsIn(X0 - (E + 1) * XZ, Z0 - (E + 1) * XZ, X0 + TILE + (E + 1) * XZ, Z0 + TILE + (E + 1) * XZ).sort((a, b) => (a.kind === 'ledge') - (b.kind === 'ledge'));
+      // (a cell as dv below reads it, with what the courses and ruins lay or keep open)
+      const roAt = (ci, k, cj) => {
+        const gi = ci + gi0, gj = cj + gj0;
+        let v = 0;
+        for (const R of rzE) {
+          const b = R.bb;
+          if (!b || gi < b.i0 || gi > b.i1 || gj < b.j0 || gj > b.j1 || k < b.k0 || k > b.k1) continue;
+          const o = R.occ[((k - b.k0) * (b.j1 - b.j0 + 1) + gj - b.j0) * (b.i1 - b.i0 + 1) + gi - b.i0];
+          if (o) v = o;
+        }
+        return v;
+      };
+      const DC = new Map(), dens = (ci, k, cj, e) => {
+        const key = e * 65536 + k + 32768;
+        let v = DC.get(key);
+        if (v === undefined) {
+          const ro = rzE.length ? roAt(ci, k, cj) : 0;
+          DC.set(key, (v = ro >= 4 || ro === 1 ? 1 : ro === 2 ? -1 : density(ci, k, cj)));
+        }
+        return v;
+      };
+      {
+        const kb = Math.floor(BOTTOM / YL) + 2, todo = new Uint8Array(ENC).fill(1), NB4 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+        const elo = new Int32Array(ENC);
+        for (let cj = eA; cj <= eB; cj++) for (let ci = eA; ci <= eB; ci++) {
+          const e = (cj - eA) * EN + (ci - eA);
+          let v = Math.max(Math.floor(BOTTOM / YL), Math.floor((lo[(cj + PAD) * GN + ci + PAD] - 0.7) / YL));
+          const gi = ci + gi0, gj = cj + gj0;
+          for (const R of rzE) { const b = R.bb; if (b && gi >= b.i0 && gi <= b.i1 && gj >= b.j0 && gj <= b.j1) v = Math.min(v, Math.max(Math.floor(BOTTOM / YL), b.k0 - 1)); }
+          elo[e] = v;
+        }
+        for (let more = true, pass = 0; more && pass < 200; pass++) {
+          more = false;
+          for (let cj = eA; cj <= eB; cj++) for (let ci = eA; ci <= eB; ci++) {
+            const e = (cj - eA) * EN + (ci - eA);
+            if (!todo[e]) continue;
+            todo[e] = 0;
+            while (elo[e] > kb && dens(ci, elo[e] - 2, cj, e) <= 0) elo[e]--;
+            let top = -1e9;
+            for (const [dx, dz] of NB4) {
+              const ni = ci + dx, nj = cj + dz;
+              if (ni >= eA && nj >= eA && ni <= eB && nj <= eB) top = Math.max(top, elo[(nj - eA) * EN + ni - eA] - 2);
+            }
+            let open = Infinity;
+            for (let k = elo[e] - 1; k <= top; k++) if (dens(ci, k, cj, e) <= 0) { open = k; break; }
+            if (open === Infinity) continue;
+            for (const [dx, dz] of NB4) {
+              const ni = ci + dx, nj = cj + dz;
+              if (ni < eA || nj < eA || ni > eB || nj > eB) continue;
+              const n = (nj - eA) * EN + (ni - eA);
+              if (elo[n] > open + 1) { elo[n] = open + 1; todo[n] = 1; more = true; }
+            }
+          }
+        }
+        for (let cj = -1; cj <= TN; cj++) for (let ci = -1; ci <= TN; ci++) {
+          const c = (cj + 1) * CN + (ci + 1), v = elo[(cj - eA) * EN + (ci - eA)];
+          if (v < klo[c]) klo[c] = v;
+        }
+      }
       for (let c = 0; c < NC; c++) { if (klo[c] < kmin) kmin = klo[c]; if (khi[c] > kmax) kmax = khi[c]; }
       kmin -= 3; kmax += 3;
       const NL = kmax - kmin + 1, D = scratch('D', NC * NL).fill(NaN);
@@ -642,6 +709,11 @@
             if (v) { RO[c * NL + (k - kmin)] = v; anyRuin = true; }
           }
         }
+      }
+      for (const [key, v] of DC) {
+        const e = Math.floor(key / 65536), k = key - e * 65536 - 32768, ci = (e % EN) + eA, cj = Math.floor(e / EN) + eA;
+        if (ci < -1 || cj < -1 || ci > TN || cj > TN || k < kmin || k > kmax) continue;
+        D[((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)] = v;
       }
       const dv = (ci, k, cj) => {
         const c = (cj + 1) * CN + (ci + 1);
@@ -826,8 +898,8 @@
         };
         for (let cj = -1; cj <= TN; cj++) for (let ci = -1; ci <= TN; ci++) {
           const c = (cj + 1) * CN + (ci + 1), ring = ci < 0 || cj < 0 || ci >= TN || cj >= TN;
-          push(ci, klo[c] - 1, cj);
-          if (ring) for (let k = klo[c]; k <= khi[c]; k++) push(ci, k, cj);
+          push(ci, klo[c] - 2, cj);
+          if (ring) for (let k = klo[c] - 1; k <= khi[c] + 2; k++) push(ci, k, cj);
         }
         while (qh < qt) {
           const idx = Q[qh++], c = Math.floor(idx / NL), k = idx - c * NL + kmin, ci = (c % CN) - 1, cj = Math.floor(c / CN) - 1;
@@ -835,7 +907,7 @@
         }
         for (let cj = 0; cj < TN; cj++) for (let ci = 0; ci < TN; ci++) {
           const c = (cj + 1) * CN + (ci + 1);
-          for (let k = klo[c]; k <= khi[c] + 2; k++) { const idx = c * NL + (k - kmin); if (!seen[idx] && solid(ci, k, cj)) D[idx] = -1e-3; }
+          for (let k = klo[c] - 1; k <= khi[c] + 2; k++) { const idx = c * NL + (k - kmin); if (!seen[idx] && solid(ci, k, cj)) D[idx] = -1e-3; }
         }
       }
       yield;
@@ -855,7 +927,7 @@
       let y0 = 1e9, y1 = -1e9;
       for (let cj = 0; cj < TN; cj++) {
         for (let ci = 0; ci < TN; ci++) {
-          const c = (cj + 1) * CN + (ci + 1), k0 = klo[c], k1 = khi[c];
+          const c = (cj + 1) * CN + (ci + 1), k0 = klo[c] - 2, k1 = khi[c] + 2;
           const xa = X0 + ci * XZ, za = Z0 + cj * XZ;
           let run = null;
           // a top can be held anywhere the rock above leaves room for fingers; the world measures where that is,
@@ -971,11 +1043,15 @@
       };
       const rectDiff = cutRect;
       const N2 = new Float64Array(4), EE = new Float64Array(4);
+      // rock with rock all round it shows no face, so long as none of that rock is cut back anywhere (an open side
+      // trims a cell, and an inset trims the cell under it)
+      const full = (ci, k, cj) => solid(ci, k, cj) && solid(ci - 1, k, cj) && solid(ci + 1, k, cj) && solid(ci, k, cj - 1) && solid(ci, k, cj + 1) && !notchAt(ci, k + 1, cj);
+      const buried = (ci, k, cj) => full(ci, k, cj) && full(ci, k + 1, cj) && full(ci, k - 1, cj) && full(ci - 1, k, cj) && full(ci + 1, k, cj) && full(ci, k, cj - 1) && full(ci, k, cj + 1);
       for (let cj = 0; cj < TN; cj++) {
         for (let ci = 0; ci < TN; ci++) {
           const c = (cj + 1) * CN + (ci + 1);
-          for (let k = klo[c] - 1; k <= khi[c]; k++) {
-            if (!solid(ci, k, cj)) continue;
+          for (let k = klo[c] - 2; k <= khi[c] + 2; k++) {
+            if (!solid(ci, k, cj) || buried(ci, k, cj)) continue;
             ext(ci, k, cj, EE);
             const ya = k * YL, yb = ya + YL;
             const xc = X0 + (ci + 0.5) * XZ, zc = Z0 + (cj + 0.5) * XZ;
