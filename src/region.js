@@ -36,6 +36,16 @@
         boxes: [], props: T.ruins ? T.ruins.plan(m).signals : [], pieces: [], lanterns: [], hints: [], gates: [], lamp: null,
         bounds: { x0: m.x - 12, x1: m.x + 12, z0: m.z - 12, z1: m.z + 12, y0: m.y - 5, y1: m.y + 25 }, origin: { x: m.x, y: m.y, z: m.z },
       }));
+      // the landmarks' fires, lamps and smoke, the same
+      const LIT = { fire: (g) => ({ type: 'beacon', x: g.x, y: g.y, z: g.z, s: g.s, h: 40 }) };
+      this.lands = (T.landmarks || []).map((L, n) => ({
+        key: 'land' + L.id, land: L, place: PA.PLACES[T.placeAt(L.x, L.y, L.z)], seed: PA.hashInt(this.seed, 0x1a9 + n), world: this.world, alive: true, dirty: false,
+        boxes: [], pieces: [], lanterns: [], hints: [], gates: [], lamp: null,
+        props: [...L.glows.map((g) => (LIT[g.light] || ((g) => ({ type: 'lamp', x: g.x, y: g.y, z: g.z, s: g.s })))(g)), ...L.smoke.map((m) => ({ type: 'smoke', x: m.x, y: m.y, z: m.z, h: 30, w: 0.6 }))],
+        bounds: { x0: L.x - 24, x1: L.x + 24, z0: L.z - 24, z1: L.z + 24, y0: L.y - 5, y1: L.top + 10 }, origin: { x: L.x, y: L.y, z: L.z },
+      }));
+      this.signals = [...this.marks, ...this.lands];
+      this.tower = new TowerStreamer(T);
       this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
@@ -45,7 +55,7 @@
     begin(all, later) {
       const sp = this.spawn;
       this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
-      for (const c of this.marks) { this.chunks.push(c); this.log.push({ raised: c }); }
+      for (const c of this.signals) { this.chunks.push(c); this.log.push({ raised: c }); }
       if (later) { sp.y = this.T.height(sp.x, sp.z) + 0.02; this.settled = false; return this.here; }
       this.update(sp.x, sp.z, Infinity, all ? LOAD : NEAR);
       this.settle();
@@ -125,7 +135,7 @@
       W.reledge(this.seam(c).filter((b) => b.chunk !== c));
       for (const p of c.props) if (p.settle) this.settleProp(p);
       // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
-      for (const m of this.marks) for (const p of m.props) {
+      for (const m of this.signals) for (const p of m.props) {
         if (!p.settle || p.x < t.x0 || p.x >= t.x1 || p.z < t.z0 || p.z >= t.z1) continue;
         const y = p.y;
         this.settleProp(p);
@@ -185,6 +195,14 @@
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
 
+  // ------------------------------------------------------------ the tower (stub: tower.js streams it in 24 m chunks)
+  // lo..hi: the heights of the tower standing as boxes; the landmark layer draws the rest of it
+  class TowerStreamer {
+    constructor(T) { this.T = T; this.lo = 1e9; this.hi = -1e9; }
+    update() { return true; }
+  }
+
   PA.Region = Region;
+  PA.TowerStreamer = TowerStreamer;
   PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

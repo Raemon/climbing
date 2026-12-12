@@ -107,7 +107,7 @@
       const reg = (this.region = new PA.Region(this.run.seed, this.run.world));
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
-      this.R.setTerrain(reg.T);
+      this.R.setTerrain(reg.T); this.R.tower = reg.tower;
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
       const c = reg.begin(false, true);
       this.chunk = c;
