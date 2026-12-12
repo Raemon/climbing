@@ -36,7 +36,7 @@ const sea = (seed, era) => new SZ.Sea(FR, seed, { era }).finish();
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 2, hashes: {"line.0":"f2526c66","line.0.geo":"b537d059","line.1":"d52fa0c6","line.1.geo":"611f304b","guard":"843187f7","guard.geo":"9f91adab","crane":"fae271ba","crane.geo":"83b41df2","graving":"2162c476","graving.geo":"8e2daf9c"} };
+const GOLDEN = { gen: 3, hashes: {"line.0":"3a9653a5","line.0.geo":"80ea09b4","line.1":"d0881a61","line.1.geo":"a2805307","guard":"594d625b","guard.geo":"7176fccf","crane":"79a0d306","crane.geo":"97f1b81d","graving":"56eabe59","graving.geo":"e564d26b"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;
@@ -75,6 +75,12 @@ const GOLDEN = { gen: 2, hashes: {"line.0":"f2526c66","line.0.geo":"b537d059","l
     const r = L.check(T, look, L.fogOf(look, T.cloud), fk, T.landmarks);
     console.log('   ' + seed + ' the Guard: ' + r.opts.map((o) => o.id.replace('anchor.', '') + ' ' + o.cls + ' d' + o.dist.toFixed(0) + ' vis' + o.vis.toFixed(2) + ' tr' + o.trans.toFixed(2) + ' dL' + o.contrast.toFixed(2)).join(' | ') + ' | ' + r.pairs.map((q) => 'IoU ' + q.iou.toFixed(2) + ', ' + q.axes + ' axes, ' + q.sep.toFixed(0) + ' deg').join(' '));
     check(seed + ': from the Guard, both ways on seen and told apart (G4)', r.ok && r.opts.length === 2, r);
+    // the crux previews through the mist: from the way in or a rest 12 m or more off, the take-off's transmission 0.5 or more
+    for (const z of T.harbour.sea.finish().all()) for (const c of z.inst.crux) {
+      const at = { x: c.from[0], y: c.from[1] + 0.5, z: c.from[2] }, lk = PA.PLACES[T.placeAt(at.x, at.y, at.z)].look, F = L.fogOf(lk, T.cloud);
+      const best = Math.max(0, ...[z.inst.ports.in, ...z.report.rests.map((q) => [q.x, q.y, q.z])].filter((p) => Math.hypot(p[0] - at.x, p[2] - at.z) >= 12).map((p) => L.fogT(F, { x: p[0], y: p[1] + 1.62, z: p[2] }, at, false).trans));
+      check(seed + ': ' + z.spec.id + "'s crux previewed through the mist (" + best.toFixed(2) + ')', best >= 0.5, best);
+    }
   }
   times.sort((a, b) => b[0] - a[0]);
   const avg = times.reduce((a, t) => a + t[0], 0) / times.length;

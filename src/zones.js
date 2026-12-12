@@ -62,19 +62,27 @@
   // the parts of a route with what catches its misses: over the sea, its ladders and pontoon
   function parts(spec, route, r, inputs) {
     const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0, spec) : spec.catches ? spec.catches(route, r, inputs) : [];
-    return Object.assign({}, route, { parts: route.parts.concat(more) });
+    const rt = Object.assign({}, route, { parts: route.parts.concat(more) });
+    if (spec.shape) spec.shape(rt, inputs);
+    return rt;
   }
 
   // where the turtle starts, and what the tops stand on: the sea floor (inputs.base, or 4 m under the water) or 20 m
   // under the start
   const embedOpts = (spec, inputs) => Object.assign({ o: inputs.o, d: inputs.d, to: inputs.to, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 }, inputs.embed);
 
+  // what a route keeps clear of: its anchor's solids, and inputs.keep (the boxes of the zones beside it, as made)
+  const keep = (grid, inputs) => {
+    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
+    for (const a of inputs.keep || []) grid.reserve('keep', a, 'ko');
+  };
+
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
   function* findRoute(spec, inputs, seed, opts, log) {
     for (let k = 0; k < (spec.tries || TRIES); k++) {
       const S = streams(seed, spec, 'G', k), der = (spec.derive || Gr.derive)(spec, S.derive), grid = new P.Grid();
-      if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
+      keep(grid, inputs);
       const rt = Gr.embed(der, spec, S.embed, grid, embedOpts(spec, inputs));
       yield 'embed';
       if (!rt) { log.push({ k, stage: 'embed' }); continue; }
@@ -269,7 +277,9 @@
     const der = { nodes: JSON.parse(JSON.stringify(nodes)) };
     der.sig = Gr.sig(der.nodes); der.tokens = Gr.tokens(der.nodes);
     for (let k = 0; k < 16; k++) {
-      const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), rt = Gr.embed(JSON.parse(JSON.stringify(der)), spec, r, grid, embedOpts(spec, inputs));
+      const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid();
+      if (inputs.keep) keep(grid, { keep: inputs.keep });
+      const rt = Gr.embed(JSON.parse(JSON.stringify(der)), spec, r, grid, embedOpts(spec, inputs));
       if (rt) return Object.assign(parts(spec, rt, r, inputs), { grid, der });
     }
     throw new Error('zones: no canonical instance for ' + spec.id);
