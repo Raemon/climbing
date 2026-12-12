@@ -312,14 +312,13 @@
       }
       return null;
     }
-    // where no plan fits: a stair of houses, each a climb above the last
+    // where no plan fits: a stair of houses, each a climb above the last, each at least two metres deep (where the
+    // tower stands at the quay's edge there is no room for any)
     fallback(quay, tower) {
-      const out = [], n = Math.max(1, Math.round((tower.top - quay.top) / 3) - 1), L = tower.s0 - quay.s1, d = snap(L / n);
-      let s = quay.s1;
+      const out = [], L = tower.s0 - quay.s1, n = Math.min(Math.max(1, Math.round((tower.top - quay.top) / 3) - 1), Math.floor(L / 2));
       for (let i = 0; i < n; i++) {
-        const s1 = i === n - 1 ? tower.s0 : s + d;
-        out.push({ s0: s, s1, t0: tower.t0, t1: tower.t1, top: qz(quay.top + ((tower.top - quay.top) * (i + 1)) / (n + 1)), move: 'climb' });
-        s = s1;
+        const s0 = quay.s1 + snap((L * i) / n), s1 = i === n - 1 ? tower.s0 : quay.s1 + snap((L * (i + 1)) / n);
+        out.push({ s0, s1, t0: tower.t0, t1: tower.t1, top: qz(quay.top + ((tower.top - quay.top) * (i + 1)) / (n + 1)), move: 'climb' });
       }
       return out;
     }
