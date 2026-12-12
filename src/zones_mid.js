@@ -536,10 +536,15 @@
   // ground there), as pieces for the ruins' sites: first the cutting (air from its floor up to the sky, and down the
   // gullies), then the zone. The way in and out run on to the bench as causeways. { res, pieces, at, d }
   const SITE = 24;
-  // (along the slope, the way of the two the ground keeps nearest level for 40 m)
-  function frameOf(T, n) {
-    const dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, u = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)], h = T.height(n.in.x, n.in.z);
+  // (along the slope: the axis across the way to the summit the ground keeps nearest level for 40 m)
+  function frameAlong(T, n) {
+    const dx = n.in.x - T.summit.x, dz = n.in.z - T.summit.z, u = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)], h = T.height(n.in.x, n.in.z);
     const d = [[-u[1], u[0]], [u[1], -u[0]]].sort((a, b) => Math.abs(T.height(n.in.x + a[0] * 40, n.in.z + a[1] * 40) - h) - Math.abs(T.height(n.in.x + b[0] * 40, n.in.z + b[1] * 40) - h))[0];
+    return { o: [sn(n.in.x), sn(n.in.z)], d, y: sy(h) };
+  }
+  // (along the axis nearest the way its path leaves, or from in to out)
+  function frameOf(T, n) {
+    const q = n.path ? n.path[Math.min(4, n.path.length - 1)] : [n.out.x, n.out.z], dx = q[0] - n.in.x, dz = q[1] - n.in.z, d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
     return { o: [sn(n.in.x), sn(n.in.z)], d, y: sy(T.height(n.in.x, n.in.z)) };
   }
   // (Drafts one per 24 m site, each box cut on the sites' seams so no piece reaches out of its own)
@@ -583,9 +588,15 @@
     opts = opts || {};
     const G = T.graph, n = opts.node ? G.nodes[opts.node] : Object.values(G.nodes).find((q) => q.place === id);
     if (!n) return null;
-    const f = frameOf(T, n), sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), res = Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30, embed: { ground: (x, z) => T.height(x, z), top: T.height(n.out.x, n.out.z), outPad: (tu, r) => (Gr.plan(tu.o, tu.d, tu.w, [n.out.x, n.out.z]) ? Gr.walk(tu, [n.out.x, n.out.z]) : [sn(r.range(4.5, 6)), 4.5]) } }, { seed: T.seed, era: opts.era || 'I' });
+    const sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), ground = (x, z) => T.height(x, z);
+    const make = (path) => { const f = path ? frameOf(T, n) : frameAlong(T, n); return Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30, embed: { ground, path: path && n.path, outPad: (tu, r) => (path && Gr.plan(tu.o, tu.d, tu.w, [n.out.x, n.out.z]) ? Gr.walk(tu, [n.out.x, n.out.z]) : [sn(r.range(4.5, 6)), 4.5]) } }, { seed: T.seed, era: opts.era || 'I' }); };
+    // (along its planned path; where that falls back or cuts deeper than 8 m, along the slope too, the better of the two)
+    const deep = (res) => Math.max(...res.route.parts.filter((p) => p.kind === 'move' || p.kind === 'pad').flatMap((p) => p.m.boxes.filter((b) => b.kind === 'solid' && b.role !== 'wall').map((b) => ground((b.a[0] + b.a[3]) / 2, (b.a[2] + b.a[5]) / 2) - b.a[4])));
+    const score = (res) => { const o = res.inst.ports.outs[0], d = deep(res); return (res.canonical ? 1e4 : 0) + (d > 8 ? 1e3 : 0) + (Math.hypot(o[0] - n.out.x, o[2] - n.out.z) > 3 ? 100 : 0) + d; };
+    let res = make(!!n.path);
+    if (n.path && (res.canonical || deep(res) > 8)) { const b = make(false); if (score(b) < score(res)) res = b; }
     const pieces = cutting(T, res, PA.hashInt(T.seed, PA.hashStr(id))).concat(Zs.emit(res, T)).filter(Boolean);
-    return { res, pieces, at: f, n };
+    return { res, pieces, at: { o: res.inputs.o, d: res.inputs.d, y: res.inputs.y }, n };
   }
   function placeGauge(T) {
     const g = T.graph.nodes.gauge.at, y = sy(T.height(g.x, g.z)), H = gauge(T.seed, { o: [sn(g.x), sn(g.z)], y }), S = drafts(T, PA.hashInt(T.seed, 0x6a));

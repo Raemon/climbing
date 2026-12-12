@@ -71,7 +71,34 @@
       shore: { x: sh.x, z: sh.z, a: sh.a.slice(), room: sh.room, sF: H ? H.sF : Math.max(24, sh.room) },
       start: { x: T.start.x, y: T.start.y, z: T.start.z }, lips: T.lips.slice(), lid: T.lid, cloud: Object.assign({}, T.cloud),
       benches: T.benches.map((row) => { const o = {}; for (const k in row) o[k] = Object.assign({}, row[k]); return o; }),
+      hm: heights(T),
     };
+  }
+  // the ground on an 8 m grid out to 330 m from the summit (for the mid lines' paths)
+  const HM = 8, HR = 330;
+  function heights(T) {
+    const n = Math.round((2 * HR) / HM) + 1, x0 = T.summit.x - HR, z0 = T.summit.z - HR, h = [];
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) h.push(Math.round(T.height(x0 + i * HM, z0 + k * HM) * 10) / 10);
+    return { x0, z0, n, h };
+  }
+  const hAt = (F, x, z) => {
+    const m = F.hm, u = Math.max(0, Math.min(m.n - 1.001, (x - m.x0) / HM)), v = Math.max(0, Math.min(m.n - 1.001, (z - m.z0) / HM)), i = Math.floor(u), k = Math.floor(v), a = u - i, b = v - k, H = (ii, kk) => m.h[kk * m.n + ii];
+    return (H(i, k) * (1 - a) + H(i + 1, k) * a) * (1 - b) + (H(i, k + 1) * (1 - a) + H(i + 1, k + 1) * a) * b;
+  };
+  // a mid line's path from p along heading a: 4 m at a time, bending up to 40 degrees a step to keep the ground at the
+  // height the line climbs to there (rise g a metre) and away from the summit's foot of other lines; len metres
+  function trace(F, p, a, g, len) {
+    const h0 = hAt(F, p.x, p.z), pts = [[p.x, p.z]];
+    let x = p.x, z = p.z;
+    for (let s = 4; s <= len; s += 4) {
+      let best = null;
+      for (let d = -40; d <= 40; d += 10) {
+        const b = a + (d * Math.PI) / 180, nx = x + Math.cos(b) * 4, nz = z + Math.sin(b) * 4, c = Math.abs(hAt(F, nx, nz) - h0 - g * s) + Math.abs(d) * 0.01;
+        if (!best || c < best.c) best = { c, b, nx, nz };
+      }
+      a = best.b; x = best.nx; z = best.nz; pts.push([Math.round(x * 2) / 2, Math.round(z * 2) / 2]);
+    }
+    return pts;
   }
 
   // ------------------------------------------------------------ the draw
@@ -124,6 +151,7 @@
     return D;
   }
 
+  const MID = { woods: [120, 0.07], chute: [100, 0.07], lid: [65, 0.08] };
   const SX = { L: -1, C: 0, R: 1 }, ORDER = ['sea', 0, 1, 2, 3, 4, 5, 6];
   // the nodes and edges: hubs, zones, up-edges between tiers (every zone at least one in and one out; a zone joins the
   // next tier's zone in its own sector, or the nearest, and mostly its neighbour in that row too, a diagonal) and
@@ -368,6 +396,8 @@
   function frames(G, F) {
     const sh = F.shore, a = sh.a, b = [-a[1], a[0]], at = (s, t, y) => ({ x: sh.x + a[0] * s + b[0] * t, y, z: sh.z + a[1] * s + b[1] * t });
     const S = F.summit, m = G.mirror, sF = sh.sF, T = Math.min(40, Math.max(18, 0.6 * sF));
+    // (a mid line's path along its bench from its way in, away from the middle, and its way out where the path ends)
+    const line = (n, ra) => { const [len, g] = MID[n.place]; n.path = trace(F, n.in, ra + ((SX[n.sector] || 1) * m * Math.PI) / 2, g, len); const e = n.path[n.path.length - 1], q = n.path[Math.floor(n.path.length * 0.75)]; n.out = { x: e[0], y: hAt(F, e[0], e[1]), z: e[1] }; if (n.anchorAt) n.anchorAt = { x: q[0], y: hAt(F, q[0], q[1]) - 4, z: q[1] }; };
     const ray = (ang, r, y) => ({ x: S.x + Math.cos(ang) * r, y, z: S.z + Math.sin(ang) * r });
     const bench = (k, s) => F.benches[k - 1][s];
     const lip = (k) => F.lips[Math.min(k, F.lips.length - 1)];
@@ -390,14 +420,17 @@
       else if (n.tier === 0) Object.assign(n, { in: at(2 + 0.2 * (sF - 5), 0.2 * x * T, 2.25), out: at(sF + 1, x * T, lip(0)), anchorAt: at(sF - 3, x * T, 2.25) });
       else {
         const k = n.tier, be = bench(k, n.sector), hi = n.place === 'incline' ? bench(3, n.sector) : be;
-        if (n.place === 'lid') { const o = G.nodes[n.of], ob = bench(3, o.sector); Object.assign(n, { in: ray(ob.a, (ob.r0 + ob.r1) / 2, lip(3) - 12), out: ray(ob.a, ob.r0 - 3, lip(3)) }); continue; }
+        if (n.place === 'lid') continue;
         const top = n.place === 'incline' || k === 3 ? lip(3) - 12 : lip(k);
         Object.assign(n, { in: ray(be.a, be.r1 - 2, lip(k - 1)), out: ray(hi.a, k === 3 || n.place === 'incline' ? (hi.r0 + hi.r1) / 2 : hi.r0 - 3, top) });
         // (three quarters of the way up the zone's line; above the cloud a flank's stands out on its outer side)
         const fl = lip(k - 1) >= F.lid - 0.5 && n.sector !== 'C', ar = be.r1 + 0.75 * (hi.r0 - be.r1), aa = be.a + (fl ? SX[n.sector] * m * Math.min(0.2, 20 / Math.max(20, ar)) : 0);
         n.anchorAt = ray(aa, ar, lip(k - 1) + 0.75 * (top - lip(k - 1)) - 4);
+        if (MID[n.place]) line(n, be.a);
       }
     }
+    // (a lid line on from its zone's way out)
+    for (const id in G.nodes) { const n = G.nodes[id], o = G.nodes[n.of]; if (n.place !== 'lid' || n.in) continue; n.in = { x: o.out.x, y: o.out.y, z: o.out.z }; line(n, Math.atan2(o.out.z - S.z, o.out.x - S.x)); }
     for (const id in G.nodes) { const n = G.nodes[id]; if (n.in && n.out) n.a = Math.atan2(n.out.z - n.in.z, n.out.x - n.in.x); }
   }
 

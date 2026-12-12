@@ -297,6 +297,8 @@
     return [pl.L, 4];
   }
 
+  // the point of a path 20 m on from the one nearest o, as [ahead, aside] of frame F
+  const ahead = (path, o, F) => { let i = 0, d = Infinity; path.forEach((p, k) => { const e = Math.hypot(p[0] - o[0], p[1] - o[1]); if (e < d) { d = e; i = k; } }); const p = path[Math.min(path.length - 1, i + 5)]; return [F.s(p[0], p[1]), F.t(p[0], p[1])]; };
   // the derivation built: { parts, crux, ports, lanes } or null where it will not go (the caller rolls again)
   function embed(der, spec, r, grid, opts) {
     opts = opts || {};
@@ -415,7 +417,11 @@
         // (toward opts.to where given: a quarter turn its way when the way out lies more than 6 m to a side, and back
         // when it lies ahead)
         const to = opts.to && !t.back && t.lane === 0 ? P.frame(t.o, t.d).t(opts.to[0], opts.to[1]) : 0;
-        if (opts.ground) { /* (on the island the line keeps the way its frame and folds give it) */ } else if (free && (Math.abs(to) > 6 ? r.next() < 0.6 : !opts.to && r.next() < g.turn)) {
+        // (along a planned path: a quarter turn toward it where the point 20 m on along it lies 6 m or more to a side, or behind)
+        const ph = opts.path && t.lane === 0 ? ahead(opts.path, t.o, P.frame(t.o, t.d)) : null;
+        if (opts.ground) {
+          if (ph && free && (Math.abs(ph[1]) >= 6 || ph[0] < 2) && !t.turn(ph[1] > 0 ? 1 : -1)) return false;
+        } else if (free && (Math.abs(to) > 6 ? r.next() < 0.6 : !opts.to && r.next() < g.turn)) {
           const side = opts.to ? (to > 0 ? 1 : -1) : r.next() < 0.5 ? 1 : -1, back = t.d;
           if (!t.turn(side)) return false;
           t.back = t.back || back;
