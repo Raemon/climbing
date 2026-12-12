@@ -423,7 +423,7 @@
     opts = opts || {};
     const G = T.graph, n = opts.node ? G.nodes[opts.node] : Object.values(G.nodes).find((q) => q.place === id);
     if (!n) return null;
-    const f = frameOf(T, n), sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), res = Zs.make(sp, { o: f.o, d: f.d, y: f.y, base: f.y - 30 }, { seed: T.seed, era: opts.era || 'I' });
+    const f = frameOf(T, n), sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), res = Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30 }, { seed: T.seed, era: opts.era || 'I' });
     const pieces = cutting(T, res, PA.hashInt(T.seed, PA.hashStr(id))).concat(Zs.emit(res, T)).filter(Boolean);
     return { res, pieces, at: f, n };
   }
