@@ -451,14 +451,14 @@
       // with how far off it is.
       this.mFinal = mk({
         tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
-        uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
+        uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
         uWob: { value: 0 }, uBoil: { value: 0 }, uLineVar: { value: 0 }, uPaper: { value: 0 }, uCanvas: { value: 0 }, uPaperCol: { value: new THREE.Color(1, 1, 1) },
         uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
-        uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat; uniform vec3 uGrade; uniform vec3 uFadeCol;
+        uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK; varying vec2 vUv;
         uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uInkK, uInkTint; uniform vec3 uPaperCol;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
@@ -541,7 +541,7 @@
           // (black and white stay where they are), with only a touch of bite left in the middle tones
           col = pow(col, vec3(0.82));
           float y = dot(col, LW);
-          col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress)), 0.0, 1.0);
+          col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress) * (1.0 - 0.85 * uCold)), 0.0, 1.0);
           col = mix(col, col * col * (3.0 - 2.0 * col), 0.1);
           // shadows lean a touch cool and lights a touch warm, no more, so shade stays the colour of what it falls on
           y = dot(col, LW);
@@ -582,6 +582,13 @@
           // the frame darkens toward its edges; distress and the heartbeat close it in
           float vig = smoothstep(0.1, 0.62, r2 * (1.0 + uDistress * 1.5 + uPulse * 1.2));
           col = mix(col, uInkC, vig * (uVig * 0.45 + uDistress * 0.5 + uPulse * 0.3));
+          // the cold: the colour drained to a blue-grey, and frost creeping in from the edges, feathered and uneven
+          if (uCold > 0.0) {
+            col *= mix(vec3(1.0), vec3(0.84, 0.93, 1.08), uCold);
+            float fe = r2 + 0.07 * (sn2(pxs * 0.035) - 0.5) + 0.03 * (sn2(pxs * 0.21 + 7.0) - 0.5);
+            float fr = smoothstep(0.34 - 0.22 * uCold, 0.5 - 0.18 * uCold, fe) * smoothstep(0.0, 0.25, uCold);
+            col = mix(col, vec3(0.86, 0.92, 0.97), fr * (0.55 + 0.3 * uCold));
+          }
           vec3 fc = srgb(max(uFadeCol, vec3(0.0)));
           col = mix(col, fc, uFade);
           gl_FragColor = vec4(col, 1.0);
@@ -1311,7 +1318,7 @@
       F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62;
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
-      F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
+      F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
       if (s.fadeCol) F.uFadeCol.value.setRGB(s.fadeCol[0], s.fadeCol[1], s.fadeCol[2]);
       this.pass(this.mFinal, null);
     }

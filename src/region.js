@@ -19,7 +19,8 @@
       this.T = new (WORLDS[this.kind]())(this.seed);
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
-      this.waterY = 0; this.world.killY = this.waterY - 1.3;
+      // (where the whole sea can be swum, nothing in it is the abyss)
+      this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
       // the fire on the summit: reach it and the climb is done
       const gate = { lamp: true, x: S.x, z: S.z, y: S.y, hw: 3.2, h: 5 };
@@ -179,7 +180,7 @@
     }
 
     placeAt(x, y, z) { return PA.PLACES[this.T.placeAt(x, y, z)]; }
-    updateKill() { this.world.killY = this.waterY - 1.3; }
+    updateKill() { const w = this.world.water; if (w) w.y = this.waterY; this.world.killY = this.waterY - (w ? 8 : 1.3); }
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
 

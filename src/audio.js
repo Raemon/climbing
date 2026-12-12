@@ -395,7 +395,7 @@
       set(this.held.g.gain, st.coil > 0 && !st.dead ? 0.01 + 0.05 * st.coil * st.coil : 0, 0.05); set(this.held.f.frequency, 300 + 700 * st.coil, 0.05);
       // after a death the world goes on without you, or doesn't
       const d = this.dead || (st.dead ? { cause: 'fall', t } : null), since = d ? t - d.t : 0;
-      const life = !d ? 1 : d.cause === 'abyss' ? (since > 0.5 ? 0 : 1) : d.cause === 'gave' ? 0.4 : 0.15;
+      const life = !d ? 1 : d.cause === 'abyss' || d.cause === 'cold' ? (since > 0.5 ? 0 : 1) : d.cause === 'gave' ? 0.4 : 0.15;
       const air = !d ? 1 : d.cause === 'abyss' ? (since > 0.9 ? 0 : 1) : d.cause === 'gave' ? 0.75 : 1;
       this.lvl(this.g.world, life, t, tc || (d ? 1.2 : 1.5)); this.lvl(this.g.wind, air, t, tc || 1.5);
     }
@@ -510,6 +510,13 @@
       o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (drop || 0.5), t + d);
       this.env(g.gain, t, 0.004, v, d); o.connect(g); this.out(g, grp || this.g.body, 0, rv === undefined ? 0.1 : rv, 0);
       o.start(t); o.stop(t + d + 0.05);
+    }
+
+    // into the sea: the slap on the water, the plunge under it, and the spray coming down after
+    splash(v, t) {
+      this.thump(70, 0.25 * v, 0.25, 0.4, t);
+      this.nz({ t, buf: this.brown, type: 'lowpass', f: 700, q: 0.3, v: 0.4 * v, a: 0.01, d: 0.5 + 0.4 * v, sw: 0.4, rv: 0.3, ec: 0.3 });
+      this.nz({ t: t + 0.02, buf: this.pink, f: 2400, q: 0.5, v: 0.25 * v, a: 0.02, d: 0.6 + 0.5 * v, sw: 0.6, rv: 0.4, ec: 0.4 });
     }
 
     knock(t, f, v, pan) { this.ping(f, v, 0.09, pan, t); this.ping(f * 2.43, v * 0.5, 0.05, pan, t); this.ping(f * 3.9, v * 0.2, 0.03, pan, t); }
@@ -892,6 +899,9 @@
         case 'dyno': { const c = unit(num(e.charge, 0.5)); this.breath('hah', 0.2 + 0.2 * c, 0.22 + 0.1 * c, t); this.whoosh(t, 0.06 + 0.1 * c, 4); this.foot(this.surf, 0.8, 0, true, t); this.exert += 0.2 + 0.2 * c; break; }
         case 'exhaust': this.breath('grunt', 0.08, 0.55, t); this.nz({ t: t + 0.05, f: 2400, q: 1.4, v: 0.15, a: 0.02, d: 0.25, sw: 0.5, rv: 0.2, ec: 0.4 }); this.exert = 1; break;
         case 'die': this.die(e.cause, t); break;
+        case 'splash': this.splash(clamp(num(e.v, 4) / 14, 0.25, 1.2), t); break;
+        case 'stroke': this.nz({ t, buf: this.pink, type: 'lowpass', f: 900, q: 0.3, v: 0.07, a: 0.1, d: 0.35, rv: 0.2, ec: 0.1 }); break;
+        case 'lunge': this.splash(0.3, t); this.breath('hah', 0.15, 0.2, t); break;
       }
     }
 
@@ -979,7 +989,7 @@
     }
 
     die(cause, t) {
-      cause = cause === 'abyss' || cause === 'gave' ? cause : 'fall';
+      cause = cause === 'abyss' || cause === 'gave' || cause === 'cold' ? cause : 'fall';
       this.dead = { cause, t }; this.tuneAt = 0;
       const tone = this.au().tone, oct = OCT[tone] || 2;
       if (cause === 'fall') {
@@ -994,6 +1004,10 @@
         // the air rushing up past you, then nothing
         this.nz({ t, buf: this.pink, f: 400, q: 0.5, v: 0.35, a: 0.7, d: 3.4, sw: 6, rv: 0.1, ec: 0.1 });
         this.nz({ t, f: 1500, q: 0.7, v: 0.12, a: 0.9, d: 2.8, sw: 3.5, pan: 0.2, rv: 0.1, ec: 0 });
+      } else if (cause === 'cold') {
+        // the last breath let go, and the sea closing over
+        this.breath('out', 0.1, 1.8, t);
+        this.nz({ t: t + 0.3, buf: this.brown, type: 'lowpass', f: 380, q: 0.3, v: 0.3, a: 1.2, d: 2.5, sw: 0.5, rv: 0.4, ec: 0.3 });
       } else {
         this.breath('out', 0.12, 1.5, t);
         this.play(tone, this.mid(0, tone === 'horn' ? 0 : oct - 1), t + 1.1, 2.6, 0.06, 0, 0.35);

@@ -125,6 +125,8 @@
   }
   // the risers have nubs and insets where they are sheer; where they are slab the steps are the holds
   TerrainD.prototype.slabs = true;
+  // (and the sea round it is cold, but can be swum)
+  TerrainD.prototype.swim = true;
   TerrainD.prototype.summitPlace = 'h_summit';
   // (the waymarks are lit: towers with fires and gates hung with lamps, to be seen through the mist)
   TerrainD.prototype.markKinds = ['tower', 'stele', 'tower', 'arch', 'tree'];

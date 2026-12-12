@@ -16,6 +16,7 @@
       this.lgrid = new Map();
       this.stamp = 1;
       this.killY = -80;
+      this.water = null; // { y }: a sea to swim in
       this._q = [];
     }
 

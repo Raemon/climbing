@@ -16,7 +16,7 @@
   const PA = root.PA;
   const { clamp } = PA;
   const Ruins = PA.Ruins, Draft = Ruins.Draft, ROCK = Ruins.ROCK, AIR = Ruins.AIR, STONE = Ruins.STONE;
-  const XZ = 0.5, YL = 0.25, SITE = 24;
+  const XZ = 0.5, YL = 0.25, SITE = 24, LADDER = 0.7;
   const snap = (v) => Math.round(v / XZ) * XZ, qz = (v) => Math.floor(v / YL + 1e-6) * YL, qu = (v) => Math.ceil(v / YL - 1e-6) * YL;
   // what each move asks: how far apart, and how much higher the next top is
   const MOVE = {
@@ -72,6 +72,15 @@
     wood(s0, s1, t0, t1, y0, y1, kind) {
       const b = this.F.rect(s0, s1, t0, t1);
       this.D.extras.push({ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, y0, y1, kind: kind || 'beam', thin: false });
+    }
+    // an iron ladder out of the sea up a face: on the face at a = s or t (axis), the sea toward dir, across at c; rungs
+    // a stride apart down from the lip into the water, held off the face on two rails
+    ladder(axis, a, dir, c, top) {
+      const o0 = a + dir * 0.02, o1 = a + dir * 0.12, A = Math.min(o0, o1), B = Math.max(o0, o1);
+      const bar = (c0, c1, y0, y1) => { const b = axis === 's' ? this.F.rect(A, B, c0, c1) : this.F.rect(c0, c1, A, B); this.D.bar(b.x0, b.x1, y0, y1, b.z0, b.z1, 'rung'); };
+      let y = top - LADDER;
+      for (; y >= -0.45; y -= LADDER) bar(c - 0.25, c + 0.25, y - 0.06, y);
+      for (const k of [-1, 1]) bar(k < 0 ? c - 0.3 : c + 0.25, k < 0 ? c - 0.25 : c + 0.3, y - 0.5, top - 0.6);
     }
     lamp(s, t, y, h) {
       const [x, z] = this.F.at(s, t);
@@ -149,6 +158,8 @@
       // (if the line in came out too long, everything slides out to sea)
       this.area(-130, 0, -18, 18);
 
+      // a way out of the sea a few strokes from anywhere along the line: ladders up the sides of everything on it
+      for (const e of path) this.ladders(e);
       // build them
       for (const e of path) {
         const P = this.piece(e.kind, (e.s0 + e.s1) / 2, (e.t0 + e.t1) / 2), fl = floor(e.s0 - 2, e.s1 + 2, e.t0 - 2, e.t1 + 2);
@@ -164,6 +175,7 @@
           // bollards
           for (let tt = e.t0 + 2; tt < e.t1 - 1; tt += 4) if (Math.abs(tt) > 2) P.stone(e.s0 + 0.5, e.s0 + 1, tt, tt + 0.5, e.top, e.top + 0.5);
         } else if (e.kind === 'run') this.runway(P, e, fl);
+        for (const L of e.ladders) P.ladder(L.axis, L.a, L.dir, L.c, e.top);
         P.finish({ kind: e.kind, path: e });
       }
       // a lighthouse on a rock off to one side, its lamp lit
@@ -179,6 +191,26 @@
       P.D.props.push({ type: 'beacon', x: lx, y: 14.5, z: lz, s: 1.3, h: 20 });
       P.finish();
       this.area(ls - 5, ls + 5, lt - 5, lt + 5);
+    }
+
+    // where the ladders out of the sea go up a top on the line: both sides (not a sea wall's), a few metres apart and
+    // clear of the walls across the breakwater; and up the quay's face either side of the jetty
+    ladders(e) {
+      const out = [], mid = (e.s0 + e.s1) / 2;
+      if (e.kind === 'quay') {
+        const dk = this.path[this.path.length - 2];
+        for (const t of [-10, -6, -2.75, 2.75, 6, 10]) if (!(dk && dk.kind === 'deck' && dk.s1 > e.s0 - 0.5 && t > dk.t0 - 1 && t < dk.t1 + 1)) out.push({ axis: 's', a: e.s0, dir: -1, c: t });
+      } else {
+        const len = e.s1 - e.s0, n = len < 4.5 ? 1 : Math.ceil((len - 1.5) / 5) + 1, at = [];
+        for (let i = 0; i < n; i++) at.push(n === 1 ? mid : snap(e.s0 + 0.75 + ((len - 1.5) * i) / (n - 1)));
+        for (let c of at) {
+          for (const w of e.walls || []) if (c > w.s - 0.6 && c < w.s + 1.1) c = c < w.s + 0.25 ? w.s - 0.75 : w.s + 1.25;
+          c = clamp(c, e.s0 + 0.5, e.s1 - 0.5);
+          for (const dir of [-1, 1]) if (!(e.kind === 'run' && dir === e.side)) out.push({ axis: 't', a: dir < 0 ? e.t0 : e.t1, dir, c });
+        }
+      }
+      // (only where there is sea to swim in at its foot)
+      e.ladders = out.filter((L) => (L.axis === 's' ? this.F.g(L.a + L.dir, L.c) : this.F.g(L.c, L.a + L.dir)) < -0.5);
     }
 
     // A gap too wide to jump, with a wall along one side of it to run along: the top before it level beside the wall for
@@ -227,6 +259,8 @@
         const sc = s + XZ / 2, tc = t + XZ / 2, d = Math.max(e.s0 - sc, sc - e.s1, e.t0 - tc, tc - e.t1, 0);
         let h = e.top;
         if (d > 0) h = e.top - (sheer ? 2.5 : 1) - d * 2.2 + 1.2 * k(Math.floor(sc * 2), Math.floor(tc * 2));
+        // (nothing of it in front of a ladder, under the water a swimmer floats in)
+        if (d > 0 && e.ladders && e.ladders.some((L) => Math.abs(sc - L.c) < 0.75 && (L.dir < 0 ? tc < e.t0 : tc > e.t1))) h = Math.min(h, -2);
         if (h > fl + 0.5) P.rock(s, s + XZ, t, t + XZ, fl, qz(h));
       }
     }

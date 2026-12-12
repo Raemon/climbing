@@ -64,9 +64,11 @@ h1 { margin: 0 0 0 -0.04em; font-family: var(--disp); font-weight: 500; font-siz
 #s-title .ms { width: 20px; height: 30px; margin-bottom: 0.6vw; color: var(--dim); }
 #s-title .ms .L { animation: blink 1.6s ease-in-out infinite; }
 #worlds { position: absolute; top: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
-#worlds button { appearance: none; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(236, 229, 214, 0.3); background: rgba(7, 8, 11, 0.35); color: var(--dim); font-family: var(--sans); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
-#worlds button:hover, #worlds button:focus-visible { border-color: var(--gold); outline: none; }
-#worlds button[aria-pressed="true"] { border-color: var(--gold); color: #ffe7bd; }
+#runs { position: absolute; bottom: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
+#runs[hidden] { display: none; }
+#worlds button, #runs button { appearance: none; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(236, 229, 214, 0.3); background: rgba(7, 8, 11, 0.35); color: var(--dim); font-family: var(--sans); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
+#worlds button:hover, #worlds button:focus-visible, #runs button:hover, #runs button:focus-visible { border-color: var(--gold); outline: none; }
+#worlds button[aria-pressed="true"], #runs button.prime { border-color: var(--gold); color: #ffe7bd; }
 @keyframes blink { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }
 
 #s-pause, #s-over { align-items: center; justify-content: center; text-align: center; }
@@ -147,6 +149,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     <h1>Onsight</h1>
     <span id="title-cue"></span>
     <div id="worlds" role="group" aria-label="World"><button data-world="haar">Haar</button><button data-world="fells">Fells</button></div>
+    <div id="runs" role="group" aria-label="Run" hidden><button class="prime" id="b-continue">Continue</button><button id="b-new">New run</button></div>
   </section>
 
   <section id="s-pause" class="screen">
