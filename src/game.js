@@ -100,6 +100,10 @@
     newRun(seed, from, world, resume) {
       this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
+      // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
+      this.run.era = this.run.world === 'haar' && PA.eraOf ? PA.eraOf(this.run.seed) : null;
+      const te = root.document && root.document.getElementById('title-era');
+      if (te) te.textContent = this.run.era ? 'The Haar · ' + PA.era(this.run.era).name : '';
       this.resume = resume || null;
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
@@ -107,7 +111,8 @@
       const reg = (this.region = new PA.Region(this.run.seed, this.run.world));
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
-      this.R.setTerrain(reg.T);
+      this.R.setTerrain(reg.T); this.R.tower = reg.tower;
+      this.R.setTower(reg.tower);
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
       const c = reg.begin(false, true);
       this.chunk = c;
@@ -503,10 +508,10 @@
       }
     }
 
-    // the fire at the top
+    // the fire at the top (where there is a tower, the lamp at the head of its pier)
     checkLamp() {
       const p = this.player.pos;
-      for (const g of this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
+      for (const g of this.region.tower ? [this.region.tower.gate] : this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
     }
 
     win() {
@@ -623,6 +628,7 @@
         const near = this.region.pending(p.x, p.z, 12);
         this.region.update(p.x, p.z, !this.region.settled ? 60 : near ? 24 : st === 'title' ? 10 : 5);
         if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
+        if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
         if (this.region.settle()) this.placeAtStart();
       }
       this.drain(false);

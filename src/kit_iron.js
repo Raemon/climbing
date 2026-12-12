@@ -115,7 +115,7 @@
     const hb = Math.min(2.5, (o.deck - keel) * 0.45);
     const half = (sc, y, dk) => {
       const xb = (sc - (s0 + L - bow)) / Math.max(0.5, bow - (o.rake || 0) * (dk - y)), xs = (s0 + stern - sc) / Math.max(0.5, stern - (o.rakeA || 0) * (dk - y));
-      const fb = xb > 0 ? Math.max(0, 1 - xb * xb) : 1, fs = xs > 0 ? Math.sqrt(Math.max(0, 1 - xs * xs)) : 1;
+      const fb = xb > 0 ? Math.max(0, 1 - Math.pow(xb, o.bowP || 2)) : 1, fs = xs > 0 ? Math.sqrt(Math.max(0, 1 - xs * xs)) : 1;
       const g = y >= keel + hb ? 1 : 0.3 + 0.7 * Math.sqrt(Math.max(0, 1 - Math.pow((keel + hb - y) / hb, 2)));
       return fl(hw * fb * fs * g);
     };
@@ -377,41 +377,58 @@
   // a portal gantry on rails: two portals of box legs with a girder across each, joined along the top and along the sill;
   // rungs up the legs, a girder to walk, a tie to monkey under, a trolley with its spreader hung below
   K.gantry = (b) => {
-    const r = b.r, P = b.P, span = W1(P.span || r.range(8, 20)), H = qy(P.H || r.range(8, 16)), Lg = sn(P.Lg || r.range(6, 10)), hs = span / 2, m = 'yellow';
-    // legs and sill beams with their bogies
-    for (const s of [0, Lg - 1]) for (const t of [-hs, hs - 1]) b.c(s, s + 1, t, t + 1, 1, H, m);
-    for (const t of [-hs, hs - 1]) {
-      b.c(-0.5, Lg + 0.5, t, t + 1, 0, 1, 'black');
-      for (const s of [-0.25, Lg - 0.25]) b.pole([s, 0.35, t - 0.05], [s, 0.35, t + 1.05], 0.3, 'iron');
-      b.top(-0.5, Lg + 0.5, t, t + 1, 1, { verbs: ['V'] });
-      b.lip('t', t, -1, -0.5, Lg + 0.5, 1, 0); b.lip('t', t + 1, 1, -0.5, Lg + 0.5, 1, 0);
+    const r = b.r, P = b.P, span = W1(P.span || r.range(8, 20)), H = qy(P.H || r.range(8, 16)), Lg = sn(P.Lg || r.range(7, 10)), hs = span / 2, m = 'yellow';
+    const over = sn(P.over || r.range(4, 8)), back = sn(P.back || r.range(1.5, 3)), lw = 1.5, gy = qy(H + 1.5);
+    const legS = [0, Lg - lw], legT = [-hs, hs - lw], g0 = -hs - back, g1 = hs + over;
+    // rails on the quay under each line of legs, the sill beams on them with their bogies
+    for (const t of legT) {
+      for (const k of [0.35, 1.15]) b.pbox(-8, Lg + 8, t + k - 0.04, t + k + 0.04, 0, 0.14, 'iron');
+      for (let s = -8; s < Lg + 8; s += 0.8) b.pbox(s, s + 0.25, t + 0.1, t + 1.4, -0.02, 0.06, 'wood');
+      b.c(-0.5, Lg + 0.5, t, t + lw, 0, 1, 'black');
+      for (const s of [0, 0.9, Lg - 1.4, Lg - 0.5]) b.parts.push({ k: 'wheel', p: [s + 0.25, 0.35, t + lw / 2 + (t < 0 ? -0.8 : 0.8)], r: 0.35, m: 'iron' });
+      b.top(-0.5, Lg + 0.5, t, t + lw, 1, { verbs: ['V'] });
+      b.lip('t', t, -1, -0.5, Lg + 0.5, 1, 0); b.lip('t', t + lw, 1, -0.5, Lg + 0.5, 1, 0);
     }
-    // the girders: across each portal, and along each side
-    for (const s of [0, Lg - 1]) b.c(s, s + 1, -hs, hs, H, H + 1, m);
-    for (const t of [-hs, hs - 1]) b.c(0, Lg, t, t + 1, H, H + 1, m);
-    const gy = H + 1;
-    for (const s of [0, Lg - 1]) b.top(s, s + 1, -hs, hs, gy, { verbs: ['LJ', 'top'] });
-    for (const t of [-hs, hs - 1]) b.top(0, Lg, t, t + 1, gy, { verbs: ['LJ', 'top'] });
-    // the trolley riding the two girders across, its cab and spreader hung under it
-    const tc = sn(r.range(-hs + 2.5, hs - 4.5)), th = qy(r.range(1.75, 2.25));
+    // the legs: four chords each, braced, up to the girders
+    for (const s of legS) for (const t of legT) {
+      for (const ds of [0, 1]) for (const dt of [0, 1]) b.c(s + ds, s + ds + XZ, t + dt, t + dt + XZ, 1, H, m);
+      for (let y = 1, k = 0; y < H - 0.5; y += 1.5, k++) {
+        const top = Math.min(H, y + 1.5);
+        for (const [fs, a, z] of [[s - 0.02, t, t + lw], [s + lw + 0.02, t, t + lw]]) b.pole(k % 2 ? [fs, y, a] : [fs, y, z], k % 2 ? [fs, top, z] : [fs, top, a], 0.03, 'iron');
+        for (const [ft, a, z] of [[t - 0.02, s, s + lw], [t + lw + 0.02, s, s + lw]]) b.pole(k % 2 ? [a, y, ft] : [z, y, ft], k % 2 ? [z, top, ft] : [a, top, ft], 0.03, 'iron');
+      }
+    }
+    // the girders across, trusses out over the water and back over the quay: bottom chords, posts, a deck
+    for (const s of legS) {
+      for (const ds of [0, 1]) b.c(s + ds, s + ds + XZ, g0, g1, H, H + XZ, m);
+      for (let t = g0; t <= g1 - XZ + 1e-6; t += 2) for (const ds of [0, 1]) b.c(s + ds, s + ds + XZ, t, t + XZ, H + XZ, gy - YL, m);
+      b.c(s, s + lw, g0, g1, gy - YL, gy, m);
+      for (let t = g0; t < g1 - 2; t += 2) for (const fs of [s - 0.02, s + lw + 0.02]) b.pole([fs, H + 0.5, t + 0.5], [fs, gy - 0.25, t + 2], 0.03, 'iron');
+      b.top(s, s + lw, g0, g1, gy, { verbs: ['LJ', 'top'] });
+      b.role('rail', { axis: 't', c0: s, c1: s + lw, lo: g0, hi: g1, y: H + XZ, verbs: ['Ba'] });
+      for (const [e, n] of [[g0, -1], [g1, 1]]) b.lip('t', e, n, s, s + lw, gy, null, { verbs: ['LJ'] });
+    }
+    // ties along each side at the top of the legs, and a deck between the girders out over the water with the cab hung under it
+    for (const t of legT) { b.c(lw, Lg - lw, t, t + lw, H, gy, m); b.top(lw, Lg - lw, t, t + lw, gy, { verbs: ['H'] }); }
+    b.c(lw, Lg - lw, hs, g1, gy - YL, gy, 'iron');
+    b.top(0, Lg, hs, g1, gy, { verbs: ['H', 'LJ', 'rest'] });
+    const ct = g1 - 3;
+    b.c(sn(Lg / 2 - 1), sn(Lg / 2 + 1), ct, ct + 2, gy - 2.75, gy - YL, 'yellow');
+    glaze(b, 't', ct + 2, 1, sn(Lg / 2 - 1) + 0.5, sn(Lg / 2 + 1) - 0.5, gy - 2.25, gy - 1, { w: 1, h: 1.25 });
+    // the trolley riding the two girders, its spreader hung under it
+    const tc = fl(P.tc !== undefined ? P.tc : r.range(hs, g1 - 2.5)), th = qy(r.range(1.75, 2.25));
     b.c(-0.5, Lg + 0.5, tc, tc + 2, gy, gy + th, m);
     b.top(-0.5, Lg + 0.5, tc, tc + 2, gy + th, { verbs: ['H', 'rest'] });
     for (const [e, n] of [[tc, -1], [tc + 2, 1]]) b.lip('t', e, n, 0, Lg, gy + th, gy);
-    b.pbox(Lg / 2 - 1, Lg / 2 + 1, tc, tc + 2, H - 2, H - 0.05, 'iron');
-    const sy = qy(r.range(3, H - 4));
-    for (const k of [-1.5, 1.5]) b.pole([Lg / 2 + k, H, tc + 1], [Lg / 2 + k, sy + 0.4, tc + 1], 0.02, 'rope');
+    const sy = qy(r.range(2, H - 4));
+    for (const k of [-1.5, 1.5]) b.pole([Lg / 2 + k, gy - 0.3, tc + 1], [Lg / 2 + k, sy + 0.4, tc + 1], 0.02, 'rope');
     b.pbox(Lg / 2 - 3, Lg / 2 + 3, tc + 0.2, tc + 1.8, sy, sy + 0.4, 'yellow');
-    // rungs up the inner face of two legs, ties across the portals below the girder to monkey under
-    b.ladder('s', 0, -1, -hs + 0.25, -hs + 0.75, 1.25, gy);
-    b.ladder('s', Lg, 1, hs - 0.75, hs - 0.25, 1.25, gy);
+    // rungs up the outer face of two legs, between their chords; a tie across each portal to monkey under
+    b.ladder('s', 0, -1, -hs + 0.5, -hs + 1, 1.25, gy, { inset: true });
+    b.ladder('s', Lg, 1, hs - 1, hs - 0.5, 1.25, gy, { inset: true });
     const ty = qy(r.range(Math.max(4.5, H * 0.45), Math.min(H - 2.5, H * 0.6)));
-    b.bars('t', 0.5, -hs + 1.5, hs - 1.5, ty, { w: 0.8 });
-    for (const k of [0.15, 0.85]) b.pole([k, ty + 0.03, -hs + 1], [k, ty + 0.03, hs - 1], 0.035, 'yellow');
-    // bracing on the legs
-    for (const s of [0, Lg - 1]) for (const t of [-hs, hs - 1]) for (let y = 1; y < H - 1; y += 2) {
-      const ps = s + (t < 0 ? -0.02 : 1.02), sd = t < 0 ? 0 : 1;
-      b.pole([ps, y, t + sd], [ps, y + 2, t + 1 - sd], 0.03, 'iron');
-    }
+    b.bars('t', 0.75, -hs + 2, hs - 2, ty, { w: 0.8 });
+    for (const k of [0.4, 1.1]) b.pole([k, ty + 0.03, -hs + lw], [k, ty + 0.03, hs - lw], 0.035, 'yellow');
   };
 
   // a hammerhead crane: a lattice tower with a ladder up it and an elbow platform every few metres, a platform at its
@@ -470,9 +487,9 @@
   // the Ship fitting out: a raked stem and a cruiser stern, a forecastle, tiers of superstructure each a catch above the
   // last, a bridge with wings, a funnel to run along, masts and derricks, primer patches on her plating
   K.ship = (b) => {
-    const r = b.r, P = b.P, L = sn(P.L || r.range(24, 30)), hw = P.hw || 3.5, deck = qy(P.deck || r.range(5, 7));
+    const r = b.r, P = b.P, L = sn(P.L || r.range(40, 60)), hw = P.hw || clamp(W1(L / 7), 7, 9) / 2, deck = qy(P.deck || r.range(5, 7));
     b.wet();
-    const H = hull(b, { L, hw, deck, keel: -3, bow: L * 0.25, stern: L * 0.1, rake: 0.9, rakeA: 0.8, sheer: 0.75, sheerA: 0.5, m: 'black', boot: ['oxblood', 1], bulwark: 0.5 });
+    const H = hull(b, { L, hw, deck, keel: -3, bow: L / 3, bowP: 1.4, stern: L * 0.12, rake: 0.45, rakeA: 0.6, sheer: 1.25, sheerA: 0.75, m: 'black', boot: ['oxblood', 1], bulwark: 0.5 });
     // primer patches on her plating, a line of portholes
     for (let i = 0, n = r.int(2, 4); i < n; i++) {
       const s = sn(r.range(L * 0.2, L * 0.7)), y = qy(r.range(1.5, deck - 2)), side = r.sign(), len = sn(r.range(1.5, 3)), hh = qy(r.range(1, 2));
@@ -483,7 +500,8 @@
     const fcS = sn(L * 0.86), fc = qy(r.range(2, 2.5));
     for (const q of H.rim) if (q.s >= fcS && q.w >= XZ) b.c(q.s, q.s + XZ, -q.w, q.w, q.y, q.y + fc, 'black');
     const fcY = H.deckAt(fcS + 0.25) + fc;
-    b.top(fcS, L, -hw, hw, fcY, { y1: H.top + fc });
+    const fw = H.half(fcS + 0.25, fcY - 0.1);
+    b.top(fcS, L, -fw, fw, fcY, { y1: H.top + fc });
     b.lip('s', fcS, -1, -hw + 0.5, hw - 0.5, fcY, H.deckAt(fcS - 0.25));
     // a poop aft, a vault above the main deck
     const pp = sn(L * 0.12), ph = qy(r.range(1, 1.25));
@@ -491,7 +509,7 @@
     b.top(0, pp, -hw, hw, H.deckAt(pp - 0.25) + ph, { y1: H.top + ph, verbs: ['H', 'V'] });
     b.lip('s', pp, 1, -hw + 0.5, hw - 0.5, H.deckAt(pp - 0.25) + ph, H.deckAt(pp + 0.25));
     // the main deck
-    const m0 = sn(L * 0.3), m1 = sn(L * 0.68), dY = H.deckAt((m0 + m1) / 2);
+    const sl = sn(clamp(L * 0.38, 9, 14)), m0 = sn(L * 0.49 - sl / 2), m1 = m0 + sl, dY = H.deckAt((m0 + m1) / 2);
     b.top(0, fcS, -hw, hw, dY, { y1: Math.max(...H.rim.filter((q) => q.s < fcS).map((q) => q.y)) + 0.5, verbs: ['H', 'LJ', 'land'] });
     // tiers of superstructure, each set in from the last, the bridge at the front of the top one
     const tiers = [[m0, m1, -hw + 1, hw - 1], [m0 + 1, m1 - 1, -hw + 1.5, hw - 1.5], [m1 - 4.5, m1 - 1.5, -hw + 1.5, hw - 1.5]];
@@ -520,20 +538,28 @@
     // the funnel aft of the bridge, the masts, derricks stowed
     const fa = m0 + 1.5, fz = m1 - 5, flen = Math.min(5, fz - fa);
     funnel(b, sn((fa + fz) / 2), 0, ys[1], qy(r.range(3, 4)), flen, 2.5, 'oxblood');
-    for (const [ms, h] of [[sn(L * 0.76), 10], [sn(L * 0.2), 9]]) {
-      const my = H.deckAt(ms + 0.25), top = mast(b, ms, 0, my, h, [[ms > L / 2 ? L : 0.5, 0.25, H.top + 1], [ms, -hw + 0.5, my + 0.5], [ms, hw - 0.5, my + 0.5]]);
-      for (const k of [-1, 1]) b.pole([ms + 0.25, my + 1, 0.25], [ms + (ms > L / 2 ? -5 : 5), my + 3.5, 0.25 + k * 0.6], 0.06, 'yellow');
+    // a mast at each end of the superstructure, its derricks over the hatches; hatches down the decks fore and aft,
+    // their coamings to vault
+    for (const [ms, h, dir] of [[m1 + 0.5, 10, 1], [m0 - 1.5, 9, -1]]) {
+      const my = H.deckAt(ms + 0.25), top = mast(b, ms, 0, my, h, [[dir > 0 ? L : 0.5, 0.25, H.top + 1], [ms, -hw + 0.5, my + 0.5], [ms, hw - 0.5, my + 0.5]]);
+      for (const k of [-1, 1]) b.pole([ms + 0.25, my + 1, 0.25], [ms + dir * 5, my + 3.5, 0.25 + k * 0.6], 0.06, 'yellow');
       b.lamp(ms + 0.25, top + 0.2, 0.25, 'riding');
     }
-    // hatches fore and aft: coamings to vault
-    for (const [a, z] of [[m1 + 1, sn(Math.min(L * 0.8, m1 + 3.5))], [pp + 1, sn(Math.max(pp + 3, L * 0.22))]]) {
+    const hatches = [];
+    for (const [a0, z0] of [[m1 + 1.5, fcS - 1], [pp + 1, m0 - 2]]) {
+      const n = Math.max(1, Math.round((z0 - a0) / 7));
+      for (let i = 0; i < n; i++) { const a = sn(a0 + ((z0 - a0) * i) / n), z = sn(a0 + ((z0 - a0) * (i + 1)) / n - (i < n - 1 ? 1.5 : 0)); if (z - a >= 2) hatches.push([a, z]); }
+    }
+    const hb = fl(Math.min(hw - 2, 2.5));
+    for (const [a, z] of hatches) {
       const hy = H.deckAt((a + z) / 2), hc = qy(r.range(0.75, 1.25));
-      b.c(a, z, -1.5, 1.5, hy, hy + hc, 'oxide');
-      b.top(a, z, -1.5, 1.5, hy + hc, { verbs: ['H', 'V'] });
-      for (const [axis, e, n, lo, hi] of [['s', z, 1, -1.5, 1.5], ['s', a, -1, -1.5, 1.5], ['t', -1.5, -1, a, z], ['t', 1.5, 1, a, z]]) b.lip(axis, e, n, lo, hi, hy + hc, hy);
+      b.c(a, z, -hb, hb, hy, hy + hc, 'oxide');
+      b.c(a + 0.5, z - 0.5, -hb, hb, hy + hc - YL, hy + hc, 'deck');
+      b.top(a, z, -hb, hb, hy + hc, { verbs: ['H', 'LJ', 'V'] });
+      for (const [axis, e, n, lo, hi] of [['s', z, 1, -hb, hb], ['s', a, -1, -hb, hb], ['t', -hb, -1, a, z], ['t', hb, 1, a, z]]) b.lip(axis, e, n, lo, hi, hy + hc, hy);
     }
     // her plating: a wall to run along each side under the superstructure
-    for (const k of [-1, 1]) b.wall('t', k * hw, k, m0, m1, 0, dY, { over: 'water' });
+    for (const k of [-1, 1]) b.wall('t', k * hw, k, m0, Math.min(m1, fl(L * 0.62)), 0, dY, { over: 'water' });
     sideRungs(b, H.rim, 2, fcS, 8, 0.5);
   };
 
@@ -549,7 +575,12 @@
       const t0 = k < 0 ? -hw : hw - th, t1 = t0 + th;
       b.c(0, L, t0, t1, dY, wy, 'oxide');
       b.c(0, L, t0, t1, wy - 0.5, wy, 'black');
-      b.top(0, L, t0, t1, wy, { verbs: ['top', 'LJ', 'H'] });
+      b.top(0, L, t0, t1, wy, { y1: wy + 0.5, verbs: ['top', 'LJ', 'H'] });
+      // capstans on the wing top, a rail along its outer edge
+      for (let s = 3; s < L - 2; s += 10) b.c(s, s + 1, fl((t0 + t1) / 2 - 0.5), fl((t0 + t1) / 2 - 0.5) + 1, wy, wy + 0.5, 'iron');
+      const te = k < 0 ? t0 + 0.1 : t1 - 0.1;
+      b.pole([0.3, wy + 1, te], [L - 0.3, wy + 1, te], 0.025, 'iron');
+      for (let s = 0.3; s < L; s += 2) b.pole([s, wy, te], [s, wy + 1, te], 0.02, 'iron');
       // the gallery on the inner face, a body's height under the lip
       const gd = P.gd || 1, gy = qy(wy - (P.gdrop || 2.75)), gh = 2, ei = k < 0 ? t1 : t0;
       if (P.gallery !== false) {
@@ -579,9 +610,21 @@
     const ti = hw - th;
     b.top(0, L, -ti, ti, dY, { rest: true, verbs: ['Ro', 'rest', 'land'] });
     for (const [e, n] of [[0, -1], [L, 1]]) b.lip('s', e, n, -ti, ti, dY, null, { verbs: ['C'] });
+    // a hull docked on the blocks, on some seeds: narrowing down to them, a crawl between them under her keel
+    const ship = P.ship !== undefined ? P.ship : r.chance(0.5), sh0 = 5, sh1 = sn(L - 5), shw = Math.min(3.5, fl(ti - 2)), kb = dY + 1;
+    const H = ship && shw >= 2 ? hull(b, { s0: sh0, L: sh1 - sh0, hw: shw, deck: qy(kb + r.range(6, 8)), keel: kb, bow: (sh1 - sh0) * 0.3, stern: 2.5, rake: 0.6, rakeA: 0.4, sheer: 0.5, m: 'black', boot: ['oxblood', kb + 1.5] }) : null;
+    const under = (s) => H && s >= sh0 && s + 1 <= sh1 && Math.min(H.half(s + 0.25, kb + 0.1), H.half(s + 0.75, kb + 0.1)) >= XZ;
+    const clear = (s) => !H || s + 1 <= sh0 || s >= sh1 || under(s);
+    let last = null;
     if (P.blocks !== false) for (let s = 3; s < L - 3; s += 3) {
-      b.c(s, s + 1, -0.5, 0.5, dY, dY + 1, 'stone');
-      b.top(s, s + 1, -0.5, 0.5, dY + 1, { verbs: ['V'] });
+      if (!clear(s)) continue;
+      b.c(s, s + 1, -0.5, 0.5, dY, kb, 'stone');
+      if (under(s)) { if (last !== null && s - last === 3) b.role('crawl', { s0: last + 1, s1: s, t0: -0.5, t1: 0.5, y: dY, h: kb - dY, verbs: ['Cr'] }); last = s; }
+      else b.top(s, s + 1, -0.5, 0.5, kb, { verbs: ['V'] });
+    }
+    if (H) {
+      b.top(sh0, sh1, -shw, shw, H.deckAt((sh0 + sh1) / 2), { y1: H.top, verbs: ['top', 'LJ', 'Ro'] });
+      for (let s = sh0 + 3; s < sh1 - 3; s += 5) for (const k of [-1, 1]) { const y = kb + 2.5, w = H.half(s + 0.25, y); b.pole([s, dY, k * (w + 2.5)], [s, y, k * w], 0.1, 'wood'); }
     }
   };
 
@@ -1071,15 +1114,15 @@
     const side = lt ? -Math.sign(F.t((lt.box.x0 + lt.box.x1) / 2, (lt.box.z0 + lt.box.z1) / 2)) || 1 : 1;
     const rows = [
       { t: side * 34, y: 0, kinds: ['lighter', 'coaster', 'hulk', 'pontoon', 'buoy', 'chain', 'ship', 'fins', 'piles', 'fender', 'slipway'] },
-      { t: side * 74, y: 0, kinds: ['floatdock', 'caisson', 'containers', 'gantry', 'hammerhead'] },
-      { t: side * 116, y: 2, kinds: ['graving', 'keelhull', 'staging', 'halfhull', 'toppled', 'shed', 'wagon', 'cabin', 'mast'] },
+      { t: side * 74, y: 0, kinds: ['floatdock', 'caisson', 'containers', 'hammerhead'] },
+      { t: side * 116, y: 2, kinds: ['gantry', 'graving', 'keelhull', 'staging', 'halfhull', 'toppled', 'shed', 'wagon', 'cabin', 'mast'] },
       { t: -side * 40, y: 2, kinds: ['bollard', 'gangway', 'plates', 'crates', 'warehouse', 'tenement'] },
     ];
     const placed = [];
     for (const row of rows) {
       let s = -150;
       row.kinds.forEach((kind, i) => {
-        const P = kind === 'warehouse' ? { L: 30 } : kind === 'containers' ? { bays: 2, rows: 3, len: 6 } : kind === 'chain' ? { ends: true } : {};
+        const P = kind === 'warehouse' ? { L: 30 } : kind === 'containers' ? { bays: 2, rows: 3, len: 6 } : kind === 'chain' ? { ends: true } : kind === 'floatdock' ? { ship: true } : {};
         const o = build(kind, PA.hashInt(seed, i * 31 + row.t), P);
         const bb = o.bbox, t = row.t - (bb.t0 + bb.t1) / 2, s0 = s - bb.s1, sunk = kind === 'graving' ? bb.y1 - 0.5 : 0;
         const Fo = frame(...F.at(s0, t), row.y - sunk, F.a);

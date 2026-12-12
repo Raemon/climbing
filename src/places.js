@@ -202,6 +202,12 @@
       look: Object.assign({}, PLACES.summit.look, { abyss: hex(0xeed6c8), clouds: true, stars: 0.6 }),
       audio: PLACES.summit.audio,
     },
+    // the tower on the summit (tower.js)
+    h_tower: {
+      name: 'The Signal Tower', tier: 6, alt: 200, like: 'summit', diff: [6, 8], low: { n: 0, to: null }, links: {},
+      look: Object.assign({}, PLACES.summit.look, { abyss: hex(0xeed6c8), clouds: true, stars: 0.6 }),
+      audio: PLACES.summit.audio,
+    },
   });
   for (const k in PLACES) PLACES[k].id = k;
 
