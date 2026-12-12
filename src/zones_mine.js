@@ -1,7 +1,7 @@
 // zones_mine.js — the Mine (design v4 §8.6a, M-E): from the headgear down the cage shaft on its guide rails, along the
 // ore galleries, through the flooded stope, up the raise's ladderway and out of an adit high on the next riser. The
-// network and its carving are PA.Cave's; this lays the Iron works on it (rungs up every climb, guide rails down the
-// shaft, a rail over every span, ore wagons and lamps in the galleries, the headgear over the shaft) and builds it as an
+// network and its carving are PA.Cave's; this lays the Iron works on it (a ladderway up every climb, guide rails down the
+// shaft, a rail over every span, timber sets, ore wagons and lamps in the galleries, the headgear over the shaft) and builds it as an
 // instance zcheck can walk: the rock round the tunnels as boxes, the works as extras. Pure.
 (function (root) {
   'use strict';
@@ -22,7 +22,7 @@
       const vol = C.carve(net), rep = C.check(net, vol);
       if (!rep.ok) continue;
       const M = { net, vol, report: rep, seed: sd, tries: a + 1, wet: net.edges.some((e) => e.route && e.type === 'swim') };
-      M.works = works(net, new PA.RNG(PA.hashInt(sd, 0x30a)));
+      M.works = works(net, new PA.RNG(PA.hashInt(sd, 0x30a)), vol);
       M.inst = instance(M, q);
       M.z1 = PA.ZCheck.check(M.inst, { only: ['Z1'] });
       if (!M.z1.ok) continue;
@@ -33,8 +33,8 @@
   }
 
   // the Iron works on the network's edges
-  function works(net, r) {
-    const W = { rungs: [], rails: [], bars: [], wagons: [], lamps: [], pools: [], head: 2 };
+  function works(net, r, vol) {
+    const W = { rungs: [], rails: [], bars: [], wagons: [], lamps: [], pools: [], beams: [], posts: [], head: 2 }, open = (x, y, z) => !vol || vol.at(x, y, z) !== C.ROCK;
     const rung = (x, y, z, ax, k) => W.rungs.push(ax ? [x - 0.3, y - 0.05, z - 0.07 * k, x + 0.3, y, z] : [x - 0.07 * k, y - 0.05, z - 0.3, x, y, z + 0.3]);
     for (const e of net.edges) {
       // (a ladderway up the wall of each shaft: rungs at PITCH from a reach off its floor to its lip; the entry shaft's
@@ -48,8 +48,15 @@
         // (from a reach off the bottom of the shaft or of the sump under it, to a reach over its lip: a ladder to go down
         // as well as up)
         const foot = Math.min(sh.y0, ...(e.pools || []).map((p) => p.y0));
-        for (let y = foot + 1.5; y <= sh.y1 + 1.45; y += PITCH) rung(x, sy(y), z, ax, k);
-        if (e.port) for (const s of [-1, 1]) W.rails.push([sh.x + (ax ? s * 0.6 : -k * 0.6) - 0.03, sh.y0 + 0.5, sh.z + (ax ? -k * 0.6 : s * 0.6) - 0.03, sh.x + (ax ? s * 0.6 : -k * 0.6) + 0.03, sh.y1 + 2, sh.z + (ax ? -k * 0.6 : s * 0.6) + 0.03]);
+        let ytop = foot;
+        for (let y = foot + 1.5; y <= sh.y1 + 1.45; y += PITCH) { rung(x, sy(y), z, ax, k); ytop = sy(y); }
+        // (the ladderway's stiles either side of its rungs, timber)
+        for (const s of [-1, 1]) W.beams.push(ax ? [x + s * 0.33 - 0.04, foot + 0.5, z - 0.07 * k - 0.02, x + s * 0.33 + 0.04, ytop + 0.6, z + 0.02] : [x - 0.07 * k - 0.02, foot + 0.5, z + s * 0.33 - 0.04, x + 0.02, ytop + 0.6, z + s * 0.33 + 0.04]);
+        if (e.port) {
+          for (const s of [-1, 1]) W.rails.push([sh.x + (ax ? s * 0.6 : -k * 0.6) - 0.03, sh.y0 + 0.5, sh.z + (ax ? -k * 0.6 : s * 0.6) - 0.03, sh.x + (ax ? s * 0.6 : -k * 0.6) + 0.03, sh.y1 + 2, sh.z + (ax ? -k * 0.6 : s * 0.6) + 0.03]);
+          // (the cage's guides held to the far wall by buntons every three metres)
+          for (let y = sh.y0 + 2.5; y < sh.y1; y += 3) W.beams.push(ax ? [sh.x - 0.66, y, sh.z - k * 0.66 - 0.05, sh.x + 0.66, y + 0.12, sh.z - k * 0.66 + 0.05] : [sh.x - k * 0.66 - 0.05, y, sh.z - 0.66, sh.x - k * 0.66 + 0.05, y + 0.12, sh.z + 0.66]);
+        }
       }
       // (a rail over every span, two metres over its floor, from lip to lip and a metre past)
       if (e.gap && !e.gap.water) {
@@ -57,6 +64,17 @@
         W.bars.push(ax ? [Math.min(a[0], b[0]) - 1, y - 0.08, (a[2] + b[2]) / 2 - 0.03, Math.max(a[0], b[0]) + 1, y, (a[2] + b[2]) / 2 + 0.03] : [(a[0] + b[0]) / 2 - 0.03, y - 0.08, Math.min(a[2], b[2]) - 1, (a[0] + b[0]) / 2 + 0.03, y, Math.max(a[2], b[2]) + 1]);
       }
       for (const p of e.pools || []) W.pools.push(p);
+      // (timber sets along the galleries every 2.5 m: two legs to the wall and a cap across over 2.2 m, where the way
+      // runs square to the grid and the rock holds them)
+      if (e.type === 'walk') for (let i = 2, last = -9; i < e.s.length - 2; i++) {
+        const s = e.s[i], d = Math.hypot(s.x - e.s[0].x, s.z - e.s[0].z);
+        if (d - last < 2.5 || s.v !== C.AIR || s.h < 2.6) continue;
+        const sq = Math.max(Math.abs(s.nx), Math.abs(s.nz)) > 0.92, ax = Math.abs(s.nx) > Math.abs(s.nz), w = s.r - 0.15, y = sy(s.f + 2.25), a = [s.x - s.nx * w, s.z - s.nz * w], b = [s.x + s.nx * w, s.z + s.nz * w];
+        if (![a, b].every((p) => open(p[0], s.f + 0.3, p[1]) && open(p[0], y + 0.2, p[1])) || !open(s.x, y + 0.3, s.z)) continue;
+        last = d;
+        if (sq) W.beams.push(ax ? [Math.min(a[0], b[0]), y, s.z - 0.08, Math.max(a[0], b[0]), y + 0.15, s.z + 0.08] : [s.x - 0.08, y, Math.min(a[1], b[1]), s.x + 0.08, y + 0.15, Math.max(a[1], b[1])]);
+        for (const p of [a, b]) W.posts.push([p[0], s.f, p[1], y + 0.15, sq ? null : [b[0] - p[0], b[1] - p[1]]]);
+      }
       // (an ore wagon in the galleries now and then, against the wall, where the way is wide)
       if (e.type === 'walk' && e.s.length > 16 && r.next() < 0.6) {
         const s = e.s[Math.floor(e.s.length / 2)];
@@ -99,6 +117,7 @@
     const W = M.works;
     for (const a of W.rungs) boxes.push({ a, kind: 'thin', role: 'rung' });
     for (const a of W.rails.concat(W.bars)) boxes.push({ a, kind: 'thin', role: 'bar' });
+    for (const a of W.beams) boxes.push({ a, kind: 'thin', role: 'beam' });
     for (const a of W.wagons) boxes.push({ a, kind: 'solid', role: 'wagon' });
     // (the ground outside: round the shaft's head, and before the adit's mouth)
     const net = M.net, en = net.nodes[net.entry], ex = net.nodes[net.exit], dir = net.port[1].dir, sh = M.works.head;
@@ -139,6 +158,8 @@
     const W = res.works, kit = PA.KitIron;
     for (const a of W.rungs) D(a[0], a[2]).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: 'rung', thin: true });
     for (const a of W.rails.concat(W.bars)) D(a[0], a[2]).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: 'bar', thin: true });
+    for (const a of W.beams) D(a[0], a[2]).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: 'beam', thin: true });
+    for (const p of W.posts) D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, p[3] - p[1], 0], r: 0.11, m: 'wood' }].concat(p[4] ? [{ k: 'pole', a: [0, p[3] - p[1] - 0.08, 0], b: [p[4][0], p[3] - p[1] - 0.08, p[4][1]], r: 0.08, m: 'wood' }] : []) });
     for (const a of W.wagons) D(a[0], a[2]).put(a[0], a[3], a[1], a[4], a[2], a[5], kit ? kit.cellOf('rust') : undefined, false);
     for (const L of W.lamps) D(L.x, L.z).props.push(L);
     if (head) {

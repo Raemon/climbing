@@ -72,10 +72,12 @@
   const embedOpts = (spec, inputs) => Object.assign({ o: inputs.o, d: inputs.d, to: inputs.to, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 }, inputs.embed);
 
   // what a route keeps clear of: its anchor's solids, and inputs.keep (the boxes of the zones beside it, as made)
-  const keep = (grid, inputs) => {
-    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
-    for (const a of inputs.keep || []) grid.reserve('keep', a, 'ko');
-  };
+  function* keepG(grid, inputs) {
+    let n = 0;
+    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); if (!(++n & 7)) yield; }
+    for (const a of inputs.keep || []) { grid.reserve('keep', a, 'ko'); if (!(++n & 7)) yield; }
+  }
+  const keep = (grid, inputs) => { const it = keepG(grid, inputs); while (!it.next().done); };
 
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
@@ -83,7 +85,7 @@
     const derive = spec.derive || Gr.derive;
     for (let k = 0; k < (spec.tries || TRIES); k++) {
       const S = streams(seed, spec, 'G', k), grid = new P.Grid(), eo = embedOpts(spec, inputs);
-      keep(grid, inputs);
+      yield* keepG(grid, inputs);
       // (where the zone is fitted to its ground (spec.fit): embedded where it starts, then again where that puts it; the
       // fit may ask for a rise to fit the ground better, twice at most; a derive hook is handed that rise as its pin)
       let pin;
@@ -269,6 +271,8 @@
         for (const [y0, y1, v] of b.bands || []) if (Math.min(a[4], y1) > Math.max(a[1], y0)) d.put(a[0], a[3], Math.max(a[1], y0), Math.min(a[4], y1), a[2], a[5], v, false, sl);
         // (and its four upright edges in another: the chords of a lattice)
         if (b.edges) for (const [x0, z0] of [[a[0], a[2]], [a[3] - 0.5, a[2]], [a[0], a[5] - 0.5], [a[3] - 0.5, a[5] - 0.5]]) d.put(x0, x0 + 0.5, Math.max(a[1], b.edges[0]), a[4], z0, z0 + 0.5, b.edges[1], false, sl);
+        // (and the parts of it the object paints in its own materials, course by course)
+        for (const q of (p && p.parts) || []) { const c = [0, 1, 2].map((k) => Math.max(a[k], q[k])).concat([3, 4, 5].map((k) => Math.min(a[k], q[k]))); if (c[0] < c[3] && c[1] < c[4] && c[2] < c[5]) d.put(c[0], c[3], c[1], c[4], c[2], c[5], q[6], false, sl); }
       }
     }
     for (const p of res.props) D(p.x, p.z).props.push(p);
