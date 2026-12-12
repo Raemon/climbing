@@ -88,7 +88,7 @@
       if (cx.has(p) || sealed.has(p)) continue;
       const L = p.m.landing, F = p.F || p.m.F;
       if (p.kind === 'move' && GAPS.includes(p.v)) ladder(P.frame(F.at(0, 0), [-F.d[0], -F.d[1]]), p.y0);
-      if (L.s1 - L.s0 >= 2 && !p.teach) for (const k of [1, -1]) if (ladder(P.frame(F.at((L.s0 + L.s1) / 2, (L.t || 0) + k * (L.w || 2) / 2), [-k * F.n[0], -k * F.n[1]]), L.y)) break;
+      if (L.s1 - L.s0 >= 2 && !p.teach && p.role !== 'flight') for (const k of [1, -1]) if (ladder(P.frame(F.at((L.s0 + L.s1) / 2, (L.t || 0) + k * (L.w || 2) / 2), [-k * F.n[0], -k * F.n[1]]), L.y)) break;
     }
     // (every stretch of floor with a way up off it: where one has none, rungs up the face of a top beside it)
     const own = new Int32Array(nx * nz).fill(-1), comp = new Int32Array(nx * nz).fill(-1), at = (x, z) => { const i = Math.floor((x - X0) / CELL), k = Math.floor((z - Z0) / CELL); return i >= 0 && k >= 0 && i < nx && k < nz ? k * nx + i : -1; };
@@ -536,8 +536,10 @@
   // ground there), as pieces for the ruins' sites: first the cutting (air from its floor up to the sky, and down the
   // gullies), then the zone. The way in and out run on to the bench as causeways. { res, pieces, at, d }
   const SITE = 24;
+  // (along the slope, the way of the two the ground keeps nearest level for 40 m)
   function frameOf(T, n) {
-    const dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+    const dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, u = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)], h = T.height(n.in.x, n.in.z);
+    const d = [[-u[1], u[0]], [u[1], -u[0]]].sort((a, b) => Math.abs(T.height(n.in.x + a[0] * 40, n.in.z + a[1] * 40) - h) - Math.abs(T.height(n.in.x + b[0] * 40, n.in.z + b[1] * 40) - h))[0];
     return { o: [sn(n.in.x), sn(n.in.z)], d, y: sy(T.height(n.in.x, n.in.z)) };
   }
   // (Drafts one per 24 m site, each box cut on the sites' seams so no piece reaches out of its own)
@@ -571,7 +573,7 @@
     }
     // (the causeways: the way in and out run on six metres to the cutting's rim)
     for (const p of res.route.parts.filter((q) => q.role === 'in' || q.role === 'out')) {
-      const a = p.m.boxes[0].a, F = res.inputs.d, k = p.role === 'in' ? -1 : 1, ext = F[0] ? (k * F[0] < 0 ? [a[0] - 6, a[0]] : [a[3], a[3] + 6]) : (k * F[1] < 0 ? [a[2] - 6, a[2]] : [a[5], a[5] + 6]);
+      const a = p.m.boxes[0].a, F = p.m.F.d, k = p.role === 'in' ? -1 : 1, ext = F[0] ? (k * F[0] < 0 ? [a[0] - 6, a[0]] : [a[3], a[3] + 6]) : (k * F[1] < 0 ? [a[2] - 6, a[2]] : [a[5], a[5] + 6]);
       const r = F[0] ? [ext[0], ext[1], a[2], a[5]] : [a[0], a[3], ext[0], ext[1]];
       S.box(r[0], r[1], a[4] - 8, a[4], r[2], r[3], (D, x0, x1, z0, z1) => D.stone(x0, x1, a[4] - 8, a[4], z0, z1, false));
     }
@@ -581,7 +583,7 @@
     opts = opts || {};
     const G = T.graph, n = opts.node ? G.nodes[opts.node] : Object.values(G.nodes).find((q) => q.place === id);
     if (!n) return null;
-    const f = frameOf(T, n), sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), res = Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30 }, { seed: T.seed, era: opts.era || 'I' });
+    const f = frameOf(T, n), sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), res = Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30, embed: { ground: (x, z) => T.height(x, z), top: T.height(n.out.x, n.out.z), outPad: (tu, r) => (Gr.plan(tu.o, tu.d, tu.w, [n.out.x, n.out.z]) ? Gr.walk(tu, [n.out.x, n.out.z]) : [sn(r.range(4.5, 6)), 4.5]) } }, { seed: T.seed, era: opts.era || 'I' });
     const pieces = cutting(T, res, PA.hashInt(T.seed, PA.hashStr(id))).concat(Zs.emit(res, T)).filter(Boolean);
     return { res, pieces, at: f, n };
   }
