@@ -36,13 +36,14 @@
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
   // the map: where each stretch sits on it, for each world
-  const HNODES = { shoals: [200, 438], harbour: [200, 384], h_hollows: [200, 318], h_shrouds: [200, 250], h_crest: [200, 180], h_heights: [200, 108], h_summit: [200, 36] };
+  const HNODES = { shoals: [200, 438], harbour: [200, 384], h_I_shoals: [200, 438], h_I_harbour: [200, 384], h_hollows: [200, 318], h_shrouds: [200, 250], h_crest: [200, 180], h_heights: [200, 108], h_summit: [200, 36] };
   const NODES_M = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
 
   function loadSave() { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
   function writeSave(o) { try { root.localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage is a convenience */ } }
   // the run under way, kept as it goes (null: none)
-  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) ? r : null; } catch (e) { return null; } }
+  // (a run made by an older version of the Haar's generator is not taken up again: its world would not be the same)
+  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) && (r.world !== 'haar' || r.gen === PA.GEN_VERSION) ? r : null; } catch (e) { return null; } }
   function writeRun(o) { try { if (o) root.localStorage.setItem(RUN, JSON.stringify(o)); else root.localStorage.removeItem(RUN); } catch (e) { /* as above */ } }
   const fmtTime = (s) => { const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
   const spring = (s, target, omega, zeta, dt) => PA.spring(s, target, omega, zeta, dt);
@@ -88,7 +89,7 @@
     // the run as it stands, to go on with after the page is closed: the climber exactly, and the rest of the run
     keep() {
       if (!(this.state === 'play' || this.state === 'pause') || this.player.mode === 'dead' || !this.region.settled || this.resume) return null;
-      const r = this.run, o = { seed: r.seed, world: r.world, n: r.n, path: r.path, t: r.t, alt: r.alt, yaw: this.yaw, pitch: this.pitch, shown: this.shown, player: this.player.snapshot() };
+      const r = this.run, o = { seed: r.seed, world: r.world, gen: PA.GEN_VERSION, n: r.n, path: r.path, t: r.t, alt: r.alt, yaw: this.yaw, pitch: this.pitch, shown: this.shown, player: this.player.snapshot() };
       writeRun(o);
       return o;
     }
@@ -109,6 +110,8 @@
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
       const reg = (this.region = new PA.Region(this.run.seed, this.run.world));
+      // (8 ms a frame for the tiles while out over the sea's zones)
+      if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
       this.R.setTerrain(reg.T); this.R.tower = reg.tower;
@@ -508,10 +511,12 @@
       }
     }
 
-    // the fire at the top (where there is a tower, the lamp at the head of its pier)
+    // the fire at the top (where there is a tower, the lamp at the head of its pier; for now on the Haar, Fish Quay's)
     checkLamp() {
       const p = this.player.pos;
-      for (const g of this.region.tower ? [this.region.tower.gate] : this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
+      // (while the Haar is being built, its run ends at Fish Quay's lamp)
+      const fin = this.region.T.finish;
+      for (const g of fin ? [fin] : this.region.tower ? [this.region.tower.gate] : this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
     }
 
     win() {
@@ -626,6 +631,9 @@
         const p = this.player.pos;
         // rock about to be within a stride or two is grown before anything else, whatever it costs the frame
         const near = this.region.pending(p.x, p.z, 12);
+        // (the tiles under the way on ahead first)
+        const H = this.region.T.harbour;
+        if (H && H.ahead && (this.frameN = (this.frameN || 0) + 1) % 15 === 0) this.region.lookAhead(H.ahead(p.x, p.z));
         this.region.update(p.x, p.z, !this.region.settled ? 60 : near ? 24 : st === 'title' ? 10 : 5);
         if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
