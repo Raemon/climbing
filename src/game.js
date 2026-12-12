@@ -511,14 +511,8 @@
       }
     }
 
-    // the fire at the top (where there is a tower, the lamp at the head of its pier; for now on the Haar, its finish)
-    checkLamp() {
-      const p = this.player.pos;
-      // (while the Haar is being built, its run ends at its finish: the Fold's where there is one, else Fish Quay's lamp)
-      const fin = this.region.T.finish;
-      if (fin) { if (Math.hypot(p.x - fin.x, p.z - fin.z) < fin.hw && p.y > fin.y - 0.5 && p.y < fin.y + fin.h) this.win(); return; }
-      for (const g of this.region.tower ? [this.region.tower.gate] : this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
-    }
+    // the fire at the top (where there is a tower, the lamp at the head of its pier)
+    checkLamp() { if (this.region.won(this.player.pos)) this.win(); }
 
     win() {
       if (this.state !== 'play') return;

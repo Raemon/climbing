@@ -77,6 +77,9 @@
       return (this.settled = true);
     }
 
+    // whether p stands at the climb's end: the tower's gate where there is a tower, else the summit's fire
+    won(p) { return (this.tower ? [this.tower.gate] : this.here.gates).some((g) => g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h); }
+
     groundAt(x, z) {
       const q = this.world.query(x - 0.01, -20, z - 0.01, x + 0.01, 1000, z + 0.01, []);
       let y = -1e9;
