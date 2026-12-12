@@ -70,8 +70,7 @@
     // once the ground around the start stands, stand the start on it. True when that has just happened.
     settle() {
       const sp = this.spawn;
-      if (!this.settled && !this.ahead.length) this.ahead = this.route(sp.x, sp.z);
-      if (this.settled || this.pending(sp.x, sp.z, NEAR) || this.aheadTile(sp.x, sp.z, FIRST)) return false;
+      if (this.settled || this.pending(sp.x, sp.z, NEAR) || this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
       return (this.settled = true);
@@ -125,7 +124,7 @@
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, LOAD) || want[0];
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
           if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }

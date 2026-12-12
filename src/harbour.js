@@ -305,7 +305,7 @@
         }
       }
       const s = this.F.s(x, z);
-      return this.tops.filter((q) => { const d = this.F.s(...q) - s; return d > -2 && d < 80 && Math.hypot(q[0] - x, q[1] - z) < 90; }).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
+      return this.tops.filter((q) => { const d = this.F.s(...q) - s; return d > -2 && d < 80 && Math.hypot(q[0] - x, q[1] - z) < 60; }).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
     }
     index(R) {
       const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE);
