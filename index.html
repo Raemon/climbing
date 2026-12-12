@@ -157,7 +157,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         <div><label for="o-fov">FOV</label><input type="range" id="o-fov" min="58" max="96" step="1"></div>
         <div><label for="o-vol">Volume</label><input type="range" id="o-vol" min="0" max="1" step="0.02"></div>
         <div><label for="o-quality">Detail</label><input type="range" id="o-quality" min="0" max="3" step="1"></div>
-        <div><label for="o-style">Style <span id="o-style-name"></span></label><input type="range" id="o-style" min="0" max="3" step="1"></div>
+        <div><label for="o-style">Style <span id="o-style-name"></span></label><input type="range" id="o-style" min="0" max="4" step="1"></div>
         <div class="tog"><label for="o-invert">Invert</label><button class="sw" id="o-invert" role="switch"></button></div>
         <div class="tog"><label for="o-calm">Sway</label><button class="sw" id="o-calm" role="switch"></button></div>
         <div class="tog"><label for="o-marks">Markers</label><button class="sw" id="o-marks" role="switch"></button></div>
@@ -10525,9 +10525,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.75 },
     sketch: { name: 'Sketchbook', bevel: 0.7, jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
     gouache: { name: 'Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
+    still: { name: 'Still Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0.025, canvas: 0.6, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, kuwSoft: 1, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
     riso: { name: 'Riso', bevel: 0.6, jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
   };
-  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'riso'];
+  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'still', 'riso'];
 
   // what drifts in the air, by kind
   const MOTES = {
@@ -10808,7 +10809,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0;
       F.uWob.value = S.wob; F.uBoil.value = S.boil; F.uLineVar.value = S.lineVar; F.uPaper.value = S.paper; F.uCanvas.value = S.canvas;
       F.uPaperCol.value.setRGB(S.paperCol[0], S.paperCol[1], S.paperCol[2]); F.uPoster.value = S.poster; F.uDot.value = S.dot; F.uMis.value = S.mis;
-      F.uKuw.value = S.kuw; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat;
+      F.uKuw.value = S.kuw; F.uKuwSoft.value = S.kuwSoft || 0; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -10863,18 +10864,20 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
         uWob: { value: 0 }, uBoil: { value: 0 }, uLineVar: { value: 0 }, uPaper: { value: 0 }, uCanvas: { value: 0 }, uPaperCol: { value: new THREE.Color(1, 1, 1) },
-        uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 },
+        uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uKuwSoft: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK; varying vec2 vUv;
-        uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uInkK, uInkTint; uniform vec3 uPaperCol;
+        uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint; uniform vec3 uPaperCol;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
-        // paint laid in flat strokes: of the four quarters round a pixel, the colour of the one that varies least
+        // paint laid in flat strokes: of the four quarters round a pixel, the colour of the one that varies least. Soft
+        // (uKuwSoft), the quarters are blended by how little each varies, so no pixel flips between them as the view moves
         vec3 kuwahara(vec2 uv, float s){
           vec3 best = vec3(0.0); float bv = 1e9;
+          vec3 qm[4]; float qv[4];
           for (int q = 0; q < 4; q++) {
             vec2 sg = vec2(q == 0 || q == 2 ? -1.0 : 1.0, q < 2 ? -1.0 : 1.0);
             vec3 m = vec3(0.0); float l1 = 0.0, l2 = 0.0;
@@ -10884,7 +10887,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
               m += t; l1 += l; l2 += l * l;
             }
             float v = l2 / 9.0 - (l1 / 9.0) * (l1 / 9.0);
+            qm[q] = m / 9.0; qv[q] = v;
             if (v < bv) { bv = v; best = m / 9.0; }
+          }
+          if (uKuwSoft > 0.0) {
+            vec3 acc = vec3(0.0); float ws = 0.0;
+            for (int q = 0; q < 4; q++) { float w = pow((bv + 2e-4) / (qv[q] + 2e-4), 4.0); acc += qm[q] * w; ws += w; }
+            best = mix(best, acc / ws, uKuwSoft);
           }
           return best;
         }
