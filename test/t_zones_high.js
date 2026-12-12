@@ -70,6 +70,8 @@ for (const seed of FULL ? [1013, 2026, 7, 1, 2, 3, 4, 5, 6, 8, 9, 10] : [1013, 2
     if (!(sep && sh && vis) || VERBOSE) console.log('   ', seed, fk.id, fk.y.toFixed(0), c.opts.map((o) => o.cls + ' vis ' + o.vis.toFixed(2) + ' trans ' + o.trans.toFixed(2) + ' contrast ' + o.contrast.toFixed(2) + ' ' + o.dist.toFixed(0) + ' m').join(' | '), c.pairs.map((p) => 'iou ' + p.iou.toFixed(2) + ' axes ' + p.axes + ' sep ' + p.sep.toFixed(0)).join(' | '));
   }
   const H = new ZH.High(T), TW = H.tower(), f = H.foot;
+  const looks = [...H.sites.values()].flat().filter((R) => R.kind === 'lookout');
+  check(seed + ': every high fork seen from a lookout ' + ZH.LOOK + ' m up that stands there (' + looks.length + ')', forks.every((fk) => looks.some((R) => fk.x > R.box.x0 && fk.x < R.box.x1 && fk.z > R.box.z0 && fk.z < R.box.z1)));
   check(seed + ': the Tower Foot over the cloud (' + f.y.toFixed(0) + ' over ' + T.cloud.hi.toFixed(0) + ') in clear air', f.y > T.cloud.hi + 20 && Land.fogT(F, { x: f.x, y: f.y + 1.6, z: f.z }, { x: TW.x, y: TW.top, z: TW.z }, true).haar === 0);
   const ft = TW.foot, ap = f.pieces[0].box;
   check(seed + ': the apron joins the tower\'s foot (' + [ft.x - f.x, ft.z - f.z].map((v) => v.toFixed(1)) + ')', ft.x > ap.x0 && ft.x < ap.x1 && ft.z > ap.z0 && ft.z < ap.z1 && Math.abs(ft.y - f.y) < 0.6);
