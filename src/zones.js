@@ -72,7 +72,7 @@
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
   function* findRoute(spec, inputs, seed, opts, log) {
-    for (let k = 0; k < TRIES; k++) {
+    for (let k = 0; k < (spec.tries || TRIES); k++) {
       const S = streams(seed, spec, 'G', k), der = Gr.derive(spec, S.derive), grid = new P.Grid();
       if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
       const rt = Gr.embed(der, spec, S.embed, grid, embedOpts(spec, inputs));

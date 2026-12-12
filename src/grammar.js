@@ -127,6 +127,8 @@
     else if (v === 'Ro') for (const h of steps(Bv[band], 0.25)) out.push({ p: { band, h }, dy: -h });
     // (a face of holds from 4.2 to 5 m reads as a kick that is not there: F and Sb start over it)
     else if (Bv && Bv.p === 'h') { for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h }); }
+    // (a wall-jump's rise on the 0.25 grid, as every other height is)
+    else if (v === 'WJ') { for (const rise of [1.5, 1.75]) out.push({ p: Object.assign(P.sample(v, band, { next: () => 0.5 }), { rise }), dy: rise }); }
     else { const p = P.sample(v, band, { next: () => 0.5 }); out.push({ p, dy: p.rise || 0 }); }
     return out;
   }

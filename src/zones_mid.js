@@ -51,7 +51,7 @@
     X0 = Math.floor(X0 - 3); Z0 = Math.floor(Z0 - 3); X1 = Math.ceil(X1 + 3); Z1 = Math.ceil(Z1 + 3);
     const nx = (X1 - X0) / CELL, nz = (Z1 - Z0) / CELL, f = new Float64Array(nx * nz).fill(Infinity);
     for (const { b } of tops) {
-      const y = b.a[4] - D, i0 = Math.max(0, Math.floor((b.a[0] - X0 - 12) / CELL)), i1 = Math.min(nx - 1, Math.ceil((b.a[3] - X0 + 12) / CELL)), k0 = Math.max(0, Math.floor((b.a[2] - Z0 - 12) / CELL)), k1 = Math.min(nz - 1, Math.ceil((b.a[5] - Z0 + 12) / CELL));
+      const y = b.a[4] - D, i0 = Math.max(0, Math.floor((b.a[0] - X0 - 14) / CELL)), i1 = Math.min(nx - 1, Math.ceil((b.a[3] - X0 + 14) / CELL)), k0 = Math.max(0, Math.floor((b.a[2] - Z0 - 14) / CELL)), k1 = Math.min(nz - 1, Math.ceil((b.a[5] - Z0 + 14) / CELL));
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
         const x = X0 + (i + 0.5) * CELL, z = Z0 + (k + 0.5) * CELL, d = Math.hypot(Math.max(0, b.a[0] - x, x - b.a[3]), Math.max(0, b.a[2] - z, z - b.a[5])), v = y + SLOPE * d;
         if (v < f[k * nx + i]) f[k * nx + i] = v;
@@ -108,12 +108,124 @@
     return [{ kind: 'exit', m: m.done({}, { s0: 0, s1: 0, y: 0 }, {}), lane: 0, id: 'floor' }];
   }
 
+  // ------------------------------------------------------------------ the Iron era: what each place is made of
+  // Every move's top in the place's own materials (a shed, a wagon, a log pile), the floor of the cutting in turf or
+  // stone, and round the line the place's works, built through the mask (nothing in a move's volumes): the landmark
+  // object, and what tells its story. Materials as kit_iron names them; turf and stone as cells of their own.
+  const KI = () => PA.KitIron, cel = (n) => (n === 'turf' ? PA.cell('turf', 1) : n === 'moss' ? PA.cell('turf', 4) : n === 'stone' ? PA.Ruins.STONE + 1 : n === 'dark' ? PA.Ruins.STONE + 6 : KI().cellOf(n));
+  const LOOK = {
+    gardens: { floor: 'turf', H: ['brick', 'turf'], LJ: ['brick', 'turf'], V: ['lime', 'glass'], C: ['brick', 'slate'], K: ['stone', 'turf'], Cr: ['brick', 'turf'], pad: ['stone', 'turf'], crux: ['plate', 'oxide'] },
+    rifts: { floor: 'dark', H: ['rust', 'black'], LJ: ['stone', 'stone'], V: ['rust', 'black'], C: ['stone', 'stone'], K: ['stone', 'stone'], WR: ['stone', 'stone'], WJ: ['stone', 'stone'], pad: ['stone', 'dark'], crux: ['stone', 'dark'] },
+    incline: { floor: 'dark', H: ['stone', 'dark'], V: ['oxide', 'rust'], C: ['oxide', 'black'], K: ['brick', 'soot'], Ba: ['stone', 'stone'], Dy: ['brick', 'soot'], pad: ['stone', 'stone'], crux: ['iron', 'iron'] },
+    woods: { floor: 'moss', H: ['rust', 'moss'], LJ: ['rust', 'moss'], V: ['rust', 'rust'], C: ['rust', 'moss'], Ba: ['rust', 'moss'], Dy: ['rust', 'moss'], Cr: ['stone', 'moss'], pad: ['stone', 'moss'], crux: ['rust', 'iron'] },
+    chute: { floor: 'stone', H: ['rust', 'moss'], LJ: ['rust', 'rust'], V: ['iron', 'rust'], C: ['rust', 'rust'], K: ['rust', 'moss'], WR: ['stone', 'stone'], pad: ['stone', 'turf'], crux: ['plate', 'oxide'] },
+    lid: { floor: 'dark', H: ['stone', 'stone'], LJ: ['stone', 'stone'], V: ['iron', 'black'], C: ['stone', 'stone'], pad: ['stone', 'stone'], crux: ['stone', 'stone'] },
+  };
+  // the dresser's view of a route: its bounds, the floor's height under a point, and where along the line a point is
+  function site(route) {
+    const fl = route.parts.find((p) => p.id === 'floor'), floors = fl ? fl.m.boxes.filter((b) => b.role === 'floor') : [], tops = route.parts.filter((p) => p.kind === 'move' || p.kind === 'pad');
+    let X0 = 1e9, Z0 = 1e9, X1 = -1e9, Z1 = -1e9;
+    for (const b of floors) { X0 = Math.min(X0, b.a[0]); Z0 = Math.min(Z0, b.a[2]); X1 = Math.max(X1, b.a[3]); Z1 = Math.max(Z1, b.a[5]); }
+    const fy = (x, z) => { let y = -Infinity; for (const b of floors) if (x >= b.a[0] && x < b.a[3] && z >= b.a[2] && z < b.a[5]) y = Math.max(y, b.a[4]); return y; };
+    const solid = (x, z, y, m) => tops.some((p) => p.m.boxes.some((b) => b.kind === 'solid' && x > b.a[0] - m && x < b.a[3] + m && z > b.a[2] - m && z < b.a[5] + m && b.a[4] > y));
+    return { X0, Z0, X1, Z1, fy, solid, tops };
+  }
+  // a spot for the works beside the cutting, 7 m or more off its floor (out of every move's reach from it), at the
+  // height of the floor nearest it; its own footings go down 6 m
+  function spot(S, x, z, r) {
+    const xs = S.Z1 - S.Z0 < S.X1 - S.X0, side = r.next() < 0.5 ? 1 : -1, off = r.range(7.5, 12);
+    const px = sn(xs ? x : side > 0 ? S.X1 + off : S.X0 - off), pz = sn(xs ? (side > 0 ? S.Z1 + off : S.Z0 - off) : z);
+    let best = -Infinity, bd = 1e9;
+    for (let d = 0; d < 40 && !isFinite(best); d += 1) for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const y = S.fy(xs ? px + u * d : (side > 0 ? S.X1 - 0.5 : S.X0 + 0.5), xs ? (side > 0 ? S.Z1 - 0.5 : S.Z0 + 0.5) : pz + v * d); if (isFinite(y) && d < bd) { best = y; bd = d; } }
+    return isFinite(best) ? [px, best, pz] : null;
+  }
+  // the works: each a list of [x0, y0, z0, x1, y1, z1, material] from a spot, and props
+  const WORKS = {
+    // the water tower: four iron legs, braced, and a riveted tank on them
+    tower(c, h) { const o = []; for (const [u, v] of [[-2, -2], [1.5, -2], [-2, 1.5], [1.5, 1.5]]) o.push([u, 0, v, u + 0.5, h, v + 0.5, 'iron']); for (const y of [h - 1.5]) o.push([-2, y, -2, 2, y + 0.25, -1.5, 'iron'], [-2, y, 1.5, 2, y + 0.25, 2, 'iron']); o.push([-2.5, h, -2.5, 2.5, h + 0.5, 2.5, 'black'], [-2.5, h + 0.5, -2.5, 2.5, h + 4, 2.5, 'oxide'], [-1, h + 4, -1, 1, h + 4.5, 1, 'black']); return o; },
+    // a pit headgear: two lattice legs, the back stay, and the sheave deck on top
+    headgear(c, h) { const o = [[-3, 0, -0.5, -2.5, h, 0, 'yellow'], [2.5, 0, -0.5, 3, h, 0, 'yellow'], [-3, h, -1, 3, h + 0.75, 1, 'yellow'], [-1, h + 0.75, -0.25, 1, h + 3, 0.25, 'black']]; o.push([-0.5, 0, 3, 0.5, h * 0.6, 3.5, 'yellow'], [-3.5, 0, -2.5, 3.5, 6, -1, 'brick']); return o; },
+    // a winding house with its chimney
+    winding(c, h) { return [[-4, 0, -3, 4, 6, 3, 'brick'], [-4.5, 6, -3.5, 4.5, 6.5, 3.5, 'slate'], [5, 0, -1, 7, h, 1, 'brick'], [4.75, h, -1.25, 7.25, h + 1, 1.25, 'soot']]; },
+    // the sawmill: a shed with a sawtooth roof and the tall chimney over the trees
+    mill(c, h) { const o = [[-5, 0, -3, 5, 6, 3, 'brick'], [6, 0, -1, 8, h, 1, 'brick'], [5.75, h, -1.25, 8.25, h + 1, 1.25, 'soot']]; for (let u = -5; u < 5; u += 2.5) o.push([u, 6, -3, u + 2.5, 6.5, 3, 'slate'], [u + 1.75, 6.5, -3, u + 2.5, 7.5, 3, 'glass']); return o; },
+    // the gauge: a basalt column with notches and a painted staff
+    gauge(c, h) { const o = []; for (let y = 0; y < h; y += 1) o.push([-1 + (y % 2) * 0.25, y, -1, 1 - (y % 3 === 0 ? 0.5 : 0), y + 1, 1, 'dark']); o.push([1, 0, -0.25, 1.25, h, 0.25, 'pale']); for (let y = 0.5; y < h; y += 1) o.push([1, y, -0.25, 1.25, y + 0.25, 0.25, 'oxblood']); return o; },
+  };
+  function kitI(id) {
+    const look = LOOK[id];
+    const skin = {
+      weight: 0.5,
+      claims(lane, i) {
+        const sl = lane[i], v = sl.part.crux ? 'crux' : sl.part.kind === 'pad' ? 'pad' : sl.v, m = look[v] || look.pad;
+        if (!sl.top) return null;
+        return { n: 1, size: 0, build: () => ({ cells: [], paint: [{ box: sl.top, v: cel(m[0]), top: cel(m[1]) }] }) };
+      },
+    };
+    const objects = { skin };
+    // the Sawmill's trees: grown by space colonisation from the floor beside a top, their limbs reaching for the line
+    if (id === 'woods') objects.pine = {
+      weight: 0.4,
+      claims(lane, i, r) {
+        const sl = lane[i];
+        if (!sl.top || sl.part.crux || r.next() < 0.45) return null;
+        return { n: 1, size: 0.5, build: (c) => {
+          const g = new PA.RNG(c.seed), side = g.next() < 0.5 ? 1 : -1, F = sl.F, [x, z] = F.at((sl.L.s0 + sl.L.s1) / 2, (sl.L.t || 0) + side * ((sl.w || 2) / 2 + 2.25)), y0 = sl.top[1] + 0.5;
+          const T = PA.Growth.colonize({ root: { x, y: y0, z }, route: [{ x: x - side * F.n[0] * 1.5, y: sl.y + 1.5, z: z - side * F.n[1] * 1.5, kind: 'rest' }], crown: { x, y: sl.y + 6, z, rx: 3, ry: 3.5, rz: 3 }, crownN: 40, iters: 120, step: 0.75, influence: 6 }, c.seed);
+          const parts = [];
+          for (const n of T.nodes) if (n.p >= 0) { const q = T.nodes[n.p]; parts.push({ k: 'pole', a: [q.x - x, q.y - y0, q.z - z], b: [n.x - x, n.y - y0, n.z - z], r: Math.max(0.05, Math.min(0.35, n.thick * 0.5)), m: 'wood' }); }
+          return { cells: [], props: [{ type: 'bits', x, y: y0, z, parts, settle: false, decorHigh: true }, { type: 'tree', veg: 'pine', x, y: sl.y + 4, z, s: 1.4, crown: true, decorHigh: true }] };
+        } };
+      },
+    };
+    return {
+      objects,
+      dress(ctx) {
+        const S = site(ctx.route), r = ctx.r, put = (o, at) => { for (const b of o) ctx.put([at[0] + b[0], at[1] + (b[1] === 0 ? -6 : b[1]), at[2] + b[2], at[0] + b[3], at[1] + b[4], at[2] + b[5]].map((v, k) => (k === 1 || k === 4 ? sy(v) : sn(v))), cel(b[6])); };
+        for (const x of ctx.exits) ctx.prop({ type: 'lamp', x: (x.a[0] + x.a[3]) / 2, y: x.a[4] + 2.6, z: (x.a[2] + x.a[5]) / 2, chain: 0.1, s: 1.3, light: 'arc', decorHigh: true });
+        const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put(WORKS[kind](ctx, h), at); return at; };
+        if (id === 'gardens') {
+          work('tower', r.range(0.6, 0.85), sy(r.range(8, 11)));
+          // (hedges and cold frames round the plots, low on the floor)
+          for (let n = 0; n < 14; n++) { const at = spot(S, r.range(S.X0, S.X1), r.range(S.Z0, S.Z1), r); if (at) put(r.next() < 0.6 ? [[0, 0, 0, sn(r.range(2, 5)), 0.75, 0.5, 'turf']] : [[0, 0, 0, 1.5, 0.5, 1, 'lime'], [0, 0.5, 0, 1.5, 0.75, 1, 'glass']], at); }
+        } else if (id === 'rifts') {
+          const at = work('headgear', r.range(0.1, 0.3), sy(r.range(12, 15)));
+          if (at) ctx.prop({ type: 'smoke', x: at[0], y: at[1] + 4, z: at[2] - 2, h: 18, w: 0.6 });
+          // (ore wagons on rails along the floor)
+          for (let n = 0; n < 6; n++) { const a2 = spot(S, r.range(S.X0, S.X1), r.range(S.Z0, S.Z1), r); if (a2) put([[0, 0, 0, 4, 0.25, 0.5, 'iron'], [0.5, 0.25, -0.5, 3.5, 1.25, 1, 'rust']], a2); }
+        } else if (id === 'incline') {
+          const at = work('winding', r.range(0.4, 0.6), sy(r.range(18, 24)));
+          if (at) { ctx.prop({ type: 'smoke', x: at[0] + 6, y: at[1] + 24, z: at[2], h: 40, w: 0.9 }); ctx.prop({ type: 'lamp', x: at[0], y: at[1] + 4, z: at[2] - 3.4, s: 1.6, light: 'tended', decorHigh: true }); }
+          // (the steel trestle's posts beside each crux, and the cable over it)
+          for (const p of ctx.route.crux) for (const k of [0.2, 0.8]) { const L = p.m.landing, [x, z] = p.F.at(L.s0 * k, 0), y = p.y0 - 12; for (const s2 of [-2.5, 2]) put([[0, 0, 0, 0.5, 12 + 2.5, 0.5, 'iron']], [sn(x + p.F.n[0] * s2), y, sn(z + p.F.n[1] * s2)]); }
+        } else if (id === 'woods') {
+          work('mill', r.range(0.7, 0.9), sy(r.range(20, 26)));
+          for (let n = 0; n < 18; n++) { const at = spot(S, r.range(S.X0, S.X1), r.range(S.Z0, S.Z1), r); if (at) ctx.prop({ type: 'tree', veg: 'pine', x: at[0], y: at[1], z: at[2], s: r.range(1.1, 1.7) }); }
+        } else if (id === 'chute') {
+          // the flume: a trough on trestles the length of the line, beside it
+          const side = r.next() < 0.5 ? 1 : -1, xs = S.Z1 - S.Z0 < S.X1 - S.X0;
+          for (let u = (xs ? S.X0 : S.Z0) + 2; u < (xs ? S.X1 : S.Z1) - 2; u += 4) {
+            const x = xs ? u : (side > 0 ? S.X1 - 1.5 : S.X0 + 1), z = xs ? (side > 0 ? S.Z1 - 1.5 : S.Z0 + 1) : u, y = S.fy(x, z);
+            if (!isFinite(y)) continue;
+            put([[0, 0, 0, 0.5, 9, 0.5, 'iron'], xs ? [-2, 9, -0.5, 2, 9.5, 1, 'plate'] : [-0.5, 9, -2, 1, 9.5, 2, 'plate'], xs ? [-2, 9.5, -0.5, 2, 10.25, -0.25, 'rust'] : [-0.5, 9.5, -2, -0.25, 10.25, 2, 'rust']], [sn(x), sy(y), sn(z)]);
+          }
+          const rest = ctx.route.parts.find((p) => p.role === 'rest');
+          if (rest) { const b = rest.m.boxes[0].a; ctx.prop({ type: 'camp', x: (b[0] + b[3]) / 2 + 1, y: b[4], z: (b[2] + b[5]) / 2, lit: true }); }
+        } else if (id === 'lid') {
+          // telegraph poles along the line, a wire between them
+          for (const p of S.tops) { const b = p.m.boxes[0].a; ctx.prop({ type: 'bits', x: b[0], y: b[4], z: b[2], parts: [{ k: 'pole', a: [-0.3, 0, -0.3], b: [-0.3, 6, -0.3], r: 0.12, m: 'wood' }, { k: 'pole', a: [-0.9, 5.4, -0.3], b: [0.3, 5.4, -0.3], r: 0.05, m: 'wood' }], settle: false, decorHigh: true }); }
+        }
+      },
+    };
+  }
+
   // ------------------------------------------------------------------ places
   const E = (v, band) => ({ k: 'e', v, band: band || 'easy' });
   const X = (v) => ({ k: 'crux', v, band: 'hard' });
   function spec(id, o) {
-    const s = Object.assign({ id, tier: 2, catch: 'floor', branches: { min: 0, max: 1 }, difficulty: 3, time: [30, 300], rest: { min: [4, 4] } }, o);
+    const s = Object.assign({ id, tier: 2, catch: 'floor', tries: 16, branches: { min: 0, max: 1 }, difficulty: 3, time: [30, 300], rest: { min: [4, 4] } }, o);
     s.catches = (route, r) => floor(s, route, r);
+    if (LOOK[id]) s.kits = { I: kitI(id) };
     s._canon = o.canon;
     s.canonical = (inputs) => Zs.fixed(s, inputs, o.canon(s.crux.options[0]));
     return s;
