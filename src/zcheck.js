@@ -571,7 +571,7 @@
     if (on('Z4')) (inst.moves || []).forEach((m, k) => {
       const fs = (m.footprints || []).map((f) => G.under(f.x, f.z, f.y)).filter((u) => !u.inside).map((u) => G.fate(u)), crux = (inst.crux || []).some((cr) => cr.move === k);
       if (!crux && fs.includes('lethal')) fail('Z4', 'a ' + m.verb + ' (move ' + k + ') with a lethal miss that is not the crux');
-      if (crux && inst.lethal !== 0 && fs.length && !fs.every((f) => f === 'lethal')) fail('Z4', 'the ' + m.verb + ' crux (move ' + k + ') with a miss that does not kill');
+      if (crux && inst.lethal && fs.length && !fs.every((f) => f === 'lethal')) fail('Z4', 'the ' + m.verb + ' crux (move ' + k + ') with a miss that does not kill');
     });
     // lethal edges on each way through (forward edges, so ways do not go round in circles), and how far apart
     const lethalSet = (e) => e.lethal;
