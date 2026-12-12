@@ -70,14 +70,14 @@
 
   // T1's landmarks, on the ground where the graph put them, across the view up from the town
   function lands(T) {
-    const out = [], g = ZT().groundOf(T), CLS = { jib: 'arm-horizontal', mast: 'tall-thin', hull: 'wide-low' };
+    const out = [], g = ZT().groundOf(T);
     for (const p of places(T)) {
       const an = p.anchor;
-      if (!an || !CLS[an.sil]) continue;
+      if (!an) continue;
       const x = sn(an.x), z = sn(an.z);
       let y = -1e9;
       for (let dx = -3; dx <= 3; dx += 1.5) for (let dz = -3; dz <= 3; dz += 1.5) y = Math.max(y, g(x + dx, z + dz));
-      out.push({ id: an.id, zone: p.id, cls: CLS[an.sil], x, z, y: qy(y), h: an.h, axis: Math.abs(p.F.b[0]) > Math.abs(p.F.b[1]) ? 'x' : 'z', flip: false, forks: an.forks, seed: PA.hashInt(T.seed, PA.hashStr(an.id)) });
+      out.push(Object.assign({}, an, { x, z, y: qy(y), top: qy(y) + an.h, face: [-p.F.a[0], -p.F.a[1]], seed: an.seed || PA.hashInt(T.seed, PA.hashStr(an.id)) }));
     }
     return { anchors: out };
   }
@@ -152,8 +152,8 @@
       }
       const f = T.fold;
       if (f) buildFold(B, T, f, r);
-      for (const L of LS) for (const q of L.solids) B.put(q.a, cell(...({ iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 2], soot: ['brick', 3] }[q.m] || ['iron', 0])));
-      return { pieces: B.pieces({ id: 'hill' }), res, fold: f, ms: Date.now() - t0 };
+      const kits = LS.flatMap((L) => ZT().dressLand(B, L));
+      return { pieces: B.pieces({ id: 'hill' }).concat(kits), res, fold: f, ms: Date.now() - t0 };
     };
     // (where the job reaches: round each place's line and the Fold; kept off by everything else)
     const boxes = places(T).map((p) => { const R = p.F.rect(-14, Math.hypot(p.out.x - p.F.x, p.out.z - p.F.z) + 18, -W - 8, W + 8); return R; });
