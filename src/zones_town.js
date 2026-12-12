@@ -404,6 +404,7 @@
     run(j) { while (!this.step(j)); return j.value; }
     *iter(j) { while (!this.step(j)) yield; return j.value; }
     get(key) { const j = this.jobs.find((x) => x.key === key); return j ? this.run(j) : null; }
+    covers(b) { return this.jobs.some((j) => j.done && (j.value.areas || []).some((a) => b.x0 < a.x1 && a.x0 < b.x1 && b.z0 < a.z1 && a.z0 < b.z1)); }
     at(si, sj) {
       const x0 = si * SITE - 2, x1 = (si + 1) * SITE + 2, z0 = sj * SITE - 2, z1 = (sj + 1) * SITE + 2;
       for (const j of this.jobs) if (!j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1))) this.run(j);

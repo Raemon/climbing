@@ -375,8 +375,8 @@
   Ruins.prototype.grow = function (si, sj) {
     const H = this.T.harbour;
     if (!H) return grow.call(this, si, sj);
-    const own = H.at(si, sj), rest = grow.call(this, si, sj).filter((R) => !H.overlaps(R.box, 2));
-    return own.concat(rest);
+    const own = H.at(si, sj), rest = grow.call(this, si, sj).filter((R) => !H.overlaps(R.box, 2) && (R.zone || R.high || !(H.zones && H.zones.covers(R.box))));
+    return rest.concat(own);
   };
 
   // (over the sea and the town, where zones are laid, there is no broken ledge and no course to look for)

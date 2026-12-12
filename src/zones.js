@@ -150,7 +150,7 @@
     if (!R) {
       // the canonical instance (v3's skeleton for the place): the greybox of a fixed derivation
       canonical = true;
-      const route = spec.canonical(inputs), inst = instance(spec, inputs, route);
+      const route = spec.canonicalG ? yield* spec.canonicalG(inputs) : spec.canonical(inputs), inst = instance(spec, inputs, route);
       yield 'canonical';
       R = { route, der: route.der, grid: route.grid, inst, rep: yield* Z.checkG(inst), k: -1 };
       yield 'canonical';

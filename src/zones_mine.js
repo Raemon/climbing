@@ -12,19 +12,24 @@
   // A mine between an entry (the shaft's head, on the surface) and an exit (the adit's mouth on a riser, dir into the
   // rock), under surface(x, z). The network re-rolled until it holds and, where it can, has its flooded stope on the
   // way through (of the first three that hold). Returns { net, vol, report, works, inst, z1, wet, seed, tries }.
-  function plan(q, seed) {
+  function plan(q, seed) { return drain(planG(q, seed)); }
+  const drain = (it) => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function* planG(q, seed) {
     let best = null, found = 0;
     for (let a = 0; a < TRIES; a++) {
       const sd = PA.hashInt(seed, 0x313e + a), J = 2 + PA.hashInt(sd, 0xca7d) % 3, net = C.network(Object.assign({}, q, { junctions: [2, J] }), PA.hashInt(sd, 0xca7e));
       if (!net) continue;
       // (every tunnel a body fits along on the half-metre grid, round its bends too; a crawl a crouching one fits)
       for (const e of net.edges) for (const p of e.s) { p.r = Math.max(p.r, 0.9); if (p.v === C.CRAWL) p.h = Math.max(p.h, 1.5); }
-      const vol = C.carve(net), rep = C.check(net, vol);
+      const vol = C.carve(net);
+      yield;
+      const rep = yield* C.checkG(net, vol);
       if (!rep.ok) continue;
       const M = { net, vol, report: rep, seed: sd, tries: a + 1, wet: net.edges.some((e) => e.route && e.type === 'swim') };
       M.works = works(net, new PA.RNG(PA.hashInt(sd, 0x30a)), vol);
       M.inst = instance(M, q);
-      M.z1 = PA.ZCheck.check(M.inst, { only: ['Z1'] });
+      yield;
+      M.z1 = yield* PA.ZCheck.checkG(M.inst, { only: ['Z1'] });
       if (!M.z1.ok) continue;
       if (!best || (M.wet && !best.wet)) best = M;
       if (M.wet || ++found >= 3) break;
@@ -128,8 +133,9 @@
   }
 
   // the whole Mine: planned, built and checked (the cave's own checks, and zcheck's connection on the boxes)
-  function make(q, seed) {
-    const t0 = Date.now(), M = plan(q, seed);
+  function make(q, seed) { return drain(makeG(q, seed)); }
+  function* makeG(q, seed) {
+    const t0 = Date.now(), M = yield* planG(q, seed);
     if (!M) return { ok: false, ms: Date.now() - t0 };
     const route = M.net.edges.filter((e) => e.route), climbs = route.filter((e) => e.type === 'climb' || e.type === 'drop');
     return { ok: true, net: M.net, vol: M.vol, works: M.works, cave: M.report, inst: M.inst, report: M.z1, wet: M.wet, seed: M.seed, tries: M.tries, sig: route.map((e) => e.type + (e.crux ? '*' : '')).join(' '), climbs: climbs.length, crux: route.find((e) => e.crux), ms: Date.now() - t0 };
@@ -180,7 +186,8 @@
   // The Mine where the planner put it: the shaft's head at its zone's way in, the adit on the first riser ahead along the
   // grid axis nearest its way out (the face found where the ground stands 8 m over the head, the mouth half way up it).
   // { res, pieces, head, exit } or null where no mine holds there.
-  function place(T, node, seed) {
+  function place(T, node, seed) { return drain(placeG(T, node, seed)); }
+  function* placeG(T, node, seed) {
     const n = node, dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
     const x0 = sn(n.in.x), z0 = sn(n.in.z), y0 = sy(T.height(x0, z0));
     let face = null;
@@ -191,10 +198,10 @@
     const ex = { x: sn(x0 + d[0] * mouth), z: sn(z0 + d[1] * mouth) };
     ex.y = sy(T.height(ex.x, ex.z) + 0.25);
     const q = { entry: { x: x0, y: y0, z: z0, up: true }, exit: { x: ex.x, y: ex.y, z: ex.z, dir: d }, surface: (x, z) => T.height(x, z) };
-    const res = make(q, seed === undefined ? T.seed : seed);
+    const res = yield* makeG(q, seed === undefined ? T.seed : seed);
     if (!res.ok) return null;
     return { res, pieces: emit(res, T, { x: x0, y: y0, z: z0, h: 14 }), head: q.entry, exit: q.exit, d };
   }
 
-  PA.ZonesMine = { plan, works, instance, make, emit, place };
+  PA.ZonesMine = { plan, planG, works, instance, make, emit, place, placeG };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -31,6 +31,7 @@
       this.benches = this.findBenches();
       this.graph = PA.HaarGraph ? PA.HaarGraph.plan(seed, PA.HaarGraph.facts(this)) : null;
       this.landmarks = this.lands();
+      if (PA.ZonesMid && this.graph) PA.ZonesMid.attach(this);
     }
 
     // The Fells' massif, lifted above the town so its top stands about SUMMIT high: heights over HL are stretched by one
