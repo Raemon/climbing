@@ -26,6 +26,12 @@
   // seconds of steady going to take the heat from nothing to the top (going hard toward the summit gets there sooner),
   // and how fast it cools once the climber stops, after a moment's grace
   const RAMP = 80, COOL = 45, GRACE = 4;
+  // how far along the climb it is changes both: the heat it may reach (through the first third, on the Haar the
+  // shoals and the town, no more than the ostinato and the lament; the drums from a third of the way, the horns from
+  // two thirds, the top only near the summit) and how much each second of going counts (under half as much at the
+  // start, half as much again at the summit)
+  const CAP = [0.3, 1.05], GAIN = [0.4, 1.6];
+  const cap = (p) => lerp(CAP[0], CAP[1], Math.pow(p, 1.5));
 
   // chords, two bars each: b the bass (semitones over C2), v the voicing (over C3). Below: Cm Ab/C Fm/C G/B, over a
   // pedal; the lament bass, Cm Cm/Bb Ab G; the dread, Cm Db Cm B°7; and the long view, Cm Ab Eb Bb.
@@ -66,7 +72,7 @@
   class Music {
     constructor(snd) {
       this.snd = snd; this.ctx = snd.ctx;
-      this.level = 0; this.drive = 0; this.heat = 0; this.idle = 0; this.tier = 0; this.next = 0; this.combo = 0; this.lastHit = -9; this.beat = 0; this.hitGlow = 0;
+      this.level = 0; this.drive = 0; this.progress = 0; this.heat = 0; this.idle = 0; this.tier = 0; this.next = 0; this.combo = 0; this.lastHit = -9; this.beat = 0; this.hitGlow = 0;
       this.above = false; this.mode = 'below'; this.prog = 0; this.key = KEY;
       this.on = false; this.t0 = 0; this.i = 0; this.dead = false; this.shep = null;
       this.lead0 = new Map();
@@ -255,7 +261,7 @@
         const pat = OST[Math.min(5, T)], c = pat[s16];
         if (c !== '.') {
           const r = ch.bass + 12 * (ch.bass < 36 ? 1 : 0), m = r + (c === 'o' ? 12 : c === '5' ? 7 : 0), acc = c === 'X';
-          const v = (acc ? 0.55 : 0.34) * (0.85 + 0.3 * this.drive);
+          const v = (acc ? 0.55 : 0.34) * (0.85 + lerp(0.1, 0.45, this.progress || 0) * this.drive);
           this.play('sp', m, t, v, { lp: lerp(1600, 7000, smoothstep(2, 5, T)) * (acc ? 1.3 : 1), layer: 'ost', rv: 0.25, pan: rr(-0.15, 0.15), det: rr(-6, 6) });
           if (T >= 5 && acc) this.play('sp', m + 12, t, v * 0.6, { lp: 7000, layer: 'ost', rv: 0.25, pan: 0.3 });
         }
@@ -329,14 +335,17 @@
     }
 
     // ---------------------------------------------------------------- per frame
-    // s: { drive (0..1: how hard the climber is going up and on), above (above the cloud), dead }
+    // s: { drive (0..1: how hard the climber is going up and on), progress (0 at the start, 1 at the summit), above, dead }
     warm(dt, s) {
       // the heat: it rises while the climber keeps going (climbing counts), faster the harder; it holds a moment when
       // they stop, then cools
-      const d = clamp(+s.drive || 0, 0, 1), go = smoothstep(0.005, 0.06, d);
+      const d = clamp(+s.drive || 0, 0, 1), go = smoothstep(0.005, 0.06, d), p = (this.progress = clamp(+s.progress || 0, 0, 1));
+      const top = cap(p), gain = lerp(GAIN[0], GAIN[1], p);
       this.drive += (d - this.drive) * (1 - Math.exp(-dt / 0.8));
-      if (go > 0.3) { this.idle = 0; this.heat += dt * go * (0.75 + 0.5 * d) / RAMP; }
+      if (go > 0.3) { this.idle = 0; if (this.heat < top) this.heat = Math.min(top, this.heat + dt * go * (0.75 + 0.5 * d) * gain / RAMP); }
       else { this.idle += dt; if (this.idle > GRACE) this.heat -= dt / COOL; }
+      // (back down the hill, a heat over what is allowed here eases down to it)
+      if (this.heat > top) this.heat = Math.max(top, this.heat - dt / COOL);
       this.heat = clamp(this.heat, 0, 1);
       this.level = clamp((this.tier + smoothstep(TIER[this.tier], TIER[Math.min(5, this.tier + 1)] || 1, this.heat)) / 5, 0, 1);
     }
@@ -393,7 +402,7 @@
       const tones = ch.notes.map((m) => m + 24).sort((a, b) => a - b);
       if (err < 0.085) {
         this.combo++; this.lastHit = T; this.hitGlow = 1;
-        this.heat = Math.min(1, this.heat + 0.008 * MOVES[e.type]);
+        this.heat = Math.min(Math.max(this.heat, cap(this.progress)), this.heat + 0.008 * MOVES[e.type]);
         const t = T + 0.005;
         this.fx('bd', t, 0.35 + 0.05 * Math.min(this.combo, 6), { layer: 'fx', rv: 0.35 });
         this.play('sp', ch.bass + 12, t, 0.5, { lp: 5000, rv: 0.3 });
