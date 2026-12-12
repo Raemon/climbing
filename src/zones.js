@@ -73,7 +73,7 @@
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
   function* findRoute(spec, inputs, seed, opts, log) {
     for (let k = 0; k < (spec.tries || TRIES); k++) {
-      const S = streams(seed, spec, 'G', k), der = (spec.draw || Gr.derive)(spec, S.derive), grid = new P.Grid();
+      const S = streams(seed, spec, 'G', k), der = (spec.derive || Gr.derive)(spec, S.derive), grid = new P.Grid();
       if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
       const rt = Gr.embed(der, spec, S.embed, grid, embedOpts(spec, inputs));
       yield 'embed';
@@ -92,7 +92,7 @@
   // objects claimed round the route and the dress, each through the mask (cells the route reserves or fills are left
   // as they were); props in a no-new-hold volume only where they are high (decorHigh) or collidable
   function layers(spec, inputs, R, era, seed, k, opts, drop) {
-    const G = kit(era).greybox, K = (!G && spec.kit && spec.kit(era)) || (!G && spec.kits && spec.kits[era]) || kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
+    const K = (spec.kit && spec.kit(era)) || (spec.kits && spec.kits[era]) || kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
     const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k));
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {

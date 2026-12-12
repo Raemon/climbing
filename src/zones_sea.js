@@ -37,7 +37,7 @@
       id: 'line.' + leg.i, place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: seaKit, sides: true,
       crux: leg.crux ? { type: 'P', options: leg.cruxOpts, count: 1 } : { type: 'P', options: [], count: 0 },
       grammar: { turn: 0, sep: 12 }, time: [8, 150], rest: false,
-      derive: (r) => {
+      nodes: (r) => {
         const n = leg.n ? Math.max(1, leg.n + r.int(-1, 1) - (leg.split ? 2 : 0) - (leg.crux ? 1 : 0)) : leg.split ? r.int(2, 4) : leg.crux ? r.int(3, 5) : r.int(4, 6), nodes = chain(r, n);
         if (leg.split) {
           const at = r.int(Math.min(1, nodes.length), nodes.length), hatch = Array.from({ length: r.int(2, 3) }, () => E('LJ', 'mid')), lines = [E('Ba', 'easy'), E('H', 'mid')];
@@ -67,7 +67,7 @@
     const s = {
       id: 'guard', place: 'guard', tier: 'sea', catch: 'water', gen: 'hub', difficulty: 1, keepRest: true, kit: seaKit, sides: true, crux: { type: 'P', options: [], count: 0 },
       grammar: { turn: 0 }, time: [3, 90], rest: false,
-      derive: (r) => r.pick([[E('K', 'easy')], [E('C'), E('C')], [E('F', 'easy')]]),
+      nodes: (r) => r.pick([[E('K', 'easy')], [E('C'), E('C')], [E('F', 'easy')]]),
     };
     s.canonical = (inputs) => Zs.fixed(s, inputs, [E('C'), E('C')]);
     return s;
@@ -91,7 +91,7 @@
     const s = {
       id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, keepRest: true, commitSame: true, kit: seaKit, sides: true, high: O.high, low: O.low, lowEnd: O.lowEnd,
       crux: { type: 'L', options: opts.length ? opts : O.cruxOpts, count: 1 }, grammar: { turn: 0, sep: 11 }, time: [30, 300], rest: false,
-      derive: (r) => {
+      nodes: (r) => {
         const lowE = (n) => Array.from({ length: n }, () => E(pickW(r, O.W), r.next() < 0.6 ? 'easy' : 'mid'));
         const fix = (ns) => { for (let k = 1; k < ns.length; k++) if (ns[k - 1].v === 'V' && ns[k].k === 'e' && ns[k].v !== 'H') ns[k] = E('H'); return ns; };
         const pair = shuffleArr(r, O.arms.map((_, i) => i)).slice(0, 2), arms = pair.map((i) => JSON.parse(JSON.stringify(O.arms[i])));
