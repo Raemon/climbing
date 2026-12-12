@@ -552,18 +552,43 @@
       if (gmax(ground, a) > y - 10.25) { const g = gmax(ground, a); B.put([a[0], qd(y - 10.5), a[2], a[3], qy(g + 2), a[5]], AIR); q.pit = a; }
     }
   }
+  const ROUTE_LOOK = {
+    rooftops: { wall: [['brick', 0], ['brick', 1], ['brick', 2]], band: ['lime', 0], roof: ['iron', 4], low: ['brick', 2], lowRoof: ['iron', 4], pane: 2 },
+    ropewalk: { wall: [['plate', 0], ['plate', 3], ['brick', 1]], roof: ['plate', 4], low: ['plate', 1], lowRoof: ['plate', 4], pane: 1.5, clerestory: true },
+    chapel: { wall: [['lime', 0], ['lime', 1]], quoin: ['brick', 3], roof: ['iron', 4], low: ['lime', 2], lowRoof: ['iron', 4], pane: 3 },
+  };
   function dressRoute(B, H, q) {
     const F = H.F, ground = groundOf(H.T), boxes = routeBoxes(q), base = (a) => qd(Math.max(a[1], gmin(ground, a) - 1.5));
+    // (each way's tops are its place's buildings: the Rooftops' brick tenements banded with stone, the Ropewalk's plate
+    // sheds glazed under their eaves, the Chapel's limewashed houses with brick quoins; catches the lower roofs round
+    // them. Only the materials of the cells: nothing a hand or foot meets is changed)
+    const look = ROUTE_LOOK[q.place.place] || ROUTE_LOOK.rooftops;
     for (const b of boxes) {
-      const a = b.a, catchy = b.role === 'catch', tone = PA.hashInt(Math.round(a[0] * 2), Math.round(a[2] * 2)) % 3;
-      B.put([a[0], base(a), a[2], a[3], a[4], a[5]], catchy ? cell('lime', 1) : cell('brick', tone));
-      if (a[4] - base(a) > 4) for (let y = qd(base(a) + 2.5); y + 1.5 < a[4] - 1; y += 3) {
-        for (let x = a[0] + 0.5; x + 1 <= a[3] - 0.5; x += 2) { B.put([x, y, a[2], x + 1, y + 1.5, a[2] + 0.5], cell('glass', 0)); B.put([x, y, a[5] - 0.5, x + 1, y + 1.5, a[5]], cell('glass', 0)); }
-        for (let z = a[2] + 0.5; z + 1 <= a[5] - 0.5; z += 2) { B.put([a[0], y, z, a[0] + 0.5, y + 1.5, z + 1], cell('glass', 0)); B.put([a[3] - 0.5, y, z, a[3], y + 1.5, z + 1], cell('glass', 0)); }
+      const a = b.a, catchy = b.role === 'catch', tone = PA.hashInt(Math.round(a[0] * 2), Math.round(a[2] * 2)) % 3, lo = base(a);
+      const wall = catchy ? look.low : look.wall[tone % look.wall.length];
+      B.put([a[0], lo, a[2], a[3], a[4], a[5]], cell(...wall));
+      if (look.quoin && !catchy) for (const [x, z] of [[a[0], a[2]], [a[3] - 0.5, a[2]], [a[0], a[5] - 0.5], [a[3] - 0.5, a[5] - 0.5]]) B.put([x, lo, z, x + 0.5, a[4] - 0.25, z + 0.5], cell(...look.quoin));
+      if (a[4] - lo > 4) for (let y = qd(lo + 2.5); y + 1.5 < a[4] - 1; y += 3) {
+        if (look.band && !catchy) for (const q2 of [[a[0], y - 0.25, a[2], a[3], y, a[2] + 0.5], [a[0], y - 0.25, a[5] - 0.5, a[3], y, a[5]], [a[0], y - 0.25, a[2], a[0] + 0.5, y, a[5]], [a[3] - 0.5, y - 0.25, a[2], a[3], y, a[5]]]) B.put(q2, cell(...look.band));
+        if (look.clerestory && y + 3 < a[4] - 1) continue;
+        for (let x = a[0] + 0.5; x + 1 <= a[3] - 0.5; x += look.pane) { B.put([x, y, a[2], x + 1, y + 1.5, a[2] + 0.5], cell('glass', 0)); B.put([x, y, a[5] - 0.5, x + 1, y + 1.5, a[5]], cell('glass', 0)); }
+        for (let z = a[2] + 0.5; z + 1 <= a[5] - 0.5; z += look.pane) { B.put([a[0], y, z, a[0] + 0.5, y + 1.5, z + 1], cell('glass', 0)); B.put([a[3] - 0.5, y, z, a[3], y + 1.5, z + 1], cell('glass', 0)); }
       }
-      B.put([a[0], a[4] - 0.25, a[2], a[3], a[4], a[5]], catchy ? cell('plate', 4) : cell('iron', 4));
+      B.put([a[0], a[4] - 0.25, a[2], a[3], a[4], a[5]], cell(...(catchy ? look.lowRoof : look.roof)));
     }
     for (const b of q.inst.boxes) if (b.kind === 'thin') B.thin(b.a, b.role === 'bar' ? 'bar' : 'rung');
+    // (a column of holds up a face is a fire escape's: two iron stringers either side of it; a bar is hung from a trestle
+    // whose posts stand on the tops at its ends)
+    const cols = new Map();
+    for (const b of q.inst.boxes) if (b.kind === 'thin' && b.role !== 'bar') { const k = Math.round((b.a[0] + b.a[3]) * 2) + ',' + Math.round((b.a[2] + b.a[5]) * 2); const c = cols.get(k) || { a: b.a, y0: 1e9, y1: -1e9 }; c.y0 = Math.min(c.y0, b.a[1]); c.y1 = Math.max(c.y1, b.a[4]); cols.set(k, c); }
+    for (const c of cols.values()) if (c.y1 - c.y0 > 1.5) {
+      const x = (c.a[0] + c.a[3]) / 2, z = (c.a[2] + c.a[5]) / 2, wx = c.a[3] - c.a[0] > c.a[5] - c.a[2];
+      B.prop({ type: 'bits', x, y: c.y0, z, settle: false, parts: [-1, 1].map((k) => ({ k: 'pole', a: [wx ? k * 0.42 : 0, -0.3, wx ? 0 : k * 0.42], b: [wx ? k * 0.42 : 0, c.y1 - c.y0 + 0.6, wx ? 0 : k * 0.42], r: 0.03, m: 'iron' })) });
+    }
+    for (const b of q.inst.boxes) if (b.kind === 'thin' && b.role === 'bar') {
+      const a = b.a, y = a[4];
+      for (const [x, z] of [[a[0], a[2]], [a[3], a[5]]]) B.prop({ type: 'bits', x, y: y - 2.2, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.6, 0], r: 0.08, m: 'iron' }, { k: 'pole', a: [0, 2.6, 0], b: [(a[3] - a[0]) > 1 ? (x === a[0] ? 0.6 : -0.6) : 0, 2.6, (a[5] - a[2]) > 1 ? (z === a[2] ? 0.6 : -0.6) : 0], r: 0.06, m: 'iron' }] });
+    }
     // the way in: a ladder up from the lane where its first top stands over it
     const pin = q.route.parts.find((p) => p.role === 'in');
     if (pin) {
