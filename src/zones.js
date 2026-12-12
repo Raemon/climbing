@@ -67,7 +67,7 @@
 
   // where the turtle starts, and what the tops stand on: the sea floor (inputs.base, or 4 m under the water) or 20 m
   // under the start
-  const embedOpts = (spec, inputs) => ({ o: inputs.o, d: inputs.d, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 });
+  const embedOpts = (spec, inputs) => ({ o: inputs.o, d: inputs.d, to: inputs.to, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 });
 
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)

@@ -314,11 +314,14 @@
         if (n.k === 'split') { if (!split(t, n)) return false; continue; }
         // (a quarter turn now and then, on a pad, between moves that are not about the crux)
         const free = n.k === 'e' && !n.teach && t.lane === 0 && !(nodes[k + 1] && nodes[k + 1].k === 'commit') && !(nodes[k - 1] && nodes[k - 1].k === 'crux');
-        if (free && r.next() < g.turn) {
-          const side = r.next() < 0.5 ? 1 : -1, back = t.d;
+        // (toward opts.to where given: a quarter turn its way when the way out lies more than 6 m to a side, and back
+        // when it lies ahead)
+        const to = opts.to && !t.back && t.lane === 0 ? P.frame(t.o, t.d).t(opts.to[0], opts.to[1]) : 0;
+        if (free && (Math.abs(to) > 6 ? r.next() < 0.6 : !opts.to && r.next() < g.turn)) {
+          const side = opts.to ? (to > 0 ? 1 : -1) : r.next() < 0.5 ? 1 : -1, back = t.d;
           if (!t.turn(side)) return false;
           t.back = t.back || back;
-        } else if (t.back && free && r.next() < 0.6) {
+        } else if (t.back && free && (opts.to ? Math.abs(P.frame(t.o, t.back).t(opts.to[0], opts.to[1])) < 2 : r.next() < 0.6)) {
           // (and back to the way out)
           const n0 = P.frame(t.o, t.d).n, side = n0[0] * t.back[0] + n0[1] * t.back[1] > 0 ? 1 : -1;
           if (!t.turn(side)) return false;
