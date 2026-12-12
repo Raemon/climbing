@@ -50,7 +50,7 @@
     }
     const crux = route.crux.map((p) => {
       const m = p.m, L = m.landing, a = p.F.at(-0.75, 0), b = p.F.at(Math.min(L.s1 - 0.5, L.s0 + 1), L.t || 0);
-      return { verb: p.v, move: moves.findIndex((x) => x.part === p), from: [a[0], m.y0, a[1]], to: [b[0], L.y, b[1]], holds: m.boxes.filter((x) => x.kind === 'thin').map((x) => x.a), group: route.crux.length > 1 ? 0 : undefined };
+      return { verb: p.v, region: !!p.danger, move: moves.findIndex((x) => x.part === p), from: [a[0], m.y0, a[1]], to: [b[0], L.y, b[1]], holds: m.boxes.filter((x) => x.kind === 'thin').map((x) => x.a).concat([p.F.box(L.s0 - 0.3, L.s0 + 0.2, (L.t || 0) - (L.w || 2) / 2 - 0.1, (L.t || 0) + (L.w || 2) / 2 + 0.1, L.y - 0.3, L.y + 0.1)], p.danger || []), group: route.crux.length > 1 ? 0 : undefined };
     });
     const io = (q) => [q[0], q[2], q[1]], forced = (spec.forceable || []).filter((v) => route.der && route.der.nodes.every((n) => n.k !== 'split') && route.parts.some((p) => p.v === v && p.kind === 'move' && Gr.isFace(v)));
     return {
@@ -61,7 +61,7 @@
   }
   // the parts of a route with what catches its misses: over the sea, its ladders and pontoon
   function parts(spec, route, r, inputs) {
-    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0) : [];
+    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0) : spec.catches ? spec.catches(route, r, inputs) : [];
     return Object.assign({}, route, { parts: route.parts.concat(more) });
   }
 
@@ -72,10 +72,25 @@
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
   function* findRoute(spec, inputs, seed, opts, log) {
-    for (let k = 0; k < TRIES; k++) {
-      const S = streams(seed, spec, 'G', k), der = Gr.derive(spec, S.derive), grid = new P.Grid();
+    const derive = spec.derive || Gr.derive;
+    for (let k = 0; k < (spec.tries || TRIES); k++) {
+      const S = streams(seed, spec, 'G', k), grid = new P.Grid(), eo = embedOpts(spec, inputs);
       if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
-      const rt = Gr.embed(der, spec, S.embed, grid, embedOpts(spec, inputs));
+      // (where the zone is fitted to its ground: embedded where it starts, then again where that puts it; the place may
+      // ask for a rise to fit the ground better, twice at most)
+      let pin;
+      if (spec.place) {
+        let at = null;
+        for (let it = 0; it < 3; it++) {
+          const S0 = streams(seed, spec, 'G', k), rt0 = Gr.embed(derive(spec, S0.derive, pin), spec, S0.embed, new P.Grid(), eo);
+          at = rt0 && spec.place(rt0, inputs, eo, it);
+          if (at && at.rise !== undefined) { pin = at.rise; at = null; continue; }
+          break;
+        }
+        if (!at) { log.push({ k, stage: 'place' }); yield 'place'; continue; }
+        Object.assign(eo, at);
+      }
+      const der = derive(spec, S.derive, pin), rt = Gr.embed(der, spec, S.embed, grid, eo);
       yield 'embed';
       if (!rt) { log.push({ k, stage: 'embed' }); continue; }
       const route = parts(spec, rt, S.embed, inputs), inst = instance(spec, inputs, route);

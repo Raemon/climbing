@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ the world
   function world(inst) {
     const W = new PA.World();
-    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined) });
+    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: b.role === 'catch' });
     for (const e of inst.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, slab: e.slab });
     W.water = inst.water === undefined || inst.water === null ? null : { y: inst.water };
     W.killY = W.water ? W.water.y - 8 : -40;
@@ -96,6 +96,11 @@
       const [i, j] = this.ij(x, z);
       let best = null;
       for (const c of this.col(i, j)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
+      // (feet already in a top beside the hold: the body is on it)
+      if (!best) for (const c of this.col(i, j)) if (c.y <= y + 1.0 && this.W.query(x - 0.01, c.y - 0.2, z - 0.01, x + 0.01, c.y - 0.01, z + 0.01, []).some((b) => !b.thin)) return { cell: c, h: 0 };
+      // (a body falling down a wall lands where it stands, half a step out from it)
+      if (!best && !this.col(i, j).length && this.W.query(x - 0.01, -1e3, z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const c of this.col(i + di, j + dj)) if (c.y <= y + 1.0 && (!best || c.y > best.y)) best = c;
+      if (best && best.y > y) return { cell: best, h: 0 };
       if (best) return { cell: best, h: y - best.y };
       if (this.wy !== null) return { water: true, h: y - this.wy, floor: this.floorAt(x, z) };
       return { abyss: true, h: Infinity };
@@ -431,7 +436,8 @@
   // the edges a crux is: patch to patch from its take-off to its landing, and every hold in its boxes
   function cruxEdges(G, cr) {
     const a = G.at(cr.from), b = G.at(cr.to), inBox = (h) => (cr.holds || []).some((q) => h.x >= q[0] - 0.1 && h.x <= q[3] + 0.1 && h.y >= q[1] - 0.1 && h.y <= q[4] + 0.1 && h.z >= q[2] - 0.1 && h.z <= q[5] + 0.1);
-    return (e) => (e.a === a && e.b === b) || (e.h && inBox(e.h)) || (e.o && inBox(e.o));
+    // (and where a crux keeps a region of its own, any move in it from end to end)
+    return (e) => (e.a === a && e.b === b) || (e.h && inBox(e.h)) || (e.o && inBox(e.o)) || (!!cr.region && !!e.from && !!e.to && inBox(e.from) && inBox(e.to));
   }
   // a square of side m of the patch, with the cell c in it
   function squareAt(G, c, m) {
@@ -510,19 +516,22 @@
     // lethal edges on each way through (forward edges, so ways do not go round in circles), and how far apart
     const lethalSet = (e) => e.lethal;
     if (on('Z4') && inst.lethal !== undefined) {
-      const k = inst.lethal, adj = G.adj(), cap = k + 2, seen = new Set([pin + ':0']), st = [[pin, 0]];
+      // (a crux made of more than one edge, hand over hand along a bar or up a face of holds, is one crux: its edges
+      // one after another count once)
+      const k = inst.lethal, adj = G.adj(), cap = k + 2, seen = new Set([pin + ':0:-1']), st = [[pin, 0, -1]], cid = (e) => isCrux.findIndex((f) => f(e));
       let lo = Infinity, hi = -1;
       while (st.length) {
-        const [u, n] = st.pop();
+        const [u, n, c] = st.pop();
         if (pouts.includes(u)) { lo = Math.min(lo, n); hi = Math.max(hi, n); }
-        for (const e of adj[u]) { if (!fwd(e)) continue; const m = Math.min(cap, n + (e.lethal ? 1 : 0)), s = e.b + ':' + m; if (!seen.has(s)) { seen.add(s); st.push([e.b, m]); } }
+        for (const e of adj[u]) { if (!fwd(e)) continue; const ci = e.lethal ? cid(e) : -1, m = Math.min(cap, n + (e.lethal && !(ci >= 0 && ci === c) ? 1 : 0)), s = e.b + ':' + m + ':' + ci; if (!seen.has(s)) { seen.add(s); st.push([e.b, m, ci]); } }
       }
       if (lo !== k || hi !== k) fail('Z4', 'lethal edges on a way through: ' + (lo === hi ? lo : lo + '..' + (hi >= cap ? '>' + (cap - 1) : hi)) + ', not ' + k);
       // (not back across a lethal edge the wrong way either)
       const deadly = new Set(G.edges.filter(lethalSet).flatMap((e) => [e.a + ',' + e.b, e.b + ',' + e.a]));
       for (const e of G.edges.filter(lethalSet)) {
         const d = G.times([e.b], (x) => deadly.has(x.a + ',' + x.b));
-        if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45)) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
+        const ce = cid(e);
+        if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45 && !(ce >= 0 && cid(o) === ce))) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
       }
     }
     // Z5 catches: a fall that does not kill lands where the way back is short and safe; and no soft-locks

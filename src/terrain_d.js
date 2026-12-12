@@ -16,7 +16,7 @@
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], TOWN = 16.25, GEN_VERSION = 1;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 2;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
@@ -51,7 +51,7 @@
     // options up the island from the quay)
     lands() {
       if (!PA.Land) return [];
-      const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : PA.Land.provisional(this, PA.PLACES.harbour.look);
+      const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : (PA.ZonesTown && this.graph && PA.ZonesTown.lands(this)) || PA.Land.provisional(this, PA.PLACES.harbour.look);
       this.forks = P.forks;
       return P.anchors.map((A) => PA.Land.make(A, this.era));
     }
@@ -64,12 +64,17 @@
     bands() {
       const rb = new PA.RNG(PA.hashInt(this.seed, 31));
       this.zoneBand = []; this.SLAB = new Float64Array(80);
-      let at = -7.6, k = 0, R = lerp(12, 13, rb.range(0, 1)), more = false;
+      // (the town: the Town Step, a riser of 8.5 to 9.25 with its bench at 14 to 18, then the Town Cliff, 12 to 14,
+      // its lip at 32 to 36)
+      const step = rb.range(14, 18), stepR = rb.range(8.5, 9.25), townLip = rb.range(32, 36);
+      let at = -7.6, k = 0, R = rb.range(12, 14), more = false;
+      this.townStep = { lip: step, rise: stepR };
       for (let i = 0; i < 80; i++) {
         const r1 = rb.range(0, 1), r2 = rb.range(0, 1), tall = rb.chance(0.25), sl = rb.range(0, 1);
         let bh, bt, slab = lerp(0.55, 0.95, sl);
-        const lip = k ? LIPS[k - 1] : TOWN + R / 2;
+        const lip = k ? LIPS[k - 1] : townLip;
         if (i === 0) { bh = 7.6; bt = 0.1; }
+        else if (i === 1) { bh = step; bt = 1 - stepR / bh; slab = 0; }
         // (over the summit's cliff, the dome: no riser)
         else if (k > LIPS.length) { bh = 60; bt = 1; slab = 0; }
         else {
@@ -166,14 +171,14 @@
         // the shore, and how far in from it the first cliff stands
         const qx = Math.round((S.x + dx * d) / 0.5) * 0.5, qz = Math.round((S.z + dz * d) / 0.5) * 0.5;
         let room = 0;
-        while (room < 120) { this.heightG(qx - dx * room, qz - dz * room, g); if (g[4] >= first - 0.01) break; room += 1; }
+        while (room < 200) { this.heightG(qx - dx * room, qz - dz * room, g); if (g[4] >= first - 0.01) break; room += 1; }
         // and that the way out to sea is open water
         let deep = 0;
         for (let s = 12; s <= 110; s += 4) if (this.height(qx + dx * s, qz + dz * s) < -2) deep++;
         opts.push({ dx, dz, qx, qz, room, deep, w: r.range(0, 1) });
       }
-      const ok = opts.filter((o) => o.room > 26 && o.room < 90 && o.deep > 18);
-      const o = (ok.length ? ok : opts).sort((p, q) => (ok.length ? q.w - p.w : Math.abs(p.room - 45) - Math.abs(q.room - 45)))[0];
+      const ok = opts.filter((o) => o.room >= 90 && o.room <= 150 && o.deep > 18);
+      const o = (ok.length ? ok : opts).sort((p, q) => (ok.length ? q.w - p.w : Math.abs(p.room - 120) - Math.abs(q.room - 120)))[0];
       this.shore = { x: o.qx, z: o.qz, a: [-o.dx, -o.dz], room: o.room };
       this.harbour = PA.Harbour ? new PA.Harbour(this) : null;
       const st = this.harbour ? this.harbour.start : { x: o.qx + o.dx * 110, z: o.qz + o.dz * 110, y: 2.5 };

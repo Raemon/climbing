@@ -124,7 +124,16 @@
     } else if (v === 'Ba') { for (const len of steps(Bv[band], 0.5)) if (len >= 5) out.push({ p: { band, len }, dy: 0 }); }
     else if (v === 'Ro') for (const h of steps(Bv[band], 0.25)) out.push({ p: { band, h }, dy: -h });
     // (a face of holds from 4.2 to 5 m reads as a kick that is not there: F and Sb start over it)
-    else if (Bv && Bv.p === 'h') for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h });
+    else if (Bv && Bv.p === 'h' && Bv[band]) { for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h }); }
+    // (Dy: the throw from the hold PITCHes over the take-off to a top on the 0.25 grid; WJ: fins and ledge on the 0.5
+    // grid; Lo: a ledge on the grid a hang and a drop under the lip)
+    // (and on land, where a crux must kill: 'high', a face of holds up to a throw from eleven metres over the take-off,
+    // and for F a face of tips holds whose last hold alone is that high)
+    else if (v === 'Dy') { const hb = band === 'high', a = 2.0 + P.PITCH * (hb ? 13 : 2), B2 = Bv[hb ? 'hard' : band]; for (let dy = a + 1; dy <= a + 2.25; dy += 0.25) { const q = Math.round(dy * 4) / 4, dv = +(q - a).toFixed(2); if (dv >= B2[0] - 1e-6 && dv <= B2[1] + 1e-6) out.push({ p: Object.assign({ band: hb ? 'hard' : band, dv }, hb ? { at: a } : {}), dy: q }); } }
+    else if (v === 'F' && band === 'high') { for (const h of [11.25, 11.5, 11.75]) out.push({ p: { band: 'hard', h, cls: Bv.cls.hard }, dy: h }); }
+    else if (v === 'WJ') { for (const apart of [3.5, 4.0]) if (apart >= Bv[band][0] - 1e-6 && apart <= Bv[band][1] + 1e-6) for (const rise of [1.5, 1.75]) out.push({ p: { band, apart: apart + 0.1, rise, side: 1 }, dy: rise }); }
+    else if (v === 'Lo') { if (Bv[band][0] !== 0.75) for (const below of [0.65, 0.9]) out.push({ p: { band, deep: Bv[band][0], below }, dy: -(P.HANG + below) }); }
+    else if (v === 'Cr') out.push({ p: { band, clear: 1.0, len: 2 }, dy: 0 });
     else out.push({ p: P.sample(v, band, { next: () => 0.5 }), dy: 0 });
     return out;
   }
@@ -229,7 +238,6 @@
     const all = [], crux = [], landLen = () => q2(r.range(4, 7)), landW = () => r.pick([2, 3, 3, 4, 5]);
     // heights: the main line climbs spec.rise in all, each arm of a split the same as the others
     const moves = (a) => a.filter((n) => n.k === 'e' || n.k === 'crux'), ci = der.nodes.findIndex((n) => n.k === 'climb'), y0 = opts.y === undefined ? 3 : opts.y;
-    if (ci < 0 && !heights(moves(der.nodes), spec.rise, r)) return null;
     // (the arms of a split climb the same: a height all of them can climb; over the sea, a low split within a metre
     // of level)
     for (const s of der.nodes.filter((n) => n.k === 'split')) {
@@ -237,10 +245,19 @@
       let lo = Math.max(...sp.map((x) => x[0])), hi = Math.min(...sp.map((x) => x[1]));
       if (low) { lo = Math.max(lo, -1.5); hi = Math.min(hi, 3); }
       const both = [...sums(moves(s.arms[0]).map((n) => dom(n.v, n.band)))].filter((v) => v >= lo - 1e-6 && v <= hi + 1e-6 && s.arms.every((a) => sums(moves(a).map((n) => dom(n.v, n.band))).has(v)));
-      if (!both.length) return null;
-      s.dy = r.pick(both);
+      // (on land, a height that leaves the rest of the way able to climb what is left of the rise)
+      let ok = both;
+      if (ci < 0 && spec.rise !== undefined) {
+        const rest = [span(moves(der.nodes)), ...der.nodes.filter((n) => n.k === 'split' && n !== s).map((n) => (n.dy !== undefined ? [n.dy, n.dy] : n.arms.map((a) => span(moves(a))).reduce((a, b) => [Math.max(a[0], b[0]), Math.min(a[1], b[1])])))].reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
+        const f = both.filter((v) => spec.rise - v >= rest[0] - 1e-6 && spec.rise - v <= rest[1] + 1e-6);
+        if (f.length) ok = f;
+      }
+      if (!ok.length) return null;
+      s.dy = r.pick(ok);
       for (const a of s.arms) { const ms = moves(a), got = fit(ms.map((n) => dom(n.v, n.band)), s.dy, r); if (!got) return null; ms.forEach((n, k) => (n.d = got[k])); }
     }
+    // (on land, the moves outside the splits climb what is left of the rise once the splits have climbed theirs)
+    if (ci < 0 && !heights(moves(der.nodes), spec.rise === undefined ? undefined : spec.rise - der.nodes.reduce((a, n) => a + (n.k === 'split' ? n.dy : 0), 0), r)) return null;
     if (ci >= 0) {
       // (low over the sea, from 2 m to 9 m, ending a face's height under where the crux is high enough to kill: each
       // edge drawn from what keeps it so and leaves the rest able to end where it must)

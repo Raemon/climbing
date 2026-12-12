@@ -201,7 +201,7 @@
   T.Dy = (p, F, cur) => {
     const m = new Move('Dy', p.band, p, F, cur), L = p.len || 3, w = p.w || 4, side = !!p.dh;
     // (the hold thrown from is high enough that nothing from the take-off top reaches the top)
-    const a = m.y0 + 2.0 + PITCH * Math.max(0, Math.ceil((4.6 - 2.0 - (side ? 1.5 : p.dv)) / PITCH)), y1 = side ? a + 1.5 : a + p.dv, d = DEPTH[2];
+    const a = m.y0 + (p.at !== undefined ? p.at : 2.0 + PITCH * Math.max(0, Math.ceil((4.6 - 2.0 - (side ? 1.5 : p.dv)) / PITCH))), y1 = side ? a + 1.5 : a + p.dv, d = DEPTH[2];
     m.top(0, L, -w / 2 - (side ? p.dh : 0), w / 2 + (side ? p.dh : 0), y1, 'landing');
     const col = holdsUp(m, m.y0, a - 0.1, 0.4, 2), rw = side ? 0.3 : 0.6;
     m.thin(-d, 0, -rw, rw, a - 0.08, a, 'hold');

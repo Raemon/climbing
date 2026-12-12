@@ -33,9 +33,16 @@
       out.push([-0.6, y, -0.6, 0.6, y + 4, 0.6, 'iron'], [J - 2.4, y - 7, -0.3, J - 1.8, y - 1.2, 0.3, 'iron'], [J - 3, y - 8.2, -0.8, J - 1.2, y - 7, 0.8, 'soot']);
       return out;
     },
+    tip: (r, h) => {
+      const S = lerp(6, 8, r.next()), out = [];
+      // a tipping gantry: two lattice legs, a girder across their heads, a hopper hung under it and the chute off it
+      for (const u of [-S, S - 1]) out.push([u, 0, -0.6, u + 1, h - 1, 0.6, 'iron']);
+      out.push([-S - 0.5, h - 1, -1, S + 0.5, h, 1, 'iron'], [-2.5, h - 4.5, -1.5, 2.5, h - 1, 1.5, 'plate'], [2.5, h - 6, -0.6, S + 3, h - 5, 0.6, 'soot']);
+      return out;
+    },
   };
-  const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }) };
-  const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null };
+  const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, tip: () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }) };
+  const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null, tip: () => null };
 
   // a box cut on the 16 m tile seams, so every piece lies in one tile and is handed over with it
   function split(a, tile) {

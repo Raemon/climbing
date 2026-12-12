@@ -1,0 +1,568 @@
+// zones_town.js — the town under the first cliff (design v4 §8.3): its streets, lots and roofs grown from the quay
+// (growth.js, wfc.js), and three ways up it over what is built there, each a zone (zones.js) fitted to the ground: the
+// Rooftops, the Ropewalk & Hoist and the Chapel & Cut; and the Scree, the long walk round. What is built is handed to
+// the tiles lazily, the first time a tile wants a site the town reaches. Pure.
+(function (root) {
+  'use strict';
+  const PA = root.PA, P = PA.Prims, Zs = PA.Zones, Gr = PA.Grammar;
+  const XZ = 0.5, YL = 0.25, SITE = 24, PITCH = P.PITCH;
+  const sn = (v) => Math.round(v / XZ) * XZ, qy = (v) => Math.round(v / YL) * YL, qd = (v) => Math.floor(v / YL + 1e-6) * YL;
+  const GAPS = ['H', 'LJ', 'WR', 'Ba', 'WJ'], APRONS = false;
+  const AIR = 2, ROCK = 1;
+  const cell = (m, tone) => (PA.cell ? PA.cell(m, tone) : PA.Ruins.STONE + (tone || 0));
+
+  // ------------------------------------------------------------------ a fitted route
+  // A zone's way, grown by the grammar and moved whole to where its last move up (onto the lip) stands at the cliff,
+  // its tops kept clear of the ground under them and of what other zones took. site: { F (s inland, t across), face(t)
+  // -> { s, lip }: where the move up onto the lip stands, ground(x, z), lane: t, spread, inside(x, z), taken: [boxes],
+  // minRise, maxRaise }
+  function fitted(o) {
+    const site = o.site;
+    const spec = {
+      id: o.id, tier: o.tier, catch: 'floor', gen: o.gen || 'town', difficulty: o.difficulty || 2, forceable: [], taught: o.taught || [],
+      crux: { type: 'L', options: o.crux, count: 1 }, branches: o.branches || { min: 1, max: 2 }, time: o.time || [20, 420],
+      grammar: Object.assign({ edges: [7, 11], split: 0.55, cruxSplit: 0, restAfter: 0, sep: 11, turn: 0.18 }, o.grammar), tries: o.tries || 64,
+    };
+    // the derivation, ending at the move up after the crux (what comes after it is on the hill, the zone's out-port);
+    // how high it climbs, drawn with it
+    spec.derive = (sp, r, pin) => {
+      const d = Gr.derive(sp, r);
+      let i = -1;
+      d.nodes.forEach((n, k) => { if (n.k === 'crux' || (n.k === 'split' && n.crux)) i = k; });
+      if (i >= 0) d.nodes = d.nodes.slice(0, d.nodes[i].k === 'crux' ? i + 2 : i + 1);
+      // (on land a face crux kills only from high up it)
+      for (const n of d.nodes.flatMap((n) => (n.k === 'split' ? n.arms.flat() : [n]))) if (n.k === 'crux' && (n.v === 'F' || n.v === 'Dy')) n.band = 'high';
+      d.sig = Gr.sig(d.nodes); d.tokens = Gr.tokens(d.nodes);
+      const sp2 = span(d.nodes), lo = Math.max(site.minRise, sp2[0]), hi = Math.min(site.maxRise, sp2[1]);
+      sp.rise = site.minRise === undefined ? undefined : qy(lo <= hi ? r.range(lo, hi) : r.range(site.minRise, site.maxRise));
+      if (pin !== undefined) sp.rise = qy(Math.max(sp2[0], Math.min(sp2[1], pin)));
+      return d;
+    };
+    spec.place = (rt, inputs, eo, it) => place(rt, site, eo, spec, it);
+    spec.catches = (route) => catches(route, site);
+    spec.canonical = (inputs) => canonical(spec, inputs, site, o);
+    return spec;
+  }
+  // the least and the most a derivation can climb (each split as much as all of its arms can)
+  const dys = (n) => { const D = Gr.domain(n.v, n.band); return D.length ? [Math.min(...D.map((d) => d.dy)), Math.max(...D.map((d) => d.dy))] : [0, 0]; };
+  const span = (nodes) => nodes.reduce((a, n) => {
+    if (n.k === 'e' || n.k === 'crux') { const d = dys(n); return [a[0] + d[0], a[1] + d[1]]; }
+    if (n.k === 'split') { const ar = n.arms.map(span), lo = Math.max(...ar.map((x) => x[0])), hi = Math.min(...ar.map((x) => x[1])); return [a[0] + lo, a[1] + hi]; }
+    return a;
+  }, [0, 0]);
+  // the move up onto the lip (the last face move, the furthest in where the crux splits)
+  function upMove(rt) {
+    let best = null, bs = -1e9;
+    for (const p of rt.parts) if (p.kind === 'move' && Gr.isFace(p.v) && !p.crux) { const s = p.F.o[0] * p.F.d[0] + p.F.o[1] * p.F.d[1], y = p.m.landing.y; if (y > (best ? best.m.landing.y : -1e9) - 1e-6 && (y > (best ? best.m.landing.y : -1e9) + 1e-6 || s > bs)) { best = p; bs = s; } }
+    return best;
+  }
+  // where the route goes: moved so its move up stands at the cliff; null if its tops will not stand clear of the ground
+  // (or of what is taken), the way in is not on the ground of the town, or it leaves the town; or, the first times, a
+  // rise that would bring the way in down (or up) to the ground where it starts
+  function place(rt, site, eo, spec, it) {
+    const up = upMove(rt);
+    if (!up) return null;
+    const F = site.F, f0 = up.F.at(0, 0), lane = site.lane, ts = [lane, lane + 4, lane - 4, lane + 8, lane - 8];
+    const r = new PA.RNG(PA.hashInt(PA.hashStr(spec.id), Math.round(rt.ports.in[0] * 2) * 7 + Math.round(rt.ports.in[2] * 2)));
+    let steer = null;
+    for (const t of r.chance(0.5) ? ts : ts.reverse()) {
+      const fc = site.face(t);
+      if (!fc) continue;
+      const [tx, tz] = F.at(fc.s, t), dx = sn(tx - f0[0]), dz = sn(tz - f0[1]), dy = qy(fc.lip - up.m.landing.y), got = fits(rt, site, dx, dy, dz, up);
+      if (got === true) return { o: [eo.o[0] + dx, eo.o[1] + dz], y: eo.y + dy, base: site.base !== undefined ? site.base : eo.base + dy, shift: [dx, dy, dz] };
+      if (steer === null && got.err !== undefined) steer = got.err;
+    }
+    if (root.DBG) root.DBG.push([it, spec.rise, steer && +steer.toFixed(1)]);
+    if (it < 2 && steer !== null && spec.rise !== undefined && Math.abs(steer) > 0.6) return { rise: qy(Math.max(site.minRise, Math.min(site.maxRise, spec.rise + steer))) };
+    return null;
+  }
+  // the parts on the hill: the move up, and every pad after it
+  function onHill(rt, up) {
+    const after = new Set(), ids = rt.parts.map((p) => p.id), k = ids.indexOf(up.id);
+    after.add(up.id);
+    for (let i = k + 1; i < rt.parts.length; i++) if (rt.parts[i].kind === 'pad') after.add(rt.parts[i].id);
+    return after;
+  }
+  const WHY = {}, why = (k, o) => { WHY[k] = (WHY[k] || 0) + 1; return Object.assign({ why: k }, o); };
+  const gmax = (G, a) => { let g = -1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.max(g, G(x, z)); return g; };
+  // true, or why not (and how far the way in stands over where it should: err)
+  function fits(rt, site, dx, dy, dz, up) {
+    const hill = onHill(rt, up), G = site.ground, F = site.F, mv = (b) => [b.a[0] + dx, b.a[1] + dy, b.a[2] + dz, b.a[3] + dx, b.a[4] + dy, b.a[5] + dz];
+    const pin = rt.parts.find((p) => p.role === 'in'), ia = mv(pin.m.boxes[0]), ig = gmax(G, ia), err = ia[4] - ig - (site.lift || 1.5);
+    if (ig > ia[4] + (site.sunk || 0.25) || ig < ia[4] - (site.ladder || 8)) return why('in', { err });
+    for (const p of rt.parts) for (const b of p.m.boxes) {
+      if (b.kind === 'thin') continue;
+      const a = mv(b);
+      if (!site.inside(a)) return why('inside', { err });
+      for (const q of site.taken || []) if (a[0] < q[3] + 2 && q[0] < a[3] + 2 && a[2] < q[5] + 2 && q[2] < a[5] + 2) return why('taken', { err });
+      if (hill.has(p.id) || p === pin) continue;
+      // (in front of the cliff: no top of the way in under its lip)
+      const fc = site.face(F.t((a[0] + a[3]) / 2, (a[2] + a[5]) / 2));
+      if (fc && Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])) > fc.s - 1) return why('cliff', { err });
+      if (a[4] < gmax(G, a) + (site.clear === undefined ? -0.25 : site.clear)) return why('low', { err });
+    }
+    return true;
+  }
+
+  // what catches a miss: under every gap that is not the crux, a lower top five and a half to six metres under the
+  // move (too far under the far top to climb out onto it, a stun to land on), wide enough for a miss off either side
+  // of it, and a ladder up the take-off's face back onto the way; round every other top, an apron as far under it,
+  // with a ladder up each of its faces. None of it under the crux: from where it takes off to where it lands and a
+  // body's width or two beside.
+  function catches(route, site) {
+    const out = [], danger = [];
+    for (const p of route.crux) {
+      const L = p.m.landing;
+      let t0 = -1, t1 = 1;
+      for (const b of p.m.boxes) for (const [x, z] of [[b.a[0], b.a[2]], [b.a[3], b.a[5]]]) { const t = p.F.t(x, z); t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+      danger.push(p.F.box(-2, L.s1 + 0.5, t0 - 3.5, t1 + 3.5, -1e3, 1e3));
+      // (where nothing catches, a hand on any lip is at the crux)
+      p.danger = [p.F.box(-2, L.s1 + 2.5, t0 - 3.5, t1 + 3.5, -1e3, 1e3)];
+    }
+    const clip = (a) => {
+      let parts = [a];
+      for (const d of danger) {
+        const nx = [];
+        for (const q of parts) {
+          if (q[0] >= d[3] || d[0] >= q[3] || q[2] >= d[5] || d[2] >= q[5]) { nx.push(q); continue; }
+          if (q[0] < d[0]) nx.push([q[0], q[1], q[2], d[0], q[4], q[5]]);
+          if (q[3] > d[3]) nx.push([d[3], q[1], q[2], q[3], q[4], q[5]]);
+          const x0 = Math.max(q[0], d[0]), x1 = Math.min(q[3], d[3]);
+          if (q[2] < d[2]) nx.push([x0, q[1], q[2], x1, q[4], d[2]]);
+          if (q[5] > d[5]) nx.push([x0, q[1], d[5], x1, q[4], q[5]]);
+        }
+        parts = nx;
+      }
+      return parts.filter((q) => q[3] - q[0] >= 1 && q[5] - q[2] >= 1);
+    };
+    const cruxIds = new Set(route.crux.map((p) => p.id));
+    for (const p of route.parts) {
+      if (p.kind !== 'move' && p.kind !== 'pad') continue;
+      const m = new P.Move('catch', 'easy', {}, p.F || P.frame([0, 0], [1, 0]), { y: 0, base: p.m.base });
+      if (p.kind === 'move' && !p.crux && GAPS.includes(p.v)) {
+        const L = p.m.landing, y0 = p.m.y0, yc = qd(Math.min(y0, L.y) - (p.v === 'WJ' ? 6 : 5.5));
+        let t0 = -Math.max(p.w0 || 2, L.w || 2) / 2, t1 = -t0, s1 = L.s1;
+        for (const b of p.m.boxes) for (const [x, z] of [[b.a[0], b.a[2]], [b.a[3], b.a[5]]]) { const t = p.F.t(x, z); t0 = Math.min(t0, t); t1 = Math.max(t1, t); s1 = Math.max(s1, p.F.s(x, z)); }
+        const cs = clip(p.F.box(0, s1 + 1.5, sn(t0 - 1.25), sn(t1 + 1.25), p.m.base, yc));
+        for (const a of cs) m.boxes.push({ a, kind: 'solid', role: 'catch' });
+        const F = P.frame(p.F.at(0, 0), p.F.d), under = (s, t) => { const [x, z] = p.F.at(s, t); return cs.some((q) => x > q[0] && x < q[3] && z > q[2] && z < q[5]); };
+        if (under(0.5, -0.6) && under(0.5, 0.6)) for (let y = y0 - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
+      }
+      // (aprons: round every top but the crux's landing, as far under it)
+      if (APRONS && !cruxIds.has(p.id)) for (const b of p.m.boxes) {
+        if (b.kind === 'thin' || (b.role !== 'landing' && b.role !== p.role)) continue;
+        const a = b.a, yc = qd(a[4] - 6.25), pieces = clip([a[0] - 1.25, p.m.base, a[2] - 1.25, a[3] + 1.25, yc, a[5] + 1.25]);
+        if (!pieces.length) continue;
+        for (const q of pieces) m.boxes.push({ a: q, kind: 'solid', role: 'catch' });
+        // (a ladder up the middle of each face over an apron)
+        for (const [x, z, nx, nz] of [[(a[0] + a[3]) / 2, a[2], 0, -1], [(a[0] + a[3]) / 2, a[5], 0, 1], [a[0], (a[2] + a[5]) / 2, -1, 0], [a[3], (a[2] + a[5]) / 2, 1, 0]]) {
+          const fx = x + nx * 0.6, fz = z + nz * 0.6;
+          const ok = (u, v) => pieces.some((q) => u > q[0] + 0.25 && u < q[3] - 0.25 && v > q[2] + 0.25 && v < q[5] - 0.25);
+          if (!ok(fx + nz * 0.6, fz + nx * 0.6) || !ok(fx - nz * 0.6, fz - nx * 0.6)) continue;
+          const F = P.frame([x, z], [nx, nz]);
+          for (let y = a[4] - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
+        }
+      }
+      if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), of: p, lane: p.lane, id: p.id + 'c' });
+    }
+    if (site && site.ground && site.groundInZone) out.push(groundPart(route, site, out));
+    return out;
+  }
+  // The ground round a way, as it will be once the way is built: two metres a column, merged along rows; cut down to the
+  // top of whatever of the way stands on it and to the foot of where a body moves over it, and under the crux, to ten
+  // and a half metres below where it takes off (a pit, walled round with a railing too tall to vault). The ladder up
+  // to (or down to) the way in. (route.ground: what dressRoute builds to match it)
+  function groundPart(route, site, more) {
+    const G = site.ground, solids = [], keep = [], crux = route.crux;
+    for (const p of route.parts.concat(more)) for (const b of p.m.boxes) if (b.kind !== 'thin') solids.push(b.a);
+    for (const p of route.parts) for (const a of p.m.keepout || []) keep.push(a);
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (const a of solids) { x0 = Math.min(x0, a[0]); z0 = Math.min(z0, a[2]); x1 = Math.max(x1, a[3]); z1 = Math.max(z1, a[5]); }
+    const C = 2, X0 = Math.floor((x0 - 6) / C) * C, Z0 = Math.floor((z0 - 6) / C) * C, nx = Math.ceil((x1 + 6 - X0) / C), nz = Math.ceil((z1 + 6 - Z0) / C);
+    const pits = crux.map((p) => { const L = p.m.landing; return { a: p.F.box(-1, L.s1, -(L.w || 2) / 2 - 2.5, (L.w || 2) / 2 + 2.5, 0, 0), y: qd(p.m.y0 - 10.5) }; });
+    const hit = (a, x, z, m) => x + C > a[0] - m && x < a[3] + m && z + C > a[2] - m && z < a[5] + m;
+    const H = new Float64Array(nx * nz), pit = new Uint8Array(nx * nz);
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const x = X0 + i * C, z = Z0 + k * C;
+      let g = -1e9;
+      for (const [u, v] of [[0.5, 0.5], [1.5, 0.5], [0.5, 1.5], [1.5, 1.5]]) g = Math.max(g, G(x + u, z + v));
+      g = qd(g);
+      for (const a of solids) if (hit(a, x, z, 0.5)) g = Math.min(g, a[4]);
+      for (const a of keep) if (hit(a, x, z, 0)) g = Math.min(g, qd(a[1]));
+      for (const q of pits) if (hit(q.a, x, z, 0) && g > q.y) { g = q.y; pit[k * nx + i] = 1; }
+      H[k * nx + i] = g;
+    }
+    const m = new P.Move('ground', 'easy', {}, P.frame([0, 0], [1, 0]), { y: 0, base: -6 }), fence = [];
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; ) {
+      let j = i + 1;
+      while (j < nx && H[k * nx + j] === H[k * nx + i]) j++;
+      m.boxes.push({ a: [X0 + i * C, -6, Z0 + k * C, X0 + j * C, H[k * nx + i], Z0 + (k + 1) * C], kind: 'solid', role: 'ground' });
+      i = j;
+    }
+    // (the railing round a pit, on the ground beside it)
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      const c = k * nx + i;
+      if (pit[c]) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([di, dk]) => i + di >= 0 && k + dk >= 0 && i + di < nx && k + dk < nz && pit[(k + dk) * nx + i + di]) && !solids.some((a) => hit(a, X0 + i * C, Z0 + k * C, 0.25))) {
+        const a = [X0 + i * C + 0.75, H[c], Z0 + k * C + 0.75, X0 + i * C + 1.25, H[c] + 1.5, Z0 + k * C + 1.25];
+        m.boxes.push({ a, kind: 'solid', role: 'railing' }); fence.push(a);
+      }
+    }
+    // (the ladder to the way in, from the lane)
+    const pin = route.parts.find((p) => p.role === 'in');
+    if (pin) {
+      const a = pin.m.boxes[0].a, g = gmax(G, a), F0 = P.frame(pin.m.F.at(-(pin.len || 5), 0), [-pin.m.F.d[0], -pin.m.F.d[1]]);
+      if (a[4] - g > 0.75) for (let y = a[4] - PITCH; y >= g + 0.3; y -= PITCH) m.boxes.push({ a: F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
+      if (g - a[4] > 0.75) { const F1 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d); for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) m.boxes.push({ a: F1.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' }); }
+    }
+    route.ground = { x0: X0, z0: Z0, nx, nz, C, H, pit, fence };
+    return { kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), id: 'ground' };
+  }
+
+  // the canonical instance: a fixed derivation (a face, catches up, a rest, the crux taught and made, a catch up),
+  // fitted as any other is (its rise steered to the ground); failing every fit, the last draw where it falls
+  function canonical(spec, inputs, site, o) {
+    const E = (v, b) => ({ k: 'e', v, band: b || 'easy' }), v = o.crux[0], teach = Gr.SIGNATURE.includes(v) ? [Object.assign(E(v, 'easy'), { teach: true })] : [];
+    const nodes = [E('C'), E('K'), E('F', 'mid'), { k: 'rest' }, E('C'), E('H'), E('K'), ...teach, { k: 'commit' }, { k: 'crux', v, band: v === 'F' || v === 'Dy' ? 'high' : 'hard' }, E('C')];
+    const der = () => { const d = { nodes: JSON.parse(JSON.stringify(nodes)) }; d.sig = Gr.sig(d.nodes); d.tokens = Gr.tokens(d.nodes); return d; };
+    const sp = span(nodes);
+    let last = null;
+    for (let k = 0; k < 48; k++) {
+      const eo = { o: inputs.o, d: inputs.d, y: inputs.y, base: inputs.base, water: 0 };
+      let at = null;
+      spec.rise = qy(sp[0] + ((sp[1] - sp[0]) * ((k * 7) % 48)) / 47);
+      for (let it = 0; it < 3 && !at; it++) {
+        const rt0 = Gr.embed(der(), spec, new PA.RNG(0xc0ffee + k), new P.Grid(), eo);
+        at = rt0 && place(rt0, site, eo, spec, it);
+        if (at && at.rise !== undefined) { spec.rise = Math.max(sp[0], Math.min(sp[1], at.rise)); at = null; }
+      }
+      if (at) Object.assign(eo, at);
+      const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
+      if (rt && at) return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d });
+      if (rt) last = Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, unplaced: true });
+    }
+    if (last) return last;
+    throw new Error('zones_town: no canonical instance for ' + spec.id);
+  }
+
+  // ------------------------------------------------------------------ the town's sites
+  // The shore frame's ground, memoised on the half-metre grid
+  function groundOf(T) {
+    if (T._zg) return T._zg;
+    const memo = new Map();
+    return (T._zg = (x, z) => { const k = Math.round(x * 2) * 131072 + Math.round(z * 2); let v = memo.get(k); if (v === undefined) { const was = T._inBlk; T._inBlk = true; v = T.height(x, z); T._inBlk = was; memo.set(k, v); } return v; });
+  }
+  const W = 66;
+  // where a lane's way goes up the town: from anywhere in it over what is built (a cutting where it meets the step) to
+  // the cliff's lip
+  function site(H, lane, taken) {
+    const F = H.F, T = H.T, ground = groundOf(T);
+    const box = (a) => { const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])), s1 = Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])), t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])), t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])); return { s0, s1, t0, t1 }; };
+    return {
+      F, lane, ground, base: -4, taken, minRise: 6, maxRise: 34, ladder: 12, sunk: 6, lift: 2, clear: -8,
+      face: (t) => { const c = H.cliffAt(t); return { s: sn(c.s), lip: qd(c.lip) }; },
+      inside: (a) => { const b = box(a), t = (b.t0 + b.t1) / 2; return b.s0 > 14 && b.t0 > -W && b.t1 < W && Math.abs(t - lane) < 22 && b.s1 < H.cliffAt(t).s + 14; },
+    };
+  }
+
+  // ------------------------------------------------------------------ what is built, handed to the tiles
+  // Boxes of cells in world coordinates, in the order they are laid (what comes later wins), cut on the 24 m site
+  // seams into one Draft per site; thin boxes (rungs, bars) and props by where they stand.
+  class Build {
+    constructor(T, seed, kind) { this.T = T; this.seed = seed; this.kind = kind; this.sites = new Map(); this.n = 0; }
+    D(si, sj) {
+      const key = si + ',' + sj;
+      if (!this.sites.has(key)) { const d = new PA.Ruins.Draft(this.T, PA.hashInt(this.seed, si * 7919 + sj), si * SITE + SITE / 2, sj * SITE + SITE / 2); d.kind = this.kind; this.sites.set(key, d); }
+      return this.sites.get(key);
+    }
+    put(a, v, slab) {
+      if (a[3] - a[0] < 1e-6 || a[4] - a[1] < 1e-6 || a[5] - a[2] < 1e-6) return;
+      for (let si = Math.floor(a[0] / SITE); si * SITE < a[3] - 1e-6; si++) for (let sj = Math.floor(a[2] / SITE); sj * SITE < a[5] - 1e-6; sj++) {
+        const x0 = Math.max(a[0], si * SITE), x1 = Math.min(a[3], (si + 1) * SITE), z0 = Math.max(a[2], sj * SITE), z1 = Math.min(a[5], (sj + 1) * SITE);
+        if (x1 - x0 > 1e-6 && z1 - z0 > 1e-6) this.D(si, sj).put(x0, x1, a[1], a[4], z0, z1, v, false, slab);
+      }
+    }
+    thin(a, kind) { this.D(Math.floor((a[0] + a[3]) / 2 / SITE), Math.floor((a[2] + a[5]) / 2 / SITE)).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: kind || 'rung', thin: true }); }
+    prop(p) { const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
+    pieces(info) { const out = []; for (const d of this.sites.values()) { const R = d.finish(); if (R) { R.zone = info; R.harbour = { kind: this.kind }; out.push(R); } } return out; }
+  }
+
+  // Jobs that build what stands in a rectangle, run the first time a site there is wanted (or a slice at a time before,
+  // when the region is idle); their pieces by the site of their middles
+  class Lazy {
+    constructor() { this.jobs = []; this.bySite = new Map(); }
+    add(key, rect, prio, gen) { const j = { key, rect, prio, gen, it: null, done: false, value: null }; j.iter = () => this.iter(j); this.jobs.push(j); return j; }
+    step(j) {
+      if (j.done) return true;
+      if (!j.it) j.it = j.gen();
+      const s = j.it.next();
+      if (s.done) {
+        j.done = true; j.value = s.value || { pieces: [] };
+        for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (!this.bySite.has(key)) this.bySite.set(key, []); this.bySite.get(key).push(R); }
+      }
+      return j.done;
+    }
+    run(j) { while (!this.step(j)); return j.value; }
+    *iter(j) { while (!this.step(j)) yield; return j.value; }
+    get(key) { const j = this.jobs.find((x) => x.key === key); return j ? this.run(j) : null; }
+    at(si, sj) {
+      const x0 = si * SITE - 2, x1 = (si + 1) * SITE + 2, z0 = sj * SITE - 2, z1 = (sj + 1) * SITE + 2;
+      for (const j of this.jobs) if (!j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1) this.run(j);
+      return this.bySite.get(si + ',' + sj) || [];
+    }
+  }
+
+  // ------------------------------------------------------------------ the town's places, its landmarks
+  const SX = { L: -1, C: 0, R: 1 }, CLS = { tower: 'tall-thin', mast: 'tall-thin', lamp: 'tall-thin', jib: 'arm-horizontal', gantry: 'arm-horizontal', hammer: 'arm-horizontal', nave: 'wide-low', arch: 'wide-low', hull: 'wide-low', dock: 'wide-low', deck: 'wide-low', line: 'wide-low', tip: 'tip' };
+  const PLACES = ['rooftops', 'ropewalk', 'chapel', 'seacave', 'scree'];
+  // the town's places (from the graph, or a default draw): { id, place, sector, lane (t), crux, difficulty, anchor }
+  function places(H) {
+    const T = H.T, F = H.F, G = T.graph, out = [];
+    if (G) for (const id in G.nodes) {
+      const n = G.nodes[id];
+      if (n.tier !== 0 || !PLACES.includes(n.place)) continue;
+      const lane = n.out ? sn(F.t(n.out.x, n.out.z)) : 0, an = G.anchors.find((a) => a.zone === id);
+      out.push({ id, place: n.place, sector: n.sector, lane, crux: n.inputs && n.inputs.crux.length ? n.inputs.crux : ['LJ'], difficulty: (n.inputs && n.inputs.difficulty) || 2, tags: (n.inputs && n.inputs.tags) || [], anchor: an });
+    }
+    else for (const [place, sector, lane, crux] of [['rooftops', 'C', 0, 'LJ'], ['ropewalk', 'L', -36, 'Ba'], ['chapel', 'R', 36, 'Dy'], ['scree', 'R', 100, null]]) out.push({ id: place, place, sector, lane, crux: crux ? [crux] : [], difficulty: 2, tags: [] });
+    return out.sort((a, b) => PLACES.indexOf(a.place) - PLACES.indexOf(b.place));
+  }
+  // the landmark each town place is announced by, as the far layer takes it (land.js), on the ground where the graph
+  // put it, its silhouette across the view from the quay
+  function landAnchor(H, p) {
+    const T = H.T, F = H.F, an = p.anchor;
+    if (!an || !CLS[an.sil] || !PA.Land) return null;
+    const ground = groundOf(T), x = sn(an.x), z = sn(an.z), across = Math.abs(F.b[0]) > Math.abs(F.b[1]) ? 'x' : 'z';
+    let y = -1e9;
+    for (let dx = -3; dx <= 3; dx += 1.5) for (let dz = -3; dz <= 3; dz += 1.5) y = Math.max(y, ground(x + dx, z + dz));
+    return { id: an.id, zone: p.id, cls: CLS[an.sil], x, z, y: qy(y), h: an.h, axis: across, flip: F.t(x, z) < 0, forks: an.forks, seed: PA.hashInt(T.seed, PA.hashStr(an.id)) };
+  }
+  // the town's landmarks and the fork at Fish Quay that offers them: { anchors, forks }
+  function lands(T) {
+    const H = T.harbour;
+    if (!H) return null;
+    const ps = places(H), anchors = ps.map((p) => landAnchor(H, p)).filter(Boolean), [qx, qz] = H.F.at(0, 0);
+    if (PA.ZonesHill && PA.ZonesHill.lands) { const h = PA.ZonesHill.lands(T); if (h) anchors.push(...h.anchors); }
+    return { anchors, forks: [{ id: 'quay', x: qx, y: 2.25 + 1.62, z: qz, opts: anchors.filter((a) => ps.some((p) => p.id === a.zone)).map((a) => a.id) }] };
+  }
+
+  // ------------------------------------------------------------------ the town
+  const VERBS = {
+    rooftops: { H: 1.5, LJ: 1, C: 3, K: 3, F: 4 },
+    ropewalk: { H: 1.5, V: 1, K: 4, C: 3, Ba: 0.5, F: 3 },
+    chapel: { V: 1, C: 4, K: 3, F: 4, H: 1 },
+  };
+  // the ways up: each a zone fitted to its lane, clear of the ways before it and of every landmark
+  function* routes(H, ps, lands, out) {
+    const F = H.F, T = H.T, taken = lands.flatMap((L) => L.solids.map((q) => q.a));
+    for (const p of ps) {
+      if (!VERBS[p.place]) continue;
+      const L = lands.find((q) => q.zone === p.id), site0 = site(H, p.lane, taken.slice());
+      const cv = p.crux[0], spec = fitted({ id: p.place, tier: 0, crux: p.crux, difficulty: 3, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: site0 });
+      const [ox, oz] = F.at(30, p.lane), inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+      const res = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
+      res.place = p; res.land = L;
+      out.push(res);
+      for (const b of res.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);
+    }
+  }
+  // a hard look at a way: its tops, its catches, the crux's move and where it falls
+  const routeBoxes = (res) => res.inst.boxes.filter((b) => b.kind !== 'thin');
+
+  // the town itself round the ways: lanes from the quay, blocks between them cut into lots, the roofs of each block
+  // laid by WFC, each lot a building of its kind under its roof
+  function* fabric(H, B, res, lands, r) {
+    const F = H.F, T = H.T, ground = groundOf(T), CELL = 2;
+    let smax = 0;
+    for (let t = -W; t <= W; t += 4) smax = Math.max(smax, H.cliffAt(t).s);
+    const w = Math.round((2 * W) / CELL), d = Math.ceil(smax / CELL) + 1, cx = (i, k) => F.at((k + 0.5) * CELL, -W + (i + 0.5) * CELL);
+    const gAt = new Float64Array(w * d), cliffS = [];
+    for (let i = 0; i < w; i++) cliffS.push(H.cliffAt(-W + (i + 0.5) * CELL).s);
+    for (let k = 0; k < d; k++) for (let i = 0; i < w; i++) { const [x, z] = cx(i, k); gAt[k * w + i] = ground(x, z); }
+    // (the lanes: from the quay inland, one up each way's lane)
+    const mouths = res.map((q) => ({ x: Math.max(1, Math.min(w - 2, Math.round((q.place.lane + W) / CELL))) }));
+    for (const x of [8, w >> 1, w - 9]) if (!mouths.some((m) => Math.abs(m.x - x) < 6)) mouths.push({ x });
+    const S = PA.Growth.streets({ w, d, cell: CELL, mouths, ground: (i, k) => gAt[Math.min(d - 1, k) * w + i], maxAgents: 9, pBranch: 0.16 }, PA.hashInt(T.seed, 0x7a1));
+    yield 'streets';
+    // (no building over the cliff, the sea, a way, a landmark or the lane to where a way starts)
+    const block = new Uint8Array(w * d), mark = (a, m) => {
+      const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])) - m, s1 = Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) + m, t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])) - m, t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])) + m;
+      for (let k = Math.max(0, Math.floor(s0 / CELL)); k <= Math.min(d - 1, Math.floor(s1 / CELL)); k++) for (let i = Math.max(0, Math.floor((t0 + W) / CELL)); i <= Math.min(w - 1, Math.floor((t1 + W) / CELL)); i++) block[k * w + i] = 1;
+    };
+    for (let k = 0; k < d; k++) for (let i = 0; i < w; i++) if ((k + 1) * CELL > cliffS[i] - 1 || gAt[k * w + i] < 0.6 || k < 7) block[k * w + i] = 1;
+    for (const q of res) {
+      for (const b of routeBoxes(q)) mark(b.a, 1.5);
+      for (const m of q.inst.moves) for (const a of m.keepout || []) mark(a, 0.5);
+      if (q.pit) mark(q.pit, 1.5);
+      const ip = q.inst.ports.in;
+      for (let s = 0; s <= F.s(ip[0], ip[2]); s += 1) { const t = F.t(ip[0], ip[2]), [x, z] = F.at(s, t); mark([x - 1, 0, z - 1, x + 1, 0, z + 1], 0.5); }
+    }
+    for (const L of lands) for (const q of L.solids) mark(q.a, 1.5);
+    for (let c = 0; c < w * d; c++) if (block[c]) S.grid[c] = S.grid[c] || 3;
+    const Lt = PA.Growth.lots(S, { mix: { cottage: 1.2, tenement: 1.6, warehouse: 0.7, tower: 0.2, yard: 0.35 } }, PA.hashInt(T.seed, 0x7a2));
+    yield 'lots';
+    // the caps: under a way (no roof within five and a quarter metres of a top of it nearby); in the sight of a landmark
+    // from the quay
+    const nearTop = new Float64Array(w * d).fill(1e9);
+    for (const q of res) for (const b of routeBoxes(q)) {
+      const a = b.a, s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])) - 6, s1 = Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) + 6, t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])) - 6, t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])) + 6;
+      for (let k = Math.max(0, Math.floor(s0 / CELL)); k <= Math.min(d - 1, Math.floor(s1 / CELL)); k++) for (let i = Math.max(0, Math.floor((t0 + W) / CELL)); i <= Math.min(w - 1, Math.floor((t1 + W) / CELL)); i++) nearTop[k * w + i] = Math.min(nearTop[k * w + i], a[4] - 5.25);
+    }
+    const [ex, ez] = F.at(0, 0), eye = 2.25 + 1.62;
+    const sight = (i, k) => {
+      const [x, z] = cx(i, k), D = Math.hypot(x - ex, z - ez);
+      let cap = 1e9;
+      for (const L of lands) {
+        const dx = L.x - ex, dz = L.z - ez, DL = Math.hypot(dx, dz), half = Math.atan2(12, DL) + 0.05;
+        if (D > DL - 4 || Math.abs(PA.angDiff(Math.atan2(x - ex, z - ez), Math.atan2(dx, dz))) > half) continue;
+        cap = Math.min(cap, eye + ((L.y + (L.top - L.y) * 0.45 - eye) * D) / DL - 0.5);
+      }
+      return cap;
+    };
+    // each block's roofs by WFC (lanes and yards its ground, every lot one module wide in kind), then a building a lot
+    const kind = new Array(w * d), lot = new Int32Array(w * d).fill(-1);
+    for (let c = 0; c < w * d; c++) kind[c] = S.grid[c] ? 'lane' : 'yard';
+    for (const L of Lt.lots) for (let k = L.z; k < L.z + L.d; k++) for (let i = L.x; i < L.x + L.w; i++) { kind[k * w + i] = L.kind === 'gap' ? 'yard' : L.kind; lot[k * w + i] = L.id; }
+    const tops = new Array(w * d), stats = { restarts: [], blocks: 0, failed: 0 };
+    for (const cells of Lt.blocks.list) {
+      let i0 = 1e9, i1 = -1, k0 = 1e9, k1 = -1;
+      for (const c of cells) { const i = c % w, k = (c / w) | 0; i0 = Math.min(i0, i); i1 = Math.max(i1, i); k0 = Math.min(k0, k); k1 = Math.max(k1, k); }
+      const bw = i1 - i0 + 1, bd = k1 - k0 + 1, q = { w: bw, h: bd, ground: [], kind: [], lot: new Int32Array(bw * bd) };
+      for (let k = 0; k < bd; k++) for (let i = 0; i < bw; i++) { const c = (k0 + k) * w + i0 + i; q.ground.push(gAt[c]); q.kind.push(cells.includes(c) ? kind[c] : 'lane'); q.lot[k * bw + i] = cells.includes(c) ? lot[c] : -1 - k * bw - i; }
+      const sol = PA.WFC.roofs(q, PA.hashInt(T.seed, 0x7b0 + stats.blocks));
+      stats.blocks++;
+      if (sol.ok) stats.restarts.push(sol.restarts); else { stats.failed++; stats.restarts.push(21); }
+      for (let k = 0; k < bd; k++) for (let i = 0; i < bw; i++) { const c = (k0 + k) * w + i0 + i; if (cells.includes(c)) tops[c] = sol.ok ? sol.tops[k * bw + i] : { type: 'flat', h: qy(gAt[c] + 4) }; }
+      yield 'roofs';
+    }
+    const built = [];
+    for (const L of Lt.lots) {
+      if (L.kind === 'gap' || L.kind === 'yard') continue;
+      const cs = [];
+      for (let k = L.z; k < L.z + L.d; k++) for (let i = L.x; i < L.x + L.w; i++) cs.push(k * w + i);
+      let h = Math.max(...cs.map((c) => (tops[c] ? tops[c].h : 0))), g0 = Math.min(...cs.map((c) => gAt[c])), g1 = Math.max(...cs.map((c) => gAt[c]));
+      const cap = Math.min(...cs.map((c) => Math.min(nearTop[c], sight(c % w, (c / w) | 0))));
+      h = Math.min(h, cap);
+      if (h < g1 + 2.5) continue;
+      const types = {};
+      for (const c of cs) if (tops[c]) types[tops[c].type] = (types[tops[c].type] || 0) + 1;
+      const roof = Object.keys(types).sort((a, b) => types[b] - types[a])[0] || 'flat';
+      built.push(building(B, F, L, qy(h), g0, roof, cs.map((c) => tops[c] && tops[c].type), r, w));
+    }
+    return { S, lots: Lt, stats, built };
+  }
+
+  // a building on a lot: walls of its kind's material, flush glazing in rows a storey apart, a door to the lane, and
+  // its roof: flat with a parapet or a tank, or pitched in steps (slab, that slides you off), chimneys smoking
+  const MATS = { cottage: [['lime', 0], ['lime', 1], ['brick', 0]], tenement: [['brick', 0], ['brick', 1], ['brick', 2]], warehouse: [['brick', 1], ['plate', 0], ['brick', 3]], tower: [['brick', 0], ['brick', 3]] };
+  function building(B, F, L, top, g0, roof, types, r, gw) {
+    const CELL = 2, s0 = L.z * CELL, s1 = (L.z + L.d) * CELL, t0 = -W + L.x * CELL, t1 = -W + (L.x + L.w) * CELL, inset = 0.5;
+    const a0 = s0 + inset, a1 = s1 - inset, b0 = t0 + inset, b1 = t1 - inset, y0 = qd(g0 - 1.5), m = r.pick(MATS[L.kind] || MATS.tenement);
+    const box = (sa, sb, ta, tb, ya, yb) => F.box ? F.box(sa, sb, ta, tb, ya, yb) : (() => { const R = F.rect(sa, sb, ta, tb); return [R.x0, ya, R.z0, R.x1, yb, R.z1]; })();
+    B.put(box(a0, a1, b0, b1, y0, top), cell(m[0], m[1]));
+    // glazing: rows a storey apart on the long faces, flush
+    const storey = L.kind === 'warehouse' ? 4 : 3;
+    for (let y = qd(g0 + 1.25); y + 1.5 < top - 0.5; y += storey) {
+      for (let s = a0 + 1; s + 1 <= a1 - 0.5; s += 2) { B.put(box(s, s + 1, b0, b0 + 0.5, y, y + 1.5), cell('glass', 0)); B.put(box(s, s + 1, b1 - 0.5, b1, y, y + 1.5), cell('glass', 0)); }
+      for (let t = b0 + 1; t + 1 <= b1 - 0.5; t += 2) { B.put(box(a0, a0 + 0.5, t, t + 1, y, y + 1.5), cell('glass', 0)); }
+    }
+    // a door on the face to the sea, dark
+    const dt = sn((b0 + b1) / 2 - 0.5);
+    B.put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), cell('plate', 5));
+    if (roof === 'pitched') {
+      const along = a1 - a0 >= b1 - b0, n = Math.floor((along ? b1 - b0 : a1 - a0) / 2 / XZ);
+      for (let j = 0; j < n; j++) {
+        const y = top + j * YL, d = j * XZ;
+        const q = along ? box(a0, a1, b0 + d, b1 - d, y, y + YL) : box(a0 + d, a1 - d, b0, b1, y, y + YL);
+        const nrm = along ? [F.b[0], F.b[1]] : [F.a[0], F.a[1]];
+        B.put(q, cell('iron', 4), j < n - 1 ? nrm : null);
+      }
+    } else {
+      // a parapet round a flat roof, or its leads bare
+      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) B.put(q, cell('brick', 3));
+      if (types.includes('tank') || (L.kind === 'warehouse' && r.chance(0.4))) { const s = sn(a0 + 1 + r.range(0, Math.max(0, a1 - a0 - 4))), t = sn(b0 + 1 + r.range(0, Math.max(0, b1 - b0 - 4))); B.put(box(s, s + 2, t, t + 2, top + 1, top + 2.5), cell('plate', 1)); for (const [u, v] of [[s, t], [s + 1.5, t], [s, t + 1.5], [s + 1.5, t + 1.5]]) B.put(box(u, u + 0.5, v, v + 0.5, top, top + 1), cell('iron', 0)); }
+      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); B.put(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
+    }
+    // chimneys, smoking
+    const nch = L.kind === 'cottage' ? 1 : L.kind === 'warehouse' ? r.int(0, 1) : r.int(1, 2);
+    for (let k = 0; k < nch; k++) {
+      const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' ? 1.75 : 1) + r.range(0, 0.75));
+      B.put(box(s, s + 1, t, t + 0.5, top, hh - 0.25), cell('brick', r.int(0, 2))); B.put(box(s, s + 1, t, t + 0.5, hh - 0.25, hh), cell('brick', 3));
+      if (r.chance(0.6)) { const [x, z] = F.at(s + 0.5, t + 0.25); B.prop({ type: 'smoke', x, y: hh, z, h: 9, w: 0.3 }); }
+    }
+    return { lot: L, top, g0 };
+  }
+
+  // a way's boxes as what they are: its tops brick (a tenement's flush glazing on their faces), its catches lower roofs,
+  // its rungs and bars iron; over its tops and along its moves the hill cut back, so nothing of it is buried; under the
+  // crux, a pit where the ground is not ten metres down, walled round where a lane comes by it
+  function cutRoute(B, H, q) {
+    const ground = groundOf(H.T), boxes = routeBoxes(q), crux = q.route.crux;
+    for (const b of boxes) { const a = b.a, g = gmax(ground, a); if (g > a[4] - 0.25) B.put([a[0] - 0.5, a[4], a[2] - 0.5, a[3] + 0.5, qy(g + 1.5), a[5] + 0.5], AIR); }
+    for (const m of q.inst.moves) for (const a of m.keepout || []) { const g = gmax(ground, a); if (g > a[1]) B.put([a[0], a[1], a[2], a[3], qy(Math.max(a[4], g + 1)), a[5]], AIR); }
+    for (const p of crux) {
+      const L = p.m.landing, y = p.m.y0, a = p.F.box(-1, L.s1, -(L.w || 2) / 2 - 2.5, (L.w || 2) / 2 + 2.5, y - 10.5, y);
+      if (gmax(ground, a) > y - 10.25) { const g = gmax(ground, a); B.put([a[0], qd(y - 10.5), a[2], a[3], qy(g + 2), a[5]], AIR); q.pit = a; }
+    }
+  }
+  function dressRoute(B, H, q) {
+    const F = H.F, ground = groundOf(H.T), boxes = routeBoxes(q), base = (a) => qd(Math.max(a[1], gmin(ground, a) - 1.5));
+    for (const b of boxes) {
+      const a = b.a, catchy = b.role === 'catch', tone = PA.hashInt(Math.round(a[0] * 2), Math.round(a[2] * 2)) % 3;
+      B.put([a[0], base(a), a[2], a[3], a[4], a[5]], catchy ? cell('lime', 1) : cell('brick', tone));
+      if (a[4] - base(a) > 4) for (let y = qd(base(a) + 2.5); y + 1.5 < a[4] - 1; y += 3) {
+        for (let x = a[0] + 0.5; x + 1 <= a[3] - 0.5; x += 2) { B.put([x, y, a[2], x + 1, y + 1.5, a[2] + 0.5], cell('glass', 0)); B.put([x, y, a[5] - 0.5, x + 1, y + 1.5, a[5]], cell('glass', 0)); }
+        for (let z = a[2] + 0.5; z + 1 <= a[5] - 0.5; z += 2) { B.put([a[0], y, z, a[0] + 0.5, y + 1.5, z + 1], cell('glass', 0)); B.put([a[3] - 0.5, y, z, a[3], y + 1.5, z + 1], cell('glass', 0)); }
+      }
+      B.put([a[0], a[4] - 0.25, a[2], a[3], a[4], a[5]], catchy ? cell('plate', 4) : cell('iron', 4));
+    }
+    for (const b of q.inst.boxes) if (b.kind === 'thin') B.thin(b.a, b.role === 'bar' ? 'bar' : 'rung');
+    // the way in: a ladder up from the lane where its first top stands over it
+    const pin = q.route.parts.find((p) => p.role === 'in');
+    if (pin) {
+      const a = pin.m.boxes[0].a, Fp = P.frame(pin.F ? pin.F.at(0, 0) : [a[0], a[2]], pin.F ? pin.F.d : F.a), g = gmax(ground, a);
+      if (g - a[4] > 0.75) {
+        const F0 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d);
+        for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) B.thin(F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
+      } else if (a[4] - g > 0.75) {
+        const F0 = P.frame(pin.m.F.at(-(pin.len || 5), 0), [-pin.m.F.d[0], -pin.m.F.d[1]]);
+        for (let y = a[4] - PITCH; y >= g + 0.3; y -= PITCH) B.thin(F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
+        for (const k of [-0.35, 0.3]) B.thin(F0.box(0, 0.07, k, k + 0.05, qy(g), a[4] - 0.5), 'rung');
+        void Fp;
+      }
+    }
+    // a lamp at the start and over the rest
+    for (const p of q.route.parts) if (p.role === 'in' || p.role === 'rest') { const a = p.m.boxes[0].a; B.prop({ type: 'lamp', x: (a[0] + a[3]) / 2, y: a[4] + 2.2, z: (a[2] + a[5]) / 2, s: 1.6 }); }
+  }
+  const gmin = (G, a) => { let g = 1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.min(g, G(x, z)); return g; };
+
+  // a landmark built as it is drawn from afar
+  const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
+  function dressLand(B, L) { for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick))); }
+
+  // ------------------------------------------------------------------ attach: the town as the harbour holds it
+  function attach(H) {
+    const F = H.F, T = H.T, Z = new Lazy();
+    let smax = 0;
+    for (let t = -W; t <= W; t += 4) smax = Math.max(smax, H.cliffAt(t).s);
+    const rect = F.rect(-2, smax + 16, -W - 4, W + 4);
+    H.area(-2, smax + 16, -W - 4, W + 4);
+    Z.add('town', rect, 1, function* () {
+      const t0 = Date.now(), ps = places(H), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone));
+      const res = [], B = new Build(T, PA.hashInt(T.seed, 0x70e2), 'town'), r = new PA.RNG(PA.hashInt(T.seed, 0x70e3));
+      yield* routes(H, ps, LS, res);
+      // (cuts and pits first, then the town, then the ways and the landmarks over it)
+      for (const q of res) cutRoute(B, H, q);
+      const fab = yield* fabric(H, B, res, LS, r);
+      for (const q of res) dressRoute(B, H, q);
+      for (const L of LS) dressLand(B, L);
+      const pieces = B.pieces({ id: 'town' });
+      return { pieces, res, fabric: fab, lands: LS, ms: Date.now() - t0 };
+    });
+    T.zoneJobs = (T.zoneJobs || []).concat(Z.jobs);
+    Z.F = F;
+    return Z;
+  }
+
+  PA.ZonesTown = { WHY, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
