@@ -125,7 +125,7 @@
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, LOAD) || want[0];
           if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
