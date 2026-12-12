@@ -71,7 +71,7 @@
           float bumpK = 0.6;
           #ifdef PA_STONE
           // (Reforged: deeper shade, and the relief of every stone catching the sun)
-          shadeK *= 1.0 - 0.1 * uDetail; bumpK += 1.1 * uDetail;
+          shadeK *= 1.0 - 0.1 * uDetail; bumpK += 0.8 * uDetail;
           #endif
           float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
@@ -123,7 +123,7 @@
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.75 },
     sketch: { name: 'Sketchbook', bevel: 0.7, jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
     gouache: { name: 'Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
-    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0.32, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0.5, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
     riso: { name: 'Riso', bevel: 0.6, jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
   };
   const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'riso', 'reforged'];

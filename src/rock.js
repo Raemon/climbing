@@ -329,7 +329,7 @@
       vec3 w = mix(L.wall, lean > 0.0 ? warm : cool, abs(lean) * 0.45);
       L.wall = paTone(w, v, s);
       L.soil = paTone(L.soil, 1.0 + k * (0.14 * (n1 - 0.5) + 0.1 * (h.y - 0.5)), 1.0 + k * 0.2 * (h.z - 0.5));
-      L.grass = paTone(L.grass, 1.0 + k * (0.12 * (n2 - 0.5) + 0.1 * (h.w - 0.5)), 1.0 + k * 0.24 * (n1 - 0.5));
+      L.grass = paTone(L.grass, 1.0 + k * (0.12 * (n2 - 0.5) + mix(0.1, 0.04, uDetail) * (h.w - 0.5)), 1.0 + k * mix(0.24, 0.12, uDetail) * (n1 - 0.5));
     }
 
     // ---- the pen. Ink is near black, warmed a little by what it is drawn on.
@@ -537,6 +537,11 @@
     vec3 paTq(vec3 p, vec3 n){ return (floor((p - n * 0.004) * PA_TX) + 0.5) / PA_TX; }
     vec2 paTq2(vec2 w){ return (floor(w * PA_TX) + 0.5) / PA_TX; }
     float paTH(vec3 q, float s){ return paH3(floor(q * PA_TX) + s); }
+    // a texel's draw, clumped with its neighbours' so the texture reads as patches, not salt and pepper
+    float paTN(vec3 q, float s){ return mix(paTH(q, s), paN3(q * PA_TX * 0.4 + s), 0.65); }
+    // how much of a mark s metres across is drawn: only once it is big enough to read easily, well before it is too
+    // small to see, so a face never turns to grain
+    float paVisR(float s){ return smoothstep(2.5, 8.0, s / paPx); }
     // stones laid on a face, sc metres apart (across, up): x how far in from the stone's edge, y its own draw,
     // zw from here to its middle (metres)
     vec4 paStones(vec2 w, vec2 sc, float jit, float seed){
@@ -553,45 +558,47 @@
       float gr = clamp(1.0 - rk.x - rk.y - rk.z - rk.w, 0.0, 1.0);
       vec2 sc = rk.x * vec2(0.36, 0.085) + rk.y * vec2(0.32, 0.15) + rk.z * vec2(0.22, 0.18) + rk.w * vec2(0.12, 0.38) + gr * vec2(0.26, 0.2);
       if (top > 0.5) sc = vec2(sqrt(sc.x * sc.y) * 1.25);
-      return sc * (v < 0.3 ? 2.4 : v > 0.86 ? 0.6 : 1.0);
+      return sc * (v < 0.3 ? 2.4 : v > 0.93 ? 0.8 : 1.0);
     }
     vec3 paRockRF(vec3 q, vec2 w, vec2 wr, float top, vec4 bh, PaPal L, inout float h, inout float hi){
       vec4 rk = L.rock; float gr = clamp(1.0 - rk.x - rk.y - rk.z - rk.w, 0.0, 1.0);
       vec2 sc = paStoneSc(rk, top, bh.w);
-      float jit = 0.9 - 0.35 * rk.w - 0.3 * rk.y, seed = floor(bh.x * 7.0);
+      float jit = 0.85 - 0.35 * rk.w - 0.3 * rk.y, seed = 0.0;
       vec4 st = paStones(w, sc, jit, seed);
-      float sv = paVis(min(sc.x, sc.y) * 0.7), tv = paVis(1.3 / PA_TX);
+      float sv = paVisR(min(sc.x, sc.y) * 0.7), tv = paVisR(1.0 / PA_TX);
       vec3 W = L.wall;
       // the stone's own shade, warmer or cooler
       float sd = st.y, s2 = fract(sd * 13.7), s3 = fract(sd * 71.3), odd = fract(sd * 37.1);
       vec3 warm = mix(W, L.soil, 0.5), cool = paTone(W, 1.0, 0.35);
-      vec3 sc_ = paTone(mix(W, s2 > 0.5 ? warm : cool, abs(s2 - 0.5) * 0.8), 0.86 + 0.26 * sd, 0.85 + 0.3 * s3);
+      vec3 sc_ = paTone(mix(W, s2 > 0.5 ? warm : cool, abs(s2 - 0.5) * 0.3), 0.94 + 0.12 * sd, 0.9 + 0.2 * s3);
       // sandstone: the stones take the colour of the bed their middle lies in
       float bed = paHash(vec2(floor((q.y + st.w) * 2.6 + paN3(q * 0.2) * 2.0), 5.0));
       sc_ = mix(sc_, bed < 0.35 ? paTone(sc_, 0.86, 1.12) : bed > 0.7 ? paTone(sc_, 1.12, 0.7) : sc_, rk.y * (1.0 - top * 0.5));
       // now and then an odd stone: of the rock's accent, or pale
-      sc_ = mix(sc_, mix(W, L.acc, 0.5), step(0.95, odd) * 0.75);
-      sc_ = mix(sc_, paTone(W, 1.28, 0.5), step(0.9, odd) * step(odd, 0.95) * 0.8);
+      sc_ = mix(sc_, mix(W, L.acc, 0.35), step(0.975, odd) * 0.6);
+      sc_ = mix(sc_, paTone(W, 1.18, 0.6), step(0.94, odd) * step(odd, 0.975) * 0.6);
       // lit along the stone's upper edges and dark along its lower, dark joints between
       float mw = (0.011 + 0.008 * (rk.w + gr)) * (top > 0.5 ? 1.3 : 1.0), bw = mw + 0.026;
       float joint = step(st.x, mw), rim = step(st.x, bw) * (1.0 - joint);
       float ld = top > 0.5 ? dot(normalize(-st.zw + 1e-5), vec2(-0.6, 0.8)) : dot(normalize(-st.zw + 1e-5), vec2(-0.35, 0.94));
-      vec3 c = sc_ * (1.0 + rim * 0.24 * clamp(ld * 1.8, -1.0, 1.0));
-      vec3 jc = paTone(W, 0.45, 1.2);
+      vec3 c = sc_ * (1.0 + rim * 0.15 * clamp(ld * 1.8, -1.0, 1.0));
+      vec3 jc = paTone(W, 0.72, 1.05);
       c = mix(c, jc, joint);
       // cracks wandering across the stones, more of them in a block that is one slab
-      float cn = paN3(q * vec3(1.3, 0.7, 1.3) + 21.0), cm = step(0.58 - (bh.w < 0.3 ? 0.3 : 0.0), paN3(q * 0.22 + 31.0));
-      c = mix(c, jc, step(abs(cn - 0.5), 0.016) * cm * paVis(0.06));
-      vec3 col = mix(W * 0.93, c, sv);
+      float cn = paN3(q * vec3(1.3, 0.7, 1.3) + 21.0), cm = step(0.72 - (bh.w < 0.3 ? 0.22 : 0.0), paN3(q * 0.22 + 31.0));
+      c = mix(c, jc, step(abs(cn - 0.5), 0.013) * cm * paVisR(0.06));
+      vec3 col = mix(W * 0.95, c, sv);
       // the texels: each a little lighter or darker, blotched at a hand's span, specked dark and light as the rock is
-      float t1 = paTH(q, 0.5), t2 = paTH(q, 17.3), t3 = paTH(q, 41.9), blot = paN3(q * 6.0 + 3.0);
-      col *= mix(1.0, 0.88 + 0.24 * t1, tv) * mix(1.0, 0.9 + 0.2 * blot, paVis(0.1));
-      float dk = step(0.955 - 0.06 * gr - 0.04 * rk.w, t2) * tv, lt = step(t2, 0.03 + 0.05 * gr + 0.03 * rk.z) * tv;
-      col = mix(col, paTone(col, 0.6, 1.2), dk * 0.85);
-      col = mix(col, paTone(col, 1.32, 0.55), lt * 0.8);
+      float t1 = paTN(q, 0.5), t2 = paTH(q, 17.3), t3 = paTN(q, 41.9), blot = paN3(q * 6.0 + 3.0);
+      col *= mix(1.0, 0.93 + 0.14 * t1, tv) * mix(1.0, 0.94 + 0.12 * blot, paVisR(0.1));
+      // a few specks, dark and pale, as the rock has them; kept off the joints and rims so a stone's shape stays clear
+      float clear = (1.0 - rim) * (1.0 - joint);
+      float dk = step(0.985 - 0.02 * gr - 0.01 * rk.w, t2) * tv * clear, lt = step(t2, 0.01 + 0.015 * gr + 0.01 * rk.z) * tv * clear;
+      col = mix(col, paTone(col, 0.72, 1.1), dk * 0.6);
+      col = mix(col, paTone(col, 1.2, 0.7), lt * 0.5);
       // granite's feldspar: warm crystals among the grey; slate's sheen: faint cool streaks along the plates
-      col = mix(col, paTone(mix(col, L.soil, 0.45), 1.12, 1.3), step(0.8, t3) * gr * tv * 0.7);
-      col = mix(col, paTone(col, 1.1, 0.6), step(0.86, paN3(vec3(q.x * 2.0, q.y * 40.0, q.z * 2.0))) * rk.x * (1.0 - top) * tv * 0.6);
+      col = mix(col, paTone(mix(col, L.soil, 0.35), 1.06, 1.15), step(0.72, t3) * gr * tv * 0.45);
+      col = mix(col, paTone(col, 1.06, 0.7), step(0.88, paN3(vec3(q.x * 2.0, q.y * 40.0, q.z * 2.0))) * rk.x * (1.0 - top) * tv * 0.4);
       // the relief (smooth, so the light runs over each stone's face): stones domed, joints sunk
       vec4 sr = paStones(wr, sc, jit, seed);
       h += (smoothstep(0.0, bw + 0.02, sr.x) * 0.012 - 0.004) * sv;
@@ -600,48 +607,54 @@
     }
     // moss of many greens, a texel at a time
     vec3 paMossRF(vec3 q, PaPal L){
-      float t = paTH(q, 8.1), t2 = paTH(q, 29.3);
-      vec3 m = paTone(L.grass, 0.68 + 0.3 * t, 0.9 + 0.3 * paN3(q * 5.0));
-      m = mix(m, paTone(L.grass * vec3(1.15, 1.1, 0.7), 0.95, 0.9), step(0.9, t2) * 0.7);
-      return mix(paTone(L.grass, 0.8, 0.95), m, paVis(1.3 / PA_TX));
+      float t = paTN(q, 8.1), t2 = paTH(q, 29.3);
+      vec3 m = paTone(L.grass, 0.74 + 0.16 * t, 0.92 + 0.16 * paN3(q * 5.0));
+      m = mix(m, paTone(L.grass * vec3(1.15, 1.1, 0.7), 0.92, 0.9), step(0.95, t2) * 0.5);
+      return mix(paTone(L.grass, 0.82, 0.95), m, paVisR(1.0 / PA_TX));
     }
     // how much grass covers the ground here (amt: the stretch's green)
     float paGrassCov(vec3 q, float amt){
-      float g0 = paN3(q * 0.3 + 11.0) * 0.5 + paN3(q * 1.6 + 2.0) * 0.3 + mix(0.5, paN3(q * 9.0), paVis(0.1)) * 0.2;
+      float g0 = paN3(q * 0.3 + 11.0) * 0.55 + paN3(q * 1.6 + 2.0) * 0.32 + mix(0.5, paN3(q * 9.0), paVisR(0.1)) * 0.13;
       return step(1.0 - amt, g0) * step(0.005, amt);
     }
     // grass: many greens, some texels dried toward straw, some deep among the blades, and flowers
     vec3 paGrassRF(vec3 q, PaPal L){
-      float tv = paVis(1.3 / PA_TX), t1 = paTH(q, 3.1), t2 = paTH(q, 9.7), cl = paN3(q * 3.0 + 5.0);
-      vec3 g = L.grass * mix(1.0, 0.8 + 0.4 * t1, tv) * (0.88 + 0.24 * mix(0.5, cl, paVis(0.1)));
-      g = mix(g, paTone(L.grass * vec3(1.2, 1.1, 0.62), 1.15, 0.85), step(0.87, t2) * 0.7 * tv);
-      g = mix(g, paTone(L.grass, 0.55, 1.2), step(t2, 0.1) * 0.8 * tv);
-      float fl = step(1.0 - 0.035 * L.more.x, paTH(q, 55.5)) * step(0.45, paN3(q * 1.1 + 7.0));
+      float tv = paVisR(1.0 / PA_TX), t1 = paTN(q, 3.1), t2 = paTH(q, 9.7), cl = paN3(q * 3.0 + 5.0);
+      // the green in broad clumps, the texels only a little off one another, a few dry blades and deep shadows among them
+      vec3 g = L.grass * mix(1.0, 0.92 + 0.16 * t1, tv) * (0.9 + 0.2 * mix(0.5, cl, paVisR(0.1)));
+      g = mix(g, paTone(L.grass * vec3(1.15, 1.08, 0.7), 1.08, 0.85), step(0.95, t2) * 0.5 * tv);
+      g = mix(g, paTone(L.grass, 0.7, 1.1), step(t2, 0.05) * 0.6 * tv);
+      float fl = step(1.0 - 0.025 * L.more.x, paTH(q, 55.5)) * step(0.5, paN3(q * 1.1 + 7.0));
       return mix(g, L.flower * (0.85 + 0.3 * t1), fl * tv);
     }
     // earth: texels of many browns, dark clods and pale grit, pebbles with a lit top, layered in a bank
     vec3 paSoilRF(vec3 q, vec2 w, float bank, PaPal L){
-      float tv = paVis(1.3 / PA_TX), t1 = paTH(q, 1.3), t2 = paTH(q, 7.9), cl = paN3(q * 4.0 + 2.0);
-      vec3 s = L.soil * mix(1.0, 0.84 + 0.32 * t1, tv) * (0.88 + 0.24 * mix(0.5, cl, paVis(0.08)));
+      float tv = paVisR(1.0 / PA_TX), t1 = paTN(q, 1.3), t2 = paTH(q, 7.9), cl = paN3(q * 4.0 + 2.0);
+      vec3 s = L.soil * mix(1.0, 0.92 + 0.16 * t1, tv) * (0.92 + 0.16 * mix(0.5, cl, paVisR(0.08)));
       s *= 1.0 + bank * 0.1 * (paHash(vec2(floor(q.y * 14.0 + paN3(q * 2.0) * 2.0), 3.0)) - 0.5) * paVis(0.07);
-      s = mix(s, paTone(s, 0.62, 1.2), step(0.9, t2) * tv);
-      s = mix(s, paTone(s, 1.3, 0.45), step(t2, 0.05) * tv);
-      vec4 pb = paStones(w + 3.7, vec2(0.075), 0.9, 3.0);
-      float on = step(0.8, pb.y) * paVis(0.04), pr = step(0.012, pb.x);
+      s = mix(s, paTone(s, 0.72, 1.1), step(0.975, t2) * tv * 0.5);
+      s = mix(s, paTone(s, 1.2, 0.55), step(t2, 0.025) * tv * 0.7);
+      vec4 pb = paStones(w + 3.7, vec2(0.09), 0.9, 3.0);
+      float on = step(0.86, pb.y) * paVisR(0.05), pr = step(0.012, pb.x);
       vec3 pc = paTone(L.wall, 1.0 + 0.3 * fract(pb.y * 7.0), 0.55) * (1.0 + 0.25 * step(pb.x, 0.03) * clamp(-pb.w * 30.0, -1.0, 1.0));
       return mix(s, pc, on * pr);
     }
     // the whole surface of a block of the mountain, Reforged: P the point, w where on the face, top: a top or a face
     vec3 paSurfRF(vec3 P, vec3 N, vec2 w, float top, vec3 bc, vec4 bh, PaPal L, float earth, float moss, float hold, inout float h, inout float hi){
-      vec3 q = paTq(P, N); vec2 wq = paTq2(w);
-      vec3 r = paRockRF(q, wq, w, top, bh, L, h, hi);
-      float lw = 0.75 * paLichen(q, wq, L.more.y) * (1.0 - hold) * mix(1.0, step(0.35, paTH(q, 4.4)), paVis(1.3 / PA_TX));
-      r = mix(r, paTone(L.acc, 0.85 + 0.3 * paTH(q, 4.4), 0.8), lw);
+      vec3 q = paTq(P, N); vec2 wq = paTq2(w); float h0 = h, hi0 = hi;
+      // slab, rubble or cobble by the lie of the rock over a few metres (whole blocks at a time), so neighbouring
+      // blocks mostly share their stones and the joints run on from one to the next
+      vec3 r = paRockRF(q, wq, w, top, vec4(bh.xyz, paN3(bc * 0.3 + 5.0) * 1.4 - 0.2), L, h, hi);
+      // lichen: small, close to the rock's own colour, and only where it can be made out
+      float lw = 0.45 * paLichen(q, wq, L.more.y * 0.6) * (1.0 - hold) * step(0.3, paTH(q, 4.4)) * paVisR(0.06);
+      r = mix(r, paTone(mix(L.acc, r, 0.35), 0.9 + 0.15 * paTH(q, 4.4), 0.75), lw);
       // moss creeping over the stones in patches, thicker on tops
-      float mm = paN3(q * 2.2 + 13.0) * 0.55 + paN3(q * 7.0 + 1.0) * 0.3 + mix(0.5, paTH(q, 8.8), paVis(1.3 / PA_TX)) * 0.15;
+      float mm = paN3(q * 2.2 + 13.0) * 0.6 + paN3(q * 7.0 + 1.0) * 0.3 + mix(0.5, paTH(q, 8.8), paVisR(1.0 / PA_TX)) * 0.1;
       float mo = step(1.0 - moss * (top > 0.5 ? 0.6 : 0.34) * (1.0 - hold), mm) * step(0.005, moss);
       r = mix(r, paMossRF(q, L), mo); h += mo * 0.006;
       if (earth < 0.01) return r;
+      // (earth does not take the relief of the stones it covers)
+      h = h0 + (h - h0) * (1.0 - earth); hi = hi0 + (hi - hi0) * (1.0 - earth);
       vec3 e = paSoilRF(q, wq, 1.0 - top, L);
       if (top > 0.5) e = mix(e, paGrassRF(q, L), paGrassCov(q, moss));
       else { // a bank of earth: the grass hangs a few ragged texels down from the block's top
@@ -724,10 +737,12 @@
               float sg = paN3(PB * 0.6 + 4.0) * 0.55 + paN3(PB * 2.3 + 1.0) * 0.25 + paN3(PB * 9.0) * 0.2;
               float sw = sg + 0.18 + (paN3(PB * vec3(1.5, 6.0, 1.5)) - 0.5) * 0.25, tw = 1.12 - 0.1 * L.cov.y;
               float snow = L.cov.y * mix(step(tw, sw) * smoothstep(-0.35, -0.1, up), step(0.38 - 0.25 * L.cov.y, sg), topW);
-              col = mix(col, vec3(0.86, 0.9, 0.98) * (0.95 + 0.08 * bh.y) * (1.0 + uDetail * paVis(1.3 / PA_TX) * (0.06 * paTH(paTq(P, N), 6.0) - 0.03)), snow);
+              col = mix(col, vec3(0.86, 0.9, 0.98) * (0.95 + 0.08 * bh.y) * (1.0 + uDetail * paVisR(1.0 / PA_TX) * (0.05 * paTN(paTq(P, N), 6.0) - 0.025)), snow);
               paHi = mix(paHi, 0.8 * paStipple(topW > 0.5 ? tuv : wuv, 0.05, 0.003, 0.3, 17.0), snow);
               // sulfur crusts round the vents
               float sf = L.cov.z * step(0.6, paN3(PB * 0.7 + 21.0) * 0.6 + paN3(PB * 3.1) * 0.4) * step(0.5 - 0.35 * topW, bh.z) * (1.0 - hold);
+              // (Reforged: a crust in patches over the stones, its colour leaning to the rock's, not a block of flat yellow)
+              if (uDetail > 0.5) sf *= 0.7 * mix(1.0, step(0.42, paTN(paTq(P, N), 23.0)), paVisR(1.0 / PA_TX));
               col = mix(col, L.acc * (0.9 + 0.2 * bh.w), sf * 0.85);
               // wet rock is darker; puddles stand on wet ground
               float wet = max(L.cov.w, uWet);
@@ -751,7 +766,7 @@
                 float aq = floor(along * PA_TX * 0.5), xq = floor(across * PA_TX), bd = floor(xq / 4.0);
                 float gl = paHash(vec2(floor(aq / (2.0 + 6.0 * paHash(vec2(xq, 1.0)))), xq));
                 float wt = (0.86 + 0.28 * paHash(vec2(bd, 3.1))) * (0.92 + 0.16 * paH3(vec3(aq, xq, 7.0))) * (1.0 - 0.28 * step(0.82, gl)) * (1.0 - 0.3 * step(3.5, mod(xq, 4.0)) * paVis(0.2));
-                diffuseColor.rgb *= mix(1.0, wt, paVis(1.3 / PA_TX));
+                diffuseColor.rgb *= mix(1.0, wt, paVisR(1.0 / PA_TX));
               }
               paH = gr * 0.004; paHi = 0.45 * paStep(0.66, gr) * paVis(0.03) * paInkK;
               diffuseColor.rgb = mix(diffuseColor.rgb, paTone(diffuseColor.rgb, 1.2, 0.35), 0.35 * max(up, 0.0));
@@ -777,22 +792,22 @@
                 vec3 q = paTq(P, N); float suq = an.x > an.z ? q.z : q.x;
                 vec2 gq = flat_ > 0.5 ? vec2(q.x + 0.5 * mod(floor(q.z / 0.5), 2.0), q.z / 0.5) : vec2(suq + 0.5 * mod(floor(q.y / 0.25), 2.0), q.y / 0.25);
                 vec2 qi = floor(gq), qf = fract(gq);
-                float ex = min(qf.x, 1.0 - qf.x), ey = min(qf.y, 1.0 - qf.y) * sy, tv = paVis(1.3 / PA_TX), sv = paVis(0.15);
+                float ex = min(qf.x, 1.0 - qf.x), ey = min(qf.y, 1.0 - qf.y) * sy, tv = paVisR(1.0 / PA_TX), sv = paVisR(0.15);
                 float mj = step(min(ex, ey), 0.016);
-                vec3 base = diffuseColor.rgb, st = paTone(base, 0.82 + 0.32 * paHash(qi + 0.5), 0.75 + 0.5 * paHash(qi + 3.7));
+                vec3 base = diffuseColor.rgb, st = paTone(base, 0.88 + 0.22 * paHash(qi + 0.5), 0.82 + 0.36 * paHash(qi + 3.7));
                 float lit = step((1.0 - qf.y) * sy, 0.045) + 0.6 * step(qf.x, 0.045) - step(qf.y * sy, 0.04) - 0.6 * step(1.0 - qf.x, 0.04);
-                st *= 1.0 + 0.17 * clamp(lit, -1.0, 1.0) * sv;
-                float t1 = paTH(q, 2.2), t2 = paTH(q, 12.9);
-                st *= mix(1.0, 0.88 + 0.24 * t1, tv) * (0.9 + 0.2 * mix(0.5, paN3(q * 7.0 + vec3(qi, 1.0)), paVis(0.1)));
-                st = mix(st, paTone(st, 0.6, 1.15), step(0.955, t2) * tv);
-                st = mix(st, paTone(st, 1.25, 0.6), step(t2, 0.03) * tv);
+                st *= 1.0 + 0.13 * clamp(lit, -1.0, 1.0) * sv;
+                float t1 = paTN(q, 2.2), t2 = paTH(q, 12.9);
+                st *= mix(1.0, 0.94 + 0.12 * t1, tv) * (0.93 + 0.14 * mix(0.5, paN3(q * 7.0 + vec3(qi, 1.0)), paVisR(0.1)));
+                st = mix(st, paTone(st, 0.72, 1.1), step(0.985, t2) * tv * 0.7);
+                st = mix(st, paTone(st, 1.18, 0.7), step(t2, 0.012) * tv * 0.6);
                 // a crack across some stones, a chip out of some corners
                 float ck = step(abs(paN3(q * vec3(2.2, 1.4, 2.2) + vec3(qi, 3.0)) - 0.5), 0.02) * step(0.6, paHash(qi + 9.1));
-                float chip = step(length(vec2(min(qf.x, 1.0 - qf.x), min(qf.y, 1.0 - qf.y) * sy)), 0.05) * step(0.7, paHash(qi + floor(qf * 2.0) + 4.4));
-                st = mix(st, paTone(base, 0.5, 1.1), max(ck, chip * 0.6) * paVis(0.05));
-                vec3 mortar = paTone(base, 1.06, 0.3) * mix(1.0, 0.86 + 0.28 * t1, tv);
+                float chip = step(length(vec2(min(qf.x, 1.0 - qf.x), min(qf.y, 1.0 - qf.y) * sy)), 0.05) * step(0.85, paHash(qi + floor(qf * 2.0) + 4.4));
+                st = mix(st, paTone(base, 0.6, 1.05), max(ck * 0.8, chip * 0.45) * paVisR(0.05));
+                vec3 mortar = paTone(base, 1.04, 0.3) * mix(1.0, 0.94 + 0.12 * t1, tv);
                 mortar = mix(mortar, paMossRF(q, L), step(1.0 - L.cov.x * 0.6, paN3(q * 3.0 + 1.0)) * step(0.005, L.cov.x));
-                c = mix(c, mix(st, mortar, mj), paVis(0.05));
+                c = mix(c, mix(st, mortar, mj), paVisR(0.05));
                 arris = 0.0;
               }
               float mo = step(1.0 - L.cov.x * 0.4, paN3((vb + 0.5) * 0.45 + 3.0) * 0.6 + up * 0.3 + sh2 * 0.2) * paVis(0.25);
