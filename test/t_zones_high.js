@@ -99,7 +99,7 @@ if (FULL) for (const seed of [1013, 2026, 7]) {
   const hit = [];
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (boxes[i].B.some((a) => boxes[j].B.some((b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5]))) hit.push(boxes[i].id + '/' + boxes[j].id);
   const sites = [...H.sites.values()].reduce((a, s) => a + s.length, 0);
-  check(seed + ': stitched: ' + built + ' high zones built and placed, ' + stub + ' stubbed by canonical instances, ' + walk + ' joined on foot; ' + sites + ' pieces', built >= 7 && !off.length, off);
+  check(seed + ': stitched: ' + built + ' high zones built and placed, ' + stub + ' stubbed by canonical instances, ' + walk + ' joined on foot; ' + sites + ' pieces', built === Object.values(G.nodes).filter((n) => n.place && ZH.PLACES[n.place]).length && built >= 5 && !off.length, off);
   check(seed + ': stitched: no two high zones in each other\'s way', !hit.length, hit);
 }
 
