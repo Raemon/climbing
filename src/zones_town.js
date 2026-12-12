@@ -59,7 +59,7 @@
   // where the route goes: moved so its move up stands at the cliff; null if its tops will not stand clear of the ground
   // (or of what is taken), the way in is not on the ground of the town, or it leaves the town; or, the first times, a
   // rise that would bring the way in down (or up) to the ground where it starts
-  function place(rt, site, eo, spec, it) {
+  function place(rt, site, eo, spec, it, force) {
     const up = upMove(rt);
     if (!up) return null;
     const F = site.F, f0 = up.F.at(0, 0), lane = site.lane, ts = [lane, lane + 4, lane - 4, lane + 8, lane - 8];
@@ -71,6 +71,8 @@
       const [tx, tz] = F.at(fc.s, t), dx = sn(tx - f0[0]), dz = sn(tz - f0[1]), dy = qy(fc.lip - up.m.landing.y), got = fits(rt, site, dx, dy, dz, up);
       if (got === true) return { o: [eo.o[0] + dx, eo.o[1] + dz], y: eo.y + dy, base: site.base !== undefined ? site.base : eo.base + dy, shift: [dx, dy, dz] };
       if (steer === null && got.err !== undefined) steer = got.err;
+      // (forced: the first face there is, whatever the ground; the cuts and the ladder to the way in make it good)
+      if (force) return { o: [eo.o[0] + dx, eo.o[1] + dz], y: eo.y + dy, base: site.base !== undefined ? site.base : eo.base + dy, shift: [dx, dy, dz], forced: true };
     }
     if (root.DBG) root.DBG.push([it, spec.rise, steer && +steer.toFixed(1)]);
     if (it < 2 && steer !== null && spec.rise !== undefined && Math.abs(steer) > 0.6) return { rise: qy(Math.max(site.minRise, Math.min(site.maxRise, spec.rise + steer))) };
@@ -95,6 +97,8 @@
       const a = mv(b);
       if (!site.inside(a)) return why('inside', { err });
       for (const q of site.taken || []) if (a[0] < q[3] + 2 && q[0] < a[3] + 2 && a[2] < q[5] + 2 && q[2] < a[5] + 2) return why('taken', { err });
+      // (the way out stands on the hill over the cliff, not in front of it nor sunk in it)
+      if (p.role === 'out' && gmin(G, a) < a[4] - 4) return why('out', { err });
       if (hill.has(p.id) || p === pin) continue;
       // (in front of the cliff: no top of the way in under its lip)
       const fc = site.face(F.t((a[0] + a[3]) / 2, (a[2] + a[5]) / 2));
@@ -240,6 +244,16 @@
       const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
       if (rt && at) return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d });
       if (rt) last = Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, unplaced: true });
+    }
+    // (no fit anywhere: forced onto the cliff, so there is always a way up)
+    for (let k = 0; k < 48; k++) {
+      const eo = { o: inputs.o, d: inputs.d, y: inputs.y, base: inputs.base, water: 0 };
+      spec.rise = qy(sp[0] + ((sp[1] - sp[0]) * ((k * 7) % 48)) / 47);
+      const rt0 = Gr.embed(der(), spec, new PA.RNG(0xc0ffee + k), new P.Grid(), eo), at = rt0 && place(rt0, site, eo, spec, 9, true);
+      if (!at) continue;
+      Object.assign(eo, at);
+      const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
+      if (rt) return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, forced: true });
     }
     if (last) return last;
     throw new Error('zones_town: no canonical instance for ' + spec.id);
@@ -535,8 +549,25 @@
         void Fp;
       }
     }
+    q.stair = stairOut(B, q, ground, F);
     // a lamp at the start and over the rest
     for (const p of q.route.parts) if (p.role === 'in' || p.role === 'rest') { const a = p.m.boxes[0].a; B.prop({ type: 'lamp', x: (a[0] + a[3]) / 2, y: a[4] + 2.2, z: (a[2] + a[5]) / 2, s: 1.6 }); }
+  }
+  // off the way out onto the hill: a stair cut into it (or built down to it), a quarter metre a half-metre step
+  function stairOut(B, q, ground, F) {
+    const po = q.route.parts.find((p) => p.role === 'out');
+    if (!po) return 0;
+    const a = po.m.boxes[0].a, d = po.m.F ? po.m.F.d : F.a, Fo = P.frame(po.m.F ? po.m.F.at(0, 0) : [a[3], a[5]], d), w = 1.5;
+    let y = a[4], n = 0;
+    for (let s0 = 0; n < 60; s0 += XZ, n++) {
+      const [x, z] = Fo.at(s0 + 0.25, 0), g = qd(Math.max(ground(x, z), ground(x + d[1] * w, z - d[0] * w), ground(x - d[1] * w, z + d[0] * w)));
+      if (Math.abs(g - y) < 0.3) break;
+      y = qy(y + Math.sign(g - y) * YL);
+      const box = Fo.box(s0, s0 + XZ, -w, w, -10, 0);
+      B.put([box[0], qd(Math.min(g, y) - 2), box[2], box[3], y, box[5]], cell('plate', 4));
+      B.put([box[0], y, box[2], box[3], qy(Math.max(g, y) + 2.5), box[5]], AIR);
+    }
+    return n;
   }
   const gmin = (G, a) => { let g = 1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.min(g, G(x, z)); return g; };
 
@@ -606,5 +637,5 @@
     return Z;
   }
 
-  PA.ZonesTown = { WHY, buildable, scree, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
+  PA.ZonesTown = { WHY, buildable, stairOut, scree, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

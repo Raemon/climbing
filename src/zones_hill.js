@@ -131,6 +131,7 @@
       B.put([a[0], a[4] - 0.25, a[2], a[3], a[4], a[5]], cell(...(c ? look.catch : look.top)));
     }
     for (const b of q.inst.boxes) if (b.kind === 'thin') B.thin(b.a, b.role === 'bar' ? 'bar' : 'rung');
+    q.stair = ZT().stairOut(B, q, ground, q.place.F);
     for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') { const a = p.m.boxes[0].a; B.prop({ type: 'lamp', x: (a[0] + a[3]) / 2, y: a[4] + 2.2, z: (a[2] + a[5]) / 2, s: 1.5 }); }
   }
 

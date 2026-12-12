@@ -20,8 +20,9 @@ for (const seed of SEEDS) {
   check(seed + ': the town has three ways up', v.res.length + (v.cave ? 1 : 0) >= 3, v.res.length);
   for (const q of v.res) {
     st.zones++; st.ok += q.report.ok ? 1 : 0; st.canon += q.canonical ? 1 : 0;
-    const out = q.inst.ports.outs[0], c = H.cliffAt(F.t(out[0], out[2]));
-    check(seed + ': ' + q.place.place + ' comes out on the lip (' + out[1].toFixed(1) + ' / ' + c.lip.toFixed(1) + ')', Math.abs(out[1] - c.lip) < 2 && F.s(out[0], out[2]) > c.s);
+    // (on the hill over the cliff: the ground under the way out is where it stands, and the cliff's foot is far below)
+    const out = q.inst.ports.outs[0], g = ZT.groundOf(T)(out[0], out[2]), c = H.cliffAt(F.t(out[0], out[2]));
+    check(seed + ': ' + q.place.place + ' comes out on the lip (' + out[1].toFixed(1) + ' over ground ' + g.toFixed(1) + ', foot ' + c.foot.toFixed(1) + ')' + (q.route.forced ? ' forced' : ''), out[1] - c.foot > 5 && (Math.abs(out[1] - g) < 1 || q.stair > 0) && g > out[1] - 4);
     check(seed + ': ' + q.place.place + "'s crux is the graph's or its stand-in (" + q.place.graphCrux + ' -> ' + q.place.crux[0] + ')', q.inst.crux.length >= 1 && q.inst.crux.every((cr) => ZT.buildable(q.place.graphCrux, false).includes(cr.verb)));
   }
   st.restarts.push(...v.fabric.stats.restarts); st.wfcFail += v.fabric.stats.failed;
