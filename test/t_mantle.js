@@ -1,11 +1,13 @@
 'use strict';
 // Pulling over the top. On the mountain as it grew: find edges whose top a real body could get its feet onto (worked
 // out from the boxes alone), hang from each, hold W, and count how often the body goes up onto the top. Then, on a
-// plain wall, edges with no top to speak of: W climbs on up the face instead.
+// plain wall, edges with no top to speak of: W climbs on up the face instead. The mountain is the saved tiles of seed
+// 977 (test/fixtures); more seeds grow the island as it is now.
 const path = require('path');
 const { PA, run } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const T = PA.TUNE;
+const fixtures = require('./fixtures/make');
 const N = +process.argv[2] || 1, PER = 40, VERBOSE = !!process.env.VERBOSE;
 let fails = 0;
 const fail = (...a) => { fails++; console.log('  FAIL', ...a); };
@@ -92,7 +94,7 @@ const clamp = PA.clamp;
 // --- the mountain
 let want = 0, got = 0, bad = 0, noRoom = 0, noRoomMantled = 0, headIn = 0;
 for (let s = 1; s <= (process.env.BUILT ? 0 : N); s++) {
-  const R = new PA.Region(s * 977), Tr = R.T, S = Tr.summit, st = Tr.start;
+  const R = s === 1 ? fixtures.region('mantle') : new PA.Region(s * 977), Tr = R.T, S = Tr.summit, st = Tr.start;
   const seen = new Set();
   let wantS = 0, gotS = 0, nr = 0;
   for (let f = 0.1; f <= 0.9001; f += 0.2) {
