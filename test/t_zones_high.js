@@ -81,6 +81,7 @@ for (const seed of FULL ? [1013, 2026, 7, 1, 2, 3, 4, 5, 6, 8, 9, 10] : [1013, 2
 check('G4 above the lid: ' + (g4 - g4bad) + ' of ' + g4 + ' fork checks pass (visible, against what is behind, unlike, 30° apart); ' + g4sep + ' too close in bearing', g4bad <= Math.floor(g4 * 0.2));
 
 // ------------------------------------------------------------ the whole island, stitched (FULL)
+let outs = 0, outsAt = 0;
 if (FULL) for (const seed of [1013, 2026, 7]) {
   const T = new PA.TerrainD(seed), G = T.graph, H = new ZH.High(T);
   let built = 0, stub = 0, walk = 0, off = [];
@@ -92,8 +93,9 @@ if (FULL) for (const seed of [1013, 2026, 7]) {
       built++;
       if (Math.hypot(pin[0] - n.in.x, pin[2] - n.in.z) > 0.5 || Math.abs(pin[1] - n.in.y) > 0.3) off.push(n.id + ' in');
       if (Math.abs(pout[1] - n.out.y) > 1) off.push(n.id + ' out ' + (pout[1] - n.out.y).toFixed(2));
+      outs++; if (Math.hypot(pout[0] - n.out.x, pout[2] - n.out.z) <= 3) outsAt++;
       if (!res.report.ok) off.push(n.id + ' zcheck');
-      boxes.push({ id: n.id, room: ZH.room(res) });
+      boxes.push({ id: n.id, room: ZH.room(res), decks: ZH.decks(res), n });
     } else if (n.out.y - n.in.y >= 24 && n.out.y - n.in.y <= 32 && n.inputs && n.inputs.type) {
       const res = ZH.stub(n, { seed });
       stub++;
@@ -101,12 +103,16 @@ if (FULL) for (const seed of [1013, 2026, 7]) {
     } else walk++;
   }
   const hit = [];
-  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (ZH.meets(boxes[i].room, boxes[j].room)) hit.push(boxes[i].id + '/' + boxes[j].id);
+  for (let i = 0; i < boxes.length; i++) for (let j = 0; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j], joint = Math.hypot(a.n.out.x - b.n.in.x, a.n.out.z - b.n.in.z) < 15;
+    if ((i < j && ZH.meets(a.room, b.room)) || (i !== j && !joint && a.decks.some((d) => ZH.meets(d, b.room)))) hit.push(a.id + '/' + b.id);
+  }
   const sites = [...H.sites.values()].reduce((a, s) => a + s.length, 0);
   check(seed + ': stitched: ' + built + ' high zones built and placed, ' + stub + ' stubbed by canonical instances, ' + walk + ' joined on foot; ' + sites + ' pieces', built === Object.values(G.nodes).filter((n) => n.place && ZH.PLACES[n.place]).length && built >= 5 && !off.length, off);
-  check(seed + ': stitched: no two high zones\' rooms (route, yard, floor to over the top) meet', !hit.length, hit);
+  check(seed + ': stitched: no two high zones\' rooms (route, yard, floor to over the top) meet, nor a deck on to a way out another\'s room but at the way in it leads to', !hit.length, hit);
   check(seed + ': stitched: compact, each high zone\'s room under 80 m a side', boxes.every((b) => b.room[3] - b.room[0] < 80 && b.room[5] - b.room[2] < 80), boxes.map((b) => b.id + ' ' + (b.room[3] - b.room[0]).toFixed(0) + 'x' + (b.room[5] - b.room[2]).toFixed(0)));
 }
 
+if (FULL) check('stitched: ' + outsAt + ' of ' + outs + ' high zones end within 3 m of their node\'s way out', outsAt >= outs * 0.8);
 console.log(fails ? fails + ' FAILED' : 'all ok', '|', ((Date.now() - t0) / 1000).toFixed(1), 's');
 process.exit(fails ? 1 : 0);
