@@ -245,7 +245,7 @@
     // M5 the Allotments: sheds and cold frames to vault and catch, plot walls with culverts, a retaining wall to kick;
     // the line splits through the plots or along the reservoir wall. Crux: a long jump off the water-tower's tank, or a
     // hop between the last two shed roofs, over the reservoir's spillway.
-    gardens: spec('gardens', { crux: { type: 'L', options: ['LJ', 'H'], count: 1 }, grammar: { weights: { V: 4, H: 3, C: 3, Cr: 1.5, K: 1, LJ: 1 }, edges: [7, 10], split: 0.6, turn: 0.15 },
+    gardens: spec('gardens', { crux: { type: 'L', options: ['LJ', 'H', 'WR'], count: 1 }, grammar: { weights: { V: 4, H: 3, C: 3, Cr: 1.5, K: 1, LJ: 1 }, edges: [7, 10], split: 0.6, turn: 0.15 },
       canon: (v) => [E('V'), E('H'), E('C'), R, E('Cr'), E('H'), E('V'), E('H')].concat(XS(v), [E('H')]) }),
     // M6 the Rifts (the Mine's way over the top, and its canonical instance): fissures to wall-jump, gullies to run along,
     // benches to catch and kick, ore wagons to hop. Crux: a wall-run high over a gully, or a wall-jump up a fissure.
@@ -269,7 +269,7 @@
       canon: (v) => [E('C'), E('Ba'), E('H'), R, E('Cr'), E('C'), E('H')].concat(v === 'Dy' ? [T('Dy'), CM, X('Ba'), E('C')] : XS('Ba')) }),
     // M9 the Flume: stumps to hop, log piles to catch and kick, sledges to vault, a fire to rest by, the flume on its
     // trestles beside the line. Crux: a wall-run along the flume's side over the gully, or a long jump across it.
-    chute: spec('chute', { tier: 3, crux: { type: 'L', options: ['WR', 'LJ'], count: 1 }, grammar: { weights: { H: 4, C: 2, K: 2, V: 2, LJ: 1 }, edges: [7, 10], split: 0.3, turn: 0.1 },
+    chute: spec('chute', { tier: 3, crux: { type: 'L', options: ['WR', 'LJ', 'H'], count: 1 }, grammar: { weights: { H: 4, C: 2, K: 2, V: 2, LJ: 1 }, edges: [7, 10], split: 0.3, turn: 0.1 },
       canon: (v) => [E('H'), E('H'), E('C'), R, E('V'), E('H'), E('K')].concat(XS(v), [E('H')]) }),
     // the lid lines: up through the cloud, blind; short hops and low steps, every miss caught three metres down, the
     // crux a hop over a moat whose way out is back up its take-off. Nothing kills (G7).
