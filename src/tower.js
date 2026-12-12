@@ -67,7 +67,7 @@
     need(len) { const c = this.c; c.a1 = Math.max(c.a1, c.a0 + len); }
     close() {
       const c = this.c, S = this.sec, th = c.th || (S.i < 4 ? 0.5 : q(this.r.range(0.75, 1.75), 0.25));
-      const mat = c.mat || this.mat(), kind = mat === 'brick' ? 'ashlar' : 'plate';
+      const mat = c.mat || (c.foot !== undefined && S.i < 2 ? 'brick' : this.mat()), kind = mat === 'brick' ? 'ashlar' : 'plate';
       const b = this.box(c.a0, c.a1, c.lat - c.w / 2, c.lat + c.w / 2, Math.min(c.y - th, c.foot === undefined ? 1e9 : c.foot), c.y, kind, mat);
       b.a0 = c.a0; b.a1 = c.a1; b.k = c.k; b.lat = c.lat; b.w = c.w;
       const id = this.node(b, c.lane);
@@ -116,7 +116,7 @@
     WR(band, side, g) {
       g = g || this.band('WR', band);
       this.fit(6 + g + 5);
-      const c = this.c, s = side || 1, hw = q(this.r.range(BANDS.WR.wall[0], BANDS.WR.wall[1]), 0.25);
+      const c = this.c, s = side || (this.sec.i < 3 ? -1 : 1), hw = q(this.r.range(BANDS.WR.wall[0], BANDS.WR.wall[1]), 0.25);
       const e = this.gap('WR', band, g, 0, 6, 5, { side: s, hw });
       const a = e.at, l = s > 0 ? c.lat + c.w / 2 : c.lat - c.w / 2;
       e.wall = this.box(a - 4, a + g + 3, l, l + s * 0.5, e.y0 - 2.5, e.y0 + hw, this.sec.i < 2 ? 'ashlar' : 'plate', this.sec.i < 2 ? 'brick' : 'plate', 'wall', { sides: 0, slab: [DIRS[c.k][1] * s, -DIRS[c.k][0] * s] });
@@ -305,7 +305,7 @@
         case 'C': e = t.crux ? this.C(t.b, 0.75) : this.C(t.b); break;
         case 'K': e = this.K(t.b); break;
         case 'F': e = this.F(t.b); break;
-        case 'WR': e = this.WR(t.b); break;
+        case 'WR': e = this.WR(t.b, t.crux && this.sec.i === 3 ? 1 : 0); break;
         case 'Ba': e = this.Ba(t.b); break;
         case 'Dy': e = this.Dy(t.b, t.crux ? this.r.int(3, 4) : undefined); break;
         case 'V': e = this.V(); break;
@@ -337,11 +337,13 @@
       const r = this.r;
       this.boxes = []; this.nodes = []; this.edges = []; this.forks = []; this.problems = []; this.sides = 0;
       this.b1 = q(r.range(6.5, 7.5), 0.25);
-      const w0 = SECTIONS[0].w, rad0 = this.b1 + w0 / 2, k0 = r.int(0, 3);
+      const w0 = SECTIONS[0].w, rad0 = this.b1 + w0 / 2, k0 = (this.k0 = r.int(0, 3));
       this.sec = Object.assign({ i: 0 }, SECTIONS[0]);
       // the foot: a plinth round the tower, with steps down to the hill on every side
       const P = rad0 + w0 / 2 + 1.5;
-      const foot = this.wbox(this.x - P, this.x + P, this.y - 18, this.y, this.z - P, this.z + P, 'ashlar', 'stone', 'route');
+      const foot = this.wbox(this.x - P, this.x + P, this.y - 1.5, this.y, this.z - P, this.z + P, 'ashlar', 'stone', 'route');
+      // (stepping out below it, a tier every metre and a half, down into the hill)
+      for (let k = 1; k < 12; k++) { const p = P + k * 0.5; this.wbox(this.x - p, this.x + p, this.y - 1.5 * (k + 1), this.y - 1.5 * k, this.z - p, this.z + p, 'ashlar', k & 1 ? 'stone' : 'soot', 'steps'); }
       this.node(foot);
       for (let k = 0; k < 4; k++) {
         const d = DIRS[k];
@@ -420,7 +422,7 @@
           if (ny !== null) break;
         }
         if (ny === null) continue;
-        const net = this.box(e.at - 0.75, e.at + Math.max(e.gap, 2.25) + 0.75, l - wn / 2, l + wn / 2, ny - 0.5, ny, e.sec < 2 ? 'ashlar' : 'plate', e.sec < 2 ? 'soot' : e.sec < 4 ? 'iron' : 'oxide', 'net');
+        const net = this.box(e.at - 0.75, e.at + Math.max(e.gap, 2.25) + 0.75, l - wn / 2, l + wn / 2, ny - 0.5, ny, 'plate', e.sec < 4 ? 'iron' : 'oxide', 'net');
         const id = this.node(net);
         net.near = [e.a, e.b];
         // and an iron ladder back up the end of the platform the miss was from
@@ -438,13 +440,13 @@
       const r = this.r, X = this.x, Z = this.z, Y = this.y;
       // how near the axis the way comes at each height: the tower stands inside that
       const lane = (y0, y1) => { let m = 1e9; for (const b of this.boxes) if (b.role === 'route' && b.lat !== undefined && b.y1 > y0 - 4 && b.y1 < y1 + 4) m = Math.min(m, b.lat - b.w / 2); return m; };
-      const keep = this.keeps();
+      const keep = this.keeps(-0.05);
       const put = (x0, x1, y0, y1, z0, z1, kind, mat, sec) => {
         const b = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), kind, mat, role: 'body', sec, thin: kind === 'bar' };
         // (what the way is laid among is no way: nothing on it to hold, and its tops shed a body, out from the axis)
         b.sides = 0;
         if (!b.thin) { const dx = (b.x0 + b.x1) / 2 - X, dz = (b.z0 + b.z1) / 2 - Z; b.slab = Math.abs(dx) >= Math.abs(dz) ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1]; }
-        for (const k of keep) if (hit(b, k)) return null;
+        if (!b.thin) for (const k of keep) if (hit(b, k)) return null;
         this.boxes.push(b);
         return b;
       };
@@ -453,12 +455,19 @@
       // F1: a brick signal tower, iron bands round it, rivet-plate panels, and the lamp room on top
       const y1 = S[0].y1 - 4, y2 = S[1].y1, y3 = S[2].y1, y4 = S[3].y1;
       {
-        const b = Math.min(this.b1, lane(Y, y1) - 0.05);
+        const b = Math.min(this.b1, lane(Y, y1) - 0.4);
         for (let y = Y - 16; y < y1; y += 6) sq(b, y, Math.min(y + 6, y1), 'ashlar', 'brick', 0);
         for (let y = Y + 5.5; y < y1 - 1; y += 5.5) sq(b + 0.15, y, y + 0.3, 'plate', 'iron', 0);
         sq(b - 0.6, y1, y1 + 2.5, 'plate', 'glass', 0);
         sq(b + 0.2, y1 + 2.5, y1 + 3, 'plate', 'iron', 0);
         sq(b - 1.5, y1 + 3, y1 + 4, 'plate', 'iron', 0);
+        // the door at the foot, under the first flight, with an iron hood over it
+        {
+          this.c = { k: this.k0 }; this.sec = { i: 0 };
+          const D = this.rect(-0.9, 0.9, b - 0.01, b + 0.04), H = this.rect(-1.2, 1.2, b - 0.01, b + 0.35);
+          put(D.x0, D.x1, Y, Y + 2.6, D.z0, D.z1, 'plate', 'plate', 0);
+          put(H.x0, H.x1, Y + 2.6, Y + 2.85, H.z0, H.z1, 'plate', 'iron', 0);
+        }
         // tall windows between the bands, with rivet-plate panels under them
         for (let k = 0; k < 4; k++) for (let y = Y + 0.5; y < y1 - 4; y += 5.5) {
           this.c = { k }; this.sec = { i: 0 };
@@ -471,7 +480,7 @@
       }
       // F2: the lamp room again and again, each a little further in
       {
-        let b = Math.min(this.b1 - 0.5, lane(y1 + 4, y2) - 0.05);
+        let b = Math.min(this.b1 - 0.5, lane(y1 + 4, y2) - 0.3);
         const n = Math.max(2, Math.round((y2 - y1 - 4) / 6.5)), h = (y2 - y1 - 4) / n;
         for (let s = 0, y = y1 + 4; s < n; s++, y += h, b -= 0.5) {
           sq(b, y, y + h - 2.25, 'ashlar', 'brick', 1);
@@ -484,15 +493,19 @@
       // F3: an iron lattice, each stage a metre further out than the one below
       {
         const lim = lane(y2, y3) - 0.1, n = Math.max(2, Math.round((y3 - y2) / 7)), h7 = (y3 - y2) / n;
-        sq(Math.max(2.5, this.b2 - 1), y2, y3, 'ashlar', 'soot', 2);
+        // (the brick goes on inside, but a course of it is missing, and the sky shows through; the top stage stands a
+        // little off the rest)
+        const bc = Math.max(2.5, this.b2 - 1), gy = y2 + (y3 - y2) * 0.55;
+        sq(bc, y2, gy, 'ashlar', 'brick', 2);
+        sq(bc, gy + 1.5, y3, 'ashlar', 'brick', 2);
         for (let s = 0, y = y2, b = this.b2 + 0.5; s < n; s++, y += h7, b += 1) {
-          const h = Math.min(b, lim), t = 0.35;
-          for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(X + sx * h - t, X + sx * h + t, y, y + h7, Z + sz * h - t, Z + sz * h + t, 'post', 'iron', 2);
+          const sk = s === n - 1 ? 0.35 : 0, Xs = X + sk, h = Math.min(b, lim) - sk, t = 0.35;
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(Xs + sx * h - t, Xs + sx * h + t, y, y + h7, Z + sz * h - t, Z + sz * h + t, 'post', 'iron', 2);
           for (const s2 of [-1, 1]) for (const yy of [y + h7 / 2 - 0.2, y + h7 - 0.4]) {
-            put(X - h, X + h, yy, yy + 0.4, Z + s2 * h - t, Z + s2 * h + t, 'beam', 'iron', 2);
-            put(X + s2 * h - t, X + s2 * h + t, yy, yy + 0.4, Z - h, Z + h, 'beam', 'iron', 2);
+            put(Xs - h, Xs + h, yy, yy + 0.4, Z + s2 * h - t, Z + s2 * h + t, 'beam', 'iron', 2);
+            put(Xs + s2 * h - t, Xs + s2 * h + t, yy, yy + 0.4, Z - h, Z + h, 'beam', 'iron', 2);
           }
-          for (const s2 of [-1, 1]) { put(X - 0.25, X + 0.25, y, y + h7, Z + s2 * h - t, Z + s2 * h + t, 'post', 'oxide', 2); put(X + s2 * h - t, X + s2 * h + t, y, y + h7, Z - 0.25, Z + 0.25, 'post', 'oxide', 2); }
+          for (const s2 of [-1, 1]) { put(Xs - 0.25, Xs + 0.25, y, y + h7, Z + s2 * h - t, Z + s2 * h + t, 'post', 'oxide', 2); put(Xs + s2 * h - t, Xs + s2 * h + t, y, y + h7, Z - 0.25, Z + 0.25, 'post', 'oxide', 2); }
         }
       }
       // F4: the courses come apart, the gaps between them growing, and the Ship stood on end in its cradle
@@ -567,17 +580,17 @@
     }
 
     // where nothing but the way may stand: headroom over every platform, and the air every move crosses
-    keeps() {
-      const out = [];
+    keeps(pad) {
+      const out = [], p = pad === undefined ? 0.2 : pad;
       for (const n of this.nodes) {
         const b = n.box;
         if (n.id === 0) continue;
-        out.push({ x0: b.x0 + 0.2, x1: b.x1 - 0.2, z0: b.z0 + 0.2, z1: b.z1 - 0.2, y0: b.y1 + 0.02, y1: b.y1 + (b.role === 'net' ? 2 : HEAD), n: n.id });
+        out.push({ x0: b.x0 + p, x1: b.x1 - p, z0: b.z0 + p, z1: b.z1 - p, y0: b.y1 + 0.02, y1: b.y1 + (b.role === 'net' ? 2 : HEAD), n: n.id });
       }
       for (const e of this.edges) {
         if (e.at === undefined || e.back) continue;
         this.c = { k: e.k };
-        const l0 = e.lat - (e.w || 2.5) / 2 + 0.2, l1 = e.lat + (e.w || 2.5) / 2 - 0.2, lo = Math.min(e.y0, e.y1) - (GAP[e.v] ? 1.5 : 0) + 0.02;
+        const l0 = e.lat - (e.w || 2.5) / 2 + p, l1 = e.lat + (e.w || 2.5) / 2 - p, lo = Math.min(e.y0, e.y1) - (GAP[e.v] ? 1.5 : 0) + 0.02;
         out.push(Object.assign(this.rect(e.at - 0.5, e.at, l0, l1), { y0: e.y0 + 0.02, y1: e.y0 + HEAD, e: e.id }));
         out.push(Object.assign(this.rect(e.at, e.at + (e.gap || 0) + 0.5, l0, l1), { y0: lo, y1: Math.max(e.y0, e.y1) + HEAD, e: e.id }));
       }
@@ -644,12 +657,11 @@
       for (const b of this.boxes) { x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1); }
       return { x0, x1, z0, z1, y0: this.y - 18, y1: this.top + 6 };
     }
-    // a section's height above which it shows from afar: none of it under the cloud; the ordinary floors from the
-    // break-through up, one by one; the floating ones only once on the tower, as each comes in sight above the last
+    // a section's height above which it shows clear from afar (from the cloud's top up, below that in haze): the ordinary
+    // floors from the break-through, the floating ones as the climber comes up to them
     revealAt(i, lid) {
       const Y = this.y;
-      if (i < 4) return lerp(lid, Y - 6, i / 4);
-      return [Y - 8, Y + 22, Y + 60][i - 4];
+      return i < 4 ? lid : [Y - 30, Y + 26, Y + 80][i - 4];
     }
   }
 
@@ -663,7 +675,8 @@
       this.lid = T.cloud ? T.cloud.hi : -1e9;
       this.slices = this.tower.slices();
       this.chunks = new Map();
-      this.place = PA.PLACES[T.summitPlace || 'summit'];
+      this.lo = 1e9; this.hi = -1e9;
+      this.place = PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
     }
     wanted(x, y, z) {
       const B = this.tower.bounds, out = [];
@@ -676,13 +689,20 @@
     update(x, y, z, ms) {
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now(), want = this.wanted(x, y, z);
       for (const [k, c] of [...this.chunks]) if (!want.includes(k)) this.drop(k, c);
+      let done = true;
       for (const k of want) {
         if (this.chunks.has(k)) continue;
-        if (now() - t0 > ms) return false;
+        if (now() - t0 > ms) { done = false; break; }
         this.install(k);
       }
-      return true;
+      // (the band of heights standing as boxes, for the far tower to leave out)
+      const ks = [...this.chunks.keys()];
+      this.lo = ks.length ? this.tower.y + Math.min(...ks) * CHUNK : 1e9;
+      this.hi = ks.length ? this.tower.y + (Math.max(...ks) + 1) * CHUNK : -1e9;
+      return done;
     }
+    // whether (x, y, z) is on the tower: over its foot, within its reach
+    contains(x, y, z) { const B = this.tower.bounds; return y > this.tower.y - 1 && x > B.x0 && x < B.x1 && z > B.z0 && z < B.z1; }
     install(k) {
       const W = this.R.world, T = this.tower, lo = T.y + k * CHUNK, B = T.bounds;
       const c = {
@@ -716,22 +736,14 @@
       this.R.chunks = this.R.chunks.filter((x) => x !== c);
       this.R.log.push({ dropped: c });
     }
-    // what is drawn far off, by slice and section: big boxes only
+    // what is drawn far off, by section: big boxes only; and how hazed each section is until it shows clear
     far() {
       const out = [];
-      for (const [k, list] of this.slices) {
-        const by = new Map();
-        for (const b of list) {
-          if (b.thin || Math.min(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) < 0.2 || b.role === 'steps') continue;
-          if (!by.has(b.sec)) by.set(b.sec, []);
-          by.get(b.sec).push(b);
-        }
-        for (const [sec, boxes] of by) out.push({ k, sec, boxes });
-      }
+      for (let sec = 0; sec < SECTIONS.length; sec++) out.push({ sec, haze: [0, 0, 0, 0, 0.45, 0.6, 0.7][sec], boxes: this.tower.boxes.filter((b) => b.sec === sec && !b.thin && b.role !== 'steps' && Math.min(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) >= 0.2) });
       return out;
     }
-    // whether a far part shows to an eye at height y: its section is in sight and its slice is not standing
-    shown(part, y) { return y >= this.tower.revealAt(part.sec, this.lid) && !this.chunks.has(part.k); }
+    // whether a far section shows to an eye at height y, and clear (else in haze): nothing from under the cloud
+    shown(sec, y) { return y >= this.lid ? (y >= this.tower.revealAt(sec, this.lid) ? 'clear' : 'haze') : null; }
   }
 
   // the Iron colours of what the tower is made of (§10)

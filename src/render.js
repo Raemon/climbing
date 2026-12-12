@@ -754,7 +754,7 @@
       const deepRef = Math.min(B.y0, b.y1 - 8) - 0.5, nb = b.y0 < DEEPISH;
       const opt = (base, more) => Object.assign({}, base, { deepRef }, nb ? { noBottom: true } : null, more);
       const ex = b.x1 - b.x0, ey = b.y1 - b.y0, ez = b.z1 - b.z0, axis = ex >= ez ? 0 : 2;
-      if (b.tower) return this.towerBox(b, G.near, h);
+      if (b.tower) return this.towerBox(b, G.near, 0.5 + (h - 0.5) * 0.4);
       // built of a material (b.mat: a cell value), or one of the built kinds: plain boxes in their own colour
       if (b.kind !== 'hold' && b.kind !== 'ashlar' && (b.mat >= 12 || b.kind === 'plate' || b.kind === 'chain')) {
         const mc = matCol(b.mat >= 12 ? b.mat : b.kind === 'chain' ? 20 : 12);
@@ -1167,23 +1167,28 @@
       const K = PA.Rock.K, c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), k = 0.9 + 0.2 * h, brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
       geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [c[0] * k, c[1] * k, c[2] * k], [b.mat === 'glass' ? 0.45 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, h]);
     }
-    // the tower from afar, a part for each slice and section: shown as its section comes in sight, hidden where its
-    // slice stands in the world
+    // the tower from afar, by section, in the landmark layer's material (its mist relief, and left out where the tower
+    // stands as boxes, uTowerLo/Hi): each section clear, and again in haze for while it is still far over the climber
     setTower(TS) {
       for (const m of this.towerFar || []) { this.scene.remove(m); m.geometry.dispose(); }
       this.towerFar = [];
-      if (!TS) return;
+      if (!TS || !this.mask) return;
       PA.Rock.setThree(THREE);
-      const mat = this.towerMat || (this.towerMat = PA.Rock.stoneMaterial(this.U));
-      for (const part of TS.far()) {
-        const geo = new PA.Rock.Geo();
-        for (const b of part.boxes) this.towerBox(b, geo, PA.Rock.h3(Math.round(b.x0 * 7), Math.round(b.y0 * 7), Math.round(b.z0 * 7)));
+      const mat = this.farMat(true), haze = LIN(PA.hex(0xd8d2c8));
+      for (const part of TS.far()) for (const hz of part.haze ? [0, part.haze] : [0]) {
+        const geo = new PA.Rock.Geo(), K = PA.Rock.K;
+        for (const b of part.boxes) {
+          const c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
+          geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, c.map((v, k) => lerp(v, haze[k], hz)), [b.mat === 'glass' ? 0.45 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, 0.5]);
+        }
+        if (!geo.nv) continue;
         const m = geo.build(mat);
-        m.visible = false; m.userData.part = part; m.receiveShadow = true;
+        m.geometry.setAttribute('aLand', new THREE.Float32BufferAttribute(new Float32Array(m.geometry.attributes.position.count).fill(2 + part.sec), 1));
+        m.visible = false; m.frustumCulled = false; m.userData.sec = part.sec; m.userData.haze = hz > 0; m.userData.both = part.haze > 0;
         this.scene.add(m); this.towerFar.push(m);
       }
     }
-    showTower(TS, y) { for (const m of this.towerFar || []) m.visible = TS.shown(m.userData.part, y); }
+    showTower(TS, y) { for (const m of this.towerFar || []) { const v = TS.shown(m.userData.sec, y); m.visible = v === 'clear' ? !m.userData.haze : v === 'haze' ? m.userData.haze || !m.userData.both : false; } }
 
     // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
     // there: one geometry, one draw
