@@ -16,7 +16,7 @@
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 10;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 11;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
@@ -130,8 +130,9 @@
 
     // Benches per sector: for each tier above the town and each of the sectors L, C, R (bearings from the summit, C
     // toward the start, L and R SPREAD across at the C bench's middle), the ground of that tier along the sector's line
-    // (the longest unbroken run in from its lip; the line moved up to 24 m across to where the bench best holds a zone
-    // of 30 × 40): where it starts and ends going in, its middle, and how wide the tier is across the line there.
+    // (the longest unbroken run in from its lip; the line moved up to 24 m across, 40 above the cloud, to where the bench
+    // best holds a zone of 30 × 40, above the cloud 24 × 60): where it starts and ends going in, its middle, and how wide
+    // the tier is across the line there.
     // benches[k - 1][sector] = {k, sector, a, r0, r1, x, z, y, d, w}.
     findBenches() {
       const S = this.summit, out = [];
@@ -158,11 +159,11 @@
         for (const j of [1, 0, 2]) {
           const a0 = this.start.a + (j - 1) * Math.min(1, SPREAD[k] / Math.max(30, mid)), at = Math.max(30, mid || 150);
           let best = null;
-          for (const dd of [0, -8, 8, -16, 16, -24, 24]) {
+          for (const dd of k >= 4 ? [0, -8, 8, -16, 16, -24, 24, -32, 32, -40, 40] : [0, -8, 8, -16, 16, -24, 24]) {
             const a = a0 + dd / at, m = span(k, a);
             if (!m) continue;
             const rm = (m.r0 + m.r1) / 2, x = S.x + Math.cos(a) * rm, z = S.z + Math.sin(a) * rm, w = across(k, a, x, z), d = m.r0 - m.r1;
-            const sc = Math.min(d, 30) + Math.min(w, 40) - Math.abs(dd) * 0.05;
+            const sc = Math.min(d, k >= 4 ? 24 : 30) + Math.min(w, k >= 4 ? 60 : 40) - Math.abs(dd) * 0.05;
             if (!best || sc > best.sc) best = { sc, a, r0: m.r1, r1: m.r0, rm, x, z, d, w };
           }
           if (!best) { const x = S.x + Math.cos(a0) * mid, z = S.z + Math.sin(a0) * mid; best = { a: a0, r0: mid, r1: mid, rm: mid, x, z, d: 0, w: 0 }; }

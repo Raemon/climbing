@@ -83,7 +83,7 @@
   //   along the staging; up the wing wall's rungs; a long jump between the wing walls' ends over the dock's deck; down
   //   the far wing and onto the quay.
   const OPT = {
-    crane: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.4 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 4, C: 1, V: 1, K: 0.5 }, arms: [[E('C'), E('H')], [E('Ba'), E('C')], [E('K'), E('LJ', 'mid'), E('H')], [E('H'), E('C'), E('H', 'mid')], [E('V'), E('H'), E('C')], [E('LJ', 'mid'), E('V'), E('V')], [E('H'), E('LJ', 'mid'), E('K')]] },
+    crane: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.4 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ', 'Ba'], W: { H: 3, LJ: 4, C: 1, V: 1, K: 0.5 }, arms: [[E('C'), E('H')], [E('Ba'), E('C')], [E('K'), E('LJ', 'mid'), E('H')], [E('H'), E('C'), E('H', 'mid')], [E('V'), E('H'), E('C')], [E('LJ', 'mid'), E('V'), E('V')], [E('H'), E('LJ', 'mid'), E('K')]] },
     container: { lift: ['C', 'V', 'H', 'K', 'LJ'], after: [1, 3, 0, 2], high: 15.5, low: [0.75, 11.5], lowEnd: [4.5, 10.25], first: () => RO(), cruxOpts: ['LJ'], W: { H: 3, LJ: 3, C: 1.5, V: 1.5, K: 0.5 }, arms: [[E('C'), E('H')], [E('K'), E('LJ', 'mid')], [E('V'), E('H'), E('C')], [E('H'), E('C'), E('H', 'mid')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('LJ', 'mid')], [E('H'), E('H'), E('C')], [E('C'), E('V'), E('LJ', 'mid'), E('LJ', 'mid')], [E('K'), E('H', 'mid'), E('LJ')]] },
     spit: { lift: ['C', 'V', 'H', 'LJ'], after: [1, 2, 0, 1], high: 15, low: [0.75, 11], lowEnd: [4.5, 10], first: () => RO(), cruxOpts: ['Ba', 'LJ'], W: { H: 3, LJ: 3, V: 1.5, C: 1.5 }, arms: [[E('C'), E('H')], [E('H'), E('LJ', 'mid'), E('C')], [E('H'), E('V'), E('C')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('H')], [E('C'), E('LJ', 'mid'), E('H', 'mid')], [E('V'), E('LJ', 'mid'), E('V'), E('H')], [E('H', 'mid'), E('C')], [E('C'), E('H'), E('H', 'mid'), E('LJ', 'mid')], [E('LJ', 'mid'), E('V'), E('H')]] },
     graving: { lift: true, after: [1, 3, 0, 2], high: 14.5, low: [0.75, 10], lowEnd: [4.5, 9.25], first: () => ({ k: 'e', v: 'Ro', band: 'easy' }), cruxOpts: ['Ro'], W: { H: 3, LJ: 2, V: 2, C: 2 }, arms: [[E('H'), E('C')], [E('Ba'), E('C')], [E('V'), E('H'), E('C')], [E('C'), E('LJ', 'mid'), E('H')], [E('V'), E('V'), E('H', 'mid')]] },
@@ -114,7 +114,7 @@
     };
     s.canonical = (inputs) => {
       const lists = [];
-      for (const j of [1, 2, 0, 3]) for (const i of [1, 2, 0, 3]) lists.push([O.first(), ...Array.from({ length: i }, () => E('H')), ...(side ? [{ k: 'turn', side: -side }] : []), E('C'), E('V'), E('H'), ...Array.from({ length: j }, () => E('H')), { k: 'rest' }, { k: 'climb' }, { k: 'commit' }, { k: 'crux', v: 'LJ', band: 'hard' }, E('C'), { k: 'e', v: 'Ro', band: 'easy' }, { k: 'e', v: 'Ro', band: 'easy' }, { k: 'fill', min: 12 }]);
+      for (const v of [...new Set([s.crux.options[0], 'LJ'])].filter((v) => v !== 'Ro')) for (const j of [1, 2, 0, 3]) for (const i of [1, 2, 0, 3]) lists.push([O.first(), ...Array.from({ length: i }, () => E('H')), ...(side ? [{ k: 'turn', side: -side }] : []), E('C'), E('V'), E('H'), ...Array.from({ length: j }, () => E('H')), { k: 'rest' }, { k: 'climb' }, { k: 'commit' }, { k: 'crux', v, band: 'hard' }, E('C'), { k: 'e', v: 'Ro', band: 'easy' }, { k: 'e', v: 'Ro', band: 'easy' }, { k: 'fill', min: 12 }]);
       return fixedAny(s, inputs, lists);
     };
     return s;
