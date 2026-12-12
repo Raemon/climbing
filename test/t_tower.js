@@ -8,7 +8,7 @@
 // usage: node test/t_tower.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run, aimAt } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'tower', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'prims', 'zcheck', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'tower', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE, TW = PA.Tower, B = TW.BANDS;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026, 7];
 const VERBOSE = !!process.env.VERBOSE;
@@ -43,33 +43,35 @@ for (const seed of SEEDS) {
     byVerb[e.v] = (byVerb[e.v] || 0) + 1;
     const rise = Bx.y1 - A.y1, at = e.at === undefined ? 0 : along(A, e.k, true), gap = e.at === undefined ? 0 : along(Bx, e.k, false) - at;
     const out = (what, v) => bad('edge ' + e.id + ' ' + e.v + ' ' + (e.band || '') + ' in ' + TW.SECTIONS[e.sec].id + ': ' + what + ' ' + (+v).toFixed(3));
-    const band = e.band && B[e.v] ? B[e.v][e.band] : null;
+    const band = e.band && B[e.v] ? (PA.Prims.range(e.v, e.band, rise) || B[e.v][e.band]) : null;
     switch (e.v) {
-      case 'miss': if (rise > -2 || rise < -6) out('fall to the net', rise); break;
+      case 'miss': if (rise > -3.25 + E || rise < -6 - E) out('fall to the net', rise); break;
       case 'walk': case 'step': if (rise > TU.stepUp + E || rise < -0.01) out('rise', rise); break;
       case 'H': if (!inBand(gap, band)) out('gap', gap); if (rise > 0.5 + E || rise < -1.25 - E) out('rise', rise); break;
       case 'LJ': if (!inBand(gap, band)) out('gap', gap); if (Math.abs(rise) > E) out('rise', rise); if (along(A, e.k, true) - along(A, e.k, false) < (e.sec === 6 ? 3 : 4) - E) out('run-up', along(A, e.k, true) - along(A, e.k, false)); break;
       case 'WR': {
         if (!inBand(gap, band)) out('gap', gap); if (Math.abs(rise) > 0.25) out('rise', rise);
         const w = e.wall, hw = w.y1 - A.y1;
-        if (hw < 2.5 - E || hw > 3.5 + E) out('wall over the deck', hw);
+        if (!inBand(hw, B.WR.wall)) out('wall over the deck', hw);
         if (along(w, e.k, false) > at - 4 + E || along(w, e.k, true) < at + gap + 3 - E) out('wall length', along(w, e.k, true) - along(w, e.k, false));
         break;
       }
       case 'Ba': {
         if (!inBand(gap, band)) out('span', gap);
-        const xs = e.bars.map((b) => (along(b, e.k, false) + along(b, e.k, true)) / 2).sort((a, b) => a - b);
-        for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] < 0.6 - E || xs[i] - xs[i - 1] > 0.9 + E) out('bar pitch', xs[i] - xs[i - 1]);
+        const bar = e.bars[0];
+        if (e.bars.length !== 1 || !bar.thin || along(bar, e.k, false) > at - 1 + E || along(bar, e.k, true) < at + gap + 1.5 - E) out('bar', along(bar, e.k, true) - along(bar, e.k, false));
+        if (Math.abs(bar.y1 - A.y1 - 2.0) > 0.01) out('bar height', bar.y1 - A.y1);
         break;
       }
       case 'C': case 'K': if (!inBand(rise, band)) out('lip', rise); if (gap < -E || gap > (e.v === 'K' ? 0 : 1) + E) out('gap to the face', gap); break;
-      case 'F': case 'Dy': {
+      case 'F': case 'Dy': case 'ladder': {
         const ys = e.rungs.map((b) => b.y1).concat([Bx.y1]).sort((a, b) => a - b), ref = e.back ? e.y0 : A.y1;
-        if (e.v === 'F' && !inBand(e.back ? Bx.y1 - ref : rise, band)) out('height between rests', rise);
+        if (e.v === 'F' && !inBand(rise, band)) out('height between rests', rise);
+        if (e.v === 'ladder' && (Bx.y1 - ref < 3.25 - E || Bx.y1 - ref > 6 + E)) out('ladder back from a net', Bx.y1 - ref);
         if (ys[0] - ref > (e.v === 'F' ? 0.82 : 1.25) + E) out('first hold', ys[0] - ref);
         for (let i = 1; i < ys.length; i++) {
           const s = ys[i] - ys[i - 1], last = i === ys.length - 1;
-          if (e.v === 'F' && (s > 0.75 + E || s < 0.6 - E)) out('pitch', s);
+          if (e.v !== 'Dy' && (s > 0.75 + E || s < 0.6 - E)) out('pitch', s);
           if (e.v === 'Dy' && (last ? s > 0.82 + E : !inBand(s, band))) out('throw', s);
         }
         if (e.v === 'Dy' && ys.length - 2 > 10) out('throws', ys.length - 2);
@@ -101,7 +103,6 @@ for (const seed of SEEDS) {
     if (e.crux && u !== null) bad('crux ' + e.v + ' in ' + TW.SECTIONS[e.sec].id + ' has something to land on ' + (Math.min(e.y0, e.y1) - u).toFixed(1) + ' m below');
     if (!e.crux && u === null) bad(e.v + ' in ' + TW.SECTIONS[e.sec].id + ' (edge ' + e.id + ') has nothing under it within 6 m');
   }
-  for (const e of T.edges.filter((x) => x.back)) if (!inBand(e.p, B.F.easy)) bad('the ladder back from a net is ' + e.p.toFixed(2));
   // Coming Apart: the gaps along the way grow, hop to leap to run along a wall
   const sched = T.edges.filter((e) => e.sec === 4 && !e.crux && !e.lane && { H: 1, LJ: 1, WR: 1 }[e.v]).map((e) => e.gap);
   for (let i = 1; i < sched.length; i++) if (sched[i] < sched[i - 1] - E) bad('the separation in Coming Apart shrinks: ' + sched.map((g) => g.toFixed(2)).join(' '));
@@ -124,6 +125,13 @@ for (const seed of SEEDS) {
     if (!reach((e) => e.id >= e0 && e.id < e1).has(head)) bad('the ' + f.kind + ' fork in ' + TW.SECTIONS[f.sec].id + ' needs both lanes');
   }
   for (let i = 0; i < 6; i++) if (!T.forks.some((f) => f.sec === i)) bad(TW.SECTIONS[i].id + ' has no fork');
+
+  // ------------------------------------------------------------ each section a zone zcheck passes: connected, no way round a crux
+  for (let i = 0; i < 7; i++) {
+    const r = PA.ZCheck.check(T.zone(i), { only: ['Z1', 'Z3'] });
+    if (!r.ok) bad(TW.SECTIONS[i].id + ' fails zcheck: ' + r.failures.join('; '));
+    if (VERBOSE) console.log('  zcheck', TW.SECTIONS[i].id, r.stats.patches, 'patches', r.stats.ms, 'ms, forced', r.tags.join(','));
+  }
 
   // ------------------------------------------------------------ streaming: slices within ±30 m of the climber
   const H = T.head, hx = (H.x0 + H.x1) / 2, hz = (H.z0 + H.z1) / 2;
@@ -186,7 +194,7 @@ for (const seed of SEEDS) {
         return { p, r };
       };
       ({ p: pl, r: res } = go(0.3, true));
-      if (e.gap > B.LJ.outer + 1) { const x = go(2.2, true); log('a leap alone over a wall-run gap falls short', !landed(x.p), x.r); }
+      if (e.gap > PA.Prims.weakerOuter('WR', 0) + 1) { const x = go(2.2, true); log('a leap alone over a wall-run gap falls short', !landed(x.p), x.r); }
     } else if (e.v === 'C') {
       const st = e.gap > 0.1 ? -1.2 : -1.6;
       pl = body(e, st, 0, 0);
