@@ -13,6 +13,8 @@ module.exports = async (page, shot) => {
     await page.evaluate(([f, L, fov]) => {
       const e = f.eye, ty = L ? (L.y + L.top) / 2 : e.y + 14, c = L || { x: f.opts.reduce((s, o) => s + o.x, 0) / f.opts.length, z: f.opts.reduce((s, o) => s + o.z, 0) / f.opts.length };
       PA.debug.step(30); PA.debug.settle();
+      // (the view is from the climber's eye: the climber and their hands are not drawn, or they are seen from inside)
+      for (const g of [PA.game.R.body.root, PA.game.R.hands.root]) g.traverse((o) => { if (o.isMesh) o.visible = false; });
       PA.debug.view(e.x, e.y, e.z, c.x, ty, c.z, fov);
     }, [fork, L, fov]);
     await shot('land_' + name);

@@ -312,6 +312,10 @@
     }
   }
 
+  // the crux a land zone builds for the graph's: LJ, H and Ba as they are (Dy too on the hill, where a stretch cliff is
+  // tall enough to throw from); the rest, which the land's templates cannot yet make kill, a stand-in
+  const STAND = { WR: 'LJ', WJ: 'LJ', F: 'Dy', Lo: 'H', Sb: 'Ba', K: 'H', Ro: 'H', Dy: 'Dy' };
+  function buildable(vs, hill) { const v = vs[0]; if (['LJ', 'H', 'Ba'].includes(v) || (hill && v === 'Dy')) return [v]; const w = STAND[v] || 'LJ'; return [w === 'Dy' && !hill ? 'H' : w]; }
   // ------------------------------------------------------------------ the town's places, its landmarks
   const SX = { L: -1, C: 0, R: 1 }, CLS = { tower: 'tall-thin', mast: 'tall-thin', lamp: 'tall-thin', jib: 'arm-horizontal', gantry: 'arm-horizontal', hammer: 'arm-horizontal', nave: 'wide-low', arch: 'wide-low', hull: 'wide-low', dock: 'wide-low', deck: 'wide-low', line: 'wide-low', tip: 'tip' };
   const PLACES = ['rooftops', 'ropewalk', 'chapel', 'seacave', 'scree'];
@@ -322,7 +326,7 @@
       const n = G.nodes[id];
       if (n.tier !== 0 || !PLACES.includes(n.place)) continue;
       const lane = n.out ? sn(F.t(n.out.x, n.out.z)) : 0, an = G.anchors.find((a) => a.zone === id);
-      out.push({ id, place: n.place, sector: n.sector, lane, crux: n.inputs && n.inputs.crux.length ? n.inputs.crux : ['LJ'], difficulty: (n.inputs && n.inputs.difficulty) || 2, tags: (n.inputs && n.inputs.tags) || [], anchor: an });
+      out.push({ id, place: n.place, sector: n.sector, lane, graphCrux: n.inputs ? n.inputs.crux : [], crux: buildable(n.inputs && n.inputs.crux.length ? n.inputs.crux : ['LJ'], false), difficulty: (n.inputs && n.inputs.difficulty) || 2, tags: (n.inputs && n.inputs.tags) || [], anchor: an });
     }
     else for (const [place, sector, lane, crux] of [['rooftops', 'C', 0, 'LJ'], ['ropewalk', 'L', -36, 'Ba'], ['chapel', 'R', 36, 'Dy'], ['scree', 'R', 100, null]]) out.push({ id: place, place, sector, lane, crux: crux ? [crux] : [], difficulty: 2, tags: [] });
     return out.sort((a, b) => PLACES.indexOf(a.place) - PLACES.indexOf(b.place));
@@ -602,5 +606,5 @@
     return Z;
   }
 
-  PA.ZonesTown = { WHY, scree, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
+  PA.ZonesTown = { WHY, buildable, scree, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

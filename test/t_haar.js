@@ -20,6 +20,12 @@ const fail = (m) => { console.log('FAIL: ' + m); fails++; };
 const tally = {};
 const names = (res) => res.events.map((e) => e.type).filter((e) => e !== 'step').join(',');
 
+// (a shore with little room for the town: the island built all the same)
+{
+  const t0 = Date.now(), T = new PA.TerrainD(11);
+  if (Date.now() - t0 > 5000 || !T.harbour.zones) fail('11: the island with little room for the town was not built (' + (Date.now() - t0) + ' ms)');
+}
+
 for (const seed of SEEDS) {
   const t0 = Date.now();
   const R = new PA.Region(seed, 'haar'), T = R.T, H = T.harbour, F = H.F;

@@ -4,8 +4,9 @@
 // base as its verbs ask, a wall is flat and clear in front, a ladder's rungs are a stride apart all the way up, bars
 // are a stride apart along their run, a gallery has a floor and headroom, a crawl its clearance. And nothing else on
 // it can be held or stood on within reach of anywhere a body could be (its tops, ladders, bars, the water or the
-// ground round it): every hold and every top the world finds in it is a role it declared.
-// usage: node test/t_kit.js [seeds]    VERBOSE=1 for each object
+// ground round it): every hold and every top the world finds in it is a role it declared. Its silhouette holds what it
+// is built of, and every anchor the planner names is one of them.
+// usage: node test/t_kit.js [seeds]    VERBOSE=1 for each object, ONLY=ship,fins for those alone
 const path = require('path');
 for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'prims', 'zcheck', 'kit_iron']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, K = PA.KitIron, B = K.BAND;
@@ -173,7 +174,9 @@ function check(kind, seed, P, want) {
 
 const t0 = Date.now();
 const counts = {};
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
 for (const kind of K.ORDER) {
+  if (ONLY && !ONLY.includes(kind)) continue;
   const seen = new Set();
   for (const seed of SEEDS) { const o = check(kind, seed, {}); seen.add(JSON.stringify(o.boxes).length + ':' + o.boxes.length); counts[kind] = o; }
   if (seen.size < 2 && !['chain', 'fender'].includes(kind)) fail(kind + ': the same over ' + SEEDS.length + ' seeds');
@@ -225,6 +228,48 @@ for (const seed of SEEDS) {
     if (!(p.y < flank.y1 - 1 && out > 0.5)) fail('hulk@' + seed + ': a body on its flank at ' + flank.y1 + ' stays (now ' + p.y.toFixed(2) + ', ' + out.toFixed(2) + ' out)');
     const q = drop(rx, ridge.y, rz);
     if (Math.abs(q.y - ridge.y) > 0.1) fail('hulk@' + seed + ': a body on its ridge does not stand (' + q.y.toFixed(2) + ')');
+  }
+}
+// its silhouette (§6.2, Z11): at most 48 boxes, each 0.5 m or more every way, in a tone the landmark layer draws; every
+// box it is built of inside one of them to within 0.5 m, and each of them filled out to its faces by what is built in it
+const TONES = ['iron', 'brick', 'plate', 'soot'];
+function silCheck(o, tag) {
+  const S = K.silhouette(o), sol = S.solids, real = K.world(o).boxes.map((b) => [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1]);
+  if (!sol.length || sol.length > 48) fail(tag + ': silhouette of ' + sol.length + ' boxes');
+  for (const q of sol) {
+    if ([0, 1, 2].some((k) => q[k + 3] - q[k] < 0.5 - 1e-6)) { fail(tag + ': a silhouette box under 0.5 m ' + q.join(',')); break; }
+    if (!TONES.includes(q[6])) { fail(tag + ': silhouette tone ' + q[6]); break; }
+  }
+  const near = (a, q) => [0, 1, 2].every((k) => a[k] >= q[k] - 0.5 && a[k + 3] <= q[k + 3] + 0.5);
+  const lost = real.filter((a) => !sol.some((q) => near(a, q)));
+  if (lost.length) fail(tag + ': ' + lost.length + ' of what it is built of outside its silhouette, e.g. ' + lost[0].join(','));
+  for (const q of sol) {
+    const U = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+    for (const a of real) if ([0, 1, 2].every((k) => a[k] < q[k + 3] && a[k + 3] > q[k])) for (let k = 0; k < 3; k++) { U[k] = Math.min(U[k], Math.max(a[k], q[k])); U[k + 3] = Math.max(U[k + 3], Math.min(a[k + 3], q[k + 3])); }
+    if (U.some((v, k) => Math.abs(v - q[k]) > 0.5)) { fail(tag + ': a silhouette box not filled by what is built in it ' + q.join(',')); break; }
+  }
+  if (JSON.stringify(S) !== JSON.stringify(K.silhouette(o))) fail(tag + ': silhouette not the same twice');
+  return S;
+}
+for (const kind of K.ORDER) for (const seed of SEEDS.slice(0, 2)) if (!ONLY || ONLY.includes(kind)) silCheck(K.build(kind, seed), kind + '@' + seed);
+// the planner's anchors: every one it names is a kit object (era I), its roles kept, near the size it asks, its silhouette sound
+{
+  require(path.join(__dirname, '..', 'src', 'haar_graph.js'));
+  const POOL = PA.HaarGraph.POOL;
+  for (const id in POOL) {
+    const an = POOL[id].anchor;
+    if (!an) continue;
+    const k = an.kinds.I;
+    if (!K.ANCHOR[k]) { fail('no kit object for the anchor ' + k + ' (' + id + ')'); continue; }
+    for (const seed of [1013, 7]) {
+      const A = K.anchor(k, seed, an.size), A2 = K.anchor(k, seed, an.size), tag = 'anchor ' + k + '@' + seed;
+      if (JSON.stringify(A.sil) !== JSON.stringify(A2.sil) || JSON.stringify(A.P) !== JSON.stringify(A2.P)) fail(tag + ': not the same from the same seed');
+      check(A.kind, seed, A.P);
+      silCheck(A.obj, tag);
+      const h = A.obj.bbox.y1 - Math.max(0, A.obj.bbox.y0);
+      if (h < an.size[1] * 0.6 || h > an.size[1] * 1.5) fail(tag + ': ' + h.toFixed(1) + ' m tall for ' + an.size[1]);
+      if (VERBOSE && seed === 1013) console.log(' ', k.padEnd(17), A.kind.padEnd(12), 'tall', h.toFixed(1).padStart(5), 'for', String(an.size[1]).padStart(3), ' silhouette', A.sil.solids.length);
+    }
   }
 }
 // placed through a frame turned on the grid, the same cells land where the frame says

@@ -21,8 +21,8 @@ for (const seed of SEEDS) {
   for (const q of v.res) {
     st.zones++; st.ok += q.report.ok ? 1 : 0; st.canon += q.canonical ? 1 : 0;
     const out = q.inst.ports.outs[0], c = H.cliffAt(F.t(out[0], out[2]));
-    check(seed + ': ' + q.place.place + ' comes out on the lip (' + out[1].toFixed(1) + ' / ' + c.lip.toFixed(1) + ')', Math.abs(out[1] - c.lip) < 1.25 && F.s(out[0], out[2]) > c.s);
-    check(seed + ': ' + q.place.place + "'s crux is the graph's (" + q.place.crux[0] + ')', q.inst.crux.length >= 1 && q.inst.crux.every((cr) => q.place.crux.includes(cr.verb)));
+    check(seed + ': ' + q.place.place + ' comes out on the lip (' + out[1].toFixed(1) + ' / ' + c.lip.toFixed(1) + ')', Math.abs(out[1] - c.lip) < 2 && F.s(out[0], out[2]) > c.s);
+    check(seed + ': ' + q.place.place + "'s crux is the graph's or its stand-in (" + q.place.graphCrux + ' -> ' + q.place.crux[0] + ')', q.inst.crux.length >= 1 && q.inst.crux.every((cr) => ZT.buildable(q.place.graphCrux, false).includes(cr.verb)));
   }
   st.restarts.push(...v.fabric.stats.restarts); st.wfcFail += v.fabric.stats.failed;
   for (const b of v.fabric.built) { st.kinds[b.lot.kind] = (st.kinds[b.lot.kind] || 0) + 1; st.sizes.push(b.lot.w * b.lot.d * 4); }

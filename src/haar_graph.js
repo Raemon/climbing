@@ -6,6 +6,8 @@
 
   const VERBS = ['H', 'LJ', 'V', 'C', 'K', 'WR', 'WJ', 'F', 'Ba', 'Dy', 'Lo', 'Ro', 'Sb', 'Cr', 'Sw'];
   const CORE = ['H', 'LJ', 'V', 'C', 'K', 'WR', 'F', 'Ba', 'Cr'], SIG = ['WJ', 'Dy', 'Lo', 'Ro', 'Sb', 'Sw'];
+  // zone sequences up the island a run must offer at the least (G2)
+  const SEQS = 200;
   // lethal cruxes on every path through each hub segment (L7)
   const STAKES = [1, 2, 2, 3];
   // silhouette classes: [aspect, top, centroid, hollow] (G4.3 compares them axis by axis)
@@ -30,32 +32,32 @@
   for (const p of [
     P('line', 'The Long Line', 0, 'sea', 'line', 'C', ['H', 'LJ', 'V', 'C'], Pc(['H', 'LJ', 'Ba']), [180, 300], [1, 1], null, A('lamp', [6, 18, 6], 'lighthouse')),
     P('guard', 'The Guard', 0, 'sea', 'hub', 'C', ['Ba', 'F', 'K'], null, [40, 90], [1, 2], null, null),
-    P('container', 'The Container Quay', 0, 'sea', 'yard', 'LCR', ['H', 'V', 'C', 'K', 'WR', 'Cr'], L(['WR', 'LJ']), [150, 240], [1, 2], null, A('gantry', [30, 24, 12], 'container-gantry')),
+    P('container', 'The Container Quay', 0, 'sea', 'yard', 'LCR', ['H', 'V', 'C', 'K', 'WR', 'Cr'], L(['WR', 'LJ', 'K']), [150, 240], [1, 2], null, A('gantry', [30, 24, 12], 'container-gantry')),
     P('crane', 'Crane Basin', 0, 'sea', 'yard', 'LCR', ['LJ', 'C', 'K', 'Ba', 'F', 'WR'], L(['LJ', 'Dy', 'WR']), [150, 240], [1, 2], null, A('hammer', [30, 38, 6], 'hammerhead')),
     P('graving', 'The Graving Docks', 0, 'sea', 'yard', 'LCR', ['V', 'C', 'K', 'F', 'Ba', 'Lo', 'Cr', 'WR'], L(['Ro', 'LJ', 'Lo']), [150, 240], [1, 2], null, A('dock', [40, 14, 16], 'floating-dock')),
-    P('spit', "The Breakers' Yard", 0, 'sea', 'line', 'LCR', ['H', 'WR', 'Ba', 'Cr', 'Sw'], L(['WJ', 'LJ']), [150, 240], [1, 2], null, A('fins', [24, 18, 10], 'half-hulls')),
-    P('rooftops', 'Rooftops', 1, 0, 'town', 'C', ['H', 'LJ', 'C', 'K', 'WR', 'F'], L(['LJ', 'H']), [360, 540], [2, 3], null, A('tower', [7, 30, 7], 'clocktower')),
-    P('ropewalk', 'Ropewalk & Hoist', 1, 0, 'town', 'LR', ['H', 'V', 'K', 'WR', 'WJ', 'Ba'], L(['Ba', 'H']), [360, 540], [2, 3], null, A('jib', [18, 26, 8], 'iron-headframe')),
-    P('chapel', 'Chapel & Cut', 1, 0, 'town', 'LR', ['V', 'C', 'K', 'Lo', 'Cr', 'Ba', 'F'], L(['LJ', 'Ba', 'H']), [360, 540], [2, 3], null, A('nave', [22, 12, 10], 'nave')),
-    P('seacave', 'The Sea Cave', 1, 0, 'cave', 'LR', ['C', 'Cr', 'Ba', 'Sw', 'H'], L(['F', 'LJ']), [360, 540], [2, 3], null, A('arch', [16, 10, 6], 'cable-tunnel'), { cave: true }),
+    P('spit', "The Breakers' Yard", 0, 'sea', 'line', 'LCR', ['H', 'WR', 'Ba', 'Cr', 'Sw'], L(['WJ', 'LJ', 'Ba']), [150, 240], [1, 2], null, A('fins', [24, 18, 10], 'half-hulls')),
+    P('rooftops', 'Rooftops', 1, 0, 'town', 'C', ['H', 'LJ', 'C', 'K', 'WR', 'F'], L(['Dy', 'WR', 'LJ']), [360, 540], [2, 3], null, A('tower', [7, 30, 7], 'clocktower')),
+    P('ropewalk', 'Ropewalk & Hoist', 1, 0, 'town', 'LR', ['H', 'V', 'K', 'WR', 'WJ', 'Ba'], L(['Dy', 'WJ', 'Ba']), [360, 540], [2, 3], null, A('jib', [18, 26, 8], 'iron-headframe')),
+    P('chapel', 'Chapel & Cut', 1, 0, 'town', 'LR', ['V', 'C', 'K', 'Lo', 'Cr', 'Ba', 'F'], L(['F', 'Lo', 'Dy']), [360, 540], [2, 3], null, A('nave', [22, 12, 10], 'nave')),
+    P('seacave', 'The Sea Cave', 1, 0, 'cave', 'LR', ['C', 'Cr', 'Ba', 'Sw', 'H'], L(['F', 'LJ', 'Ba']), [360, 540], [2, 3], null, A('arch', [16, 10, 6], 'cable-tunnel'), { cave: true }),
     P('scree', 'The Scree', 1, 0, 'walk', 'F', [], null, [600, 720], [1, 1], null, A('tip', [14, 16, 8], 'tip-gantry'), { safe: true }),
-    P('quarry', 'The Quarry', 1, 1, 'carve', 'LCR', ['K', 'C', 'WR', 'WJ', 'V', 'H'], L(['H', 'LJ', 'Ba', 'Dy']), [300, 480], [2, 3], [30, 18], A('jib', [16, 18, 8], 'steam-crane')),
-    P('overhang', 'The Overhang', 1, 1, 'field', 'LCR', ['Dy', 'Lo', 'Ba', 'F', 'Cr', 'K'], L(['Dy', 'Ba', 'LJ']), [300, 480], [2, 3], [30, 18], A('mast', [6, 26, 6], 'pylon')),
-    P('haulroad', 'The Haul Road', 1, 1, 'line', 'LCR', ['K', 'V', 'Ba', 'Cr', 'WR', 'Sb'], L(['Ba', 'LJ', 'H', 'Dy']), [300, 480], [2, 3], [30, 18], A('hull', [24, 10, 8], 'bogie-hull')),
-    P('gardens', 'The Allotments', 2, 2, 'plots', 'LCR', ['V', 'C', 'Cr', 'K', 'H'], L(['F', 'LJ']), [300, 420], [3, 4], [30, 18], A('tank', [8, 22, 8], 'water-tower')),
+    P('quarry', 'The Quarry', 1, 1, 'carve', 'LCR', ['K', 'C', 'WR', 'WJ', 'V', 'H'], L(['F', 'WJ']), [300, 480], [2, 3], [30, 18], A('jib', [16, 18, 8], 'steam-crane')),
+    P('overhang', 'The Overhang', 1, 1, 'field', 'LCR', ['Dy', 'Lo', 'Ba', 'F', 'Cr', 'K'], L(['Dy', 'Lo', 'F']), [300, 480], [2, 3], [30, 18], A('mast', [6, 26, 6], 'pylon')),
+    P('haulroad', 'The Haul Road', 1, 1, 'line', 'LCR', ['K', 'V', 'Ba', 'Cr', 'WR', 'Sb'], L(['Sb', 'WR', 'K']), [300, 480], [2, 3], [30, 18], A('hull', [24, 10, 8], 'bogie-hull')),
+    P('gardens', 'The Allotments', 2, 2, 'plots', 'LCR', ['V', 'C', 'Cr', 'K', 'H'], L(['F', 'LJ', 'K']), [300, 420], [3, 4], [30, 18], A('tank', [8, 22, 8], 'water-tower')),
     P('mine', 'The Mine', 2, 2, 'cave', 'LCR', ['Ba', 'C', 'H', 'V', 'Sw', 'Cr', 'WJ', 'WR'], L(['WR', 'WJ']), [300, 420], [3, 4], [30, 18], A('wheel', [10, 24, 8], 'headgear'), { cave: true }),
-    P('incline', 'The Incline', 2, 2, 'line', 'LCR', ['V', 'C', 'Ba', 'Dy'], L(['Dy', 'Ba'], 2), [600, 780], [3, 4], [20, 18], A('tower', [6, 32, 6], 'incline'), { span: 2 }),
+    P('incline', 'The Incline', 2, 2, 'line', 'LCR', ['V', 'C', 'Ba', 'Dy'], L(['Dy', 'Ba', 'F'], 2), [600, 780], [3, 4], [20, 18], A('tower', [6, 32, 6], 'incline'), { span: 2 }),
     P('woods', 'The Sawmill', 2, 3, 'growth', 'LCR', ['Ba', 'Dy', 'F', 'Cr', 'C'], L(['Ba', 'F']), [300, 420], [3, 4], [30, 18], A('tower', [5, 34, 5], 'mill-chimney')),
-    P('chute', 'The Flume', 2, 3, 'line', 'LCR', ['H', 'C', 'K', 'V', 'Sb'], L(['Sb', 'K']), [300, 420], [3, 4], [30, 18], A('line', [30, 12, 4], 'flume')),
+    P('chute', 'The Flume', 2, 3, 'line', 'LCR', ['H', 'C', 'K', 'V', 'Sb'], L(['Sb', 'K', 'C']), [300, 420], [3, 4], [30, 18], A('line', [30, 12, 4], 'flume')),
     P('lid', 'The Lid Line', 2, 3, 'line', 'LCR', ['H', 'F', 'Ba'], Pc(['H', 'F']), [90, 150], [2, 2], [10, 12], null, { lid: true }),
-    P('tree', 'The Signal Mast', 3, 4, 'truss', 'LCR', ['F', 'Ba', 'Dy', 'Cr', 'LJ'], L(['LJ', 'Dy']), [240, 360], [4, 4], [30, 18], A('mast', [10, 38, 10], 'lattice')),
-    P('organ', 'The Crusher', 3, 4, 'field', 'LCR', ['H', 'C', 'K', 'Cr', 'LJ'], L(['LJ', 'K']), [240, 360], [4, 4], [30, 18], A('block', [18, 16, 14], 'crusher')),
-    P('piers', 'The Launch Piers', 3, 4, 'line', 'LCR', ['C', 'H', 'V', 'Ba', 'WR', 'LJ', 'Cr'], L(['WR', 'LJ']), [240, 360], [4, 4], [30, 18], A('deck', [30, 10, 8], 'pier-scaffold')),
-    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'WJ']), [240, 360], [4, 4], [30, 18], A('drum', [12, 12, 8], 'drum')),
-    P('tors', 'The Weather Station', 3, 5, 'field', 'LCR', ['H', 'C', 'Cr', 'LJ', 'K'], L(['F', 'LJ']), [240, 360], [4, 4], [30, 18], A('mast', [6, 20, 6], 'anemometer')),
-    P('sledge', 'The Ballast Stair', 3, 5, 'line', 'LCR', ['C', 'K', 'V', 'Sb', 'F'], L(['F', 'Sb']), [240, 360], [4, 4], [24, 18], A('jib', [20, 18, 6], 'chute-gantry')),
+    P('tree', 'The Signal Mast', 3, 4, 'truss', 'LCR', ['F', 'Ba', 'Dy', 'Cr', 'LJ'], L(['LJ', 'Dy', 'Ba']), [240, 360], [4, 4], [30, 18], A('mast', [10, 38, 10], 'lattice')),
+    P('organ', 'The Crusher', 3, 4, 'field', 'LCR', ['H', 'C', 'K', 'Cr', 'LJ'], L(['LJ', 'K', 'C']), [240, 360], [4, 4], [30, 18], A('block', [18, 16, 14], 'crusher')),
+    P('piers', 'The Launch Piers', 3, 4, 'line', 'LCR', ['C', 'H', 'V', 'Ba', 'WR', 'LJ', 'Cr'], L(['WR', 'LJ', 'Ba']), [240, 360], [4, 4], [30, 18], A('deck', [30, 10, 8], 'pier-scaffold')),
+    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'WJ', 'V']), [240, 360], [4, 4], [30, 18], A('drum', [12, 12, 8], 'drum')),
+    P('tors', 'The Weather Station', 3, 5, 'field', 'LCR', ['H', 'C', 'Cr', 'LJ', 'K'], L(['F', 'LJ', 'K']), [240, 360], [4, 4], [30, 18], A('lamp', [6, 20, 6], 'anemometer')),
+    P('sledge', 'The Ballast Stair', 3, 5, 'line', 'LCR', ['C', 'K', 'V', 'Sb', 'F'], L(['F', 'Sb', 'K']), [240, 360], [4, 4], [24, 18], A('jib', [20, 18, 6], 'chute-gantry')),
     P('slabs', 'The Survey Tramway', 3, 6, 'line', 'LCR', ['Sb', 'K', 'Ba', 'Lo', 'F', 'LJ'], L(['Lo', 'F', 'LJ']), [240, 360], [4, 4], [30, 16], A('line', [30, 10, 4], 'tramway-trestle')),
-    P('ways', 'The Launching Ways', 3, 6, 'line', 'LCR', ['Sb', 'K', 'F', 'LJ', 'WR'], L(['LJ', 'WR']), [240, 360], [4, 4], [30, 16], A('dock', [24, 10, 10], 'cradles')),
+    P('ways', 'The Launching Ways', 3, 6, 'line', 'LCR', ['Sb', 'K', 'F', 'LJ', 'WR'], L(['Ro', 'WR', 'K']), [240, 360], [4, 4], [30, 16], A('dock', [24, 10, 10], 'cradles')),
   ]) POOL[p.id] = p;
   const HUBS = { pier: 'Pier Head', quay: 'Fish Quay', fold: 'The Fold', gauge: 'The Gauge', foot: 'Tower Foot' };
 
@@ -73,34 +75,47 @@
   }
 
   // ------------------------------------------------------------ the draw
-  // tier layout: which places stand in which sector (L, C, R) of each tier; the mirror coin says which flank is L
-  function draw(r, canon) {
+  // tier layout: which places stand in which sector (L, C, R) of each tier; the mirror coin says which flank is L. Above
+  // the Gauge every place but the Ways may stand in any tier, two or three a tier, so the upper island differs by seed.
+  const HIGH = ['tree', 'organ', 'piers', 'ridge', 'tors', 'sledge', 'slabs'];
+  const fits = (F, t, sc, id) => { const b = F.benches[t - 1][sc], n = POOL[id].needs; return !n || (b.w >= n[0] && b.d >= n[1]); };
+  const unlike = (ids) => ids.every((a, i) => ids.every((b, j) => j <= i || SIL[POOL[a].anchor.sil].filter((x, k) => x !== SIL[POOL[b].anchor.sil][k]).length >= 2));
+  function draw(r, canon, F) {
     const pick = (ids, n) => { const a = ids.slice(); for (let i = a.length - 1; i > 0; i--) { const j = r.int(0, i); [a[i], a[j]] = [a[j], a[i]]; } return canon ? ids.slice(0, n) : a.slice(0, n); };
     const place = (ids, secs) => { const out = {}; const a = canon ? ids : pick(ids, ids.length); secs.forEach((s, i) => { if (a[i]) out[s] = a[i]; }); return out; };
+    const secs = (n) => (n === 3 ? ['L', 'C', 'R'] : canon ? ['L', 'R'] : pick(['L', 'C', 'R'], n).sort());
     const D = { mirror: canon ? 1 : r.sign(), tiers: {} };
     D.tiers.sea = place(pick(['crane', 'graving', 'container', 'spit'], 3), ['L', 'C', 'R']);
-    const flank = canon ? ['chapel', 'ropewalk'] : pick([r.chance(0.5) ? 'chapel' : 'seacave', 'ropewalk'], 2);
+    const t2 = canon ? ['gardens', 'mine'] : pick(['gardens', 'mine', 'incline'], r.chance(0.6) ? 3 : 2);
+    // (the Chapel stands on a flank whenever the Mine gives the run its cave, mostly; else the Sea Cave does)
+    const flank = canon ? ['chapel', 'ropewalk'] : pick([t2.includes('mine') && r.chance(0.85) ? 'chapel' : 'seacave', 'ropewalk'], 2);
     D.tiers[0] = { L: flank[0], C: 'rooftops', R: flank[1] };
     D.screeTo = canon ? 'R' : r.chance(0.5) ? 'L' : 'R';
     D.tiers[1] = place(['quarry', 'overhang', 'haulroad'], ['L', 'C', 'R']);
-    const t2 = canon ? ['gardens', 'mine'] : pick(['gardens', 'mine', 'incline'], r.chance(0.6) ? 3 : 2);
-    const s2 = t2.length === 3 ? ['L', 'C', 'R'] : canon ? ['L', 'R'] : pick(['L', 'C', 'R'], 2).sort();
-    D.tiers[2] = place(t2, s2);
+    D.tiers[2] = place(t2, secs(t2.length));
+    for (let k = 0; k < 12 && !canon && !Object.keys(D.tiers[2]).every((sc) => fits(F, 2, sc, D.tiers[2][sc])); k++) D.tiers[2] = place(t2, secs(t2.length));
     const inc = Object.keys(D.tiers[2]).find((s) => D.tiers[2][s] === 'incline');
     const s3 = ['L', 'C', 'R'].filter((s) => s !== inc), s3p = s3.length === 3 ? (canon ? ['L', 'R'] : pick(s3, 2).sort()) : s3;
     D.tiers[3] = place(['woods', 'chute'], s3p);
-    D.tiers[4] = place(['tree', 'organ', 'piers'], ['L', 'C', 'R']);
-    D.tiers[5] = place(['ridge', 'tors', 'sledge'], ['L', 'C', 'R']);
-    D.tiers[6] = place(['slabs', 'ways'], canon ? ['L', 'R'] : pick(['L', 'C', 'R'], 2).sort());
-    // G14: a cave among the options; if neither cave is drawn, the Sea Cave takes the Chapel's flank (both wide-low)
-    if (!Object.values(D.tiers[0]).includes('seacave') && !Object.values(D.tiers[2]).includes('mine')) for (const s in D.tiers[0]) if (D.tiers[0][s] === 'chapel') D.tiers[0][s] = 'seacave';
+    let hi = null;
+    // (who stands is drawn first, then where, so that look-alikes kept out of one row are not kept off the island)
+    for (let k = 0; k < 40 && !hi; k++) {
+      const n4 = canon || r.chance(0.25) ? 3 : 2, n5 = canon || r.chance(0.25) ? 3 : 2, m = pick(HIGH, n4 + n5 + 1);
+      for (let j = 0; j < 16 && !hi; j++) {
+        const a = j ? pick(m, m.length) : m, rows = [a.slice(0, n4), a.slice(n4, n4 + n5), [a[n4 + n5], 'ways']];
+        if (!canon && !rows.every(unlike)) continue;
+        const at = rows.map((ids) => place(ids, secs(ids.length)));
+        if (canon || at.every((row, i) => Object.keys(row).every((sc) => fits(F, 4 + i, sc, row[sc])))) hi = at;
+      }
+    }
+    (hi || [{ L: 'tree', C: 'organ', R: 'piers' }, { L: 'ridge', C: 'tors', R: 'sledge' }, { L: 'slabs', R: 'ways' }]).forEach((row, i) => { D.tiers[4 + i] = row; });
     return D;
   }
 
   const SX = { L: -1, C: 0, R: 1 }, ORDER = ['sea', 0, 1, 2, 3, 4, 5, 6];
   // the nodes and edges: hubs, zones, up-edges between tiers (every zone at least one in and one out; a zone joins the
-  // next tier's zone in its own sector, or the nearest, and one a sector over with p 0.5) and side-edges between
-  // neighbouring sectors of a tier (p 0.7, at least one per tier)
+  // next tier's zone in its own sector, or the nearest, and mostly its neighbour in that row too, a diagonal) and
+  // side-edges between neighbouring sectors of a tier whose ways on differ (p 0.7, at least one where any differ)
   function build(D, r, canon) {
     const G = { nodes: {}, edges: [], mirror: D.mirror };
     const node = (id, o) => (G.nodes[id] = Object.assign({ id, next: [], side: [] }, o));
@@ -115,39 +130,38 @@
       for (const s of ['L', 'C', 'R']) {
         const id = D.tiers[t][s];
         if (!id) continue;
-        const p = POOL[id];
-        node(id, { kind: 'zone', place: id, seg: p.seg, tier: t, sector: s });
+        node(id, { kind: 'zone', place: id, seg: t === 'sea' ? 0 : t <= 1 ? 1 : t <= 3 ? 2 : 3, tier: t, sector: s });
         rows[t].push(id);
       }
     }
     const lane = (id) => SX[G.nodes[id].sector];
     const link = (from, to) => {
-      const fr = from.filter((a) => G.nodes[a].place !== 'incline'), tt = to.slice();
+      const fr = from.filter((a) => G.nodes[a].place !== 'incline'), tt = to.slice().sort((x, y) => lane(x) - lane(y));
       for (const a of fr) {
-        const near = tt.slice().sort((x, y) => Math.abs(lane(x) - lane(a)) - Math.abs(lane(y) - lane(a)) || lane(x) - lane(y));
-        edge(a, near[0], 'up');
-        if (near[1] && Math.abs(lane(near[1]) - lane(a)) <= 1 && (canon ? lane(a) === 0 : r.chance(0.5))) edge(a, near[1], 'up');
+        const i = tt.slice().sort((x, y) => Math.abs(lane(x) - lane(a)) - Math.abs(lane(y) - lane(a)) || lane(x) - lane(y)).map((b) => tt.indexOf(b))[0];
+        edge(a, tt[i], 'up');
+        const nb = [tt[i - 1], tt[i + 1]].filter(Boolean).sort((x, y) => Math.abs(lane(x) - lane(a)) - Math.abs(lane(y) - lane(a)) || (canon ? 0 : r.next() - 0.5));
+        if (nb.length && (canon ? lane(a) === 0 : r.chance(0.85))) edge(a, nb[0], 'up');
       }
       for (const b of tt) if (!G.edges.some((e) => e.b === b && fr.includes(e.a))) edge(fr.slice().sort((x, y) => Math.abs(lane(x) - lane(b)) - Math.abs(lane(y) - lane(b)))[0], b, 'up');
     };
     const sides = (row) => {
       const ss = row.filter((a) => G.nodes[a].place !== 'incline').sort((a, b) => lane(a) - lane(b)), pairs = [];
-      for (let i = 0; i + 1 < ss.length; i++) pairs.push([ss[i], ss[i + 1]]);
+      for (let i = 0; i + 1 < ss.length; i++) if (G.nodes[ss[i]].next.slice().sort().join() !== G.nodes[ss[i + 1]].next.slice().sort().join()) pairs.push([ss[i], ss[i + 1]]);
       let n = 0;
       for (const [a, b] of pairs) if (canon ? false : r.chance(0.7)) { edge(a, b, 'side'); n++; }
       if (!n && pairs.length) { const [a, b] = canon ? pairs[0] : r.pick(pairs); edge(a, b, 'side'); }
     };
     for (const id of rows.sea) edge('guard', id, 'up');
     for (const id of rows.sea) edge(id, 'quay', 'up');
-    sides(rows.sea);
     for (const id of rows[0]) edge('quay', id, 'up');
     node('scree', { kind: 'zone', place: 'scree', seg: 1, tier: 0, sector: D.screeTo });
     edge('quay', 'scree', 'up');
     edge('scree', rows[1].slice().sort((a, b) => Math.abs(lane(a) - SX[D.screeTo]) - Math.abs(lane(b) - SX[D.screeTo]))[0], 'up');
-    sides(rows[0]); link(rows[0], rows[1]); sides(rows[1]);
+    link(rows[0], rows[1]);
     for (const id of rows[1]) edge(id, 'fold', 'up');
     for (const id of rows[2]) edge('fold', id, 'up');
-    sides(rows[2]); link(rows[2], rows[3]); sides(rows[3]);
+    link(rows[2], rows[3]);
     // a lid line over each lane of the third tier, the Incline's included, up through the cloud to the Gauge
     for (const id of [...rows[3], ...rows[2].filter((a) => G.nodes[a].place === 'incline')]) {
       const lid = 'lid.' + id;
@@ -155,8 +169,9 @@
       edge(id, lid, 'up'); edge(lid, 'gauge', 'up');
     }
     for (const id of rows[4]) edge('gauge', id, 'up');
-    sides(rows[4]); link(rows[4], rows[5]); sides(rows[5]); link(rows[5], rows[6]); sides(rows[6]);
+    link(rows[4], rows[5]); link(rows[5], rows[6]);
     for (const id of rows[6]) edge(id, 'foot', 'up');
+    for (const t of ORDER) sides(rows[t]);
     G.rows = rows;
     return G;
   }
@@ -199,8 +214,14 @@
 
   // ------------------------------------------------------------ zone inputs
   const cos = (a, b) => { if (!a.length || !b.length) return 0; let n = 0; for (const v of a) if (b.includes(v)) n++; return n / Math.sqrt(a.length * b.length); };
+  // Each sector is a road for the seed: one flank asks for momentum, the other for climbing, the middle for both; a
+  // zone leans its crux and its tags toward its road, so whole routes differ in what they ask.
+  const ROAD = { move: ['WR', 'WJ', 'LJ', 'H', 'V', 'Sb', 'Ro', 'Sw'], climb: ['F', 'C', 'Dy', 'K', 'Ba', 'Lo', 'Cr'] };
+  const lean = (G, n, v) => { const rd = G.roads && G.roads[n.sector]; return rd && ROAD[rd] && n.place !== 'line' && n.place !== 'guard' && n.place !== 'lid' ? (ROAD[rd].includes(v) ? 1 : -1) : 0; };
   function assign(G, r, canon) {
     const zones = Object.values(G.nodes).filter((n) => n.place);
+    const fl = canon ? ['move', 'climb'] : r.chance(0.5) ? ['move', 'climb'] : ['climb', 'move'];
+    G.roads = { L: fl[0], C: 'both', R: fl[1] };
     for (const n of zones) {
       const p = POOL[n.place];
       n.inputs = { type: p.crux ? p.crux.type : null, crux: [], tags: [], difficulty: canon ? p.diff[0] : r.int(p.diff[0], p.diff[1]), band: null };
@@ -208,15 +229,16 @@
       if (n.next.some((b) => G.nodes[b].place === 'lid')) n.inputs.difficulty = p.diff[0];
       if (n.place === 'line') n.inputs.tags = p.forceable.slice();
     }
-    // the cruxes, segment by segment: fork options differ (G12), no verb twice on a path in a segment and at most
-    // three F cruxes on a route (G13); the Incline takes both of its verbs
+    // the cruxes, segment by segment: fork options differ (G12), no verb twice on a path in a segment (G13); the
+    // Incline takes two of its verbs. Every option is tried, in an order leaning toward the zone's road.
     const paths = allPaths(G);
     for (let s = 0; s < 4; s++) {
       const zs = [...new Set(paths[s].flat())].filter((id) => POOL[G.nodes[id].place].crux);
-      const order = canon ? zs : zs.slice().sort(() => 0).map((z) => [z, r.next()]).sort((a, b) => a[1] - b[1]).map((a) => a[0]);
+      const order = canon ? zs : zs.map((z) => [z, r.next()]).sort((a, b) => a[1] - b[1]).map((a) => a[0]);
+      const fks = forks(G).filter((f) => !f.side && f.options.every((b) => G.nodes[b].seg === s));
       const ok = () => {
         for (const p of paths[s]) { const v = p.flatMap((id) => (lethal(G, id) ? G.nodes[id].inputs.crux : [])); if (new Set(v).size < v.length) return false; }
-        for (const f of forks(G)) if (!f.side && f.options.every((b) => G.nodes[b].seg === s)) {
+        for (const f of fks) {
           const cs = f.options.map((b) => G.nodes[b].inputs.crux).filter((c) => c.length && G.nodes[f.options[0]].inputs.type === 'L');
           for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) if (cs[i].some((v) => cs[j].includes(v))) return false;
         }
@@ -225,18 +247,17 @@
       const solve = (i) => {
         if (i === order.length) return true;
         const n = G.nodes[order[i]], c = POOL[n.place].crux;
-        if (c.count > 1) { n.inputs.crux = c.options.slice(0, c.count); return ok() && solve(i + 1); }
-        const opts = canon ? c.options : c.options.map((v) => [v, r.next()]).sort((a, b) => a[1] - b[1]).map((a) => a[0]);
-        for (const v of opts) { n.inputs.crux = [v]; if (ok() && solve(i + 1)) return true; }
+        let opts = c.count > 1 ? c.options.flatMap((v, k) => c.options.slice(k + 1).map((w) => [v, w])) : c.options.map((v) => [v]);
+        if (!canon) opts = opts.map((o) => [o, r.next() - 0.3 * o.reduce((a, v) => a + lean(G, n, v), 0)]).sort((a, b) => a[1] - b[1]).map((a) => a[0]);
+        for (const o of opts) { n.inputs.crux = o; if (ok() && solve(i + 1)) return true; }
         n.inputs.crux = [];
         return false;
       };
       if (!solve(0)) for (const id of order) { const n = G.nodes[id]; if (!n.inputs.crux.length) n.inputs.crux = POOL[n.place].crux.options.slice(0, POOL[n.place].crux.count); }
     }
     for (const n of zones) if (n.inputs.type) n.inputs.band = n.inputs.type === 'L' ? (n.inputs.difficulty <= 2 ? ['mid', 'hard'] : ['hard']) : ['mid'];
-    // the tags: first what coverage needs (G1), then each zone filled to its least count with the verbs least like its
-    // neighbours' (G6)
-    cover(G, paths, r, canon);
+    // the tags: each zone filled to its least count with the verbs of its road least like its neighbours' (G6), then
+    // what coverage needs (G1)
     const nb = neighbours(G);
     for (const n of zones) {
       const p = POOL[n.place], min = n.place === 'guard' || n.place === 'lid' ? 1 : n.place === 'scree' ? 0 : 2;
@@ -244,38 +265,56 @@
         const near = nb.filter((e) => e.a === n.id || e.b === n.id).map((e) => G.nodes[e.a === n.id ? e.b : e.a]);
         const cand = p.forceable.filter((v) => !n.inputs.tags.includes(v) && !n.inputs.crux.includes(v));
         if (!cand.length) break;
-        const score = (v) => near.reduce((s, m) => s + (m.inputs.tags.includes(v) ? 1 : 0), 0) + (canon ? 0 : r.next() * 0.5);
+        const score = (v) => near.reduce((s, m) => s + (m.inputs.tags.includes(v) ? 1 : 0), 0) - 0.8 * lean(G, n, v) + (canon ? 0 : r.next() * 0.5);
         n.inputs.tags.push(cand.map((v) => [v, score(v)]).sort((a, b) => a[1] - b[1])[0][0]);
       }
     }
+    cover(G, paths, r, canon);
   }
-  // G1 repair: for each core verb not forced on every route, a segment where every path (the Scree's aside) gets it
+  // Every route (the Scree's aside) as the set of verbs it forces: one per distinct set, with a route giving it
+  // (bitmasks over VERBS, joined segment by segment)
+  const BIT = {};
+  VERBS.forEach((v, i) => { BIT[v] = 1 << i; });
+  const maskOf = (G, p) => p.reduce((m, id) => forced(G, id).reduce((a, v) => a | BIT[v], m), 0);
+  function routes(G, paths) {
+    let acc = new Map([[0, []]]);
+    for (const ps of paths) {
+      const seg = new Map();
+      for (const p of ps) if (!onScree(p)) { const m = maskOf(G, p); if (!seg.has(m)) seg.set(m, p); }
+      const nx = new Map();
+      for (const [a, w] of acc) for (const [b, p] of seg) { const m = a | b; if (!nx.has(m)) nx.set(m, [...w, p]); }
+      acc = nx;
+    }
+    return acc;
+  }
+  const bits = (m) => { let n = 0; for (; m; m &= m - 1) n++; return n; };
+  const CORE_M = CORE.reduce((a, v) => a | BIT[v], 0), CORE_MIN = 7;
+  // the core verbs a route forces, at the least, and how far apart two routes' verb sets lie, at the most
+  const coreMin = (G, paths) => Math.min(...[...routes(G, paths).keys()].map((m) => bits(m & CORE_M)));
+  function spread(G, paths) {
+    const ms = [...routes(G, paths).keys()];
+    let d = 0;
+    for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) d = Math.max(d, bits(ms[i] ^ ms[j]));
+    return d;
+  }
+  // G1 repair: while a route forces fewer than CORE_MIN core verbs, one it lacks put on a zone of it, the verb of that
+  // zone's road first, on the zone asking least
   function cover(G, paths, r, canon) {
-    const used = [0, 0, 0, 0];
-    for (const v of CORE) {
-      if (covered(G, paths, v)) continue;
-      // per segment, the fewest zones that put v on every path (greedy: the zone on most uncovered paths, then the one
-      // asking least so far); the segment costing least, the ones already carrying other verbs costing more
-      let best = null, bestC = Infinity;
-      for (let s = 0; s < 4; s++) {
-        let U = paths[s].filter((p) => !onScree(p) && !p.some((id) => forced(G, id).includes(v)));
-        const can = (id) => POOL[G.nodes[id].place].forceable.includes(v) && !G.nodes[id].inputs.crux.includes(v) && G.nodes[id].inputs.tags.length < 4;
-        if (U.some((p) => !p.some(can))) continue;
-        const need = [];
-        while (U.length) {
-          const cnt = new Map();
-          for (const p of U) for (const id of p) if (can(id) && !need.includes(id)) cnt.set(id, (cnt.get(id) || 0) + 1);
-          const pick = [...cnt].map(([id, c]) => [id, c * 10 - G.nodes[id].inputs.tags.length + (canon ? 0 : r.next())]).sort((x, y) => y[1] - x[1])[0][0];
-          need.push(pick);
-          U = U.filter((p) => !p.includes(pick));
-        }
-        const c = need.length + used[s] * 2 + (canon ? 0 : r.next() * 0.5);
-        if (c < bestC) { bestC = c; best = [s, need]; }
+    for (let k = 0; k < 40; k++) {
+      let worst = null, wn = 99;
+      for (const [m, w] of routes(G, paths)) { const n = bits(m & CORE_M); if (n < wn) { wn = n; worst = [m, w]; } }
+      if (!worst || wn >= CORE_MIN) return;
+      const miss = CORE.filter((v) => !(worst[0] & BIT[v])), c = [];
+      for (const id of worst[1].flat()) {
+        const n = G.nodes[id];
+        if (n.place === 'line' || n.place === 'scree' || n.inputs.tags.length >= 4) continue;
+        for (const v of miss) if (POOL[n.place].forceable.includes(v) && !n.inputs.crux.includes(v)) c.push([n, v, n.inputs.tags.length - lean(G, n, v) + (canon ? 0 : r.next())]);
       }
-      if (best) { used[best[0]]++; for (const id of best[1]) G.nodes[id].inputs.tags.push(v); }
+      if (!c.length) return;
+      const [n, v] = c.sort((a, b) => a[2] - b[2])[0];
+      n.inputs.tags.push(v);
     }
   }
-  const covered = (G, paths, v) => paths.some((ps) => ps.every((p) => onScree(p) || p.some((id) => forced(G, id).includes(v))));
 
   // ------------------------------------------------------------ frames and anchors
   // Each zone's frame: its in-port, out-port and the bearing of its line, from the terrain facts. The sea and the town
@@ -333,6 +372,15 @@
     }
     return out;
   }
+  // each anchor's broad side toward the fork it is first seen from (else its zone's way in), on a line of the grid; and
+  // its object's seed
+  function face(G) {
+    for (const an of G.anchors) {
+      const fk = G.forks.find((f) => an.forks[0] === f.id), z = G.nodes[an.zone], v = fk ? viewOf(G, fk.node) : z.in || z.at, dx = v.x - an.x, dz = v.z - an.z;
+      an.face = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dz) || 1];
+      an.seed = PA.hashInt(G.seed >>> 0, PA.hashStr(an.id));
+    }
+  }
   // the object an anchor is in an era (the greybox era: a plain block of its size)
   const anchorKind = (an, era) => an.kinds[era] || an.kinds.I;
   // where a fork is seen from: a hub's middle, the Guard's deck, a zone's exit; eye height over it
@@ -355,7 +403,7 @@
       const sep = ((v.y > F.lid + 1 ? 30 : 20) * Math.PI) / 180;
       for (let i = 0; i < ans.length; i++) for (let j = i + 1; j < ans.length; j++) {
         const d = dAng(bearing(v, ans[i]), bearing(v, ans[j]));
-        if (d < sep) out.push([ans[i].zone + ' and ' + ans[j].zone + ' ' + deg(d) + ' apart from ' + fk.node, sep - d]);
+        if (d < sep) out.push([ans[i].zone + ' and ' + ans[j].zone + ' ' + deg(d) + ' apart from ' + fk.node, sep - d, G.nodes[fk.node].kind === 'zone']);
       }
     }
     return out;
@@ -390,21 +438,26 @@
   function validate(G, F, opts) {
     const fails = [], warn = [], paths = G.paths || allPaths(G), f = (rule, m) => fails.push(rule + ': ' + m);
     const loose = !!(opts && opts.canonical);
-    // G1 coverage
-    for (const v of CORE) if (!covered(G, paths, v)) f('G1', v + ' not forced on every route');
-    // G2 braiding: four splits and rejoins, two lanes a tier, a side-edge a tier, forty up-paths
-    const counts = paths.map((ps) => ps.length), total = counts.reduce((a, b) => a * b, 1);
+    // G1 coverage: every route forces CORE_MIN of the core verbs
+    const cm = coreMin(G, paths);
+    if (cm < CORE_MIN) f('G1', 'a route forces ' + cm + ' core verbs');
+    // G2 braiding: four splits and rejoins, two lanes a tier, a side-edge in a tier whose neighbours lead on apart, and
+    // SEQS distinct zone sequences up the island
+    const counts = paths.map((ps) => new Set(ps.map((p) => p.join('>'))).size), total = counts.reduce((a, b) => a * b, 1);
     if (counts.some((c) => c < 2)) f('G2', 'a segment with one path');
     for (const t of ORDER) {
-      const row = G.rows[t], open = row.filter((id) => G.nodes[id].place !== 'incline');
+      const row = G.rows[t], open = row.filter((id) => G.nodes[id].place !== 'incline').sort((a, b) => SX[G.nodes[a].sector] - SX[G.nodes[b].sector]);
+      const apart = open.some((id, i) => i && G.nodes[id].next.slice().sort().join() !== G.nodes[open[i - 1]].next.slice().sort().join());
       if (row.length < 2) f('G2', 'tier ' + t + ' has ' + row.length + ' lanes');
-      else if (open.length >= 2 && !open.some((id) => G.nodes[id].side.length)) f('G2', 'tier ' + t + ' has no side-edge');
+      else if (apart && !open.some((id) => G.nodes[id].side.length)) f('G2', 'tier ' + t + ' has no side-edge');
     }
-    if (total < 40) f('G2', total + ' up-paths');
+    for (const e of G.edges) if (e.kind === 'side' && G.nodes[e.a].next.slice().sort().join() === G.nodes[e.b].next.slice().sort().join()) f('G2', 'side-edge ' + e.a + '-' + e.b + ' leads nowhere new');
+    if (total < SEQS) f('G2', total + ' zone sequences');
     // G3 distinct routes
     if (!distinct(G, paths)) f('G3', 'no three routes differing by 4 in their signature verbs');
     // G4 forks: separated, honest, distinct by shape (the rays and contrast are the landmark layer's, §6.3.1–2)
-    // (honesty from a zone's exit and along side-links waits for the zones' own ports: reported, not failed)
+    // (honesty and separation from a zone's exit, and honesty along side-links, wait for the zones' own ports: reported,
+    // not failed)
     for (const [m, , soft] of g4(G, F)) (loose || soft ? warn : fails).push('G4: ' + m);
     for (const fk of G.forks) {
       if (fk.side) continue;
@@ -427,7 +480,6 @@
     }
     for (const id in G.nodes) if (G.nodes[id].place === 'lid' && lethal(G, id)) f('G7', id + ' is lethal');
     // G9 a hub every 22 minutes; G11 terrain needs; L7 stakes; G12 choices; G13 crux variety
-    let fN = 0;
     for (let s = 0; s < 4; s++) for (const p of paths[s]) {
       const t = p.reduce((a, id) => a + (POOL[G.nodes[id].place].time[0] + POOL[G.nodes[id].place].time[1]) / 2, 0);
       if (t > 22 * 60) f('G9', 'segment ' + s + ' path ' + p.join('>') + ' takes ' + (t / 60).toFixed(1) + ' min');
@@ -436,7 +488,8 @@
       const vs = p.flatMap((id) => (lethal(G, id) ? G.nodes[id].inputs.crux : []));
       if (new Set(vs).size < vs.length) f('G13', 'segment ' + s + ' path ' + p.join('>') + ' repeats a crux verb (' + vs + ')');
     }
-    for (const fp of fullPaths(paths, 400)) { const n = fp.flat().reduce((a, id) => a + (lethal(G, id) ? G.nodes[id].inputs.crux.filter((v) => v === 'F').length : 0), 0); if (n > 3) { f('G13', n + ' F cruxes on a route'); break; } fN++; }
+    const fMax = maxF(G, paths);
+    if (fMax > 3) f('G13', fMax + ' F cruxes on a route');
     for (const id in G.nodes) {
       const n = G.nodes[id], p = n.place && POOL[n.place];
       if (!p || !p.needs || typeof n.tier !== 'number' || n.tier < 1) continue;
@@ -454,14 +507,11 @@
     else if (!caves.some((c) => forks(G).some((fk) => !fk.side && fk.options.includes(c.id) && fk.options.length >= 2))) f('G14', 'no cave offered at a fork');
     if (caves.length && paths.some((ps) => ps.every((p) => p.some((id) => G.nodes[id].place && POOL[G.nodes[id].place].cave)))) f('G14', 'a cave on every route');
     for (const id in G.nodes) { const n = G.nodes[id]; if (n.inputs && n.inputs.type && n.inputs.crux.length !== POOL[n.place].crux.count) f('inputs', id + ' has no crux'); }
-    return { ok: !fails.length, fails, warn, paths: total };
+    return { ok: !fails.length, fails, warn, paths: total, fMax, coreMin: cm };
   }
-  // up to n whole routes (segment paths joined), for checks over the whole climb
-  function fullPaths(paths, n) {
-    let acc = [[]];
-    for (const ps of paths) { const nx = []; for (const a of acc) for (const p of ps) { if (nx.length >= n) break; nx.push([...a, p]); } acc = nx; }
-    return acc;
-  }
+  // the most F cruxes on any route: the most on any path of each segment, summed (the segments are independent)
+  const fOf = (G, p) => p.reduce((a, id) => a + (lethal(G, id) ? G.nodes[id].inputs.crux.filter((v) => v === 'F').length : 0), 0);
+  const maxF = (G, paths) => paths.reduce((a, ps) => a + Math.max(0, ...ps.filter((p) => !onScree(p)).map((p) => fOf(G, p))), 0);
   // G3: three routes whose signature-verb counts differ pairwise by 4 or more (from the sums of each segment's)
   const sigOf = (G, p) => SIG.map((v) => p.reduce((a, id) => a + (forced(G, id).includes(v) ? 1 : 0), 0));
   function distinct(G, paths) {
@@ -495,7 +545,7 @@
         for (const v of shared) {
           const i = n.inputs.tags.indexOf(v);
           n.inputs.tags.splice(i, 1);
-          if (!covered(G, paths, v)) { n.inputs.tags.splice(i, 0, v); continue; }
+          if (coreMin(G, paths) < CORE_MIN) { n.inputs.tags.splice(i, 0, v); continue; }
           if (cand.length && n.inputs.tags.length < 2) n.inputs.tags.push(r.pick(cand));
           changed = true; break;
         }
@@ -520,13 +570,14 @@
   //           inputs: { type: 'L'|'P'|null, crux: [verbs], tags: [verbs], difficulty, band: [the crux's prims bands] }, anchor }
   function make(seed, F, attempt, canon) {
     const r = new PA.RNG(PA.hashInt(seed, 0x6a7a + attempt * 7919));
-    const D = draw(r, canon), G = build(D, r, canon);
+    const D = draw(r, canon, F), G = build(D, r, canon);
     G.seed = seed; G.canonical = !!canon; G.paths = allPaths(G);
     assign(G, r, canon);
     frames(G, F);
     G.forks = forks(G);
     G.anchors = anchors(G, F);
     settle(G, F);
+    face(G);
     for (const id in G.nodes) { const n = G.nodes[id]; if (!n.name) n.name = POOL[n.place].name; }
     return { G, r };
   }
@@ -551,5 +602,5 @@
     return G;
   }
 
-  PA.HaarGraph = { VERBS, CORE, SIG, SIL, SHAPE, STAKES, POOL, HUBS, facts, plan, canonical, validate, segPaths, allPaths, fullPaths, forks, anchorKind, viewOf, distinct };
+  PA.HaarGraph = { CORE_MIN, SEQS, routes, coreMin, spread, maxF, VERBS, CORE, SIG, SIL, SHAPE, STAKES, POOL, HUBS, facts, plan, canonical, validate, segPaths, allPaths, forks, anchorKind, viewOf, distinct };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

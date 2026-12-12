@@ -40,7 +40,7 @@
       const n = G.nodes[id];
       if (n.tier !== 1 || !VERBS[n.place] || !n.in) continue;
       const ux = n.out.x - n.in.x, uz = n.out.z - n.in.z, d = Math.abs(ux) > Math.abs(uz) ? [Math.sign(ux), 0] : [0, Math.sign(uz)];
-      out.push({ id, place: n.place, sector: n.sector, crux: n.inputs.crux.length ? n.inputs.crux : ['LJ'], F: frame(sn(n.in.x), sn(n.in.z), d), out: n.out, anchor: G.anchors.find((a) => a.zone === id) });
+      out.push({ id, place: n.place, sector: n.sector, graphCrux: n.inputs.crux, crux: ZT().buildable(n.inputs.crux.length ? n.inputs.crux : ['LJ'], true), F: frame(sn(n.in.x), sn(n.in.z), d), out: n.out, anchor: G.anchors.find((a) => a.zone === id) });
     }
     return out.sort((a, b) => SX[a.sector] - SX[b.sector]);
   }
