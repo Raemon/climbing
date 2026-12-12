@@ -1033,7 +1033,9 @@
   const slabOf = (n, F) => [F.a[0] * n[0] + F.b[0] * n[1], F.a[1] * n[0] + F.b[1] * n[1]];
 
   // into Drafts (ruins.js): one per 24 m site its boxes' centres fall in, so no piece reaches far from its site
-  function drafts(o, T, F, seed, floor) {
+  function drafts(o, T, F, seed, floor) { const it = draftsG(o, T, F, seed, floor); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  // the same, a slice at a time (each draft finished in a slice of its own)
+  function* draftsG(o, T, F, seed, floor) {
     const out = new Map(), D = (x, z) => {
       const key = Math.floor(x / SITE) + ',' + Math.floor(z / SITE);
       if (!out.has(key)) { const d = new PA.Ruins.Draft(T, PA.hashInt(seed, out.size), x, z); d.kind = 'iron-' + o.kind; out.set(key, d); }
@@ -1061,7 +1063,9 @@
     }
     // the air a cell box cuts only reaches cells drawn in the same draft: cut what was drawn in the others too
     for (const q of o.boxes) if (q.k === 'a') { const R = F.rect(q.s0, q.s1, q.t0, q.t1); for (const d of out.values()) d.put(R.x0, R.x1, F.y + q.y0, F.y + q.y1, R.z0, R.z1, PA.Ruins.AIR, false); }
-    return [...out.values()].map((d) => d.finish()).filter(Boolean);
+    const fin = [];
+    for (const d of out.values()) { yield; const R = d.finish(); if (R) fin.push(R); }
+    return fin;
   }
 
   // into a World of its own, as the tiles would give it: each column of cells as runs, the rest as they are; with its
@@ -1142,6 +1146,6 @@
     H.kit = placed;
   }
 
-  const KitIron = { build, frame, drafts, world, instance, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
+  const KitIron = { build, frame, drafts, draftsG, world, instance, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
   PA.KitIron = KitIron;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

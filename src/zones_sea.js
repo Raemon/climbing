@@ -10,7 +10,7 @@
   const fixedAny = (spec, inputs, lists) => { for (const ns of lists) { try { return Zs.fixed(spec, inputs, ns); } catch (e) { if (root.SEADBG) console.log(e.message); } } throw new Error('zones_sea: no canonical instance for ' + spec.id); };
   const pickW = (r, W) => { let s = 0; for (const k in W) s += W[k]; let u = r.next() * s; for (const k in W) if ((u -= W[k]) < 0) return k; return Object.keys(W)[0]; };
   // where things stand along the frame: the pier head's back, the Guard's approach, the quay's face; the quay's top
-  const AT = { pier: -252, guard: -112, quay: -6, quayTop: 2.25, water: 0 };
+  const AT = { pier: -252, guard: -112, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
 
   // ------------------------------------------------------------------ the Long Line
   // legs of four to seven moves between moored hulls, straight in along the line; one leg parts into the hatch line
@@ -32,9 +32,9 @@
   }
   function legSpec(leg) {
     const s = {
-      id: 'line.' + leg.i, place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true,
+      id: 'line.' + leg.i, place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: seaKit,
       crux: leg.crux ? { type: 'P', options: leg.cruxOpts, count: 1 } : { type: 'P', options: [], count: 0 },
-      grammar: { turn: 0, sep: 12 }, time: [12, 150], rest: false,
+      grammar: { turn: 0, sep: 12 }, time: [8, 150], rest: false,
       derive: (r) => {
         const n = leg.n ? Math.max(1, leg.n + r.int(-1, 1) - (leg.split ? 2 : 0) - (leg.crux ? 1 : 0)) : leg.split ? r.int(2, 4) : leg.crux ? r.int(3, 5) : r.int(4, 6), nodes = chain(r, n);
         if (leg.split) {
@@ -46,12 +46,13 @@
           nodes.splice(at, 0, { k: 'commit' }, { k: 'crux', v, band: r.next() < 0.5 ? 'mid' : 'hard' });
           if (v === 'Ba') nodes.splice(at + 2, 0, E('H'));
         }
+        if (leg.n) nodes.push({ k: 'fill', min: 14 });
         return nodes;
       },
     };
     s.canonical = (inputs) => {
       const n = leg.n || 5, lists = [];
-      for (const base of [['H', 'C', 'LJ', 'H', 'V', 'LJ'], ['LJ', 'H', 'V', 'H', 'LJ', 'H'], ['H', 'LJ', 'H', 'H']]) for (const m of [n, n - 1, n + 1, n - 2, n + 2, n - 3, n + 3, n + 4]) if (m >= 1) lists.push(Array.from({ length: m }, (_, k) => E(base[k % base.length])).concat(leg.crux ? [{ k: 'commit' }, { k: 'crux', v: 'LJ', band: 'mid' }, E('H')] : []));
+      for (const base of [['H', 'C', 'LJ', 'H', 'V', 'LJ'], ['LJ', 'H', 'V', 'H', 'LJ', 'H'], ['H', 'LJ', 'H', 'H']]) for (const m of [n, n - 1, n + 1, n - 2, n + 2, n - 3, n + 3, n + 4]) if (m >= 1) lists.push(Array.from({ length: m }, (_, k) => E(base[k % base.length])).concat(leg.crux ? [{ k: 'commit' }, { k: 'crux', v: 'LJ', band: 'mid' }, E('H')] : [], leg.n ? [{ k: 'fill', min: 14 }] : []));
       return fixedAny(s, inputs, lists);
     };
     return s;
@@ -62,7 +63,7 @@
   // its deckhouse, or a catch and a catch up its sides; the deck a rest the sea's ways leave from
   function guardSpec() {
     const s = {
-      id: 'guard', place: 'guard', tier: 'sea', catch: 'water', gen: 'hub', difficulty: 1, keepRest: true, crux: { type: 'P', options: [], count: 0 },
+      id: 'guard', place: 'guard', tier: 'sea', catch: 'water', gen: 'hub', difficulty: 1, keepRest: true, kit: seaKit, crux: { type: 'P', options: [], count: 0 },
       grammar: { turn: 0 }, time: [3, 90], rest: false,
       derive: (r) => r.pick([[E('K', 'easy')], [E('C'), E('C')], [E('F', 'easy')]]),
     };
@@ -86,7 +87,7 @@
   function optSpec(place, side, cruxOpts) {
     const O = OPT[place], opts = (cruxOpts || O.cruxOpts).filter((v) => O.cruxOpts.includes(v));
     const s = {
-      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, keepRest: true, commitSame: true, high: O.high, low: O.low, lowEnd: O.lowEnd,
+      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, keepRest: true, commitSame: true, kit: seaKit, high: O.high, low: O.low, lowEnd: O.lowEnd,
       crux: { type: 'L', options: opts.length ? opts : O.cruxOpts, count: 1 }, grammar: { turn: 0, sep: 11 }, time: [30, 300], rest: false,
       derive: (r) => {
         const lowE = (n) => Array.from({ length: n }, () => E(pickW(r, O.W), r.next() < 0.6 ? 'easy' : 'mid'));
@@ -111,13 +112,106 @@
     crane: { kind: 'hammerhead', cls: 'arm-horizontal', s: -44, t: 50, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)) }) },
     graving: { kind: 'floatdock', cls: 'wide-low', s: -58, t: 56, P: () => ({ L: 34, W: 16, wh: 10, ship: true }) },
   };
-  // an object's solids: its cells as boxes of a metre and more, the biggest 40, in the world (for the far layer)
+  // an object's solids: its cells on a grid of a metre, runs up each column merged along x, the biggest 44 (for the
+  // far layer: thin chords and truss posts count as the metre they stand in)
   function solidsOf(o, Fo) {
-    const bs = o.boxes.filter((b) => b.k === 'c').map((b) => { const R = Fo.rect(b.s0, b.s1, b.t0, b.t1); return [R.x0, Fo.y + b.y0, R.z0, R.x1, Fo.y + b.y1, R.z1, b.m]; });
-    const vol = (a) => (a[3] - a[0]) * (a[4] - a[1]) * (a[5] - a[2]);
-    const cut = (a, b, t) => { const o = [a]; for (let v = Math.floor(a / t) * t + t; v < b - 1e-6; v += t) if (v > a + 1e-6) o.push(v); o.push(b); return o; };
-    const split = (a) => { const xs = cut(a[0], a[3], 16), zs = cut(a[2], a[5], 16), o = []; for (let i = 0; i + 1 < xs.length; i++) for (let k = 0; k + 1 < zs.length; k++) o.push([xs[i], a[1], zs[k], xs[i + 1], a[4], zs[k + 1], a[6]]); return o; };
-    return bs.flatMap(split).filter((a) => a[4] > 0 && Math.max(a[3] - a[0], a[5] - a[2]) >= 1 && a[4] - Math.max(0, a[1]) >= 0.5).sort((a, b) => vol(b) - vol(a)).slice(0, 40).map((a) => ({ a: [a[0], Math.max(0, a[1]), a[2], a[3], a[4], a[5]], m: a[6] === 'stone' ? 'soot' : a[6] === 'oxide' ? 'plate' : 'iron', tone: 0 }));
+    const occ = new Map(), mat = { stone: 'soot', oxide: 'plate', brick: 'brick', yellow: 'plate' };
+    for (const b of o.boxes) {
+      if (b.k !== 'c' || b.y1 <= 0) continue;
+      const R = Fo.rect(b.s0, b.s1, b.t0, b.t1);
+      for (let x = Math.floor(R.x0); x < Math.ceil(R.x1); x++) for (let z = Math.floor(R.z0); z < Math.ceil(R.z1); z++) for (let y = Math.max(0, Math.floor(Fo.y + b.y0)); y < Math.ceil(Fo.y + b.y1); y++) occ.set(x + ',' + z + ',' + y, mat[b.m] || 'iron');
+    }
+    const cols = new Map();
+    for (const [k, m] of occ) { const [x, z, y] = k.split(',').map(Number), c = x + ',' + z; if (!cols.has(c)) cols.set(c, []); cols.get(c).push([y, m]); }
+    const runs = new Map();
+    for (const [c, ys] of cols) {
+      ys.sort((a, b) => a[0] - b[0]);
+      const [x, z] = c.split(',').map(Number);
+      for (let n = 0; n < ys.length;) { let e = n; while (e + 1 < ys.length && ys[e + 1][0] === ys[e][0] + 1) e++; const key = z + ',' + ys[n][0] + ',' + (ys[e][0] + 1); if (!runs.has(key)) runs.set(key, []); runs.get(key).push([x, ys[n][1]]); n = e + 1; }
+    }
+    const out = [];
+    for (const [key, xs] of runs) {
+      const [z, y0, y1] = key.split(',').map(Number);
+      xs.sort((a, b) => a[0] - b[0]);
+      for (let n = 0; n < xs.length;) { let e = n; while (e + 1 < xs.length && xs[e + 1][0] === xs[e][0] + 1 && (xs[e + 1][0] & 15) !== 0) e++; out.push({ a: [xs[n][0], y0, z, xs[e][0] + 1, y1, z + 1], m: xs[n][1], tone: 0 }); n = e + 1; }
+    }
+    const vol = (q) => (q.a[3] - q.a[0]) * (q.a[4] - q.a[1]) * (q.a[5] - q.a[2]);
+    return out.sort((a, b) => vol(b) - vol(a)).slice(0, 44);
+  }
+
+  // ------------------------------------------------------------------ the Iron skin
+  // What each top of a sea zone is in the Iron era. Every top a jump lands on is a vessel moored in the line (a lighter,
+  // a pontoon, a coaster), and every top a face climbs to is part of the one it rose from: a hatch coaming, a deckhouse,
+  // a forecastle; up out of the sea's reach, the crane's tower and jib in Crane Basin, the floating dock's wing walls
+  // in the Graving Docks. Hulls are plate to the water and dark under it, with a boot-top at the waterline and a
+  // rubbing band under the deck; decks are plate, superstructure pale with a band of windows. Masts, derricks, stays and
+  // mooring lines stand on the decks to be seen (high, or thin and off the way), and a lamp on a post marks every way
+  // out of the sea. Paint and props only: the route's boxes are as zcheck proved them.
+  const HULLS = ['black', 'plate', 'oxide', 'black', 'rust'];
+  const seaKit = () => ({ objects: {}, dress() {} });
+  function skin(res, place) {
+    const C = KI.cellOf, parts = res.route.parts, byId = new Map(parts.map((p) => [p.id, p])), r = new PA.RNG(PA.hashInt(res.seed, PA.hashStr(res.spec.id) ^ 0x5c1));
+    const vessel = new Map(), lanes = new Map();
+    let nv = 0;
+    for (const p of parts) {
+      if (p.kind === 'exit') continue;
+      const prev = lanes.get(p.lane), gap = p.kind === 'move' && PA.Grammar.isGap(p.v) || p.v === 'Ro' || prev === undefined || p.role === 'meet' || p.role === 'part';
+      const v = gap ? { n: nv++, hull: HULLS[r.int(0, HULLS.length - 1)], mast: r.next() < 0.6, parts: [] } : prev;
+      v.parts.push(p); vessel.set(p.id, v); lanes.set(p.lane, v);
+    }
+    const climbAt = parts.findIndex((p) => p.climb), high = (p) => climbAt >= 0 && parts.indexOf(p) >= climbAt && p.kind !== 'exit' && p.m.landing.y > 9;
+    const what = (p) => {
+      if (high(p)) return place === 'graving' ? (p.crux && p.v === 'Ro' ? 'floor' : 'wing') : p.climb ? 'tower' : 'jib';
+      if (place === 'graving' && p.v === 'Ro' && p.crux) return 'floor';
+      if (p.kind === 'move' && (p.v === 'C' || p.v === 'K' || p.v === 'F')) return 'house';
+      if (p.kind === 'move' && p.v === 'V') return 'hatch';
+      if (p.m.landing.y <= 1.75) return 'pontoon';
+      return 'hull';
+    };
+    for (const b of res.inst.boxes) {
+      if (b.layer !== 'route' || b.kind === 'thin') continue;
+      const p = byId.get(b.src);
+      if (!p || p.kind === 'exit') { if (p && p.kind === 'exit') { b.v = C('oxide'); b.bands = [[b.a[4] - 0.25, b.a[4], C('pale')]]; } continue; }
+      const y = b.a[4], k = what(p), hull = (vessel.get(p.id) || { hull: 'black' }).hull;
+      if (k === 'hull') { b.v = C(hull); b.bands = [[-9, 0, C('rust')], [0, 0.5, C('oxblood')], [y - 0.75, y - 0.5, C(hull === 'black' ? 'oxide' : 'black')], [y - 0.25, y, C('deck')]]; }
+      else if (k === 'pontoon') { b.v = C('oxide'); b.bands = [[-9, 0, C('rust')], [y - 0.25, y, C('deck')]]; }
+      else if (k === 'hatch') { b.v = C(hull); b.bands = [[-9, 0, C('rust')], [0, 0.5, C('oxblood')], [y - 1.25, y - 0.25, C('oxide')], [y - 0.25, y, C('deck')]]; }
+      else if (k === 'house') { b.v = C(hull); b.bands = [[-9, 0, C('rust')], [0, 0.5, C('oxblood')], [y - 2.5, y, C('pale')], [y - 1.5, y - 1, C('glass')], [y - 0.25, y, C('deck')]]; }
+      else if (k === 'tower') { b.v = C('black'); b.bands = [[-9, 1, C('stone')]]; for (let g = 3; g < y - 0.5; g += 2.5) b.bands.push([g, g + 0.5, C('yellow')]); b.bands.push([y - 0.5, y, C('yellow')]); b.edges = [1, C('yellow')]; }
+      else if (k === 'jib') { b.v = C('black'); b.bands = [[-9, 1, C('stone')], [y - 1, y, C('yellow')]]; for (let g = 3; g < y - 1.5; g += 2.5) b.bands.push([g, g + 0.5, C('yellow')]); b.edges = [1, C('yellow')]; }
+      else if (k === 'wing') { b.v = C('oxide'); b.bands = [[-9, 0.5, C('black')], [y - 0.5, y, C('black')]]; }
+      else if (k === 'floor') { b.v = C('stone'); b.bands = [[y - 0.25, y, C('soot')]]; }
+    }
+    // the props: a mast on most hulls (its head out of reach), mooring lines off the ends, a lamp at every way out
+    const props = [], pole = (a, q, rad, m) => ({ k: 'pole', a, b: q, r: rad, m });
+    for (const v of new Set(vessel.values())) {
+      const p = v.parts.find((q) => q.kind === 'move' || q.role === 'rest' || q.role === 'in') || v.parts[0], L = p.m.landing, F = p.F || p.m.F, y = L.y;
+      if (y > 7 || (L.s1 - L.s0) < 4) continue;
+      const side = r.sign(), t = side * ((L.w || 2) / 2 - 0.35), [x, z] = F.at(L.s1 - 1, (L.t || 0) + t);
+      if (v.mast) {
+        const h = r.range(6, 9), [bx, bz] = F.at(L.s1 - 4.5, (L.t || 0) + t * 0.2), [sx, sz] = F.at(L.s0 + 0.5, (L.t || 0) + t);
+        props.push({ type: 'bits', x, y, z, settle: false, parts: [pole([0, 0, 0], [0, h, 0], 0.09, 'iron'), pole([0, h - 1.2, 0], [bx - x, 3.2, bz - z], 0.06, 'yellow'), pole([0, h - 0.1, 0], [sx - x, 0.1, sz - z], 0.015, 'rope'), pole([0, h - 0.1, 0], [bx - x, 3.25, bz - z], 0.015, 'rope')] });
+        props.push({ type: 'lamp', x, y: y + h + 0.2, z, chain: 0.1, s: 0.7, light: 'riding' });
+      }
+      const [mx, mz] = F.at(L.s0 + 0.3, (L.t || 0) - side * ((L.w || 2) / 2)), [wx, wz] = F.at(L.s0 + 1.5, (L.t || 0) - side * ((L.w || 2) / 2 + 2.5));
+      props.push({ type: 'bits', x: mx, y, z: mz, settle: false, parts: [pole([0, -0.1, 0], [wx - mx, -y, wz - mz], 0.03, 'rope')] });
+    }
+    // diagonal bracing up the sides of a crane's tower (not the face the holds are on)
+    for (const p of parts) {
+      if (p.kind !== 'move' || !p.climb || place !== 'crane') continue;
+      const L = p.m.landing, F = p.F, y0 = p.m.y0, w = (L.w || 3) / 2 + 0.03, bits = [];
+      for (const sd of [-1, 1]) for (let y = Math.max(1, y0); y < L.y - 1; y += 2.5) { const [ax, az] = F.at(0.3, sd * w), [bx, bz] = F.at(L.s1 - 0.3, sd * w), k = Math.round(y / 2.5) % 2; bits.push(pole([k ? ax : bx, y, k ? az : bz], [k ? bx : ax, Math.min(L.y - 0.5, y + 2.5), k ? bz : az], 0.05, 'iron')); }
+      const [ox, oz] = F.at(0, 0);
+      props.push({ type: 'bits', x: ox, y: 0, z: oz, settle: false, parts: bits.map((q) => ({ k: 'pole', a: [q.a[0] - ox, q.a[1], q.a[2] - oz], b: [q.b[0] - ox, q.b[1], q.b[2] - oz], r: q.r, m: q.m })) });
+    }
+    for (const x of res.inst.exits) {
+      if (x.kind !== 'ladder') continue;
+      const cx = (x.a[0] + x.a[3]) / 2, cz = (x.a[2] + x.a[5]) / 2, top = x.a[4];
+      props.push({ type: 'bits', x: cx, y: top, z: cz, settle: false, parts: [{ k: 'box', a: [-0.18, -1.6, -0.18], b: [0.18, -0.2, 0.18], m: 'bone' }] });
+      props.push({ type: 'lamp', x: cx, y: top - 0.15, z: cz, chain: 0.05, s: 0.45, light: 'riding' });
+    }
+    res.props = (res.props || []).concat(props);
+    return res;
   }
 
   // ------------------------------------------------------------------ the sea
@@ -143,14 +237,15 @@
         return { place: o.place, side: o.side, kind: A.kind, cls: A.cls, obj, F: Fo, x, z, solids: solidsOf(obj, Fo) };
       });
     }
+    dress(res) { return this.era === 'I' ? skin(res, res.spec.place) : res; }
     dir(sign) { return [sign * this.F.a[0], sign * this.F.a[1]]; }
     across(sign) { return [sign * this.F.b[0], sign * this.F.b[1]]; }
     get pierStart() { const [x, z] = this.F.at(AT.pier + 2, 0); return { x, z, y: 2.5 }; }
 
     // the whole sea, a slice at a time, in the order it is met
     *gen() {
-      yield* this.line();
       if (!this.zones.guard) yield* this.guard();
+      yield* this.line();
       for (const o of this.options) yield* this.option(o);
       this.done = true;
     }
@@ -162,6 +257,8 @@
       return this.done;
     }
     finish() { while (!this.step(1e9)); return this; }
+    // the Guard alone, at once (its deck is where the sea's fork is seen from)
+    hub() { if (!this.zones.guard) { const it = this.guard(); while (!it.next().done); } return this.deck; }
 
     *line() {
       const F = this.F, q = F.s.bind(F);
@@ -171,9 +268,9 @@
         const leg = { i, crux: i === this.cruxLeg || (last && this.cruxLeg > i), split: i === this.splitLeg || (last && this.splitLeg > i), cruxOpts: this.lineCrux, n: last ? Math.max(1, Math.round((left - inPad[0] - 10) / 9)) : 0 };
         if (leg.crux) this.cruxLeg = i;
         if (leg.split) this.splitLeg = i;
-        const outPad = last ? (tu, r) => { const at = q(...tu.o); return at >= AT.guard - 22 && at <= AT.guard + 8 ? [q2(r.range(5, 7)), 5] : null; } : (tu, r) => (q(...tu.o) < AT.guard - 35 ? [q2(r.range(5, 7)), 5] : null);
-        const inputs = { o, d: this.dir(1), y, water: AT.water, embed: { yRange: [1.5, 5], yEnd: last ? [2.5, 3.5] : [2, 4.5], inPad, outPad } };
-        const res = yield* Zs.generate(legSpec(leg), inputs, { seed: this.seed, era: this.era });
+        const outPad = last ? (tu) => { const len = q2(AT.guard - q(...tu.o)); return len >= 4.5 && len <= 20 ? [len, 5] : null; } : (tu, r) => (q(...tu.o) < AT.guard - 35 ? [q2(r.range(5, 7)), 5] : null);
+        const inputs = { o, d: this.dir(1), y, water: AT.water, embed: { yRange: [1.5, 5], yEnd: last ? [AT.approach - 0.25, AT.approach + 0.25] : [2, 4.5], inPad, outPad, fillTo: (tu) => AT.guard - q(...tu.o) } };
+        const res = this.dress(yield* Zs.generate(legSpec(leg), inputs, { seed: this.seed, era: this.era }));
         this.legs.push(res);
         const op = res.route.parts.find((p) => p.role === 'out');
         o = F.at(q(...op.m.F.o) - op.len, 0); y = op.m.y0; inPad = [op.len, op.w];
@@ -182,9 +279,9 @@
       this.approach = { o, y, len: inPad[0] };
     }
     *guard() {
-      const A = this.approach || { o: this.F.at(AT.guard - 6, 0), y: 3, len: 6 }, F = this.F;
+      const A = { o: this.F.at(AT.guard - 6, 0), y: AT.approach, len: 6 }, F = this.F;
       const inputs = { o: A.o, d: this.dir(1), y: A.y, water: AT.water, embed: { yRange: [1.5, 9], yEnd: [6, 8.5], inPad: [A.len, 5], outPad: () => [8, 8] } };
-      const res = yield* Zs.generate(guardSpec(), inputs, { seed: this.seed, era: this.era });
+      const res = this.dress(yield* Zs.generate(guardSpec(), inputs, { seed: this.seed, era: this.era }));
       this.zones.guard = res;
       const dk = res.route.parts.find((p) => p.role === 'out'), s1 = F.s(...dk.m.F.o);
       this.deck = { s0: s1 - 8, s1, t0: -4, t1: 4, y: dk.m.y0, c: F.at(s1 - 4, 0) };
@@ -193,11 +290,11 @@
       const D = this.deck, F = this.F, spec = optSpec(o.place, o.side, this.cruxes[o.place]), q = F.s.bind(F), an = this.anchors.find((a) => a.place === o.place);
       const outPad = (tu) => { const len = q2(AT.quay + 4 - q(...tu.o)); return len >= 4.5 && len <= 18 && Math.abs(tu.d[0] - F.a[0]) + Math.abs(tu.d[1] - F.a[1]) < 1e-6 ? [len, 5] : null; };
       const inputs = { o: D.c, d: this.across(o.side), y: D.y, water: AT.water, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [4, 8], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
-      this.zones[o.place] = yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era });
+      this.zones[o.place] = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }));
     }
     // every zone made, in order
     all() { return [...this.legs, ...['guard', ...this.options.map((o) => o.place)].map((k) => this.zones[k]).filter(Boolean)]; }
   }
 
-  PA.SeaZones = { AT, LINE_W, legSpec, guardSpec, optSpec, solidsOf, Sea, ANCHOR, OPT };
+  PA.SeaZones = { AT, LINE_W, skin, seaKit, legSpec, guardSpec, optSpec, solidsOf, Sea, ANCHOR, OPT };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -16,7 +16,7 @@
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], TOWN = 16.25, GEN_VERSION = 1;
+  const LIPS = [62, 90, 116, 146, 174, 200], TOWN = 16.25, GEN_VERSION = 2;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
@@ -52,9 +52,18 @@
     lands() {
       if (!PA.Land) return [];
       const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : PA.Land.provisional(this, PA.PLACES.harbour.look);
-      this.forks = P.forks;
-      return P.anchors.map((A) => PA.Land.make(A, this.era));
+      const sea = this.harbour && this.harbour.lands ? this.harbour.lands() : { anchors: [], forks: [] };
+      this.forks = sea.forks.concat(P.forks);
+      return sea.anchors.concat(P.anchors).map((A) => PA.Land.make(A, this.era));
     }
+    // the sea's zones, made a slice at a time before the tiles near them are grown
+    *tile(tx, tz) {
+      const TL = PA.Terrain.TILE, m = 60;
+      if (this.harbour && this.harbour.warm) yield* this.harbour.warm(tx * TL - m, tz * TL - m, (tx + 1) * TL + m, (tz + 1) * TL + m);
+      return yield* super.tile(tx, tz);
+    }
+    // the run's end while the Haar is being built: Fish Quay's lamp
+    get finish() { return this.harbour ? this.harbour.finish : null; }
     // the landmarks stand in for the waymarks (the Fells' search still runs, for the ground it shapes)
     findMarks(r) { super.findMarks(r); return (this.marks = []); }
 
@@ -89,8 +98,9 @@
 
     placeAt(x, y, z) {
       const p = this.stretchAt(x, y, z);
-      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return 'shoals';
-      return NAME[p] || p;
+      const iron = this.harbour && this.harbour.era === 'I';
+      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? 'h_I_shoals' : 'shoals';
+      return iron && p === 'cistern' ? 'h_I_harbour' : NAME[p] || p;
     }
     // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
     stretchAt(x, y, z) {

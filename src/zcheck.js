@@ -37,22 +37,25 @@
 
   // ------------------------------------------------------------------ the graph
   class Graph {
-    constructor(W, inst) {
+    // (lazy: built by build(), a slice at a time)
+    constructor(W, inst, lazy) {
       this.W = W; this.inst = inst; this.wy = W.water ? W.water.y : null;
       const bb = (this.bb = bounds(inst, 6));
       this.ni = Math.round((bb[2] - bb[0]) / C); this.nj = Math.round((bb[3] - bb[1]) / C);
       this.cols = new Map(); this.cells = []; this.patches = []; this.holds = []; this.edges = [];
-      this.columns(); this.union(); this.rays(); this.water(); this.hands();
+      if (!lazy) drain(this.build());
     }
+    *build() { yield* this.columns(); yield* this.union(); yield* this.rays(); yield* this.water(); yield* this.hands(); }
     key(i, j) { return i * 65536 + j; }
     cx(i) { return this.bb[0] + (i + 0.5) * C; }
     cz(j) { return this.bb[1] + (j + 0.5) * C; }
     ij(x, z) { return [Math.floor((x - this.bb[0]) / C), Math.floor((z - this.bb[1]) / C)]; }
     col(i, j) { return this.cols.get(this.key(i, j)) || EMPTY; }
     // standable tops in every column: the body (or a crouched one) fits over it, and it is not slab or under the sea
-    columns() {
+    *columns() {
       const W = this.W, q = [];
       for (let i = 0; i < this.ni; i++) for (let j = 0; j < this.nj; j++) {
+        if (!(j & 31)) yield;
         const x = this.cx(i), z = this.cz(j), bs = W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, this.bb[5], z + 0.01, q).filter((b) => !b.thin);
         if (!bs.length) continue;
         const out = [];
@@ -71,7 +74,8 @@
       }
     }
     // patches: cells a walk apart (a step up or down), stood or crouched
-    union() {
+    *union() {
+      yield;
       const par = this.cells.map((c, k) => k), find = (k) => { while (par[k] !== k) k = par[k] = par[par[k]]; return k; };
       for (const c of this.cells) for (const [di, dj] of [[1, 0], [0, 1]]) for (const d of this.col(c.i + di, c.j + dj)) if (d.low === c.low && Math.abs(d.y - c.y) <= TU.stepH) par[find(c.id)] = find(d.id);
       const ids = new Map();
@@ -105,9 +109,11 @@
     fate(u) { if (u.abyss) return 'lethal'; if (u.water) return u.h >= TU.waterFall ? 'lethal' : 'water'; return u.h >= 9.5 ? 'lethal' : u.h > 3.6 ? 'stun' : 'safe'; }
     // jump and step edges: from every border cell along 8 directions, the first cell of each other patch met; the gap
     // is between the boxes the two tops are (so not rounded to cells)
-    rays() {
+    *rays() {
       const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]], best = new Map(), wj = new Map();
+      let n = 0;
       for (const c of this.cells) {
+        if (!(++n & 15)) yield;
         if (c.low) continue;
         for (const [di, dj] of DIRS) {
           if (this.col(c.i + di, c.j + dj).some((d) => d.pid === c.pid && Math.abs(d.y - c.y) <= TU.stepH)) continue; // (not a border along this way)
@@ -137,7 +143,9 @@
       }
       for (const r of wj.values()) this.edge(r.c.pid, r.d.pid, r.inner ? ['WJ'] : [], ['WJ'], { from: r.c, to: r.d, gap: r.D, rise: r.rise, run: r.run, dir: [r.di, r.dj], kind: 'move' });
       this.near = [];
+      yield;
       for (const rs of best.values()) {
+        if (!(++n & 63)) yield;
         const inner = new Set(), outer = new Set();
         let at = rs[0];
         for (const r of rs) { const [a, b] = this.judge(r); for (const v of a) inner.add(v); for (const v of b) outer.add(v); if (a.length > 0 && !(at.inner > 0)) { at = r; at.inner = a.length; } }
@@ -237,7 +245,8 @@
       return k * C * Math.hypot(r.di, r.dj) - 0.25;
     }
     // the sea: cells of a metre a body swims in, and from each patch that stands over it, the exits a swim reaches
-    water() {
+    *water() {
+      yield;
       this.wcells = new Map();
       if (this.wy === null) return;
       const W = this.W, wy = this.wy, M = 1.0;
@@ -250,17 +259,16 @@
     nearWater(x, z) { return this.wcells.get(Math.floor(x) + ',' + Math.floor(z)); }
     // swim distances from water cells (multi-source) out to dist
     swim(srcs, dist) {
-      const d = new Map(), q = [];
-      for (const s of srcs) { d.set(s.k, 0); q.push([0, s]); }
-      while (q.length) {
-        q.sort((a, b) => b[0] - a[0]);
+      const d = new Map(), q = new Heap();
+      for (const s of srcs) { d.set(s.k, 0); q.push(0, s); }
+      while (q.size) {
         const [g, s] = q.pop();
         if (g > d.get(s.k) || g > dist) continue;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
           const n = this.nearWater(s.x + dx, s.z + dz);
           if (!n) continue;
           const ng = g + Math.hypot(dx, dz);
-          if (ng < (d.has(n.k) ? d.get(n.k) : 1e9)) { d.set(n.k, ng); q.push([ng, n]); }
+          if (ng < (d.has(n.k) ? d.get(n.k) : 1e9)) { d.set(n.k, ng); q.push(ng, n); }
         }
       }
       return d;
@@ -276,8 +284,9 @@
       return out;
     }
     // ------------------------------------------------------------------ hands
-    hands() {
+    *hands() {
       const W = this.W, hs = this.holds, np = this.patches.length;
+      let n = 0;
       for (const L of W.ledges) {
         // (a node every 0.4 m or less, the end ones a hand in from the ends)
         const n = L.len <= 0.2 ? 0 : Math.ceil((L.len - 0.2) / 0.4);
@@ -292,6 +301,7 @@
       // than the middles of the 0.6 m holds the bands are measured between)
       const sv = P.BANDS.Dy, dyIn = [sv.hard[1] + 0.05, sv.side.hard[1] - 0.4], dyOut = [sv.outer, sv.side.outer - 0.4];
       for (const h of hs) {
+        if (!(++n & 31)) yield;
         // hand to hand: a reach (F; Ba along bars, Sb up slab), or a throw (Dy)
         for (const o of this.holdsNear(h.x, h.z, dyOut[1], h.y - 1.2, h.y + dyOut[0])) {
           const dy = o.y - h.y;
@@ -335,6 +345,7 @@
       if (this.wy === null) return;
       const into = new Map();
       for (const c of this.cells) {
+        if (!(++n & 255)) yield;
         if (c.low) continue;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const [i, j] = [c.i + dx, c.j + dz];
@@ -347,6 +358,7 @@
       }
       const iw = P.BANDS.Sw.hard[1] + 1, ow = TU.coldTime * TU.swimSpeed * 0.8;
       for (const [pid, srcs] of into) {
+        yield;
         const d = this.swim([...srcs.values()], ow), got = new Map();
         for (const [k, g] of d) for (const x of this.exitsAt(this.wcells.get(k))) if (x.node !== pid && (!got.has(x.node) || got.get(x.node) > g)) got.set(x.node, g);
         for (const [node, g] of got) this.edge(pid, node, g <= iw ? ['Sw'] : [], ['Sw'], { kind: 'swim', swim: g });
@@ -482,9 +494,16 @@
   }
   const sees = (W, a, b) => W.raycast(a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.98;
 
-  function check(inst, opts) {
+  const drain = (it) => { for (;;) { const r = it.next(); if (r.done) return r.value; } };
+  function check(inst, opts) { return drain(checkG(inst, opts)); }
+  // the same, a slice at a time (it yields every few milliseconds' work)
+  function* checkG(inst, opts) {
     opts = opts || {};
-    const t0 = Date.now(), W = world(inst), G = new Graph(W, inst), fails = [], fail = (z, m) => fails.push(z + ' ' + m);
+    const t0 = Date.now(), W = world(inst);
+    yield;
+    const G = new Graph(W, inst, true), fails = [], fail = (z, m) => fails.push(z + ' ' + m);
+    yield* G.build();
+    let nn = 0;
     const report = { ok: true, failures: fails, tags: [], lethal: [], crux: inst.crux || [], rests: [], exits: [], time: 0, stats: {}, G, W };
     const only = opts.only ? new Set(opts.only) : null, on = (z) => !only || only.has(z);
     const pin = G.at(inst.ports.in), pouts = inst.ports.outs.map((p) => G.at(p));
@@ -494,13 +513,16 @@
     const inner = G.reach([pin], false);
     if (on('Z1')) pouts.forEach((p, k) => { if (!inner[p]) fail('Z1', 'out ' + k + ' is not reached from in'); });
     // Z2 forced tags: without them the outer graph does not get through
+    yield;
     for (const v of inst.tags || []) {
+      yield;
       const r = G.reach([pin], true, atLeast(v));
       if (pouts.some((p) => r[p])) { if (on('Z2')) fail('Z2', v + ' is not forced (a way round it)'); } else report.tags.push(v);
     }
     // Z3 no crux bypass
     // (the cruxes of a crux split are one: a way round counts only round all of them)
     for (const cr of inst.crux || []) {
+      yield;
       const fs = (inst.crux || []).filter((o) => o === cr || (cr.group !== undefined && o.group === cr.group)).map((o) => cruxEdges(G, o)), r = G.reach([pin], true, null, (e) => fs.some((f) => f(e)) || (inst.lethal === 0 && e.kind === 'swim'));
       if (on('Z3') && pouts.some((p) => r[p])) fail('Z3', 'the ' + cr.verb + ' crux has a way round it');
     }
@@ -508,7 +530,9 @@
     // short end, the middle and the long end of a jump and off either side of its middle; off a hand move, straight down
     const isCrux = (inst.crux || []).map((cr) => cruxEdges(G, cr)), cruxOf = (e) => isCrux.some((f) => f(e));
     const tin = G.times([pin]), rev = reverse(G, pouts), fwd = (e) => e.inner.length && inner[e.a] && rev[e.b] && tin[e.b] > tin[e.a];
+    yield;
     for (const e of G.edges) {
+      if (!(++nn & 255)) yield;
       if (!fwd(e)) continue;
       const fs = misses(G, e).map((u) => G.fate(u)), lethal = fs.includes('lethal');
       e.lethal = lethal;
@@ -547,6 +571,7 @@
       // (not back across a lethal edge the wrong way either)
       const deadly = new Set(G.edges.filter(lethalSet).flatMap((e) => [e.a + ',' + e.b, e.b + ',' + e.a]));
       for (const e of G.edges.filter(lethalSet)) {
+        yield;
         const d = G.times([e.b], (x) => deadly.has(x.a + ',' + x.b));
         if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45)) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
       }
@@ -555,18 +580,21 @@
     if (on('Z5')) {
       const memo = new Map();
       for (const e of G.edges) {
+        if (!(++nn & 127)) yield;
         if (!e.inner.length || !inner[e.a] || e.lethal || !(e.from && e.to) || e.kind !== 'move' || e.gap <= 0.05) continue;
         const u = G.under((e.from.x + e.to.x) / 2, (e.from.z + e.to.z) / 2, Math.max(e.from.y, e.to.y));
         if (G.fate(u) === 'lethal') continue;
         let land = u.cell ? [u.cell.pid] : [];
         if (u.water) { const s = G.nearWater((e.from.x + e.to.x) / 2, (e.from.z + e.to.z) / 2); if (s) { const d = G.swim([s], 6); for (const [kk] of d) for (const x of G.exitsAt(G.wcells.get(kk))) land.push(x.node); } }
         if (!land.length) continue;
+        yield;
         const lk = land.slice().sort((x, y) => x - y).join(','), d = memo.get(lk) || memo.set(lk, G.times(land, lethalSet)).get(lk), lim = cruxOf(e) ? Infinity : 60;
         if (!G.patches.some((p) => d[p.id] <= lim && tin[p.id] <= tin[e.a] + 1e-6)) { fail('Z5', 'a miss off the ' + cheapest(e.inner) + ' at ' + e.from.x.toFixed(1) + ',' + e.from.z.toFixed(1) + ' has no way back'); break; }
       }
       const back = reverse(G, ends);
       for (const p of G.patches) if (inner[p.id] && !back[p.id]) { fail('Z5', 'a soft-lock: a patch at ' + p.x.toFixed(1) + ',' + p.y.toFixed(1) + ',' + p.z.toFixed(1) + ' leads nowhere'); break; }
     }
+    yield;
     // Z6 rests and pace
     const total = Math.min(...pouts.map((p) => tin[p]));
     report.time = total;
@@ -582,12 +610,14 @@
     if (on('Z7') && G.wy !== null) {
       for (const p of G.patches) if (inner[p.id] && p.y0 < G.wy + 0.5 && !p.cells.some((c) => c.y > G.wy + 0.5) && !(inst.exits || []).some((x) => p.cells.some((c) => inBox(c, x.a)))) { fail('Z7', 'a floor of the way under the sea (' + p.y0.toFixed(2) + ')'); break; }
       for (const e of G.edges) {
+        if (!(++nn & 127)) yield;
         if (!e.inner.length || !inner[e.a] || e.kind !== 'move' || e.gap <= 0.05) continue;
         const mx = (e.from.x + e.to.x) / 2, mz = (e.from.z + e.to.z) / 2, u = G.under(mx, mz, Math.max(e.from.y, e.to.y));
         if (!u.water || u.h >= TU.waterFall) continue;
         if (u.h > 3.6 && u.floor > G.wy - 3) fail('Z7', 'shallow water (' + u.floor.toFixed(1) + ') under a fall of ' + u.h.toFixed(1));
         const s = G.nearWater(mx, mz);
         if (!s) continue;
+        yield;
         const d = G.swim([s], 6), dx = e.to.x - e.from.x, dz = e.to.z - e.from.z, dl = Math.hypot(dx, dz) || 1;
         let near = false, ahead = false;
         for (const [kk] of d) for (const x of G.exitsAt(G.wcells.get(kk))) {
@@ -599,11 +629,12 @@
         else if (!ahead) fail('Z7', 'the way out from under the ' + cheapest(e.inner) + ' at ' + mx.toFixed(1) + ',' + mz.toFixed(1) + ' is behind');
       }
       for (const x of inst.exits || []) { report.exits.push(x); if (!x.mark) fail('Z7', 'a ' + x.kind + ' with nothing to see it by'); }
-      const swims = G.edges.filter((e) => e.kind === 'swim' && inner[e.a] && e.inner.length && !G.reach([pin], false, ['Sw'])[e.b]);
-      if (swims.length && pouts.every((p) => !G.reach([pin], false, ['Sw'])[p])) {
+      const dry = G.reach([pin], false, ['Sw']), swims = G.edges.filter((e) => e.kind === 'swim' && inner[e.a] && e.inner.length && !dry[e.b]);
+      if (swims.length && pouts.every((p) => !dry[p])) {
         if (swims.some((e) => e.swim < P.BANDS.Sw.easy[0] - 1 || e.swim > P.BANDS.Sw.hard[1])) fail('Z7', 'a swim that must be made is not 5-8 m');
       }
     }
+    yield;
     // Z8 readability: the crux seen from the way in or a rest; nothing that looks like a move and is not one
     if (on('Z8')) {
       for (const cr of inst.crux || []) {
@@ -656,5 +687,5 @@
     return seen;
   }
 
-  PA.ZCheck = { world, Graph, check, ORDER, SIGNATURE, cheapest, atLeast };
+  PA.ZCheck = { world, Graph, check, checkG, ORDER, SIGNATURE, cheapest, atLeast };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
