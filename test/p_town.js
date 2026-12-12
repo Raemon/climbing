@@ -7,7 +7,7 @@ module.exports = async (page, shot) => {
   const info = await page.evaluate((view) => {
     const T = PA.game.region.T, H = T.harbour, F = H.F, town = H.zones.get('town'), [qx, qz] = F.at(0, 0);
     const o = { q: [qx, 2.25 + 1.62, qz], a: F.a, b: F.b, lands: T.landmarks.map((L) => ({ zone: L.zone, cls: L.cls, x: L.x, y: L.y, z: L.z, top: L.top })) };
-    o.ways = town.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], cr: q.inst.crux[0] && q.inst.crux[0].from }));
+    o.ways = town.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], cr: q.inst.crux[0] && q.inst.crux[0].from, to: q.inst.crux[0] && q.inst.crux[0].to }));
     if (town.cave) { const n = town.cave.net; o.cave = n.nodes.filter((d) => d.room).slice(0, 4).map((d) => [d.x, d.y, d.z]); o.mouth = town.cave.mouth[0]; }
     if (view === 'hill') { const hill = H.zones.get('hill'); o.hill = hill.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], a: q.place.F.a })); o.fold = T.finish; }
     return o;
@@ -25,7 +25,8 @@ module.exports = async (page, shot) => {
   } else if (view === 'roofs') {
     for (const w of info.ways) {
       await at('way_' + w.place, [w.inp[0] - info.a[0] * 6 + info.b[0] * 5, w.inp[1] + 7, w.inp[2] - info.a[1] * 6 + info.b[1] * 5], [w.out[0], w.out[1] - 2, w.out[2]], 70);
-      if (w.cr) await at('crux_' + w.place, [w.cr[0] - info.a[0] * 3, w.cr[1] + 1.62, w.cr[2] - info.a[1] * 3], [w.cr[0] + info.a[0] * 8, w.cr[1] - 4, w.cr[2] + info.a[1] * 8], 75);
+      // (from the take-off's edge, as a body stands to jump: the landing and the floor under the gap)
+      if (w.cr) { const dx = w.to[0] - w.cr[0], dz = w.to[2] - w.cr[2], l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; await at('crux_' + w.place, [w.cr[0] - ux * 0.4, w.cr[1] + 1.62, w.cr[2] - uz * 0.4], [w.cr[0] + ux * l * 0.6, w.cr[1] - 6, w.cr[2] + uz * l * 0.6], 75); }
     }
     const w = info.ways[0];
     await at('from_lip', [w.out[0] + info.a[0] * 2, w.out[1] + 1.8, w.out[2] + info.a[1] * 2], [q[0], q[1] - 4, q[2]], 80);
