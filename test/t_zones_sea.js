@@ -40,7 +40,7 @@ const sea = (seed, era, w) => new SZ.Sea(FR, seed, { era, options: w }).finish()
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 7, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","line.1":"df15bf1a","line.1.geo":"4269fd3","guard":"594d625b","guard.geo":"7176fccf","crane":"43370c07","crane.geo":"988c131a","graving":"74cfab16","graving.geo":"13c1a200"} };
+const GOLDEN = { gen: 8, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","line.1":"df15bf1a","line.1.geo":"4269fd3","guard":"594d625b","guard.geo":"7176fccf","crane":"43370c07","crane.geo":"988c131a","graving":"74cfab16","graving.geo":"13c1a200"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;
@@ -83,6 +83,10 @@ const GOLDEN = { gen: 7, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","l
     // (the middle way's landmark stands on the quay where it comes in: nothing on it to hold or stand on from the apron)
     const Am = S3.anchors.find((a) => !a.side), reach = Am ? Am.obj.boxes.filter((b) => b.k !== 'c' && b.y0 + Am.F.y < 12).length + (Am.obj.roles || []).filter((q) => q.y !== undefined && q.y + Am.F.y > 1.5 && q.y + Am.F.y < 12).length : 0;
     check(seed + ': the middle way\'s ' + (Am ? Am.kind : '') + ' on the quay out of reach from the apron (' + reach + ' holds or tops under 12 m)', reach === 0);
+    // Fish Quay's market: a dozen pieces or more on the apron, none in the way of a way in (3 m either side of its port)
+    { const mk = T.harbour.market(); let st; while (!(st = mk.next()).done); const F = T.harbour.F, ins = S3.all().filter((z) => z.spec.gen === 'yard').map((z) => F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]));
+      const bad = st.value.filter((R) => { const b = R.box, ts = [F.t(b.x0, b.z0), F.t(b.x1, b.z1)]; return ins.some((c) => Math.max(...ts) > c - 3 && Math.min(...ts) < c + 3); });
+      check(seed + ': Fish Quay\'s market, ' + st.value.length + ' pieces, every way in kept clear', st.value.length >= 12 && !bad.length, bad.length); }
     check(seed + ': from the Guard, every way on seen and told apart (G4)', r.ok && r.opts.length === 3, r);
     // the crux previews through the mist: from the way in or a rest 12 m or more off, the take-off's transmission 0.5 or more
     for (const z of S3.finish().all()) check(seed + ': ' + z.spec.id + ', drawn by the planner, proven', z.report.ok, z.report.failures.slice(0, 2));
