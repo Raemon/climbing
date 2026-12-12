@@ -40,17 +40,17 @@ for (const seed of SEEDS) {
   // (each zone's way in and out, where it is built; the hubs' yards: [x, y, z], how far round them is in the yard)
   const ends = new Map(), put = (id, i, o) => ends.set(id, { in: P3(i), out: P3(o) });
   for (const z of H.sea.finish().all()) { const id = z.spec.id.split('.')[0], e = ends.get(id); put(id, e ? e.in : z.inst.ports.in, z.inst.ports.outs[0]); }
-  for (const k of ['town', 'hill']) for (const q of H.zones.get(k).res) put(q.place.id, q.inst.ports.in, q.inst.ports.outs[0]);
+  for (const k of ['town', 'hill']) for (const q of H.zones.get(k).res) put(q.place.id, q.inst.ports.in, q.walkOff ? [q.walkOff.x, q.walkOff.y, q.walkOff.z] : q.inst.ports.outs[0]);
+  const WAYS = M.ways.concat(H.zones.get('hill').ways || []);
   for (const [id, z] of M.zones) put(id, z.in.p, z.out.p);
   for (const [id, r] of T.high.zones) put(id, r.inst.ports.in, r.inst.ports.outs[0]);
   const g = M.gauge.res, fo = T.fold, ft = T.high.foot;
   const hubs = { pier: [G.nodes.pier.at, 6], quay: [G.nodes.quay.at, 8], fold: [{ x: fo.x, y: fo.y, z: fo.z }, 11], gauge: [{ x: g.o[0], y: g.y, z: g.o[1] }, Math.max(g.W, g.D)], foot: [ft, ft.R] };
-  const way = (a, b) => M.ways.find((w) => flat(w.from, a) < 1.5 && flat(w.to, b) < 1.5);
   const route = [], legs = [];
   // (the ways from A, or hub a's yard, on to B or hub b's yard: one, or one to an exit and one on from there)
   const chain = (A, pa, ha, B, pb, hb) => {
-    const from = (q) => (A ? flat(q.from, A) < 1.5 : flat(q.from, pa) <= ha[1] + 1), to = (q) => (B ? flat(q.to, B) < 1.5 : flat(q.to, pb) <= hb[1] + 1);
-    for (const q of M.ways.filter(from)) { if (to(q)) return [q]; const r = M.ways.find((u) => flat(u.from, q.to) < 1.5 && to(u)); if (r) return [q, r]; }
+    const from = (q) => (A ? flat(q.from, A) < 1.5 : flat(q.from, pa) <= ha[1] + 1), to = (q) => (B ? flat(q.to, B) < 3 && Math.abs(q.to[1] - B[1]) < 1 : flat(q.to, pb) <= hb[1] + 1);
+    for (const q of WAYS.filter(from)) { if (to(q)) return [q]; const r = WAYS.find((u) => flat(u.from, q.to) < 1.5 && to(u)); if (r) return [q, r]; }
     return null;
   };
   for (const s of SEGS) {

@@ -135,6 +135,24 @@
     for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') Zs.bracket((o) => B.prop(o), p.m.boxes[0].a, ((p.F || p.m.F || {}).d || [1, 0]), { s: 1.5 });
   }
 
+  // the ways on from each town way out to the first tier's ways in it leads to, and from each of those's walk-off to the
+  // Fold's yard, where they do not meet: { ways, pieces }
+  function* seams(H, T, res, f) {
+    const M = PA.ZonesMid, G = T.graph, town = H.zones.get('town');
+    if (!M || !M.join || !G || !town) return { ways: [], pieces: [] };
+    const ax = (a, b) => (Math.abs(b[0] - a[0]) > Math.abs(b[2] - a[2]) ? [Math.sign(b[0] - a[0]), 0] : [0, Math.sign(b[2] - a[2])]);
+    const end = (q, out) => { const i = q.inst.ports.in, o = q.walkOff ? [q.walkOff.x, q.walkOff.y, q.walkOff.z] : q.inst.ports.outs[0], d = ax(i, q.inst.ports.outs[0]); return out ? { p: o.map((v, k) => (k === 1 ? qy(v) : sn(v))), d } : { p: i.map((v, k) => (k === 1 ? qy(v) : sn(v))), d: [-d[0], -d[1]] }; };
+    const apart = (a, b) => Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]) > 3 || Math.abs(a.p[1] - b.p[1]) > 1, todo = [];
+    for (const q of res) {
+      const id = q.place.id, b = end(q, false);
+      for (const t of town.res) if (G.edges.some((e) => e.a === t.place.id && e.b === id)) { const a = end(t, true); if (apart(a, b)) todo.push([a, b, id]); }
+      if (f && G.edges.some((e) => e.a === id && e.b === 'fold')) { const a = end(q, true), y = M.foldEdge(f, a.p); if (Math.hypot(a.p[0] - f.x, a.p[2] - f.z) > 13 || Math.abs(a.p[1] - f.y) > 1) todo.push([a, y, 'fold']); }
+    }
+    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
+    const ways = yield* M.join(T, W, todo, keep);
+    return { ways, pieces: W.pieces({ id: 'hill' }) };
+  }
+
   // attach: the T1 places and the Fold as jobs the harbour's tiles pull in (and the finish at the Fold)
   function attach(H, Z) {
     const T = H.T;
@@ -152,11 +170,11 @@
       }
       const f = T.fold;
       if (f) buildFold(B, T, f, r);
-      const kits = LS.flatMap((L) => ZT().dressLand(B, L));
-      return { pieces: B.pieces({ id: 'hill' }).concat(kits), res, fold: f, ms: Date.now() - t0 };
+      const kits = LS.flatMap((L) => ZT().dressLand(B, L)), ways = yield* seams(H, T, res, f);
+      return { pieces: B.pieces({ id: 'hill' }).concat(kits, ways.pieces), res, fold: f, ways: ways.ways, ms: Date.now() - t0 };
     };
     // (where the job reaches: round each place's line and the Fold; kept off by everything else)
-    const boxes = places(T).map((p) => { const R = p.F.rect(-14, Math.hypot(p.out.x - p.F.x, p.out.z - p.F.z) + 18, -W - 8, W + 8); return R; });
+    const boxes = places(T).map((p) => { const R = p.F.rect(-70, Math.hypot(p.out.x - p.F.x, p.out.z - p.F.z) + 18, -W - 8, W + 8); return R; });
     T.fold = fold(T);
     if (T.fold) boxes.push({ x0: T.fold.x - 14, x1: T.fold.x + 14, z0: T.fold.z - 14, z1: T.fold.z + 14 });
     if (!boxes.length) return Z;
