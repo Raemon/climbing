@@ -538,6 +538,11 @@
           if (PA.Land.iou(a, b) < 0.5 && PA.Land.axes(a, b) >= 2) s += 6;
         }
       }
+      // (and not in line with an option at a fork of the tiers below that it is not one of)
+      for (const f of T.forks || []) {
+        if (f.opts.includes(L.id) || Math.hypot(L.x - f.x, L.z - f.z) > 110) continue;
+        for (const id of f.opts) { const A = (T._lands || []).find((q) => q.id === id); if (A && da(ang(f, L), ang(f, A)) < (12 * Math.PI) / 180) s -= 30; }
+      }
       return s - c.k * 0.01 - Math.hypot(c.x - ans[i].x, c.z - ans[i].z) * 0.001;
     };
     const search = (only) => { for (let round = 0, moved = true; round < 5 && moved; round++) {

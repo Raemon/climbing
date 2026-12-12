@@ -512,6 +512,7 @@
         const M = L.seat(L.make(A), (x, z) => T.height(x, z)), top = { x: M.x, y: (M.y + M.top) / 2 + (M.top - M.y) * 0.25, z: M.z };
         if (Math.hypot(M.x - fk.x, M.z - fk.z) > 110 || L.visible(T, fk, M) < 0.3 || L.fogT(F, fk, top, true).trans < 0.25) return false;
         for (const B of out) if (B !== A && ang(bear(A), bear(B)) < (fk.opts.includes(B.id) ? 20 : 10)) return false;
+        for (const B of T._landP || []) if (!fk.opts.includes(B.id) && Math.hypot(B.x - fk.x, B.z - fk.z) <= 110 && ang(bear(A), bear(B)) < 12) return false;
         return L.contrast(T, look, F, fk, M) >= 0.5;
       };
       for (const id of fk.opts) {

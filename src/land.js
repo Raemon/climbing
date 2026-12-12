@@ -34,11 +34,12 @@
       return out;
     },
     tip: (r, h) => {
-      const W = lerp(5, 6.5, r.next()), D = 3, y = h - 3.4, out = [];
-      // the Scree's tip gantry: four splayed legs and cross-ties, a deck, the hopper on it and the chute under it
-      for (const u of [-1, 1]) for (const v of [-1, 1]) out.push([u * W - 0.4 + (u < 0 ? 0.6 : -0.6), 0, v * D - 0.4, u * W + 0.4 + (u < 0 ? 0.6 : -0.6), y, v * D + 0.4, 'iron']);
-      for (const k of [0.3, 0.62]) out.push([-W, h * k - 0.5, -D - 0.4, W, h * k, -D + 0.4, 'iron']);
-      out.push([-W - 0.5, y, -D - 0.5, W + 0.5, y + 0.8, D + 0.5, 'plate'], [-W + 0.5, y + 0.8, -D + 0.5, W - 0.5, h, D - 0.5, 'soot'], [-1.2, y - 4, -1.2, 1.2, y, 1.2, 'soot']);
+      const W = lerp(5, 6.5, r.next()), D = 3, y = h * 0.7, out = [];
+      // the Scree's tip gantry: four legs close together and a cross-tie, a deck, the hopper on it (far wider than the legs
+      // stand, the top third of it) and the chute under it
+      for (const u of [-1, 1]) for (const v of [-1, 1]) out.push([u * 2 - 0.3, 0, v * D - 0.3, u * 2 + 0.3, y, v * D + 0.3, 'iron']);
+      out.push([-2, y * 0.6 - 0.5, -D - 0.3, 2, y * 0.6, -D + 0.3, 'iron']);
+      out.push([-W - 0.5, y, -D - 0.5, W + 0.5, y + 0.8, D + 0.5, 'plate'], [-W - 1.5, y + 0.8, -D - 0.5, W + 1.5, h, D + 0.5, 'soot'], [-1.2, y - 4, -1.2, 1.2, y, 1.2, 'soot']);
       return out;
     },
   };
@@ -121,6 +122,30 @@
   }
 
 
+  // A landmark within n boxes: boxes that line up merged (within a tile), then the smallest dropped (not its feet nor
+  // the piers under them)
+  function budget(L, n) {
+    if (L.solids.length <= n) return L;
+    const q = L.solids.map((b) => Object.assign({}, b, { a: b.a.slice() })), tile = (v) => Math.floor((v + 1e-6) / TILE);
+    for (let merged = true; merged && q.length > n; ) {
+      merged = false;
+      for (let i = 0; i < q.length && !merged; i++) for (let j = i + 1; j < q.length && !merged; j++) {
+        const a = q[i].a, b = q[j].a;
+        if (q[i].m !== q[j].m || !!q[i].pier !== !!q[j].pier) continue;
+        for (let ax = 0; ax < 3 && !merged; ax++) {
+          const o = [0, 1, 2].filter((k) => k !== ax);
+          if (!o.every((k) => Math.abs(a[k] - b[k]) < 1e-6 && Math.abs(a[k + 3] - b[k + 3]) < 1e-6) || a[ax] > b[ax + 3] + 1e-6 || b[ax] > a[ax + 3] + 1e-6) continue;
+          const u = a.slice(); u[ax] = Math.min(a[ax], b[ax]); u[ax + 3] = Math.max(a[ax + 3], b[ax + 3]);
+          if (ax !== 1 && tile(u[ax]) !== tile(u[ax + 3] - 1e-3)) continue;
+          q[i].a = u; q.splice(j, 1); merged = true;
+        }
+      }
+    }
+    const keep = (b) => b.pier || b.a[1] <= L.y + 0.6, vol = (b) => (b.a[3] - b.a[0]) * (b.a[4] - b.a[1]) * (b.a[5] - b.a[2]);
+    const drop = q.filter((b) => !keep(b)).sort((x, y) => vol(x) - vol(y)).slice(0, Math.max(0, q.length - n));
+    L.solids = q.filter((b) => !drop.includes(b));
+    return L;
+  }
   // whether a landmark stands on its ground as seat() puts it (or out in the water)
   function seated(L, height) {
     const foot = footOf(L), [lo, hi] = under(foot, height), bottom = Math.min(...L.solids.map((q) => q.a[1]));
@@ -356,5 +381,5 @@
     return { anchors, forks: [eye] };
   }
 
-  PA.Land = { make, seat, seated, kitOf, SHAPES, split, sil, iou, axes, fogT, fogOf, contrast, visible, check, provisional, TONES, TILE, RW, RH };
+  PA.Land = { make, seat, seated, budget, kitOf, SHAPES, split, sil, iou, axes, fogT, fogOf, contrast, visible, check, provisional, TONES, TILE, RW, RH };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

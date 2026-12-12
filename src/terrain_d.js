@@ -55,10 +55,12 @@
       const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : (PA.ZonesTown && this.graph && PA.ZonesTown.lands(this)) || PA.Land.provisional(this, PA.PLACES.harbour.look);
       const sea = this.harbour && this.harbour.lands ? this.harbour.lands() : { anchors: [], forks: [] };
       // (and the second and third tiers' and the Gauge's, from the planner's anchors: zones_mid.js)
+      this._landP = P.anchors;
       const mid = PA.ZonesMid && this.graph ? PA.ZonesMid.anchors(this) : { anchors: [], forks: [] };
       this.forks = sea.forks.concat(P.forks, mid.forks);
+      this._lands = sea.anchors.concat(P.anchors, mid.anchors);
       const n = sea.anchors.length, h = (x, z) => this.height(x, z);
-      return sea.anchors.concat(P.anchors, mid.anchors).map((A, i) => (i < n ? PA.Land.make(A, this.era) : PA.Land.seat(PA.Land.make(A, this.era), h))).concat(PA.ZonesHigh ? PA.ZonesHigh.landmarks(this).map((L) => PA.Land.seat(L, h)) : []);
+      return sea.anchors.concat(P.anchors, mid.anchors).map((A, i) => (i < n ? PA.Land.make(A, this.era) : PA.Land.seat(PA.Land.make(A, this.era), h))).concat(PA.ZonesHigh ? PA.ZonesHigh.landmarks(this).map((L) => PA.Land.seat(L, h)) : []).map((L) => PA.Land.budget(L, 48));
     }
     // the sea's zones, made a slice at a time before the tiles near them are grown
     *tile(tx, tz) {

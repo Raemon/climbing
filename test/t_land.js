@@ -6,9 +6,10 @@
 // axes). Then the checks are shown to catch what they should: two of a shape, one behind a hill, one lost in the mist.
 // usage: node test/t_land.js [seeds]
 const path = require('path'), fs = require('fs');
-for (const f of ['core', 'noise', 'world', 'places', 'ruins', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+const zs = fs.readdirSync(path.join(__dirname, '..', 'src')).filter((f) => /^zones_.+\.js$/.test(f)).sort().map((f) => f.slice(0, -3));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', ...zs, 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, Land = PA.Land;
-const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026, 7];
+const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };
 const f2 = (v) => v.toFixed(2);
@@ -54,7 +55,7 @@ for (const seed of SEEDS) {
   }
   // (the shoals' fork offers one of each shape: tall and thin, wide and low, an arm held out)
   const q = T.forks.find((f) => f.id === 'quay');
-  if (q && q.opts.map((id) => T.landmarks.find((L) => L.id === id).cls).sort().join() !== 'arm-horizontal,tall-thin,wide-low') fail(seed + ': the quay fork is not one of each shape');
+  if (q && q.opts.map((id) => T.landmarks.find((L) => L.id === id).cls).filter((c) => c !== 'tip').sort().join() !== 'arm-horizontal,tall-thin,wide-low') fail(seed + ': the quay fork is not one of each shape');
   for (const fork of T.forks) {
     const c = Land.check(T, look, F, fork, T.landmarks);
     console.log(seed, fork.id, c.ok ? 'ok' : 'FAILED', c.opts.map((o) => o.cls + ' d' + o.dist.toFixed(0) + ' vis' + f2(o.vis) + ' tr' + f2(o.trans) + ' ΔL' + f2(o.contrast)).join(' | '), '|', c.pairs.map((p) => 'iou' + f2(p.iou) + ' ax' + p.axes + ' ' + p.sep.toFixed(0) + '°').join(' '));

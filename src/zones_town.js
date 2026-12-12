@@ -432,29 +432,30 @@
   }
   // the landmark each town place is announced by, as the far layer takes it (land.js), on the ground where the graph
   // put it, its silhouette across the view from the quay
-  function landAnchor(H, p) {
+  function landAnchor(H, p, avoid) {
     const T = H.T, F = H.F, an = p.anchor;
-    if (!an || !PA.Land) return null;
-    const ground = groundOf(T), [qx, qz] = F.at(0, 0), eye = { x: qx, y: 2.25 + 1.62, z: qz }, bx = an.x - qx, bz = an.z - qz, D = Math.hypot(bx, bz) || 1;
-    // (on the planner's bearing from the quay, no further than a hundred metres, where most of it is seen)
+    if (!an || !PA.Land || !CLS[an.sil]) return null;
+    const ground = groundOf(T), [qx, qz] = F.at(0, 0), eye = { x: qx, y: 2.25 + 1.62, z: qz }, b0 = Math.atan2(an.x - qx, an.z - qz), D = Math.hypot(an.x - qx, an.z - qz) || 1;
+    // (near the planner's bearing from the quay, no further than a hundred metres, 21° and more round from the others,
+    // seated on its ground, raised on a plinth where the town hides it: where most of it is seen)
     let best = null;
-    for (let d = Math.min(D, 100); d >= Math.min(62, D) - 1e-6; d -= 6) {
-      const x = sn(qx + (bx * d) / D), z = sn(qz + (bz * d) / D);
+    for (const lift of [0, 5, 10]) for (const off of [0, 5, -5, 10, -10]) for (let d = Math.min(D, 100); d >= Math.min(62, D) - 1e-6; d -= 6) {
+      const b = b0 + (off * Math.PI) / 180, x = sn(qx + Math.sin(b) * d), z = sn(qz + Math.cos(b) * d), near = (avoid || []).some((a) => Math.abs(PA.angDiff(a, Math.atan2(x - qx, z - qz))) < (21 * Math.PI) / 180);
       let y = -1e9;
       for (let dx = -4; dx <= 4; dx += 2) for (let dz = -4; dz <= 4; dz += 2) y = Math.max(y, ground(x + dx, z + dz));
-      if (!CLS[an.sil]) return null;
-      const A = { id: an.id, zone: p.id, cls: CLS[an.sil], x, z, y: qy(y), h: an.h, axis: Math.abs(F.b[0]) > Math.abs(F.b[1]) ? 'x' : 'z', flip: F.t(x, z) < 0, forks: an.forks, seed: PA.hashInt(T.seed, PA.hashStr(an.id)) };
-      const vis = PA.Land.visible(T, eye, PA.Land.make(A, 'I'));
+      const A = { id: an.id, zone: p.id, cls: CLS[an.sil], x, z, y: qy(y + lift), h: CLS[an.sil] === 'tip' ? Math.max(an.h, 22) : an.h, axis: Math.abs(F.b[0]) > Math.abs(F.b[1]) ? 'x' : 'z', flip: F.t(x, z) < 0, forks: an.forks, seed: PA.hashInt(T.seed, PA.hashStr(an.id)) };
+      const vis = PA.Land.visible(T, eye, PA.Land.seat(PA.Land.make(A, 'I'), (u, v) => T.height(u, v))) - (near ? 1 : 0) - lift * 0.01;
       if (!best || vis > best.vis + 0.05) best = { A, vis };
-      if (vis > 0.9) break;
+      if (vis > 0.85) return A;
     }
     return best && best.A;
   }
+
   // the town's landmarks and the fork at Fish Quay that offers them: { anchors, forks }
   function lands(T) {
     const H = T.harbour;
     if (!H) return null;
-    const ps = places(H), anchors = ps.map((p) => landAnchor(H, p)).filter(Boolean), [qx, qz] = H.F.at(0, 0);
+    const ps = places(H), [qx, qz] = H.F.at(0, 0), seen = [], anchors = ps.map((p) => { const A = landAnchor(H, p, seen); if (A) seen.push(Math.atan2(A.x - qx, A.z - qz)); return A; }).filter(Boolean);
     if (PA.ZonesHill) { const h = PA.ZonesHill.lands(T); if (h) anchors.push(...h.anchors); if (H.zones && !H.zones.jobs.some((j) => j.key === 'hill')) PA.ZonesHill.attach(H, H.zones); }
     return { anchors, forks: [{ id: 'quay', x: qx, y: 2.25 + 1.62, z: qz, opts: anchors.filter((a) => ps.some((p) => p.id === a.zone)).map((a) => a.id) }] };
   }
