@@ -65,10 +65,6 @@
       if (this.harbour && this.harbour.warm) yield* this.harbour.warm(tx * TL - m, tz * TL - m, (tx + 1) * TL + m, (tz + 1) * TL + m);
       return yield* super.tile(tx, tz);
     }
-    // the run's end while the Haar is being built: the Fold's (zones_hill.js sets it) where there is one, further up
-    // the island; else Fish Quay's lamp
-    get finish() { return this._finish || (this.harbour ? this.harbour.finish : null); }
-    set finish(f) { this._finish = f; }
     // the landmarks stand in for the waymarks (the Fells' search still runs, for the ground it shapes)
     findMarks(r) { super.findMarks(r); return (this.marks = []); }
 

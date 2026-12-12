@@ -9,7 +9,7 @@ module.exports = async (page, shot) => {
     const o = { q: [qx, 2.25 + 1.62, qz], a: F.a, b: F.b, lands: T.landmarks.map((L) => ({ zone: L.zone, cls: L.cls, x: L.x, y: L.y, z: L.z, top: L.top })) };
     o.ways = town.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], cr: q.inst.crux[0] && q.inst.crux[0].from }));
     if (town.cave) { const n = town.cave.net; o.cave = n.nodes.filter((d) => d.room).slice(0, 4).map((d) => [d.x, d.y, d.z]); o.mouth = town.cave.mouth[0]; }
-    if (view === 'hill') { const hill = H.zones.get('hill'); o.hill = hill.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], a: q.place.F.a })); o.fold = T.finish; }
+    if (view === 'hill') { const hill = H.zones.get('hill'); o.hill = hill.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], a: q.place.F.a })); o.fold = T.fold; }
     return o;
   }, view);
   const at = async (name, eye, target, fov) => {

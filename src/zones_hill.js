@@ -90,7 +90,7 @@
     let y = -1e9;
     for (let dx = -8; dx <= 8; dx += 2) for (let dz = -8; dz <= 8; dz += 2) y = Math.max(y, g(x + dx, z + dz));
     y = qy(y);
-    return { x, z, y, finish: { x, y, z, hw: 3.2, h: 5, fold: true } };
+    return { x, z, y };
   }
   function buildFold(B, T, f, r) {
     const { x, z, y } = f, g = ZT().groundOf(T);
@@ -164,7 +164,6 @@
     for (const q of boxes) H.areas.push(q);
     const j = Z.add('hill', rect, 2, job);
     j.hit = (x0, z0, x1, z1) => boxes.some((q) => q.x0 < x1 && x0 < q.x1 && q.z0 < z1 && z0 < q.z1);
-    T.finish = T.fold ? T.fold.finish : null;
     T.zoneJobs = (T.zoneJobs || []).concat([j]);
     return Z;
   }

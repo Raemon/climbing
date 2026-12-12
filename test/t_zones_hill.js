@@ -1,7 +1,7 @@
 'use strict';
 // Tier 1 (src/zones_hill.js): on the default islands (FULL=1: 50), the Quarry, the Overhang and the Haul Road, each a
 // zone fitted to its bench and proven by zcheck (or its canonical instance), coming out on the stretch cliff's lip;
-// their landmarks; the Fold on the lip with the finish at it; and L7 from Fish Quay to the Fold (two lethal cruxes on
+// their landmarks; the Fold on the lip, the run not ending there; and L7 from Fish Quay to the Fold (two lethal cruxes on
 // every path but the Scree's, the town's and T1's verbs differing on each). Variety of each place over 50 seeds.
 // usage: node test/t_zones_hill.js [seeds]   FULL=1
 const path = require('path');
@@ -23,7 +23,7 @@ for (const seed of SEEDS) {
     check(seed + ': ' + q.place.place + "'s crux is the graph's or its stand-in", q.inst.crux.every((cr) => ZT.buildable(q.place.graphCrux, true).includes(cr.verb)));
   }
   check(seed + ': T1 landmarks stand', T.landmarks.filter((L) => v.res.some((q) => q.place.id === L.zone)).length === 3);
-  check(seed + ': the Fold is on the lip, the finish at it (' + (T.finish ? T.finish.y : '-') + ')', !!T.finish && T.finish.y > T.lips[1] - 6);
+  check(seed + ': the Fold is on the lip (' + (T.fold ? T.fold.y : '-') + '), the run not won there', !!T.fold && T.fold.y > T.lips[1] - 6 && T.finish === undefined);
   // L7 Fish Quay -> the Fold: two lethal cruxes on every path but the Scree's; no verb twice on one
   const paths = HG.segPaths(G, 1);
   for (const p of paths) {

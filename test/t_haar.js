@@ -1,7 +1,7 @@
 'use strict';
 // The Haar: the Fells cut deeper and wetter, with a way in from the sea (harbour.js) and hills that step back a hand's
 // width at a time (terrain_d.js). Checks the land (the same from a seed every time; a start on a pier out at sea; a
-// summit above the cloud; a town under the first cliff, its room 90-150 m, and the finish at the Fold; scree round
+// summit above the cloud; a town under the first cliff, its room 90-150 m; the climb won only at the tower's gate; scree round
 // the shore), then the sea:
 //   (streaming along the Long Line: test/t_haar_stream.js)
 //   zones:     every zone of the sea made and proven (zcheck), the Guard's deck where the sea's ways leave from.
@@ -9,7 +9,7 @@
 // usage: node test/t_haar.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_sea', 'zones_town', 'zones_cave', 'zones_hill', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_sea', 'zones_town', 'zones_cave', 'zones_hill', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'tower', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
 const VERBOSE = !!process.env.VERBOSE;
@@ -67,7 +67,9 @@ for (const seed of SEEDS) {
   if (T.shore.room < 90 || T.shore.room > 150) fail(seed + ': the town room is ' + T.shore.room);
   const town = H.zones.get('town');
   if (!town || town.pieces.length < 10 || !town.scree) fail(seed + ': no town (' + (town ? town.pieces.length : 0) + ' pieces)');
-  if (!T.finish) fail(seed + ': no finish at the Fold');
+  const gate = R.tower && R.tower.gate, at = (p) => ({ x: p.x, y: p.y + 0.5, z: p.z }), G = T.graph;
+  if (!gate || !R.won(at(gate))) fail(seed + ': the tower\'s gate does not win');
+  if (T.finish !== undefined || [G.nodes.quay.at, G.nodes.fold.at, T.fold, G.nodes.gauge.at, T.summit].some((p) => p && R.won(at(p)))) fail(seed + ': won short of the tower\'s gate');
 
   // ------------------------------------------------------------ the steep hills
   // tiles across the hills between the shore and the summit: slab steps, and a body set on one slides off it

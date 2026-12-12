@@ -119,7 +119,7 @@
     // ------------------------------------------------------------ the sea
     // The sea's zones (zones_sea.js) laid on the frame out from the quay: made a slice at a time as the tiles near
     // them are wanted (warm), the Guard at once (its deck is where the sea's fork is seen from). Pier Head is the first
-    // leg's way in; Fish Quay the apron along the quay's face, its tended lamp the run's end for now.
+    // leg's way in; Fish Quay the apron along the quay's face, under its tended lamp.
     sea() {
       const F = this.F, T = this.T, S = PA.SeaZones, AT = S ? S.AT : { pier: -118, quay: -4, quayTop: 2.25 }, path = this.path;
       this.era = T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
@@ -142,8 +142,6 @@
         P.finish({ kind: 'quay', path: q });
       }
       path.push(q);
-      const [lx, lz] = F.at(q.s0 + 2, 0);
-      this.finish = { lamp: true, x: lx, z: lz, y: q.top, hw: 3.2, h: 5 };
       const Q = this.piece('quaylamp', q.s0 + 2, 0);
       Q.lamp(q.s0 + 2, -0.4, q.top, 3.2);
       // the Anvil: a flat rock under the crane rail (its two rails along the quay either side of it, flush)
