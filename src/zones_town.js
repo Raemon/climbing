@@ -63,6 +63,7 @@
   function place(rt, site, eo, spec, it, force) {
     const up = upMove(rt);
     if (!up) return null;
+    if (!force && !previewed(rt)) { WHY.preview = (WHY.preview || 0) + 1; return null; }
     const F = site.F, f0 = up.F.at(0, 0), lane = site.lane, out = site.out || 0, ts = out ? [0, 4, 8, -4, 12, 16, -8, 20, 24, 28].map((k) => lane + out * k) : [0, 4, -4, 8, -8, 12, -12, 16, -16].concat(site.spread ? [20, -20, 24, -24, 28, -28, 32, -32] : []).map((k) => lane + k);
     const r = new PA.RNG(PA.hashInt(PA.hashStr(spec.id), Math.round(rt.ports.in[0] * 2) * 7 + Math.round(rt.ports.in[2] * 2)));
     let steer = null, best = null;
@@ -93,6 +94,15 @@
   }
   const WHY = {}, why = (k, o) => { WHY[k] = (WHY[k] || 0) + 1; return Object.assign({ why: k }, o); };
   const gmax = (G, a) => { let g = -1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.max(g, G(x, z)); return g; };
+  // whether the crux is seen from the rest before it (else the way in): its take-off or its landing, a body's height
+  // over it, past every other top of the way
+  function previewed(rt) {
+    const ps = rt.parts, k = ps.findIndex((p) => p.crux), c = ps[k], v = ps.find((p) => p.role === 'rest') || ps.find((p) => p.role === 'in');
+    if (!c || !v) return true;
+    const va = v.m.boxes[0].a, e = [(va[0] + va[3]) / 2, va[4] + 1.62, (va[2] + va[5]) / 2], L = c.m.landing, a = c.F.at(0, 0), b = c.F.at((L.s0 + L.s1) / 2, L.t || 0);
+    const skip = new Set([v.id, c.id, ps[k - 1] && ps[k - 1].id]), boxes = ps.filter((p) => !skip.has(p.id)).flatMap((p) => p.m.boxes.filter((q) => q.kind !== 'thin').map((q) => q.a));
+    return [[a[0], c.m.y0 + 1.5, a[1]], [b[0], L.y + 1.5, b[1]]].some((t) => { for (let i = 2; i < 40; i++) { const f = i / 40, x = e[0] + (t[0] - e[0]) * f, y = e[1] + (t[1] - e[1]) * f, z = e[2] + (t[2] - e[2]) * f; if (boxes.some((q) => x > q[0] && x < q[3] && y > q[1] && y < q[4] && z > q[2] && z < q[5])) return false; } return true; });
+  }
   // true, or why not (and how far the way in stands over where it should: err)
   function fits(rt, site, dx, dy, dz, up) {
     const hill = onHill(rt, up), G = site.ground, F = site.F, mv = (b) => [b.a[0] + dx, b.a[1] + dy, b.a[2] + dz, b.a[3] + dx, b.a[4] + dy, b.a[5] + dz];
@@ -176,7 +186,7 @@
       if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), of: p, lane: p.lane, id: p.id + 'c' });
     }
     if (site && site.ground && site.groundInZone) out.push(groundPart(route, site, out));
-    if (site && site.wings) out.push(...lots(route, out, cruxIds, place));
+    if (site && site.wings) out.push(...lots(route, out, cruxIds, place, site));
     return out;
   }
   // A way's tops are the roofs of buildings of a believable size. The way parts into buildings at each gap (and at the
@@ -194,7 +204,7 @@
     }
     return of;
   }
-  function lots(route, more, cruxIds, place) {
+  function lots(route, more, cruxIds, place, site) {
     const parts = route.parts, out = [], solids = [], keep = [], bld = buildings(route);
     route.bld = bld;
     for (const p of parts.concat(more)) for (const b of p.m.boxes) if (b.kind !== 'thin') solids.push({ a: b.a, k: bld.has(p.id) ? bld.get(p.id) : p.of ? -1 : -2 });
@@ -202,7 +212,10 @@
     const near = new Set(route.crux.map((p) => p.id));
     route.crux.forEach((c) => { const k = parts.indexOf(c); for (let i = k - 1; i >= 0 && i >= k - 2; i--) near.add(parts[i].id); for (let i = k + 1; i < parts.length && i <= k + 2; i++) near.add(parts[i].id); });
     const ov = (a, q, m) => a[0] < q[3] + m && q[0] < a[3] + m && a[2] < q[5] + m && q[2] < a[5] + m;
-    const clash = (a, k) => solids.some((q) => q.a !== a && (q.k === k ? ov(a, q.a, -1e-6) : q.k === -1 ? ov(a, q.a, -1e-6) && q.a[4] > a[4] - 4.5 : ov(a, q.a, 3) && q.a[4] > a[4] - 4.5)) || keep.some((q) => ov(a, q, -0.3) && q[1] < a[4] + 2);
+    // (and out of the lines the crux is seen along from the apron)
+    const lines = site && site.F ? route.crux.flatMap((p) => { const L = p.m.landing, a = p.F.at(0, 0), b = p.F.at((L.s0 + L.s1) / 2, L.t || 0); return previewLines(site.F, site.lane, { from: [a[0], p.m.y0, a[1]], to: [b[0], L.y, b[1]] }); }) : [];
+    const sighted = (a) => lines.some(([e, t]) => { for (let k = 1; k < 40; k++) { const f = k / 40, x = e[0] + (t[0] - e[0]) * f, y = e[1] + (t[1] - e[1]) * f, z = e[2] + (t[2] - e[2]) * f; if (x > a[0] - 0.5 && x < a[3] + 0.5 && z > a[2] - 0.5 && z < a[5] + 0.5 && y < a[4] + 1 && y > a[1]) return true; } return false; });
+    const clash = (a, k) => sighted(a) || solids.some((q) => q.a !== a && (q.k === k ? ov(a, q.a, -1e-6) : q.k === -1 ? ov(a, q.a, -1e-6) && q.a[4] > a[4] - 4.5 : ov(a, q.a, 3) && q.a[4] > a[4] - 4.5)) || keep.some((q) => ov(a, q, -0.3) && q[1] < a[4] + 2);
     const groups = new Map();
     for (const p of parts) {
       if (near.has(p.id) || cruxIds.has(p.id) || p.role === 'out' || p.role === 'commit' || !p.m) continue;
@@ -485,6 +498,8 @@
 
   // the town itself round the ways: lanes from the quay, blocks between them cut into lots, the roofs of each block
   // laid by WFC, each lot a building of its kind under its roof
+  // the lines a way's crux is seen along from the apron: from the eye at its lane's mouth to its take-off and landing
+  const previewLines = (F, lane, c) => { const [x, z] = F.at(APRON[0] + 2, lane), e = [x, 2.25 + 1.62, z]; return [c.from, c.to].map((t) => [e, [t[0], t[1] + 0.5, t[2]]]); };
   function* fabric(H, B, res, lands, r) {
     const F = H.F, T = H.T, ground = groundOf(T), CELL = 2;
     let smax = 0;
@@ -509,6 +524,8 @@
       for (const b of routeBoxes(q)) mark(b.a, 1.5);
       for (const m of q.inst.moves) for (const a of m.keepout || []) mark(a, 0.5);
       if (q.pit) mark(q.pit, 1.5);
+      // (nor under a crux, where it would catch the fall that kills)
+      for (const p of q.route.crux) for (const a of p.danger || []) mark(a, 1);
       const ip = q.inst.ports.in;
       for (let s = 0; s <= F.s(ip[0], ip[2]); s += 1) { const t = F.t(ip[0], ip[2]), [x, z] = F.at(s, t); mark([x - 1, 0, z - 1, x + 1, 0, z + 1], 0.5); }
     }
@@ -534,6 +551,17 @@
       }
       return cap;
     };
+    // (and in the sight of each way's crux from its lane's mouth on the apron: its take-off and its landing)
+    const lines = res.flatMap((q) => (q.inst.crux[0] ? previewLines(F, q.place.lane, q.inst.crux[0]) : []));
+    const preview = (i, k) => {
+      const [x, z] = cx(i, k);
+      let cap = 1e9;
+      for (const [e, t] of lines) {
+        const dx = t[0] - e[0], dz = t[2] - e[2], L2 = dx * dx + dz * dz || 1, f = Math.max(0, Math.min(1, ((x - e[0]) * dx + (z - e[2]) * dz) / L2));
+        if (Math.hypot(x - e[0] - dx * f, z - e[2] - dz * f) < CELL * 1.5 && f < 0.97) cap = Math.min(cap, e[1] + (t[1] - e[1]) * f - 3.5);
+      }
+      return cap;
+    };
     // each block's roofs by WFC (lanes and yards its ground, every lot one module wide in kind), then a building a lot
     const kind = new Array(w * d), lot = new Int32Array(w * d).fill(-1);
     for (let c = 0; c < w * d; c++) kind[c] = S.grid[c] ? 'lane' : 'yard';
@@ -556,7 +584,7 @@
       const cs = [];
       for (let k = L.z; k < L.z + L.d; k++) for (let i = L.x; i < L.x + L.w; i++) cs.push(k * w + i);
       let h = Math.max(...cs.map((c) => (tops[c] ? tops[c].h : 0))), g0 = Math.min(...cs.map((c) => gAt[c])), g1 = Math.max(...cs.map((c) => gAt[c]));
-      const cap = Math.min(...cs.map((c) => Math.min(nearTop[c], sight(c % w, (c / w) | 0))));
+      const cap = Math.min(...cs.map((c) => Math.min(nearTop[c], sight(c % w, (c / w) | 0), preview(c % w, (c / w) | 0))));
       h = Math.min(h, cap);
       if (h < g1 + 2.5) continue;
       const types = {};
@@ -618,6 +646,8 @@
     for (const p of crux) {
       const L = p.m.landing, y = p.m.y0, a = p.F.box(-1, L.s1, -(L.w || 2) / 2 - 2.5, (L.w || 2) / 2 + 2.5, y - 10.5, y);
       if (gmax(ground, a) > y - 10.25) { const g = gmax(ground, a); B.put([a[0], qd(y - 10.5), a[2], a[3], qy(g + 2), a[5]], AIR); q.pit = a; }
+      // (the alley's floor under it paved pale, to be seen from the take-off's edge)
+      for (let x = a[0]; x < a[3]; x += 1) for (let z = a[2]; z < a[5]; z += 1) { const f = q.pit ? qd(y - 10.5) : qd(ground(x + 0.5, z + 0.5)); if (f > 0.5) B.put([x, f - 0.5, z, x + 1, f, z + 1], cell('lime', (Math.round(x) + Math.round(z)) & 1 ? 5 : 2)); }
     }
   }
   const ROUTE_LOOK = {
