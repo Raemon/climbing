@@ -18,11 +18,11 @@ const t0 = Date.now();
 
 // ------------------------------------------------------------ eras
 if (PA.ERAS.map((e) => e.id).join() !== 'W,T,S,I,R') fail('the eras are ' + PA.ERAS.map((e) => e.id));
-if (PA.ERAS.filter((e) => e.built).map((e) => e.id).join() !== 'I') fail('built eras: ' + PA.ERAS.filter((e) => e.built).map((e) => e.id));
+if (PA.ERAS.filter((e) => e.built).map((e) => e.id).join() !== 'I,R') fail('built eras: ' + PA.ERAS.filter((e) => e.built).map((e) => e.id));
 if (PA.ERA_G.id !== 'G' || PA.ERA_G.built) fail('the greybox era is rollable');
 const rolled = {};
 for (let s = 0; s < 2000; s++) { const e = PA.eraOf(s * 7919 + 3); rolled[e] = (rolled[e] || 0) + 1; }
-if (Object.keys(rolled).join() !== 'I') fail('eraOf rolls ' + JSON.stringify(rolled));
+if (Object.keys(rolled).sort().join() !== 'I,R' || Math.abs(rolled.I - rolled.R) > 200) fail('eraOf rolls ' + JSON.stringify(rolled));
 if (PA.eraColor('I', 'plate', 2).map((v) => Math.round(v * 255)).join() !== '179,154,85') fail('the Iron palette: crane yellow is ' + PA.eraColor('I', 'plate', 2));
 
 if (HG.VERBS.slice().sort().join() !== PA.Prims.VERBS.slice().sort().join()) fail('the graph\'s verbs are not the bands\' (' + HG.VERBS + ' / ' + PA.Prims.VERBS + ')');

@@ -16,7 +16,7 @@
   // how much comes down: [share of the ground decayed, deepest as a share of the column, least in metres, moss]
   // (and per place, how hard its works came down and how green it went: the gardens and woods gone wild, the lid bare)
   const GROW = { gardens: [0.55, 0.45, 0.5, 0.85, 0.8], woods: [0.6, 0.5, 0.5, 0.9, 0.8], rifts: [0.45, 0.4, 0.5, 0.4, 0.4], incline: [0.5, 0.5, 0.75, 0.45, 0.5], chute: [0.5, 0.45, 0.5, 0.5, 0.5], lid: [0.3, 0.3, 0.5, 0.2, 0.2] };
-  const PROF = { any: [0.4, 0.4, 0.5, 0.35], hull: [0.5, 0.55, 0.75, 0.2], house: [0.85, 0.55, 1.25, 0.5], mark: [0.35, 0.2, 0.5, 0.3], cells: [0.45, 0.45, 0.5, 0.45], none: [0, 0, 0, 0.2] };
+  const PROF = { any: [0.4, 0.4, 0.5, 0.35], hull: [0.5, 0.55, 0.75, 0.2], house: [0.85, 0.55, 1.25, 0.5], mark: [0.35, 0.2, 0.5, 0.3, 12], cells: [0.45, 0.45, 0.5, 0.45], none: [0, 0, 0, 0.2] };
   const KIND = {
     house: ['warehouse', 'tenement', 'cabin', 'shed', 'nave', 'windinghouse', 'crusher', 'cuttingshed'],
     hull: ['lighter', 'coaster', 'hulk', 'ship', 'keelhull', 'halfhull', 'fins', 'floatdock'],
@@ -30,7 +30,8 @@
     const n = vn(x, z, 3, salt) * 0.8 + h01(Math.floor(x), Math.floor(z), salt ^ 0x51) * 0.2;
     if (n >= P[0]) return null;
     const d = Math.max(P[2], (top - bot) * P[1] * (1 - n / P[0]));
-    return Math.max(qy(bot + YL), qy(top - d));
+    const c = Math.max(qy(bot + (P[4] || YL)), qy(top - d));
+    return c < top - 1e-6 ? c : null;
   }
   const mossy = (x, z, P, salt) => vn(x, z, 2, salt ^ 0x3ad) < P[3];
 
@@ -126,15 +127,14 @@
     }
   }
 
-  // the Guard's shift bell, down off its deckhouse: on its side at the back of the deck, cracked up its lip
-  function bell(prop, route, r) {
-    const dk = route.parts.find((p) => p.role === 'out');
-    if (!dk) return;
-    const L = dk.m.landing, F = dk.F || dk.m.F, side = r.sign(), [x, z] = F.at(L.s0 + 1.5, (L.t || 0) + side * ((L.w || 4) / 2 - 1)), u = [F.d[0], 0, F.d[1]], parts = [];
-    for (let k = 0; k < 6; k++) { const a = k * 0.16, w = 0.32 + k * 0.07; parts.push({ k: 'rock', a: [u[0] * a - w, w * 0.8 - w, u[2] * a - w], b: [u[0] * (a + 0.17) + w, w * 0.8 + w * 0.6, u[2] * (a + 0.17) + w], m: 'bronze' }); }
-    parts.push({ k: 'sheet', c: [u[0] * 0.9, 0.55, u[2] * 0.9], u: [0, 1, 0], v: [-u[2], 0, u[0]], hu: 0.3, hv: 0.03, t: 0.02, m: 'char', upright: true });
-    parts.push({ k: 'pole', a: [-u[0] * 0.1, 0.55, -u[2] * 0.1], b: [-u[0] * 0.5, 0.5, -u[2] * 0.5], r: 0.06, m: 'iron' });
-    prop({ type: 'bits', x, y: L.y, z, settle: false, decorHigh: true, parts });
+  // the Guard's shift bell, down: its frame's crossbar gone, the bell on its side at the frame's foot, cracked up its lip
+  function bell(props) {
+    const P = props.find((p) => p.parts && p.parts.some((q) => q.m === 'clay'));
+    if (!P) return;
+    const ups = P.parts.filter((q) => q.k === 'pole' && q.m === 'iron' && q.a[1] === 0), u = ups.length ? [ups[0].a[0], 0, ups[0].a[2]] : [0.7, 0, 0], l = Math.hypot(u[0], u[2]) || 1, v = [-u[2] / l, 0, u[0] / l], parts = ups.slice();
+    for (let k = 0; k < 6; k++) { const a = 0.3 + k * 0.12, w = 0.2 + k * 0.05; parts.push({ k: 'rock', a: [v[0] * a - w, 0.42 - w, v[2] * a - w], b: [v[0] * (a + 0.13) + w, 0.42 + w, v[2] * (a + 0.13) + w], m: k & 1 ? 'bronze' : 'clay' }); }
+    parts.push({ k: 'sheet', c: [v[0] * 1.05, 0.5, v[2] * 1.05], u: [0, 1, 0], v: [u[0] / l, 0, u[2] / l], hu: 0.3, hv: 0.03, t: 0.02, m: 'char', upright: true });
+    P.parts = parts;
   }
 
   // ------------------------------------------------------------ an Iron zone kit, in Ruin
@@ -164,7 +164,7 @@
     }
     res.props = res.props.map(quiet).filter(Boolean);
     overgrow((p) => res.props.push(p), res.route, r.int(0, 0x7fffffff));
-    if (res.spec.id === 'guard') bell((p) => res.props.push(p), res.route, r);
+    if (res.spec.id === 'guard') bell(res.props);
     return res;
   }
 

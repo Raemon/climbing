@@ -246,11 +246,13 @@
       const bits = (P, s, t, parts) => { const [x, z] = F.at(s, t); P.D.props.push({ type: 'bits', x, y, z, settle: false, parts: parts.map((q) => Object.assign({}, q, q.a ? { a: V(...q.a), b: V(...q.b) } : {}, q.c ? { c: V(...q.c), u: V(...q.u), v: V(...q.v) } : {})) }); };
       const pole = (a, b, rad, m) => ({ k: 'pole', a, b, r: rad, m });
       const back = AT.quay + 8, front = AT.quay;
-      // (in Ruin, a crane come down across the apron, its jib along the quay, the scrap it fell on at its head)
-      if (ruin) for (let t = -44; t < 20; t += 1) if (free(t - 1, t + 24)) {
-        const o = K.build('toppled', PA.hashInt(T.seed, 0xf1a), { L: 14, y0: 3, y1: 3.5, kink: 1 }), [x, z] = F.at(front + 4.5, t + 4.5);
-        for (const R of yield* K.draftsG(o, T, K.frame(x, z, y, [F.b[0], F.b[1]]), PA.hashInt(T.seed, 0xf1b))) { R.harbour = { kind: 'fallen-crane' }; out.push(R); }
-        busy.push([t + 11.5, 12.5]);
+      // (in Ruin, a crane come down off the quay's edge, its cab on the apron and its jib out across the water to the
+      // scrap it fell on, well clear of every way in)
+      if (ruin) for (const t of [-34, 34, -26, 26, -18, 18]) if (free(t - 7, t + 7)) {
+        const o = K.build('toppled', PA.hashInt(T.seed, 0xf1a), { L: 12, y0: 3, y1: 2.5, kink: 1 }), [x, z] = F.at(front + 3, t);
+        o.sea = true;
+        for (const R of yield* K.draftsG(o, T, K.frame(x, z, y, [-F.a[0], -F.a[1]]), PA.hashInt(T.seed, 0xf1b))) out.push(R);
+        busy.push([t, 3.5]);
         break;
       }
       let weigh = false, n = 0;
