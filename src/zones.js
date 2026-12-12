@@ -225,6 +225,7 @@
         const p = b.layer === 'route' && paint(a), sl = b.slab || (b.role === 'slab' ? [0, 0] : null);
         d.put(a[0], a[3], a[1], a[4], a[2], a[5], b.v || (p && p.v) || STONE + (b.layer === 'route' ? 0 : 2), false, sl);
         if (p && p.top) d.put(a[0], a[3], Math.max(a[1], a[4] - 0.5), a[4], a[2], a[5], p.top, false, sl);
+        for (const q of (p && p.parts) || []) { const c = [0, 1, 2].map((k) => Math.max(a[k], q[k])).concat([3, 4, 5].map((k) => Math.min(a[k], q[k]))); if (c[0] < c[3] && c[1] < c[4] && c[2] < c[5]) d.put(c[0], c[3], c[1], c[4], c[2], c[5], q[6], false, sl); }
       }
     }
     for (const p of res.props) D(p.x, p.z).props.push(p);
