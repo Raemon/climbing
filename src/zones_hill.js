@@ -132,7 +132,7 @@
     }
     for (const b of q.inst.boxes) if (b.kind === 'thin') B.thin(b.a, b.role === 'bar' ? 'bar' : 'rung');
     q.stair = ZT().stairOut(B, q, ground, q.place.F);
-    for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') { const a = p.m.boxes[0].a; B.prop({ type: 'lamp', x: (a[0] + a[3]) / 2, y: a[4] + 2.2, z: (a[2] + a[5]) / 2, s: 1.5 }); }
+    for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') Zs.bracket((o) => B.prop(o), p.m.boxes[0].a, ((p.F || p.m.F || {}).d || [1, 0]), { s: 1.5 });
   }
 
   // attach: the T1 places and the Fold as jobs the harbour's tiles pull in (and the finish at the Fold)
@@ -143,7 +143,7 @@
       const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
       for (const p of ps) {
         const L = LS.find((q) => q.zone === p.id), st = site(T, p, taken.slice()), cv = p.crux[0];
-        const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
+        const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', tries: 320, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
         const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
         const q = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
         q.place = p; res.push(q);

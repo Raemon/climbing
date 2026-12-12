@@ -8,7 +8,9 @@ module.exports = async (page, shot) => {
   const at = async (name, fn, arg) => {
     if (only && !only.includes(name) && !only.includes(name.split('_')[0])) return;
     const info = await page.evaluate(fn, arg);
-    await page.evaluate(() => { PA.debug.settle(); PA.debug.step(20); PA.debug.settle(); PA.debug.step(3); });
+    await page.evaluate(() => { PA.debug.settle(); PA.debug.step(20); PA.debug.settle(); PA.debug.step(3); PA.game.fade = 0; PA.game.fadeTo = 0; });
+    // (in the light of where the eye is, at once)
+    await page.evaluate((v) => { const g = PA.game, p = v || [g.player.pos.x, g.player.pos.y + 1.6, g.player.pos.z]; g.R.setLook(g.region.placeAt(p[0], p[1], p[2]), g.lookOpts(), true); }, info && info.view);
     if (info && info.view) await page.evaluate((v) => PA.debug.view(...v), info.view);
     console.log(name, JSON.stringify(info));
     await shot('high_' + name);
@@ -39,6 +41,8 @@ module.exports = async (page, shot) => {
     await at(id + '_in', zone, { id, pitch: 0.2 });
     await at(id + '_side', zone, { id, side: 1 });
     await at(id + '_near', zone, { id, side: 1, near: true });
+    // (and at a Tier 4 crux's take-off, looking over it)
+    await at(id + '_crux', (id) => { const g = PA.game, T = g.region.T, n = T.graph.nodes[id]; if (n.tier !== 4) return null; const res = T.high.zone(n), ps = res.route.parts, k = ps.findIndex((p) => p.crux); if (k < 1) return null; const top = (p) => res.inst.boxes.filter((b) => b.src === p.id && b.kind !== 'thin').sort((a, b) => b.a[4] - a.a[4])[0], A = top(ps[k - 1]), B = top(ps[k]); if (!A || !B) return null; const f = [(A.a[0] + A.a[3]) / 2, A.a[4], (A.a[2] + A.a[5]) / 2], t = [(B.a[0] + B.a[3]) / 2, B.a[4], (B.a[2] + B.a[5]) / 2]; g.region.update(f[0], f[2], Infinity); g.drain(true); PA.debug.tp(f[0], f[1] + 0.02, f[2]); g.yaw = Math.atan2(-(t[0] - f[0]), -(t[2] - f[2])); g.pitch = 0.45; return { id, from: f.map((v) => +v.toFixed(1)), to: t.map((v) => +v.toFixed(1)) }; }, id);
   }
   // the Gauge: the three options of Tier 4 above the cloud
   await at('gauge', () => { const g = PA.game, T = g.region.T, v = PA.HaarGraph.viewOf(T.graph, 'gauge'), H = T.high; const ls = H.lands.filter((L) => T.graph.nodes[L.zone].tier === 4); const mx = ls.reduce((a, L) => a + L.x, 0) / ls.length, mz = ls.reduce((a, L) => a + L.z, 0) / ls.length; PA.debug.go(v.x, v.z, Math.atan2(-(mx - v.x), -(mz - v.z))); g.pitch = 0.12; return { at: [v.x, v.y, v.z].map((x) => +x.toFixed(0)), lands: ls.map((L) => L.cls) }; });

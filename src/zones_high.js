@@ -274,7 +274,7 @@
   // a chord from the floor up: a post to be seen, not held (the structure keeps clear of the way's moves)
   const column = (ctx, x, z, y0, y1, m) => { const b = new Bits(x + 0.25, y0, z + 0.25); b.pole([x + 0.25, y0, z + 0.25], [x + 0.25, y1, z + 0.25], 0.22, m === 'lime' || m === 'stone' ? 'stone' : m === 'oxide' || m === 'soot' ? 'dark' : 'iron'); ctx.prop(b.p); };
   // a lamp on a rest
-  const lamps = (ctx, R, light) => { for (const t of R.tops) if (t.p.role === 'rest' || t.p.role === 'in') ctx.prop({ type: 'lamp', x: (t.a[0] + t.a[3]) / 2, y: t.a[4] + 3.4, z: (t.a[2] + t.a[5]) / 2, chain: 0.4, s: 1.4, light: light || 'arc', decorHigh: true }); };
+  const lamps = (ctx, R, light) => { for (const t of R.tops) if (t.p.role === 'rest' || t.p.role === 'in') PA.Zones.bracket((o) => ctx.prop(o), t.a, ((t.p.F || t.p.m.F || {}).d || [1, 0]), { s: 1.4, light: light || 'arc', decorHigh: true }); };
   // the climb's face, and a frame of four chords round it from the floor to the top of the climb
   function tower(ctx, R, m, open) {
     const c = R.climb;
@@ -537,6 +537,11 @@
           const a = sil(i, c, f), b = sil(j, C[j][pick[j]], f);
           if (PA.Land.iou(a, b) < 0.5 && PA.Land.axes(a, b) >= 2) s += 6;
         }
+      }
+      // (and not in line with an option at a fork of the tiers below that it is not one of)
+      for (const f of T.forks || []) {
+        if (f.opts.includes(L.id) || Math.hypot(L.x - f.x, L.z - f.z) > 110) continue;
+        for (const id of f.opts) { const A = (T._lands || []).find((q) => q.id === id); if (A && da(ang(f, L), ang(f, A)) < (12 * Math.PI) / 180) s -= 30; }
       }
       return s - c.k * 0.01 - Math.hypot(c.x - ans[i].x, c.z - ans[i].z) * 0.001;
     };

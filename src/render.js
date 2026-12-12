@@ -73,10 +73,15 @@
           // shade is the thing's own colour at a middling depth, leaning a little to the sky's hue, never the sun's
           vec3 shadeE = lv * mix(vec3(1.0), skyE / la, 0.3);
           float litK = mix(mix(0.8, 1.0, toward), 1.2, top), shadeK = mix(0.5 + 0.05 * dot(wn, sd), 0.7, top);
+          float bumpK = 0.6;
+          #ifdef PA_STONE
+          // (Reforged: deeper shade, and the relief of every stone catching the sun)
+          shadeK *= 1.0 - 0.1 * uDetail; bumpK += 0.8 * uDetail;
+          #endif
           float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
           // what the bumps of the surface catch or lose of the sun, a little
-          E *= 1.0 + 0.6 * (bNL - max(gNL, 0.0)) * inSun;
+          E *= 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun;
           vec3 fill = al * E;
           #ifdef PA_STONE
           // light strokes drawn into the detail: bright where the sun is on them, dimmer in shade
@@ -120,14 +125,17 @@
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
   // the flat it is; hatch: strokes over what is in shade; wob/boil/lineVar: how the pen wanders off the edge, how
   // often it redraws, how its weight varies; paper/canvas/paperCol: what it is drawn on; poster/dot/mis: a few inks
-  // printed in a dot screen, the line off the fill; kuw: paint laid in strokes; inkK: the weight of the line; sat
+  // printed in a dot screen, the line off the fill; kuw: paint laid in strokes; inkK: the weight of the line; sat;
+  // detail: every block painted as a dense texture rather than a flat fill (Reforged); wash: how far the tones are lifted
   const STYLES = {
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.75 },
     sketch: { name: 'Sketchbook', bevel: 0.7, jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
     gouache: { name: 'Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
+    still: { name: 'Still Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0.025, canvas: 0.6, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, kuwSoft: 1, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0.5, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
     riso: { name: 'Riso', bevel: 0.6, jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
   };
-  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'riso'];
+  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'still', 'riso', 'reforged'];
 
   // what drifts in the air, by kind
   const MOTES = {
@@ -181,9 +189,9 @@
       ridgeSnow: Math.max(L.snow || 0, P.tier >= 4 ? 0.7 : P.tier >= 3 ? 0.45 : 0.25), lampI: P.final ? 0 : 0.35 + 0.22 * P.tier, lampEl: lerp(0.07, 0.2, P.tier / 6),
       cloudY: extra && extra.cloudY !== undefined ? extra.cloudY : -100,
       haar: extra && extra.cloud ? [extra.cloud.lo, extra.cloud.hi, L.haarK === undefined ? 0.07 : L.haarK] : [-200, -190, 0],
-      landFog: L.landFog === undefined ? 0.4 : L.landFog,
+      landFog: L.landFog === undefined ? 0.4 : L.landFog, relief: L.relief === undefined ? 1 : L.relief, inkBoost: L.inkBoost || 1, moteN: L.moteN === undefined ? 1 : L.moteN,
       haarCol: LIN(L.haarCol || L.horizon).map((v, i) => lerp(v, LIN(L.sun)[i] * 0.4 + 0.5, L.haarCol ? 0 : 0.35)),
-      moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1), mSquash: M.squash, mBox: M.box, mMax: M.max, mNear: M.near || 0.5, mClear: M.clear && extra && extra.cloud ? 1 : 0,
+      moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1) * (L.moteK === undefined ? 1 : L.moteK), mSquash: M.squash, mBox: M.box, mMax: M.max, mNear: M.near || 0.5, mClear: M.clear && extra && extra.cloud ? 1 : 0,
     };
   }
   function blend(cur, tgt, k) {
@@ -219,7 +227,7 @@
         uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 },
+        uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -415,10 +423,10 @@
     setStyle(name) {
       const S = STYLES[name] || STYLES.sketch, U = this.U, F = this.mFinal.uniforms;
       this.style = STYLES[name] ? name : 'sketch';
-      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0;
+      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0; U.uDetail.value = S.detail || 0;
       F.uWob.value = S.wob; F.uBoil.value = S.boil; F.uLineVar.value = S.lineVar; F.uPaper.value = S.paper; F.uCanvas.value = S.canvas;
       F.uPaperCol.value.setRGB(S.paperCol[0], S.paperCol[1], S.paperCol[2]); F.uPoster.value = S.poster; F.uDot.value = S.dot; F.uMis.value = S.mis;
-      F.uKuw.value = S.kuw; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat;
+      F.uKuw.value = S.kuw; F.uKuwSoft.value = S.kuwSoft || 0; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -471,20 +479,22 @@
         tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
-        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
+        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
         uWob: { value: 0 }, uBoil: { value: 0 }, uLineVar: { value: 0 }, uPaper: { value: 0 }, uCanvas: { value: 0 }, uPaperCol: { value: new THREE.Color(1, 1, 1) },
-        uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 },
+        uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uKuwSoft: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
-        uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK; varying vec2 vUv;
-        uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uInkK, uInkTint; uniform vec3 uPaperCol;
+        uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
+        uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint, uWash; uniform vec3 uPaperCol;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
-        // paint laid in flat strokes: of the four quarters round a pixel, the colour of the one that varies least
+        // paint laid in flat strokes: of the four quarters round a pixel, the colour of the one that varies least. Soft
+        // (uKuwSoft), the quarters are blended by how little each varies, so no pixel flips between them as the view moves
         vec3 kuwahara(vec2 uv, float s){
           vec3 best = vec3(0.0); float bv = 1e9;
+          vec3 qm[4]; float qv[4];
           for (int q = 0; q < 4; q++) {
             vec2 sg = vec2(q == 0 || q == 2 ? -1.0 : 1.0, q < 2 ? -1.0 : 1.0);
             vec3 m = vec3(0.0); float l1 = 0.0, l2 = 0.0;
@@ -494,7 +504,13 @@
               m += t; l1 += l; l2 += l * l;
             }
             float v = l2 / 9.0 - (l1 / 9.0) * (l1 / 9.0);
+            qm[q] = m / 9.0; qv[q] = v;
             if (v < bv) { bv = v; best = m / 9.0; }
+          }
+          if (uKuwSoft > 0.0) {
+            vec3 acc = vec3(0.0); float ws = 0.0;
+            for (int q = 0; q < 4; q++) { float w = pow((bv + 2e-4) / (qv[q] + 2e-4), 4.0); acc += qm[q] * w; ws += w; }
+            best = mix(best, acc / ws, uKuwSoft);
           }
           return best;
         }
@@ -557,7 +573,7 @@
           vec3 col = srgb(t);
           // colour kept muted and the frame light, as if laid on in thin washes: the middle tones and shadows are lifted
           // (black and white stay where they are), with only a touch of bite left in the middle tones
-          col = pow(col, vec3(0.82));
+          col = pow(col, vec3(mix(1.0, 0.82, uWash)));
           float y = dot(col, LW);
           col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress) * (1.0 - 0.85 * uCold)), 0.0, 1.0);
           col = mix(col, col * col * (3.0 - 2.0 * col), 0.1);
@@ -587,10 +603,10 @@
             float yl = yy * uPoster, lv = (floor(yl) + step(th, fract(yl))) / uPoster;
             col = clamp(col * (lv / yy), 0.0, 1.0);
           }
-          vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede);
-          col = mix(col, lineCol, clamp(ink * 0.92 * uInkK, 0.0, 1.0));
+          vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
+          col = mix(col, lineCol, clamp(ink * 0.92 * uInkK * uInkBoost, 0.0, 1.0));
           float gap = behindAt(uv, zc, w * 2.4);
-          col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * (1.0 - ink));
+          col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
           // the paper it is drawn on: its colour under everything, its tooth, and for paint, the weave of the canvas
           if (uPaper > 0.0) {
             float g = sn2(pxs * 0.9) * 0.5 + sn2(pxs * 0.23 + 4.0) * 0.3 + sn2(pxs * vec2(0.05, 0.6) + 9.0) * 0.2;
@@ -637,7 +653,7 @@
       this.q = QUALITY[name]; this.qName = name;
       const sh = this.sun.shadow;
       if (sh.mapSize.x !== this.q.shadow) { sh.mapSize.set(this.q.shadow, this.q.shadow); if (sh.map) { sh.map.dispose(); sh.map = null; } }
-      this.motes.geometry.setDrawRange(0, Math.floor(1800 * this.q.motes));
+      this.motes.geometry.setDrawRange(0, Math.floor(1800 * this.q.motes * (this.cur ? this.cur.moteN : 1)));
       this.resize(this.cssW || 2, this.cssH || 2, this.dpr || 1, true);
     }
 
@@ -675,6 +691,7 @@
       this.exposure = c.exposure; this.grade.set(c.grade[0], c.grade[1], c.grade[2]); this.dark = c.dark;
       MU.uSize.value = c.mSize; MU.uDrift.value.set(c.mDrift[0], c.mDrift[1], c.mDrift[2]); MU.uSway.value = c.mSway; MU.uTwinkle.value = c.mTw; MU.uSquash.value = c.mSquash; MU.uBox.value = c.mBox; MU.uMax.value = c.mMax; MU.uNear.value = c.mNear; MU.uTop.value = c.haar[1] + 4; MU.uClear.value = c.mClear;
       MU.uCol.value.setRGB(c.moteCol[0], c.moteCol[1], c.moteCol[2]).multiplyScalar(c.mK);
+      if (this.motes) this.motes.geometry.setDrawRange(0, Math.floor(1800 * this.q.motes * c.moteN));
       this.waterMat.color.setRGB(c.abyss[0] * 0.45, c.abyss[1] * 0.5, c.abyss[2] * 0.5);
     }
     // the sky as seen by everything that reflects
@@ -1388,7 +1405,7 @@
       }
       const F = this.mFinal.uniforms;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
-      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62;
+      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
