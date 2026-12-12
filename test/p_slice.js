@@ -42,6 +42,8 @@ module.exports = async (page, shot) => {
     await at('opt' + k + '_crux', (k) => { const S = sea(), z = S.zones[S.options[k].place], c = z.inst.crux[0], dx = c.to[0] - c.from[0], dz = c.to[2] - c.from[2], l = Math.hypot(dx, dz) || 1; return standLook(c.from[0] - dx / l * 1.5, c.from[2] - dz / l * 1.5, c.to[0] + dx / l * 4, c.to[1] - 4, c.to[2] + dz / l * 4); }, k);
     await at('opt' + k + '_quay', (k) => { const S = sea(), z = S.zones[S.options[k].place], o = z.inst.ports.outs[0], c = z.inst.crux[0]; return standLook(o[0], o[2], c.from[0], c.from[1], c.from[2]); }, k);
   }
+  // Fish Quay: from the lamp along the apron each way, the market along its back
+  for (const k of [-1, 1]) await at('quay_market' + (k > 0 ? 'R' : 'L'), (k) => { const S = sea(), F = S.F, [x, z] = F.at(PA.SeaZones.AT.quay + 2, 0), [tx, tz] = F.at(PA.SeaZones.AT.quay + 4, 30 * k); return standLook(x, z, tx, 3, tz); }, k);
   // (last: a free camera leaves the player's view as it is not)
   // the Long Line's hulls from the water beside them
   for (const k of [0, 1]) await view('line_side' + k, (k) => { const S = sea(), L = S.legs[Math.min(k, S.legs.length - 1)], a = port(L, 'in'), b = port(L, 'out'), mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2; return { c: [mx + S.F.b[0] * 22, 4, mz + S.F.b[1] * 22], t: [mx, 1.5, mz] }; }, k);
