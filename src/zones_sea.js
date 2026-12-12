@@ -342,7 +342,7 @@
     }
     // the order the ways on are made in: the middle one first, those beside it kept clear of it
     get order() { return this.options.slice().sort((p, q) => Math.abs(p.side) - Math.abs(q.side)); }
-    dress(res, spec, inputs) { res.args = [spec, inputs]; return this.era === 'I' ? skin(res, res.spec.place) : res; }
+    dress(res, spec, inputs) { res.args = [spec, inputs]; for (const q of [res.report, res.greyReport]) if (q) q.G = q.W = null; return this.era === 'I' ? skin(res, res.spec.place) : res; }
     dir(sign) { return [sign * this.F.a[0], sign * this.F.a[1]]; }
     across(sign) { return [sign * this.F.b[0], sign * this.F.b[1]]; }
     get pierStart() { const [x, z] = this.F.at(AT.pier + 2, 0); return { x, z, y: 2.5 }; }

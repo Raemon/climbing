@@ -290,15 +290,22 @@
       yield* row(this, front + 3.25, 2, ['boxes', 'boxes', 'barrels', 'cart']);
       return out;
     }
-    // the tops of the sea's routes ahead of (x, z), nearest first, up to 60 m on (once the sea is made)
+    // the tops of the sea's routes ahead of (x, z) and the way between them, nearest first, up to 80 m on (once the sea is made)
     ahead(x, z) {
       if (!this.seaBuilt) return [];
       if (!this.tops) {
         this.tops = [];
-        for (const res of this.sea.all()) for (const p of res.route.parts) if (p.kind !== 'exit') { const L = p.m.landing, Fp = p.F || p.m.F; this.tops.push(Fp.at((L.s0 + L.s1) / 2, L.t || 0)); }
+        for (const res of this.sea.all()) {
+          const last = {};
+          for (const p of res.route.parts) if (p.kind !== 'exit') {
+            const L = p.m.landing, Fp = p.F || p.m.F, b = Fp.at((L.s0 + L.s1) / 2, L.t || 0), a = last[p.lane || 0], n = a ? Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) : 0;
+            for (let k = 1; k <= n; k++) this.tops.push([a[0] + ((b[0] - a[0]) * k) / (n + 1), a[1] + ((b[1] - a[1]) * k) / (n + 1)]);
+            this.tops.push((last[p.lane || 0] = b));
+          }
+        }
       }
       const s = this.F.s(x, z);
-      return this.tops.filter((q) => { const d = this.F.s(...q) - s; return d > -2 && d < 60 && Math.hypot(q[0] - x, q[1] - z) < 70; }).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
+      return this.tops.filter((q) => { const d = this.F.s(...q) - s; return d > -2 && d < 80 && Math.hypot(q[0] - x, q[1] - z) < 90; }).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
     }
     index(R) {
       const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE);

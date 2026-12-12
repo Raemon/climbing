@@ -4,7 +4,7 @@
   'use strict';
   const PA = root.PA;
   const TILE = PA.Terrain.TILE;
-  const LOAD = 44, DROP = 64;
+  const LOAD = 44, DROP = 64, FIRST = 32, HASTE = 20;
   // what has to stand before the first frame: the ground under the start and just around it. The rest is grown while
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
@@ -69,8 +69,9 @@
     }
     // once the ground around the start stands, stand the start on it. True when that has just happened.
     settle() {
-      if (this.settled || this.pending(this.spawn.x, this.spawn.z, NEAR)) return false;
       const sp = this.spawn;
+      if (!this.settled && !this.ahead.length) this.ahead = this.route(sp.x, sp.z);
+      if (this.settled || this.pending(sp.x, sp.z, NEAR) || this.aheadTile(sp.x, sp.z, FIRST)) return false;
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
       return (this.settled = true);
@@ -103,11 +104,16 @@
     // the tiles under the route ahead (points along it, nearest first) not yet standing: after those within 16 m, before
     // the rest
     lookAhead(points) { this.ahead = points || []; }
-    aheadTile() {
-      for (const [x, z] of this.ahead) { const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE); if (!this.tiles.has(this.keyOf(tx, tz))) return { tx, tz }; }
-      return null;
+    route(x, z) { const H = this.T.harbour; return H && H.ahead ? H.ahead(x, z) : []; }
+    aheadTile(x, z, reach) {
+      let best = null;
+      for (const [px, pz] of this.ahead) {
+        const d = Math.hypot(px - x, pz - z), tx = Math.floor(px / TILE), tz = Math.floor(pz / TILE);
+        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz))) best = { tx, tz, d };
+      }
+      return best;
     }
-    budget(x, z, ms) { return ms < 8 && this.zoneAt && this.zoneAt(x, z) ? 8 : ms; }
+    budget(x, z, ms) { return Math.max(ms, this.aheadTile(x, z, HASTE) ? 16 : this.zoneAt && this.zoneAt(x, z) ? 8 : 0); }
 
     pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!this.job); }
 
@@ -119,7 +125,7 @@
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 16) || this.aheadTile() || want[0];
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
           if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
