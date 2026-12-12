@@ -414,6 +414,14 @@
   }
   // where the route stood before its out pad: [o, d, w]
   const pre = (route) => { const p = route.parts.find((q) => q.kind === 'pad' && q.role === 'out'), F = p.m.F, i = route.parts.indexOf(p), b = route.parts.slice(0, i).reverse().find((q) => q.lane === p.lane && q.m && q.m.landing); return [[F.o[0] - F.d[0] * p.len, F.o[1] - F.d[1] * p.len], F.d, b && b.m.landing.w ? b.m.landing.w : 4]; };
+  // (the same, a slice at a time: for the region's queue)
+  function* makeG(id, node, opts) {
+    opts = opts || {};
+    const s = spec(id, node, opts.compact), inputs = Object.assign(local(), opts.inputs || {});
+    const o = { seed: opts.seed >>> 0, era: opts.era || 'I', canonical: opts.canonical, mutate: opts.mutate, dresser: opts.dresser, strict: opts.strict };
+    if (opts.to) { try { return yield* Zs.generate(s, Object.assign({}, inputs, { embed: Object.assign({}, inputs.embed, { outPad: (tu) => walk(tu, opts.to) }) }), o); } catch (e) { /* unaimed */ } }
+    return yield* Zs.generate(s, inputs, o);
+  }
   function make(id, node, opts) {
     opts = opts || {};
     const s = spec(id, node, opts.compact), inputs = Object.assign(local(), opts.inputs || {});
@@ -530,6 +538,8 @@
     // (and those the sample saw that the whole of them is not seen by, looked at whole and placed again)
     const off = new Set(ans.map((an, i) => i).filter((i) => (ans[i].forks || []).some((id) => fk.get(id) && PA.Land.visible(T, fk.get(id).eye, Lof(i, C[i][pick[i]])) < 0.3)));
     if (off.size) { for (const i of off) exact.add(i); for (const k of [...vis.keys()]) if (off.has(+k.split(':')[0])) vis.delete(k); search(off); }
+    // (and the high tiers' work queued for the region, to be done a slice at a time from the start of the run)
+    if (!ZonesHigh.off && T.lips) T.zoneJobs = (T.zoneJobs || []).concat([{ key: 'high', prio: 3, iter: () => (T.high || (T.high = new High(T, true))).it }]);
     return ans.map((an, i) => Lof(i, C[i][pick[i]]));
   }
   const LOOK = 6;
@@ -579,16 +589,30 @@
   // The high zones of a run: each made when a site it reaches is first wanted, its yard cut into the hill and its
   // pieces handed to the ruins; the landmarks built at their anchors; the Tower Foot at the top.
   class High {
-    constructor(T) {
+    // (lazy: the work left to the region's queue, a slice at a time; anything wanted before it is done, done then)
+    constructor(T, lazy) {
       this.T = T; this.G = T.graph; this.zones = new Map(); this.sites = new Map(); this.made = new Set();
       this.nodes = Object.values(this.G.nodes).filter((n) => n.place && PLACES[n.place] && n.tier >= 4);
       this.lands = (T.landmarks || []).filter((L) => L.high);
-      for (const L of this.lands) for (const R of this.landPiece(L)) this.add(R);
-      const TW = PA.Tower && T.summit ? this.tower() : null;
-      this.foot = foot(T, TW);
-      const by = new Map(forks(T, this.lands).map((f) => [f.node, f]));
-      for (const f of by.values()) { const R = lookout(T, f); if (R) this.add(R); }
+      this.it = this.work();
+      if (!lazy) this.run(() => this.prepped);
+    }
+    run(until) { while (!until()) if (this.it.next().done) break; }
+    *work() {
+      yield* this.prep();
+      yield* this.solveG();
+      for (const n of this.nodes) if (!this.zones.has(n.id)) yield* this.zoneG(n);
+    }
+    *prep() {
+      for (const L of this.lands) { for (const R of this.landPiece(L)) this.add(R); yield 'landmark'; }
+      const TW = PA.Tower && this.T.summit ? this.tower() : null;
+      yield 'tower';
+      this.foot = foot(this.T, TW);
+      const by = new Map(forks(this.T, this.lands).map((f) => [f.node, f]));
+      for (const f of by.values()) { const R = lookout(this.T, f); if (R) this.add(R); }
       for (const R of this.foot.pieces) this.add(R);
+      this.prepped = true;
+      yield 'foot';
     }
     tower() { if (!this._tw) this._tw = new PA.Tower(PA.hashInt(this.T.seed, 0x7077), { x: this.T.summit.x, y: this.T.summit.y, z: this.T.summit.z }, (x, z) => this.T.height(x, z)); return this._tw; }
     add(R) { const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, []); this.sites.get(key).push(R); }
@@ -604,11 +628,12 @@
     // the zone of a node, made and placed (once)
     // every high zone drawn a few ways and turned each way it can go, and one of each chosen together: rooms clear of
     // each other's, ways out as near the nodes' as that leaves
-    solve() {
-      if (this.pick) return this.pick;
-      const Tt = this.T, C = this.nodes.map(() => []), drawn = this.nodes.map(() => 0);
-      const draw = (i) => {
-        const n = this.nodes[i], k = drawn[i]++, z0 = make(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + k), era: 'G', compact: true });
+    solve() { this.run(() => this.pick); return this.pick; }
+    *solveG() {
+      if (this.pick) return;
+      const Tt = this.T, C = this.nodes.map(() => []), drawn = this.nodes.map(() => 0), self = this;
+      const draw = function* (i) {
+        const n = self.nodes[i], k = drawn[i]++, z0 = yield* makeG(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + k), era: 'G', compact: true });
         const [o0, d0, w0] = pre(z0.route);
         for (const turn of [0, 1, -1, 2]) for (const flip of [false, true]) {
           const z = place(z0, n, turn, flip), o = z.inst.ports.outs[0], to = z.world.inv(n.out.x, n.out.z), pl = plan(o0, d0, w0, to), room = room0(z);
@@ -616,14 +641,14 @@
           C[i].push({ k, turn, flip, to: pl ? to : null, room, decks: dk, miss: pl ? pl.err : 50 + Math.hypot(o[0] - n.out.x, o[2] - n.out.z) });
         }
       };
-      C.forEach((c, i) => { draw(i); draw(i); });
+      for (let i = 0; i < C.length; i++) { yield* draw(i); yield* draw(i); }
       const at = C.map((c) => c.reduce((m, z, k) => (z.miss < c[m].miss ? k : m), 0));
       // (a deck may meet the room of the zone it leads on to, at that one's way in)
       const joint = (i, j) => { const a = this.nodes[i].out, b = this.nodes[j].in; return Math.hypot(a.x - b.x, a.z - b.z) < 15; };
       const hit = (i, z, j, y) => meets(z.room, y.room) || (!joint(i, j) && z.decks.some((d) => meets(d, y.room))) || (!joint(j, i) && y.decks.some((d) => meets(d, z.room)));
       const cost = (i, z) => C.reduce((a, c, j) => a + (j !== i && hit(i, z, j, c[at[j]]) ? 1e5 : 0), z.miss);
       const clash = () => C.flatMap((c, i) => (C.some((d, j) => j !== i && hit(i, c[at[i]], j, d[at[j]])) ? [i] : []));
-      const search = () => { for (let more = 0; more < 5; more++) {
+      const search = function* () { for (let more = 0; more < 5; more++) {
         for (let g = 0; g < 6; g++) {
           let moved = false;
           C.forEach((c, i) => { const k = c.reduce((m, z, k2) => (cost(i, z) < cost(i, c[m]) ? k2 : m), at[i]); if (k !== at[i]) { at[i] = k; moved = true; } });
@@ -640,27 +665,27 @@
         // (and those still in another's room drawn again)
         const bad = [...new Set([...clash(), ...C.flatMap((c, i) => (c[at[i]].miss > 3 && drawn[i] < 6 ? [i] : []))])];
         if (!bad.length) break;
-        bad.forEach(draw);
+        for (const i of bad) yield* draw(i);
       } };
       // (each choice made as it will be, aimed: one that does not get there, or keeps another room, given up)
       for (let v = 0; v < 4; v++) {
-        search();
+        yield* search();
         let all = true;
-        C.forEach((c, i) => {
-          const z = c[at[i]], n = this.nodes[i];
-          if (z.made || !z.to) return;
-          const r = place(make(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + z.k), era: 'G', compact: true, to: z.to }), n, z.turn, z.flip), o = r.inst.ports.outs[0];
+        for (let i = 0; i < C.length; i++) {
+          const z = C[i][at[i]], n = this.nodes[i];
+          if (z.made || !z.to) continue;
+          const r = place(yield* makeG(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + z.k), era: 'G', compact: true, to: z.to }), n, z.turn, z.flip), o = r.inst.ports.outs[0];
           z.made = true;
           if (Math.hypot(o[0] - n.out.x, o[2] - n.out.z) > 3) { z.miss = 1e4; all = false; } else { z.room = room0(r); z.decks = decks(r); }
-        });
+        }
         if (all && !clash().length) break;
       }
       this.pick = new Map(this.nodes.map((n, i) => [n.id, C[i][at[i]]]));
-      return this.pick;
     }
-    zone(n) {
-      if (this.zones.has(n.id)) return this.zones.get(n.id);
-      const pk = this.solve().get(n.id), res = place(make(n.place, n, { seed: PA.hashInt(this.T.seed, 0x41a0 + pk.k), era: this.T.era || 'I', compact: true, to: pk.to }), n, pk.turn, pk.flip), Tt = this.T, pcs = [];
+    zone(n) { this.run(() => this.zones.has(n.id)); return this.zones.get(n.id); }
+    *zoneG(n) {
+      if (this.zones.has(n.id)) return;
+      const pk = this.pick.get(n.id), res = place(yield* makeG(n.place, n, { seed: PA.hashInt(this.T.seed, 0x41a0 + pk.k), era: this.T.era || 'I', compact: true, to: pk.to }), n, pk.turn, pk.flip), Tt = this.T, pcs = [];
       res.room = room0(res);
       const B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), fl = res.world.pt(0, FLOOR, 0)[1], top = B[4];
       // the yard: the hill cut away over the zone down to its floor
@@ -677,11 +702,14 @@
       for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R); }
       res.pieces = pcs.length;
       this.zones.set(n.id, res);
-      return res;
     }
     // the ruins of a site: the high zones' pieces there (each zone made when first wanted near it)
     at(si, sj) {
       const x = (si + 0.5) * SITE, z = (sj + 0.5) * SITE;
+      // (a site far from every high zone, landmark and the summit has none of their pieces: nothing to wait for)
+      if (!this.pts) this.pts = [...this.nodes.flatMap((n) => [n.in, n.out]), ...this.lands, ...(this.T.summit ? [this.T.summit] : [])];
+      if (this.pts.every((p) => Math.hypot(p.x - x, p.z - z) > 170)) return [];
+      this.run(() => this.prepped);
       for (const n of this.nodes) if (!this.zones.has(n.id) && Math.hypot(n.in.x - x, n.in.z - z) < 150) this.zone(n);
       return this.sites.get(si + ',' + sj) || [];
     }
