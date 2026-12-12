@@ -153,5 +153,24 @@
     return [...sites.values()].map((s) => { const R = s.finish(); if (R) R.zone = { id: 'mine', era: 'I' }; return R; }).filter(Boolean);
   }
 
-  PA.ZonesMine = { plan, works, instance, make, emit };
+  // The Mine where the planner put it: the shaft's head at its zone's way in, the adit on the first riser ahead along the
+  // grid axis nearest its way out (the face found where the ground stands 8 m over the head, the mouth half way up it).
+  // { res, pieces, head, exit } or null where no mine holds there.
+  function place(T, node, seed) {
+    const n = node, dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)];
+    const x0 = sn(n.in.x), z0 = sn(n.in.z), y0 = sy(T.height(x0, z0));
+    let face = null;
+    for (let s = 30; s < 90 && !face; s += 1) if (T.height(x0 + d[0] * s, z0 + d[1] * s) > y0 + 8) face = s;
+    if (!face) return null;
+    let mouth = face;
+    while (mouth > 20 && T.height(x0 + d[0] * mouth, z0 + d[1] * mouth) > y0 + 4) mouth -= 0.5;
+    const ex = { x: sn(x0 + d[0] * mouth), z: sn(z0 + d[1] * mouth) };
+    ex.y = sy(T.height(ex.x, ex.z) + 0.25);
+    const q = { entry: { x: x0, y: y0, z: z0, up: true }, exit: { x: ex.x, y: ex.y, z: ex.z, dir: d }, surface: (x, z) => T.height(x, z) };
+    const res = make(q, seed === undefined ? T.seed : seed);
+    if (!res.ok) return null;
+    return { res, pieces: emit(res, T, { x: x0, y: y0, z: z0, h: 14 }), head: q.entry, exit: q.exit, d };
+  }
+
+  PA.ZonesMine = { plan, works, instance, make, emit, place };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

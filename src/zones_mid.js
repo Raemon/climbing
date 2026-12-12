@@ -37,7 +37,7 @@
     // (past a punishing crux nothing has rungs: a miss there, or of it, is a walk back to the rungs before it)
     if (!lethal) for (const c of route.crux) for (const q of parts) if (q.lane === c.lane && parts.indexOf(q) > parts.indexOf(c)) sealed.add(q);
     // (a wall-jump's fins stand 5.25 m over its take-off, out of a kick's reach and of its lookalike's)
-    for (const p of parts) if (p.v === 'WJ') for (const b of p.m.boxes) if (b.role === 'wall') b.a[4] = Math.max(b.a[4], sy(p.y0 + 5.25));
+    for (const p of parts) if (p.v === 'WJ') for (const b of p.m.boxes) if (b.role === 'wall') b.a[4] = Math.max(b.a[4], sy(p.y0 + 7.25));
     // (the Incline's second crux: the bar along the trestle with a bay gone from its middle, thrown across)
     for (const i of spec.dyno || []) {
       const p = route.crux[i], bar = p && p.m.boxes.find((b) => b.role === 'bar');
@@ -51,7 +51,7 @@
     X0 = Math.floor(X0 - 3); Z0 = Math.floor(Z0 - 3); X1 = Math.ceil(X1 + 3); Z1 = Math.ceil(Z1 + 3);
     const nx = (X1 - X0) / CELL, nz = (Z1 - Z0) / CELL, f = new Float64Array(nx * nz).fill(Infinity);
     for (const { b } of tops) {
-      const y = b.a[4] - D, i0 = Math.max(0, Math.floor((b.a[0] - X0 - 14) / CELL)), i1 = Math.min(nx - 1, Math.ceil((b.a[3] - X0 + 14) / CELL)), k0 = Math.max(0, Math.floor((b.a[2] - Z0 - 14) / CELL)), k1 = Math.min(nz - 1, Math.ceil((b.a[5] - Z0 + 14) / CELL));
+      const y = b.a[4] - D, i0 = 0, i1 = nx - 1, k0 = 0, k1 = nz - 1;
       for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
         const x = X0 + (i + 0.5) * CELL, z = Z0 + (k + 0.5) * CELL, d = Math.hypot(Math.max(0, b.a[0] - x, x - b.a[3]), Math.max(0, b.a[2] - z, z - b.a[5])), v = y + SLOPE * d;
         if (v < f[k * nx + i]) f[k * nx + i] = v;
@@ -150,7 +150,8 @@
     // the sawmill: a shed with a sawtooth roof and the tall chimney over the trees
     mill(c, h) { const o = [[-5, 0, -3, 5, 6, 3, 'brick'], [6, 0, -1, 8, h, 1, 'brick'], [5.75, h, -1.25, 8.25, h + 1, 1.25, 'soot']]; for (let u = -5; u < 5; u += 2.5) o.push([u, 6, -3, u + 2.5, 6.5, 3, 'slate'], [u + 1.75, 6.5, -3, u + 2.5, 7.5, 3, 'glass']); return o; },
     // the gauge: a basalt column with notches and a painted staff
-    gauge(c, h) { const o = []; for (let y = 0; y < h; y += 1) o.push([-1 + (y % 2) * 0.25, y, -1, 1 - (y % 3 === 0 ? 0.5 : 0), y + 1, 1, 'dark']); o.push([1, 0, -0.25, 1.25, h, 0.25, 'pale']); for (let y = 0.5; y < h; y += 1) o.push([1, y, -0.25, 1.25, y + 0.25, 0.25, 'oxblood']); return o; },
+    // (its notches are dark bands in the stone and its staff is painted on, flush: nothing to climb it by)
+    gauge(c, h) { const o = []; for (let y = 0; y < h; y += 0.5) o.push([-1, y, -1, 1, y + 0.5, 1, Math.round(y * 2) % 3 === 0 ? 'soot' : 'dark']); for (let y = 0; y < h; y += 0.5) o.push([1, y, -0.5, 1.5, y + 0.5, 0.5, Math.round(y * 2) % 2 ? 'pale' : 'oxblood']); return o; },
   };
   function kitI(id) {
     const look = LOOK[id];
@@ -227,7 +228,7 @@
     s.catches = function (route, r) { return floor(this, route, r); };
     if (LOOK[id]) s.kits = { I: kitI(id) };
     s._canon = o.canon;
-    s.canonical = (inputs) => Zs.fixed(s, inputs, o.canon(s.crux.options[0]));
+    s.canonical = (inputs) => canonical(s, inputs, o.canon(s.crux.options[0]));
     return s;
   }
   const R = { k: 'rest' }, CM = { k: 'commit' }, T = (v) => ({ k: 'e', v, band: 'easy', teach: true });
@@ -242,14 +243,14 @@
       canon: (v) => [E('V'), E('H'), E('C'), R, E('Cr'), E('H'), E('V'), E('H')].concat(XS(v), [E('H')]) }),
     // M6 the Rifts (the Mine's way over the top, and its canonical instance): fissures to wall-jump, gullies to run along,
     // benches to catch and kick, ore wagons to hop. Crux: a wall-run high over a gully, or a wall-jump up a fissure.
-    rifts: spec('rifts', { crux: { type: 'L', options: ['WR', 'WJ'], count: 1 }, grammar: { weights: { H: 3, C: 3, K: 2, LJ: 2, V: 1 }, edges: [6, 9], split: 0.5, turn: 0.2 },
+    rifts: spec('rifts', { tries: 32, crux: { type: 'L', options: ['WR', 'WJ'], count: 1 }, grammar: { weights: { H: 3, C: 3, K: 2, LJ: 2, V: 1 }, edges: [6, 9], split: 0.5, turn: 0.2 },
       canon: (v) => [E('H'), E('C'), E('LJ'), R, E('K'), E('H')].concat(XS(v, 'K'), [E('H')]) }),
     // M7 the Incline, up the fall line under the cable: wagons to vault and catch, the trestle's bars over the cutting;
     // two cruxes: hand over hand along the trestle over the first gully, then a throw across the bay that fell out of
     // the second, taught on a short pitch before it.
     incline: spec('incline', { tier: 2, crux: { type: 'L', options: ['Ba', 'Dy'], count: 2 }, dyno: [1], grammar: { weights: { V: 3, C: 3, H: 2, Ba: 1.5, K: 1 }, edges: [11, 14], split: 0.35, turn: 0 },
       zone: (c, NT) => { const n = c.budget, a = Math.max(2, Math.round(n * 0.25)), b = Math.max(3, Math.round(n * 0.45)); c.low = true; c.no.push('Ba'); return [NT('Seg', { n: a }), NT('Rest'), { k: 'commit' }, { k: 'crux', v: 'Ba', band: 'hard' }, NT('Edge', { up: true, narrow: true }), NT('Seg', { n: b }), NT('Rest'), NT('Seg', { n: Math.max(1, n - a - b - 2) }), NT('Edge', { v: 'Dy', band: 'easy', teach: true }), { k: 'commit' }, { k: 'crux', v: 'Ba', band: 'hard' }, NT('Edge', { up: true, narrow: true }), NT('Seg', { n: 1 })]; },
-      canon: () => [E('V'), E('C'), E('H'), R, CM, X('Ba'), E('C'), E('V'), E('H'), R, E('C'), E('H'), T('Dy'), CM, X('Ba'), E('C'), E('H')] }),
+      canon: () => [E('V'), E('C'), E('H'), R, CM, X('Ba'), E('C'), E('V'), E('H'), E('C'), E('H'), R, E('V'), E('C'), E('H'), E('V'), T('Dy'), CM, X('Ba'), E('C'), E('H')] }),
     // M8 the Sawmill woods: limbs grown to the line (bars), crotches to rest in, root caves to crawl, sawpits; the line
     // splits through the canopy or along the log flume. Crux: hand over hand along the flume's trestle over the gully, or
     // a throw across the gap where its boards have gone.
@@ -261,9 +262,25 @@
       canon: (v) => [E('H'), E('H'), E('C'), R, E('V'), E('H'), E('K')].concat(XS(v), [E('H')]) }),
     // the lid lines: up through the cloud, blind; short hops and low steps, every miss caught three metres down, the
     // crux a hop over a moat whose way out is back up its take-off. Nothing kills (G7).
-    lid: spec('lid', { tier: 3, crux: { type: 'P', options: ['H', 'LJ'], count: 1 }, branches: { min: 0, max: 0 }, grammar: { weights: { H: 4, C: 2, V: 2 }, edges: [5, 7], split: 0, turn: 0.25 },
+    lid: spec('lid', { tier: 3, time: [15, 240], crux: { type: 'P', options: ['H', 'LJ'], count: 1 }, branches: { min: 0, max: 0 }, grammar: { weights: { H: 4, C: 2, V: 2 }, edges: [5, 7], split: 0, turn: 0.25 },
       canon: (v) => [E('H'), E('C'), R, E('H'), E('V'), CM, X(v), E('C')] }),
   };
+  // the canonical instance: the place's fixed derivation, embedded from fixed streams until one passes zcheck
+  function canonical(sp, inputs, nodes) {
+    const opts = { o: inputs.o, d: inputs.d, y: inputs.y, water: 0, base: inputs.base !== undefined ? inputs.base : (inputs.y || 3) - 20 };
+    let first = null;
+    for (let k = 0; k < 48; k++) {
+      const der = { nodes: JSON.parse(JSON.stringify(nodes)) }, r = new PA.RNG(0xc0ffee + k), grid = new P.Grid();
+      der.sig = Gr.sig(der.nodes); der.tokens = Gr.tokens(der.nodes);
+      const rt = Gr.embed(der, sp, r, grid, opts);
+      if (!rt) continue;
+      const route = Object.assign(Zs.parts(sp, rt, r, inputs), { grid, der });
+      if (!first) first = route;
+      if (PA.ZCheck.check(Zs.instance(sp, inputs, route)).ok) return route;
+    }
+    if (first) return first;
+    throw new Error('zones_mid: no canonical instance for ' + sp.id);
+  }
   // a place with its crux verbs as the graph assigned them
   function withCrux(sp, verbs) {
     if (!verbs || !verbs.length) return sp;
@@ -274,7 +291,7 @@
       o.dyno = [0]; o.crux.options = ['Ba'];
       o.zone = (c, NT) => { const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.3, 0.45))), b = Math.max(1, Math.round(n * c.r.range(0.15, 0.3))); c.low = true; c.no.push('Ba'); return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: b }), NT('Edge', { v: 'Dy', band: 'easy', teach: true }), { k: 'commit' }, { k: 'crux', v: 'Ba', band: 'hard' }, NT('Edge', { up: true, narrow: true }), NT('Seg', { n: Math.max(1, n - a - b) })]; };
     } else if (sp.dynoIf) o.dyno = [];
-    o.canonical = (inputs) => Zs.fixed(o, inputs, sp._canon(verbs[0]));
+    o.canonical = (inputs) => canonical(o, inputs, sp._canon(verbs[0]));
     return o;
   }
 
@@ -286,10 +303,11 @@
     const r = new PA.RNG(PA.hashInt(seed, 0x6a06e)), o = opts.o || [0, 0], y = opts.y || 0, W = sn(r.range(12, 16)) / 2, D = sn(r.range(12, 16)) / 2;
     const boxes = [{ a: [o[0] - W, y - 2, o[1] - D, o[0] + W, y, o[1] + D], kind: 'solid', role: 'rest' }];
     // (steps up to it from the cutting's floor on the side the lid line comes from, and down from it on the others)
-    for (let k = 1; k <= 4; k++) boxes.push({ a: [o[0] - W - k * 0.5, y - 2, o[1] - 2, o[0] - W - (k - 1) * 0.5, y - k * 0.5, o[1] + 2], kind: 'solid', role: 'step' });
+    for (let k = 1; k <= 3; k++) boxes.push({ a: [o[0] - W - k * 0.5, y - 2, o[1] - 2, o[0] - W - (k - 1) * 0.5, y - k * 0.5, o[1] + 2], kind: 'solid', role: 'step' });
+    boxes.push({ a: [o[0] - W - 6, y - 3, o[1] - D - 6, o[0] + W + 6, y - 2, o[1] + D + 6], kind: 'solid', role: 'ground', noLedge: true });
     const h = sy(r.range(7, 9)), col = WORKS.gauge(null, h).map((b) => [o[0] + b[0], y + b[1], o[1] + b[2], o[0] + b[3], y + b[4], o[1] + b[5], b[6]]);
     const outs = [[o[0] + W - 1, y, o[1] - D + 1], [o[0] + W - 1, y, o[1]], [o[0] + W - 1, y, o[1] + D - 1]];
-    const inst = { boxes: boxes.concat(col.map((b) => ({ a: b.slice(0, 6), kind: 'solid', role: 'gauge', v: cel(b[6]) }))), extras: [], water: null, moves: [], crux: [], lethal: 0, tags: [], ports: { in: [o[0] - W + 1, y, o[1]], outs }, exits: [], spec: { rest: { min: [6, 6] } } };
+    const inst = { boxes: boxes.concat(col.map((b) => ({ a: b.slice(0, 6), kind: 'solid', role: 'gauge', v: cel(b[6]) }))), extras: [], water: null, moves: [], crux: [], lethal: 0, tags: [], ports: { in: [o[0] - W - 4, y - 2, o[1]], outs }, exits: [], spec: { rest: { min: [6, 6] } } };
     const report = PA.ZCheck.check(inst, { only: ['Z1', 'Z4', 'Z5'] });
     const props = [{ type: 'lamp', x: o[0] - 2.5, y: y + 2.4, z: o[1] + 2.5, s: 1.6, light: 'tended' }, { type: 'bits', x: o[0] - 2.5, y, z: o[1] + 2.5, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.4, 0], r: 0.06, m: 'iron' }], settle: false }];
     return { id: 'gauge', inst, report, props, h, W, D, o, y };
