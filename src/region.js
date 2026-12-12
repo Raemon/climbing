@@ -45,7 +45,9 @@
         bounds: { x0: L.x - 24, x1: L.x + 24, z0: L.z - 24, z1: L.z + 24, y0: L.y - 5, y1: L.top + 10 }, origin: { x: L.x, y: L.y, z: L.z },
       }));
       this.signals = [...this.marks, ...this.lands];
-      this.tower = new TowerStreamer(T);
+      // the tower on the summit (tower.js): streamed by height; the climb is won at its top, and the fire burns at its foot
+      this.tower = PA.TowerStreamer && this.kind === 'haar' ? new PA.TowerStreamer(this) : null;
+      if (this.tower) { const f = this.tower.foot; this.beacon.lamp = { x: f.x, y: f.y + 2.2, z: f.z }; }
       this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
@@ -71,7 +73,7 @@
     }
 
     groundAt(x, z) {
-      const q = this.world.query(x - 0.01, -20, z - 0.01, x + 0.01, 420, z + 0.01, []);
+      const q = this.world.query(x - 0.01, -20, z - 0.01, x + 0.01, 1000, z + 0.01, []);
       let y = -1e9;
       for (const b of q) if (!b.thin && b.y1 > y) y = b.y1;
       return y;
@@ -195,14 +197,6 @@
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
 
-  // ------------------------------------------------------------ the tower (stub: tower.js streams it in 24 m chunks)
-  // lo..hi: the heights of the tower standing as boxes; the landmark layer draws the rest of it
-  class TowerStreamer {
-    constructor(T) { this.T = T; this.lo = 1e9; this.hi = -1e9; }
-    update() { return true; }
-  }
-
   PA.Region = Region;
-  PA.TowerStreamer = TowerStreamer;
   PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
