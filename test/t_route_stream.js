@@ -37,6 +37,9 @@ for (const seed of SEEDS) {
   // (every piece of it kept by a site that wants its job, so none is missed by a site grown before it was done)
   const S = 24, lazy = H.zones.jobs.find((j) => j.key === 'mid'), lost = M.pieces.filter((P) => { const i = Math.floor((P.box.x0 + P.box.x1) / 2 / S), k = Math.floor((P.box.z0 + P.box.z1) / 2 / S); return !lazy.hit(i * S - 2, k * S - 2, (i + 1) * S + 2, (k + 1) * S + 2); });
   check(seed + ': every piece of the mid tiers within its job\'s reach', !lost.length, lost.slice(0, 3).map((P) => P.box));
+  // (no high room over a mid zone: the high tiers' yards cut down through whatever is under them)
+  const under = [...M.zones].flatMap(([id, z]) => [...T.high.pick].filter(([, c]) => Math.min(z.room[3], c.room[3]) > Math.max(z.room[0], c.room[0]) && Math.min(z.room[5], c.room[5]) > Math.max(z.room[2], c.room[2])).map(([h]) => id + ' under ' + h));
+  check(seed + ': no high room over a mid zone', !under.length, under);
   // (each zone's way in and out, where it is built; the hubs' yards: [x, y, z], how far round them is in the yard)
   const ends = new Map(), put = (id, i, o) => ends.set(id, { in: P3(i), out: P3(o) });
   for (const z of H.sea.finish().all()) { const id = z.spec.id.split('.')[0], e = ends.get(id); put(id, e ? e.in : z.inst.ports.in, z.inst.ports.outs[0]); }
