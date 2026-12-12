@@ -497,6 +497,7 @@
     for (const x of [8, w >> 1, w - 9]) if (!mouths.some((m) => Math.abs(m.x - x) < 6)) mouths.push({ x });
     const S = PA.Growth.streets({ w, d, cell: CELL, mouths, ground: (i, k) => gAt[Math.min(d - 1, k) * w + i], maxAgents: 9, pBranch: 0.16 }, PA.hashInt(T.seed, 0x7a1));
     yield 'streets';
+    for (let k = 0; k < d; k++) for (let i = 0; i < w; i++) if (S.grid[k * w + i] && (k + 1) * CELL < cliffS[i] - 1) paveLane(B, F, ground, k * CELL, -W + i * CELL, CELL);
     // (no building over the cliff, the sea, a way, a landmark or the lane to where a way starts)
     const block = new Uint8Array(w * d), mark = (a, m) => {
       const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])) - m, s1 = Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) + m, t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])) - m, t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])) + m;
@@ -751,6 +752,26 @@
   }
 
   // ------------------------------------------------------------------ attach: the town as the harbour holds it
+  // Fish Quay's apron: setts from the quay's back ten metres in, level with its deck and the market on it, walled and
+  // stepped where the ground stands over it; the lanes out of it paved, a step a quarter metre
+  const SETT = (k, s, t) => cell('lime', [5, 3, 7, 5][PA.hashInt(Math.round(s * 2) * 7919 + Math.round(t * 2), 0x5e7) % (k ? 2 : 4)] || 5), APRON = [2, 14];
+  function apron(B, H) {
+    const F = H.F, ground = groundOf(H.T), y = PA.SeaZones ? PA.SeaZones.AT.quayTop : 2.25;
+    for (let t = -W - WX; t < W + WX; t += 1) for (let s = APRON[0]; s < APRON[1]; s += 1) {
+      const gs = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].map(([u, v]) => ground(...F.at(s + u, t + v)));
+      if (Math.max(...gs) < -1) continue;
+      const R = F.rect(s, s + 1, t, t + 1);
+      B.put([R.x0, qd(Math.min(...gs) - 1), R.z0, R.x1, y, R.z1], SETT(0, s, t));
+      if (Math.max(...gs) > y - 0.25) B.put([R.x0, y, R.z0, R.x1, qy(Math.max(...gs) + 1.5), R.z1], AIR);
+    }
+  }
+  function paveLane(B, F, ground, s0, t0, n) {
+    for (let s = s0; s < s0 + n; s += XZ) for (let t = t0; t < t0 + n; t += XZ) {
+      if (s < APRON[1]) continue;
+      const R = F.rect(s, s + XZ, t, t + XZ), g = qd(ground((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2));
+      if (g > 0.5) B.put([R.x0, g - 0.5, R.z0, R.x1, g, R.z1], SETT(1, s, t));
+    }
+  }
   function attach(H) {
     const F = H.F, T = H.T, Z = new Lazy();
     let smax = 0;
@@ -763,6 +784,7 @@
       yield* routes(H, ps, LS, res);
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
+      apron(B, H);
       const cp = ps.find((p) => p.place === 'seacave'), cave = cp && PA.ZonesCave ? PA.ZonesCave.seaCave(H, cp.lane, PA.hashInt(T.seed, 0xca5e)) : null;
       if (cave) { cave.place = cp; cave.build(B); }
       yield 'cave';
