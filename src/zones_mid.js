@@ -537,10 +537,26 @@
   }
   function cutting(T, res, seed) {
     const S = drafts(T, seed), b = res.inst.boxes, fl = b.filter((q) => q.role === 'floor'), top = Math.max(...b.map((q) => q.a[4])) + 40, fp = res.route.parts.find((p) => p.id === 'floor');
-    for (const q of fl) S.box(q.a[0], q.a[3], q.a[4], top, q.a[2], q.a[5], (D, x0, x1, z0, z1) => D.open(x0, x1, q.a[4], top, z0, z1));
     let lo = Infinity, X0 = 1e9, Z0 = 1e9, X1 = -1e9, Z1 = -1e9;
     for (const q of fl) { lo = Math.min(lo, q.a[4]); X0 = Math.min(X0, q.a[0]); Z0 = Math.min(Z0, q.a[2]); X1 = Math.max(X1, q.a[3]); Z1 = Math.max(Z1, q.a[5]); }
-    for (const g of (fp && fp.gullies) || []) { const r = g.ax ? [X0, X1, g.lo, g.hi] : [g.lo, g.hi, Z0, Z1]; S.box(r[0], r[1], lo - 16, top, r[2], r[3], (D, x0, x1, z0, z1) => D.open(x0, x1, lo - 16, top, z0, z1)); }
+    // (air from the floor, or from the gully's foot, up to the sky, round whatever the zone stands there: the air is laid
+    // site by site, and would cut a top whose cells another site holds)
+    const nx = Math.round((X1 - X0) / XZ), nz = Math.round((Z1 - Z0) / XZ), from = new Float64Array(nx * nz).fill(NaN), at = (x, z) => Math.floor((z - Z0) / XZ + 1e-6) * nx + Math.floor((x - X0) / XZ + 1e-6);
+    const each = (a, f) => { for (let z = Math.max(Z0, a[2]); z < Math.min(Z1, a[5]) - 1e-6; z += XZ) for (let x = Math.max(X0, a[0]); x < Math.min(X1, a[3]) - 1e-6; x += XZ) f(at(x, z)); };
+    for (const q of fl) each(q.a, (i) => { from[i] = isNaN(from[i]) ? q.a[4] : Math.min(from[i], q.a[4]); });
+    for (const g of (fp && fp.gullies) || []) each(g.ax ? [X0, 0, g.lo, X1, 0, g.hi] : [g.lo, 0, Z0, g.hi, 0, Z1], (i) => { from[i] = lo - 16; });
+    const solid = new Map();
+    for (const q of b) if (q.kind !== 'thin' && q.role !== 'floor') each(q.a, (i) => { if (!isNaN(from[i])) { if (!solid.has(i)) solid.set(i, []); solid.get(i).push([q.a[1], q.a[4]]); } });
+    const spans = (i) => { let y = from[i]; const out = []; for (const [a, c] of (solid.get(i) || []).sort((p, q) => p[0] - q[0])) { if (a > y + 1e-6) out.push([y, a]); y = Math.max(y, c); } out.push([y, top]); return out; };
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx;) {
+      const q = k * nx + i;
+      if (isNaN(from[q])) { i++; continue; }
+      const sp = spans(q), key = JSON.stringify(sp);
+      let e = i + 1;
+      while (e < nx && !isNaN(from[k * nx + e]) && JSON.stringify(spans(k * nx + e)) === key) e++;
+      for (const [y0, y1] of sp) S.box(X0 + i * XZ, X0 + e * XZ, y0, y1, Z0 + k * XZ, Z0 + (k + 1) * XZ, (D, x0, x1, z0, z1) => D.open(x0, x1, y0, y1, z0, z1));
+      i = e;
+    }
     // (the causeways: the way in and out run on six metres to the cutting's rim)
     for (const p of res.route.parts.filter((q) => q.role === 'in' || q.role === 'out')) {
       const a = p.m.boxes[0].a, F = res.inputs.d, k = p.role === 'in' ? -1 : 1, ext = F[0] ? (k * F[0] < 0 ? [a[0] - 6, a[0]] : [a[3], a[3] + 6]) : (k * F[1] < 0 ? [a[2] - 6, a[2]] : [a[5], a[5] + 6]);
