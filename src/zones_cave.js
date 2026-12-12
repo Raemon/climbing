@@ -26,6 +26,8 @@
     while (s0 < 40 && ground(...F.at(s0, lane)) < 0.5) s0 += 0.5;
     let s1 = s0 + 8;
     while (s1 < H.cliffAt(lane).s - 25 && Math.min(...[-1.5, 0, 1.5].map((d) => ground(...F.at(s1, lane + d)))) < 7.5) s1 += 1;
+    // (where the cliff stands far inland, the tunnel runs on under the lanes to within reach of it)
+    s1 = Math.max(s1, Math.floor(H.cliffAt(lane).s - 45));
     const c = H.cliffAt(lane), sx = sn(c.s + 9), lip = Math.max(...[-2, 0, 2].map((d) => ground(...F.at(sx, lane + d))));
     const [ex, ez] = F.at(s1, lane), [xx, xz] = F.at(sx, lane);
     const q = { entry: { x: ex, y: 0.5, z: ez, dir: F.a.slice() }, exit: { x: xx, y: qy(lip), z: xz, up: true }, surface: (x, z) => ground(x, z), junctions: [2, 3] };
@@ -58,6 +60,7 @@
     const [lx, lz] = F.at(s0 + 7, lane);
     for (let y = -0.3; y < 0.5 + PITCH; y += PITCH) { const R = F.rect(s0 + 6.93, s0 + 7, lane - 0.3, lane + 0.3); B.thin([R.x0, qy(y) - 0.05, R.z0, R.x1, qy(y), R.z1], 'rung'); }
     B.prop({ type: 'lamp', x: lx, y: 2.6, z: lz, s: 1.6 });
+    for (let s = s0 + 23; s < s1 - 4; s += 16) { const [x, z] = F.at(s, lane); B.prop({ type: 'lamp', x, y: 2.6, z, s: 1.2 }); }
     // the cave as carved: every open cell air (its pools are dry above the sea; at the sea's level they are the sea)
     const { x0, y0, z0, nx, ny, nz, data } = vol;
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
