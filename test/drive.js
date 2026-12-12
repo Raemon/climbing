@@ -42,6 +42,8 @@ function jump(W, mv, back, how, opts) {
     w.jump = !jumped && time > 0.1 && (opts.at === undefined ? s > -0.6 && (!b.onGround || s > 0.2) : s > -opts.at);
     if (w.jump) jumped = true;
     if (opts.grab && jumped) w.grab = [true, true];
+    // (beside a wall, W let go once in the air so as not to run along it, and held again at the landing's lip)
+    if (opts.release && jumped && !b.onGround && s < mv.s1 - 0.6) w.mz = 0;
     if (opts.ctrl) opts.ctrl(time, w, b, s);
     if (jumped && b.time > 0.3 && over(b, F, mv)) return 'stop';
   });
@@ -69,10 +71,10 @@ const leap = (W, mv) => jump(W, mv, Math.min(4.5, mv.run || 4.5), 'run', { noWal
 // S stand: a standing jump from the lip
 pos.S = (W, mv) => jump(W, mv, 0.32, 'stand', { at: 0.4 });
 // H hop: a jog from a metre back, a jump at the edge (about 4.2 m/s)
-pos.H = (W, mv) => jump(W, mv, Math.min(1, mv.run || 1), 'jog');
+pos.H = (W, mv) => jump(W, mv, Math.min(1, mv.run || 1), 'jog', { release: !!mv.wall });
 neg.H = pos.S;
 // LJ long jump: a full run, a jump at the edge
-pos.LJ = (W, mv) => jump(W, mv, Math.min(4.5, mv.run || 4.5), 'run');
+pos.LJ = (W, mv) => jump(W, mv, Math.min(4.5, mv.run || 4.5), 'run', { release: !!mv.wall });
 neg.LJ = pos.H;
 // walk: up a step or off an edge, no jump
 pos.walk = (W, mv) => up(W, mv, 1.5, null, 'walk', false);
