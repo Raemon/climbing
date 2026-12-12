@@ -737,6 +737,7 @@
       const deepRef = Math.min(B.y0, b.y1 - 8) - 0.5, nb = b.y0 < DEEPISH;
       const opt = (base, more) => Object.assign({}, base, { deepRef }, nb ? { noBottom: true } : null, more);
       const ex = b.x1 - b.x0, ey = b.y1 - b.y0, ez = b.z1 - b.z0, axis = ex >= ez ? 0 : 2;
+      if (b.tower) return this.towerBox(b, G.near, h);
       switch (b.kind) {
         case 'far': {
           const d = Math.max(B.x0 - b.x1, b.x0 - B.x1, B.z0 - b.z1, b.z0 - B.z1, 0), close = d < 22;
@@ -1129,6 +1130,29 @@
         }
       });
     }
+
+    // ------------------------------------------------------------------ the tower (tower.js): brick and iron
+    towerBox(b, geo, h) {
+      const K = PA.Rock.K, c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), k = 0.9 + 0.2 * h, brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
+      geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [c[0] * k, c[1] * k, c[2] * k], [b.mat === 'glass' ? 0.7 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, h]);
+    }
+    // the tower from afar, a part for each slice and section: shown as its section comes in sight, hidden where its
+    // slice stands in the world
+    setTower(TS) {
+      for (const m of this.towerFar || []) { this.scene.remove(m); m.geometry.dispose(); }
+      this.towerFar = [];
+      if (!TS) return;
+      PA.Rock.setThree(THREE);
+      const mat = this.towerMat || (this.towerMat = PA.Rock.stoneMaterial(this.U));
+      for (const part of TS.far()) {
+        const geo = new PA.Rock.Geo();
+        for (const b of part.boxes) this.towerBox(b, geo, PA.Rock.h3(Math.round(b.x0 * 7), Math.round(b.y0 * 7), Math.round(b.z0 * 7)));
+        const m = geo.build(mat);
+        m.visible = false; m.userData.part = part; m.receiveShadow = true;
+        this.scene.add(m); this.towerFar.push(m);
+      }
+    }
+    showTower(TS, y) { for (const m of this.towerFar || []) m.visible = TS.shown(m.userData.part, y); }
 
     // the waymarks as they look from a long way off, until the rock round each is grown and they stand there in stone
     markGeo(T, mat) {
