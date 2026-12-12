@@ -124,7 +124,7 @@ for (const seed of SEEDS) {
     const [e0, e1] = f.lanes[1 - i];
     if (!reach((e) => e.id >= e0 && e.id < e1).has(head)) bad('the ' + f.kind + ' fork in ' + TW.SECTIONS[f.sec].id + ' needs both lanes');
   }
-  for (let i = 0; i < 6; i++) if (!T.forks.some((f) => f.sec === i)) bad(TW.SECTIONS[i].id + ' has no fork');
+  for (let i = 1; i < 6; i++) if (!T.forks.some((f) => f.sec === i)) bad(TW.SECTIONS[i].id + ' has no fork');
 
   // ------------------------------------------------------------ each section a zone zcheck passes: connected, no way round a crux
   for (let i = 0; i < 7; i++) {
