@@ -15,7 +15,7 @@ const path = require('path');
 const { PA } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_mid', 'zones_mine', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const Zs = PA.Zones, Gr = PA.Grammar, M = PA.ZonesMid, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
-const N = +process.argv[2] || (FULL ? 200 : 4);
+const N = +process.argv[2] || (FULL ? 200 : 3);
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };
@@ -32,7 +32,7 @@ for (const id of IDS) {
   const base = M.PLACES[id];
   let ms = 0, n = 0;
   for (const verbs of options(base)) for (const seed of [1, 2, 3]) for (const era of ['G', 'I']) {
-    if (!FULL && seed > 1 && (era === 'G' || verbs !== options(base)[0] || seed > 2)) continue;
+    if (!FULL && (seed > 1 || (era === 'G' && verbs !== options(base)[0]))) continue;
     const sp = M.withCrux(base, verbs), res = Zs.make(sp, inputs, { seed, era });
     ms += res.ms; n++;
     check(id + ' ' + verbs.join('+') + ' seed ' + seed + ' ' + era + ': zcheck passes (' + res.objects.length + ' objects, ' + res.props.length + ' props)', res.report.ok, res.report.failures.slice(0, 3));
@@ -60,7 +60,7 @@ for (const id of IDS) {
 // ------------------------------------------------------------ G7: the lid lines kill nobody
 {
   let lethal = 0, n = 0;
-  for (let seed = 1; seed <= 6; seed++) for (const v of ['H', 'LJ']) { const res = Zs.make(M.withCrux(M.PLACES.lid, [v]), inputs, { seed, era: 'I' }); lethal += res.report.lethal.length + res.inst.lethal; n++; }
+  for (let seed = 1; seed <= (FULL ? 6 : 3); seed++) for (const v of ['H', 'LJ']) { const res = Zs.make(M.withCrux(M.PLACES.lid, [v]), inputs, { seed, era: 'I' }); lethal += res.report.lethal.length + res.inst.lethal; n++; }
   check('G7: no lethal edge on ' + n + ' lid lines', lethal === 0, lethal);
   let lid = 0;
   for (let seed = 1; seed <= 60; seed++) { const G = PA.HaarGraph.plan(seed, fakeFacts(seed)); for (const n of Object.values(G.nodes)) if (n.place === 'lid' && n.inputs.type === 'L') lid++; }
@@ -70,14 +70,14 @@ for (const id of IDS) {
 // ------------------------------------------------------------ the Incline's two cruxes
 {
   let ok = 0;
-  for (let seed = 1; seed <= 6; seed++) {
+  for (let seed = 1; seed <= (FULL ? 6 : 3); seed++) {
     const res = Zs.make(M.PLACES.incline, inputs, { seed, era: 'I' }), G = res.report.G, pin = G.at(res.inst.ports.in), t = G.times([pin]);
     const cs = res.inst.crux.map((c) => t[G.at(c.from)]), dt = Math.abs(cs[1] - cs[0]), lethal = new Set(res.report.lethal.filter((l) => l.crux).map((l) => l.verb));
     const good = res.report.ok && res.inst.lethal === 2 && res.inst.crux.length === 2 && res.inst.crux[0].verb === 'Ba' && res.inst.crux[1].verb === 'Dy' && dt >= 45 && lethal.size === 2;
     ok += good ? 1 : 0;
     if (VERBOSE || !good) console.log('   incline ' + seed + ': cruxes ' + res.inst.crux.map((c) => c.verb).join(', ') + ' ' + dt.toFixed(0) + ' s apart; lethal verbs ' + [...lethal].join(','));
   }
-  check('Incline: two lethal cruxes, Ba then Dy, 45 s or more apart (' + ok + ' of 6)', ok === 6);
+  check('Incline: two lethal cruxes, Ba then Dy, 45 s or more apart (' + ok + ' of ' + (FULL ? 6 : 3) + ')', ok === (FULL ? 6 : 3));
 }
 
 // ------------------------------------------------------------ L7 from the Fold to the Gauge
