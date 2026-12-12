@@ -13,12 +13,12 @@ module.exports = async (page, shot) => {
     return o;
   }, view);
   const at = async (name, eye, target, fov) => {
-    await page.evaluate(([e, t, fov]) => { PA.debug.go(e[0], e[2]); PA.debug.step(20); PA.debug.settle(); PA.debug.view(e[0], e[1], e[2], t[0], t[1], t[2], fov); }, [eye, target, fov]);
+    await page.evaluate(([e, t, fov]) => { PA.debug.go(e[0], e[2]); PA.debug.step(20); PA.debug.settle(); for (const g of [PA.game.R.body.root, PA.game.R.hands.root]) g.traverse((o) => { if (o.isMesh) o.visible = false; }); PA.debug.view(e[0], e[1], e[2], t[0], t[1], t[2], fov); }, [eye, target, fov]);
     await shot('town_' + name);
   };
   const q = info.q;
   if (view === 'quay') {
-    const lands = info.lands.filter((L) => L.cls !== 'tip' && info.ways.concat([{ place: 'seacave' }]).length);
+    const lands = info.lands.filter((L) => ['rooftops', 'ropewalk', 'chapel', 'seacave'].includes(L.zone));
     const town3 = lands.slice(0, 3), cx = town3.reduce((s, L) => s + L.x, 0) / town3.length, cz = town3.reduce((s, L) => s + L.z, 0) / town3.length;
     await at('quay', q, [cx, q[1] + 8, cz], 80);
     for (const L of town3) await at('quay_' + L.zone, q, [L.x, (L.y + L.top) / 2, L.z], 35);
