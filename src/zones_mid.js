@@ -818,10 +818,11 @@
       if (Math.abs(z.out.p[0] - ex.p[0]) + Math.abs(z.out.p[2] - ex.p[2]) > 3) todo.push([z.out, ex, n.id]);
       for (const b of n.next) if (zones.has(b)) hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out);
     }
-    const met = (e) => ((hill && hill.ways) || []).some((w) => Math.hypot(w.to[0] - e.p[0], w.to[2] - e.p[2]) < 8);
+    const used = [], met = (e) => ((hill && hill.ways) || []).map((w) => w.to).concat(used).some((p) => Math.hypot(p[0] - e.p[0], p[2] - e.p[2]) < 8);
+    const blocked = (e) => { let n = 0; for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) n++; } return n; };
     const free = (e) => { if (met(e)) return false; for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) return false; } return true; };
-    const fEdge = (p) => { const es = [foldEdge(fo, p), ...AXES.map((d) => foldEdge(fo, [fo.x + d[0] * 99, 0, fo.z + d[1] * 99]))]; return es.find(free) || es.find((e) => !met(e)) || es[0]; };
-    for (const b of G.nodes.fold.next) if (zones.has(b)) hop(fEdge(zones.get(b).in.p), b);
+    const fEdge = (p) => { const es = [foldEdge(fo, p), ...AXES.map((d) => foldEdge(fo, [fo.x + d[0] * 99, 0, fo.z + d[1] * 99]))]; return es.find(free) || es.filter((e) => !met(e)).sort((a, b) => blocked(a) - blocked(b))[0] || es[0]; };
+    for (const b of G.nodes.fold.next) if (zones.has(b)) { const e = fEdge(zones.get(b).in.p); used.push(e.p); hop(e, b); }
     for (const b of G.nodes.gauge.next) hop(gEdge(pt(G.nodes[b].in)), b, ga);
     const W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x3a1f), 'mid');
     ways.push(...(yield* join(T, W, todo, keep, height)));
