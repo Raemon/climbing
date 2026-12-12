@@ -236,9 +236,9 @@
       const lanes = plans[kind]();
       this.fit(26);
       this.need(2);
-      const A = this.close(), a = c.a1, y = c.y, lat2 = c.lat + w + 3.25;
+      const A = this.close(), a = c.a1, y = c.y, lat2 = this.sec.i < 2 ? c.lat - w - 3.25 : c.lat + w + 3.25, l0 = Math.min(c.lat, lat2) + w / 2, l1 = Math.max(c.lat, lat2) - w / 2;
       // the platform both lanes leave from reaches across to the second
-      const br = this.box(a - 2, a, c.lat + w / 2, lat2 + w / 2, A.y0, y, A.kind, A.mat);
+      const br = this.box(a - 2, a, l0, l1, A.y0, y, A.kind, A.mat);
       const A2 = this.node(br);
       this.edges.push({ id: this.edges.length, v: 'walk', p: 0, a: A.node, b: A2, sec: this.sec.i, k: c.k, lane: 2 });
       const res = [];
@@ -272,7 +272,7 @@
       c.foot = feet.length ? Math.min(...feet) : undefined;
       this.open(end, 3);
       const M = this.close();
-      const ext = this.box(M.a0, M.a1, c.lat + w / 2, lat2 + w / 2, M.y0, M.y1, M.kind, M.mat);
+      const ext = this.box(M.a0, M.a1, Math.min(c.lat, lat2) + w / 2 - (lat2 < c.lat ? w : 0), Math.max(c.lat, lat2) - w / 2 + (lat2 > c.lat ? w : 0), M.y0, M.y1, M.kind, M.mat);
       ext.node = M.node;
       this.forks.push({ sec: this.sec.i, kind, a: A.node, m: M.node, lanes: res.map((x) => [x.e0, x.e1]) });
       this.open(M.a1, 1); this.edge('walk', null, 0);
@@ -450,43 +450,49 @@
       };
       const sq = (h, y0, y1, kind, mat, sec, ox, oz) => put(X + (ox || 0) - h, X + (ox || 0) + h, y0, y1, Z + (oz || 0) - h, Z + (oz || 0) + h, kind, mat, sec);
       const S = this.secs;
-      // F1: a brick signal tower, iron bands round it, rivet-plate panels, and the lamp room on top
+      // F1–F2: a straight brick shaft out to the stair's outer edge, built in columns that stop wherever the way needs
+      // air, so the way runs in bays cut into it: iron string courses, tall windows, lamp-room glass and a door outside
       const y1 = S[0].y1 - 4, y2 = S[1].y1, y3 = S[2].y1, y4 = S[3].y1;
       {
-        const b = Math.min(this.b1, lane(Y, y1) - 0.4);
-        for (let y = Y - 16; y < y1; y += 6) sq(b, y, Math.min(y + 6, y1), 'ashlar', 'brick', 0);
-        for (let y = Y + 5.5; y < y1 - 1; y += 5.5) sq(b + 0.15, y, y + 0.3, 'plate', 'iron', 0);
-        sq(b - 0.6, y1, y1 + 2.5, 'plate', 'glass', 0);
-        sq(b + 0.2, y1 + 2.5, y1 + 3, 'plate', 'iron', 0);
-        sq(b - 1.5, y1 + 3, y1 + 4, 'plate', 'iron', 0);
-        // the door at the foot, under the first flight, with an iron hood over it
-        {
-          this.c = { k: this.k0 }; this.sec = { i: 0 };
-          const D = this.rect(-0.9, 0.9, b - 0.01, b + 0.04), H = this.rect(-1.2, 1.2, b - 0.01, b + 0.35);
-          put(D.x0, D.x1, Y, Y + 2.6, D.z0, D.z1, 'plate', 'plate', 0);
-          put(H.x0, H.x1, Y + 2.6, Y + 2.85, H.z0, H.z1, 'plate', 'iron', 0);
+        const SB = this.b1 + SECTIONS[0].w, n = Math.ceil(SB), s = (2 * SB) / n, out = [];
+        for (const k of keep) out.push(k);
+        for (const b of this.boxes) {
+          if (b.role === 'route' && b.node === 0) continue;
+          if (b.node !== undefined || b.role === 'wall' || b.role === 'lintel' || b.role === 'net') out.push(b);
+          else if (b.thin && b.role === 'hold') out.push({ x0: b.x0 - 0.5, x1: b.x1 + 0.5, z0: b.z0 - 0.5, z1: b.z1 + 0.5, y0: b.y0 - 0.5, y1: b.y1 + 0.5 });
         }
-        // tall windows between the bands, with rivet-plate panels under them
-        for (let k = 0; k < 4; k++) for (let y = Y + 0.5; y < y1 - 4; y += 5.5) {
-          this.c = { k }; this.sec = { i: 0 };
-          for (let a = -b + 1.75; a < b - 1.5; a += 2.5) {
-            const R = this.rect(a, a + 0.9, b - 0.01, b + 0.04), P = this.rect(a - 0.2, a + 1.1, b - 0.01, b + 0.05);
-            if (y > Y + 3) put(R.x0, R.x1, y + 1.5, y + 4, R.z0, R.z1, 'plate', 'plate', 0);
-            put(P.x0, P.x1, y + 0.3, y + 1.2, P.z0, P.z1, 'plate', 'oxide', 0);
-          }
+        // (and the air a miss falls through to its net)
+        for (const e of this.edges) if (e.net !== undefined) { const N = this.nodes[e.net].box; out.push({ x0: N.x0, x1: N.x1, z0: N.z0, z1: N.z1, y0: N.y1, y1: Math.min(e.y0, e.y1) }); }
+        // (and under a crux, open air all the way down: a slot through the masonry, the stakes in view)
+        for (const e of this.edges) if (e.crux && GAP[e.v] && e.sec < 2) { this.c = { k: e.k }; out.push(Object.assign(this.rect(e.at - 0.5, e.at + e.gap + 0.5, e.lat - e.w / 2, e.lat + e.w / 2), { y0: Y - 20, y1: e.y0 })); }
+        const glass = [[y1, y1 + 2.5]];
+        for (let yy = y1 + 4 + 6.5; yy < y2 - 2; yy += 6.5) glass.push([yy - 2, yy - 0.5]);
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+          const x0 = X - SB + i * s, z0 = Z - SB + j * s, cell = { x0, x1: x0 + s, z0, z1: z0 + s };
+          const iv = out.filter((b) => b.x1 > cell.x0 + 0.01 && b.x0 < cell.x1 - 0.01 && b.z1 > cell.z0 + 0.01 && b.z0 < cell.z1 - 0.01 && b.y1 > Y && b.y0 < y2).map((b) => [b.y0, b.y1]).sort((p, q) => p[0] - q[0]);
+          const edge = i === 0 || j === 0 || i === n - 1 || j === n - 1;
+          let y = Y;
+          const run = (ya, yb) => {
+            if (yb - ya < 0.5) return;
+            // (the lamp rooms' glass, on the outside)
+            let at = ya;
+            for (const [g0, g1] of edge ? glass : []) if (g1 > at && g0 < yb) { if (g0 > at) put(x0, x0 + s, at, g0, z0, z0 + s, 'ashlar', 'brick', at < y1 ? 0 : 1); put(x0, x0 + s, Math.max(g0, at), Math.min(g1, yb), z0, z0 + s, 'plate', 'glass', g0 < y1 + 1 ? 0 : 1); at = Math.min(g1, yb); }
+            if (yb - at > 0.25) put(x0, x0 + s, at, yb, z0, z0 + s, 'ashlar', 'brick', at < y1 ? 0 : 1);
+            if (!edge) return;
+            // outside: string courses, and a tall window in every other column
+            const fx = i === 0 ? -1 : i === n - 1 ? 1 : 0, fz = fx ? 0 : j === 0 ? -1 : 1, face = (d, y0b, y1b, mat) => put(fx < 0 ? x0 - d : fx > 0 ? x0 + s - 0.01 : x0, fx < 0 ? x0 + 0.01 : fx > 0 ? x0 + s + d : x0 + s, y0b, y1b, fz < 0 ? z0 - d : fz > 0 ? z0 + s - 0.01 : z0, fz < 0 ? z0 + 0.01 : fz > 0 ? z0 + s + d : z0 + s, 'plate', mat, y0b < y1 ? 0 : 1);
+            for (let yy = Y + 6; yy < yb; yy += 6) if (yy >= ya && yy + 0.3 <= yb) face(0.12, yy, yy + 0.3, 'iron');
+            if ((i + j) & 1) for (let yy = Y + 1.5; yy + 2.5 < yb; yy += 6) if (yy >= ya && !glass.some(([g0, g1]) => g1 > yy && g0 < yy + 2.5)) face(0.04, yy, yy + 2.5, 'plate');
+          };
+          for (const [a0, a1] of iv) { if (a0 > y) run(y, Math.min(a0, y2)); y = Math.max(y, a1); }
+          if (y < y2) run(y, y2);
         }
-      }
-      // F2: the lamp room again and again, each a little further in
-      {
-        let b = Math.min(this.b1 - 0.5, lane(y1 + 4, y2) - 0.3);
-        const n = Math.max(2, Math.round((y2 - y1 - 4) / 6.5)), h = (y2 - y1 - 4) / n;
-        for (let s = 0, y = y1 + 4; s < n; s++, y += h, b -= 0.5) {
-          sq(b, y, y + h - 2.25, 'ashlar', 'brick', 1);
-          for (let k = 0; k < 4; k++) { this.c = { k }; this.sec = { i: 1 }; for (let a = -b + 1.5; a < b - 1.2; a += 2) { const R = this.rect(a, a + 0.7, b - 0.01, b + 0.04); put(R.x0, R.x1, y + 1, y + h - 3, R.z0, R.z1, 'plate', 'plate', 1); } }
-          sq(b - 0.5, y + h - 2.25, y + h - 0.75, 'plate', 'glass', 1);
-          sq(b + 0.2, y + h - 0.75, y + h, 'plate', 'iron', 1);
-        }
-        this.b2 = b;
+        // the door at the foot, with an iron hood over it
+        this.c = { k: this.k0 }; this.sec = { i: 0 };
+        const D = this.rect(-0.9, 0.9, SB - 0.01, SB + 0.04), H = this.rect(-1.2, 1.2, SB - 0.01, SB + 0.35);
+        put(D.x0, D.x1, Y, Y + 2.6, D.z0, D.z1, 'plate', 'plate', 0);
+        put(H.x0, H.x1, Y + 2.6, Y + 2.85, H.z0, H.z1, 'plate', 'iron', 0);
+        this.b2 = this.b1 - 2.5;
       }
       // F3: an iron lattice, each stage a metre further out than the one below
       {
@@ -589,7 +595,7 @@
         if (e.at === undefined || e.back) continue;
         this.c = { k: e.k };
         const l0 = e.lat - (e.w || 2.5) / 2 + p, l1 = e.lat + (e.w || 2.5) / 2 - p, lo = Math.min(e.y0, e.y1) - (GAP[e.v] ? 1.5 : 0) + 0.02;
-        out.push(Object.assign(this.rect(e.at - 0.5, e.at, l0, l1), { y0: e.y0 + 0.02, y1: e.y0 + HEAD, e: e.id }));
+        out.push(Object.assign(this.rect(e.at - (GAP[e.v] ? 0.5 : 2), e.at, l0, l1), { y0: e.y0 + 0.02, y1: Math.max(e.y0, e.y1) + HEAD, e: e.id }));
         out.push(Object.assign(this.rect(e.at, e.at + (e.gap || 0) + 0.5, l0, l1), { y0: lo, y1: Math.max(e.y0, e.y1) + HEAD, e: e.id }));
       }
       return out;
