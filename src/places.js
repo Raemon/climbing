@@ -223,6 +223,10 @@
   });
   PLACES.h_I_shoals.name = 'The Iron Sea'; PLACES.h_I_harbour.name = 'Saltgrave Yard';
   PLACES.h_I_shoals.low = { n: 0, to: 'h_I_harbour' };
+  // the Iron sea's sound: the swell, gulls, the foghorn and the buoys' bells; out of the yards, riveting and hammering
+  // on plate, steam let off (audio.js beds); the harbour more of the yard and less of the open sea
+  PLACES.h_I_shoals.audio = Object.assign({}, PLACES.shoals.audio, { sea: 1, horn: 0.8, birds: 'gull', bells: 0.35, hiss: 0.3, hammer: 0.55, wind: 0.4, gust: 0.35, echo: 0.4 });
+  PLACES.h_I_harbour.audio = Object.assign({}, PLACES.harbour.audio, { sea: 0.7, horn: 0.5, birds: 'gull', bells: 0.25, hiss: 0.5, hammer: 0.8, echo: 0.45 });
   for (const k in PLACES) PLACES[k].id = k;
 
   // lamp colours by way on
