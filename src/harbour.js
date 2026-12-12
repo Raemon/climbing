@@ -224,7 +224,7 @@
     // Guard's deck, the object each way on is announced by
     lands() {
       if (!this.sea || !PA.Land) return { anchors: [], forks: [] };
-      const D = this.sea.hub(), [ex, ez] = D.c, lh = this.lighthouse;
+      const D = this.sea.deckAt(), [ex, ez] = D.c, lh = this.lighthouse;
       const out = [{ id: 'anchor.line', zone: 'line', cls: 'tall-thin', x: lh.x, z: lh.z, y: 2, h: 13, axis: Math.abs(this.F.a[0]) > 0.5 ? 'z' : 'x', forks: [], glow: 'arc', seed: PA.hashInt(this.T.seed, 0x11) }];
       const fork = { id: 'guard', x: ex, y: D.y + 1.62, z: ez, opts: [] };
       for (const A of this.sea.anchors) {

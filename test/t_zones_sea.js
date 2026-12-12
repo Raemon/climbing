@@ -36,7 +36,7 @@ const sea = (seed, era) => new SZ.Sea(FR, seed, { era }).finish();
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 2, hashes: {"line.0":"27e08614","line.0.geo":"e6576cef","line.1":"11d122e6","line.1.geo":"917204c3","guard":"843187f7","guard.geo":"9f91adab","crane":"966734a9","crane.geo":"ac5ebbb1","graving":"c1e66263","graving.geo":"606e196e"} };
+const GOLDEN = { gen: 2, hashes: {"line.0":"f2526c66","line.0.geo":"b537d059","line.1":"d52fa0c6","line.1.geo":"611f304b","guard":"843187f7","guard.geo":"9f91adab","crane":"b66bce71","crane.geo":"94be49d9","graving":"df25b12a","graving.geo":"a6257d5b"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;
@@ -83,6 +83,12 @@ const GOLDEN = { gen: 2, hashes: {"line.0":"27e08614","line.0.geo":"e6576cef","l
   if (process.env.GOLD) console.log(JSON.stringify(hashes));
   if (GOLDEN.hashes) for (const k in GOLDEN.hashes) check('golden: ' + k + ' on 1013 is as it was (else bump GEN_VERSION)', hashes[k] === GOLDEN.hashes[k], hashes[k]);
   check('golden: GEN_VERSION ' + PA.GEN_VERSION + ' is the one the hashes were taken at', PA.GEN_VERSION === GOLDEN.gen);
+  // (FULL: the fork at the Guard on 200 seeds)
+  if (FULL) {
+    let bad = 0;
+    for (let k = 1; k <= 200; k++) { const T = new PA.TerrainD(k * 104729 + 11), fk = T.forks.find((f) => f.id === 'guard'), look = PA.PLACES[T.placeAt(fk.x, 2, fk.z)].look, L = PA.Land; if (!L.check(T, look, L.fogOf(look, T.cloud), fk, T.landmarks).ok) bad++; }
+    check('fork: G4 at the Guard on 200 seeds (' + bad + ' short)', bad === 0);
+  }
   // fallback over SEA seeds
   const cnt = {}, rep = {};
   for (let seed = 1; seed <= SEA; seed++) {

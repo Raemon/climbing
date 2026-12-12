@@ -262,6 +262,15 @@
     finish() { while (!this.step(1e9)); return this; }
     // the Guard alone, at once (its deck is where the sea's fork is seen from)
     hub() { if (!this.zones.guard) { const it = this.guard(); while (!it.next().done); } return this.deck; }
+    // where the Guard's deck will be, from its first draw's embedding alone (no proof: quick enough for the
+    // constructor; the Guard is drawn once nearly always, and where it is not its deck moves by a metre or two)
+    deckAt() {
+      if (this.deck) return this.deck;
+      const [spec, inputs] = this.guardArgs(), S = Zs.streams(this.seed, spec, 'G', 0), rt = PA.Grammar.embed(PA.Grammar.derive(spec, S.derive), spec, S.embed, new PA.Prims.Grid(), Object.assign({ o: inputs.o, d: inputs.d, y: inputs.y, water: inputs.water, base: inputs.water - 4 }, inputs.embed));
+      if (!rt) return this.hub();
+      const dk = rt.parts.find((p) => p.role === 'out'), s1 = this.F.s(...dk.m.F.o);
+      return { s0: s1 - 8, s1, t0: -4, t1: 4, y: dk.m.y0, c: this.F.at(s1 - 4, 0) };
+    }
 
     *line() {
       const F = this.F, q = F.s.bind(F);
@@ -281,10 +290,9 @@
       }
       this.approach = { o, y, len: inPad[0] };
     }
+    guardArgs() { const inputs = { o: this.F.at(AT.guard - 6, 0), d: this.dir(1), y: AT.approach, water: AT.water, embed: { yRange: [1.5, 9], yEnd: [6, 8.5], inPad: [6, 5], outPad: () => [8, 8] } }; return [guardSpec(), inputs]; }
     *guard() {
-      const A = { o: this.F.at(AT.guard - 6, 0), y: AT.approach, len: 6 }, F = this.F;
-      const inputs = { o: A.o, d: this.dir(1), y: A.y, water: AT.water, embed: { yRange: [1.5, 9], yEnd: [6, 8.5], inPad: [A.len, 5], outPad: () => [8, 8] } };
-      const spec = guardSpec(), res = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
+      const F = this.F, [spec, inputs] = this.guardArgs(), res = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
       this.zones.guard = res;
       const dk = res.route.parts.find((p) => p.role === 'out'), s1 = F.s(...dk.m.F.o);
       this.deck = { s0: s1 - 8, s1, t0: -4, t1: 4, y: dk.m.y0, c: F.at(s1 - 4, 0) };

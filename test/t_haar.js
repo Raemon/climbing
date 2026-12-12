@@ -2,8 +2,7 @@
 // The Haar: the Fells cut deeper and wetter, with a way in from the sea (harbour.js) and hills that step back a hand's
 // width at a time (terrain_d.js). Checks the land (the same from a seed every time; a start on a pier out at sea; a
 // summit above the cloud; a town under the first cliff with a tower to its lip; scree round the shore), then the sea:
-//   streaming: begun as the game begins it, the sea and the start ready within 5 s; a body run along the Long Line at
-//              full speed never comes within 12 m of a tile not yet built, and no slice of the work runs over 20 ms;
+//   (streaming along the Long Line: test/t_haar_stream.js)
 //   zones:     every zone of the sea made and proven (zcheck), the Guard's deck where the sea's ways leave from.
 // Then the town: each roof is a move from the one before (the windows on a face to be climbed a metre apart), and the
 // tower's top meets the lip. And the steep hills: the slab steps are there, and no body can stand on one.
@@ -51,40 +50,6 @@ for (const seed of SEEDS) {
     return pl;
   };
   const near = (s0, s1) => { const [x0, z0] = F.at(s0, 0), [x1, z1] = F.at(s1, 0); R.update((x0 + x1) / 2, (z0 + z1) / 2, Infinity, Math.abs(s1 - s0) / 2 + 12); };
-
-  // ------------------------------------------------------------ streaming along the Long Line (the first seed)
-  // A region begun as the game begins it (nothing built), the start's ground grown at 60 ms a frame; then a body run
-  // along the Long Line's tops at full speed, the region given its 5 ms a frame (8 in a zone) and the route ahead:
-  // no tile within 12 m ahead of it is ever unbuilt, and no slice of a tile's (or the sea's) generation runs over 20 ms.
-  if (seed === SEEDS[0]) {
-    const now = () => performance.now(), Rs = new PA.Region(seed, 'haar'), Ts = Rs.T, Hs = Ts.harbour, TL = PA.Terrain.TILE, slices = [], tile = Ts.tile.bind(Ts);
-    Ts.tile = function* (tx, tz) { const it = tile(tx, tz); for (;;) { const a = now(), r = it.next(); slices.push(now() - a); if (r.done) return r.value; yield; } };
-    const ta = now();
-    Rs.begin(false, true);
-    while (!Rs.settled) { Rs.update(Rs.spawn.x, Rs.spawn.z, 60); Rs.settle(); }
-    const pre = (now() - ta) / 1000, npre = slices.length;
-    const pts = [];
-    for (const z of [...Hs.sea.legs, Hs.sea.zones.guard]) for (const p of z.route.parts) if (p.kind !== 'exit' && p.lane === 0) { const L = p.m.landing, Fp = p.F || p.m.F; pts.push(Fp.at((L.s0 + L.s1) / 2, L.t || 0)); }
-    pts.sort((a, b) => Hs.F.s(...a) - Hs.F.s(...b));
-    let i = 0, x = pts[0][0], z = pts[0][1], miss = 0;
-    const v = TU.runSpeed, dt = 1 / 60;
-    for (let f = 0; i < pts.length - 1 && f < 20000; f++) {
-      const [nx, nz] = pts[i + 1], d = Math.hypot(nx - x, nz - z);
-      if (d < v * dt) { x = nx; z = nz; i++; continue; }
-      x += ((nx - x) / d) * v * dt; z += ((nz - z) / d) * v * dt;
-      const ahead = [];
-      for (let k = i, px = x, pz = z, s = 0; s < 60 && k < pts.length - 1; s += 4) { const [qx, qz] = pts[k + 1], dd = Math.hypot(qx - px, qz - pz); ahead.push([px, pz]); if (dd < 4) { px = qx; pz = qz; k++; } else { px += ((qx - px) / dd) * 4; pz += ((qz - pz) / dd) * 4; } }
-      Rs.lookAhead(ahead);
-      Rs.update(x, z, 5);
-      for (const [ax, az] of ahead) { if (Math.hypot(ax - x, az - z) > 12) break; if (!Rs.tiles.has(Math.floor(ax / TL) + ',' + Math.floor(az / TL))) { miss++; break; } }
-    }
-    const worst = slices.slice().sort((a, b) => b - a), over = slices.filter((d) => d > 20).length;
-    console.log('  streaming: pre-spawn ' + pre.toFixed(2) + ' s (' + npre + ' slices); the run: ' + miss + ' frames short of a tile within 12 m ahead; ' + slices.length + ' slices, the worst ' + worst.slice(0, 3).map((d) => d.toFixed(1)).join(', ') + ' ms, ' + over + ' over 20');
-    if (pre > 5) fail(seed + ': the sea and the start took ' + pre.toFixed(1) + ' s before the climb could start');
-    if (miss) fail(seed + ': running the Long Line, ' + miss + ' frames met an unbuilt tile within 12 m');
-    // (one slice in a thousand may be held up by the collector: the rest within 20 ms)
-    if (worst[Math.floor(slices.length / 1000)] > 20) fail(seed + ': ' + over + ' slices over 20 ms, the worst ' + worst[0].toFixed(1));
-  }
 
   // ------------------------------------------------------------ the sea's zones
   const S = H.sea.finish();

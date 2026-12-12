@@ -392,11 +392,11 @@
     // (spec.sides: up both sides of every low top a jump lands on, and of every pad, every eight metres or less, clear
     // of its ends; never up a top a face climbs to, which they would be a way round)
     // (and none past the crux: a swim there would be a way round it)
-    const cx = route.parts.findIndex((p) => p.crux), last = cx < 0 ? route.parts.length : cx;
+    const cx = route.parts.findIndex((p) => p.crux), last = cx < 0 || route.parts[cx].m.y0 - water < 9 ? route.parts.length : cx;
     if (spec && spec.sides) for (const p of route.parts.slice(0, last)) {
       const pad = p.kind === 'pad', L = p.m.landing, F0 = pad ? p.m.F : p.F, len = L.s1 - L.s0;
       if (!(pad || (p.kind === 'move' && isGap(p.v))) || L.y - water > 6 || len < 3.5) continue;
-      const m = new P.Move('exit', 'easy', {}, F0, { y: L.y, base: p.m.base }), n = Math.ceil(len / 5), hw = (L.w || 2) / 2;
+      const m = new P.Move('exit', 'easy', {}, F0, { y: L.y, base: p.m.base }), n = Math.ceil(len / 4), hw = (L.w || 2) / 2;
       for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
         const sc = q2(L.s0 + (len * (i + 0.5)) / n), F = P.frame(F0.at(sc, (L.t || 0) + sd * hw), [sd * F0.n[0], sd * F0.n[1]]);
         for (let y = L.y - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
