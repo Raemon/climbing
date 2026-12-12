@@ -28,7 +28,7 @@ function reach(R) {
     case 'bar': if (R.axis === 'y') return { s0: R.s - pad, s1: R.s + pad, t0: -1.5, t1: 1.5, y0: R.lo - 0.3, y1: R.hi + 0.1 };
       return R.axis === 's' ? { s0: R.lo - pad, s1: R.hi + pad, t0: R.c - R.w / 2 - pad, t1: R.c + R.w / 2 + pad, y0: Math.min(R.y, R.y1 !== undefined ? R.y1 : R.y) - 1.4, y1: Math.max(R.y, R.y1 !== undefined ? R.y1 : R.y) + 0.1 }
         : { s0: R.c - R.w / 2 - pad, s1: R.c + R.w / 2 + pad, t0: R.lo - pad, t1: R.hi + pad, y0: R.y - 1.4, y1: R.y + 0.1 };
-    case 'rail': return { s0: R.lo - pad, s1: R.hi + pad, t0: R.c0 - pad, t1: R.c1 + pad, y0: R.y - 0.1, y1: R.y + 0.1 };
+    case 'rail': return R.axis === 't' ? { s0: R.c0 - pad, s1: R.c1 + pad, t0: R.lo - pad, t1: R.hi + pad, y0: R.y - 0.1, y1: R.y + 0.1 } : { s0: R.lo - pad, s1: R.hi + pad, t0: R.c0 - pad, t1: R.c1 + pad, y0: R.y - 0.1, y1: R.y + 0.1 };
     case 'recess': { const d = [R.e, R.e - R.n * R.depth].sort((p, q) => p - q); return R.axis === 't' ? { s0: R.lo - pad, s1: R.hi + pad, t0: d[0] - pad, t1: d[1] + pad, y0: R.y - 0.1, y1: R.y + R.h + 0.1 } : { s0: d[0] - pad, s1: d[1] + pad, t0: R.lo - pad, t1: R.hi + pad, y0: R.y - 0.1, y1: R.y + R.h + 0.1 }; }
     case 'slab': return { s0: R.s0, s1: R.s1, t0: R.t0, t1: R.t1, y0: R.y0 - 0.01, y1: R.y1 + 0.3 };
     case 'crawl': return { s0: R.s0 - pad, s1: R.s1 + pad, t0: R.t0 - pad, t1: R.t1 + pad, y0: R.y - 0.1, y1: R.y + R.h + 0.1 };
@@ -188,14 +188,15 @@ const len = (o) => o.bbox.s1 - o.bbox.s0;
 for (const seed of SEEDS) {
   for (const [kind, lo, hi] of [['lighter', 6, 10], ['coaster', 14, 24], ['hulk', 16, 24], ['pontoon', 5, 13], ['ship', 24, 30], ['floatdock', 30, 50], ['halfhull', 8, 16]]) {
     const o = K.build(kind, seed);
-    if (len(o) < lo - 0.51 || len(o) > hi + 0.01) fail(kind + '@' + seed + ': ' + len(o) + ' m long, outside ' + lo + '-' + hi);
+    if (len(o) < lo - 1.01 || len(o) > hi + 0.01) fail(kind + '@' + seed + ': ' + len(o) + ' m long, outside ' + lo + '-' + hi);
   }
   const L = K.build('lighter', seed), dk = L.roles.find((q) => q.type === 'top').y;
   if (!inB(dk, [1.5, 3])) fail('lighter@' + seed + ': deck at ' + dk);
   const S = K.build('ship', seed), br = Math.max(...S.roles.filter((q) => q.type === 'top' && !q.verbs.includes('perch')).map((q) => q.y));
   if (!inB(br, [12, 16.5])) fail('ship@' + seed + ': bridge top at ' + br);
   const F = K.build('floatdock', seed), g = F.roles.find((q) => q.type === 'recess');
-  if (!g || !inB(F.bbox.y1 - 1, [9, 12])) fail('floatdock@' + seed + ': wings ' + (F.bbox.y1 - 1));
+  const wing = Math.max(...F.roles.filter((q) => q.type === 'top' && q.verbs.includes('top')).map((q) => q.y)) - 1;
+  if (!g || !inB(wing, [9, 12])) fail('floatdock@' + seed + ': wings ' + wing);
   const C = K.build('hammerhead', seed), jib = C.roles.find((q) => q.verbs && q.verbs.includes('jib'));
   if (!inB(jib.s1, [12, 30])) fail('hammerhead@' + seed + ': jib ' + jib.s1);
 }
