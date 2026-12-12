@@ -11,26 +11,30 @@
   'use strict';
   const PA = root.PA;
   const { clamp } = PA;
-  const XZ = 0.5, YL = 0.25, PITCH = 0.7, SITE = 24;
+  const XZ = 0.5, YL = 0.25, PITCH = PA.Prims ? PA.Prims.PITCH : 0.7, SITE = 24;
   const W1 = (v) => Math.round(v), sn = (v) => Math.round(v / XZ) * XZ, fl = (v) => Math.floor(v / XZ + 1e-6) * XZ, qy = (v) => Math.round(v / YL) * YL;
 
-  // what each verb's lip, rung or gap asks (§1.2, inner envelope)
-  const BAND = { V: [0.75, 1.25], C: [1.75, 2.9], K: [3.4, 3.75], Cr: [1.0, 1.25], F: [0.6, 0.75], Ba: [0.6, 0.9], WR: [2.5, 3.5], WJ: [3.5, 4.1], Lo: [0.5, 1.0] };
+  // what each verb's lip, rung, wall or gap asks (prims.js: easy to hard), with the pitches of rungs and bars
+  const PB = PA.Prims ? PA.Prims.BANDS : null, span = (v, d) => (PB && PB[v] ? [PB[v].easy[0], PB[v].hard[1]] : d);
+  const BAND = {
+    V: span('V', [0.75, 1.25]), C: span('C', [1.75, 2.9]), K: span('K', [3.4, 3.75]), Cr: span('Cr', [1.0, 1.25]), Lo: [0.5, 1.0],
+    F: [0.6, 0.75], Ba: [0.6, 0.9], WR: PB ? PB.WR.wall : [4.5, 5.0], WJ: PB ? [PB.WJ.easy[0], PB.WJ.hard[1]] : [3.5, 4.0], WJh: PB ? PB.WJ.at - 0.5 : 4.5,
+  };
   const lipVerbs = (h) => ['V', 'C', 'K'].filter((v) => h >= BAND[v][0] - 1e-6 && h <= BAND[v][1] + 1e-6);
 
   // materials: what the era calls them -> the engine's material and tone; fb, the stone tone standing in for it until
   // the engine has material cells
   const MAT = {
-    plate: { m: 'plate', tone: 0, fb: 3 }, black: { m: 'plate', tone: 1, fb: 3 }, oxide: { m: 'plate', tone: 2, fb: 5 },
-    yellow: { m: 'plate', tone: 3, fb: 1 }, oxblood: { m: 'plate', tone: 4, fb: 5 }, deck: { m: 'plate', tone: 5, fb: 6 },
-    rust: { m: 'plate', tone: 6, fb: 7 }, pale: { m: 'plate', tone: 7, fb: 4 },
-    box1: { m: 'plate', tone: 2, fb: 2 }, box2: { m: 'plate', tone: 5, fb: 5 }, box3: { m: 'plate', tone: 0, fb: 3 }, box4: { m: 'plate', tone: 7, fb: 6 },
-    iron: { m: 'iron', tone: 0, fb: 3 }, brick: { m: 'brick', tone: 0, fb: 5 }, soot: { m: 'brick', tone: 1, fb: 7 },
-    glass: { m: 'glass', tone: 0, fb: 3 }, stone: { m: 'stone', tone: 0, fb: 0 }, lime: { m: 'stone', tone: 1, fb: 4 }, slate: { m: 'stone', tone: 2, fb: 7 },
+    plate: { m: 'plate', tone: 0, fb: 3 }, black: { m: 'plate', tone: 5, fb: 3 }, oxide: { m: 'plate', tone: 1, fb: 5 },
+    yellow: { m: 'plate', tone: 2, fb: 1 }, oxblood: { m: 'plate', tone: 3, fb: 5 }, deck: { m: 'plate', tone: 4, fb: 6 },
+    rust: { m: 'iron', tone: 3, fb: 7 }, pale: { m: 'lime', tone: 0, fb: 4 },
+    box1: { m: 'plate', tone: 6, fb: 2 }, box2: { m: 'plate', tone: 7, fb: 5 }, box3: { m: 'plate', tone: 1, fb: 3 }, box4: { m: 'plate', tone: 3, fb: 6 },
+    iron: { m: 'iron', tone: 0, fb: 3 }, brick: { m: 'brick', tone: 0, fb: 5 }, soot: { m: 'brick', tone: 3, fb: 7 },
+    glass: { m: 'glass', tone: 0, fb: 3 }, stone: { m: 'stone', tone: 0, fb: 0 }, lime: { m: 'lime', tone: 1, fb: 4 }, slate: { m: 'iron', tone: 4, fb: 7 },
   };
   const cellOf = (name) => {
     const M = MAT[name] || MAT.plate;
-    if (PA.cell && PA.MATS && PA.MATS[M.m] !== undefined) return PA.cell(PA.MATS[M.m], M.tone);
+    if (PA.cell && PA.MAT && PA.MAT[M.m] !== undefined) return PA.cell(PA.MAT[M.m], M.tone);
     return (PA.Ruins ? PA.Ruins.STONE : 4) + M.fb;
   };
 
@@ -55,7 +59,11 @@
     role(type, o) { const R = Object.assign({ type }, o); this.roles.push(R); return R; }
     top(s0, s1, t0, t1, y, o) { return this.role('top', Object.assign({ s0, s1, t0, t1, y, y1: y, verbs: ['H', 'LJ'] }, o)); }
     lip(axis, e, n, lo, hi, y, base, o) { return this.role('lip', Object.assign({ axis, e, n, lo, hi, y, base, verbs: base === null ? ['C', 'K'] : lipVerbs(y - base) }, o)); }
-    wall(axis, e, n, lo, hi, y0, y1, o) { return this.role('wall', Object.assign({ axis, e, n, lo, hi, y0, y1, verbs: ['WR'] }, o)); }
+    wall(axis, e, n, lo, hi, y0, y1, o) {
+      const R = this.role('wall', Object.assign({ axis, e, n, lo, hi, y0, y1, verbs: ['WR'] }, o));
+      R.verbs = R.verbs.filter((v) => (v === 'WR' ? y1 - y0 >= BAND.WR[0] - 1e-6 : v === 'WJ' ? y1 - y0 >= BAND.WJh - 1e-6 : true));
+      return R;
+    }
     // a ladder up a face (axis: the face's plane is s = e or t = e; n: the way out of it), rungs from c0 to c1 across
     ladder(axis, e, n, c0, c1, y0, y1, o) {
       o = o || {};
@@ -1043,6 +1051,12 @@
     return { W, boxes };
   }
 
+  // as zcheck takes an instance: the boxes of world(), role-tagged, and the sea where it stands in one
+  function instance(o, F) {
+    const { boxes } = world(o, F);
+    return { boxes: boxes.map((b) => ({ a: [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], kind: b.thin ? 'thin' : 'solid', role: b.thin ? (b.kind === 'bar' ? 'bar' : 'rung') : 'wall' })), extras: [], water: o.sea ? 0 : null };
+  }
+
   // the showcase (?kit, or PA.KitIron.showing = true before the run): a row of every object out on the Haar's sea
   // beside the shoals, the yards' and the town's on a hard standing of their own
   function show(H) {
@@ -1079,6 +1093,6 @@
     H.kit = placed;
   }
 
-  const KitIron = { build, frame, drafts, world, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
+  const KitIron = { build, frame, drafts, world, instance, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
   PA.KitIron = KitIron;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

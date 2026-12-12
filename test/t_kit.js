@@ -7,7 +7,7 @@
 // ground round it): every hold and every top the world finds in it is a role it declared.
 // usage: node test/t_kit.js [seeds]    VERBOSE=1 for each object
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'kit_iron']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'prims', 'zcheck', 'kit_iron']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, K = PA.KitIron, B = K.BAND;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026, 7, 11, 99];
 const VERBOSE = !!process.env.VERBOSE;
@@ -70,7 +70,7 @@ function check(kind, seed, P, want) {
       for (const L of ledgesOf(W)) if (L.alongZ === alongZ && Math.abs(L.e - q.e) < 0.02 && Math.abs(L.y - q.y) < 0.02 && (alongZ ? L.nx : L.nz) === q.n) len += Math.max(0, Math.min(L.hi, q.hi) - Math.max(L.lo, q.lo));
       if (len < Math.min(0.5, (q.hi - q.lo) * 0.5)) bad.push(where + ' at ' + q.axis + '=' + q.e + ' y=' + q.y + ' is no hold (' + len.toFixed(2) + ' m)');
     } else if (q.type === 'wall') {
-      if (q.y1 - q.y0 < B.WR[0] - 1e-6) bad.push(where + ' is only ' + (q.y1 - q.y0).toFixed(2) + ' tall');
+      if (q.verbs.includes('WR') && q.y1 - q.y0 < B.WR[0] - 1e-6) bad.push(where + ' is only ' + (q.y1 - q.y0).toFixed(2) + ' tall to run along');
       let n = 0, solid = 0;
       for (let a = q.lo + 0.25; a < q.hi; a += 0.5) for (let y = q.y0 + 0.125; y < q.y1; y += 0.25) {
         n++;
@@ -114,6 +114,8 @@ function check(kind, seed, P, want) {
       let n = 0, cov = 0;
       for (let s = q.s0 + 0.25; s < q.s1; s += 0.5) for (let t = q.t0 + 0.25; t < q.t1; t += 0.5) { n++; if (solidAt(W, s - 0.01, q.y + q.h + 0.01, t - 0.01, s + 0.01, q.y + q.h + 0.2, t + 0.01).length) cov++; }
       if (cov < n * 0.5) bad.push(where + ' is roofed over ' + cov + '/' + n);
+    } else if (q.type === 'fins') {
+      if (!inB(q.gap, B.WJ)) bad.push(where + ' fins ' + q.gap + ' apart');
     } else if (q.type === 'exit') {
       if (q.kind === 'haulout' && q.y > 0.76) bad.push(where + ' haul-out at ' + q.y);
     }
@@ -157,6 +159,12 @@ function check(kind, seed, P, want) {
     if (declared(x, y, z)) continue;
     const why = reachable(x, y, z);
     if (why && stand++ < 4) bad.push(tag + ': a top nobody declared at (' + x.toFixed(2) + ', ' + y.toFixed(2) + ', ' + z.toFixed(2) + '), reachable ' + why);
+  }
+  const G = new PA.ZCheck.Graph(PA.ZCheck.world(K.instance(o)), K.instance(o));
+  for (const T of tops) {
+    if (T.s1 - T.s0 < 1 || T.t1 - T.t0 < 1 || (o.sea && T.y < 0.8)) continue;
+    const on = G.patches.some((p) => p.cells.some((c) => c.y >= T.y - 0.01 && c.y <= T.y1 + 0.53 && G.cx(c.i) > T.s0 && G.cx(c.i) < T.s1 && G.cz(c.j) > T.t0 && G.cz(c.j) < T.t1));
+    if (!on) bad.push(tag + ' top[' + T.verbs.join(',') + '] at ' + T.y + ' is no patch to zcheck');
   }
   for (const m of bad) fail(m);
   if (VERBOSE) console.log(' ', tag.padEnd(18), 'boxes', String(o.boxes.length).padStart(4), 'roles', String(R.length).padStart(3), 'holds', String(W.nLedges).padStart(5), 'gives', o.provides.join(' '));
