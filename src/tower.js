@@ -8,19 +8,7 @@
   const PA = root.PA;
   const { lerp, clamp } = PA;
   const CHUNK = 24, PITCH = 0.7, HEAD = 3.4;
-  // the bands of the moves (§1.2); local until prims.js lands, then swapped for its table
-  const BANDS = {
-    H: { easy: [1.5, 2.0], mid: [2.0, 2.4], hard: [2.4, 2.6], outer: 2.8 },
-    LJ: { easy: [2.9, 3.1], mid: [3.1, 3.3], hard: [3.3, 3.5], outer: 4.1 },
-    V: { easy: [0.75, 1.25], mid: [0.75, 1.25], hard: [0.75, 1.25], outer: 1.3 },
-    C: { easy: [1.75, 2.25], mid: [2.25, 2.6], hard: [2.6, 2.9], outer: 3.3 },
-    K: { easy: [3.4, 3.5], mid: [3.5, 3.65], hard: [3.65, 3.75], outer: 4.2 },
-    WR: { easy: [5.0, 5.5], mid: [5.5, 7.0], hard: [7.0, 8.5], outer: 11 },
-    F: { easy: [1.8, 6], mid: [6, 8], hard: [8, 12] },
-    Ba: { easy: [2, 4], mid: [4, 8], hard: [8, 10] },
-    Dy: { easy: [1.2, 1.5], mid: [1.5, 1.8], hard: [1.8, 2.2], outer: 2.6 },
-    Cr: { easy: [1.0, 1.25], mid: [1.0, 1.25], hard: [1.0, 1.25], outer: 1.0 },
-  };
+  const BANDS = PA.Prims.BANDS;
   // hold depth by class: full, half, tips
   const GRIP = { easy: 0.1, mid: 0.06, hard: 0.03 };
   const SECTIONS = [
@@ -42,10 +30,14 @@
     // at: the summit (x, z, and the height of the ground there); ground(x, z): the hill, for the steps up to the foot
     constructor(seed, at, ground) {
       this.seed = seed >>> 0; this.x = at.x; this.z = at.z; this.y = qy(at.y); this.ground = ground || (() => this.y - 20);
-      for (this.attempt = 0; this.attempt < 10; this.attempt++) { this.grow(); if (!this.problems.length) break; }
+      for (this.attempt = 0; this.attempt < 24; this.attempt++) { this.grow(); if (!this.problems.length) break; }
     }
 
-    band(v, b) { const B = BANDS[v][b], r = this.r; return clamp(q(r.range(B[0], B[1]), 0.05), B[0], B[1]); }
+    // a draw from a band (for a jump, as prims.js scales it to the rise and clears it of the weaker verb)
+    band(v, b, rise) {
+      const B = PA.Prims.range(v, b, rise || 0) || BANDS[v][b], lo = Math.ceil(B[0] / 0.05 - 1e-9) * 0.05, hi = Math.floor(B[1] / 0.05 + 1e-9) * 0.05;
+      return hi >= lo ? q(this.r.range(lo, hi), 0.05) : B[0];
+    }
     at(a, l, k) { const d = DIRS[k === undefined ? this.c.k : k]; return [this.x + d[0] * a + d[1] * l, this.z + d[1] * a - d[0] * l]; }
     rect(a0, a1, l0, l1, k) {
       const [xa, za] = this.at(a0, l0, k), [xb, zb] = this.at(a1, l1, k);
@@ -115,7 +107,8 @@
       return e;
     }
     H(band, rise) {
-      const g = this.band('H', band); rise = rise === undefined ? qy(this.r.range(-0.5, 0.5)) : rise;
+      rise = rise === undefined ? qy(this.r.range(-0.5, 0.5)) : rise;
+      const g = this.band('H', band, rise);
       this.fit(3 + g + 2);
       return this.gap('H', band, g, rise, 3, 2);
     }
@@ -123,23 +116,19 @@
     WR(band, side, g) {
       g = g || this.band('WR', band);
       this.fit(6 + g + 5);
-      const c = this.c, s = side || 1, hw = q(this.r.range(2.5, 3.5), 0.25);
+      const c = this.c, s = side || 1, hw = q(this.r.range(BANDS.WR.wall[0], BANDS.WR.wall[1]), 0.25);
       const e = this.gap('WR', band, g, 0, 6, 5, { side: s, hw });
       const a = e.at, l = s > 0 ? c.lat + c.w / 2 : c.lat - c.w / 2;
-      e.wall = this.box(a - 4, a + g + 3, l, l + s * 0.5, e.y0 - 2.5, e.y0 + hw, this.sec.i < 2 ? 'ashlar' : 'plate', this.sec.i < 2 ? 'brick' : 'plate', 'wall');
+      e.wall = this.box(a - 4, a + g + 3, l, l + s * 0.5, e.y0 - 2.5, e.y0 + hw, this.sec.i < 2 ? 'ashlar' : 'plate', this.sec.i < 2 ? 'brick' : 'plate', 'wall', { sides: 0, slab: [DIRS[c.k][1] * s, -DIRS[c.k][0] * s] });
       return e;
     }
+    // a bar along the way over the gap, two metres over the take-off, from behind its edge to past the landing's
     Ba(band, L) {
       L = L || q(this.band('Ba', band), 0.25);
       this.fit(2 + L + 2.5);
-      const c = this.c, n = Math.ceil(L / 0.9), p = L / n, y = c.y;
-      const e = this.gap('Ba', band, L, 0, 2, 2.5, { pitch: p });
-      e.bars = [];
-      for (let i = 0; i <= n; i++) {
-        const a = e.at + i * p;
-        e.bars.push(this.box(a - 0.03, a + 0.03, c.lat - c.w / 2 + 0.2, c.lat + c.w / 2 - 0.2, y + 2.09, y + 2.15, 'bar', 'iron', 'hold'));
-      }
-      for (const s of [-1, 1]) this.box(e.at - 0.1, e.at + L + 0.1, c.lat + s * (c.w / 2 - 0.1) - 0.05, c.lat + s * (c.w / 2 - 0.1) + 0.05, y + 2.15, y + 2.3, 'bar', 'iron', 'trim');
+      const c = this.c, y = c.y;
+      const e = this.gap('Ba', band, L, 0, 2, 2.5);
+      e.bars = [this.box(e.at - 1, e.at + L + 1.5, c.lat - 0.03, c.lat + 0.03, y + 1.92, y + 2.0, 'bar', 'iron', 'hold')];
       return e;
     }
     // a lip to catch (C) or a wall to kick up (K): a block whose face is the end of the platform
@@ -191,7 +180,7 @@
       this.need(1.5);
       this.close();
       const e = this.edge('Cr', 'easy', clr, { at: c.a1, y0: c.y, y1: c.y, w: c.w, len: L });
-      e.lintel = this.box(c.a1, c.a1 + L, c.lat - c.w / 2 - 0.25, c.lat + c.w / 2 + 0.25, c.y + clr, c.y + 4.5, this.sec.i < 3 ? 'ashlar' : 'plate', this.sec.i < 3 ? 'brick' : 'iron', 'lintel');
+      e.lintel = this.box(c.a1, c.a1 + L, c.lat - c.w / 2 - 0.25, c.lat + c.w / 2 + 0.25, c.y + clr, c.y + 4.5, this.sec.i < 3 ? 'ashlar' : 'plate', this.sec.i < 3 ? 'brick' : 'iron', 'lintel', { sides: 0, slab: [DIRS[c.k][1], -DIRS[c.k][0]] });
       this.open(c.a1, L + 2);
       return e;
     }
@@ -220,11 +209,9 @@
         const rem = qy(y - c.y);
         if (rem < 0.5) return;
         if (f === 'stair' || rem < 1.75) this.stair(rem);
-        else if (f === 'F' && rem >= 2) this.F('easy', Math.min(rem, 6));
-        else if (f === 'F') this.stair(rem);
-        else if (f === 'C') this.climb('C', 'easy', clamp(rem, 1.75, 2.25), 0);
-        else if (f === 'drift') { if (this.r.chance(0.5) || rem > 6) this.climb('C', 'easy', clamp(rem, 1.75, 2.25), 0); else this.stair(Math.min(rem, 3)); }
-        else this.stair(rem);
+        else if (f === 'F' && rem >= BANDS.F.easy[0]) this.F('easy', Math.min(rem, BANDS.F.easy[1]));
+        else if (f === 'drift' && rem < 6 && this.r.chance(0.5)) this.stair(Math.min(rem, 3));
+        else this.climb('C', 'easy', clamp(rem, 1.75, 2.25), 0);
       }
     }
     // a way past here that is never under the way already laid: climb until it clears by HEAD
@@ -242,8 +229,8 @@
     fork(kind) {
       const c = this.c, r = this.r, w = c.w;
       const plans = {
-        climb: () => { const h = this.band('K', 'easy'); return [[() => this.climb('K', 'easy', h, 0)], [() => this.F('easy', h)]]; },
-        gap: () => { const g = q(r.range(5.5, 7), 0.25); return [[() => this.WR('mid', -1, g)], [() => this.Ba('mid', g)]]; },
+        climb: () => { const h = this.band('K', 'mid'), h1 = q(h / 2, 0.05); return [[() => this.climb('K', 'mid', h, 0)], [() => this.climb('C', 'easy', h1, 0), () => this.climb('C', 'easy', h - h1, 0)]]; },
+        gap: () => { const g = q(r.range(6, 7), 0.25); return [[() => this.WR('mid', -1, g)], [() => this.Ba('mid', g)]]; },
         hop: () => [[() => this.LJ('easy')], [() => this.H('easy', 0), () => this.H('easy', 0)]],
       };
       const lanes = plans[kind]();
@@ -313,7 +300,7 @@
       if (t.fork) return this.fork(t.fork);
       let e;
       switch (t.v) {
-        case 'H': e = this.H(t.b, t.crux ? 0 : undefined); break;
+        case 'H': e = this.H(t.b, t.crux || this.sec.i === 4 ? 0 : undefined); break;
         case 'LJ': e = this.LJ(t.b); break;
         case 'C': e = t.crux ? this.C(t.b, 0.75) : this.C(t.b); break;
         case 'K': e = this.K(t.b); break;
@@ -334,7 +321,7 @@
       for (let k = 0; k < n; k++) {
         const g = this.band('LJ', 'easy');
         c.mat = 'plate'; c.th = 0.5;
-        const e = this.gap('LJ', 'easy', g, 0, k ? 3.5 : 4.5, k === n - 1 ? 5 : q(r.range(3.5, 4.25), 0.25));
+        const e = this.gap('LJ', 'easy', g, 0, 4.5, k === n - 1 ? 5 : q(r.range(4.5, 5), 0.25));
         if (k === n - 1) e.crux = true;
       }
       c.mat = 'plate'; c.th = 0.75;
@@ -395,27 +382,44 @@
       this.top = this.head.y1;
       this.gate = { lamp: true, tower: true, x: (this.head.x0 + this.head.x1) / 2, z: (this.head.z0 + this.head.z1) / 2, y: this.top, hw: 2.6, h: 4 };
       this.nets();
+      for (const e of this.edges) {
+        if (!GAP[e.v]) continue;
+        const keep = DIRS[e.k][0] ? 3 : 12;
+        for (const id of [e.a, e.b]) { const b = this.nodes[id].box; b.sides = (b.sides === undefined ? 15 : b.sides) & keep; }
+      }
       this.dress();
       this.check();
+      if (!this.problems.length) this.verify();
     }
 
     // ------------------------------------------------------------------ catches: a net under every miss but the crux's
     nets() {
-      const r = this.r;
+      const r = this.r, cruxB = this.edges.filter((e) => e.crux).map((e) => ({ a: e.a, b: e.b }));
       for (const e of this.edges.slice()) {
         if (!GAP[e.v] || e.crux || e.b < 0) continue;
         const A = this.nodes[e.a].box, B = this.nodes[e.b].box;
         this.sec = Object.assign({ i: e.sec }, SECTIONS[e.sec]); this.c = { k: e.k };
         const mid = e.at + e.gap / 2, l = e.lat, y = Math.min(e.y0, e.y1);
-        const R = this.rect(e.at - 1, e.at + e.gap + 1, l - 2, l + 2);
-        let top = -1e9;
-        for (const b of this.boxes) if ((b.role === 'route' || b.role === 'net') && b !== A && b !== B && b.y1 < y - 0.5 && b.y1 > y - 14 && b.x1 > R.x0 && b.x0 < R.x1 && b.z1 > R.z0 && b.z0 < R.z1) top = Math.max(top, b.y1);
-        e.mid = this.at(mid, l);
-        if (top > y - 6) continue;
-        const ny = qy(Math.max(y - r.range(3.25, 4.25), top + HEAD + 0.6)), wn = Math.max(e.w || 2.5, 3);
-        if (ny > y - 3) continue;
-        const NR = this.rect(e.at - 0.75, e.at + Math.max(e.gap, 2.25) + 0.75, l - wn / 2, l + wn / 2), NB = Object.assign({ y0: ny - 0.5, y1: ny + 2 }, NR);
-        if (this.boxes.some((b) => b.node !== undefined && b !== A && b !== B && hit(b, NB))) continue;
+        const R = this.rect(e.at - 2.5, e.at + e.gap + 2.5, l - 3.5, l + 3.5);
+        // (and out of reach from below of anything that comes before a crux this one comes after: its ladder would be a
+        // way round the crux)
+        let top = -1e9, reach = -1e9;
+        const past = (n) => cruxB.some((c) => n < c.a && e.a >= c.b);
+        for (const b of this.boxes) if ((b.role === 'route' || b.role === 'net') && b.node !== undefined && b !== A && b !== B && b.y1 < y - 0.5 && b.y1 > y - 14 && b.x1 > R.x0 && b.x0 < R.x1 && b.z1 > R.z0 && b.z0 < R.z1) {
+          if (b.x1 > R.x0 + 1.5 && b.x0 < R.x1 - 1.5 && b.z1 > R.z0 + 1.5 && b.z0 < R.z1 - 1.5) top = Math.max(top, b.y1);
+          if (past(b.node)) reach = Math.max(reach, b.y1);
+        }
+        if (this.caught(e)) continue;
+        // (as deep as it fits, 3.25 to 5.5 m under the take-off: clear of the way below, out of reach of it if it can be, and with room
+        // over it to stand)
+        const wn = Math.max(e.w || 2.5, 3), NR = this.rect(e.at - 0.75, e.at + Math.max(e.gap, 2.25) + 0.75, l - wn / 2, l + wn / 2);
+        const free = (ny) => ny >= top + HEAD + 0.6 && !this.boxes.some((b) => b.node !== undefined && b !== A && b !== B && hit(b, Object.assign({ y0: ny - 0.5, y1: ny + 2 }, NR)));
+        let ny = null;
+        for (const want of [reach + BANDS.K.outer + 0.6, -1e9]) {
+          for (let v = Math.floor((A.y1 - r.range(4.75, 5.5)) / 0.25) * 0.25; v <= A.y1 - 3.25 && ny === null; v += 0.25) if (v >= A.y1 - 6 && v >= want && free(v)) ny = v;
+          if (ny !== null) break;
+        }
+        if (ny === null) continue;
         const net = this.box(e.at - 0.75, e.at + Math.max(e.gap, 2.25) + 0.75, l - wn / 2, l + wn / 2, ny - 0.5, ny, e.sec < 2 ? 'ashlar' : 'plate', e.sec < 2 ? 'soot' : e.sec < 4 ? 'iron' : 'oxide', 'net');
         const id = this.node(net);
         net.near = [e.a, e.b];
@@ -423,7 +427,7 @@
         if (A.y0 > ny) this.box(e.at - 0.3, e.at, l - 0.15, l + 0.15, ny, A.y0, 'post', 'iron', 'net');
         const rise = A.y1 - ny, nr = Math.ceil(rise / 0.75 - 1e-9) - 1, sp = rise / (nr + 1), rungs = [];
         for (let k = 1; k <= nr; k++) rungs.push(this.box(e.at, e.at + 0.1, l - 0.3, l + 0.3, ny + k * sp - 0.06, ny + k * sp, 'rung', 'iron', 'hold'));
-        this.edges.push({ id: this.edges.length, v: 'F', band: 'easy', p: rise, a: id, b: e.a, sec: e.sec, k: e.k, lat: l, back: true, rungs, at: e.at, y0: ny, y1: A.y1 });
+        this.edges.push({ id: this.edges.length, v: 'ladder', p: rise, a: id, b: e.a, sec: e.sec, k: e.k, lat: l, back: true, rungs, at: e.at, y0: ny, y1: A.y1 });
         this.edges.push({ id: this.edges.length, v: 'miss', p: ny - A.y1, a: e.a, b: id, sec: e.sec, k: e.k, lat: l });
         e.net = id;
       }
@@ -437,6 +441,9 @@
       const keep = this.keeps();
       const put = (x0, x1, y0, y1, z0, z1, kind, mat, sec) => {
         const b = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0, y1, z0: Math.min(z0, z1), z1: Math.max(z0, z1), kind, mat, role: 'body', sec, thin: kind === 'bar' };
+        // (what the way is laid among is no way: nothing on it to hold, and its tops shed a body, out from the axis)
+        b.sides = 0;
+        if (!b.thin) { const dx = (b.x0 + b.x1) / 2 - X, dz = (b.z0 + b.z1) / 2 - Z; b.slab = Math.abs(dx) >= Math.abs(dz) ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1]; }
         for (const k of keep) if (hit(b, k)) return null;
         this.boxes.push(b);
         return b;
@@ -597,6 +604,24 @@
       if (!this.head) P.push('no pier');
     }
 
+    // a section as a zone for zcheck: its boxes (with what holds and what sheds a body), its way in and out, its cruxes
+    zone(i) {
+      const S = this.secs[i], es = this.edges.filter((e) => e.sec === i && !e.back && e.v !== 'miss' && e.a !== 0), top = (b) => [(b.x0 + b.x1) / 2, b.y1, (b.z0 + b.z1) / 2];
+      const first = this.nodes[es[0].a].box, last = this.nodes[es[es.length - 1].b].box, lo = Math.min(first.y1, S.y0) - 8, hi = Math.max(last.y1, S.y1) + 6;
+      const extras = this.boxes.filter((b) => b.y1 > lo && b.y0 < hi && b.role !== 'steps').map((b) => ({ x0: b.x0, y0: Math.max(b.y0, lo), z0: b.z0, x1: b.x1, y1: Math.min(b.y1, hi), z1: b.z1, kind: b.thin ? 'bar' : 'wall', thin: b.thin, sides: b.sides, slab: b.slab }));
+      const crux = this.edges.filter((e) => e.sec === i && e.crux).map((e) => {
+        const B = this.nodes[e.b].box, holds = (e.bars || e.rungs || []).map((h) => [h.x0, h.y0, h.z0, h.x1, h.y1, h.z1]);
+        if (e.rungs) holds.push([B.x0, B.y1 - 0.3, B.z0, B.x1, B.y1 + 0.1, B.z1]);
+        return { verb: e.v, from: top(this.nodes[e.a].box), to: top(B), holds };
+      });
+      return { boxes: [], extras, water: null, ports: { in: top(first), outs: [top(last)] }, crux, tags: [...new Set(es.filter((e) => !e.lane && e.band).map((e) => e.v))] };
+    }
+    // each section connected from its way in to its way out, and no way round any of its cruxes (zcheck Z1, Z3)
+    verify() {
+      if (!PA.ZCheck) return;
+      for (let i = 0; i < this.secs.length; i++) for (const f of PA.ZCheck.check(this.zone(i), { only: ['Z1', 'Z3'] }).failures) this.problems.push(this.secs[i].id + ' ' + f);
+    }
+
     // ------------------------------------------------------------------ streaming: boxes in 24 m slices of height
     chunkOf(y) { return Math.floor((y - this.y) / CHUNK); }
     // the boxes cut at the seams between slices, each slice's own
@@ -666,7 +691,7 @@
         bounds: { x0: B.x0, x1: B.x1, z0: B.z0, z1: B.z1, y0: lo, y1: lo + CHUNK }, origin: { x: T.x, y: lo, z: T.z },
       };
       for (const s of this.slices.get(k)) {
-        const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: s.kind, mat: s.mat, thin: s.thin, tower: true, role: s.role });
+        const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: s.kind, mat: s.mat, thin: s.thin, tower: true, role: s.role, sides: s.sides, slab: s.slab });
         b.chunk = c; c.boxes.push(b);
       }
       for (const p of T.props) if (p.y >= lo && p.y < lo + CHUNK) c.props.push(p);
