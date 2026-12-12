@@ -96,6 +96,12 @@
       const [i, j] = this.ij(x, z);
       let best = null;
       for (const c of this.col(i, j)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
+      // (off the sea, a fall into a nook too tight to stand in, or onto slab, comes to rest on what is beside it)
+      if (!best && this.wy === null) {
+        let t = -Infinity;
+        for (const b of this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, y + 0.05, z + 0.01, [])) if (!b.thin && b.y1 <= y + 0.05) t = Math.max(t, b.y1);
+        for (let k = 1; k <= 3 && !best; k++) for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) if (Math.max(Math.abs(a), Math.abs(b)) === k) for (const c of this.col(i + a, j + b)) if (c.y <= t + 0.05 && (!best || c.y > best.y)) best = c;
+      }
       if (best) return { cell: best, h: y - best.y };
       if (this.wy !== null) return { water: true, h: y - this.wy, floor: this.floorAt(x, z) };
       return { abyss: true, h: Infinity };
@@ -510,19 +516,26 @@
     // lethal edges on each way through (forward edges, so ways do not go round in circles), and how far apart
     const lethalSet = (e) => e.lethal;
     if (on('Z4') && inst.lethal !== undefined) {
-      const k = inst.lethal, adj = G.adj(), cap = k + 2, seen = new Set([pin + ':0']), st = [[pin, 0]];
+      // (a crux made of several hand moves over the drop, a traverse out and up, counts once)
+      const k = inst.lethal, adj = G.adj(), cap = k + 2, cid = (e) => isCrux.findIndex((f) => f(e)), bits = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
+      const seen = new Set([pin + ':0:0']), st = [[pin, 0, 0]];
       let lo = Infinity, hi = -1;
       while (st.length) {
-        const [u, n] = st.pop();
-        if (pouts.includes(u)) { lo = Math.min(lo, n); hi = Math.max(hi, n); }
-        for (const e of adj[u]) { if (!fwd(e)) continue; const m = Math.min(cap, n + (e.lethal ? 1 : 0)), s = e.b + ':' + m; if (!seen.has(s)) { seen.add(s); st.push([e.b, m]); } }
+        const [u, n, c] = st.pop(), t = Math.min(cap, n + bits(c));
+        if (pouts.includes(u)) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
+        for (const e of adj[u]) {
+          if (!fwd(e)) continue;
+          const i = e.lethal ? cid(e) : -1, m = e.lethal && i < 0 ? Math.min(cap, n + 1) : n, cc = i >= 0 ? c | (1 << Math.min(i, 3)) : c, s = e.b + ':' + m + ':' + cc;
+          if (!seen.has(s)) { seen.add(s); st.push([e.b, m, cc]); }
+        }
       }
       if (lo !== k || hi !== k) fail('Z4', 'lethal edges on a way through: ' + (lo === hi ? lo : lo + '..' + (hi >= cap ? '>' + (cap - 1) : hi)) + ', not ' + k);
       // (not back across a lethal edge the wrong way either)
       const deadly = new Set(G.edges.filter(lethalSet).flatMap((e) => [e.a + ',' + e.b, e.b + ',' + e.a]));
       for (const e of G.edges.filter(lethalSet)) {
         const d = G.times([e.b], (x) => deadly.has(x.a + ',' + x.b));
-        if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45)) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
+        const ce = cid(e);
+        if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45 && (ce < 0 || cid(o) !== ce))) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
       }
     }
     // Z5 catches: a fall that does not kill lands where the way back is short and safe; and no soft-locks

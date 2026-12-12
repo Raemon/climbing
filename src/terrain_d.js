@@ -53,7 +53,7 @@
       if (!PA.Land) return [];
       const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : PA.Land.provisional(this, PA.PLACES.harbour.look);
       this.forks = P.forks;
-      return P.anchors.map((A) => PA.Land.make(A, this.era));
+      return P.anchors.map((A) => PA.Land.make(A, this.era)).concat(PA.ZonesHigh ? PA.ZonesHigh.landmarks(this) : []);
     }
     // the landmarks stand in for the waymarks (the Fells' search still runs, for the ground it shapes)
     findMarks(r) { super.findMarks(r); return (this.marks = []); }
