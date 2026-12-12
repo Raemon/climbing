@@ -559,10 +559,10 @@
     if (!po) return 0;
     const a = po.m.boxes[0].a, d = po.m.F ? po.m.F.d : F.a, Fo = P.frame(po.m.F ? po.m.F.at(0, 0) : [a[3], a[5]], d), w = 1.5;
     let y = a[4], n = 0;
-    for (let s0 = 0; n < 60; s0 += XZ, n++) {
+    for (let s0 = 0; n < 120; s0 += XZ, n++) {
       const [x, z] = Fo.at(s0 + 0.25, 0), g = qd(ground(x, z));
-      if (Math.abs(g - y) < 0.3) break;
-      y = qy(y + Math.sign(g - y) * YL);
+      if (Math.abs(g - y) < 0.55) { q.walkOff = { x, z, y, g }; break; }
+      y = qy(y + Math.sign(g - y) * Math.min(0.5, Math.abs(g - y) - 0.25));
       const box = Fo.box(s0, s0 + XZ, -w, w, -10, 0);
       B.put([box[0], qd(Math.min(g, y) - 2), box[2], box[3], y, box[5]], cell('plate', 4));
       B.put([box[0], y, box[2], box[3], qy(Math.max(g, y) + 2.5), box[5]], AIR);

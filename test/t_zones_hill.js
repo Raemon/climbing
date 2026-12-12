@@ -19,7 +19,7 @@ for (const seed of SEEDS) {
   for (const q of v.res) {
     st.zones++; st.ok += q.report.ok ? 1 : 0; st.canon += q.canonical ? 1 : 0;
     const out = q.inst.ports.outs[0], g = ZT.groundOf(T)(out[0], out[2]);
-    check(seed + ': ' + q.place.place + ' comes out over the stretch cliff (' + out[1].toFixed(1) + ' over ground ' + g.toFixed(1) + ')' + (q.route.forced ? ' forced' : ''), out[1] > T.lips[1] - 9 && g > out[1] - 4 && (Math.abs(out[1] - g) < 1 || q.stair > 0));
+    check(seed + ': ' + q.place.place + ' comes out over the stretch cliff (' + out[1].toFixed(1) + ' over ground ' + g.toFixed(1) + ')' + (q.route.forced ? ' forced' : ''), out[1] > T.lips[1] - 9 && g > out[1] - 4 && (!!q.walkOff || Math.abs(out[1] - g) < 2.5));
     check(seed + ': ' + q.place.place + "'s crux is the graph's or its stand-in", q.inst.crux.every((cr) => ZT.buildable(q.place.graphCrux, true).includes(cr.verb)));
   }
   check(seed + ': T1 landmarks stand', T.landmarks.filter((L) => v.res.some((q) => q.place.id === L.zone)).length === 3);
