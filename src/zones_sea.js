@@ -8,9 +8,11 @@
   const q2 = (v) => Math.round(v * 2) / 2, qy = (v) => Math.round(v * 4) / 4;
   // the first of a list of fixed derivations that embeds (a place's canonical instance)
   const fixedAny = (spec, inputs, lists) => { for (const ns of lists) { try { return Zs.fixed(spec, inputs, ns); } catch (e) { if (root.SEADBG) console.log(e.message); } } throw new Error('zones_sea: no canonical instance for ' + spec.id); };
+  const RO = () => ({ k: 'e', v: 'Ro', band: 'easy' });
+  const shuffleArr = (r, a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pickW = (r, W) => { let s = 0; for (const k in W) s += W[k]; let u = r.next() * s; for (const k in W) if ((u -= W[k]) < 0) return k; return Object.keys(W)[0]; };
   // where things stand along the frame: the pier head's back, the Guard's approach, the quay's face; the quay's top
-  const AT = { pier: -252, guard: -112, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
+  const AT = { pier: -252, guard: -124, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
 
   // ------------------------------------------------------------------ the Long Line
   // legs of four to seven moves between moored hulls, straight in along the line; one leg parts into the hatch line
@@ -32,7 +34,7 @@
   }
   function legSpec(leg) {
     const s = {
-      id: 'line.' + leg.i, place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: seaKit,
+      id: 'line.' + leg.i, place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: seaKit, sides: true,
       crux: leg.crux ? { type: 'P', options: leg.cruxOpts, count: 1 } : { type: 'P', options: [], count: 0 },
       grammar: { turn: 0, sep: 12 }, time: [8, 150], rest: false,
       derive: (r) => {
@@ -63,7 +65,7 @@
   // its deckhouse, or a catch and a catch up its sides; the deck a rest the sea's ways leave from
   function guardSpec() {
     const s = {
-      id: 'guard', place: 'guard', tier: 'sea', catch: 'water', gen: 'hub', difficulty: 1, keepRest: true, kit: seaKit, crux: { type: 'P', options: [], count: 0 },
+      id: 'guard', place: 'guard', tier: 'sea', catch: 'water', gen: 'hub', difficulty: 1, keepRest: true, kit: seaKit, sides: true, crux: { type: 'P', options: [], count: 0 },
       grammar: { turn: 0 }, time: [3, 90], rest: false,
       derive: (r) => r.pick([[E('K', 'easy')], [E('C'), E('C')], [E('F', 'easy')]]),
     };
@@ -81,20 +83,21 @@
   //   along the staging; up the wing wall's rungs; a long jump between the wing walls' ends over the dock's deck; down
   //   the far wing and onto the quay.
   const OPT = {
-    crane: { after: [1, 1, 0, 1], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: () => E('H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 3, C: 2, V: 1, K: 1 }, arms: [[E('C'), E('H')], [E('Ba'), E('C')], [E('K'), E('LJ', 'mid'), E('H')]] },
-    graving: { lift: true, after: [1, 1, 0, 1], high: 14.5, low: [0.75, 10], lowEnd: [4.5, 9.25], first: () => ({ k: 'e', v: 'Ro', band: 'easy' }), cruxOpts: ['Ro'], W: { H: 3, LJ: 2, V: 2, C: 2, Cr: 1 }, arms: [[E('Cr'), E('C')], [E('Ba'), E('C')], [E('V'), E('H'), E('C')]] },
+    crane: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.4 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 4, C: 1, V: 1, K: 0.5 }, arms: [[E('C'), E('H')], [E('Ba'), E('C')], [E('K'), E('LJ', 'mid'), E('H')], [E('H'), E('C'), E('H', 'mid')], [E('V'), E('H'), E('C')]] },
+    graving: { lift: true, after: [1, 3, 0, 2], high: 14.5, low: [0.75, 10], lowEnd: [4.5, 9.25], first: () => ({ k: 'e', v: 'Ro', band: 'easy' }), cruxOpts: ['Ro'], W: { H: 3, LJ: 2, V: 2, C: 2, Cr: 1 }, arms: [[E('Cr'), E('C')], [E('Ba'), E('C')], [E('V'), E('H'), E('C')], [E('C'), E('Cr'), E('H')]] },
   };
   function optSpec(place, side, cruxOpts) {
     const O = OPT[place], opts = (cruxOpts || O.cruxOpts).filter((v) => O.cruxOpts.includes(v));
     const s = {
-      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, keepRest: true, commitSame: true, kit: seaKit, high: O.high, low: O.low, lowEnd: O.lowEnd,
+      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, keepRest: true, commitSame: true, kit: seaKit, sides: true, high: O.high, low: O.low, lowEnd: O.lowEnd,
       crux: { type: 'L', options: opts.length ? opts : O.cruxOpts, count: 1 }, grammar: { turn: 0, sep: 11 }, time: [30, 300], rest: false,
       derive: (r) => {
         const lowE = (n) => Array.from({ length: n }, () => E(pickW(r, O.W), r.next() < 0.6 ? 'easy' : 'mid'));
         const fix = (ns) => { for (let k = 1; k < ns.length; k++) if (ns[k - 1].v === 'V' && ns[k].k === 'e' && ns[k].v !== 'H') ns[k] = E('H'); return ns; };
-        const arms = r.pick([[0, 1], [0, 2], [1, 2]]).map((i) => JSON.parse(JSON.stringify(O.arms[i])));
-        const v = r.pick(s.crux.options), wr = v === 'WR' ? [E('WR', 'easy')] : [];
-        return fix([O.first(), ...(O.lift ? [E('C')] : []), ...lowE(r.int(O.lift ? 0 : 1, O.lift ? 1 : 2)), { k: 'turn', side: -side }, ...lowE(r.int(O.after[0], O.after[1])), { k: 'split', arms }, ...lowE(r.int(O.after[2], O.after[3])), ...wr, { k: 'climb' }, ...(v === 'Ro' ? [{ k: 'turn', side }] : []), { k: 'commit' }, { k: 'crux', v, band: 'hard', len: v === 'Ro' ? 10 : undefined }, ...(v === 'Ro' ? [{ k: 'turn', side: -side }] : [E('C'), { k: 'e', v: 'Ro', band: 'easy' }, { k: 'e', v: 'Ro', band: 'easy' }]), { k: 'fill', min: 12 }]);
+        const pair = shuffleArr(r, O.arms.map((_, i) => i)).slice(0, 2), arms = pair.map((i) => JSON.parse(JSON.stringify(O.arms[i])));
+        const v = r.pick(s.crux.options), wr = v === 'WR' ? [E('WR', 'easy')] : [], split = { k: 'split', arms }, mid = lowE(r.int(O.after[0], O.after[1]));
+        const before = lowE(r.int(1, 2)), tail = v === 'Ro' ? [{ k: 'turn', side: -side }] : [E('C'), ...r.pick([[RO(), RO()], [RO(), E('H', 'mid'), RO()], [RO(), E('LJ', 'mid'), RO()]])];
+        return fix([O.first(r), ...(O.lift ? [E('C')] : []), ...before.slice(O.lift ? 1 : 0), { k: 'turn', side: -side }, ...mid, split, ...(r.next() < 0.3 ? [{ k: 'rest' }] : []), ...lowE(r.int(O.after[2], O.after[3])), ...(r.next() < 0.4 ? [{ k: 'rest' }] : []), ...wr, { k: 'climb' }, ...(v === 'Ro' ? [{ k: 'turn', side }] : []), { k: 'commit' }, { k: 'crux', v, band: 'hard', len: v === 'Ro' ? 10 : undefined }, ...tail, { k: 'fill', min: 12 }]);
       },
     };
     s.canonical = (inputs) => {
@@ -227,7 +230,7 @@
       this.lineCrux = this.cruxes.line || ['H', 'LJ', 'Ba'];
       this.legs = []; this.zones = {}; this.done = false; this.it = null;
       // the crux and the split in legs of their own (the crux never the first)
-      this.cruxLeg = r.int(1, 2); this.splitLeg = r.pick([0, 1, 2].filter((k) => k !== this.cruxLeg));
+      this.cruxLeg = 9; this.splitLeg = r.pick([0, 9]);
       // the anchors: where they stand and what they are
       this.anchors = this.options.map((o) => {
         const A = ANCHOR[o.place], ar = new PA.RNG(PA.hashInt(seed, PA.hashStr(o.place) ^ 0xa1c)), [x, z] = F.at(A.s, o.side * A.t);
@@ -237,7 +240,7 @@
         return { place: o.place, side: o.side, kind: A.kind, cls: A.cls, obj, F: Fo, x, z, solids: solidsOf(obj, Fo) };
       });
     }
-    dress(res) { return this.era === 'I' ? skin(res, res.spec.place) : res; }
+    dress(res, spec, inputs) { res.args = [spec, inputs]; return this.era === 'I' ? skin(res, res.spec.place) : res; }
     dir(sign) { return [sign * this.F.a[0], sign * this.F.a[1]]; }
     across(sign) { return [sign * this.F.b[0], sign * this.F.b[1]]; }
     get pierStart() { const [x, z] = this.F.at(AT.pier + 2, 0); return { x, z, y: 2.5 }; }
@@ -265,12 +268,12 @@
       let o = F.at(AT.pier, 0), y = 2.5, inPad = [5, 5];
       for (let i = 0; ; i++) {
         const left = AT.guard - q(...o), last = left < 95 || i >= 4;
-        const leg = { i, crux: i === this.cruxLeg || (last && this.cruxLeg > i), split: i === this.splitLeg || (last && this.splitLeg > i), cruxOpts: this.lineCrux, n: last ? Math.max(1, Math.round((left - inPad[0] - 10) / 9)) : 0 };
+        const leg = { i, crux: i === this.cruxLeg || (last && this.cruxLeg > i), split: i === this.splitLeg || (last && this.splitLeg > i), cruxOpts: this.lineCrux, n: last ? Math.max(1, Math.round((left - inPad[0] - 14) / 11)) : 0 };
         if (leg.crux) this.cruxLeg = i;
         if (leg.split) this.splitLeg = i;
-        const outPad = last ? (tu) => { const len = q2(AT.guard - q(...tu.o)); return len >= 4.5 && len <= 20 ? [len, 5] : null; } : (tu, r) => (q(...tu.o) < AT.guard - 35 ? [q2(r.range(5, 7)), 5] : null);
+        const outPad = last ? (tu) => { const len = q2(AT.guard - q(...tu.o)); return len >= 4.5 && len <= 20 ? [len, 5] : null; } : (tu, r) => (q(...tu.o) < AT.guard - 60 ? [q2(r.range(5, 7)), 5] : null);
         const inputs = { o, d: this.dir(1), y, water: AT.water, embed: { yRange: [1.5, 5], yEnd: last ? [AT.approach - 0.25, AT.approach + 0.25] : [2, 4.5], inPad, outPad, fillTo: (tu) => AT.guard - q(...tu.o) } };
-        const res = this.dress(yield* Zs.generate(legSpec(leg), inputs, { seed: this.seed, era: this.era }));
+        const spec = legSpec(leg), res = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
         this.legs.push(res);
         const op = res.route.parts.find((p) => p.role === 'out');
         o = F.at(q(...op.m.F.o) - op.len, 0); y = op.m.y0; inPad = [op.len, op.w];
@@ -281,7 +284,7 @@
     *guard() {
       const A = { o: this.F.at(AT.guard - 6, 0), y: AT.approach, len: 6 }, F = this.F;
       const inputs = { o: A.o, d: this.dir(1), y: A.y, water: AT.water, embed: { yRange: [1.5, 9], yEnd: [6, 8.5], inPad: [A.len, 5], outPad: () => [8, 8] } };
-      const res = this.dress(yield* Zs.generate(guardSpec(), inputs, { seed: this.seed, era: this.era }));
+      const spec = guardSpec(), res = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
       this.zones.guard = res;
       const dk = res.route.parts.find((p) => p.role === 'out'), s1 = F.s(...dk.m.F.o);
       this.deck = { s0: s1 - 8, s1, t0: -4, t1: 4, y: dk.m.y0, c: F.at(s1 - 4, 0) };
@@ -289,8 +292,8 @@
     *option(o) {
       const D = this.deck, F = this.F, spec = optSpec(o.place, o.side, this.cruxes[o.place]), q = F.s.bind(F), an = this.anchors.find((a) => a.place === o.place);
       const outPad = (tu) => { const len = q2(AT.quay + 4 - q(...tu.o)); return len >= 4.5 && len <= 18 && Math.abs(tu.d[0] - F.a[0]) + Math.abs(tu.d[1] - F.a[1]) < 1e-6 ? [len, 5] : null; };
-      const inputs = { o: D.c, d: this.across(o.side), y: D.y, water: AT.water, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [4, 8], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
-      this.zones[o.place] = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }));
+      const inputs = { o: D.c, d: this.across(o.side), y: D.y, water: AT.water, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [4, 5], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
+      this.zones[o.place] = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
     }
     // every zone made, in order
     all() { return [...this.legs, ...['guard', ...this.options.map((o) => o.place)].map((k) => this.zones[k]).filter(Boolean)]; }

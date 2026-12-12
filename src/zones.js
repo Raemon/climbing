@@ -61,7 +61,7 @@
   }
   // the parts of a route with what catches its misses: over the sea, its ladders and pontoon
   function parts(spec, route, r, inputs) {
-    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0) : [];
+    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0, spec) : [];
     return Object.assign({}, route, { parts: route.parts.concat(more) });
   }
 
@@ -142,6 +142,8 @@
         for (let pass = 0; pass <= (opts.strict ? 0 : REPAIRS); pass++) {
           let L = layers(spec, inputs, R, era, seed, k, opts, drop);
           yield 'claim';
+          // (layers that hold nothing change nothing: the greybox's proof stands)
+          if (!opts.mutate && !opts.strict && L.layers.every((x) => !x.boxes.length)) { done = { inst: R.inst, rep: R.rep, L, diff: [] }; break; }
           let inst = instance(spec, inputs, R.route, L.layers), d = yield* diffG(R.inst, inst, R.grid);
           if (d.length && !opts.strict) {
             const bad = [...new Set(d.map((x) => (x.src && x.src.startsWith('dress') ? 'dress' : x.src)).filter(Boolean))];

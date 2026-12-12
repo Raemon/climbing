@@ -367,7 +367,7 @@
   // where the catch is the sea: ladders of rungs up the face of each landing, from the water to its top, in front of
   // every miss (as W6 asks): one on the middle of the way and, on a broad top, one near each side. Under the crux, a
   // pontoon: what a miss falls fourteen metres onto, and the way out of the sea that leads nowhere.
-  function exits(route, r, water) {
+  function exits(route, r, water, spec) {
     const out = [];
     for (const p of route.parts) {
       if (p.kind !== 'move' || !isGap(p.v) || (p.crux && p.m.y0 - water >= 14)) continue;
@@ -384,10 +384,25 @@
         for (const [s0, t, dir, top] of ts) {
           const F = P.frame(p.F.at(s0, t), [dir * p.F.d[0], dir * p.F.d[1]]);
           for (let y = top - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) { const a = F.box(0, 0.07, -0.3, 0.3, y - 0.05, y); m.boxes.push({ a, kind: 'thin', role: 'rung' }); }
-          m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender' });
+          m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top } });
         }
       }
       out.push({ kind: 'exit', m: m.done({}, L, {}), of: p, lane: p.lane, id: p.id + 'x' });
+    }
+    // (spec.sides: up both sides of every low top a jump lands on, and of every pad, every eight metres or less, clear
+    // of its ends; never up a top a face climbs to, which they would be a way round)
+    // (and none past the crux: a swim there would be a way round it)
+    const cx = route.parts.findIndex((p) => p.crux), last = cx < 0 ? route.parts.length : cx;
+    if (spec && spec.sides) for (const p of route.parts.slice(0, last)) {
+      const pad = p.kind === 'pad', L = p.m.landing, F0 = pad ? p.m.F : p.F, len = L.s1 - L.s0;
+      if (!(pad || (p.kind === 'move' && isGap(p.v))) || L.y - water > 6 || len < 3.5) continue;
+      const m = new P.Move('exit', 'easy', {}, F0, { y: L.y, base: p.m.base }), n = Math.ceil(len / 5), hw = (L.w || 2) / 2;
+      for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
+        const sc = q2(L.s0 + (len * (i + 0.5)) / n), F = P.frame(F0.at(sc, (L.t || 0) + sd * hw), [sd * F0.n[0], sd * F0.n[1]]);
+        for (let y = L.y - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
+        m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, L.y), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: L.y } });
+      }
+      out.push({ kind: 'exit', m: m.done({}, L, {}), lane: p.lane, id: p.id + 'y' });
     }
     return out;
   }

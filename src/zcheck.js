@@ -614,6 +614,8 @@
         if (!e.inner.length || !inner[e.a] || e.kind !== 'move' || e.gap <= 0.05) continue;
         const mx = (e.from.x + e.to.x) / 2, mz = (e.from.z + e.to.z) / 2, u = G.under(mx, mz, Math.max(e.from.y, e.to.y));
         if (!u.water || u.h >= TU.waterFall) continue;
+        // (ahead: for a move made on the way through; any way out within reach for one made back or across)
+        const onward = fwd(e);
         if (u.h > 3.6 && u.floor > G.wy - 3) fail('Z7', 'shallow water (' + u.floor.toFixed(1) + ') under a fall of ' + u.h.toFixed(1));
         const s = G.nearWater(mx, mz);
         if (!s) continue;
@@ -626,7 +628,7 @@
           if (l < 0.5 || (dx * (px - mx) + dz * (pz - mz)) / (dl * l) >= Math.cos(Math.PI / 3)) ahead = true;
         }
         if (!near) fail('Z7', 'no way out of the sea within 6 m under the ' + cheapest(e.inner) + ' at ' + mx.toFixed(1) + ',' + mz.toFixed(1));
-        else if (!ahead) fail('Z7', 'the way out from under the ' + cheapest(e.inner) + ' at ' + mx.toFixed(1) + ',' + mz.toFixed(1) + ' is behind');
+        else if (!ahead && onward) fail('Z7', 'the way out from under the ' + cheapest(e.inner) + ' at ' + mx.toFixed(1) + ',' + mz.toFixed(1) + ' is behind');
       }
       for (const x of inst.exits || []) { report.exits.push(x); if (!x.mark) fail('Z7', 'a ' + x.kind + ' with nothing to see it by'); }
       const dry = G.reach([pin], false, ['Sw']), swims = G.edges.filter((e) => e.kind === 'swim' && inner[e.a] && e.inner.length && !dry[e.b]);

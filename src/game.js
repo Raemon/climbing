@@ -110,6 +110,8 @@
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
       const reg = (this.region = new PA.Region(this.run.seed, this.run.world));
+      // (8 ms a frame for the tiles while out over the sea's zones)
+      if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
       this.R.setTerrain(reg.T); this.R.tower = reg.tower;
@@ -629,6 +631,9 @@
         const p = this.player.pos;
         // rock about to be within a stride or two is grown before anything else, whatever it costs the frame
         const near = this.region.pending(p.x, p.z, 12);
+        // (the tiles under the way on ahead first)
+        const H = this.region.T.harbour;
+        if (H && H.ahead && (this.frameN = (this.frameN || 0) + 1) % 15 === 0) this.region.lookAhead(H.ahead(p.x, p.z));
         this.region.update(p.x, p.z, !this.region.settled ? 60 : near ? 24 : st === 'title' ? 10 : 5);
         if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
