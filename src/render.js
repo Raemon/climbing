@@ -181,9 +181,9 @@
       ridgeSnow: Math.max(L.snow || 0, P.tier >= 4 ? 0.7 : P.tier >= 3 ? 0.45 : 0.25), lampI: P.final ? 0 : 0.35 + 0.22 * P.tier, lampEl: lerp(0.07, 0.2, P.tier / 6),
       cloudY: extra && extra.cloudY !== undefined ? extra.cloudY : -100,
       haar: extra && extra.cloud ? [extra.cloud.lo, extra.cloud.hi, L.haarK === undefined ? 0.07 : L.haarK] : [-200, -190, 0],
-      landFog: L.landFog === undefined ? 0.4 : L.landFog,
+      landFog: L.landFog === undefined ? 0.4 : L.landFog, relief: L.relief === undefined ? 1 : L.relief, inkBoost: L.inkBoost || 1, moteN: L.moteN === undefined ? 1 : L.moteN,
       haarCol: LIN(L.haarCol || L.horizon).map((v, i) => lerp(v, LIN(L.sun)[i] * 0.4 + 0.5, L.haarCol ? 0 : 0.35)),
-      moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1), mSquash: M.squash, mBox: M.box, mMax: M.max, mNear: M.near || 0.5, mClear: M.clear && extra && extra.cloud ? 1 : 0,
+      moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1) * (L.moteK === undefined ? 1 : L.moteK), mSquash: M.squash, mBox: M.box, mMax: M.max, mNear: M.near || 0.5, mClear: M.clear && extra && extra.cloud ? 1 : 0,
     };
   }
   function blend(cur, tgt, k) {
@@ -471,13 +471,13 @@
         tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
-        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
+        uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
         uWob: { value: 0 }, uBoil: { value: 0 }, uLineVar: { value: 0 }, uPaper: { value: 0 }, uCanvas: { value: 0 }, uPaperCol: { value: new THREE.Color(1, 1, 1) },
         uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
-        uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK; varying vec2 vUv;
+        uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
         uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uInkK, uInkTint; uniform vec3 uPaperCol;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -587,10 +587,10 @@
             float yl = yy * uPoster, lv = (floor(yl) + step(th, fract(yl))) / uPoster;
             col = clamp(col * (lv / yy), 0.0, 1.0);
           }
-          vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede);
-          col = mix(col, lineCol, clamp(ink * 0.92 * uInkK, 0.0, 1.0));
+          vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
+          col = mix(col, lineCol, clamp(ink * 0.92 * uInkK * uInkBoost, 0.0, 1.0));
           float gap = behindAt(uv, zc, w * 2.4);
-          col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * (1.0 - ink));
+          col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
           // the paper it is drawn on: its colour under everything, its tooth, and for paint, the weave of the canvas
           if (uPaper > 0.0) {
             float g = sn2(pxs * 0.9) * 0.5 + sn2(pxs * 0.23 + 4.0) * 0.3 + sn2(pxs * vec2(0.05, 0.6) + 9.0) * 0.2;
@@ -637,7 +637,7 @@
       this.q = QUALITY[name]; this.qName = name;
       const sh = this.sun.shadow;
       if (sh.mapSize.x !== this.q.shadow) { sh.mapSize.set(this.q.shadow, this.q.shadow); if (sh.map) { sh.map.dispose(); sh.map = null; } }
-      this.motes.geometry.setDrawRange(0, Math.floor(1800 * this.q.motes));
+      this.motes.geometry.setDrawRange(0, Math.floor(1800 * this.q.motes * (this.cur ? this.cur.moteN : 1)));
       this.resize(this.cssW || 2, this.cssH || 2, this.dpr || 1, true);
     }
 
@@ -675,6 +675,7 @@
       this.exposure = c.exposure; this.grade.set(c.grade[0], c.grade[1], c.grade[2]); this.dark = c.dark;
       MU.uSize.value = c.mSize; MU.uDrift.value.set(c.mDrift[0], c.mDrift[1], c.mDrift[2]); MU.uSway.value = c.mSway; MU.uTwinkle.value = c.mTw; MU.uSquash.value = c.mSquash; MU.uBox.value = c.mBox; MU.uMax.value = c.mMax; MU.uNear.value = c.mNear; MU.uTop.value = c.haar[1] + 4; MU.uClear.value = c.mClear;
       MU.uCol.value.setRGB(c.moteCol[0], c.moteCol[1], c.moteCol[2]).multiplyScalar(c.mK);
+      if (this.motes) this.motes.geometry.setDrawRange(0, Math.floor(1800 * this.q.motes * c.moteN));
       this.waterMat.color.setRGB(c.abyss[0] * 0.45, c.abyss[1] * 0.5, c.abyss[2] * 0.5);
     }
     // the sky as seen by everything that reflects
@@ -1388,7 +1389,7 @@
       }
       const F = this.mFinal.uniforms;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
-      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62;
+      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;

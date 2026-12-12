@@ -179,9 +179,9 @@
       name: 'Above the Haar', tier: 4, alt: 90, like: 'glass', diff: [5, 7], low: { n: 0, to: 'h_heights' }, links: {},
       look: {
         zenith: hex(0x2f68b8), horizon: hex(0xeadcc4), abyss: hex(0xe6eaee), sun: hex(0xfff0d6), sunDir: [-0.55, 0.32, -0.77],
-        sunI: 2.9, amb: hex(0xa6b6cc), ambI: 0.95, ground: hex(0x9aa0a0), fog: 0.0045, fogFall: 0.004,
-        wall: hex(0x8c8478), plat: hex(0x9e968a), hold: hex(0xb0a898), far: hex(0x8a8274), trim: hex(0x5a3e28),
-        rock: 'granite', moss: 0.2, grass: hex(0xa4a254), soil: hex(0x7e6a50), accent: hex(0xe0a040), lichen: 0.35, flower: hex(0xf2efe0), snow: 0.1, veg: 'pine', vegN: 0.12, flowers: 0.15, falls: 0, flags: 0, ruins: 0,
+        sunI: 2.9, amb: hex(0xa6b6cc), ambI: 0.55, ground: hex(0x6e7474), fog: 0.0045, fogFall: 0.004, relief: 0.3, inkBoost: 1.4, moteK: 0.6, moteN: 0.35,
+        wall: hex(0x6a6359), plat: hex(0x7a7368), hold: hex(0x9a9282), far: hex(0x6a6358), trim: hex(0x5a3e28),
+        rock: 'granite', moss: 0.2, grass: hex(0x7a7840), soil: hex(0x5e4e3a), accent: hex(0xe0a040), lichen: 0.35, flower: hex(0xf2efe0), snow: 0.1, veg: 'pine', vegN: 0.12, flowers: 0.15, falls: 0, flags: 0, ruins: 0,
         motes: 'dust', moteCol: hex(0xfff2d4), stars: 0, clouds: true, grade: [1.03, 1.0, 0.97], exposure: 0.9, wet: 0.0, birds: 'swift',
       },
       audio: { root: 48, scale: [0, 2, 4, 6, 7, 9, 11, 12], tone: 'string', tempo: 0.8, wind: 0.6, gust: 0.5, water: 0, birds: 'swift', echo: 0.35 },
@@ -190,22 +190,22 @@
       name: 'The Heights', tier: 5, alt: 110, like: 'crown', diff: [6, 8], low: { n: 0, to: 'h_summit' }, links: {},
       look: {
         zenith: hex(0x2a4a8e), horizon: hex(0xf4c48a), abyss: hex(0xf0e2d0), sun: hex(0xffc888), sunDir: [-0.78, 0.14, -0.61],
-        sunI: 3.1, amb: hex(0x8090b4), ambI: 0.85, ground: hex(0xb89a7c), fog: 0.004, fogFall: 0.02,
-        wall: hex(0xa47c64), plat: hex(0xae8e74), hold: hex(0xbc9e84), far: hex(0x9a7c68), trim: hex(0x603c24),
-        rock: 'granite', moss: 0.1, grass: hex(0xc29c3c), soil: hex(0x8a5e3a), accent: hex(0xe0702a), lichen: 0.3, flower: hex(0xe8c41c), snow: 0.25, veg: 'none', vegN: 0, flowers: 0, falls: 0, flags: 0, ruins: 0,
+        sunI: 3.1, amb: hex(0x8090b4), ambI: 0.5, ground: hex(0x8a7058), fog: 0.004, fogFall: 0.02, relief: 0.3, inkBoost: 1.4, moteK: 0.6, moteN: 0.35,
+        wall: hex(0x7c5a46), plat: hex(0x866a54), hold: hex(0xa4866c), far: hex(0x745a48), trim: hex(0x603c24),
+        rock: 'granite', moss: 0.1, grass: hex(0x8e7432), soil: hex(0x664630), accent: hex(0xe0702a), lichen: 0.3, flower: hex(0xe8c41c), snow: 0.25, veg: 'none', vegN: 0, flowers: 0, falls: 0, flags: 0, ruins: 0,
         motes: 'dust', moteCol: hex(0xffe0b0), stars: 0.15, clouds: true, grade: [1.05, 1.0, 0.95], exposure: 0.9, wet: 0.0, birds: 'crow',
       },
       audio: { root: 45, scale: [0, 2, 4, 7, 9, 11, 12, 14], tone: 'horn', tempo: 0.8, wind: 0.75, gust: 0.65, water: 0, birds: 'crow', echo: 0.3 },
     },
     h_summit: {
       name: 'The Summit', tier: 6, alt: 125, final: true, like: 'summit', diff: [1, 1], low: { n: 0, to: null }, links: {},
-      look: Object.assign({}, PLACES.summit.look, { abyss: hex(0xeed6c8), clouds: true, stars: 0.6 }),
+      look: Object.assign({}, PLACES.summit.look, { abyss: hex(0xeed6c8), clouds: true, stars: 0.6, relief: 0.3, inkBoost: 1.3, moteN: 0.4 }),
       audio: PLACES.summit.audio,
     },
     // the tower on the summit (tower.js)
     h_tower: {
       name: 'The Signal Tower', tier: 6, alt: 200, like: 'summit', diff: [6, 8], low: { n: 0, to: null }, links: {},
-      look: Object.assign({}, PLACES.summit.look, { abyss: hex(0xeed6c8), clouds: true, stars: 0.6 }),
+      look: Object.assign({}, PLACES.summit.look, { abyss: hex(0xeed6c8), clouds: true, stars: 0.6, relief: 0.3, inkBoost: 1.3, moteN: 0.4 }),
       audio: PLACES.summit.audio,
     },
   });
