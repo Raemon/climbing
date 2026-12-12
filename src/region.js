@@ -71,6 +71,7 @@
     settle() {
       const sp = this.spawn;
       if (this.settled || this.pending(sp.x, sp.z, NEAR) || this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
+      if (this.ahead === this.auto) this.ahead = [];
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
       return (this.settled = true);
@@ -119,6 +120,7 @@
     // keep the tiles around (x, z) standing; grow for up to ms milliseconds. Returns true when nothing is left to grow.
     update(x, z, ms, reach) {
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
+      if (!this.settled && !this.ahead.length) this.ahead = (this.auto = this.route(x, z));
       ms = this.budget(x, z, ms);
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
