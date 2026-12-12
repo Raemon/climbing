@@ -3,7 +3,7 @@
 // usage: SEED=1013 VIEW=quay node test/probe.js test/p_town.js
 module.exports = async (page, shot) => {
   const seed = +process.env.SEED || 1013, view = process.env.VIEW || 'quay';
-  await page.evaluate((seed) => { PA.debug.run(seed); }, seed);
+  await page.evaluate(([seed, era]) => { PA.debug.run(seed, undefined, era); }, [seed, process.env.ERA]);
   const info = await page.evaluate((view) => {
     const T = PA.game.region.T, H = T.harbour, F = H.F, town = H.zones.get('town'), [qx, qz] = F.at(0, 0);
     const o = { q: [qx, 2.25 + 1.62, qz], a: F.a, b: F.b, lands: T.landmarks.map((L) => ({ zone: L.zone, cls: L.cls, x: L.x, y: L.y, z: L.z, top: L.top })) };

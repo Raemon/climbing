@@ -4,7 +4,7 @@
 // usage: SEED=1013 [ONLY=gardens,mine] node test/probe.js test/p_mid.js   (shots in test/out/mid_*.png)
 module.exports = async (page, shot) => {
   const seed = +process.env.SEED || 1013, only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  await page.evaluate((seed) => { PA.debug.run(seed); PA.debug.settle(); PA.debug.step(5); }, seed);
+  await page.evaluate(([seed, era]) => { PA.debug.run(seed, undefined, era); PA.debug.settle(); PA.debug.step(5); }, [seed, process.env.ERA]);
   const built = await page.evaluate(() => {
     const T = PA.game.region.T, M = T.harbour.zones.get('mid'), out = {};
     for (const [id, z] of M.zones) {

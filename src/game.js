@@ -102,14 +102,14 @@
       this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
       // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
-      this.run.era = this.run.world === 'haar' && PA.eraOf ? PA.eraOf(this.run.seed) : null;
+      this.run.era = this.run.world === 'haar' && PA.eraOf ? this.forceEra || PA.eraOf(this.run.seed) : null;
       const te = root.document && root.document.getElementById('title-era');
       if (te) te.textContent = this.run.era ? 'The Haar · ' + PA.era(this.run.era).name : '';
       this.resume = resume || null;
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
-      const reg = (this.region = new PA.Region(this.run.seed, this.run.world));
+      const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
@@ -953,7 +953,7 @@
         view(px, py, pz, tx, ty, tz, fov) { const c = g.R.camera; c.position.set(px, py, pz); c.lookAt(tx, ty, tz); c.fov = fov || 40; c.updateProjectionMatrix(); c.updateMatrixWorld(); const s = Object.assign({}, g.lastS, { dt: 0, marks: [null, null], distress: 0, pulse: 0, first: false, hideHead: false }); g.R.frame(s); c.rotation.order = 'YXZ'; },
         hand(i) { const h = g.R.hands.hands[i]; return [h.pos.x, h.pos.y, h.pos.z]; },
         third(on) { if ((g.set.view === 'third') !== !!on) g.toggleView(); },
-        run(seed, world) { g.manual = true; g.newRun(seed, undefined, world); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
+        run(seed, world, era) { g.manual = true; g.forceEra = era || null; g.newRun(seed, undefined, world); const sp = g.region.spawn; g.region.update(sp.x, sp.z, Infinity, 5); g.region.settle(); g.placeAtStart(); g.drain(true); g.free = true; g.wantPlay = true; g.play(); g.fade = 0; g.fadeTo = 0; },
         info() { const p = g.player; return { state: g.state, mode: p.mode, pos: [p.pos.x, p.pos.y, p.pos.z], stamina: p.stamina, cold: p.cold, ground: p.onGround, hands: p.hands.map((h) => h.state), place: g.chunk.place.id, alt: g.altitude(), chunks: g.region.chunks.length, building: g.R.jobs.length }; },
         chunk() { return g.chunk; },
         keep() { return g.keep(); },

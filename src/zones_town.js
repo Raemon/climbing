@@ -632,6 +632,14 @@
     // a door on the face to the sea, dark
     const dt = sn((b0 + b1) / 2 - 0.5);
     put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), cell('plate', 5));
+    // (in Ruin, a shell: the floors gone, into the cellar in some, the door open, fireweed inside)
+    if (B.ruin && a1 - a0 >= 3 && b1 - b0 >= 3) {
+      const h = PA.hashInt(Math.round(a0 * 2) * 7919 + Math.round(b0 * 2), B.seed), fl = qd(Math.max(0.75, g0 - (h & 1 ? 2.25 : 0)));
+      put(box(a0 + 0.5, a1 - 0.5, b0 + 0.5, b1 - 0.5, fl, top + 3), AIR);
+      put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), AIR);
+      const [x, z] = F.at((a0 + a1) / 2, (b0 + b1) / 2);
+      PA.KitRuin.weeds((p) => B.prop(p), x, fl, z, 1.4, h);
+    }
     if (roof === 'pitched') {
       const along = a1 - a0 >= b1 - b0, n = Math.floor((along ? b1 - b0 : a1 - a0) / 2 / XZ);
       for (let j = 0; j < n; j++) {
