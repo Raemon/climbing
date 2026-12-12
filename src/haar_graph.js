@@ -53,7 +53,7 @@
     P('tree', 'The Signal Mast', 3, 4, 'truss', 'LCR', ['F', 'Ba', 'Dy', 'Cr', 'LJ'], L(['LJ', 'Dy', 'Ba']), [240, 360], [4, 4], [30, 18], A('mast', [10, 38, 10], 'lattice')),
     P('organ', 'The Crusher', 3, 4, 'field', 'LCR', ['H', 'C', 'K', 'Cr', 'LJ'], L(['LJ', 'H', 'Ba']), [240, 360], [4, 4], [30, 18], A('block', [18, 16, 14], 'crusher')),
     P('piers', 'The Launch Piers', 3, 4, 'line', 'LCR', ['C', 'H', 'V', 'Ba', 'WR', 'LJ', 'Cr'], L(['WR', 'LJ', 'Ba']), [240, 360], [4, 4], [30, 18], A('deck', [30, 10, 8], 'pier-scaffold')),
-    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'WJ', 'Dy', 'F']), [240, 360], [4, 4], [30, 18], A('drum', [12, 12, 8], 'drum')),
+    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'Dy', 'F']), [240, 360], [4, 4], [30, 18], A('drum', [12, 12, 8], 'drum')),
     P('tors', 'The Weather Station', 3, 5, 'field', 'LCR', ['H', 'C', 'Cr', 'LJ', 'K'], L(['F', 'LJ', 'H']), [240, 360], [4, 4], [30, 18], A('lamp', [6, 20, 6], 'anemometer')),
     P('sledge', 'The Ballast Stair', 3, 5, 'line', 'LCR', ['C', 'K', 'V', 'Sb', 'F'], L(['F', 'Ba', 'Dy']), [240, 360], [4, 4], [24, 18], A('jib', [20, 18, 6], 'chute-gantry')),
     P('slabs', 'The Survey Tramway', 3, 6, 'line', 'LCR', ['Sb', 'K', 'Ba', 'Lo', 'F', 'LJ'], L(['Ba', 'F', 'LJ']), [240, 360], [4, 4], [30, 16], A('line', [30, 10, 4], 'tramway-trestle')),
