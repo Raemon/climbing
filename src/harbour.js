@@ -352,6 +352,8 @@
       let s = quay.s1;
       for (let i = 0; i < n; i++) {
         const s1 = i === n - 1 ? tower.s0 : s + d;
+        // (no room for a house: the tower stands at the quay)
+        if (s1 - s <= XZ) break;
         out.push({ s0: s, s1, t0: tower.t0, t1: tower.t1, top: qz(quay.top + ((tower.top - quay.top) * (i + 1)) / (n + 1)), move: 'climb' });
         s = s1;
       }
