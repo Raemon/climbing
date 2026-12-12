@@ -130,6 +130,12 @@
       if (!C.has(key)) C.set(key, this.course(si, sj, PA.hashInt(this.seed, si * 7919 + sj * 104729)));
       return C.get(key);
     },
+    // (the same, a slice at a time: what warm() works out)
+    *courseWarm(si, sj) {
+      const key = si + ',' + sj, C = this.courses || (this.courses = new Map());
+      if (!C.has(key)) { const K = yield* this.courseG(si, sj, PA.hashInt(this.seed, si * 7919 + sj * 104729)); if (!C.has(key)) C.set(key, K); }
+      return C.get(key);
+    },
 
     // whether the course C can go on its site, with what is built there already (out). (Where it was laid it was
     // already kept clear of everything that could be in its way: see course.)
@@ -172,9 +178,9 @@
       const turn = (i, j) => (i & 1) + 2 * (j & 1), mine = turn(si, sj);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
         if (turn(si + a, sj + b) < mine) yield* this.warmCourse(si + a, sj + b);
-        if (!this.has('ledges', si + a, sj + b)) { this.ledgeAt(si + a, sj + b); yield; }
+        if (!this.has('ledges', si + a, sj + b)) { yield* this.ledgeWarm(si + a, sj + b); yield; }
       }
-      this.courseAt(si, sj);
+      yield* this.courseWarm(si, sj);
       yield;
     },
 
@@ -266,7 +272,8 @@
       return C.hw > 0 && Math.abs(C.off) < C.hw + m;
     },
 
-    course(si, sj, seed) {
+    course(si, sj, seed) { const it = this.courseG(si, sj, seed); for (;;) { const s = it.next(); if (s.done) return s.value; } },
+    *courseG(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const place = T.stretchAt(cx, T.height(cx, cz), cz);
       if (place === 'summit') return null;
@@ -291,7 +298,9 @@
       // (a few tries at a riser, then the full count on the open ground, where a kind that will not lie here after a
       // few tries gives way to another)
       const NF = foot ? (on ? 8 : 5) : 0, N = NF + (on ? 24 : 10), turn = on ? 8 : 5;
+      let tq = Date.now();
       for (let tries = 0; tries < N; tries++) {
+        if (Date.now() - tq > 8) { yield; tq = Date.now(); }
         if (tries === NF && foot) { foot = false; kind = pick(false); }
         else if (!foot && tries > NF && (tries - NF) % turn === 0) kind = pick(false, true);
         const near = on && (foot ? tries < NF : tries - NF < 16);

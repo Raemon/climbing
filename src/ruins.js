@@ -161,7 +161,7 @@
       const m = 26, si0 = Math.floor((x0 - m) / SITE), si1 = Math.floor((x1 + m) / SITE), sj0 = Math.floor((z0 - m) / SITE), sj1 = Math.floor((z1 + m) / SITE);
       // (first what the land lays out over the ground all of those look at: the Fells' crossings)
       if (this.T.warmLand) yield* this.T.warmLand(x0 - m - 7 * SITE, z0 - m - 7 * SITE, x1 + m + 7 * SITE, z1 + m + 7 * SITE);
-      for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { this.ledgeAt(si, sj); yield; }
+      for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { yield* this.ledgeWarm(si, sj); yield; }
       if (this.T.courses) for (let si = si0 - 2; si <= si1 + 2; si++) for (let sj = sj0 - 2; sj <= sj1 + 2; sj++) yield* this.warmCourse(si, sj);
       for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { this.site(si, sj); yield; }
     }
@@ -748,11 +748,20 @@
       if (!C.has(key)) C.set(key, this.ledge(si, sj, PA.hashInt(this.seed, si * 7919 + sj * 104729)));
       return C.get(key);
     }
-    ledge(si, sj, seed) {
+    // (the same, a slice at a time: what warm() works out)
+    *ledgeWarm(si, sj) {
+      const key = si + ',' + sj, C = this.ledges || (this.ledges = new Map());
+      if (!C.has(key)) { const L = yield* this.ledgeG(si, sj, PA.hashInt(this.seed, si * 7919 + sj * 104729)); if (!C.has(key)) C.set(key, L); }
+      return C.get(key);
+    }
+    ledge(si, sj, seed) { const it = this.ledgeG(si, sj, seed); for (;;) { const s = it.next(); if (s.done) return s.value; } }
+    *ledgeG(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0x1ed6e)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const place = T.summit ? T.stretchAt(cx, T.height(cx, cz), cz) : 'cistern';
       if (!r.chance(LEDGES[place] || 0.4)) return null;
+      let tq = Date.now();
       for (let tries = 0; tries < 40; tries++) {
+        if (Date.now() - tq > 8) { yield; tq = Date.now(); }
         let x = (si + r.range(0.2, 0.8)) * SITE, z = (sj + r.range(0.2, 0.8)) * SITE;
         if (this.inField(x, z)) continue;
         let g = this.ground(x, z);

@@ -380,6 +380,10 @@
     const f = Ruins.prototype[m];
     if (f) Ruins.prototype[m] = function (si, sj, seed) { return atSea(this.T, si, sj) ? null : f.call(this, si, sj, seed); };
   }
+  for (const m of ['ledgeG', 'courseG']) {
+    const f = Ruins.prototype[m];
+    if (f) Ruins.prototype[m] = function* (si, sj, seed) { return atSea(this.T, si, sj) ? null : yield* f.call(this, si, sj, seed); };
+  }
   // (nor the courses round a site at sea to keep clear of)
   const wc = Ruins.prototype.warmCourse;
   if (wc) Ruins.prototype.warmCourse = function* (si, sj) { if (atSea(this.T, si, sj)) { this.courseAt(si, sj); return; } yield* wc.call(this, si, sj); };
