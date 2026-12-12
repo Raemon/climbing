@@ -82,6 +82,51 @@
     return L;
   }
 
+  // A landmark on its ground (height(x, z)): its foot no lower than the highest ground under it nor more than three
+  // metres over it, on a brick plinth down into the lowest where the ground falls away under it
+  const footOf = (L) => L.solids.filter((q) => q.a[1] <= L.y + 0.6 && q.a[4] > L.y);
+  const under = (foot, height) => {
+    let lo = 1e9, hi = -1e9;
+    for (const q of foot) for (let x = q.a[0] + 0.25; x < q.a[3]; x += 0.5) for (let z = q.a[2] + 0.25; z < q.a[5]; z += 0.5) { const g = height(x, z); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+    return [lo, hi];
+  };
+  function seat(L, height) {
+    if (L.plinth) { const p = L.plinth; L.solids = L.solids.filter((q) => !(q.m === 'brick' && q.a[1] === p[1] && q.a[4] === p[4])); L.plinth = null; }
+    if (L.plinths) { const ps = new Set(L.plinths.map((p) => p.join())); L.solids = L.solids.filter((q) => !ps.has(q.pier)); }
+    const foot = footOf(L);
+    if (!foot.length) return L;
+    const [, hi] = under(foot, height), y0 = Math.ceil(Math.max(hi, L.y) * 4) / 4, dy = y0 - L.y;
+    L.solids = L.solids.map((q) => Object.assign({}, q, { a: [q.a[0], q.a[1] + dy, q.a[2], q.a[3], q.a[4] + dy, q.a[5]] }));
+    L.glows = L.glows.map((g) => Object.assign({}, g, { y: g.y + dy })); L.smoke = (L.smoke || []).map((g) => Object.assign({}, g, { y: g.y + dy }));
+    L.top += dy; L.y = y0;
+    if (L.kit) L.kit = Object.assign({}, L.kit, { frame: [L.kit.frame[0], L.kit.frame[1], L.kit.frame[2] + dy, L.kit.frame[3]] });
+    // (a pier of brick under each foot down to the lowest ground under it; under a long foot, legs six metres apart)
+    L.plinths = [];
+    const pier = (x0, z0, x1, z1) => {
+      const [lo] = under([{ a: [x0, 0, z0, x1, 0, z1] }], height);
+      if (y0 - lo > 0.5) L.plinths.push([Math.floor(x0 * 2) / 2, Math.floor(lo * 4) / 4 - 1, Math.floor(z0 * 2) / 2, Math.ceil(x1 * 2) / 2, y0, Math.ceil(z1 * 2) / 2]);
+    };
+    for (const q of footOf(L)) {
+      const a = q.a, wx = a[3] - a[0], wz = a[5] - a[2];
+      if (Math.max(wx, wz) <= 8) { pier(a[0], a[2], a[3], a[5]); continue; }
+      const along = wx > wz, len = along ? wx : wz, n = Math.max(2, Math.round(len / 6) + 1), w = Math.min(1.5, along ? wz : wx);
+      for (let k = 0; k < n; k++) {
+        const u = (along ? a[0] : a[2]) + ((len - 1) * k) / (n - 1), c = along ? (a[2] + a[5]) / 2 : (a[0] + a[3]) / 2;
+        if (along) pier(u, c - w / 2, u + 1, c + w / 2); else pier(c - w / 2, u, c + w / 2, u + 1);
+      }
+    }
+    for (const p of L.plinths) for (const a of split(p)) L.solids.push({ a, m: 'brick', tone: 0, pier: p.join() });
+    if (!L.plinths.length) L.plinths = null;
+    return L;
+  }
+
+
+  // whether a landmark stands on its ground as seat() puts it (or out in the water)
+  function seated(L, height) {
+    const foot = footOf(L), [lo, hi] = under(foot, height), bottom = Math.min(...L.solids.map((q) => q.a[1]));
+    return { ok: !foot.length || lo <= 0.5 || (bottom <= lo + 0.5 && L.y >= hi - 0.25), y: L.y, bottom, lo, hi };
+  }
+
   // The kit object a planner's anchor is in an era, and where it stands: { kind, seed, P, frame: [x, z, y, a] }; a zone
   // builds that object there (PA.KitIron.build(kind, seed, P) in PA.KitIron.frame(...frame)) and it is the landmark.
   // Its broad side faces the anchor's fork; it stands centred on the anchor. Null in the greybox era or with no kit.
@@ -311,5 +356,5 @@
     return { anchors, forks: [eye] };
   }
 
-  PA.Land = { make, kitOf, SHAPES, split, sil, iou, axes, fogT, fogOf, contrast, visible, check, provisional, TONES, TILE, RW, RH };
+  PA.Land = { make, seat, seated, kitOf, SHAPES, split, sil, iou, axes, fogT, fogOf, contrast, visible, check, provisional, TONES, TILE, RW, RH };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
