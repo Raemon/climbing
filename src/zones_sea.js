@@ -84,9 +84,9 @@
   //   the far wing and onto the quay.
   const OPT = {
     crane: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.4 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 4, C: 1, V: 1, K: 0.5 }, arms: [[E('C'), E('H')], [E('Ba'), E('C')], [E('K'), E('LJ', 'mid'), E('H')], [E('H'), E('C'), E('H', 'mid')], [E('V'), E('H'), E('C')], [E('LJ', 'mid'), E('V'), E('V')], [E('H'), E('LJ', 'mid'), E('K')]] },
-    container: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.5 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 3, C: 1.5, V: 1.5, K: 0.5 }, arms: [[E('C'), E('H')], [E('K'), E('LJ', 'mid')], [E('V'), E('H'), E('C')], [E('H'), E('C'), E('H', 'mid')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('LJ', 'mid')], [E('H'), E('H'), E('C')]] },
-    spit: { after: [1, 2, 0, 1], high: 15, low: [0.75, 11], lowEnd: [4.5, 10], first: (r) => (r ? E(r.pick(['H', 'H', 'V', 'C']), 'mid') : E('H', 'mid')), cruxOpts: ['Ba', 'LJ'], W: { H: 3, LJ: 3, V: 1.5, C: 1.5 }, arms: [[E('C'), E('H')], [E('H'), E('LJ', 'mid'), E('C')], [E('H'), E('V'), E('C')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('H')], [E('C'), E('LJ', 'mid'), E('H', 'mid')], [E('V'), E('LJ', 'mid'), E('V'), E('H')], [E('H', 'mid'), E('C')]] },
-    graving: { lift: true, after: [1, 3, 0, 2], high: 14.5, low: [0.75, 10], lowEnd: [4.5, 9.25], first: () => ({ k: 'e', v: 'Ro', band: 'easy' }), cruxOpts: ['Ro'], W: { H: 3, LJ: 2, V: 2, C: 2, Cr: 1 }, arms: [[E('Cr'), E('C')], [E('Ba'), E('C')], [E('V'), E('H'), E('C')], [E('C'), E('Cr'), E('H')]] },
+    container: { lift: ['C', 'V', 'H', 'K', 'LJ'], after: [1, 3, 0, 2], high: 15.5, low: [0.75, 11.5], lowEnd: [4.5, 10.25], first: () => RO(), cruxOpts: ['LJ'], W: { H: 3, LJ: 3, C: 1.5, V: 1.5, K: 0.5 }, arms: [[E('C'), E('H')], [E('K'), E('LJ', 'mid')], [E('V'), E('H'), E('C')], [E('H'), E('C'), E('H', 'mid')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('LJ', 'mid')], [E('H'), E('H'), E('C')], [E('C'), E('V'), E('LJ', 'mid'), E('LJ', 'mid')], [E('K'), E('H', 'mid'), E('LJ')]] },
+    spit: { lift: ['C', 'V', 'H', 'LJ'], after: [1, 2, 0, 1], high: 15, low: [0.75, 11], lowEnd: [4.5, 10], first: () => RO(), cruxOpts: ['Ba', 'LJ'], W: { H: 3, LJ: 3, V: 1.5, C: 1.5 }, arms: [[E('C'), E('H')], [E('H'), E('LJ', 'mid'), E('C')], [E('H'), E('V'), E('C')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('H')], [E('C'), E('LJ', 'mid'), E('H', 'mid')], [E('V'), E('LJ', 'mid'), E('V'), E('H')], [E('H', 'mid'), E('C')], [E('C'), E('H'), E('H', 'mid'), E('LJ', 'mid')], [E('LJ', 'mid'), E('V'), E('H')]] },
+    graving: { lift: true, after: [1, 3, 0, 2], high: 14.5, low: [0.75, 10], lowEnd: [4.5, 9.25], first: () => ({ k: 'e', v: 'Ro', band: 'easy' }), cruxOpts: ['Ro'], W: { H: 3, LJ: 2, V: 2, C: 2 }, arms: [[E('H'), E('C')], [E('Ba'), E('C')], [E('V'), E('H'), E('C')], [E('C'), E('LJ', 'mid'), E('H')], [E('V'), E('V'), E('H', 'mid')]] },
   };
   // two arms of a split that can climb to one height (within a metre and a half down and 3 m up, as embed asks)
   const sums = (arm) => arm.reduce((S, n) => { const out = new Set(); for (const a of S) for (const d of Gr().domain(n.v, n.band)) out.add(Math.round((a + d.dy) * 4) / 4); return out; }, new Set([0]));
@@ -109,7 +109,7 @@
         // (the middle way on heads in from the first: fewer low moves, or it is past the quay before its crux)
         const n0 = side ? r.int(1, 2) : 1, n1 = side ? r.int(O.after[2], O.after[3]) : r.int(0, 1);
         const before = lowE(n0), tail = v === 'Ro' ? [{ k: 'turn', side: -so }] : [E('C'), ...r.pick([[RO(), RO()], [RO(), E('H', 'mid'), RO()], [RO(), E('LJ', 'mid'), RO()]])];
-        return fix([O.first(r), ...(O.lift ? [E('C')] : []), ...before.slice(O.lift ? 1 : 0), ...turn, ...mid, split, ...(r.next() < 0.3 ? [{ k: 'rest' }] : []), ...lowE(n1), ...(r.next() < 0.4 ? [{ k: 'rest' }] : []), ...wr, { k: 'climb' }, ...(v === 'Ro' ? [{ k: 'turn', side: so }] : []), { k: 'commit' }, { k: 'crux', v, band: 'hard', len: v === 'Ro' ? 10 : undefined }, ...tail, { k: 'fill', min: 12 }]);
+        return fix([O.first(r), ...(O.lift ? [E(O.lift === true ? 'C' : r.pick(O.lift))] : []), ...before.slice(O.lift ? 1 : 0), ...turn, ...mid, split, ...(r.next() < 0.3 ? [{ k: 'rest' }] : []), ...lowE(n1), ...(r.next() < 0.4 ? [{ k: 'rest' }] : []), ...wr, { k: 'climb' }, ...(v === 'Ro' ? [{ k: 'turn', side: so }] : []), { k: 'commit' }, { k: 'crux', v, band: 'hard', len: v === 'Ro' ? 10 : undefined }, ...tail, { k: 'fill', min: 12 }]);
       },
     };
     s.canonical = (inputs) => {
@@ -179,6 +179,12 @@
         if (b.kind === 'thin' || Math.abs(a[4] - p.m.landing.y) > 1e-6 || len < 3) { out.push(b); continue; }
         const bowE = h & 1 ? sg : -sg, rk = { [bowE]: 1.6, [-bowE]: 0.8 }, cap = { [bowE]: Math.min(4, q2(len * 0.35)), [-bowE]: Math.min(2, q2(len * 0.2)) };
         for (const e of [-1, 1]) if (!free(a, ax, e)) cap[e] = 0;
+        // (and short of every ladder up its sides: their rungs on plating to the water)
+        const o = 2 - ax;
+        for (const q of thin) if (q[ax] < a[ax + 3] && q[ax + 3] > a[ax] && (Math.abs(q[o] - a[o + 3]) < 0.2 || Math.abs(q[o + 3] - a[o]) < 0.2 || Math.abs(q[o] - a[o]) < 0.2 || Math.abs(q[o + 3] - a[o + 3]) < 0.2)) for (const e of [-1, 1]) {
+          const d = e > 0 ? a[ax + 3] - q[ax + 3] : q[ax] - a[ax];
+          cap[e] = Math.max(0, Math.min(cap[e], Math.floor((d - 0.5) / 0.5) * 0.5));
+        }
         if (!cap[1] && !cap[-1]) { out.push(b); continue; }
         const yk = a[4] - 0.5, rows = [[yk, a[4], 0, 0]];
         for (let y = yk; y > a[1] + 1e-6; y -= 0.25) {
