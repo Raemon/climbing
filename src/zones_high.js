@@ -705,6 +705,8 @@
       for (const R of Zs.emit(res, Tt)) pcs.push(R);
       for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R); }
       res.pieces = pcs.length;
+      // (what only the making needed let go: the reservations and the greybox)
+      res.grid = null; res.greybox = null; res.greyReport = null;
       this.zones.set(n.id, res);
     }
     // the ruins of a site: the high zones' pieces there (each zone made when first wanted near it)
