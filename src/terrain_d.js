@@ -16,7 +16,7 @@
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 2;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 4;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
@@ -51,10 +51,24 @@
     // options up the island from the quay)
     lands() {
       if (!PA.Land) return [];
+      // (the town's and the first tier's from zones_town.js / zones_hill.js where they can be had, else the provisional)
       const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : (PA.ZonesTown && this.graph && PA.ZonesTown.lands(this)) || PA.Land.provisional(this, PA.PLACES.harbour.look);
-      this.forks = P.forks;
-      return P.anchors.map((A) => PA.Land.make(A, this.era));
+      const sea = this.harbour && this.harbour.lands ? this.harbour.lands() : { anchors: [], forks: [] };
+      // (and the second and third tiers' and the Gauge's, from the planner's anchors: zones_mid.js)
+      const mid = PA.ZonesMid && this.graph ? PA.ZonesMid.anchors(this) : { anchors: [], forks: [] };
+      this.forks = sea.forks.concat(P.forks, mid.forks);
+      return sea.anchors.concat(P.anchors, mid.anchors).map((A) => PA.Land.make(A, this.era)).concat(PA.ZonesHigh ? PA.ZonesHigh.landmarks(this) : []);
     }
+    // the sea's zones, made a slice at a time before the tiles near them are grown
+    *tile(tx, tz) {
+      const TL = PA.Terrain.TILE, m = 60;
+      if (this.harbour && this.harbour.warm) yield* this.harbour.warm(tx * TL - m, tz * TL - m, (tx + 1) * TL + m, (tz + 1) * TL + m);
+      return yield* super.tile(tx, tz);
+    }
+    // the run's end while the Haar is being built: the Fold's (zones_hill.js sets it) where there is one, further up
+    // the island; else Fish Quay's lamp
+    get finish() { return this._finish || (this.harbour ? this.harbour.finish : null); }
+    set finish(f) { this._finish = f; }
     // the landmarks stand in for the waymarks (the Fells' search still runs, for the ground it shapes)
     findMarks(r) { super.findMarks(r); return (this.marks = []); }
 
@@ -94,8 +108,9 @@
 
     placeAt(x, y, z) {
       const p = this.stretchAt(x, y, z);
-      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return 'shoals';
-      return NAME[p] || p;
+      const iron = this.harbour && this.harbour.era === 'I';
+      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? 'h_I_shoals' : 'shoals';
+      return iron && p === 'cistern' ? 'h_I_harbour' : NAME[p] || p;
     }
     // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
     stretchAt(x, y, z) {

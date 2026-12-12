@@ -50,7 +50,7 @@
     }
     const crux = route.crux.map((p) => {
       const m = p.m, L = m.landing, a = p.F.at(-0.75, 0), b = p.F.at(Math.min(L.s1 - 0.5, L.s0 + 1), L.t || 0);
-      return { verb: p.v, region: !!p.danger, move: moves.findIndex((x) => x.part === p), from: [a[0], m.y0, a[1]], to: [b[0], L.y, b[1]], holds: m.boxes.filter((x) => x.kind === 'thin').map((x) => x.a).concat([p.F.box(L.s0 - 0.3, L.s0 + 0.2, (L.t || 0) - (L.w || 2) / 2 - 0.1, (L.t || 0) + (L.w || 2) / 2 + 0.1, L.y - 0.3, L.y + 0.1)], p.danger || []), group: route.crux.length > 1 ? 0 : undefined };
+      return { verb: p.v, region: !!p.danger, move: moves.findIndex((x) => x.part === p), from: [a[0], m.y0, a[1]], to: [b[0], L.y, b[1]], holds: m.boxes.filter((x) => x.kind === 'thin').map((x) => x.a).concat(p.v === 'Lo' ? [p.F.box(-0.3, 0.3, -(L.w || 3) / 2, (L.w || 3) / 2, m.y0 - 0.2, m.y0 + 0.1)] : [], p.danger ? [p.F.box(L.s0 - 0.3, L.s0 + 0.2, (L.t || 0) - (L.w || 2) / 2 - 0.1, (L.t || 0) + (L.w || 2) / 2 + 0.1, L.y - 0.3, L.y + 0.1)] : [], p.danger || []), group: route.crux.length > 1 ? 0 : undefined };
     });
     const io = (q) => [q[0], q[2], q[1]], forced = (spec.forceable || []).filter((v) => route.der && route.der.nodes.every((n) => n.k !== 'split') && route.parts.some((p) => p.v === v && p.kind === 'move' && Gr.isFace(v)));
     return {
@@ -61,13 +61,21 @@
   }
   // the parts of a route with what catches its misses: over the sea, its ladders and pontoon
   function parts(spec, route, r, inputs) {
-    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0) : spec.catches ? spec.catches(route, r, inputs) : [];
-    return Object.assign({}, route, { parts: route.parts.concat(more) });
+    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0, spec) : spec.catches ? spec.catches(route, r, inputs) : [];
+    const rt = Object.assign({}, route, { parts: route.parts.concat(more) });
+    if (spec.shape) spec.shape(rt, inputs);
+    return rt;
   }
 
   // where the turtle starts, and what the tops stand on: the sea floor (inputs.base, or 4 m under the water) or 20 m
   // under the start
-  const embedOpts = (spec, inputs) => ({ o: inputs.o, d: inputs.d, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 });
+  const embedOpts = (spec, inputs) => Object.assign({ o: inputs.o, d: inputs.d, to: inputs.to, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 }, inputs.embed);
+
+  // what a route keeps clear of: its anchor's solids, and inputs.keep (the boxes of the zones beside it, as made)
+  const keep = (grid, inputs) => {
+    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
+    for (const a of inputs.keep || []) grid.reserve('keep', a, 'ko');
+  };
 
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
@@ -75,15 +83,15 @@
     const derive = spec.derive || Gr.derive;
     for (let k = 0; k < (spec.tries || TRIES); k++) {
       const S = streams(seed, spec, 'G', k), grid = new P.Grid(), eo = embedOpts(spec, inputs);
-      if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
-      // (where the zone is fitted to its ground: embedded where it starts, then again where that puts it; the place may
-      // ask for a rise to fit the ground better, twice at most)
+      keep(grid, inputs);
+      // (where the zone is fitted to its ground (spec.fit): embedded where it starts, then again where that puts it; the
+      // fit may ask for a rise to fit the ground better, twice at most; a derive hook is handed that rise as its pin)
       let pin;
-      if (spec.place) {
+      if (spec.fit) {
         let at = null;
         for (let it = 0; it < 3; it++) {
           const S0 = streams(seed, spec, 'G', k), rt0 = Gr.embed(derive(spec, S0.derive, pin), spec, S0.embed, new P.Grid(), eo);
-          at = rt0 && spec.place(rt0, inputs, eo, it);
+          at = rt0 && spec.fit(rt0, inputs, eo, it);
           if (at && at.rise !== undefined) { pin = at.rise; at = null; continue; }
           break;
         }
@@ -95,7 +103,7 @@
       if (!rt) { log.push({ k, stage: 'embed' }); continue; }
       const route = parts(spec, rt, S.embed, inputs), inst = instance(spec, inputs, route);
       if (opts.mutate) opts.mutate(inst, 'route', k);
-      const rep = Z.check(inst);
+      const rep = yield* Z.checkG(inst);
       yield 'zcheck';
       log.push({ k, stage: 'zcheck', ok: rep.ok, failures: rep.failures.slice(0, 4) });
       if (rep.ok) return { route, der, grid, inst, rep, k };
@@ -107,12 +115,12 @@
   // objects claimed round the route and the dress, each through the mask (cells the route reserves or fills are left
   // as they were); props in a no-new-hold volume only where they are high (decorHigh) or collidable
   function layers(spec, inputs, R, era, seed, k, opts, drop) {
-    const K = kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
+    const K = (spec.kit && spec.kit(era)) || (spec.kits && spec.kits[era]) || kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
     const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k));
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
       for (const b of o.boxes) objects.boxes.push(Object.assign(b, { src: o.id }));
-      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', src: o.id, extra: true });
+      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', ekind: t.kind, src: o.id, extra: true });
     }
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
@@ -141,7 +149,8 @@
       // the canonical instance (v3's skeleton for the place): the greybox of a fixed derivation
       canonical = true;
       const route = spec.canonical(inputs), inst = instance(spec, inputs, route);
-      R = { route, der: route.der, grid: route.grid, inst, rep: Z.check(inst), k: -1 };
+      yield 'canonical';
+      R = { route, der: route.der, grid: route.grid, inst, rep: yield* Z.checkG(inst), k: -1 };
       yield 'canonical';
     }
     const res = { spec, inputs, seed, era, gen: GEN_VERSION, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, log, repairs: 0, objects: [], props: [], paint: [] };
@@ -154,15 +163,22 @@
       for (let k = 0; k < (opts.strict ? 1 : CLAIMS) && !done; k++) {
         const drop = [];
         for (let pass = 0; pass <= (opts.strict ? 0 : REPAIRS); pass++) {
-          let L = layers(spec, inputs, R, era, seed, k, opts, drop), inst = instance(spec, inputs, R.route, L.layers), d = diff(R.inst, inst, R.grid);
+          let L = layers(spec, inputs, R, era, seed, k, opts, drop);
+          yield 'claim';
+          // (layers that hold nothing change nothing: the greybox's proof stands)
+          if (!opts.mutate && !opts.strict && L.layers.every((x) => !x.boxes.length)) { done = { inst: R.inst, rep: R.rep, L, diff: [] }; break; }
+          let inst = instance(spec, inputs, R.route, L.layers), d = yield* diffG(R.inst, inst, R.grid);
           if (d.length && !opts.strict) {
             const bad = [...new Set(d.map((x) => (x.src && x.src.startsWith('dress') ? 'dress' : x.src)).filter(Boolean))];
             drop.push(...(bad.length ? bad : L.objects.map((o) => o.id).concat(['dress'])));
-            L = layers(spec, inputs, R, era, seed, k, opts, drop); inst = instance(spec, inputs, R.route, L.layers); d = diff(R.inst, inst, R.grid);
+            L = layers(spec, inputs, R, era, seed, k, opts, drop);
+            yield 'claim';
+            inst = instance(spec, inputs, R.route, L.layers); d = yield* diffG(R.inst, inst, R.grid);
             res.repairs++;
           }
           if (opts.mutate) opts.mutate(inst, 'era', k);
-          const rep = Z.check(inst);
+          yield 'layers';
+          const rep = yield* Z.checkG(inst);
           if (d.length) { rep.ok = false; rep.failures.push(...d.map((x) => 'diff ' + x.what + ' ' + (x.src || ''))); }
           yield 'era';
           log.push({ k, pass, stage: 'era', ok: rep.ok, failures: rep.failures.slice(0, 4) });
@@ -188,8 +204,13 @@
   // Inside every reservation, the greybox and the era's instance must hold the same: each cell's occupancy and class
   // (solid, slab, thin, empty), each thin box, and each ledge (y, e, lo, hi, cls) to a centimetre. What differs, and
   // the object or layer nearest it.
-  function diff(G, I, grid) {
-    const WG = Z.world(G), WI = Z.world(I), out = [], q = [];
+  function diff(G, I, grid) { const it = diffG(G, I, grid); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  function* diffG(G, I, grid) {
+    const WG = Z.world(G);
+    yield 'diff';
+    const WI = Z.world(I), out = [], q = [];
+    yield 'diff';
+    let nn = 0;
     const cls = (W, x, y, z) => { const bs = W.query(x - 0.01, y - 0.01, z - 0.01, x + 0.01, y + 0.01, z + 0.01, q); return bs.some((b) => b.thin) ? 'thin' : bs.some((b) => b.slab) ? 'slab' : bs.length ? 'solid' : ''; };
     const cells = [];
     for (const [key, e] of grid.cells) {
@@ -200,6 +221,7 @@
     const inRes = (x, y, z) => { const e = grid.cells.get((Math.floor(x / XZ) + 4096) * 67108864 + (Math.floor(z / XZ) + 4096) * 8192 + (Math.floor(y / XZ) + 4096)); return !!e && (e.ko !== undefined || e.nh !== undefined); };
     const src = (x, y, z) => { const bs = I.boxes.filter((b) => b.layer !== 'route' && x > b.a[0] - 1.1 && x < b.a[3] + 1.1 && y > b.a[1] - 1.1 && y < b.a[4] + 1.1 && z > b.a[2] - 1.1 && z < b.a[5] + 1.1); return bs.length ? bs[0].src : null; };
     for (const [i, j, k] of cells) for (const [dx, dy, dz] of [[0.25, 0.125, 0.25], [0.25, 0.375, 0.25]]) {
+      if (!(++nn & 1023)) yield 'diff';
       const x = i * XZ + dx, y = j * XZ + dy, z = k * XZ + dz, a = cls(WG, x, y, z), b = cls(WI, x, y, z);
       if (a !== b) { out.push({ what: 'cell', at: [x, y, z], G: a, I: b, src: src(x, y, z) }); if (out.length > 20) return out; }
     }
@@ -215,6 +237,7 @@
       }
       return m;
     };
+    yield 'diff';
     const lg = ledges(WG), li = ledges(WI);
     for (const [s, p] of li) if (!lg.has(s)) out.push({ what: 'ledge', ledge: s, src: src(...p) });
     for (const [s, p] of lg) if (!li.has(s)) out.push({ what: 'ledge gone', ledge: s, src: src(...p) });
@@ -225,7 +248,9 @@
   // into Drafts (ruins.js), one per 24 m site its boxes' centres fall in: the route's solids in stone (the greybox) or
   // the material the object that took them paints them, the objects' and the dress's cells as they are, thin boxes as
   // extras, props as props
-  function emit(res, T) {
+  function emit(res, T) { const it = emitG(res, T); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  // the same, a slice at a time (a site's piece finished in each)
+  function* emitG(res, T) {
     const sites = new Map(), STONE = PA.Ruins.STONE, D = (x, z) => {
       const key = Math.floor(x / SITE) + ',' + Math.floor(z / SITE);
       if (!sites.has(key)) { const d = new PA.Ruins.Draft(T, PA.hashInt(res.seed, PA.hashStr(res.spec.id + key)), sn(x), sn(z)); d.kind = 'zone-' + res.spec.id; sites.set(key, d); }
@@ -234,16 +259,22 @@
     const paint = (a) => { for (const p of res.paint) if (p.box && p.box.every((v, k) => Math.abs(v - a[k]) < 0.26)) return p; return null; };
     for (const b of res.inst.boxes) {
       const a = b.a, d = D((a[0] + a[3]) / 2, (a[2] + a[5]) / 2);
-      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam', thin: b.kind === 'thin' });
+      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin' });
       else {
         // (a top an object took is in its material, and its top half metre in the object's deck where it has one)
         const p = b.layer === 'route' && paint(a), sl = b.slab || (b.role === 'slab' ? [0, 0] : null);
         d.put(a[0], a[3], a[1], a[4], a[2], a[5], b.v || (p && p.v) || STONE + (b.layer === 'route' ? 0 : 2), false, sl);
         if (p && p.top) d.put(a[0], a[3], Math.max(a[1], a[4] - 0.5), a[4], a[2], a[5], p.top, false, sl);
+        // (bands of other materials up its sides: a boot-top at the water, a rubbing band, windows)
+        for (const [y0, y1, v] of b.bands || []) if (Math.min(a[4], y1) > Math.max(a[1], y0)) d.put(a[0], a[3], Math.max(a[1], y0), Math.min(a[4], y1), a[2], a[5], v, false, sl);
+        // (and its four upright edges in another: the chords of a lattice)
+        if (b.edges) for (const [x0, z0] of [[a[0], a[2]], [a[3] - 0.5, a[2]], [a[0], a[5] - 0.5], [a[3] - 0.5, a[5] - 0.5]]) d.put(x0, x0 + 0.5, Math.max(a[1], b.edges[0]), a[4], z0, z0 + 0.5, b.edges[1], false, sl);
       }
     }
     for (const p of res.props) D(p.x, p.z).props.push(p);
-    return [...sites.values()].map((d) => { const R = d.finish(); if (R) R.zone = { id: res.spec.id, era: res.era }; return R; }).filter(Boolean);
+    const out = [];
+    for (const d of sites.values()) { yield; const R = d.finish(); if (R) { R.zone = { id: res.spec.id, era: res.era }; out.push(R); } }
+    return out;
   }
   // into a World, as zcheck builds it (for tests and tools)
   function world(res, W) { W = W || new PA.World(); const w = Z.world(res.inst); for (const b of w.boxes) W.add(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, { kind: b.kind, thin: b.thin, slab: b.slab }); W.addLedges(W.boxes); W.water = w.water; return W; }
@@ -261,7 +292,9 @@
     const der = { nodes: JSON.parse(JSON.stringify(nodes)) };
     der.sig = Gr.sig(der.nodes); der.tokens = Gr.tokens(der.nodes);
     for (let k = 0; k < 16; k++) {
-      const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), rt = Gr.embed(JSON.parse(JSON.stringify(der)), spec, r, grid, embedOpts(spec, inputs));
+      const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid();
+      if (inputs.keep) keep(grid, { keep: inputs.keep });
+      const rt = Gr.embed(JSON.parse(JSON.stringify(der)), spec, r, grid, embedOpts(spec, inputs));
       if (rt) return Object.assign(parts(spec, rt, r, inputs), { grid, der });
     }
     throw new Error('zones: no canonical instance for ' + spec.id);
@@ -293,5 +326,5 @@
     }
   }
 
-  PA.Zones = { GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, world, hash, fixed, Queue };
+  PA.Zones = { GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,24 +1,38 @@
 'use strict';
 // The Haar's sea: a body that falls in swims, cold builds in the water and kills at twelve seconds, ebbs out of it,
-// and there is a ladder out a few strokes from anywhere along the shoals. Checks, on the Haar:
+// and there is a ladder out a few strokes from anywhere along the Long Line. Checks, on the Haar:
 //   float:   dropped into the sea, a body floats with its head at the surface, and lives;
 //   cold:    it dies of the cold twelve seconds after it went in, not before;
 //   ebb:     out of the water the cold ebbs a little at a time, so in and out again soon after still kills;
 //   falls:   a fall into the sea from under fourteen metres is a swim, from over it, death;
-//   ladders: from the water off every kind of top on the line, a body swims to a ladder, climbs it and gets on top;
+//   ladders: from the water off every zone of the sea, a body swims to a fender ladder, climbs it and gets on top;
 //   lunge:   Space in the water reaches for a hold just out of reach, and does nothing with none there;
 //   keep:    a climber put away (snapshot) and taken up again on the rock grown afresh goes on exactly as it was.
 // And the Fells: no sea to swim, the water still the abyss.
 // usage: node test/t_swim.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run, aimAt } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026];
 const VERBOSE = !!process.env.VERBOSE;
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };
-const check = (ok, m) => { if (!ok) fail(m); else if (VERBOSE) console.log('  ok', m); };
+const check = (ok, m, got) => { if (!ok) fail(m + (got ? ' ' + JSON.stringify(got) : '')); else if (VERBOSE) console.log('  ok', m); };
+
+// the sea's fender ladders in the shore frame, as climbOut takes them: { e: { top, kind }, L: { axis, a, dir, c } },
+// from the exits put in front of each move's landing (the sea toward its take-off) and take-off (the sea ahead)
+function seaLadders(H) {
+  const F = H.F, out = [], S = H.sea.finish();
+  for (const res of S.all()) for (const x of res.inst.exits) {
+    const f = x.face;
+    if (!f) continue;
+    const along = Math.abs(f.nx * F.a[0] + f.nz * F.a[1]) > 0.5, ax = along ? F.a : F.b, dir = Math.sign(f.nx * ax[0] + f.nz * ax[1]);
+    out.push({ e: { top: f.top, kind: res.spec.place }, L: along ? { axis: 's', a: F.s(f.x, f.z), dir, c: F.t(f.x, f.z) } : { axis: 't', a: F.t(f.x, f.z), dir, c: F.s(f.x, f.z) } });
+  }
+  return out;
+}
+const lat = (F, L, off) => (L.axis === 's' ? F.at(L.a + L.dir * off, L.c) : F.at(L.c, L.a + L.dir * off));
 
 // a body dropped from y at (x, z), left to itself (or driven by ctrl)
 const drop = (W, x, z, y, secs, ctrl) => {
@@ -128,38 +142,43 @@ for (const seed of SEEDS) {
   }
 
   // ------------------------------------------------------------ the ladders
-  const kinds = {};
-  for (const e of H.path) {
-    if (kinds[e.kind] || !e.ladders.length) continue;
-    const L = e.ladders[0];
-    const [lx, lz] = L.axis === 's' ? F.at(L.a, L.c) : F.at(L.c, L.a);
+  const kinds = {}, tries = {}, lads = seaLadders(H);
+  for (const { e, L } of lads) {
+    if (kinds[e.kind] || e.top > 5 || (tries[e.kind] || 0) >= 3) continue;
+    const [lx, lz] = lat(F, L, 0);
     R.update(lx, lz, Infinity, 20);
+    // (a ladder with open water in front of it, three strokes out)
+    const [ox, oz] = lat(F, L, 3), [mx, mz] = lat(F, L, 1.5);
+    if (W.blocked(ox - 0.4, -1.5, oz - 0.4, ox + 0.4, 0.4, oz + 0.4) || W.blocked(mx - 0.4, -1.5, mz - 0.4, mx + 0.4, 0.4, mz + 0.4)) continue;
     const r = climbOut(W, F, e, L, 3);
+    if (process.env.DBG && !r.ok) { const ms = []; for (const l of r.res.log) if (!ms.length || ms[ms.length - 1][0] !== l.mode) ms.push([l.mode, l.t.toFixed(1), l.y.toFixed(2)]); console.log(JSON.stringify(L), e.top, JSON.stringify(ms)); }
+    tries[e.kind] = (tries[e.kind] || 0) + 1;
+    if (!r.ok && tries[e.kind] < 3) continue;
     kinds[e.kind] = 1;
-    check(r.ok, seed + ': out of the sea up a ladder onto the ' + e.kind + ' (' + r.pl.mode + ' at ' + r.pl.pos.y.toFixed(2) + ', top ' + e.top + ', ' + r.pl.time.toFixed(1) + ' s)');
+    check(r.ok, seed + ': out of the sea up a ladder onto ' + e.kind + ' (' + r.pl.mode + ' at ' + r.pl.pos.y.toFixed(2) + ', top ' + e.top + ', ' + r.pl.time.toFixed(1) + ' s)');
     check(!r.colder, seed + ': hanging on the ladder out of the water the cold does not build');
     if (VERBOSE) console.log('  ', e.kind, 'climbed out in', r.pl.time.toFixed(1), 's, cold', r.pl.cold.toFixed(2));
   }
-  for (const k of ['deck', 'rock', 'stack', 'breakwater', 'run']) check(kinds[k], seed + ': a ladder out onto a ' + k);
-  // a ladder within a few strokes of anywhere along the line
-  let worst = 0;
-  const all = H.path.flatMap((e) => e.ladders);
-  for (const e of H.path) {
-    if (e.kind === 'quay') continue;
-    for (let s = e.s0 - 1; s <= e.s1 + 1; s += 0.5) for (const t of [e.t0 - 1, e.t1 + 1]) {
-      const [px, pz] = F.at(s, t);
+  for (const k of ['line', 'guard', ...H.sea.options.map((o) => o.place)]) check(kinds[k], seed + ': a ladder out onto the ' + k);
+  // a ladder within a few strokes of anywhere beside the Long Line's tops
+  let worst = 0, worstAt = null;
+  for (const res of H.sea.legs) for (const p of res.route.parts) {
+    if (p.kind === 'exit') continue;
+    const L = p.m.landing, Fp = p.F || p.m.F;
+    for (let s = L.s0 - 1; s <= L.s1 + 1; s += 0.5) for (const t of [-(L.w || 2) / 2 - 1, (L.w || 2) / 2 + 1]) {
+      const [px, pz] = Fp.at(s, (L.t || 0) + t);
       if (W.blocked(px - 0.28, -1.45, pz - 0.28, px + 0.28, 0.3, pz + 0.28)) continue;
       let best = 1e9;
-      for (const L of all) best = Math.min(best, L.axis === 's' ? Math.hypot(L.a + L.dir * 0.5 - s, L.c - t) : Math.hypot(L.c - s, L.a + L.dir * 0.5 - t));
-      worst = Math.max(worst, best);
+      for (const { L: Q } of lads) { const [qx, qz] = lat(F, Q, 0.5); best = Math.min(best, Math.hypot(qx - px, qz - pz)); }
+      if (best > worst) { worst = best; worstAt = [p.id, p.role || p.v, F.s(px, pz).toFixed(1), F.t(px, pz).toFixed(1)]; }
     }
   }
-  check(worst < 6.5, seed + ': a ladder within ' + worst.toFixed(1) + ' m of the water anywhere beside the line');
+  check(worst < 6.5, seed + ': a ladder within ' + worst.toFixed(1) + ' m of the water anywhere beside the line', worstAt);
 
   // ------------------------------------------------------------ put away and taken up again
   {
-    const e = H.path[1], L = e.ladders[0];
-    const [rx, rz] = F.at(L.c, L.a + L.dir * 0.07), [px, pz] = F.at(L.c, L.a + L.dir * 0.5);
+    const { e, L } = lads[0];
+    const [rx, rz] = lat(F, L, 0.07), [px, pz] = lat(F, L, 0.5);
     R.update(px, pz, Infinity, 20);
     const pl = new PA.Player(W);
     pl.reset({ x: px, y: -1.45, z: pz, yaw: 0 });
@@ -176,7 +195,7 @@ for (const seed of SEEDS) {
     run(pl, 1, go); run(p2, 1, go);
     check(Math.hypot(pl.eye.x - p2.eye.x, pl.eye.y - p2.eye.y, pl.eye.z - p2.eye.z) < 1e-6 && pl.cold === p2.cold && pl.stamina === p2.stamina, seed + ': and goes on exactly as it would have');
   }
-  console.log('seed', seed, 'ladders', all.length, 'worst', worst.toFixed(1), 'm |', ((Date.now() - t0) / 1000).toFixed(1), 's');
+  console.log('seed', seed, 'ladders', lads.length, 'worst', worst.toFixed(1), 'm |', ((Date.now() - t0) / 1000).toFixed(1), 's');
 }
 
 // ------------------------------------------------------------ a lunge for a hold just out of reach

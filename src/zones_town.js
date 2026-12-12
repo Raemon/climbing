@@ -38,7 +38,7 @@
       if (pin !== undefined) sp.rise = qy(Math.max(sp2[0], Math.min(sp2[1], pin)));
       return d;
     };
-    spec.place = (rt, inputs, eo, it) => place(rt, site, eo, spec, it);
+    spec.fit = (rt, inputs, eo, it) => place(rt, site, eo, spec, it);
     spec.catches = (route) => catches(route, site);
     spec.canonical = (inputs) => canonical(spec, inputs, site, o);
     return spec;
@@ -103,7 +103,7 @@
       if (!site.inside(a)) return why('inside', { err });
       for (const q of site.taken || []) if (a[0] < q[3] + 2 && q[0] < a[3] + 2 && a[2] < q[5] + 2 && q[2] < a[5] + 2) return why('taken', { err });
       // (the way out stands on the hill over the cliff, not in front of it nor sunk in it)
-      if (p.role === 'out' && (gmin(G, a) < a[4] - 4 || gmax(G, a) > a[4] + 6 || (site.footAt && a[4] - site.footAt(F.t((a[0] + a[3]) / 2, (a[2] + a[5]) / 2)) < 5))) return why('out', { err });
+      if (p.role === 'out' && (gmin(G, a) < a[4] - 4 || gmax(G, a) > a[4] + (site.outSunk || 6) || (site.footAt && a[4] - site.footAt(F.t((a[0] + a[3]) / 2, (a[2] + a[5]) / 2)) < 5))) return why('out', { err });
       if (hill.has(p.id) || p === pin) continue;
       // (in front of the cliff: no top of the way in under its lip)
       const fc = site.face(F.t((a[0] + a[3]) / 2, (a[2] + a[5]) / 2));

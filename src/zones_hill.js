@@ -62,7 +62,7 @@
   function site(T, p, taken) {
     const F = p.F, ground = ZT().groundOf(T), cliff = cliffOf(T, F, T.lips[1]);
     return {
-      F, lane: 0, ground, base: -4 + T.lips[0], taken, minRise: 4, maxRise: 34, ladder: 10, sunk: 4, lift: 1.5, clear: -8,
+      F, lane: 0, ground, base: -4 + T.lips[0], taken, minRise: 4, maxRise: 34, ladder: 10, sunk: 4, outSunk: 3, lift: 1.5, clear: -8,
       face: (t) => cliff(t),
       inside: (a) => { const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])), t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])), t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])), c = cliff((t0 + t1) / 2); return s0 > -6 && t0 > -W && t1 < W && !!c && Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) < c.s + 14; },
     };

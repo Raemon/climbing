@@ -209,6 +209,20 @@
       audio: PLACES.summit.audio,
     },
   });
+  // the Haar in the Iron era: an overcast noon, the mist thicker and browner with the yards' smoke, soot in the air
+  const iron = (P, o) => ({ name: P.name, tier: P.tier, alt: P.alt, like: P.like, diff: P.diff, low: P.low, links: {}, look: Object.assign({}, P.look, { motes: 'mist', moteCol: hex(0x9c958a), grade: [1.0, 0.99, 0.97] }, o), audio: P.audio });
+  Object.assign(PLACES, {
+    h_I_shoals: iron(PLACES.shoals, {
+      zenith: hex(0x4a4a48), horizon: hex(0x9a968c), abyss: hex(0x2c302e), sun: hex(0xd4cfc2), sunDir: [0.3, 0.55, -0.78], sunI: 0.62, amb: hex(0x8a8a84), ambI: 1.2,
+      ground: hex(0x2c302e), fog: 0.0374, fogFall: 0.01, wall: hex(0x4c4e4c), plat: hex(0x8a8780), far: hex(0x5c5c58),
+    }),
+    h_I_harbour: iron(PLACES.harbour, {
+      zenith: hex(0x4e4d4a), horizon: hex(0x9e998e), abyss: hex(0x30322f), sun: hex(0xd8d2c4), sunDir: [0.3, 0.55, -0.78], sunI: 0.66, amb: hex(0x8c8a84), ambI: 1.2,
+      ground: hex(0x30322f), fog: 0.033, fogFall: 0.012, wall: hex(0x545450), plat: hex(0xa8a296), far: hex(0x605e5a),
+    }),
+  });
+  PLACES.h_I_shoals.name = 'The Iron Sea'; PLACES.h_I_harbour.name = 'Saltgrave Yard';
+  PLACES.h_I_shoals.low = { n: 0, to: 'h_I_harbour' };
   for (const k in PLACES) PLACES[k].id = k;
 
   // lamp colours by way on

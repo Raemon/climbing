@@ -579,7 +579,9 @@
       // (a broken ledge goes in last, over anything built that strays into it, so it can always be crossed)
       const C = this.C, rz = this.ruinsIn(X0 - XZ, Z0 - XZ, X0 + TILE + XZ, Z0 + TILE + XZ).sort((a, b) => (a.kind === 'ledge') - (b.kind === 'ledge'));
       const CP = this.spires(H, HC, GN, LD);
+      yield;
       const PL = this.plateaus(H, CW, GN, LD);
+      yield;
 
       // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
       // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
@@ -670,6 +672,7 @@
         RS.push(q, a0, a1, c0, c1);
         for (let cj = c0; cj <= c1; cj++) for (let ci = a0; ci <= a1; ci++) RX[(cj - eA) * EN + (ci - eA) + 1]++;
       }
+      yield;
       for (let e = 0; e < ENC; e++) RX[e + 1] += RX[e];
       const RI = new Int32Array(RX[ENC]), RF = RX.slice(0, ENC);
       for (let n = 0; n < RS.length; n += 5) for (let cj = RS[n + 3]; cj <= RS[n + 4]; cj++) for (let ci = RS[n + 1]; ci <= RS[n + 2]; ci++) RI[RF[(cj - eA) * EN + (ci - eA)]++] = RS[n];
