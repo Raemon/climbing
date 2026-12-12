@@ -121,7 +121,7 @@
   // the top a slab a metre and a half deep, and under it, inside what the column was, pilings, pipes, a truss's
   // posts, a narrowing stack, rails, trestle legs or cradles. A face's column, the commit patch, walls and fins stay.
   const UNDER = { lattice: 'truss', pipes: 'pipes', scaffold: 'pile', crest: 'stack', tors: 'stack', stair: 'rail', trestle: 'trestle', cradles: 'cradle' };
-  const HOLLOW = ['H', 'LJ', 'WR', 'Ba', 'WJ'], PADS = ['rest', 'turn', 'part', 'meet', 'even', 'run', 'out'];
+  const HOLLOW = ['H', 'LJ', 'WR', 'Ba', 'WJ'], PADS = ['rest', 'part', 'meet', 'even', 'run'];
   function under(route, style) {
     for (const p of route.parts) {
       if (!(p.kind === 'move' ? HOLLOW.includes(p.v) : p.kind === 'pad' && PADS.includes(p.role) && style !== 'cradle')) continue;
@@ -129,7 +129,7 @@
       if (i < 0) continue;
       const a = p.m.boxes[i].a, y = a[4], yb = y - 1.5, w = a[3] - a[0], d = a[5] - a[2];
       if (Math.min(w, d) < 2 || yb - FLOOR < 3) continue;
-      const xs = w >= d, L = xs ? w : d, lo = (k) => a[k], keep = [], B = (u0, u1, v0, v1, y1) => keep.push({ a: xs ? [u0, a[1], v0, u1, y1 === undefined ? yb : y1, v1] : [v0, a[1], u0, v1, y1 === undefined ? yb : y1, u1], kind: 'solid', role: 'leg' });
+      const xs = w >= d, L = xs ? w : d, lo = (k) => a[k], keep = [], B = (u0, u1, v0, v1, y1) => keep.push({ a: xs ? [u0, a[1], v0, u1, y1 === undefined ? yb : y1, v1] : [v0, a[1], u0, v1, y1 === undefined ? yb : y1, u1], kind: 'solid', role: 'leg', of: p.kind === 'pad' ? p.role : 'move', top: y });
       const u0 = xs ? a[0] : a[2], u1 = xs ? a[3] : a[5], v0 = xs ? a[2] : a[0], v1 = xs ? a[5] : a[3];
       const along = (step, f) => { const n = Math.max(1, Math.round((L - 0.5) / step)); for (let k = 0; k <= n; k++) f(sn(u0 + ((L - 0.5) * k) / n)); };
       if (style === 'pile' || style === 'truss') along(style === 'pile' ? 4 : 99, (u) => { B(u, u + 0.5, v0, v0 + 0.5); B(u, u + 0.5, v1 - 0.5, v1); });
@@ -137,7 +137,7 @@
       else if (style === 'pipes') for (let u = u0; u + 1 <= u1 + 1e-6; u += 1.5) B(u, u + 1, v0 + 0.5 > v1 - 0.5 ? v0 : v0 + 0.5, v0 + 0.5 > v1 - 0.5 ? v1 : v1 - 0.5);
       else if (style === 'rail') { B(u0, u1, v0, v0 + 0.5); B(u0, u1, v1 - 0.5, v1); }
       else if (style === 'cradle') { B(u0, u0 + 0.5, v0, v1); B(u1 - 0.5, u1, v0, v1); if (L > 5) B(sn((u0 + u1) / 2 - 0.25), sn((u0 + u1) / 2 - 0.25) + 0.5, v0, v1); }
-      else if (style === 'stack') for (let t = yb, k = 1; t > a[1] + 1e-6; t -= 3, k++) { const e = Math.min(0.5 * k, (Math.min(w, d) - 1.5) / 2), b0 = Math.max(a[1], t - 3); keep.push({ a: [sn(a[0] + e), b0, sn(a[2] + e), sn(a[3] - e), t, sn(a[5] - e)], kind: 'solid', role: 'leg' }); }
+      else if (style === 'stack') for (let t = yb, k = 1; t > a[1] + 1e-6; t -= 3, k++) { const e = Math.min(0.5 * k, (Math.min(w, d) - 1.5) / 2), b0 = Math.max(a[1], t - 3); keep.push({ a: [sn(a[0] + e), b0, sn(a[2] + e), sn(a[3] - e), t, sn(a[5] - e)], kind: 'solid', role: 'leg', of: p.kind === 'pad' ? p.role : 'move', top: y }); }
       else continue;
       p.m.boxes[i] = { a: [a[0], yb, a[2], a[3], y, a[5]], kind: 'solid', role: p.m.boxes[i].role };
       p.m.boxes.push(...keep);
@@ -673,7 +673,7 @@
   }
   // the room a placed zone keeps: its route and what is cut away round it, from its floor to over its top
   // (less the deck and out pad at the top: the joint to the way on, where the next zone's way in is)
-  function room0(res) { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor' && b.role !== 'piling' && !(['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01))), fl = res.world.pt(0, FLOOR, 0)[1]; return [B[0] - 3, fl, B[2] - 3, B[3] + 3, B[4] + 8, B[5] + 3]; }
+  function room0(res) { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor' && b.role !== 'piling' && !(['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01) && !(b.role === 'leg' && ['out', 'turn'].includes(b.of) && b.top > B0[4] - 0.01))), fl = res.world.pt(0, FLOOR, 0)[1]; return [B[0] - 3, fl, B[2] - 3, B[3] + 3, B[4] + 8, B[5] + 3]; }
   // the deck on to the way out, as it runs over the yards: its slabs and pads at the top, a metre under to three over
   const decks = (res) => { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')); return res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01).map((b) => [b.a[0], b.a[4] - 1, b.a[2], b.a[3], b.a[4] + 3, b.a[5]]); };
   const meets = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
