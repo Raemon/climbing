@@ -50,14 +50,14 @@
     P('woods', 'The Sawmill', 2, 3, 'growth', 'LCR', ['Ba', 'Dy', 'F', 'Cr', 'C'], L(['Ba', 'Dy']), [300, 420], [3, 4], [30, 18], A('tower', [5, 34, 5], 'mill-chimney')),
     P('chute', 'The Flume', 2, 3, 'line', 'LCR', ['H', 'C', 'K', 'V', 'Sb'], L(['WR', 'LJ', 'H']), [300, 420], [3, 4], [30, 18], A('line', [30, 12, 4], 'flume')),
     P('lid', 'The Lid Line', 2, 3, 'line', 'LCR', ['H', 'F', 'Ba'], Pc(['H', 'LJ']), [90, 150], [2, 2], [10, 12], null, { lid: true }),
-    P('tree', 'The Signal Mast', 3, 4, 'truss', 'LCR', ['F', 'Ba', 'Dy', 'Cr', 'LJ'], L(['LJ', 'Dy', 'Ba']), [240, 360], [4, 4], [30, 18], A('mast', [10, 38, 10], 'lattice')),
-    P('organ', 'The Crusher', 3, 4, 'field', 'LCR', ['H', 'C', 'K', 'Cr', 'LJ'], L(['LJ', 'H', 'Ba']), [240, 360], [4, 4], [30, 18], A('block', [18, 16, 14], 'crusher')),
-    P('piers', 'The Launch Piers', 3, 4, 'line', 'LCR', ['C', 'H', 'V', 'Ba', 'WR', 'LJ', 'Cr'], L(['WR', 'LJ', 'Ba']), [240, 360], [4, 4], [30, 18], A('deck', [30, 10, 8], 'pier-scaffold')),
-    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'Dy', 'F']), [240, 360], [4, 4], [30, 18], A('drum', [12, 12, 8], 'drum')),
-    P('tors', 'The Weather Station', 3, 5, 'field', 'LCR', ['H', 'C', 'Cr', 'LJ', 'K'], L(['F', 'LJ', 'H']), [240, 360], [4, 4], [30, 18], A('lamp', [6, 20, 6], 'anemometer')),
-    P('sledge', 'The Ballast Stair', 3, 5, 'line', 'LCR', ['C', 'K', 'V', 'Sb', 'F'], L(['F', 'Ba', 'Dy']), [240, 360], [4, 4], [24, 18], A('jib', [20, 18, 6], 'chute-gantry')),
-    P('slabs', 'The Survey Tramway', 3, 6, 'line', 'LCR', ['Sb', 'K', 'Ba', 'Lo', 'F', 'LJ'], L(['Ba', 'F', 'LJ']), [240, 360], [4, 4], [30, 16], A('line', [30, 10, 4], 'tramway-trestle')),
-    P('ways', 'The Launching Ways', 3, 6, 'line', 'LCR', ['Sb', 'K', 'F', 'LJ', 'WR'], L(['LJ', 'WR', 'H']), [240, 360], [4, 4], [30, 16], A('dock', [24, 10, 10], 'cradles')),
+    P('tree', 'The Signal Mast', 3, 4, 'truss', 'LCR', ['F', 'Ba', 'Dy', 'Cr', 'LJ'], L(['LJ', 'Dy', 'Ba']), [240, 360], [4, 4], [60, 24], A('mast', [10, 38, 10], 'lattice')),
+    P('organ', 'The Crusher', 3, 4, 'field', 'LCR', ['H', 'C', 'K', 'Cr', 'LJ'], L(['LJ', 'H', 'Ba']), [240, 360], [4, 4], [60, 24], A('block', [18, 16, 14], 'crusher')),
+    P('piers', 'The Launch Piers', 3, 4, 'line', 'LCR', ['C', 'H', 'V', 'Ba', 'WR', 'LJ', 'Cr'], L(['WR', 'LJ', 'Ba']), [240, 360], [4, 4], [60, 24], A('deck', [30, 10, 8], 'pier-scaffold')),
+    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'Dy', 'F']), [240, 360], [4, 4], [60, 24], A('drum', [12, 12, 8], 'drum')),
+    P('tors', 'The Weather Station', 3, 5, 'field', 'LCR', ['H', 'C', 'Cr', 'LJ', 'K'], L(['F', 'LJ', 'H']), [240, 360], [4, 4], [60, 24], A('lamp', [6, 20, 6], 'anemometer')),
+    P('sledge', 'The Ballast Stair', 3, 5, 'line', 'LCR', ['C', 'K', 'V', 'Sb', 'F'], L(['F', 'Ba', 'Dy']), [240, 360], [4, 4], [60, 24], A('jib', [20, 18, 6], 'chute-gantry')),
+    P('slabs', 'The Survey Tramway', 3, 6, 'line', 'LCR', ['Sb', 'K', 'Ba', 'Lo', 'F', 'LJ'], L(['Ba', 'F', 'LJ']), [240, 360], [4, 4], [60, 24], A('line', [30, 10, 4], 'tramway-trestle')),
+    P('ways', 'The Launching Ways', 3, 6, 'line', 'LCR', ['Sb', 'K', 'F', 'LJ', 'WR'], L(['LJ', 'WR', 'H']), [240, 360], [4, 4], [60, 24], A('dock', [24, 10, 10], 'cradles')),
   ]) POOL[p.id] = p;
   const HUBS = { pier: 'Pier Head', quay: 'Fish Quay', fold: 'The Fold', gauge: 'The Gauge', foot: 'Tower Foot' };
 
