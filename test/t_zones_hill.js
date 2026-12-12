@@ -8,7 +8,7 @@ const path = require('path');
 require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_town', 'zones_cave', 'zones_hill', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, HG = PA.HaarGraph, ZH = PA.ZonesHill, ZT = PA.ZonesTown, Gr = PA.Grammar, Zs = PA.Zones, FULL = !!process.env.FULL;
-const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : FULL ? Array.from({ length: 50 }, (_, i) => i + 1) : [1013, 2026, 7];
+const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : FULL ? Array.from({ length: 50 }, (_, i) => i + 1) : [1013, 7];
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || process.env.VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };

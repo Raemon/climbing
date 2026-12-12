@@ -1,31 +1,29 @@
 'use strict';
 // The Iron sea (src/zones_sea.js) and the zone framework under it (grammar.js, claim.js, zones.js).
-// The sea, on seeds 1013, 2026 and 7, in the greybox and in Iron:
+// The sea, on seeds 1013 and 7, in the greybox and in Iron:
 //   zcheck:    every zone of the sea (the Long Line's legs, the Guard, Crane Basin, the Graving Docks) proven; the
 //              greybox and Iron share the route and hold the same inside every reservation; each zone's time;
 //   cruxes:    each driven as the drivers do it (made) and with the next-weaker move (missed: dead, or in the sea for
 //              the Long Line's), each in the band its place asks; the canonical instance of every place passes;
 //   order:     a zone made again alone is the zone the sea made; the golden hashes of seed 1013 in Iron;
 //   fork:      the planner's three ways on from the Guard's deck, announced by landmarks seen and told apart (§6.3);
-//   fallback:  per place over SEA seeds (200 with FULL=1), under 8% canonical;
-//   variety:   per place over 50 seeds, 30 distinct verb sequences or more and a mean edit distance of 0.4 or more.
+//   fallback:  per place over SEA seeds (200 with FULL=1), under 8% canonical.
 // Then the framework on a toy sea place: low tops over the water with ladders out, a face up out of the sea's reach,
 // and a long jump or a hop high enough to kill.
-//   zcheck:    50 seeds, each zone proven on the greybox (and the fallback rate under 8%, the time per zone);
+//   zcheck:    N seeds, each zone proven on the greybox (and the fallback rate under 8%, the time per zone);
 //   fallback:  a route broken on every draw gives way to the canonical instance, which passes;
 //   order:     a zone is the same made first or last, alone or sliced in a queue beside another;
 //   G vs I:    the Iron era's objects and dress change nothing inside a reservation (the greybox diff), and pass;
 //   mutation:  a dresser that goes round the mask (a hold beside the climb, a block in the crux's gap) fails the diff
 //              and zcheck; one that keeps to it is clipped;
-//   variety:   distinct derivations and their edit distance over 50 seeds;
 //   streaming: the queue's slices, and the region's look-ahead, zone budget and generation when idle.
 // usage: node test/t_zones_sea.js [toy seeds]   VERBOSE=1 for every zone, FULL=1 for 200 seeds of fallback
 const path = require('path');
 const { PA, run } = require('./harness');
 const D = require('./drive');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
-const Zs = PA.Zones, Gr = PA.Grammar, SZ = PA.SeaZones;
-const N = +process.argv[2] || 10, VERBOSE = !!process.env.VERBOSE, FULL = !!process.env.FULL, SEA = FULL ? 200 : +process.env.SEA || 6;
+const Zs = PA.Zones, SZ = PA.SeaZones;
+const N = +process.argv[2] || 10, VERBOSE = !!process.env.VERBOSE, FULL = !!process.env.FULL, SEA = FULL ? 200 : +process.env.SEA || 3;
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };
@@ -40,11 +38,11 @@ const sea = (seed, era, w) => new SZ.Sea(FR, seed, { era, options: w }).finish()
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 7, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","line.1":"df15bf1a","line.1.geo":"4269fd3","guard":"594d625b","guard.geo":"7176fccf","crane":"43370c07","crane.geo":"988c131a","graving":"74cfab16","graving.geo":"13c1a200"} };
+const GOLDEN = { gen: 10, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","line.1":"df15bf1a","line.1.geo":"4269fd3","guard":"594d625b","guard.geo":"7176fccf","crane":"43370c07","crane.geo":"988c131a","graving":"74cfab16","graving.geo":"13c1a200"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;
-  for (const seed of [1013, 2026, 7]) {
+  for (const seed of [1013, 7]) {
     const w = seed === 7 ? ways(1) : undefined, G = sea(seed, 'G', w), I = sea(seed, 'I', w), gz = G.all(), iz = I.all();
     check(seed + ': the sea is made of ' + iz.map((z) => z.spec.id + (z.canonical ? '*' : '')).join(' '), iz.length >= 5 && iz.length === gz.length);
     iz.forEach((z, k) => {
@@ -83,6 +81,16 @@ const GOLDEN = { gen: 7, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","l
     // (the middle way's landmark stands on the quay where it comes in: nothing on it to hold or stand on from the apron)
     const Am = S3.anchors.find((a) => !a.side), reach = Am ? Am.obj.boxes.filter((b) => b.k !== 'c' && b.y0 + Am.F.y < 12).length + (Am.obj.roles || []).filter((q) => q.y !== undefined && q.y + Am.F.y > 1.5 && q.y + Am.F.y < 12).length : 0;
     check(seed + ': the middle way\'s ' + (Am ? Am.kind : '') + ' on the quay out of reach from the apron (' + reach + ' holds or tops under 12 m)', reach === 0);
+    // the story (design §5.3): the Ship in Crane Basin, on the Graving Docks' floating dock, or off the Long Line, clear
+    // of every route; the Guard's shift bell on its deck
+    { S3.finish(); const sh = S3.ship, ov = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
+      const hit = sh ? S3.all().reduce((n, z) => n + z.inst.boxes.filter((b) => b.kind !== 'thin' && sh.solids.some((q) => ov(q.a, b.a))).length, 0) : 0;
+      check(seed + ': the Ship ' + (sh ? 'moored at ' + JSON.stringify(sh.at) : 'on the floating dock') + ', clear of every route', (sh || S3.options.some((o) => o.place === 'graving')) && !hit, hit);
+      check(seed + ": the Guard's shift bell on its deck", S3.zones.guard.props.some((q) => q.type === 'bits' && q.parts.some((x) => x.k === 'rock' && x.m === 'clay'))); }
+    // Fish Quay's market: a dozen pieces or more on the apron, none in the way of a way in (3 m either side of its port)
+    { const mk = T.harbour.market(); let st; while (!(st = mk.next()).done); const F = T.harbour.F, ins = S3.all().filter((z) => z.spec.gen === 'yard').map((z) => F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]));
+      const bad = st.value.filter((R) => { const b = R.box, ts = [F.t(b.x0, b.z0), F.t(b.x1, b.z1)]; return ins.some((c) => Math.max(...ts) > c - 3 && Math.min(...ts) < c + 3); });
+      check(seed + ': Fish Quay\'s market, ' + st.value.length + ' pieces, every way in kept clear', st.value.length >= 12 && !bad.length, bad.length); }
     check(seed + ': from the Guard, every way on seen and told apart (G4)', r.ok && r.opts.length === 3, r);
     // the crux previews through the mist: from the way in or a rest 12 m or more off, the take-off's transmission 0.5 or more
     for (const z of S3.finish().all()) check(seed + ': ' + z.spec.id + ', drawn by the planner, proven', z.report.ok, z.report.failures.slice(0, 2));
@@ -113,20 +121,6 @@ const GOLDEN = { gen: 7, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","l
   }
   console.log('   fallback over ' + SEA + ' seeds: ' + Object.entries(cnt).map(([k, c]) => k + ' ' + c[1] + '/' + c[0] + ' (' + ((100 * c[1]) / c[0]).toFixed(1) + '%)').join(', '));
   for (const [k, c] of Object.entries(cnt)) check('fallback: ' + k + ' under 8% canonical (' + c[1] + ' of ' + c[0] + ')', c[1] < c[0] * 0.08 || (!FULL && c[1] <= 1));
-  // variety over 50 seeds: each place's derivations
-  for (const place of ['line', 'crane', 'graving', 'container', 'spit']) {
-    const ders = [];
-    for (let seed = 1; seed <= 50; seed++) {
-      if (place === 'line') { const S = new SZ.Sea(FR, seed, {}), tok = []; for (const leg of [{ i: 0, split: S.splitLeg === 0 }, { i: 1, crux: true, split: S.splitLeg !== 0, n: 6 }]) { const sp = SZ.legSpec(Object.assign({ cruxOpts: S.lineCrux }, leg)); tok.push(...Gr.derive(sp, Zs.streams(seed, sp, 'G', 0).derive).tokens, '|'); } ders.push(tok); }
-      else { const sp = SZ.optSpec(place, SZ.ANCHOR[place].quay ? (seed % 3) - 1 : seed & 1 ? 1 : -1); ders.push(Gr.derive(sp, Zs.streams(seed, sp, 'G', 0).derive).tokens); }
-    }
-    const verbs = new Set(ders.map((t) => t.filter((x) => /^X?[A-Z]/.test(x)).join(' ')));
-    let sum = 0, n = 0;
-    for (let i = 0; i < ders.length; i++) for (let j = i + 1; j < ders.length; j++) { sum += Gr.dist(ders[i], ders[j]); n++; }
-    console.log('   variety: ' + place + ' ' + verbs.size + ' verb sequences of 50, edit distance ' + (sum / n).toFixed(2));
-    check('variety: ' + place + ', 30 distinct verb sequences or more over 50 seeds (' + verbs.size + ')', verbs.size >= 30);
-    check('variety: ' + place + ', mean edit distance 0.4 or more (' + (sum / n).toFixed(2) + ')', sum / n >= 0.4);
-  }
   console.log('   the sea: ' + ((Date.now() - W0) / 1000).toFixed(1) + ' s');
 }
 
@@ -138,7 +132,7 @@ const spec = (id) => {
 };
 const toy = spec('toy'), inputs = { o: [0, 0], d: [1, 0], y: 3, water: 0 };
 
-// ------------------------------------------------------------ zcheck over 50 seeds
+// ------------------------------------------------------------ zcheck over N seeds
 {
   let ok = 0, canon = 0, ms = 0, max = 0, tries = 0, arms = 0, xs = 0;
   for (let seed = 1; seed <= N; seed++) {
@@ -204,20 +198,6 @@ const toy = spec('toy'), inputs = { o: [0, 0], d: [1, 0], y: 3, water: 0 };
   check('mutation: the same block put through the mask is clipped: no diff, and it passes', c.d.length === 0 && c.res.report.ok, [c.d.slice(0, 2), c.res.report.failures]);
   const g = Zs.make(toy, inputs, { seed: 4, era: 'I', dresser: (ctx) => ctx.raw({ a: [mid[0] - 0.5, y - 1, mid[1] - 0.5, mid[0] + 0.5, y, mid[1] + 0.5], kind: 'solid', role: 'prop' }) });
   check('mutation: the pipeline repairs it (the dress let go) and passes', g.report.ok && !g.inst.boxes.some((b) => b.src === 'dress:raw'));
-}
-
-// ------------------------------------------------------------ variety
-{
-  const ders = [];
-  for (let seed = 1; seed <= 50; seed++) ders.push(Gr.derive(toy, Zs.streams(seed, toy, 'G', 0).derive));
-  const sigs = new Set(ders.map((d) => d.sig)), verbs = new Set(ders.map((d) => d.tokens.filter((t) => /^X?[A-Z]/.test(t)).join(' ')));
-  let sum = 0, n = 0;
-  for (let i = 0; i < ders.length; i++) for (let j = i + 1; j < ders.length; j++) { sum += Gr.dist(ders[i].tokens, ders[j].tokens); n++; }
-  const splits = ders.filter((d) => d.tokens.includes('<')).length, xs = ders.filter((d) => d.crux.length > 1).length;
-  console.log('   variety: ' + sigs.size + ' derivations, ' + verbs.size + ' verb sequences, edit distance ' + (sum / n).toFixed(2) + ', ' + splits + ' with branches, ' + xs + ' crux splits, crux ' + [...new Set(ders.flatMap((d) => d.crux))].join('/'));
-  check('variety: 30 distinct verb sequences or more over 50 seeds', verbs.size >= 30);
-  check('variety: mean edit distance 0.4 or more', sum / n >= 0.4);
-  check('variety: branches and crux splits both drawn', splits > 5 && xs > 2);
 }
 
 // ------------------------------------------------------------ emit

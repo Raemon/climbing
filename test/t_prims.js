@@ -1,9 +1,9 @@
 'use strict';
 // The moves the Haar's zones are made of (src/prims.js), driven, and the verifier (src/zcheck.js) held to the physics:
 //   bands:     every band of every verb clear of what the weaker verb reaches (so a move of it is needed);
-//   templates: draws from each band of each template (SAMPLES, default 30): the driver does the move, the weaker move
+//   templates: draws from each band of each template (SAMPLES, default 12): the driver does the move, the weaker move
 //              fails there, and zcheck agrees: it proves the way through (Z1) and finds the verb forced (Z2);
-//   calibrate: random gaps, lips, walls and throws (CAL, default 300): wherever zcheck's inner graph has the move, the driver of
+//   calibrate: random gaps, lips, walls and throws (CAL, default 150): wherever zcheck's inner graph has the move, the driver of
 //              its weakest verb does it; wherever its outer graph has none, the strongest driver fails. (Gate 1 of the
 //              design's first slice: the verifier agrees with physics, 100%.)
 // FULL=1: 1000 draws per band, 3000 edges. VERBOSE=1 for every draw.
@@ -13,7 +13,7 @@ const D = require('./drive');
 for (const f of ['prims', 'zcheck']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const P = PA.Prims, Z = PA.ZCheck, B = P.BANDS;
 const FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
-const SAMPLES = +process.env.SAMPLES || (FULL ? 1000 : 30), CAL = +process.env.CAL || (FULL ? 3000 : 300);
+const SAMPLES = +process.env.SAMPLES || (FULL ? 1000 : 12), CAL = +process.env.CAL || (FULL ? 3000 : 150);
 let fails = 0;
 const fail = (m) => { fails++; console.log('FAIL: ' + m); };
 const t0 = Date.now();

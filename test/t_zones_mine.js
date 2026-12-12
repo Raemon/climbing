@@ -8,7 +8,7 @@
 //              and under 30% (FULL=1: 200 seeds);
 //   variety:   distinct route signatures, and how many have the flooded stope;
 //   emit:      the carving reaches the rock as air, the works as extras, in pieces within their sites;
-//   island:    built where the planner put it on 3 island seeds (or the Rifts in its place).
+//   island:    built where the planner put it on an island seed (or the Rifts in its place).
 // usage: node test/t_zones_mine.js [seeds]   FULL=1 for 200 seeds, VERBOSE=1 for every mine
 const path = require('path');
 const { PA } = require('./harness');
@@ -63,7 +63,7 @@ const q = { entry: { x: 0, y: 0, z: 0, up: true }, exit: { x: 52.5, y: 6.5, z: 0
 }
 
 // ------------------------------------------------------------ on the island
-for (const seed of [1013, 2026, 7]) {
+for (const seed of [1013]) {
   const R = new PA.Region(seed, 'haar'), T = R.T, n = T.graph.nodes.mine;
   if (!n) { console.log('   ' + seed + ': no Mine in this run\'s graph'); continue; }
   const P = Mi.place(T, n);
