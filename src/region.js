@@ -192,7 +192,7 @@
       for (const t of this.tiles.values()) for (const h of t.hints) out.push(h);
     }
 
-    placeAt(x, y, z) { return PA.PLACES[this.T.placeAt(x, y, z)]; }
+    placeAt(x, y, z) { return PA.PLACES[this.tower && this.tower.contains(x, y, z) ? 'h_tower' : this.T.placeAt(x, y, z)]; }
     updateKill() { const w = this.world.water; if (w) w.y = this.waterY; this.world.killY = this.waterY - (w ? 8 : 1.3); }
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
