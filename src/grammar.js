@@ -22,8 +22,8 @@
     Zone: (c) => {
       if (c.spec.zone) return c.spec.zone(c, NT);
       // (over the sea: low over the water, a face up out of reach of it, and the crux high enough to kill)
-      if (c.spec.catch === 'floor') { const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.3, 0.45))), b = Math.max(0, Math.round(n * c.r.range(0.15, 0.3))); c.low = true; return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: b }), NT('CruxSeg'), NT('Seg', { n: Math.max(1, n - a - b) })]; }
-      if (c.spec.catch === 'water') { const n = c.budget - 2, a = Math.max(1, Math.round(n * c.r.range(0.55, 0.8))); c.low = true; return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: Math.max(1, n - a) }), { k: 'climb' }, NT('CruxSeg')]; }
+      if (c.spec.catch === 'cutting') { const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.3, 0.45))), b = Math.max(0, Math.round(n * c.r.range(0.15, 0.3))); c.low = true; return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: b }), NT('CruxSeg'), NT('Seg', { n: Math.max(1, n - a - b) })]; }
+      if (c.spec.catch === 'water' || c.spec.climb) { const n = c.budget - 2, a = Math.max(1, Math.round(n * c.r.range(0.55, 0.8))); c.low = true; return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: Math.max(1, n - a) }), { k: 'climb' }, NT('CruxSeg')]; }
       const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.25, 0.45))), b = Math.max(0, Math.round(n * c.r.range(0.15, 0.3)));
       return c.r.next() < c.g.restAfter ? [NT('Seg', { n: a }), NT('CruxSeg'), NT('Rest'), NT('Seg', { n: Math.max(1, n - a) })]
         : [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: b }), NT('CruxSeg'), NT('Seg', { n: Math.max(1, n - a - b) })];
@@ -43,7 +43,7 @@
     },
     CruxSeg: (c) => {
       const high = c.low !== undefined;
-      if (c.spec.catch !== 'floor') c.low = false;
+      if (c.spec.catch !== 'cutting') c.low = false;
       const opts = c.spec.crux.options.filter((v) => c.W[v] !== undefined || isGap(v)), two = opts.length >= 2 && c.r.next() < c.g.cruxSplit;
       const vs = two ? shuffle(c.r, opts.slice()).slice(0, 2) : [c.r.pick(opts)];
       const out = [];
@@ -59,7 +59,7 @@
       if (s.v) return [{ k: 'e', v: s.v, band: s.band, teach: !!s.teach }];
       let W = Object.assign({}, c.W);
       for (const v of c.no) delete W[v];
-      if (c.low) for (const v of ['F', 'K', 'Sb', 'Dy', 'Ro', 'WJ']) delete W[v];
+      if (c.low) for (const v of c.spec.lowNo || ['F', 'K', 'Sb', 'Dy', 'Ro', 'WJ']) delete W[v];
       if (s.up) { W = Object.fromEntries(Object.entries(W).filter(([v]) => isFace(v) && v !== 'V' && !(s.narrow && ['F', 'Sb', 'Dy'].includes(v)))); if (!Object.keys(W).length) W = { C: 1 }; }
       if (s.gapOnly) W = Object.fromEntries(Object.entries(W).filter(([v]) => isGap(v)));
       if (prev === 'V' && W.H) W = { H: 1 };
@@ -129,7 +129,7 @@
     else if (Bv && Bv.p === 'h') { for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h }); }
     // (a wall-jump's rise on the 0.25 grid, as every other height is)
     else if (v === 'WJ') { for (const rise of [1.5, 1.75]) out.push({ p: Object.assign(P.sample(v, band, { next: () => 0.5 }), { rise }), dy: rise }); }
-    else { const p = P.sample(v, band, { next: () => 0.5 }); out.push({ p, dy: p.rise || 0 }); }
+    else { const p = P.sample(v, band, { next: () => 0.5 }); out.push({ p, dy: P.T[v] ? q4(P.T[v](p, P.frame([0, 0], [1, 0]), { y: 0 }).landing.y) : 0 }); }
     return out;
   }
   const DOM = new Map();
@@ -212,7 +212,8 @@
       for (const b of m.boxes) if (b.role === 'wall' && v === 'WR') { const t0 = F.t(b.a[0], b.a[2]), t1 = F.t(b.a[3], b.a[5]), near = Math.abs(t0) < Math.abs(t1) ? t0 : t1, far = near + Math.sign(near) * 0.5; b.a = F.box(-4, p.gap + 3, Math.min(near, far), Math.max(near, far), b.a[1], b.a[4]); }
       const part = this.put(Object.assign({ kind: 'move', v, m, F, y0: this.y, w0: this.w }, info));
       const L = m.landing;
-      this.o = F.at(m.cur.s, m.cur.t || 0); this.y = m.cur.y; this.run = L.s1 - L.s0; this.w = L.w || 2;
+      // (the way on from a landing off to one side, on the half-metre grid: what follows is built square on it)
+      this.o = F.at(m.cur.s, q2(m.cur.t || 0)); this.y = m.cur.y; this.run = L.s1 - L.s0; this.w = L.w || 2;
       return part;
     }
     // turn a quarter on a square pad
@@ -233,8 +234,8 @@
     const all = [], crux = [], landLen = () => q2(r.range(4, 7)), landW = () => r.pick([2, 3, 3, 4, 5]);
     // heights: the main line climbs spec.rise in all, each arm of a split the same as the others
     const moves = (a) => a.filter((n) => n.k === 'e' || n.k === 'crux'), ci = der.nodes.findIndex((n) => n.k === 'climb'), y0 = opts.y === undefined ? 3 : opts.y;
-    const fl = spec.catch === 'floor';
-    if (ci < 0 && !(fl && spec.hi !== undefined) && !heights(moves(der.nodes), spec.rise, r)) return null;
+    const fl = spec.catch === 'cutting';
+    if (ci < 0 && !(fl && spec.hi !== undefined) && spec.rise === undefined && !heights(moves(der.nodes), undefined, r)) return null;
     // (the arms of a split climb the same: a height all of them can climb; over the sea, a low split within a metre
     // of level)
     for (const s of der.nodes.filter((n) => n.k === 'split')) {
@@ -246,17 +247,20 @@
       s.dy = r.pick(both);
       for (const a of s.arms) { const ms = moves(a), got = fit(ms.map((n) => dom(n.v, n.band)), s.dy, r); if (!got) return null; ms.forEach((n, k) => (n.d = got[k])); }
     }
+    // (and the main line what is left of the rise once the splits have climbed theirs)
+    if (ci < 0 && spec.rise !== undefined && !heights(moves(der.nodes), spec.rise - der.nodes.reduce((a, n) => a + (n.k === 'split' ? n.dy : 0), 0), r)) return null;
     if (ci >= 0) {
-      // (low over the sea, from 2 m to 9 m, ending a face's height under where the crux is high enough to kill: each
+      // (low over the sea, from 2 m to 9 m (or spec.low), ending a face's height under where the crux is high enough to kill: each
       // edge drawn from what keeps it so and leaves the rest able to end where it must)
-      const low = der.nodes.slice(0, ci).filter((n) => n.k === 'e' || n.k === 'split'), D = (n) => (n.k === 'split' ? [{ dy: n.dy }] : dom(n.v, n.band));
-      const ends = [...sums(low.map(D))].map((v) => y0 + v).filter((v) => v >= 4.5 - 1e-6 && v <= 9 + 1e-6), want = r.range(4.25, 6.25);
+      const LR = spec.low || [2, 9], low = der.nodes.slice(0, ci).filter((n) => n.k === 'e' || n.k === 'split'), D = (n) => (n.k === 'split' ? [{ dy: n.dy }] : dom(n.v, n.band));
+      const ends = [...sums(low.map(D))].map((v) => y0 + v).filter((v) => v >= LR[0] + 2.5 - 1e-6 && v <= LR[1] + 1e-6), want = r.range(4.25, 6.25);
       ends.sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
       let got = null;
-      for (const end of ends.slice(0, 3)) if ((got = fit(low.map(D), end - y0, r, y0, 2, 9))) break;
+      for (const end of ends.slice(0, 3)) if ((got = fit(low.map(D), end - y0, r, y0, LR[0], LR[1]))) break;
       if (!got) return null;
       low.forEach((n, k) => { if (n.k === 'e') n.d = got[k]; });
-      if (!heights(moves(der.nodes.slice(ci)), undefined, r)) return null;
+      // (and from the top of the climb the rest of the rise, where the spec gives one)
+      if (!heights(moves(der.nodes.slice(ci)), spec.rise === undefined ? undefined : y0 + spec.rise - ((spec.high === undefined ? 14.5 : spec.high) + (opts.water || 0)) - der.nodes.slice(ci).reduce((a, n) => a + (n.k === 'split' ? n.dy : 0), 0), r)) return null;
     }
     // (over a floor, every top from lo to hi over it, on the main line as in each arm)
     if (fl && spec.hi !== undefined) {
@@ -282,9 +286,9 @@
     // one node from where the turtle stands
     const step = (t, n, next) => {
       if (n.k === 'climb') {
-        const h = q4((spec.high === undefined ? 14.5 : spec.high) + (opts.water || 0) - t.y), d = ['easy', 'mid', 'hard'].map((b) => dom('F', b).find((x) => Math.abs(x.p.h - h) < 1e-6)).find(Boolean);
+        const cv = spec.climb && spec.climb !== true ? spec.climb : 'F', h = q4((spec.high === undefined ? 14.5 : spec.high) + (opts.water || 0) - t.y), d = ['easy', 'mid', 'hard'].map((b) => dom(cv, b).find((x) => Math.abs(x.p.h - h) < 1e-6)).find(Boolean);
         // (long enough, with the commit patch, that the pontoon under the crux is more than a swim from the low tops)
-        return d && t.move('F', d, Math.max(6, RUN(next.v) + 0.5), 4, { band: d.p.band, climb: true });
+        return d && t.move(cv, d, Math.max(6, RUN(next.v) + 0.5), 4, { band: d.p.band, climb: true });
       }
       if (n.k === 'rest') return t.pad(q2(r.range(4.5, 6)), r.int(5, 6), 'rest');
       // (wider or narrower than the top before by a metre a side, so the two tops' sides are not one ledge to hang along)

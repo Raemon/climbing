@@ -55,7 +55,7 @@
       // (and the second and third tiers' and the Gauge's, from the planner's anchors: zones_mid.js)
       const mid = PA.ZonesMid && this.graph ? PA.ZonesMid.anchors(this) : { anchors: [], forks: [] };
       this.forks = P.forks.concat(mid.forks);
-      return P.anchors.concat(mid.anchors).map((A) => PA.Land.make(A, this.era));
+      return P.anchors.concat(mid.anchors).map((A) => PA.Land.make(A, this.era)).concat(PA.ZonesHigh ? PA.ZonesHigh.landmarks(this) : []);
     }
     // the landmarks stand in for the waymarks (the Fells' search still runs, for the ground it shapes)
     findMarks(r) { super.findMarks(r); return (this.marks = []); }

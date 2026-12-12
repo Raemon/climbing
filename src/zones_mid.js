@@ -230,7 +230,7 @@
   const E = (v, band) => ({ k: 'e', v, band: band || 'easy' });
   const X = (v) => ({ k: 'crux', v, band: 'hard' });
   function spec(id, o) {
-    const s = Object.assign({ id, tier: 2, catch: 'floor', tries: 16, branches: { min: 0, max: 1 }, difficulty: 3, time: [30, 300], rest: { min: [4, 4] } }, o);
+    const s = Object.assign({ id, tier: 2, catch: 'cutting', tries: 16, branches: { min: 0, max: 1 }, difficulty: 3, time: [30, 300], rest: { min: [4, 4] } }, o);
     s.catches = function (route, r) { return floor(this, route, r); };
     if (LOOK[id]) s.kits = { I: kitI(id) };
     s._canon = o.canon;
