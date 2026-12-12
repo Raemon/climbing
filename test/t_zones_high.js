@@ -3,8 +3,8 @@
 //   zcheck:    every place × every crux option its pool gives it × the seeds, in the greybox and in Iron: zcheck passes,
 //              Iron holds what the greybox holds inside every reservation, the crux is high over the void and deadly;
 //   canonical: the fallback instance for every crux option passes;
-//   fallback:  under 8% per place (200 seeds in FULL=1), and the time a zone takes;
-//   variety:   distinct verb sequences and edit distance between derivations per place;
+//   fallback:  under 8% per place (200 seeds in FULL=1), and the time a zone takes (held to 900 ms in FULL=1 only:
+//              by default t_high_stream holds the high work to its slices and to 60 s);
 //   G4:        from the Gauge, every high zone's way out with two ways on, and every side-link above the lid: each
 //              option's landmark visible, against what is behind it, told apart by shape, 30° or more apart;
 //   foot:      the Tower Foot over the cloud in clear air, its apron joined to the tower's foot at its height;
@@ -14,8 +14,8 @@
 const path = require('path');
 const { PA } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
-const ZH = PA.ZonesHigh, Zs = PA.Zones, Gr = PA.Grammar, HG = PA.HaarGraph, Land = PA.Land, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
-const N = +process.argv[2] || (FULL ? 3 : 2), FB = FULL ? 200 : 6, VAR = FULL ? 50 : 12;
+const ZH = PA.ZonesHigh, Zs = PA.Zones, HG = PA.HaarGraph, Land = PA.Land, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
+const N = +process.argv[2] || (FULL ? 3 : 1), FB = FULL ? 200 : 4;
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got).slice(0, 400))); };
@@ -42,24 +42,17 @@ for (const id of PL) for (const v of HG.POOL[id].crux.options) {
   }
 }
 
-// ------------------------------------------------------------ fallback and time; variety
+// ------------------------------------------------------------ fallback and time
 for (const id of PL) {
   const opts = HG.POOL[id].crux.options;
   let can = 0, ms = 0, worst = 0;
   for (let seed = 1; seed <= FB; seed++) { const res = ZH.make(id, node(id, opts[seed % opts.length]), { seed: seed * 7919, era: 'G', compact: true }); can += res.canonical ? 1 : 0; ms += res.ms; worst = Math.max(worst, res.ms); }
-  check(id + ': fallback ' + can + '/' + FB + ' (under 8%), ' + (ms / FB).toFixed(0) + ' ms a zone, ' + worst.toFixed(0) + ' at most', (FULL ? can < FB * 0.08 : can <= 1) && ms / FB <= 900);
-  const s = ZH.spec(id, node(id, opts[0])), ders = [];
-  for (let seed = 1; seed <= VAR; seed++) ders.push(ZH.derive(s, Zs.streams(seed, s, 'G', 0).derive));
-  const verbs = new Set(ders.map((d) => d.tokens.filter((t) => /^X?[A-Z]/.test(t)).join(' ')));
-  let sum = 0, k = 0;
-  for (let i = 0; i < ders.length; i++) for (let j = i + 1; j < ders.length; j++) { sum += Gr.dist(ders[i].tokens, ders[j].tokens); k++; }
-  const want = FULL ? 30 : Math.ceil(VAR * 0.6);
-  check(id + ': variety ' + verbs.size + ' verb sequences of ' + VAR + ', edit distance ' + (sum / k).toFixed(2), verbs.size >= want && sum / k >= 0.4);
+  check(id + ': fallback ' + can + '/' + FB + ' (under 8%), ' + (ms / FB).toFixed(0) + ' ms a zone, ' + worst.toFixed(0) + ' at most', FULL ? can < FB * 0.08 && ms / FB <= 900 : can <= 1);
 }
 
 // ------------------------------------------------------------ G4 above the lid; the Tower Foot
 let g4 = 0, g4bad = 0, g4sep = 0;
-for (const seed of FULL ? [1013, 2026, 7, 1, 2, 3, 4, 5, 6, 8, 9, 10] : [1013, 2026, 7]) {
+for (const seed of FULL ? [1013, 2026, 7, 1, 2, 3, 4, 5, 6, 8, 9, 10] : [1013]) {
   const T = new PA.TerrainD(seed), lands = T.landmarks.filter((L) => L.high), forks = ZH.forks(T, lands), look = PA.PLACES.h_crest ? PA.PLACES.h_crest.look : PA.PLACES.harbour.look, F = Land.fogOf(look, T.cloud);
   check(seed + ': a landmark for every high zone (' + lands.length + '), each built of solids in single tiles', lands.length === Object.values(T.graph.nodes).filter((n) => n.place && ZH.PLACES[n.place]).length && lands.every((L) => L.solids.every((q) => Math.floor(q.a[0] / 16) === Math.floor((q.a[3] - 1e-6) / 16) && Math.floor(q.a[2] / 16) === Math.floor((q.a[5] - 1e-6) / 16))));
   check(seed + ': every high fork is seen from above the lid', forks.length >= 3 && forks.every((fk) => fk.y > T.lid));

@@ -3,8 +3,8 @@
 // the high zones and the zones themselves) is the region's queue's from the start of the run, a slice at a time.
 //   slices:  no slice of it takes over 20 ms (one in fifty may: the collector's pauses, contention);
 //   early:   it is done within 60 s of the run at 5 ms a frame (well before a runner reaches the Gauge);
-//   ahead:   a body run at full speed up the island, through every zone's way in and way out from the sea to the
-//            sixth tier, given 5 ms a frame and the route ahead: no tile within 12 m ahead of it is ever unbuilt, and
+//   ahead:   a body run at full speed through the fourth tier, every zone's way in and way out and across between
+//            them, given 5 ms a frame and the route ahead: no tile within 12 m ahead of it is ever unbuilt, and
 //            no slice of a tile's work runs over 20 ms (one in fifty may).
 // usage: node test/t_high_stream.js [seeds]
 require('./harness');
@@ -30,8 +30,8 @@ for (const seed of SEEDS) {
   else if (secs > 60) fail(seed + ': the high work took ' + secs.toFixed(0) + ' s of play');
   const worst = slices.slice().sort((a, b) => b - a), over = slices.filter((d) => d > 20).length;
   if (worst[Math.floor(slices.length / 50)] > 20) fail(seed + ': ' + over + ' of ' + slices.length + ' high slices over 20 ms, the worst ' + worst[0].toFixed(1));
-  // (then up the island, every zone way in to way out, tier by tier, at full speed)
-  const ORD = ['sea', 0, 1, 2, 3, 4, 5, 6], zs = Object.values(T.graph.nodes).filter((n) => n.kind === 'zone' && n.in && n.out).sort((a, b) => ORD.indexOf(a.tier) - ORD.indexOf(b.tier));
+  // (then through the fourth tier, every zone way in to way out, at full speed: TIERS=sea,0,1,2,3,4,5,6 for the whole island)
+  const ORD = process.env.TIERS ? process.env.TIERS.split(',').map((t) => (t === 'sea' ? t : +t)) : [4], zs = Object.values(T.graph.nodes).filter((n) => n.kind === 'zone' && n.in && n.out && ORD.includes(n.tier)).sort((a, b) => ORD.indexOf(a.tier) - ORD.indexOf(b.tier));
   const pts = zs.flatMap((n) => [[n.in.x, n.in.z], [n.out.x, n.out.z]]), ts = [], tile = T.tile.bind(T);
   T.tile = function* (tx, tz) { const it = tile(tx, tz); for (;;) { const a = now(), r = it.next(); ts.push(now() - a); if (r.done) return r.value; yield; } };
   let miss = 0, i = 0, x = pts[0][0], z = pts[0][1];

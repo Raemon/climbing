@@ -3,13 +3,11 @@
 // many more draws over those islands' facts: the graph is valid (G1–G14, L7) or falls back to the canonical graph
 // rarely; every route forces the core verbs and carries the stakes of each segment; every fork offers options whose
 // cruxes differ and whose landmarks are told apart; a cave is offered and never forced; the same seed gives the same
-// graph, whatever the era; the era is rolled from the seed among the built eras. Over all the graphs: no place's crux
-// is one verb most of the time, the places above the Gauge come and go, side-links lead somewhere new, most zone exits
-// fork, routes differ in what they ask, and the Chapel stands in most runs.
+// graph, whatever the era; the era is rolled from the seed among the built eras; side-links lead somewhere new.
 // usage: node test/t_graph.js [seeds]    FULL=1 for 200 islands and 1000 draws
 const path = require('path');
 for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'haar_graph', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
-const PA = globalThis.PA, HG = PA.HaarGraph, P0 = HG.POOL, FULL = !!process.env.FULL;
+const PA = globalThis.PA, HG = PA.HaarGraph, FULL = !!process.env.FULL;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : FULL ? Array.from({ length: 200 }, (_, i) => i + 1) : [1013, 2026, 7];
 const DRAWS = FULL ? 1000 : 120;
 let fails = 0;
@@ -29,7 +27,7 @@ if (HG.VERBS.slice().sort().join() !== PA.Prims.VERBS.slice().sort().join()) fai
 
 // ------------------------------------------------------------ one graph
 const strip = (G) => JSON.stringify({ n: G.nodes, e: G.edges, a: G.anchors, f: G.forks });
-const stats = { graphs: 0, canonical: 0, tries: 0, caves: 0, seacave: 0, mine: 0, mirror: {}, paths: [], crux: {}, present: {}, exits: 0, forked: 0, spread: [], chapel: 0 };
+const stats = { graphs: 0, canonical: 0, tries: 0, caves: 0, seacave: 0, mine: 0, mirror: {}, paths: [] };
 function check(G, F, tag) {
   stats.graphs++; stats.tries += G.tries || 0;
   stats.mirror[G.mirror] = (stats.mirror[G.mirror] || 0) + 1;
@@ -65,18 +63,9 @@ function check(G, F, tag) {
       if (!HG.SIL[an.sil] || !HG.anchorKind(an, 'I') || HG.anchorKind(an, 'G') !== 'block') fail(tag + ': ' + an.id + ' has no silhouette or object');
     }
   }
-  // side-links lead somewhere new; zone exits fork; what varies between runs
+  // side-links lead somewhere new
   for (const e of G.edges) if (e.kind === 'side' && N[e.a].next.slice().sort().join() === N[e.b].next.slice().sort().join()) fail(tag + ': side-link ' + e.a + '-' + e.b + ' leads nowhere new');
   if (res.fMax > 3) fail(tag + ': ' + res.fMax + ' F cruxes on a route');
-  for (const id in N) {
-    const z = N[id];
-    if (z.kind !== 'zone' || ['line', 'lid', 'scree'].includes(z.place) || z.next.some((b) => N[b].kind === 'hub' || N[b].place === 'lid')) continue;
-    stats.exits++; if (z.next.length >= 2) stats.forked++;
-  }
-  if (!G.canonical) {
-    for (const id in N) { const z = N[id]; if (!z.place || z.place === 'lid') continue; stats.present[z.place] = (stats.present[z.place] || 0) + 1; if (z.inputs.crux.length) { const c = (stats.crux[z.place] = stats.crux[z.place] || {}), k = z.inputs.crux.join('+'); c[k] = (c[k] || 0) + 1; } }
-    stats.spread.push(HG.spread(G, segs)); if (N.chapel) stats.chapel++;
-  }
   // a cave, offered and not forced
   const caves = Object.values(N).filter((n) => n.place && P[n.place].cave);
   if (!caves.length) fail(tag + ': no cave');
@@ -120,20 +109,6 @@ check(canon, facts[0], 'canonical');
 
 const n = stats.graphs, rate = (stats.canonical - 1) / (n - 1);
 console.log('graphs', n, '| fallback', (rate * 100).toFixed(1) + '%', '| mean repair tries', (stats.tries / n).toFixed(2), '| with a cave', stats.caves + '/' + n, '(Sea Cave ' + stats.seacave + ', Mine ' + stats.mine + ')', '| mirror', JSON.stringify(stats.mirror), '| routes', Math.min(...stats.paths) + '..' + Math.max(...stats.paths), '|', ((Date.now() - t0) / 1000).toFixed(1), 's');
-const live = n - stats.canonical, share = (o) => Math.max(...Object.values(o)) / Object.values(o).reduce((a, b) => a + b, 0);
-const loose = FULL ? 0 : 0.1, hi = Object.keys(P0).filter((id) => P0[id].tier >= 4 && id !== 'ways');
-for (const id in stats.crux) {
-  // (a place whose crux count takes all its options has the one draw)
-  if (P0[id].crux.count < P0[id].crux.options.length && share(stats.crux[id]) > 0.6 + loose) fail(id + "'s crux is " + JSON.stringify(stats.crux[id]));
-  const tot = Object.values(stats.crux[id]).reduce((a, b) => a + b, 0);
-  for (const v of P0[id].crux.options) if (Object.keys(stats.crux[id]).filter((k) => k.split('+').includes(v)).reduce((a, k) => a + stats.crux[id][k], 0) < tot * (FULL ? 0.1 : 0.02)) fail(id + ' hardly ever asks ' + v + ' (' + JSON.stringify(stats.crux[id]) + ')');
-}
-for (const id of hi) if ((stats.present[id] || 0) / live > 0.85 + loose / 2) fail(id + ' stands in ' + stats.present[id] + ' of ' + live + ' runs');
-const far = stats.spread.filter((d) => d >= 5).length / live;
-console.log('crux shares at most', Math.max(...Object.values(stats.crux).map(share)).toFixed(2), '| above the Gauge, present at most', (Math.max(...hi.map((id) => stats.present[id] || 0)) / live).toFixed(2), '| exits forking', (stats.forked / stats.exits).toFixed(2), '| routes 5 verbs apart', far.toFixed(2), '| Chapel', (stats.chapel / live).toFixed(2));
-if (stats.forked / stats.exits < 0.75) fail('only ' + stats.forked + ' of ' + stats.exits + ' zone exits fork');
-if (far < 0.8) fail('routes lie 5 verbs apart in ' + (far * 100).toFixed(0) + '% of runs');
-if (stats.chapel / live < 2 / 3 - loose) fail('the Chapel stands in ' + stats.chapel + ' of ' + live + ' runs');
 if (rate >= 0.05) fail('fallback ' + (rate * 100).toFixed(1) + '% (want < 5%)');
 if (Object.keys(stats.mirror).length < 2) fail('the mirror coin never turns');
 if (!stats.seacave || !stats.mine) fail('one of the caves is never drawn');

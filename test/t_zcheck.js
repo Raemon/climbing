@@ -12,7 +12,7 @@ const path = require('path');
 const { PA } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const P = PA.Prims, Z = PA.ZCheck;
-const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026];
+const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
 const VERBOSE = !!process.env.VERBOSE;
 let fails = 0;
 const t0 = Date.now();

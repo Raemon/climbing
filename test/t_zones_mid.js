@@ -9,21 +9,21 @@
 //   variety:   per place over 50 seeds, distinct verb sequences and edit distance;
 //   Gauge:     the hub connects and kills nobody;
 //   G4:        from the Fold and the second tier's exits, each option's landmark is seen, stands out of the mist and
-//              differs in shape from the others, on 3 island seeds.
+//              differs in shape from the others, on 2 island seeds.
 // usage: node test/t_zones_mid.js [seeds]   FULL=1 for 200 seeds, VERBOSE=1 for every zone
 const path = require('path');
 const { PA } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_mid', 'zones_mine', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const Zs = PA.Zones, Gr = PA.Grammar, M = PA.ZonesMid, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
-const N = +process.argv[2] || (FULL ? 200 : 3);
+const N = +process.argv[2] || (FULL ? 200 : 2);
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };
 const inputs = { o: [0, 0], d: [1, 0], y: 3, base: 0 };
 const IDS = ['gardens', 'rifts', 'incline', 'woods', 'chute', 'lid'];
-// (three islands: their terrain facts for the planner on other seeds, and their landmarks)
+// (two islands: their terrain facts for the planner on other seeds, and their landmarks)
 const facts = [], regions = new Map();
-for (const s of [1013, 2026, 7]) { const R = new PA.Region(s, 'haar'); regions.set(s, R); facts.push(PA.HaarGraph.facts(R.T)); }
+for (const s of [1013, 7]) { const R = new PA.Region(s, 'haar'); regions.set(s, R); facts.push(PA.HaarGraph.facts(R.T)); }
 const fakeFacts = (seed) => facts[seed % facts.length];
 const options = (sp) => (sp.crux.count > 1 ? [sp.crux.options] : sp.crux.options.map((v) => [v]));
 

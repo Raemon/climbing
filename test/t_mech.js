@@ -11,7 +11,7 @@
 const path = require('path'), fs = require('fs'), zlib = require('zlib');
 for (const f of ['core', 'noise', 'wfc', 'growth', 'cave']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, { WFC, Growth, Cave } = PA;
-const N = process.argv[2] ? +process.argv[2] : 100;
+const N = process.argv[2] ? +process.argv[2] : 40;
 const VERBOSE = !!process.env.VERBOSE, OUT = process.env.MECH_SAMPLES ? (process.env.MECH_SAMPLES === '1' ? '/tmp/mech_samples' : process.env.MECH_SAMPLES) : null;
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };

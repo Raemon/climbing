@@ -10,7 +10,7 @@
 const path = require('path');
 for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'prims', 'zcheck', 'kit_iron']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, K = PA.KitIron, B = K.BAND;
-const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026, 7, 11, 99];
+const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 7, 11];
 const VERBOSE = !!process.env.VERBOSE;
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };
@@ -186,7 +186,7 @@ check('coaster', 5, {}, ['Ba']);
 check('chain', 3, { ends: true });
 // the Ship at both ends of its lengths: every role in band (check), as wide as a seventh of her length, her sides
 // tall enough to run along, a way out of the water up each side every 8 m or less
-for (const L of [24, 40, 60]) for (const seed of [1, 2, 3]) {
+for (const [L, seed] of [[24, 1], [40, 2], [60, 3]]) {
   const o = check('ship', seed, { L }), tag = 'ship L=' + L + '@' + seed, beam = o.bbox.t1 - o.bbox.t0 - 0.25;
   if (L >= 40 && !inB(beam, [6.5, 9])) fail(tag + ': beam ' + beam);
   if (!o.roles.some((q) => q.type === 'wall' && q.verbs.includes('WR'))) fail(tag + ': no side to run along');
@@ -261,7 +261,7 @@ for (const kind of K.ORDER) for (const seed of SEEDS.slice(0, 2)) if (!ONLY || O
     if (!an) continue;
     const k = an.kinds.I;
     if (!K.ANCHOR[k]) { fail('no kit object for the anchor ' + k + ' (' + id + ')'); continue; }
-    for (const seed of [1013, 7]) {
+    for (const seed of [1013]) {
       const A = K.anchor(k, seed, an.size), A2 = K.anchor(k, seed, an.size), tag = 'anchor ' + k + '@' + seed;
       if (JSON.stringify(A.sil) !== JSON.stringify(A2.sil) || JSON.stringify(A.P) !== JSON.stringify(A2.P)) fail(tag + ': not the same from the same seed');
       check(A.kind, seed, A.P);

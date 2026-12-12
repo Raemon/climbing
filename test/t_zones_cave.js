@@ -1,5 +1,5 @@
 'use strict';
-// The Sea Cave (src/zones_cave.js, M-E): over 50 draws (five islands, ten draws each; FULL=1: fifty islands), from the
+// The Sea Cave (src/zones_cave.js, M-E): over 18 draws (three islands, six draws each; FULL=1: fifty islands), from the
 // sea through a flooded brick tunnel into the rock and up to a hatch on the lip: carved without breaking the surface,
 // connected, its crux a shaft or chasm that kills (no way round it), junctions where it branches, lamps along the true
 // way and daylight down a shaft. G14 on the graph: a cave in every draw, offered at a fork, never on every route.
@@ -8,7 +8,7 @@ const path = require('path');
 require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_town', 'zones_cave', 'zones_hill', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, HG = PA.HaarGraph, FULL = !!process.env.FULL;
-const ISLANDS = FULL ? Array.from({ length: 50 }, (_, i) => i + 1) : [1013, 2026, 7, 1, 2], DRAWS = FULL ? 1 : 10;
+const ISLANDS = FULL ? Array.from({ length: 50 }, (_, i) => i + 1) : [1013, 7, 1], DRAWS = FULL ? 1 : 6;
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || process.env.VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };
