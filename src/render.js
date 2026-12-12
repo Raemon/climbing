@@ -45,6 +45,11 @@
         float fx = clamp(uFogB * fogDir.y * fogD, -24.0, 60.0);
         float fk = abs(fx) < 1e-3 ? 1.0 : (1.0 - exp(-fx)) / fx;
         float fogT = uFogA * 0.62 * exp(-uFogB * (cameraPosition.y - uFogY)) * max(fogD - 14.0, 0.0) * fk;
+        #ifdef PA_LAND
+        // (a landmark is seen through less of the mist than the land round it, from fifty metres off; not from inside the haar)
+        float paRel = vLand > 0.5 && (cameraPosition.y < uCloudLo || cameraPosition.y > uCloudHi) ? mix(1.0, uLandFog, smoothstep(50.0, 90.0, fogD)) : 1.0;
+        fogT *= paRel;
+        #endif
         #if defined(STANDARD) && defined(OPAQUE) && NUM_DIR_LIGHTS > 0
         { vec3 al = max(diffuseColor.rgb, vec3(1e-4)), LWc = vec3(0.2126, 0.7152, 0.0722);
           vec3 Ld = directionalLights[0].direction, gn = normalize(nonPerturbedNormal);
@@ -100,6 +105,9 @@
         #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT));
         float haar = uCloudK * paHaar(cameraPosition.y, fogDir.y, max(fogD - 1.5, 0.0), cameraPosition.xz + vFogDir.xz * 0.5);
+        #ifdef PA_LAND
+        haar *= paRel;
+        #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uCloudCol, 1.0 - exp(-haar));
       }
     #endif`;
@@ -162,6 +170,12 @@
   // cut stone is the stretch's own stone (look.plat), each builder's a shade lighter or darker, duller or richer: [v, s]
   const STONE_SHADES = [[1, 1], [1.15, 0.65], [0.85, 1.15], [0.7, 0.9], [1.25, 0.45], [0.95, 1.3], [1.05, 0.8], [0.8, 0.6]];
   const shade = (c, v, s) => { const l = lum(c); return c.map((x) => Math.max(0, (l + (x - l) * s) * v)); };
+  // a material cell's colour (linear) and shading kind, by cell value
+  let MC = null;
+  const matCol = (v) => {
+    if (!MC) MC = PA.MATS.flatMap((m) => m.tones.map((t) => ({ c: LIN(PA.hex(t)), k: m.k })));
+    return MC[v - 12] || MC[0];
+  };
 
   // ---- the hour and the weather of one stretch, as numbers that can be blended
   function lookTarget(L, P, extra) {
@@ -175,6 +189,7 @@
       ridgeSnow: Math.max(L.snow || 0, P.tier >= 4 ? 0.7 : P.tier >= 3 ? 0.45 : 0.25), lampI: P.final ? 0 : 0.35 + 0.22 * P.tier, lampEl: lerp(0.07, 0.2, P.tier / 6),
       cloudY: extra && extra.cloudY !== undefined ? extra.cloudY : -100,
       haar: extra && extra.cloud ? [extra.cloud.lo, extra.cloud.hi, L.haarK === undefined ? 0.07 : L.haarK] : [-200, -190, 0],
+      landFog: L.landFog === undefined ? 0.4 : L.landFog,
       haarCol: LIN(L.haarCol || L.horizon).map((v, i) => lerp(v, LIN(L.sun)[i] * 0.4 + 0.5, L.haarCol ? 0 : 0.35)),
       moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1), mSquash: M.squash, mBox: M.box, mMax: M.max,
     };
@@ -208,6 +223,8 @@
         uFogA: { value: 0.01 }, uFogB: { value: 0.01 }, uFogY: { value: 0 }, uTime: { value: 0 }, uPx: { value: 500 },
         // the haar: a layer of cloud lying over the land between two heights, and how thick it is (0: none)
         uCloudLo: { value: -200 }, uCloudHi: { value: -190 }, uCloudK: { value: 0 }, uCloudCol: { value: col() },
+        // how much of the mist a far landmark is seen through; the heights of the tower standing as boxes
+        uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
         uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
@@ -459,14 +476,14 @@
       // with how far off it is.
       this.mFinal = mk({
         tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
-        uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 },
+        uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
         uWob: { value: 0 }, uBoil: { value: 0 }, uLineVar: { value: 0 }, uPaper: { value: 0 }, uCanvas: { value: 0 }, uPaperCol: { value: new THREE.Color(1, 1, 1) },
         uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uKuwSoft: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
-        uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat; uniform vec3 uGrade; uniform vec3 uFadeCol;
+        uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK; varying vec2 vUv;
         uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint, uWash; uniform vec3 uPaperCol;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
@@ -557,7 +574,7 @@
           // (black and white stay where they are), with only a touch of bite left in the middle tones
           col = pow(col, vec3(mix(1.0, 0.82, uWash)));
           float y = dot(col, LW);
-          col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress)), 0.0, 1.0);
+          col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress) * (1.0 - 0.85 * uCold)), 0.0, 1.0);
           col = mix(col, col * col * (3.0 - 2.0 * col), 0.1);
           // shadows lean a touch cool and lights a touch warm, no more, so shade stays the colour of what it falls on
           y = dot(col, LW);
@@ -598,6 +615,13 @@
           // the frame darkens toward its edges; distress and the heartbeat close it in
           float vig = smoothstep(0.1, 0.62, r2 * (1.0 + uDistress * 1.5 + uPulse * 1.2));
           col = mix(col, uInkC, vig * (uVig * 0.45 + uDistress * 0.5 + uPulse * 0.3));
+          // the cold: the colour drained to a blue-grey, and frost creeping in from the edges, feathered and uneven
+          if (uCold > 0.0) {
+            col *= mix(vec3(1.0), vec3(0.84, 0.93, 1.08), uCold);
+            float fe = r2 + 0.07 * (sn2(pxs * 0.035) - 0.5) + 0.03 * (sn2(pxs * 0.21 + 7.0) - 0.5);
+            float fr = smoothstep(0.34 - 0.22 * uCold, 0.5 - 0.18 * uCold, fe) * smoothstep(0.0, 0.25, uCold);
+            col = mix(col, vec3(0.86, 0.92, 0.97), fr * (0.55 + 0.3 * uCold));
+          }
           vec3 fc = srgb(max(uFadeCol, vec3(0.0)));
           col = mix(col, fc, uFade);
           gl_FragColor = vec4(col, 1.0);
@@ -656,7 +680,7 @@
       U.uSunDir.value.set(c.sunDir[0], c.sunDir[1], c.sunDir[2]).normalize();
       U.uSunCol.value.setRGB(c.sun[0], c.sun[1], c.sun[2]); U.uSunGlow.value = c.sunGlow;
       U.uFogA.value = c.fog; U.uFogB.value = c.fogFall; U.uWet.value = c.wet; U.uIce.value = c.ice;
-      U.uCloudLo.value = c.haar[0]; U.uCloudHi.value = c.haar[1]; U.uCloudK.value = c.haar[2]; U.uCloudCol.value.setRGB(c.haarCol[0], c.haarCol[1], c.haarCol[2]);
+      U.uCloudLo.value = c.haar[0]; U.uCloudHi.value = c.haar[1]; U.uCloudK.value = c.haar[2]; U.uCloudCol.value.setRGB(c.haarCol[0], c.haarCol[1], c.haarCol[2]); U.uLandFog.value = c.landFog;
       S.uStars.value = c.stars; S.uClouds.value = c.clouds; S.uCirrus.value = c.cirrus; S.uCloudY.value = c.cloudY; S.uSunDisc.value = c.sunDisc; S.uRidgeSnow.value = c.ridgeSnow;
       S.uLampI.value = c.lampI; S.uLampDir.value.set(0.12, c.lampEl, -1).normalize();
       this.sun.color.setRGB(c.sun[0], c.sun[1], c.sun[2]); this.sun.intensity = c.sunI;
@@ -746,7 +770,15 @@
       const deepRef = Math.min(B.y0, b.y1 - 8) - 0.5, nb = b.y0 < DEEPISH;
       const opt = (base, more) => Object.assign({}, base, { deepRef }, nb ? { noBottom: true } : null, more);
       const ex = b.x1 - b.x0, ey = b.y1 - b.y0, ez = b.z1 - b.z0, axis = ex >= ez ? 0 : 2;
+      if (b.tower) return this.towerBox(b, G.near, 0.5 + (h - 0.5) * 0.4);
+      // built of a material (b.mat: a cell value), or one of the built kinds: plain boxes in their own colour
+      if (b.kind !== 'hold' && b.kind !== 'ashlar' && (b.mat >= 12 || b.kind === 'plate' || b.kind === 'chain')) {
+        const mc = matCol(b.mat >= 12 ? b.mat : b.kind === 'chain' ? 20 : 12);
+        G.near.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, mc.c.map((x) => x * (0.96 + 0.08 * h)), [0, b.kind === 'chain' ? K.rope : mc.k, axis, h]);
+        return;
+      }
       switch (b.kind) {
+        case 'ashlar': G.near.rock(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, opt(O.gate), this.tone(L.plat, t, 0.1, h), [0, K.stone, 0, h]); break;
         case 'far': {
           const d = Math.max(B.x0 - b.x1, b.x0 - B.x1, B.z0 - b.z1, b.z0 - B.z1, 0), close = d < 22;
           const o = Object.assign({}, O.far, { deepRef: b.y1 - 3 }, close ? { cell: 2.6, flare: 0.05, amp: 1.2 } : d > 70 ? { cell: 8, grow: 24, oct: 1 } : null);
@@ -823,7 +855,7 @@
     // It is drawn first on a coarse grid, at once, and then again on a fine one, a few milliseconds a frame (tickFar).
     setTerrain(T) {
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
-      if (this.waymarks) { this.scene.remove(this.waymarks); this.waymarks.geometry.dispose(); this.waymarks = null; }
+      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); this.lands = null; }
       this.T = T;
       PA.Rock.placeMountain(this.U, T);
       const it = this.farGeo(T, 8);
@@ -867,20 +899,27 @@
       const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
       tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
       this.mask = { data, tex, mt, mx0, mz0 };
-      const mat = PA.Rock.stoneMaterial(this.U);
-      const ob = mat.onBeforeCompile, M = this.mask;
+      const m = (this.far = new THREE.Mesh(g, this.farMat(false)));
+      m.receiveShadow = true; m.frustumCulled = false;
+      this.scene.add(m);
+      this.lands = this.landGeo(T, this.farMat(true));
+      if (this.lands) this.scene.add(this.lands);
+    }
+    // the far material: what stands in for a tile is not drawn once the tile is built. land: for the landmark layer
+    // (aLand 1: a landmark, handed over with its tiles; 2 + k: tower section k, not drawn where the tower stands as boxes)
+    farMat(land) {
+      const mat = PA.Rock.stoneMaterial(this.U), ob = mat.onBeforeCompile, M = this.mask, TILE = PA.Terrain.TILE;
+      const built = 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5';
       mat.onBeforeCompile = (sh) => {
         ob(sh);
         sh.uniforms.uMask = { value: M.tex }; sh.uniforms.uMaskO = { value: new THREE.Vector2(M.mx0 * TILE, M.mz0 * TILE) }; sh.uniforms.uMaskS = { value: M.mt * TILE };
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS;')
-          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5) discard;');
+        if (land) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLand; varying float vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = aLand;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS;' + (land ? ' varying float vLand; uniform float uLandFog, uTowerLo, uTowerHi;' : ''))
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + (land ? `vLand < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` : built) + ') discard;');
       };
-      mat.customProgramCacheKey = () => 'pa-stone-far';
-      const m = (this.far = new THREE.Mesh(g, mat));
-      m.receiveShadow = true; m.frustumCulled = false;
-      this.scene.add(m);
-      this.waymarks = this.markGeo(T, mat);
-      if (this.waymarks) this.scene.add(this.waymarks);
+      if (land) mat.defines.PA_LAND = '';
+      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : 'pa-stone-far');
+      return mat;
     }
     markTile(lvl, on) {
       const M = this.mask;
@@ -898,9 +937,9 @@
       for (let i = 0; i < n; i++) {
         const mt = M.mat ? M.mat[i] : 0, sh = M.shade[i];
         // the mountain's own rock (painted by the shader from where it is), or cut stone (its tone chosen by whoever built there)
-        const base = mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
+        const mc = mt >= 12 ? matCol(mt) : null, base = mc ? mc.c : mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
-        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
+        misc[i * 4 + 1] = mc ? mc.k : mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 16383) === 16383) yield;
       }
       const g = new THREE.BufferGeometry();
@@ -1139,10 +1178,40 @@
       });
     }
 
-    // the waymarks as they look from a long way off, until the rock round each is grown and they stand there in stone
-    markGeo(T, mat) {
-      const geo = new PA.Rock.Geo(), K = PA.Rock.K;
+    // ------------------------------------------------------------------ the tower (tower.js): brick and iron
+    towerBox(b, geo, h) {
+      const K = PA.Rock.K, c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), k = 0.9 + 0.2 * h, brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
+      geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [c[0] * k, c[1] * k, c[2] * k], [b.mat === 'glass' ? 0.45 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, h]);
+    }
+    // the tower from afar, by section, in the landmark layer's material (its mist relief, and left out where the tower
+    // stands as boxes, uTowerLo/Hi): each section clear, and again in haze for while it is still far over the climber
+    setTower(TS) {
+      for (const m of this.towerFar || []) { this.scene.remove(m); m.geometry.dispose(); }
+      this.towerFar = [];
+      if (!TS || !this.mask) return;
+      PA.Rock.setThree(THREE);
+      const mat = this.farMat(true), haze = LIN(PA.hex(0xd8d2c8));
+      for (const part of TS.far()) for (const hz of part.haze ? [0, part.haze] : [0]) {
+        const geo = new PA.Rock.Geo(), K = PA.Rock.K;
+        for (const b of part.boxes) {
+          const c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
+          geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, c.map((v, k) => lerp(v, haze[k], hz)), [b.mat === 'glass' ? 0.45 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, 0.5]);
+        }
+        if (!geo.nv) continue;
+        const m = geo.build(mat);
+        m.geometry.setAttribute('aLand', new THREE.Float32BufferAttribute(new Float32Array(m.geometry.attributes.position.count).fill(2 + part.sec), 1));
+        m.visible = false; m.frustumCulled = false; m.userData.sec = part.sec; m.userData.haze = hz > 0; m.userData.both = part.haze > 0;
+        this.scene.add(m); this.towerFar.push(m);
+      }
+    }
+    showTower(TS, y) { for (const m of this.towerFar || []) { const v = TS.shown(m.userData.sec, y); m.visible = v === 'clear' ? !m.userData.haze : v === 'haze' ? m.userData.haze || !m.userData.both : false; } }
+
+    // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
+    // there: one geometry, one draw
+    landGeo(T, mat) {
+      const geo = new PA.Rock.Geo(), K = PA.Rock.K, tag = [];
       const LEAF = { rs: 2.4, rt: 2.0, rb: 1.6, cell: 1.4, grow: 1e9, amp: 0.7, ampDeep: 0.7, deepLen: 1, topAmp: 0.5, freq: 0.35, yf: 1, oct: 2, flare: 0 };
+      const mark = (v) => { while (tag.length < geo.nv) tag.push(v); };
       for (const m of T.marks || []) {
         if (!T.ruins) break;
         const P = T.ruins.plan(m), L = PA.PLACES[T.placeAt(m.x, m.y, m.z)].look, st = STONE_SHADES[m.tone & 7], stone = shade(LIN(L.plat), st[0], st[1]);
@@ -1152,8 +1221,17 @@
           else if (s.m === 'wood') geo.box(x0, y0, z0, x1, y1, z1, LIN(PA.hex(0x4a3828)), [0, K.wood, 1, 0]);
           else geo.box(x0, y0, z0, x1, y1, z1, stone, [0, K.stone, 0, 0]);
         }
+        mark(1);
       }
-      return geo.nv ? geo.build(mat) : null;
+      const TN = PA.Land ? PA.Land.TONES : {};
+      for (const L of T.landmarks || []) {
+        for (const s of L.solids) geo.box(s.a[0], s.a[1], s.a[2], s.a[3], s.a[4], s.a[5], LIN(TN[s.m] || [0.3, 0.28, 0.26]), [0, K.stone, 0, 0]);
+        mark(L.section === undefined ? 1 : 2 + L.section);
+      }
+      if (!geo.nv) return null;
+      const mesh = geo.build(mat);
+      mesh.geometry.setAttribute('aLand', new THREE.Float32BufferAttribute(tag, 1));
+      return mesh;
     }
 
     haloPoints(list) {
@@ -1199,6 +1277,7 @@
         if (s.time - this.envAt > 2.5 && Math.abs(this.cur.horizon[0] - this.tgt.horizon[0]) + Math.abs(this.cur.sunI - this.tgt.sunI) * 0.1 > 0.004) this.makeEnv();
       }
       U.uFogY.value = cam.position.y;
+      if (this.tower && this.tower.lo !== undefined) { U.uTowerLo.value = this.tower.lo; U.uTowerHi.value = this.tower.hi; }
       this.dome.position.copy(cam.position);
       this.skyU.uCam.value.copy(cam.position);
       U.uPx.value = this.H / (2 * Math.tan((cam.fov * Math.PI) / 360));
@@ -1327,7 +1406,7 @@
       F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62;
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
-      F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
+      F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
       if (s.fadeCol) F.uFadeCol.value.setRGB(s.fadeCol[0], s.fadeCol[1], s.fadeCol[2]);
       this.pass(this.mFinal, null);
     }
