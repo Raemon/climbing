@@ -125,9 +125,9 @@
   // crane over Crane Basin, the floating dock with its flood-light towers over the Graving Docks
   // (the middle way's stands on the quay where it comes in, a gantry over its berth or a crane beside it: only those may)
   const ANCHOR = {
-    crane: { kind: 'hammerhead', cls: 'arm-horizontal', s: -44, t: 50, quay: { s: -5, t: 9 }, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)) }) },
+    crane: { kind: 'hammerhead', cls: 'arm-horizontal', s: -44, t: 50, quay: { s: -5, t: 9, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)), ladders: false }) }, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)) }) },
     graving: { kind: 'floatdock', cls: 'wide-low', s: -58, t: 56, P: () => ({ L: 34, W: 16, wh: 10, ship: true }) },
-    container: { kind: 'gantry', cls: 'wide-high', s: -46, t: 50, quay: { s: -4, t: 0, P: (r) => ({ span: q2(r.range(21, 23)), H: 15, over: 3, back: 3 }) }, P: (r) => ({ span: q2(r.range(16, 18)), H: 15, over: q2(r.range(9, 11)) }) },
+    container: { kind: 'gantry', cls: 'wide-high', s: -46, t: 50, quay: { s: -4, t: 0, P: (r) => ({ span: q2(r.range(21, 23)), H: 15, over: 3, back: 3, ladders: false }) }, P: (r) => ({ span: q2(r.range(16, 18)), H: 15, over: q2(r.range(9, 11)) }) },
     spit: { kind: 'steamcrane', cls: 'arm-low', s: -50, t: 52, P: (r) => ({ J: q2(r.range(14, 16)), M: q2(r.range(5.5, 6.5)) }) },
   };
   const QUAYED = Object.keys(ANCHOR).filter((k) => ANCHOR[k].quay);
