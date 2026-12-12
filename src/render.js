@@ -68,10 +68,15 @@
           // shade is the thing's own colour at a middling depth, leaning a little to the sky's hue, never the sun's
           vec3 shadeE = lv * mix(vec3(1.0), skyE / la, 0.3);
           float litK = mix(mix(0.8, 1.0, toward), 1.2, top), shadeK = mix(0.5 + 0.05 * dot(wn, sd), 0.7, top);
+          float bumpK = 0.6;
+          #ifdef PA_STONE
+          // (Reforged: deeper shade, and the relief of every stone catching the sun)
+          shadeK *= 1.0 - 0.1 * uDetail; bumpK += 0.8 * uDetail;
+          #endif
           float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
           // what the bumps of the surface catch or lose of the sun, a little
-          E *= 1.0 + 0.6 * (bNL - max(gNL, 0.0)) * inSun;
+          E *= 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun;
           vec3 fill = al * E;
           #ifdef PA_STONE
           // light strokes drawn into the detail: bright where the sun is on them, dimmer in shade
@@ -112,15 +117,17 @@
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
   // the flat it is; hatch: strokes over what is in shade; wob/boil/lineVar: how the pen wanders off the edge, how
   // often it redraws, how its weight varies; paper/canvas/paperCol: what it is drawn on; poster/dot/mis: a few inks
-  // printed in a dot screen, the line off the fill; kuw: paint laid in strokes; inkK: the weight of the line; sat
+  // printed in a dot screen, the line off the fill; kuw: paint laid in strokes; inkK: the weight of the line; sat;
+  // detail: every block painted as a dense texture rather than a flat fill (Reforged); wash: how far the tones are lifted
   const STYLES = {
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.75 },
     sketch: { name: 'Sketchbook', bevel: 0.7, jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
     gouache: { name: 'Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
     still: { name: 'Still Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0.025, canvas: 0.6, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, kuwSoft: 1, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0.5, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
     riso: { name: 'Riso', bevel: 0.6, jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
   };
-  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'still', 'riso'];
+  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'still', 'riso', 'reforged'];
 
   // what drifts in the air, by kind
   const MOTES = {
@@ -203,7 +210,7 @@
         uCloudLo: { value: -200 }, uCloudHi: { value: -190 }, uCloudK: { value: 0 }, uCloudCol: { value: col() },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 },
+        uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -398,10 +405,10 @@
     setStyle(name) {
       const S = STYLES[name] || STYLES.sketch, U = this.U, F = this.mFinal.uniforms;
       this.style = STYLES[name] ? name : 'sketch';
-      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0;
+      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0; U.uDetail.value = S.detail || 0;
       F.uWob.value = S.wob; F.uBoil.value = S.boil; F.uLineVar.value = S.lineVar; F.uPaper.value = S.paper; F.uCanvas.value = S.canvas;
       F.uPaperCol.value.setRGB(S.paperCol[0], S.paperCol[1], S.paperCol[2]); F.uPoster.value = S.poster; F.uDot.value = S.dot; F.uMis.value = S.mis;
-      F.uKuw.value = S.kuw; F.uKuwSoft.value = S.kuwSoft || 0; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat;
+      F.uKuw.value = S.kuw; F.uKuwSoft.value = S.kuwSoft || 0; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -456,12 +463,12 @@
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 },
         uWob: { value: 0 }, uBoil: { value: 0 }, uLineVar: { value: 0 }, uPaper: { value: 0 }, uCanvas: { value: 0 }, uPaperCol: { value: new THREE.Color(1, 1, 1) },
-        uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uKuwSoft: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 },
+        uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uKuwSoft: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK; varying vec2 vUv;
-        uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint; uniform vec3 uPaperCol;
+        uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint, uWash; uniform vec3 uPaperCol;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -548,7 +555,7 @@
           vec3 col = srgb(t);
           // colour kept muted and the frame light, as if laid on in thin washes: the middle tones and shadows are lifted
           // (black and white stay where they are), with only a touch of bite left in the middle tones
-          col = pow(col, vec3(0.82));
+          col = pow(col, vec3(mix(1.0, 0.82, uWash)));
           float y = dot(col, LW);
           col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress)), 0.0, 1.0);
           col = mix(col, col * col * (3.0 - 2.0 * col), 0.1);
