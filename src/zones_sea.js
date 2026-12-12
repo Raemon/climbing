@@ -330,14 +330,14 @@
         return { place: o.place, side: o.side, kind: A.kind, cls: A.cls, obj, F: Fo, x, z, solids: solidsOf(obj, Fo) };
       }));
     }
-    // the Ship (design §5.3), re-plated and fitting out: moored beyond Crane Basin's hammerhead where Crane Basin is a way
+    // the Ship (design §5.3; the kit's 40–60 m ship, the hero object), re-plated and fitting out: moored beyond Crane Basin's hammerhead where Crane Basin is a way
     // beside the middle; else on the Graving Docks' floating dock (its anchor carries her); else off the Long Line
     get ship() {
       if (this._ship !== undefined) return this._ship;
       const F = this.F, cr = this.options.find((o) => o.place === 'crane' && o.side), mid = this.options.some((q) => !q.side);
       if (!cr && this.options.some((o) => o.place === 'graving')) return (this._ship = null);
-      const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: -200, t: 20 * this.m };
-      const obj = KI.build('ship', PA.hashInt(this.seed, 0x5419), { L: 24, deck: 6 }), bb = obj.bbox, [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, 0, [F.a[0], F.a[1]]);
+      const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: -205, t: 22 * this.m };
+      const obj = KI.build('ship', PA.hashInt(this.seed, 0x5419), {}), bb = obj.bbox, [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, 0, [F.a[0], F.a[1]]);
       return (this._ship = { obj, F: Fo, solids: solidsOf(obj, Fo), at });
     }
     // the order the ways on are made in: the middle one first, those beside it kept clear of it
