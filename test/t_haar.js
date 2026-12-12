@@ -21,6 +21,12 @@ const fail = (m) => { console.log('FAIL: ' + m); fails++; };
 const tally = {};
 const names = (res) => res.events.map((e) => e.type).filter((e) => e !== 'step').join(',');
 
+// (a shore with no room for the town: the stair of houses that stands in must still be houses, and the island built)
+{
+  const t0 = Date.now(), T = new PA.TerrainD(11);
+  if (Date.now() - t0 > 5000 || T.harbour.houses.some((h) => h.s1 <= h.s0)) fail('11: the town with no room was not built (' + (Date.now() - t0) + ' ms)');
+}
+
 for (const seed of SEEDS) {
   const t0 = Date.now();
   const R = new PA.Region(seed, 'haar'), T = R.T, H = T.harbour, F = H.F;
