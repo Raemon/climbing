@@ -450,8 +450,12 @@
           }
         }
         if (inp.mz > 0 && v.y > -7 && this.vaultCool <= 0 && !this.crouched) {
-          const m = this.findVault(wx, wz);
-          if (m) { this.startMantle(m, true); return; }
+          // (a body that strikes the face of a top it has all but cleared goes on over it, at the speed it struck)
+          const struck = res.hx || res.hz, m = this.findVault(wx, wz, struck);
+          if (m) {
+            if (struck && !m.deep) { v.x = preVx; v.z = preVz; }
+            this.startMantle(m, true); return;
+          }
         }
         if (this.tryWallrun(inp)) return;
       }
@@ -667,13 +671,13 @@
 
     // a top in front of a jump: low enough to vault onto, or up to a lip the hands can catch above the head, to hang
     // from it a moment and pull up onto the elbows, then press up and step over (deep)
-    findVault(wx, wz) {
-      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l, p.y + 0.35, p.y + T.catchTop + 0.05);
+    findVault(wx, wz, struck) {
+      const p = this.pos, lo = struck ? 0.02 : 0.4, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l, p.y + lo - 0.05, p.y + T.catchTop + 0.05);
       let best = null, bestY = -1e9;
       for (const L of Ls) {
         if (L.cls < 2) continue;
         const h = L.y - p.y;
-        if (h < 0.4 || h > T.catchTop || L.y > this.eye.y + 0.6) continue;
+        if (h < lo || h > T.catchTop || L.y > this.eye.y + 0.6) continue;
         if (this.fh.x * L.nx + this.fh.z * L.nz > -0.5) continue;
         if (wx * L.nx + wz * L.nz > -0.35) continue;
         const dn = L.alongZ ? (p.x - L.e) * L.nx : (p.z - L.e) * L.nz;
@@ -753,13 +757,29 @@
       const e = this.eye, v = this.vel, s = m.spot;
       const ey = s.y + (s.stand ? T.eyeStand : T.eyeCrouch);
       const raise = Math.max(0, ey - e.y), hd = Math.hypot(s.x - e.x, s.z - e.z);
-      let dur = m.deep ? clamp(1.05 + 0.35 * raise, 1.2, 1.7) : clamp(0.38 + 0.25 * raise + 0.14 * hd, 0.42, 1.0);
+      // a vault out of a run or jump is quick and keeps its way on: the hands press on the top and the body carries on
+      // over it at most of the speed it came in with, landing further on the faster it came
+      const vault = auto && !m.deep, vh = vault ? Math.hypot(v.x, v.z) : 0;
+      let dur = m.deep ? clamp(1.05 + 0.35 * raise, 1.2, 1.7) : vault ? clamp(0.28 + 0.12 * raise + 0.05 * hd, 0.32, 0.55) : clamp(0.38 + 0.25 * raise + 0.14 * hd, 0.42, 1.0);
       if (this.stamina < 0.2) dur *= 1.3;
+      let ex = s.x, ez = s.z;
+      if (vault) {
+        const on = this.vaultOn(s, m.nx, m.nz, 0.7 * vh * dur - hd);
+        ex -= m.nx * on; ez -= m.nz * on;
+      }
       this.mt = {
-        t: 0, dur, sx: e.x, sy: e.y, sz: e.z, ex: s.x, ey, ez: s.z, stand: s.stand, auto, go: 0, deep: !!m.deep,
+        t: 0, dur, sx: e.x, sy: e.y, sz: e.z, ex, ey, ez, stand: s.stand, auto, go: 0, deep: !!m.deep, vault,
         px: m.px, py: m.py, pz: m.pz, nx: m.nx, nz: m.nz,
-        ox: { x: 0, v: v.x }, oy: { x: 0, v: v.y }, oz: { x: 0, v: v.z },
+        ox: { x: 0, v: vault ? 0 : v.x }, oy: { x: 0, v: v.y }, oz: { x: 0, v: vault ? 0 : v.z },
       };
+      if (vault) {
+        // (the way across: in at the speed it came, out at most of it along the way it went; never so fast either end
+        // that the path would swing past where it lands)
+        const dx = ex - e.x, dz = ez - e.z, d = Math.max(0.05, Math.hypot(dx, dz)), cap = 2.6 * d, out = Math.max(0.9 * vh, 0.8 * T.walkSpeed) * dur;
+        const k0 = Math.min(1, cap / Math.max(1e-6, vh * dur)), k1 = Math.min(out, cap) / d;
+        this.mt.m0x = v.x * dur * k0; this.mt.m0z = v.z * dur * k0;
+        this.mt.m1x = dx * k1; this.mt.m1z = dz * k1;
+      }
       for (const h of this.hands) {
         if (h.state !== 'free') { h.state = 'free'; h.hold = null; }
         h.block = true; h.armed = false; h.latched = false; h.pre = null;
@@ -770,6 +790,19 @@
       this.exert = this.time;
       this.hn.x = m.nx; this.hn.z = m.nz;
       this.emit('mantle', { auto, x: m.px, y: m.py, z: m.pz, nx: m.nx, nz: m.nz });
+    }
+
+    // how much further on than the spot s (along -n, up to `want`) a vault may land: room to stand there, the same top
+    // under it, and nothing between
+    vaultOn(s, nx, nz, want) {
+      const h = s.stand ? T.standH : T.crouchH, w = T.halfW - 0.05;
+      for (let on = Math.min(0.9, Math.floor(want * 10) / 10); on > 0.05; on -= 0.1) {
+        const x = s.x - nx * on, z = s.z - nz * on;
+        if (!this.fits(x, s.y, z, h) || !this.fits(s.x - nx * on / 2, s.y, s.z - nz * on / 2, h)) continue;
+        if (!this.world.blocked(x - w, s.y - 0.06, z - w, x + w, s.y - 0.01, z + w)) continue;
+        return on;
+      }
+      return 0;
     }
 
     tickMantle(dt, inp) {
@@ -787,7 +820,13 @@
       const sh = lerp(u * u * (3 - 2 * u), u * u, m.go); // carry speed out when W is held
       PA.spring(m.ox, 0, 18, 1, dt); PA.spring(m.oy, 0, 18, 1, dt); PA.spring(m.oz, 0, 18, 1, dt);
       const k = 1 - smoothstep(0.7, 1, s); // inertial offset fades out fully by the end
-      const nx = lerp(m.sx, m.ex, sh) + m.ox.x * k, ny = lerp(m.sy, m.ey, sv) + m.oy.x * k, nz = lerp(m.sz, m.ez, sh) + m.oz.x * k;
+      let nx = lerp(m.sx, m.ex, sh) + m.ox.x * k, nz = lerp(m.sz, m.ez, sh) + m.oz.x * k;
+      const ny = lerp(m.sy, m.ey, sv) + m.oy.x * k;
+      if (m.vault) {
+        const s2 = s * s, s3 = s2 * s, a = 2 * s3 - 3 * s2 + 1, b = s3 - 2 * s2 + s, c = 3 * s2 - 2 * s3, d = s3 - s2, g = m.go ? 1 : 0;
+        nx = a * m.sx + b * m.m0x + c * m.ex + d * m.m1x * g;
+        nz = a * m.sz + b * m.m0z + c * m.ez + d * m.m1z * g;
+      }
       v.x = (nx - e.x) / dt; v.y = (ny - e.y) / dt; v.z = (nz - e.z) / dt;
       e.x = nx; e.y = ny; e.z = nz;
       p.x = nx; p.z = nz; p.y = ny - this.eyeOff;
@@ -799,9 +838,10 @@
         p.x = m.ex; p.z = m.ez; p.y = m.ey - this.eyeOff;
         v.y = 0;
         if (m.go) {
-          // analytic exit speed of the ease-in path, then spend the unused part of this tick moving
+          // analytic exit speed of the path, then spend the unused part of this tick moving
           const k = 2 / 0.7 / m.dur;
-          v.x = (m.ex - m.sx) * k; v.z = (m.ez - m.sz) * k;
+          if (m.vault) { v.x = m.m1x / m.dur; v.z = m.m1z / m.dur; }
+          else { v.x = (m.ex - m.sx) * k; v.z = (m.ez - m.sz) * k; }
           const left = m.t - m.dur;
           this.moveCollide(v.x * left, 0, v.z * left, true, this._res || (this._res = {}));
         } else { v.x = 0; v.z = 0; }
