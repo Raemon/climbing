@@ -501,6 +501,7 @@
       return vis.get(key);
     };
     const sils = new Map(), sil = (i, c, f) => { const key = i + ':' + c.x + ':' + c.z + ':' + c.k + ':' + f.id; if (!sils.has(key)) sils.set(key, PA.Land.sil(Lof(i, c), f.eye)); return sils.get(key); };
+    const lanes = Object.values(G.nodes).filter((n) => n.place && PLACES[n.place] && n.tier >= 4 && n.in && n.out).map((n) => [Math.min(n.in.x, n.out.x) - 12, n.in.y - 6, Math.min(n.in.z, n.out.z) - 12, Math.max(n.in.x, n.out.x) + 12, n.out.y + 4, Math.max(n.in.z, n.out.z) + 12]);
     const pick = ans.map(() => 0);
     const score = (i, c, full) => {
       let s = 0;
@@ -509,6 +510,9 @@
         const f = fk.get(id);
         if (!f) continue;
         s += seen(i, c, f.eye, id) >= 0.4 ? 10 : seen(i, c, f.eye, id);
+        // (seen past the zones, not through them: from 8 m out, the line to it clear of every high zone's corridor)
+        const L0 = Lof(i, c), p = [L0.x, (L0.y + L0.top) / 2, L0.z], d0 = Math.hypot(p[0] - f.eye.x, p[2] - f.eye.z) || 1, t0 = Math.min(0.5, 8 / d0), e0 = [f.eye.x + (p[0] - f.eye.x) * t0, f.eye.y + (p[1] - f.eye.y) * t0, f.eye.z + (p[2] - f.eye.z) * t0];
+        if (lanes.some((q) => segBox([e0, p], q))) s -= 3;
         if (f.side) continue;
         for (let j = 0; j < ans.length; j++) {
           if (j === i || !(ans[j].forks || []).includes(id)) continue;
@@ -720,6 +724,24 @@
   function room0(res) { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor' && b.role !== 'piling' && !(['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01) && !((b.role === 'leg' || b.role === 'skin') && ['out', 'turn'].includes(b.of) && b.top > B0[4] - 0.01))), fl = res.world.pt(0, FLOOR, 0)[1]; return [B[0] - 3, fl, B[2] - 3, B[3] + 3, B[4] + 8, B[5] + 3]; }
   // the deck on to the way out, as it runs over the yards: its slabs and pads at the top, a metre under to three over
   const decks = (res) => { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')); return res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01).map((b) => [b.a[0], b.a[4] - 1, b.a[2], b.a[3], b.a[4] + 3, b.a[5]]); };
+  // the lines a lookout's eye sees its fork's landmarks along (from 8 m out, past its own platform and the way in there)
+  function sightsOf(T, lands) {
+    const by = new Map(lands.map((L) => [L.id, L]));
+    return forks(T, lands).flatMap((f) => f.opts.map((id) => by.get(id)).filter(Boolean).map((L) => { const p = [L.x, (L.y + L.top) / 2, L.z], e = [f.x, f.y, f.z], d = Math.hypot(p[0] - e[0], p[2] - e[2]) || 1, t = Math.min(0.5, 8 / d); return [e.map((v, k) => v + (p[k] - v) * t), p]; }));
+  }
+  // whether the segment [a, b] passes through box q
+  function segBox([a, b], q) {
+    let t0 = 0, t1 = 1;
+    for (let k = 0; k < 3; k++) {
+      const d = b[k] - a[k], lo = q[k], hi = q[k + 3];
+      if (Math.abs(d) < 1e-9) { if (a[k] < lo || a[k] > hi) return false; continue; }
+      let u = (lo - a[k]) / d, v = (hi - a[k]) / d;
+      if (u > v) [u, v] = [v, u];
+      t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+      if (t0 > t1) return false;
+    }
+    return true;
+  }
   const meets = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
   // the ruins of a TerrainD with a graph get the high zones' pieces, and nothing else where they stand
   const grow = PA.Ruins.prototype.grow;
@@ -730,6 +752,6 @@
     return own.length ? own.concat(grow.call(this, si, sj).filter((R) => !H.covers(R.box))) : grow.call(this, si, sj);
   };
 
-  const ZonesHigh = { LOOK, room: room0, decks, meets, PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, build, landmarks, forks, foot, High, kitFor, STRUCT, off: false };
+  const ZonesHigh = { LOOK, room: room0, decks, sightsOf, segBox, meets, PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, build, landmarks, forks, foot, High, kitFor, STRUCT, off: false };
   PA.ZonesHigh = ZonesHigh;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

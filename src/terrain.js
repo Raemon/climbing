@@ -557,8 +557,11 @@
       if (this.warmLand) yield* this.warmLand(gx0, gz0, gx0 + GN * XZ, gz0 + GN * XZ);
       // where a world has risers that lean back as they rise (slab: TerrainD), how the nearest one does, per column
       const SLB = this.slabs ? new Float64Array(GG * 7) : null;
+      // (a slice at most about 8 ms: high on a rescaled island each column costs more)
+      let tq = Date.now();
       for (let j = 0; j < GN; j++) {
         for (let i = 0; i < GN; i++) {
+          if (Date.now() - tq > 8) { yield; tq = Date.now(); }
           const g = j * GN + i, x = gx0 + i * XZ, z = gz0 + j * XZ, o = this.heightG(x, z);
           H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
           SL[g] = o[8 + SH.lean]; SR[g] = o[8 + SH.rough]; SJ[g] = o[8 + SH.joint]; SF[g] = o[8 + SH.flute]; SB[g] = o[8 + SH.bump];
@@ -571,7 +574,6 @@
           HC[g] = H0[g] - DR[g] * f;
           H[g] = HC[g] - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
         }
-        if ((j & 7) === 7) yield;
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
       // (what was built here is worked out a piece at a time, so as not to hold up a frame)
@@ -709,6 +711,7 @@
         for (let more = true, pass = 0; more && pass < 200; pass++) {
           more = false;
           for (let cj = eA; cj <= eB; cj++) for (let ci = eA; ci <= eB; ci++) {
+            if (ci === eA) if (Date.now() - tq > 8) { yield; tq = Date.now(); }
             const e = (cj - eA) * EN + (ci - eA);
             if (!todo[e]) continue;
             todo[e] = 0;
@@ -971,6 +974,7 @@
           if (ring) for (let k = klo[c] - 1; k <= khi[c] + 2; k++) push(ci, k, cj);
         }
         while (qh < qt) {
+          if ((qh & 255) === 0) if (Date.now() - tq > 8) { yield; tq = Date.now(); }
           const idx = Q[qh++], c = Math.floor(idx / NL), k = idx - c * NL + kmin, ci = (c % CN) - 1, cj = Math.floor(c / CN) - 1;
           push(ci + 1, k, cj); push(ci - 1, k, cj); push(ci, k + 1, cj); push(ci, k - 1, cj); push(ci, k, cj + 1); push(ci, k, cj - 1);
         }
@@ -1053,7 +1057,7 @@
           if (k0 * YL < y0) y0 = k0 * YL;
           if ((k1 + 1) * YL > y1) y1 = (k1 + 1) * YL;
         }
-        if ((cj & 3) === 3) yield;
+        if (Date.now() - tq > 8) { yield; tq = Date.now(); }
       }
 
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
@@ -1193,7 +1197,7 @@
             }
           }
         }
-        if ((cj & 3) === 3) yield;
+        if (Date.now() - tq > 8) { yield; tq = Date.now(); }
       }
 
       // ---- what grows here: trees on gentle ground, never in the sea
