@@ -1,18 +1,17 @@
 'use strict';
 // The Haar: the Fells cut deeper and wetter, with a way in from the sea (harbour.js) and hills that step back a hand's
 // width at a time (terrain_d.js). Checks the land (the same from a seed every time; a start on a pier out at sea; a
-// summit above the cloud; a town under the first cliff with a tower to its lip; scree round the shore), then drives a
+// summit above the cloud; a town under the first cliff, its room 90-150 m, and the finish at the Fold), then drives a
 // body along the shoals, from the pier head to the quay, move by move:
 //   hop/drop: a run and a jump at the edge lands on the next top;
 //   run:      a run along the sea wall carries a body over the gap, and a jump alone, off the wall, falls in the sea;
 //   catch:    a jump at the foot of the stack, hands reaching, catches its lip and pulls up;
 //   walls:    a run along the breakwater vaults every wall across it.
-// Then the town: each roof is a move from the one before (the windows on a face to be climbed a metre apart), and the
-// tower's top meets the lip. And the steep hills: the slab steps are there, and no body can stand on one.
+// The town's ways are zones (t_zones_town). And the steep hills: the slab steps are there, and no body can stand on one.
 // usage: node test/t_haar.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'haar_graph', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_town', 'zones_cave', 'zones_hill', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026];
 const VERBOSE = !!process.env.VERBOSE;
@@ -39,11 +38,10 @@ for (const seed of SEEDS) {
   if (T.height(T.start.x, T.start.z) > -1) fail(seed + ': the start is not out at sea');
   if (T.placeAt(T.start.x, T.start.y, T.start.z) !== 'shoals') fail(seed + ': the start is not in the shoals');
   if (T.placeAt(T.summit.x, T.summit.y + 1, T.summit.z) !== 'h_summit') fail(seed + ': the summit is not the summit');
-  if (!H.ramps.length) fail(seed + ': no scree round the shore');
   R.update(T.start.x, T.start.z, Infinity);
   const sy = R.groundAt(T.start.x, T.start.z);
   if (Math.abs(sy - T.start.y) > 0.05) fail(seed + ': the pier head is not under the start (' + sy + ')');
-  console.log('seed', seed, 'summit', T.summit.y.toFixed(0), 'cloud', T.cloud.lo.toFixed(0) + '-' + T.cloud.hi.toFixed(0), 'shoals', H.path.map((e) => e.kind).join(','), '| town', H.houses.map((h) => h.move).join(','), 'tower', H.tower.top, '| scree', H.ramps.length);
+  console.log('seed', seed, 'summit', T.summit.y.toFixed(0), 'cloud', T.cloud.lo.toFixed(0) + '-' + T.cloud.hi.toFixed(0), 'shoals', H.path.map((e) => e.kind).join(','), '| town step', H.stepAt(0) ? H.stepAt(0).lip.toFixed(1) : '-', 'cliff', H.cliffAt(0).foot.toFixed(1) + '-' + H.cliffAt(0).lip.toFixed(1));
 
   // ------------------------------------------------------------ the shoals
   const P = H.path;
@@ -105,30 +103,11 @@ for (const seed of SEEDS) {
   }
 
   // ------------------------------------------------------------ the town
-  const steps = [P[P.length - 1], ...H.houses, H.tower];
-  for (let k = 0; k + 1 < steps.length; k++) {
-    const p = steps[k], q = steps[k + 1], rise = q.top - p.top, gap = q.s0 - p.s1, m = q.move || 'climb';
-    const ok = m === 'climb' ? rise >= 2.25 && rise <= 3.75 && gap < 0.1 : m === 'catch' ? rise >= 1.25 && rise <= 2 && gap >= 0.5 && gap <= 0.8 : Math.abs(rise) <= 0.6 && gap >= 1.5 && gap <= 2.6;
-    if (!ok) fail(seed + ': town step ' + k + ' (' + m + ') is not a ' + m + ': ' + gap.toFixed(2) + ' m, ' + rise.toFixed(2) + ' up');
-  }
-  if (Math.abs(H.tower.top - H.lip) > 0.3) fail(seed + ': the tower does not meet the lip');
-  // a catch onto a roof, driven
-  for (let k = 0; k + 1 < steps.length; k++) {
-    const p = steps[k], q = steps[k + 1];
-    if (q.move !== 'catch') continue;
-    near(p.s0, q.s1);
-    const t = (Math.max(p.t0, q.t0) + Math.min(p.t1, q.t1)) / 2, pl = body(q.s0 - 1.6, t, p.top, 0);
-    let jt = -1;
-    const res = run(pl, 5, (time, w, b) => {
-      const s = F.s(b.pos.x, b.pos.z);
-      w.yaw = yaw; w.pitch = 0.5; w.mz = 1; w.mx = 0; w.run = false; w.jump = false; w.grab = [false, false];
-      if (jt < 0 && s > q.s0 - 0.75) jt = time;
-      if (jt >= 0 && time - jt < 0.15) w.jump = true;
-      if (jt >= 0 && time - jt > 0.12) w.grab = [true, true];
-      if (b.onGround && b.pos.y > q.top - 0.1 && s > q.s0 + 0.3) return 'stop';
-    });
-    log('a catch onto a roof', pl.pos.y > q.top - 0.1, res);
-  }
+  // (its ways are zones: t_zones_town proves them; here, that the town stands where the tiles want it, and the cliff)
+  if (T.shore.room < 90 || T.shore.room > 150) fail(seed + ': the town room is ' + T.shore.room);
+  const town = H.zones.get('town');
+  if (!town || town.pieces.length < 10 || !town.scree) fail(seed + ': no town (' + (town ? town.pieces.length : 0) + ' pieces)');
+  if (!T.finish) fail(seed + ': no finish at the Fold');
 
   // ------------------------------------------------------------ the steep hills
   // tiles across the hills between the shore and the summit: slab steps, and a body set on one slides off it

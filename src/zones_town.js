@@ -223,7 +223,7 @@
   // fitted as any other is (its rise steered to the ground); failing every fit, the last draw where it falls
   function canonical(spec, inputs, site, o) {
     const E = (v, b) => ({ k: 'e', v, band: b || 'easy' }), v = o.crux[0], teach = Gr.SIGNATURE.includes(v) ? [Object.assign(E(v, 'easy'), { teach: true })] : [];
-    const nodes = [E('C'), E('K'), E('F', 'mid'), { k: 'rest' }, E('C'), E('H'), E('K'), ...teach, { k: 'commit' }, { k: 'crux', v, band: v === 'F' || v === 'Dy' ? 'high' : 'hard' }, E('C')];
+    const nodes = [E('C'), E('K'), E('C'), { k: 'rest' }, E('K'), E('H'), E('C'), ...teach, { k: 'commit' }, { k: 'crux', v, band: v === 'F' || v === 'Dy' ? 'high' : 'hard' }, E('C')];
     const der = () => { const d = { nodes: JSON.parse(JSON.stringify(nodes)) }; d.sig = Gr.sig(d.nodes); d.tokens = Gr.tokens(d.nodes); return d; };
     const sp = span(nodes);
     let last = null;
@@ -307,7 +307,7 @@
     get(key) { const j = this.jobs.find((x) => x.key === key); return j ? this.run(j) : null; }
     at(si, sj) {
       const x0 = si * SITE - 2, x1 = (si + 1) * SITE + 2, z0 = sj * SITE - 2, z1 = (sj + 1) * SITE + 2;
-      for (const j of this.jobs) if (!j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1) this.run(j);
+      for (const j of this.jobs) if (!j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1))) this.run(j);
       return this.bySite.get(si + ',' + sj) || [];
     }
   }
@@ -342,7 +342,7 @@
     const H = T.harbour;
     if (!H) return null;
     const ps = places(H), anchors = ps.map((p) => landAnchor(H, p)).filter(Boolean), [qx, qz] = H.F.at(0, 0);
-    if (PA.ZonesHill && PA.ZonesHill.lands) { const h = PA.ZonesHill.lands(T); if (h) anchors.push(...h.anchors); }
+    if (PA.ZonesHill) { const h = PA.ZonesHill.lands(T); if (h) anchors.push(...h.anchors); if (H.zones && !H.zones.jobs.some((j) => j.key === 'hill')) PA.ZonesHill.attach(H, H.zones); }
     return { anchors, forks: [{ id: 'quay', x: qx, y: 2.25 + 1.62, z: qz, opts: anchors.filter((a) => ps.some((p) => p.id === a.zone)).map((a) => a.id) }] };
   }
 
@@ -540,29 +540,67 @@
   const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
   function dressLand(B, L) { for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick))); }
 
+  // ------------------------------------------------------------------ the Scree
+  // The long way round (design v4 §4.3, §8.3): at the town's far flank, ballast laid against the Town Cliff in
+  // switchbacks, each leg three metres wide rising a step of a quarter metre every three quarters of a metre, a kerb
+  // too tall to vault along its open side, tip wagons on the turns. Walking only. { legs, len, rise, top }
+  function scree(B, H, t, r) {
+    const F = H.F, g = groundOf(H.T), c = H.cliffAt(t), foot = c.s, lip = qd(c.lip);
+    let g0 = 1e9;
+    for (let u = -14; u <= 14; u += 2) g0 = Math.min(g0, g(...F.at(foot - 2, t + u)));
+    g0 = qd(g0);
+    const L = 26, wid = 3, per = (L / 0.75) * 0.25, n = Math.max(1, Math.ceil((lip - g0) / per)), legs = [];
+    let y = g0, len = 0;
+    for (let k = 0; k < n; k++) {
+      const s1 = foot - (n - 1 - k) * (wid + 0.5), s0 = s1 - wid, dir = k % 2 ? -1 : 1;
+      for (let u = 0; u < L; u += 0.75) {
+        const tt = t + dir * (u - L / 2), yy = qd(Math.min(lip, y + (u / 0.75) * 0.25)), R = F.rect(s0, s1, Math.min(tt, tt + dir * 0.75), Math.max(tt, tt + dir * 0.75));
+        B.put([R.x0, qd(g0 - 2), R.z0, R.x1, yy, R.z1], cell('lime', 2));
+        B.put([R.x0, yy, R.z0, R.x1, yy + 3, R.z1], AIR);
+        if (k) { const K = F.rect(s0 - 0.5, s0, Math.min(tt, tt + dir * 0.75), Math.max(tt, tt + dir * 0.75)); B.put([K.x0, yy, K.z0, K.x1, yy + 1.5, K.z1], cell('brick', 3)); }
+      }
+      y = qd(Math.min(lip, y + per)); len += L;
+      // (the turn: a landing, a tip wagon on it)
+      const tt = t + dir * (L / 2), R = F.rect(s0 - (k < n - 1 ? 0 : 0), s1 + wid + 0.5, tt - 2, tt + 2);
+      B.put([R.x0, qd(g0 - 2), R.z0, R.x1, y, R.z1], cell('lime', 2));
+      B.put([R.x0, y, R.z0, R.x1, y + 3, R.z1], AIR);
+      if (r.chance(0.7)) { const W2 = F.rect(s0 + 0.5, s0 + 2, tt - 1.5, tt - 0.5); B.put([W2.x0, y, W2.z0, W2.x1, y + 1, W2.z1], cell('iron', 3)); }
+      legs.push({ s0, s1, y });
+    }
+    // (off the top onto the hill)
+    const T2 = F.rect(foot - wid, c.top + 4, t - 2, t + 2);
+    B.put([T2.x0, qd(g0 - 2), T2.z0, T2.x1, lip, T2.z1], cell('lime', 2));
+    B.put([T2.x0, lip, T2.z0, T2.x1, lip + 3, T2.z1], AIR);
+    return { legs: legs.length, len: len + Math.abs(t) + foot, rise: lip - g0, top: lip, at: F.at(foot, t) };
+  }
+
   // ------------------------------------------------------------------ attach: the town as the harbour holds it
   function attach(H) {
     const F = H.F, T = H.T, Z = new Lazy();
     let smax = 0;
     for (let t = -W; t <= W; t += 4) smax = Math.max(smax, H.cliffAt(t).s);
-    const rect = F.rect(-2, smax + 16, -W - 4, W + 4);
-    H.area(-2, smax + 16, -W - 4, W + 4);
+    const rect = F.rect(-2, smax + 16, -W - 40, W + 40);
+    H.area(-2, smax + 16, -W - 40, W + 40);
     Z.add('town', rect, 1, function* () {
       const t0 = Date.now(), ps = places(H), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone));
       const res = [], B = new Build(T, PA.hashInt(T.seed, 0x70e2), 'town'), r = new PA.RNG(PA.hashInt(T.seed, 0x70e3));
       yield* routes(H, ps, LS, res);
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
+      const cp = ps.find((p) => p.place === 'seacave'), cave = cp && PA.ZonesCave ? PA.ZonesCave.seaCave(H, cp.lane, PA.hashInt(T.seed, 0xca5e)) : null;
+      if (cave) { cave.place = cp; cave.build(B); }
+      yield 'cave';
+      const sp = ps.find((p) => p.place === 'scree'), scr = sp ? scree(B, H, Math.max(-W - 30, Math.min(W + 30, sp.lane)), r) : null;
       const fab = yield* fabric(H, B, res, LS, r);
       for (const q of res) dressRoute(B, H, q);
       for (const L of LS) dressLand(B, L);
       const pieces = B.pieces({ id: 'town' });
-      return { pieces, res, fabric: fab, lands: LS, ms: Date.now() - t0 };
+      return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, ms: Date.now() - t0 };
     });
     T.zoneJobs = (T.zoneJobs || []).concat(Z.jobs);
     Z.F = F;
     return Z;
   }
 
-  PA.ZonesTown = { WHY, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
+  PA.ZonesTown = { WHY, scree, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

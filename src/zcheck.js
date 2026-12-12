@@ -97,9 +97,9 @@
       let best = null;
       for (const c of this.col(i, j)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
       // (feet already in a top beside the hold: the body is on it)
-      if (!best) for (const c of this.col(i, j)) if (c.y <= y + 1.0 && this.W.query(x - 0.01, c.y - 0.2, z - 0.01, x + 0.01, c.y - 0.01, z + 0.01, []).some((b) => !b.thin)) return { cell: c, h: 0 };
+      if (!best && this.wy === null) for (const c of this.col(i, j)) if (c.y <= y + 1.0 && this.W.query(x - 0.01, c.y - 0.2, z - 0.01, x + 0.01, c.y - 0.01, z + 0.01, []).some((b) => !b.thin)) return { cell: c, h: 0 };
       // (a body falling down a wall lands where it stands, half a step out from it)
-      if (!best && !this.col(i, j).length && this.W.query(x - 0.01, -1e3, z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const c of this.col(i + di, j + dj)) if (c.y <= y + 1.0 && (!best || c.y > best.y)) best = c;
+      if (!best && this.wy === null && !this.col(i, j).length && this.W.query(x - 0.01, -1e3, z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const c of this.col(i + di, j + dj)) if (c.y <= y + 1.0 && (!best || c.y > best.y)) best = c;
       if (best && best.y > y) return { cell: best, h: 0 };
       if (best) return { cell: best, h: y - best.y };
       if (this.wy !== null) return { water: true, h: y - this.wy, floor: this.floorAt(x, z) };

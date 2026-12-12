@@ -512,6 +512,7 @@
     checkLamp() {
       const p = this.player.pos;
       for (const g of this.region.tower ? [this.region.tower.gate] : this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
+      const fin = this.region.T.finish; if (fin && Math.hypot(p.x - fin.x, p.z - fin.z) < fin.hw && p.y > fin.y - 0.5 && p.y < fin.y + fin.h) this.win();
     }
 
     win() {
