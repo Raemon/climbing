@@ -21,7 +21,7 @@
   const PA = root.PA;
   const { clamp, lerp, smoothstep } = PA;
 
-  const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16;
+  const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16, MAT0 = 12;
   const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 10;
   const TAU = Math.PI * 2;
   // working buffers, reused from tile to tile (one tile grows at a time)
@@ -660,13 +660,26 @@
       const E = 8, EN = CN + 2 * E, ENC = EN * EN, eA = -1 - E, eB = TN + E;
       if (this.ruins) yield* this.ruins.warm(X0 - (E + 1) * XZ, Z0 - (E + 1) * XZ, X0 + TILE + (E + 1) * XZ, Z0 + TILE + (E + 1) * XZ);
       const rzE = this.ruinsIn(X0 - (E + 1) * XZ, Z0 - (E + 1) * XZ, X0 + TILE + (E + 1) * XZ, Z0 + TILE + (E + 1) * XZ).sort((a, b) => (a.kind === 'ledge') - (b.kind === 'ledge'));
+      // which ruins reach each column, in order (RI from RX[e] to RX[e + 1])
+      const RX = new Int32Array(ENC + 1), RS = [];
+      for (let q = 0; q < rzE.length; q++) {
+        const b = rzE[q].bb;
+        if (!b) continue;
+        const a0 = Math.max(eA, b.i0 - gi0), a1 = Math.min(eB, b.i1 - gi0), c0 = Math.max(eA, b.j0 - gj0), c1 = Math.min(eB, b.j1 - gj0);
+        if (a0 > a1 || c0 > c1) continue;
+        RS.push(q, a0, a1, c0, c1);
+        for (let cj = c0; cj <= c1; cj++) for (let ci = a0; ci <= a1; ci++) RX[(cj - eA) * EN + (ci - eA) + 1]++;
+      }
+      for (let e = 0; e < ENC; e++) RX[e + 1] += RX[e];
+      const RI = new Int32Array(RX[ENC]), RF = RX.slice(0, ENC);
+      for (let n = 0; n < RS.length; n += 5) for (let cj = RS[n + 3]; cj <= RS[n + 4]; cj++) for (let ci = RS[n + 1]; ci <= RS[n + 2]; ci++) RI[RF[(cj - eA) * EN + (ci - eA)]++] = RS[n];
       // (a cell as dv below reads it, with what the courses and ruins lay or keep open)
       const roAt = (ci, k, cj) => {
-        const gi = ci + gi0, gj = cj + gj0;
+        const gi = ci + gi0, gj = cj + gj0, e = (cj - eA) * EN + (ci - eA);
         let v = 0;
-        for (const R of rzE) {
-          const b = R.bb;
-          if (!b || gi < b.i0 || gi > b.i1 || gj < b.j0 || gj > b.j1 || k < b.k0 || k > b.k1) continue;
+        for (let n = RX[e], n1 = RX[e + 1]; n < n1; n++) {
+          const R = rzE[RI[n]], b = R.bb;
+          if (k < b.k0 || k > b.k1) continue;
           const o = R.occ[((k - b.k0) * (b.j1 - b.j0 + 1) + gj - b.j0) * (b.i1 - b.i0 + 1) + gi - b.i0];
           if (o) v = o;
         }
@@ -687,8 +700,7 @@
         for (let cj = eA; cj <= eB; cj++) for (let ci = eA; ci <= eB; ci++) {
           const e = (cj - eA) * EN + (ci - eA);
           let v = Math.max(Math.floor(BOTTOM / YL), Math.floor((lo[(cj + PAD) * GN + ci + PAD] - 0.7) / YL));
-          const gi = ci + gi0, gj = cj + gj0;
-          for (const R of rzE) { const b = R.bb; if (b && gi >= b.i0 && gi <= b.i1 && gj >= b.j0 && gj <= b.j1) v = Math.min(v, Math.max(Math.floor(BOTTOM / YL), b.k0 - 1)); }
+          for (let n = RX[e], n1 = RX[e + 1]; n < n1; n++) v = Math.min(v, Math.max(Math.floor(BOTTOM / YL), rzE[RI[n]].bb.k0 - 1));
           elo[e] = v;
         }
         for (let more = true, pass = 0; more && pass < 200; pass++) {
@@ -723,16 +735,18 @@
       kmin -= 3; kmax += 3;
       const NL = kmax - kmin + 1, D = scratch('D', NC * NL).fill(NaN);
       // the ruins, as cells: 1 the mountain's own rock (a broken ledge's face), 2 kept open, 3 lining, 4 + tone stone
-      const RO = new Uint8Array(NC * NL);
+      // (and where a built top is a slab's: BS, the way it slides, out of BV)
+      const RO = new Uint8Array(NC * NL), BV = [], BS = rz.some((R) => R.sl) ? new Uint16Array(NC * NL) : null;
       let anyRuin = false;
       for (const R of rz) {
         if (!R.bb) continue;
-        const b = R.bb, ni = b.i1 - b.i0 + 1, nj = b.j1 - b.j0 + 1;
+        const b = R.bb, ni = b.i1 - b.i0 + 1, nj = b.j1 - b.j0 + 1, s0 = BV.length;
+        if (R.sl) BV.push(...R.slabs);
         for (let cj = Math.max(-1, b.j0 - gj0); cj <= Math.min(TN, b.j1 - gj0); cj++) for (let ci = Math.max(-1, b.i0 - gi0); ci <= Math.min(TN, b.i1 - gi0); ci++) {
           const c = (cj + 1) * CN + (ci + 1), ii = ci + gi0 - b.i0, jj = cj + gj0 - b.j0;
           for (let k = Math.max(kmin, b.k0); k <= Math.min(kmax, b.k1); k++) {
-            const v = R.occ[((k - b.k0) * nj + jj) * ni + ii];
-            if (v) { RO[c * NL + (k - kmin)] = v; anyRuin = true; }
+            const q = ((k - b.k0) * nj + jj) * ni + ii, v = R.occ[q];
+            if (v) { RO[c * NL + (k - kmin)] = v; anyRuin = true; if (BS) BS[c * NL + (k - kmin)] = R.sl && R.sl[q] ? s0 + R.sl[q] : 0; }
           }
         }
       }
@@ -757,7 +771,7 @@
       // which cells are cut stone (and which tone): 0 for the mountain's own rock
       const ruinV = (ci, k, cj) => (!anyRuin || k < kmin || k > kmax ? 0 : RO[((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)]);
       const ruin = (ci, k, cj) => ruinV(ci, k, cj) >= 4;
-      const matOf = (ci, k, cj) => { const v = ruinV(ci, k, cj); return v >= 4 ? v - 2 : v === 3 ? 1 : 0; };
+      const matOf = (ci, k, cj) => { const v = ruinV(ci, k, cj); return v >= MAT0 ? v : v >= 4 ? v - 2 : v === 3 ? 1 : 0; };
       // A cell of a slab's face: { w, s: how far it is in from the riser's line, back: how far in the face stands at
       // its height } (null: not one). Only the face between a riser's foot and its lip: the ground at either is ground.
       const SC = { w: 0, s: 0, back: 0 };
@@ -1001,6 +1015,7 @@
               if (dr >= 3.2 && run.y1 > base + 0.3 && run.y1 < base + dr - 0.6) for (let q = 0; q < 25; q++) { const gq = G(ci + (q % 5) - 2, cj + Math.floor(q / 5) - 2); if (SLB[gq * 7] >= 0.3) sb = Math.max(sb, SLB[gq * 7 + 5]); }
               if (sb >= 0 && Math.min(dA, dB) < 2.4 + sb + 1) run.slab = [NX[g], NZ[g]];
             }
+            if (BS && kTop >= kmin && kTop <= kmax) { const sv = BS[c * NL + (kTop - kmin)]; if (sv) run.slab = BV[sv - 1]; }
             boxes.push(run); run = null;
           };
           // the rock goes down for ever; only the last few metres of it, which anything could reach, are kept
@@ -1120,7 +1135,7 @@
             const bed = Math.floor(yb * 0.95 + 1.6 * M.n2(xc / 23, zc / 23) + 0.25 * M.n2(xc / 4.1, zc / 4.1));
             curMat = matOf(ci, k, cj);
             // cut stone in courses, each block a little different
-            const tint = curMat >= 1 ? 0.86 + 0.22 * ((PA.hashInt(k * 31 + ((ci + tx * TN + ((k & 1) ? 1 : 0)) >> 1) * 7, (cj + tz * TN) >> 1) & 255) / 255) : 0.9 + 0.2 * ((PA.hashInt(bed, 911) & 255) / 255);
+            const tint = curMat >= MAT0 ? 1 : curMat >= 1 ? 0.86 + 0.22 * ((PA.hashInt(k * 31 + ((ci + tx * TN + ((k & 1) ? 1 : 0)) >> 1) * 7, (cj + tz * TN) >> 1) & 255) / 255) : 0.9 + 0.2 * ((PA.hashInt(bed, 911) & 255) / 255);
             const nt = notchAt(ci, k, cj);
             // sides
             for (let s = 0; s < 4; s++) {
@@ -1162,7 +1177,7 @@
             curEarth = curMat ? 0 : topEarth(ci, k, cj);
             const emitTop = (x0, x1, z0, z1) => {
               quad(1, 1, yb, x0, x1, z0, z1, ci, k, cj, tint);
-              tops.push((x0 + x1) / 2, yb, (z0 + z1) / 2, (x1 - x0) * (z1 - z0));
+              tops.push((x0 + x1) / 2, yb, (z0 + z1) / 2, curMat >= MAT0 && (curMat - MAT0) >> 3 !== 5 ? 0 : (x1 - x0) * (z1 - z0)); // (nothing grows on what was built, but turf)
             };
             if (!solid(ci, k + 1, cj)) emitTop(EE[0], EE[1], EE[2], EE[3]);
             else rectDiff(EE, ext(ci, k + 1, cj, N2), emitTop);
