@@ -100,6 +100,10 @@
     newRun(seed, from, world, resume) {
       this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
+      // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
+      this.run.era = this.run.world === 'haar' && PA.eraOf ? PA.eraOf(this.run.seed) : null;
+      const te = root.document && root.document.getElementById('title-era');
+      if (te) te.textContent = this.run.era ? 'The Haar · ' + PA.era(this.run.era).name : '';
       this.resume = resume || null;
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
