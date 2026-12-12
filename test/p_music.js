@@ -1,4 +1,5 @@
-// the score: it starts with the climb, runs on the audio clock, and drives harder the harder the climber does
+// the score: it starts with the climb, runs on the audio clock, and builds only as the climber keeps going (a few
+// seconds of running warms it a little; test/p_score.js runs a whole climb)
 // usage: node test/probe.js test/p_music.js
 module.exports = async (page) => {
   await page.evaluate(() => { PA.debug.run(1013); PA.debug.settle(); PA.debug.step(10); PA.game.snd.start();
@@ -19,11 +20,11 @@ module.exports = async (page) => {
     }
     for (const k of keys) PA.debug.key(k, false);
     const s = PA.game.snd, m = s.music, lv = Object.fromEntries(Object.entries(window.__lv).map(([k, v]) => [k, +v.toFixed(3)])); window.__lv = { mp: 0, mr: 0, xp: 0, xr: 0 };
-    return { lv, ctx: s.ctx && s.ctx.state, err: s.err ? String(s.err) : null, samples: Object.keys(s.buf || {}), music: m ? { level: +m.level.toFixed(2), drive: +m.drive.toFixed(2), steps: m.i, combo: m.combo, mode: m.mode, on: m.on } : null, alt: PA.debug.info().alt, pos: PA.debug.info().pos.map((v) => +v.toFixed(1)) };
+    return { lv, ctx: s.ctx && s.ctx.state, err: s.err ? String(s.err) : null, samples: Object.keys(s.buf || {}), music: m ? { heat: +m.heat.toFixed(3), tier: m.tier, level: +m.level.toFixed(2), drive: +m.drive.toFixed(2), steps: m.i, combo: m.combo, mode: m.mode, on: m.on } : null, alt: PA.debug.info().alt, pos: PA.debug.info().pos.map((v) => +v.toFixed(1)) };
   }, [sec, keys, speed || 0]);
   console.log('standing', JSON.stringify(await realtime(3, [])));
   console.log('standing again', JSON.stringify(await realtime(1, [])));
   console.log('driving up and on', JSON.stringify(await realtime(6, [], 6)));
-  console.log('layers', JSON.stringify(await page.evaluate(() => { const m = PA.game.snd.music; return { lv: m.lv, gains: Object.fromEntries(Object.entries(m.L).map(([k, g]) => [k, +g.gain.value.toFixed(3)])), out: m.out.gain.value, lp: m.lp.frequency.value, duck: m.duck.gain.value, master: PA.game.snd.master.gain.value }; })));
+  console.log('layers', JSON.stringify(await page.evaluate(() => { const m = PA.game.snd.music; return { tier: m.tier, heat: m.heat, gains: Object.fromEntries(Object.entries(m.L).map(([k, g]) => [k, +g.gain.value.toFixed(3)])), out: m.out.gain.value, lp: m.lp.frequency.value, duck: m.duck.gain.value, master: PA.game.snd.master.gain.value }; })));
   console.log('after', JSON.stringify(await realtime(6, [])));
 };
