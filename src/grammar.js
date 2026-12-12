@@ -129,7 +129,13 @@
     else if (v === 'Ro') for (const h of steps(Bv[band], 0.25)) out.push({ p: { band, h }, dy: -h });
     else if (v === 'Lo') for (const below of [0.5, 0.75, 1.0]) out.push({ p: { band, deep: Bv[band][0], below }, dy: -(P.HANG + below) });
     // (a face of holds from 4.2 to 5 m reads as a kick that is not there: F and Sb start over it)
-    else if (Bv && Bv.p === 'h') { for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h }); }
+    // (a band the verb has no range in draws nothing: see 'high' below)
+    else if (Bv && Bv.p === 'h' && Bv[band]) { for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h }); }
+    // (Dy: the throw from the hold PITCHes over the take-off to a top on the 0.25 grid; and on land, where a crux must
+    // kill: 'high', a throw from eleven metres over the take-off, and for F a face of tips holds whose last hold alone
+    // is that high)
+    else if (v === 'Dy') { const hb = band === 'high', a = 2.0 + P.PITCH * (hb ? 13 : 2), B2 = Bv[hb ? 'hard' : band]; for (let dy = a + 1; dy <= a + 2.25; dy += 0.25) { const q = Math.round(dy * 4) / 4, dv = +(q - a).toFixed(2); if (dv >= B2[0] - 1e-6 && dv <= B2[1] + 1e-6) out.push({ p: Object.assign({ band: hb ? 'hard' : band, dv }, hb ? { at: a } : {}), dy: q }); } }
+    else if (v === 'F' && band === 'high') { for (const h of [11.25, 11.5, 11.75]) out.push({ p: { band: 'hard', h, cls: Bv.cls.hard }, dy: h }); }
     // (a wall-jump's rise on the 0.25 grid, as every other height is)
     else if (v === 'WJ') { for (const rise of [1.5, 1.75]) out.push({ p: Object.assign(P.sample(v, band, { next: () => 0.5 }), { rise }), dy: rise }); }
     else { const p = P.sample(v, band, { next: () => 0.5 }); out.push({ p, dy: P.T[v] ? q4(P.T[v](p, P.frame([0, 0], [1, 0]), { y: 0 }).landing.y) : 0 }); }
@@ -268,8 +274,15 @@
       let lo = Math.max(...sp.map((x) => x[0])), hi = Math.min(...sp.map((x) => x[1]));
       if (low) { lo = Math.max(lo, -1.5); hi = Math.min(hi, 3); }
       const both = [...sums(moves(s.arms[0]).map((n) => dom(n.v, n.band)))].filter((v) => v >= lo - 1e-6 && v <= hi + 1e-6 && s.arms.every((a) => sums(moves(a).map((n) => dom(n.v, n.band))).has(v)));
-      if (!both.length) return null;
-      s.dy = r.pick(both);
+      // (on land, a height that leaves the rest of the way able to climb what is left of the rise)
+      let ok = both;
+      if (ci < 0 && spec.rise !== undefined) {
+        const rest = [span(moves(der.nodes)), ...der.nodes.filter((n) => n.k === 'split' && n !== s).map((n) => (n.dy !== undefined ? [n.dy, n.dy] : n.arms.map((a) => span(moves(a))).reduce((a, b) => [Math.max(a[0], b[0]), Math.min(a[1], b[1])])))].reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
+        const f = both.filter((v) => spec.rise - v >= rest[0] - 1e-6 && spec.rise - v <= rest[1] + 1e-6);
+        if (f.length) ok = f;
+      }
+      if (!ok.length) return null;
+      s.dy = r.pick(ok);
       for (const a of s.arms) { const ms = moves(a), got = fit(ms.map((n) => dom(n.v, n.band)), s.dy, r); if (!got) return null; ms.forEach((n, k) => (n.d = got[k])); }
     }
     // (and the main line what is left of the rise once the splits have climbed theirs)

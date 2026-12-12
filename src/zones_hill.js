@@ -1,0 +1,173 @@
+// zones_hill.js — Tier 1 (design v4 §8.4): from the lip of the Town Cliff up the first stretch to the Fold. Three
+// places: the Quarry (benches cut back into the riser, stone and a steam crane), the Overhang (iron rungs and plate
+// under a cableway pylon) and the Haul Road (wagons and a hull on its bogie); each a zone fitted to its bench as the
+// town's ways are, its crux at the foot of the stretch cliff. Then the Fold: the railhead on the lip, a turntable yard
+// with an engine shed, where the run is (for now) won. Pure.
+(function (root) {
+  'use strict';
+  const PA = root.PA, ZT = () => PA.ZonesTown, Zs = PA.Zones;
+  const XZ = 0.5, YL = 0.25, W = 22;
+  const sn = (v) => Math.round(v / XZ) * XZ, qy = (v) => Math.round(v / YL) * YL, qd = (v) => Math.floor(v / YL + 1e-6) * YL;
+  const cell = (m, t) => PA.cell(m, t || 0), AIR = 2;
+  const SX = { L: -1, C: 0, R: 1 };
+  const VERBS = {
+    quarry: { K: 4, C: 4, H: 2, F: 3, LJ: 1 },
+    overhang: { F: 4, C: 3, K: 3, Ba: 1, H: 1 },
+    haulroad: { K: 3, C: 3, V: 2, H: 2, F: 3 },
+  };
+  const LOOK = {
+    quarry: { top: ['lime', 0], wall: ['lime', 1], catch: ['lime', 2], roof: ['lime', 0] },
+    overhang: { top: ['plate', 4], wall: ['plate', 0], catch: ['iron', 0], roof: ['plate', 1] },
+    haulroad: { top: ['plate', 4], wall: ['plate', 3], catch: ['iron', 3], roof: ['iron', 4] },
+  };
+
+  // a frame on a grid axis from (x, z) going d
+  function frame(x, z, d) {
+    const b = [-d[1], d[0]];
+    return {
+      x, z, a: d, b,
+      at: (s, t) => [x + d[0] * s + b[0] * t, z + d[1] * s + b[1] * t],
+      s: (px, pz) => (px - x) * d[0] + (pz - z) * d[1],
+      t: (px, pz) => (px - x) * b[0] + (pz - z) * b[1],
+      rect(s0, s1, t0, t1) { const p = this.at(s0, t0), q = this.at(s1, t1); return { x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), z0: Math.min(p[1], q[1]), z1: Math.max(p[1], q[1]) }; },
+    };
+  }
+  // the T1 places: { id, place, sector, crux, F (from its way in toward the summit), anchor }
+  function places(T) {
+    const G = T.graph, out = [];
+    if (!G) return out;
+    for (const id in G.nodes) {
+      const n = G.nodes[id];
+      if (n.tier !== 1 || !VERBS[n.place] || !n.in) continue;
+      const ux = n.out.x - n.in.x, uz = n.out.z - n.in.z, d = Math.abs(ux) > Math.abs(uz) ? [Math.sign(ux), 0] : [0, Math.sign(uz)];
+      out.push({ id, place: n.place, sector: n.sector, graphCrux: n.inputs.crux, crux: ZT().buildable(n.inputs.crux.length ? n.inputs.crux : ['LJ'], true), F: frame(sn(n.in.x), sn(n.in.z), d), out: n.out, anchor: G.anchors.find((a) => a.zone === id) });
+    }
+    return out.sort((a, b) => SX[a.sector] - SX[b.sector]);
+  }
+  // where the stretch cliff stands along a place's line, t across it: its foot (s) and lip
+  function cliffOf(T, F, lip1) {
+    const g = ZT().groundOf(T), memo = new Map();
+    return (t) => {
+      const k = Math.round(t * 2);
+      if (memo.has(k)) return memo.get(k);
+      let best = null;
+      for (let s = 2; s < 140; s += 0.5) {
+        const a = g(...F.at(s, t)), b = g(...F.at(s + 2, t));
+        if (b - a > 4 && b > lip1 - 9) { let lip = -1e9; for (let e = 2.5; e <= 4; e += 0.5) lip = Math.max(lip, g(...F.at(s + e, t))); best = { s: sn(s + 0.5), lip: qd(lip) }; break; }
+      }
+      memo.set(k, best);
+      return best;
+    };
+  }
+  function site(T, p, taken) {
+    const F = p.F, ground = ZT().groundOf(T), cliff = cliffOf(T, F, T.lips[1]);
+    return {
+      F, lane: 0, ground, base: -4 + T.lips[0], taken, minRise: 4, maxRise: 34, ladder: 10, sunk: 4, outSunk: 3, lift: 1.5, clear: -8,
+      face: (t) => cliff(t),
+      inside: (a) => { const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])), t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])), t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])), c = cliff((t0 + t1) / 2); return s0 > -6 && t0 > -W && t1 < W && !!c && Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) < c.s + 14; },
+    };
+  }
+
+  // T1's landmarks, on the ground where the graph put them, across the view up from the town
+  function lands(T) {
+    const out = [], g = ZT().groundOf(T), CLS = { jib: 'arm-horizontal', mast: 'tall-thin', hull: 'wide-low' };
+    for (const p of places(T)) {
+      const an = p.anchor;
+      if (!an || !CLS[an.sil]) continue;
+      const x = sn(an.x), z = sn(an.z);
+      let y = -1e9;
+      for (let dx = -3; dx <= 3; dx += 1.5) for (let dz = -3; dz <= 3; dz += 1.5) y = Math.max(y, g(x + dx, z + dz));
+      out.push({ id: an.id, zone: p.id, cls: CLS[an.sil], x, z, y: qy(y), h: an.h, axis: Math.abs(p.F.b[0]) > Math.abs(p.F.b[1]) ? 'x' : 'z', flip: false, forks: an.forks, seed: PA.hashInt(T.seed, PA.hashStr(an.id)) });
+    }
+    return { anchors: out };
+  }
+
+  // the Fold: a level yard on the lip, a turntable in its pit, an engine shed, a weather vane; and where the run ends
+  function fold(T) {
+    const G = T.graph, n = G && G.nodes.fold;
+    if (!n || !n.at) return null;
+    const g = ZT().groundOf(T), x = sn(n.at.x), z = sn(n.at.z);
+    let y = -1e9;
+    for (let dx = -8; dx <= 8; dx += 2) for (let dz = -8; dz <= 8; dz += 2) y = Math.max(y, g(x + dx, z + dz));
+    y = qy(y);
+    return { x, z, y, finish: { x, y, z, hw: 3.2, h: 5, fold: true } };
+  }
+  function buildFold(B, T, f, r) {
+    const { x, z, y } = f, g = ZT().groundOf(T);
+    // the yard: stone setts on a fill, the hill over it cut back
+    B.put([x - 11, y - 6, z - 11, x + 11, y, z + 11], cell('plate', 4));
+    B.put([x - 11, y, z - 11, x + 11, y + 8, z + 11], AIR);
+    // the turntable: a pit a metre and a quarter deep, its deck turned in it
+    B.put([x - 4, y - 1.25, z - 4, x + 4, y, z + 4], AIR);
+    B.put([x - 3.5, y - 1.25, z - 0.75, x + 3.5, y - 0.75, z + 0.75], cell('iron', 0));
+    B.put([x - 0.5, y - 1.25, z - 0.5, x + 0.5, y - 0.5, z + 0.5], cell('iron', 3));
+    // the engine shed: brick, glazed, a dark doorway on the yard, a sawtooth roof
+    const s0 = x + 5, s1 = x + 11, t0 = z - 9, t1 = z + 3;
+    B.put([s0, y, t0, s1, y + 6, t1], cell('brick', 1));
+    B.put([s0, y, z - 3, s0 + 0.5, y + 4.5, z + 0], cell('plate', 5));
+    for (let t = t0 + 1; t + 1 < t1; t += 2) B.put([s1 - 0.5, y + 2, t, s1, y + 3.5, t + 1], cell('glass', 0));
+    for (let t = t0; t < t1; t += 3) for (let k = 0; k < 4; k++) B.put([s0, y + 6 + k * 0.25, t + k * 0.5, s1, y + 6.25 + k * 0.25, t + 3], cell('iron', 4));
+    // the weather vane: an iron mast and its arms
+    B.put([x - 9, y, z + 8, x - 8.5, y + 9, z + 8.5], cell('iron', 0));
+    B.put([x - 10, y + 8.5, z + 8, x - 7.5, y + 8.75, z + 8.5], cell('iron', 0));
+    B.prop({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2 });
+    B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
+    void g; void r;
+  }
+
+  // a way up a T1 place, dressed as what it is
+  function dress(B, q, look, ground) {
+    const boxes = q.inst.boxes.filter((b) => b.kind !== 'thin');
+    for (const b of boxes) { const a = b.a; let gm = -1e9; for (const [u, v] of [[a[0], a[2]], [a[3], a[5]], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) gm = Math.max(gm, ground(u, v)); if (gm > a[4] - 0.25) B.put([a[0] - 0.5, a[4], a[2] - 0.5, a[3] + 0.5, qy(gm + 1.5), a[5] + 0.5], AIR); }
+    for (const m of q.inst.moves) for (const a of m.keepout || []) { let gm = -1e9; for (const [u, v] of [[a[0], a[2]], [a[3], a[5]], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) gm = Math.max(gm, ground(u, v)); if (gm > a[1]) B.put([a[0], a[1], a[2], a[3], qy(Math.max(a[4], gm + 1)), a[5]], AIR); }
+    for (const p of q.route.crux) {
+      const L = p.m.landing, y = p.m.y0, a = p.F.box(-1, L.s1, -(L.w || 2) / 2 - 2.5, (L.w || 2) / 2 + 2.5, y - 10.5, y);
+      let gm = -1e9; for (const [u, v] of [[a[0], a[2]], [a[3], a[5]], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) gm = Math.max(gm, ground(u, v));
+      if (gm > y - 10.25) B.put([a[0], qd(y - 10.5), a[2], a[3], qy(gm + 2), a[5]], AIR);
+    }
+    for (const b of boxes) {
+      const a = b.a, c = b.role === 'catch', lo = Math.max(a[1], qd(Math.min(ground(a[0], a[2]), ground(a[3], a[5])) - 1.5));
+      B.put([a[0], lo, a[2], a[3], a[4], a[5]], cell(...(c ? look.catch : look.wall)));
+      B.put([a[0], a[4] - 0.25, a[2], a[3], a[4], a[5]], cell(...(c ? look.catch : look.top)));
+    }
+    for (const b of q.inst.boxes) if (b.kind === 'thin') B.thin(b.a, b.role === 'bar' ? 'bar' : 'rung');
+    q.stair = ZT().stairOut(B, q, ground, q.place.F);
+    for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') { const a = p.m.boxes[0].a; B.prop({ type: 'lamp', x: (a[0] + a[3]) / 2, y: a[4] + 2.2, z: (a[2] + a[5]) / 2, s: 1.5 }); }
+  }
+
+  // attach: the T1 places and the Fold as jobs the harbour's tiles pull in (and the finish at the Fold)
+  function attach(H, Z) {
+    const T = H.T;
+    const job = function* () {
+      const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => L.solids.map((q) => q.a));
+      const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
+      for (const p of ps) {
+        const L = LS.find((q) => q.zone === p.id), st = site(T, p, taken.slice()), cv = p.crux[0];
+        const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
+        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 4, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+        const q = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
+        q.place = p; res.push(q);
+        for (const b of q.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);
+        dress(B, q, LOOK[p.place], ground);
+      }
+      const f = T.fold;
+      if (f) buildFold(B, T, f, r);
+      for (const L of LS) for (const q of L.solids) B.put(q.a, cell(...({ iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 2], soot: ['brick', 3] }[q.m] || ['iron', 0])));
+      return { pieces: B.pieces({ id: 'hill' }), res, fold: f, ms: Date.now() - t0 };
+    };
+    // (where the job reaches: round each place's line and the Fold; kept off by everything else)
+    const boxes = places(T).map((p) => { const R = p.F.rect(-14, Math.hypot(p.out.x - p.F.x, p.out.z - p.F.z) + 18, -W - 8, W + 8); return R; });
+    T.fold = fold(T);
+    if (T.fold) boxes.push({ x0: T.fold.x - 14, x1: T.fold.x + 14, z0: T.fold.z - 14, z1: T.fold.z + 14 });
+    if (!boxes.length) return Z;
+    const rect = { x0: Math.min(...boxes.map((q) => q.x0)), x1: Math.max(...boxes.map((q) => q.x1)), z0: Math.min(...boxes.map((q) => q.z0)), z1: Math.max(...boxes.map((q) => q.z1)) };
+    for (const q of boxes) H.areas.push(q);
+    const j = Z.add('hill', rect, 2, job);
+    j.hit = (x0, z0, x1, z1) => boxes.some((q) => q.x0 < x1 && x0 < q.x1 && q.z0 < z1 && z0 < q.z1);
+    T.finish = T.fold ? T.fold.finish : null;
+    T.zoneJobs = (T.zoneJobs || []).concat([j]);
+    return Z;
+  }
+
+  PA.ZonesHill = { VERBS, places, site, lands, fold, attach, frame };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
