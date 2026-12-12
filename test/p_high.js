@@ -23,8 +23,9 @@ module.exports = async (page, shot) => {
     g.region.update(p[0], p[2], Infinity); g.drain(true);
     g.yaw = Math.atan2(-(cx - p[0]), -(cz - p[2])); g.pitch = o.pitch || 0.15;
     if (!o.side) return { id: o.id, place: n.place, crux: n.inputs.crux, sig: res.der.sig, canonical: res.canonical, ok: res.report.ok, in: p.map((v) => +v.toFixed(1)) };
-    const w = Math.max(B[3] - B[0], B[5] - B[2]), ex = B[3] - B[0] > B[5] - B[2] ? 0 : 1, d = w * 0.75 + 20;
-    const v = ex === 0 ? [cx + 6, B[4] + 8, cz + d * o.side] : [cx + d * o.side, B[4] + 8, cz + 6];
+    const w = Math.max(B[3] - B[0], B[5] - B[2]), d = w * 0.75 + 20;
+    const vs = [[cx + 6, cz + d], [cx + 6, cz - d], [cx + d, cz + 6], [cx - d, cz + 6]].map(([x, z]) => [x, Math.max(B[4] + 8, T.height(x, z) + 6), z]);
+    const v = vs.reduce((a, b) => (b[1] < a[1] ? b : a));
     return { id: o.id, view: [...v, cx, cy + 2, cz, 55] };
   };
   for (const id of ids) {

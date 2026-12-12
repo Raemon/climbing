@@ -10,7 +10,7 @@
   const q2 = (v) => Math.round(v * 2) / 2, q4 = (v) => Math.round(v * 4) / 4;
   const shuffle = (r, a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const COST = { H: 1, LJ: 1.5, V: 1.5, C: 2.5, K: 3, WR: 3, WJ: 3, Ba: 6, Dy: 3, Lo: 3, Ro: 2, Cr: 2, Sb: 1.5, F: 1.5, Sw: 6 };
-  const RUN = (v) => (B[v] && B[v].run) || (isFace(v) ? 2 : 1.5);
+  const RUN = (v) => (v === 'Ro' || v === 'Lo' ? 0 : (B[v] && B[v].run) || (isFace(v) ? 2 : 1.5));
   // what the derivation draws when a spec says nothing
   const DEFAULT = { weights: { H: 4, LJ: 3, C: 2, K: 1, F: 1, WR: 1, Ba: 1, V: 1 }, edges: [6, 11], split: 0.5, cruxSplit: 0.35, restAfter: 0.3, sep: 11, turn: 0.12 };
 
@@ -74,6 +74,7 @@
     },
   };
   function derive(spec, r) {
+    if (spec.nodes) { const nodes = spec.nodes(r, spec); return { nodes, sig: sig(nodes), tokens: tokens(nodes), crux: cruxOf(nodes) }; }
     const g = Object.assign({}, DEFAULT, spec.grammar || {}), W = {};
     for (const [v, w] of Object.entries(g.weights)) if (!(spec.forbidden || []).includes(v) && (!spec.verbs || spec.verbs.includes(v))) W[v] = w;
     const c = { r, g, W, spec, budget: r.int(g.edges[0], g.edges[1]), splits: r.int((spec.branches || {}).min || 0, (spec.branches || {}).max || 1), sw: 0, no: (spec.crux.options || []).filter((v) => SIGNATURE.includes(v)) };
@@ -99,10 +100,11 @@
     // (over the sea the low tops climb a metre and a half at least before the face up: a catch where they would not)
     const ci = nodes.findIndex((n) => n.k === 'climb');
     if (ci >= 0 && span(nodes.slice(0, ci).filter((n) => n.k === 'e'))[1] < 1.5) nodes.splice(r.int(0, ci - 1), 0, { k: 'e', v: 'C', band: 'easy' });
-    return { nodes, sig: sig(nodes), tokens: tokens(nodes), crux: nodes.flatMap((n) => (n.k === 'crux' ? [n.v] : n.k === 'split' ? n.arms.flat().filter((m) => m.k === 'crux').map((m) => m.v) : [])) };
+    return { nodes, sig: sig(nodes), tokens: tokens(nodes), crux: cruxOf(nodes) };
   }
+  const cruxOf = (nodes) => nodes.flatMap((n) => (n.k === 'crux' ? [n.v] : n.k === 'split' ? n.arms.flat().filter((m) => m.k === 'crux').map((m) => m.v) : []));
   // the derivation as a string and as tokens (for variety: distinct strings and edit distance)
-  const tokens = (nodes) => nodes.flatMap((n) => (n.k === 'split' ? ['<', ...n.arms.flatMap((a, i) => (i ? ['|', ...tokens(a)] : tokens(a))), '>'] : n.k === 'e' ? [n.v + (n.teach ? '!' : '')] : n.k === 'crux' ? ['X' + n.v] : [{ rest: 'R', commit: '=', climb: '^' }[n.k] || n.k]));
+  const tokens = (nodes) => nodes.flatMap((n) => (n.k === 'split' ? ['<', ...n.arms.flatMap((a, i) => (i ? ['|', ...tokens(a)] : tokens(a))), '>'] : n.k === 'e' ? [n.v + (n.teach ? '!' : '')] : n.k === 'crux' ? ['X' + n.v] : [{ rest: 'R', commit: '=', climb: '^', turn: n.side > 0 ? 'r' : 'l' }[n.k] || n.k]));
   const sig = (nodes) => tokens(nodes).join(' ');
   function dist(a, b) {
     const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]);
@@ -125,6 +127,7 @@
     // (a bar shorter than 5 m is a gap that reads as a long jump that is not there)
     } else if (v === 'Ba') { for (const len of steps(Bv[band], 0.5)) if (len >= 5) out.push({ p: { band, len }, dy: 0 }); }
     else if (v === 'Ro') for (const h of steps(Bv[band], 0.25)) out.push({ p: { band, h }, dy: -h });
+    else if (v === 'Lo') for (const below of [0.5, 0.75, 1.0]) out.push({ p: { band, deep: Bv[band][0], below }, dy: -(P.HANG + below) });
     // (a face of holds from 4.2 to 5 m reads as a kick that is not there: F and Sb start over it)
     else if (Bv && Bv.p === 'h') { for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h }); }
     // (a wall-jump's rise on the 0.25 grid, as every other height is)
@@ -172,6 +175,28 @@
       return false;
     };
     return n && Ds.every((D) => D.length) && go(0, y0) ? out : n ? null : Math.abs(target) < 1e-6 ? [] : null;
+  }
+  // the same, exactly (every reachable height, a step at a time, then back from the end): for long strings
+  function fitAll(Ds, target, r, y0, lo, hi, avoid) {
+    y0 = y0 || 0; lo = lo === undefined ? -1e9 : lo; hi = hi === undefined ? 1e9 : hi;
+    y0 = y0 || 0; lo = lo === undefined ? -1e9 : lo; hi = hi === undefined ? 1e9 : hi;
+    const n = Ds.length, K = (v) => Math.round(v * 4), reach = [new Set([K(y0)])], ok = (z) => z >= K(lo) - 1e-9 && z <= K(hi) + 1e-9 && !(avoid && z > K(avoid[0]) + 1e-9 && z < K(avoid[1]) - 1e-9);
+    if (!n) return Math.abs(target) < 1e-6 ? [] : null;
+    if (!Ds.every((D) => D.length)) return null;
+    for (let k = 0; k < n; k++) {
+      const nx = new Set(), dys = [...new Set(Ds[k].map((d) => K(d.dy)))];
+      for (const y of reach[k]) for (const d of dys) { const z = y + d; if (ok(z)) nx.add(z); }
+      reach.push(nx);
+    }
+    let e = K(y0 + target);
+    if (!reach[n].has(e)) return null;
+    const out = [];
+    for (let k = n - 1; k >= 0; k--) {
+      const d = shuffle(r, Ds[k].slice()).find((q) => reach[k].has(e - K(q.dy)));
+      if (!d) return null;
+      out[k] = d; e -= K(d.dy);
+    }
+    return out;
   }
   // every height a string of domains can climb in all (on the 0.25 grid)
   const sums = (Ds) => Ds.reduce((S, D) => { const o = new Set(); for (const a of S) for (const d of D) o.add(q4(a + d.dy)); return o; }, new Set([0]));
@@ -235,7 +260,7 @@
     // heights: the main line climbs spec.rise in all, each arm of a split the same as the others
     const moves = (a) => a.filter((n) => n.k === 'e' || n.k === 'crux'), ci = der.nodes.findIndex((n) => n.k === 'climb'), y0 = opts.y === undefined ? 3 : opts.y;
     const fl = spec.catch === 'cutting';
-    if (ci < 0 && !(fl && spec.hi !== undefined) && spec.rise === undefined && !heights(moves(der.nodes), undefined, r)) return null;
+    if (ci < 0 && !opts.yRange && !(fl && spec.hi !== undefined) && spec.rise === undefined && !heights(moves(der.nodes), undefined, r)) return null;
     // (the arms of a split climb the same: a height all of them can climb; over the sea, a low split within a metre
     // of level)
     for (const s of der.nodes.filter((n) => n.k === 'split')) {
@@ -249,18 +274,31 @@
     }
     // (and the main line what is left of the rise once the splits have climbed theirs)
     if (ci < 0 && spec.rise !== undefined && !heights(moves(der.nodes), spec.rise - der.nodes.reduce((a, n) => a + (n.k === 'split' ? n.dy : 0), 0), r)) return null;
+    // (between lo and hi all the way, ending within the range yEnd: the drawn edges and the splits' climbs)
+    const D = (n) => (n.k === 'split' ? [{ dy: n.dy }] : dom(n.v, n.band));
+    const ranged = (ns, from, lo, hi, end) => {
+      const top = ns.filter((n) => n.k === 'e' || n.k === 'crux' || n.k === 'split'), Ds = top.map(D), want = r.range(end[0], end[1]);
+      const ends = [...sums(Ds)].map((v) => from + v).filter((v) => v >= end[0] - 1e-6 && v <= end[1] + 1e-6).sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
+      for (const e of ends) { const got = fitAll(Ds, e - from, r, from, lo, hi); if (got) { top.forEach((n, k) => { if (n.k !== 'split') n.d = got[k]; }); return true; } }
+      return false;
+    };
+    if (ci < 0 && opts.yRange && !ranged(der.nodes, y0, opts.yRange[0], opts.yRange[1], opts.yEnd || opts.yRange)) return null;
     if (ci >= 0) {
       // (low over the sea, from 2 m to 9 m (or spec.low), ending a face's height under where the crux is high enough to kill: each
       // edge drawn from what keeps it so and leaves the rest able to end where it must)
-      const LR = spec.low || [2, 9], low = der.nodes.slice(0, ci).filter((n) => n.k === 'e' || n.k === 'split'), D = (n) => (n.k === 'split' ? [{ dy: n.dy }] : dom(n.v, n.band));
-      const ends = [...sums(low.map(D))].map((v) => y0 + v).filter((v) => v >= LR[0] + 2.5 - 1e-6 && v <= LR[1] + 1e-6), want = r.range(4.25, 6.25);
+      const low = der.nodes.slice(0, ci).filter((n) => n.k === 'e' || n.k === 'split'), D = (n) => (n.k === 'split' ? [{ dy: n.dy }] : dom(n.v, n.band));
+      const LR = spec.low || [2, 9], LE = spec.lowEnd || [LR[0] + 2.5, LR[1]], ends = [...sums(low.map(D))].map((v) => y0 + v).filter((v) => v >= LE[0] - 1e-6 && v <= LE[1] + 1e-6), want = spec.lowEnd ? r.range(LE[0] - 0.25, Math.min(LE[1], LE[0] + 1.75)) : r.range(4.25, 6.25);
       ends.sort((a, b) => Math.abs(a - want) - Math.abs(b - want));
       let got = null;
-      for (const end of ends.slice(0, 3)) if ((got = fit(low.map(D), end - y0, r, y0, LR[0], LR[1]))) break;
+      for (const end of spec.lowEnd ? ends : ends.slice(0, 3)) if ((got = (spec.lowEnd ? fitAll : fit)(low.map(D), end - y0, r, y0, LR[0], LR[1]))) break;
       if (!got) return null;
       low.forEach((n, k) => { if (n.k === 'e') n.d = got[k]; });
+      if (opts.yEnd) {
+        if (!ranged(der.nodes.slice(ci + 1), (spec.high === undefined ? 14.5 : spec.high) + (opts.water || 0), opts.yLow === undefined ? -1e9 : opts.yLow, 1e9, opts.yEnd)) return null;
+      } else {
       // (and from the top of the climb the rest of the rise, where the spec gives one)
       if (!heights(moves(der.nodes.slice(ci)), spec.rise === undefined ? undefined : y0 + spec.rise - ((spec.high === undefined ? 14.5 : spec.high) + (opts.water || 0)) - der.nodes.slice(ci).reduce((a, n) => a + (n.k === 'split' ? n.dy : 0), 0), r)) return null;
+      }
     }
     // (over a floor, every top from lo to hi over it, on the main line as in each arm)
     if (fl && spec.hi !== undefined) {
@@ -273,14 +311,14 @@
     }
     // (the rest where about half the zone's time is behind it: an estimate of each node's seconds, as zcheck counts them)
     const ri = der.nodes.findIndex((n) => n.k === 'rest');
-    if (ri >= 0) {
+    if (ri >= 0 && !spec.keepRest) {
       const est = (n) => (n.k === 'split' ? Math.max(...n.arms.map((a) => a.reduce((t, m) => t + est(m), 0))) : n.d ? (COST[n.v] || 1) + (5.5 + (n.d.p.gap || n.d.p.len || 0)) / 2.8 + (n.v === 'F' ? 1.5 * n.d.p.h : 0) : n.k === 'climb' ? 20 : 2);
       const rest = der.nodes.splice(ri, 1)[0], all = der.nodes.reduce((t, n) => t + est(n), 0);
       let k = 0, t = 0;
       while (k < der.nodes.length && t + est(der.nodes[k]) / 2 < all / 2 && der.nodes[k].k !== 'commit' && !(der.nodes[k].k === 'split' && der.nodes[k].crux)) t += est(der.nodes[k++]);
       der.nodes.splice(k, 0, rest);
     }
-    const start = tu.pad(q2(r.range(5, 7)), 5, 'in');
+    const start = opts.inPad ? tu.pad(opts.inPad[0], opts.inPad[1], 'in') : tu.pad(q2(r.range(5, 7)), 5, 'in');
     if (!start) return null;
     const inPort = [...tu.at(-start.len / 2), tu.y];
     // one node from where the turtle stands
@@ -292,7 +330,7 @@
       }
       if (n.k === 'rest') return t.pad(q2(r.range(4.5, 6)), r.int(5, 6), 'rest');
       // (wider or narrower than the top before by a metre a side, so the two tops' sides are not one ledge to hang along)
-      if (n.k === 'commit') return t.pad(Math.max(5, RUN(next.v) + 0.5), t.w <= 3 ? 5 : t.w + 2, 'commit');
+      if (n.k === 'commit') return t.pad(Math.max(5, RUN(next.v) + 0.5), spec.commitSame ? t.w : t.w <= 3 ? 5 : t.w + 2, 'commit');
       if (n.k === 'e' || n.k === 'crux') {
         const after = next && (next.k === 'e' || next.k === 'crux') ? next.v : null, need = after ? RUN(after) : 0;
         // (the crux lands short of a face, so its long miss falls past the landing into the face: nothing under it)
@@ -301,7 +339,7 @@
         let w = n.k === 'crux' || after === 'WR' || n.v === 'F' || n.v === 'Sb' || n.v === 'Dy' ? Math.max(3, landW()) : landW();
         if (isFace(n.v)) w = Math.min(w, Math.max(n.v === 'F' || n.v === 'Sb' || n.v === 'Dy' ? 3 : 2, q2(t.w)));
         // (a face's top 6 m long at least: over it, from the face above to a top below, is no gap that reads as a jump)
-        const len = Math.max(landLen(), need + 0.5, isFace(n.v) ? 6 : 0);
+        const len = n.len || Math.max(landLen(), need + 0.5, isFace(n.v) ? 6 : 0);
         const part = t.move(n.v, n.d, len, w, { crux: n.k === 'crux', teach: !!n.teach, band: n.band });
         if (part && n.k === 'crux') crux.push(part);
         return part;
@@ -312,6 +350,13 @@
       for (let k = 0; k < nodes.length; k++) {
         const n = nodes[k];
         if (n.k === 'split') { if (!split(t, n)) return false; continue; }
+        if (n.k === 'turn') { if (!t.turn(n.side)) return false; continue; }
+        // (level hops until what is left to go is short: the way on to a fixed out-port)
+        if (n.k === 'fill') {
+          const D = dom(n.v || 'H', n.band || 'easy').filter((d) => Math.abs(d.dy) < 1e-6);
+          for (let g = 0; g < 12 && opts.fillTo && opts.fillTo(t) > (n.min || 12); g++) if (!t.move(n.v || 'H', r.pick(D), q2(r.range(4, 6)), 4, { band: n.band || 'easy', fill: true })) return false;
+          continue;
+        }
         // (a quarter turn now and then, on a pad, between moves that are not about the crux)
         const free = n.k === 'e' && !n.teach && t.lane === 0 && !(nodes[k + 1] && nodes[k + 1].k === 'commit') && !(nodes[k - 1] && nodes[k - 1].k === 'crux');
         // (toward opts.to where given: a quarter turn its way when the way out lies more than 6 m to a side, and back
@@ -352,7 +397,9 @@
     };
     if (!line(tu, der.nodes)) return null;
     if (tu.back && !tu.turn(P.frame(tu.o, tu.d).n[0] * tu.back[0] + P.frame(tu.o, tu.d).n[1] * tu.back[1] > 0 ? 1 : -1)) return null;
-    const out = tu.pad(q2(r.range(4.5, 6)), 4.5, 'out');
+    const ol = opts.outPad ? opts.outPad(tu, r) : [q2(r.range(4.5, 6)), 4.5];
+    if (!ol) return null;
+    const out = tu.pad(ol[0], ol[1], 'out');
     if (!out) return null;
     all.push(...tu.parts);
     const outPort = [...tu.at(-out.len / 2), tu.y];
@@ -363,12 +410,15 @@
   // where the catch is the sea: ladders of rungs up the face of each landing, from the water to its top, in front of
   // every miss (as W6 asks): one on the middle of the way and, on a broad top, one near each side. Under the crux, a
   // pontoon: what a miss falls fourteen metres onto, and the way out of the sea that leads nowhere.
-  function exits(route, r, water) {
-    const out = [];
+  function exits(route, r, water, spec) {
+    const out = [], cx = route.parts.findIndex((p) => p.crux), last = cx < 0 || route.parts[cx].m.y0 - water < 9 ? route.parts.length : cx;
+    // (spec.hull: a top with ladders up its sides has none on its ends, which are a hull's bow and stern)
+    const lim = spec && spec.hull ? 10 : 6, sided = (p, i) => spec && spec.sides && i < last && (p.kind === 'pad' || (p.kind === 'move' && isGap(p.v))) && p.m.landing.y - water <= lim && p.m.landing.s1 - p.m.landing.s0 >= 3.5;
+    const hulled = (x, z, y) => spec && spec.hull && route.parts.some((q, i) => sided(q, i) && Math.abs(q.m.landing.y - y) < 1e-6 && q.m.boxes.some((b) => b.kind !== 'thin' && x > b.a[0] - 0.05 && x < b.a[3] + 0.05 && z > b.a[2] - 0.05 && z < b.a[5] + 0.05 && Math.abs(b.a[4] - y) < 1e-6));
     for (const p of route.parts) {
-      if (p.kind !== 'move' || !isGap(p.v)) continue;
+      if (p.kind !== 'move' || !isGap(p.v) || (p.crux && p.m.y0 - water >= 14)) continue;
       const L = p.m.landing, m = new P.Move('exit', 'easy', {}, p.F, { y: L.y, base: p.m.base });
-      if (p.crux) {
+      if (p.crux && p.m.y0 - water >= 9 && p.m.y0 - water < 14) {
         const s0 = 0.5, s1 = Math.max(1, q2(L.s0 - 0.5));
         m.top(s0, s1, -1.5, 1.5, water + 0.5, 'pontoon');
         m.exits.push({ kind: 'haulout', a: p.F.box(s0 - 0.5, s1 + 0.5, -2, 2, water - 1.3, water + 0.5), mark: 'fender' });
@@ -379,11 +429,26 @@
         if (p.v !== 'WJ') { ts.push([0, 0, 1, p.m.y0]); if (p.w0 >= 4) ts.push([0, -p.w0 / 2 + 0.75, 1, p.m.y0], [0, p.w0 / 2 - 0.75, 1, p.m.y0]); }
         for (const [s0, t, dir, top] of ts) {
           const F = P.frame(p.F.at(s0, t), [dir * p.F.d[0], dir * p.F.d[1]]);
+          if (hulled(...p.F.at(s0 - dir * 0.25, t), top)) continue;
           for (let y = top - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) { const a = F.box(0, 0.07, -0.3, 0.3, y - 0.05, y); m.boxes.push({ a, kind: 'thin', role: 'rung' }); }
-          m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender' });
+          m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top } });
         }
       }
       out.push({ kind: 'exit', m: m.done({}, L, {}), of: p, lane: p.lane, id: p.id + 'x' });
+    }
+    // (spec.sides: up both sides of every low top a jump lands on, and of every pad, every eight metres or less, clear
+    // of its ends; never up a top a face climbs to, which they would be a way round)
+    // (and none past the crux: a swim there would be a way round it)
+    if (spec && spec.sides) for (const p of route.parts.slice(0, last)) {
+      const pad = p.kind === 'pad', L = p.m.landing, F0 = pad ? p.m.F : p.F, len = L.s1 - L.s0;
+      if (!(pad || (p.kind === 'move' && isGap(p.v))) || L.y - water > lim || len < 3.5) continue;
+      const m = new P.Move('exit', 'easy', {}, F0, { y: L.y, base: p.m.base }), n = Math.ceil(len / 4), hw = (L.w || 2) / 2;
+      for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
+        const sc = q2(L.s0 + (len * (i + 0.5)) / n), F = P.frame(F0.at(sc, (L.t || 0) + sd * hw), [sd * F0.n[0], sd * F0.n[1]]);
+        for (let y = L.y - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
+        m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, L.y), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: L.y } });
+      }
+      out.push({ kind: 'exit', m: m.done({}, L, {}), lane: p.lane, id: p.id + 'y' });
     }
     return out;
   }

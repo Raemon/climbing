@@ -1525,7 +1525,9 @@
   const slabOf = (n, F) => [F.a[0] * n[0] + F.b[0] * n[1], F.a[1] * n[0] + F.b[1] * n[1]];
 
   // into Drafts (ruins.js): one per 24 m site its boxes' centres fall in, so no piece reaches far from its site
-  function drafts(o, T, F, seed, floor) {
+  function drafts(o, T, F, seed, floor) { const it = draftsG(o, T, F, seed, floor); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  // the same, a slice at a time (each draft finished in a slice of its own)
+  function* draftsG(o, T, F, seed, floor) {
     const out = new Map(), pre = new Map(), D = (x, z, M) => {
       M = M || out;
       const key = Math.floor(x / SITE) + ',' + Math.floor(z / SITE);
@@ -1561,7 +1563,9 @@
         if (g < F.y + q.y0) D((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2).put(R.x0, R.x1, qy(g - 1), F.y + q.y0, R.z0, R.z1, cellOf('black'), false);
       }
     }
-    return [...pre.values(), ...out.values()].map((d) => d.finish()).filter(Boolean);
+    const fin = [];
+    for (const d of [...pre.values(), ...out.values()]) { yield; const R = d.finish(); if (R) fin.push(R); }
+    return fin;
   }
 
   // into a World of its own, as the tiles would give it: each column of cells as runs, the rest as they are; with its
@@ -1778,6 +1782,6 @@
     H.kit = placed;
   }
 
-  const KitIron = { build, frame, drafts, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
+  const KitIron = { build, frame, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
   PA.KitIron = KitIron;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
