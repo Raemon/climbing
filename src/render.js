@@ -1134,7 +1134,7 @@
     // ------------------------------------------------------------------ the tower (tower.js): brick and iron
     towerBox(b, geo, h) {
       const K = PA.Rock.K, c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), k = 0.9 + 0.2 * h, brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
-      geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [c[0] * k, c[1] * k, c[2] * k], [b.mat === 'glass' ? 0.7 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, h]);
+      geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [c[0] * k, c[1] * k, c[2] * k], [b.mat === 'glass' ? 0.45 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, h]);
     }
     // the tower from afar, a part for each slice and section: shown as its section comes in sight, hidden where its
     // slice stands in the world

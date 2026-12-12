@@ -130,10 +130,10 @@ for (const seed of SEEDS) {
   let worst = 0;
   for (const h of [-5, 20, 60, 110, 160, 215, 120, 30]) {
     const y = Y + h;
-    // (each slice's add timed at its best of three, so a busy machine does not count against it)
+    // (each slice's add timed in CPU time at its best of three, so a busy machine does not count against it)
     for (const k of S.wanted(T.x, y, T.z)) if (!S.chunks.has(k)) {
       let best = Infinity;
-      for (let i = 0; i < 3; i++) { if (i) S.drop(k, S.chunks.get(k)); const t = process.hrtime.bigint(); S.install(k); best = Math.min(best, Number(process.hrtime.bigint() - t) / 1e6); }
+      for (let i = 0; i < 3; i++) { if (i) S.drop(k, S.chunks.get(k)); const t = process.cpuUsage(); S.install(k); const u = process.cpuUsage(t); best = Math.min(best, (u.user + u.system) / 1e3); }
       worst = Math.max(worst, best);
     }
     S.update(T.x, y, T.z, Infinity);

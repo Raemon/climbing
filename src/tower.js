@@ -108,7 +108,8 @@
     gap(v, band, g, rise, runup, land, more) {
       const c = this.c;
       this.need(runup);
-      const A = this.close(), a = c.a1;
+      this.close();
+      const a = c.a1;
       const e = this.edge(v, band, g, Object.assign({ at: a, gap: g, y0: c.y, y1: c.y + rise, w: c.w }, more));
       this.open(a + g, land); c.y += rise;
       return e;
@@ -442,50 +443,56 @@
       };
       const sq = (h, y0, y1, kind, mat, sec, ox, oz) => put(X + (ox || 0) - h, X + (ox || 0) + h, y0, y1, Z + (oz || 0) - h, Z + (oz || 0) + h, kind, mat, sec);
       const S = this.secs;
-      // F1: a brick signal tower, iron bands round it, a cast-iron gallery's brackets, and the lamp room on top
+      // F1: a brick signal tower, iron bands round it, rivet-plate panels, and the lamp room on top
+      const y1 = S[0].y1 - 4, y2 = S[1].y1, y3 = S[2].y1, y4 = S[3].y1;
       {
-        const b = Math.min(this.b1, lane(S[0].y0, S[0].y1) - 0.05);
-        for (let y = Y - 16; y < Y + 22; y += 6) sq(b, y, Math.min(y + 6, Y + 22), 'ashlar', 'brick', 0);
-        for (let y = Y + 5.5; y < Y + 22; y += 5.5) sq(b + 0.15, y, y + 0.3, 'plate', 'iron', 0);
-        sq(b - 0.6, Y + 22, Y + 24.5, 'plate', 'glass', 0);
-        sq(b + 0.2, Y + 24.5, Y + 25, 'plate', 'iron', 0);
-        sq(b - 1.5, Y + 25, Y + 26, 'plate', 'iron', 0);
-        // rivet-plate panels between the bands, on each face
-        for (let k = 0; k < 4; k++) for (let y = Y + 6.5; y < Y + 20; y += 5.5) {
+        const b = Math.min(this.b1, lane(Y, y1) - 0.05);
+        for (let y = Y - 16; y < y1; y += 6) sq(b, y, Math.min(y + 6, y1), 'ashlar', 'brick', 0);
+        for (let y = Y + 5.5; y < y1 - 1; y += 5.5) sq(b + 0.15, y, y + 0.3, 'plate', 'iron', 0);
+        sq(b - 0.6, y1, y1 + 2.5, 'plate', 'glass', 0);
+        sq(b + 0.2, y1 + 2.5, y1 + 3, 'plate', 'iron', 0);
+        sq(b - 1.5, y1 + 3, y1 + 4, 'plate', 'iron', 0);
+        // tall windows between the bands, with rivet-plate panels under them
+        for (let k = 0; k < 4; k++) for (let y = Y + 0.5; y < y1 - 4; y += 5.5) {
           this.c = { k }; this.sec = { i: 0 };
-          const R = this.rect(-b + 1.5, b - 1.5, b - 0.01, b + 0.06);
-          put(R.x0, R.x1, y, y + 3.5, R.z0, R.z1, 'plate', 'oxide', 0);
+          for (let a = -b + 1.75; a < b - 1.5; a += 2.5) {
+            const R = this.rect(a, a + 0.9, b - 0.01, b + 0.04), P = this.rect(a - 0.2, a + 1.1, b - 0.01, b + 0.05);
+            if (y > Y + 3) put(R.x0, R.x1, y + 1.5, y + 4, R.z0, R.z1, 'plate', 'plate', 0);
+            put(P.x0, P.x1, y + 0.3, y + 1.2, P.z0, P.z1, 'plate', 'oxide', 0);
+          }
         }
       }
       // F2: the lamp room again and again, each a little further in
       {
-        let b = Math.min(this.b1 - 0.5, lane(S[1].y0, S[1].y1) - 0.05);
-        for (let y = Y + 26, s = 0; y < Y + 52; y += 6.5, s++, b -= 0.5) {
-          sq(b, y, y + 4.25, 'ashlar', 'brick', 1);
-          sq(b - 0.5, y + 4.25, y + 5.75, 'plate', 'glass', 1);
-          sq(b + 0.2, y + 5.75, y + 6.5, 'plate', 'iron', 1);
+        let b = Math.min(this.b1 - 0.5, lane(y1 + 4, y2) - 0.05);
+        const n = Math.max(2, Math.round((y2 - y1 - 4) / 6.5)), h = (y2 - y1 - 4) / n;
+        for (let s = 0, y = y1 + 4; s < n; s++, y += h, b -= 0.5) {
+          sq(b, y, y + h - 2.25, 'ashlar', 'brick', 1);
+          for (let k = 0; k < 4; k++) { this.c = { k }; this.sec = { i: 1 }; for (let a = -b + 1.5; a < b - 1.2; a += 2) { const R = this.rect(a, a + 0.7, b - 0.01, b + 0.04); put(R.x0, R.x1, y + 1, y + h - 3, R.z0, R.z1, 'plate', 'plate', 1); } }
+          sq(b - 0.5, y + h - 2.25, y + h - 0.75, 'plate', 'glass', 1);
+          sq(b + 0.2, y + h - 0.75, y + h, 'plate', 'iron', 1);
         }
         this.b2 = b;
       }
       // F3: an iron lattice, each stage a metre further out than the one below
       {
-        const lim = lane(S[2].y0, S[2].y1) - 0.1;
-        sq(Math.max(2.5, this.b2 - 1), Y + 52, Y + 80, 'ashlar', 'soot', 2);
-        for (let y = Y + 52, b = this.b2 + 0.5; y < Y + 80; y += 7, b += 1) {
+        const lim = lane(y2, y3) - 0.1, n = Math.max(2, Math.round((y3 - y2) / 7)), h7 = (y3 - y2) / n;
+        sq(Math.max(2.5, this.b2 - 1), y2, y3, 'ashlar', 'soot', 2);
+        for (let s = 0, y = y2, b = this.b2 + 0.5; s < n; s++, y += h7, b += 1) {
           const h = Math.min(b, lim), t = 0.35;
-          for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(X + sx * h - t, X + sx * h + t, y, y + 7, Z + sz * h - t, Z + sz * h + t, 'post', 'iron', 2);
-          for (const s of [-1, 1]) for (const yy of [y + 3.3, y + 6.6]) {
-            put(X - h, X + h, yy, yy + 0.4, Z + s * h - t, Z + s * h + t, 'beam', 'iron', 2);
-            put(X + s * h - t, X + s * h + t, yy, yy + 0.4, Z - h, Z + h, 'beam', 'iron', 2);
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(X + sx * h - t, X + sx * h + t, y, y + h7, Z + sz * h - t, Z + sz * h + t, 'post', 'iron', 2);
+          for (const s2 of [-1, 1]) for (const yy of [y + h7 / 2 - 0.2, y + h7 - 0.4]) {
+            put(X - h, X + h, yy, yy + 0.4, Z + s2 * h - t, Z + s2 * h + t, 'beam', 'iron', 2);
+            put(X + s2 * h - t, X + s2 * h + t, yy, yy + 0.4, Z - h, Z + h, 'beam', 'iron', 2);
           }
-          for (const s of [-1, 1]) { put(X - 0.25, X + 0.25, y, y + 7, Z + s * h - t, Z + s * h + t, 'post', 'oxide', 2); put(X + s * h - t, X + s * h + t, y, y + 7, Z - 0.25, Z + 0.25, 'post', 'oxide', 2); }
+          for (const s2 of [-1, 1]) { put(X - 0.25, X + 0.25, y, y + h7, Z + s2 * h - t, Z + s2 * h + t, 'post', 'oxide', 2); put(X + s2 * h - t, X + s2 * h + t, y, y + h7, Z - 0.25, Z + 0.25, 'post', 'oxide', 2); }
         }
       }
       // F4: the courses come apart, the gaps between them growing, and the Ship stood on end in its cradle
       {
-        const lim = lane(S[3].y0, S[3].y1) - 0.1;
-        let y = Y + 80, gap = 0.25, j = 0.1;
-        while (y < Y + 104) {
+        const lim = lane(y3, y4) - 0.1;
+        let y = y3, gap = 0.25, j = 0.1;
+        while (y < y4 - 1) {
           const h = Math.min(lim, this.b2 + 1.5 + r.range(-0.5, 0.5)), ox = r.range(-j, j), oz = r.range(-j, j), t = q(r.range(1, 1.75), 0.25);
           sq(h, y, y + t, 'ashlar', r.chance(0.2) ? 'soot' : 'brick', 3, ox, oz);
           y += t + gap; gap = Math.min(1.0, gap + 0.12); j = Math.min(0.9, j + 0.1);
