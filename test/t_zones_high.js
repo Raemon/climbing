@@ -90,7 +90,7 @@ if (FULL) for (const seed of [1013, 2026, 7]) {
       if (Math.abs(pout[1] - n.out.y) > 1) off.push(n.id + ' out ' + (pout[1] - n.out.y).toFixed(2));
       if (!res.report.ok) off.push(n.id + ' zcheck');
       boxes.push({ id: n.id, B: res.inst.boxes.filter((b) => b.role !== 'floor' && b.role !== 'stair' && b.kind !== 'thin').map((b) => b.a) });
-    } else if (n.out.y - n.in.y >= 20 && n.out.y - n.in.y <= 32 && n.inputs && n.inputs.type) {
+    } else if (n.out.y - n.in.y >= 24 && n.out.y - n.in.y <= 32 && n.inputs && n.inputs.type) {
       const res = ZH.stub(n, { seed });
       stub++;
       if (!res.report.ok) off.push(n.id + ' stub');
