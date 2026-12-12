@@ -347,35 +347,6 @@
   // ------------------------------------------------------------------ landmarks
   // ------------------------------------------------------------------ landmarks
   // the landmark of an anchor: its kit object, where it is seen from its forks
-  function landmark(an, T, placed, opts) {
-    const G = T.graph, eyes = (an.forks || []).map((id) => G.forks.find((f) => f.id === id)).filter(Boolean).map((f) => PA.HaarGraph.viewOf(G, f.node));
-    // (the least it must be raised to be seen from every fork it stands for, apart from and unlike the other options
-    // there, at its anchor or, where that will not do, further along or across its zone's line; else the best found)
-    const n = G.nodes[an.zone], others = (placed || []).filter((M) => M.forks.some((f) => !/^side/.test(f) && (an.forks || []).includes(f)));
-    const ang = (e, P) => Math.atan2(P.x - e.x, P.z - e.z), da = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-    const score = (L) => {
-      let k = 0, v = 1;
-      for (const e of eyes) {
-        v = Math.min(v, PA.Land.visible(T, e, L));
-        for (const M of others) {
-          if (da(ang(e, L), ang(e, M)) >= (32 * Math.PI) / 180) k++;
-          const a = PA.Land.sil(L, e), b = PA.Land.sil(M, e);
-          if (PA.Land.iou(a, b) < 0.5 && PA.Land.axes(a, b) >= 2) k++;
-        }
-      }
-      return { ok: v >= 0.35 && k === eyes.length * others.length * 2, s: k * 100 + Math.min(v, 0.35) };
-    };
-    const spots = [[an.x, an.z]];
-    if (n && n.in) { const dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, l = Math.hypot(dx, dz) || 1; for (const f of [0.75, 0.5, 1]) for (const o of [0, 14, -14, 28, -28]) spots.push([sn(n.in.x + dx * f - (dz / l) * o), sn(n.in.z + dz * f + (dx / l) * o)]); }
-    if (opts && opts.fits) return score(opts.fits).ok;
-    let best = null;
-    for (const ks of [[0, 8], [16], [28]]) for (const [x, z] of spots) for (const k of ks) {
-      const L = build(Object.assign({}, an, { x, z }), T, k), sc = score(L);
-      if (sc.ok) return Object.assign(L, { ok: true });
-      if (!best || sc.s > best.s) best = { L, s: sc.s };
-    }
-    return best.L;
-  }
   // the anchor's kit object (land.js) standing on the ground at (an.x, an.z), lift metres up on a plinth of brick
   function build(an, T, lift) {
     const g = sy(T.height(an.x, an.z) - 1), L = PA.Land.make(Object.assign({}, an, { y: g + lift }), T.era || 'I');
@@ -387,14 +358,67 @@
     return Object.assign(L, { lift, high: true, y: g, x: an.x, z: an.z });
   }
   // the high tiers' landmarks for a terrain with a graph
+  // The high tiers' landmarks, placed together: each may stand anywhere on its zone's ground in sight of its forks,
+  // raised on a plinth where the hill is in the way; each in turn takes the spot (and raise) that best keeps every
+  // fork it stands at readable (each option seen, 30° and more from the others there, unlike them in shape), the
+  // others where they last stood; three times round.
   function landmarks(T) {
     const G = T.graph;
     if (!G || !PA.Land) return [];
-    // (placed one by one, each clear of those before it; then any that is not clear of the rest placed again among them)
-    const ans = G.anchors.filter((a) => typeof a.tier === 'number' && a.tier >= 4 && PLACES[a.place]), out = [];
-    for (const an of ans) out.push(landmark(an, T, out));
-    ans.forEach((an, i) => { const rest = out.filter((M, j) => j !== i); if (!out[i].ok && !landmark(an, T, rest, { fits: out[i] })) out[i] = landmark(an, T, rest); });
-    return out;
+    const ans = G.anchors.filter((a) => typeof a.tier === 'number' && a.tier >= 4 && PLACES[a.place]);
+    if (!ans.length) return [];
+    const fk = new Map(G.forks.map((f) => [f.id, Object.assign({ eye: PA.HaarGraph.viewOf(G, f.node) }, f)]));
+    const ang = (e, P) => Math.atan2(P.x - e.x, P.z - e.z), da = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const C = ans.map((an) => {
+      const n = G.nodes[an.zone], out = [[an.x, an.z]];
+      if (n && n.in) { const dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, l = Math.hypot(dx, dz) || 1; for (const f of [0.25, 0.5, 0.75, 1, 1.15]) for (const o of [0, 12, -12, 24, -24, 36, -36, 48, -48]) out.push([sn(n.in.x + dx * f - (dz / l) * o), sn(n.in.z + dz * f + (dx / l) * o)]); }
+      return out.flatMap(([x, z]) => [0, 10, 20, 30, 40].map((k) => ({ x, z, k })));
+    });
+    // (each built once where its anchor is and moved: the same object, stood on the ground of each spot)
+    const base = ans.map((an) => build(an, T, 0)), H = (x, z) => sy(T.height(x, z) - 1);
+    const cache = new Map(), Lof = (i, c) => {
+      const key = i + ':' + c.x + ':' + c.z + ':' + c.k;
+      if (cache.has(key)) return cache.get(key);
+      const B = base[i], dx = sn(c.x - B.x), dz = sn(c.z - B.z), g = H(c.x, c.z), dy = g + c.k - B.y, mv = (a) => [a[0] + dx, a[1] + dy, a[2] + dz, a[3] + dx, a[4] + dy, a[5] + dz];
+      const L = Object.assign({}, B, { x: B.x + dx, z: B.z + dz, y: g, top: B.top + dy, lift: c.k, solids: B.solids.flatMap((q) => PA.Land.split(mv(q.a)).map((a) => ({ a, m: q.m, tone: 0 }))), glows: B.glows.map((q) => Object.assign({}, q, { x: q.x + dx, y: q.y + dy, z: q.z + dz })) });
+      if (B.kit) L.kit = Object.assign({}, B.kit, { frame: [B.kit.frame[0] + dx, B.kit.frame[1] + dz, B.kit.frame[2] + dy, B.kit.frame[3]] });
+      if (c.k > 0) { const F = B.solids.reduce((a, q) => [Math.min(a[0], q.a[0] + dx), Math.min(a[1], q.a[2] + dz), Math.max(a[2], q.a[3] + dx), Math.max(a[3], q.a[5] + dz)], [1e9, 1e9, -1e9, -1e9]); L.plinth = [sn(F[0]), g - 6, sn(F[1]), sn(F[2]), g + c.k, sn(F[3])]; for (const a of PA.Land.split(L.plinth)) L.solids.push({ a, m: 'brick', tone: 0 }); }
+      cache.set(key, L);
+      return L;
+    };
+    // (seen: rays to some of the solids of its top half, as the contract's go to all of them)
+    const vis = new Map(), seen = (i, c, e, id) => {
+      const key = i + ':' + c.x + ':' + c.z + ':' + c.k + ':' + id;
+      if (!vis.has(key)) { const L = Lof(i, c), mid = (L.y + L.top) / 2, up = L.solids.filter((q) => q.a[4] > mid), P2 = { y: L.y, top: L.top, x: L.x, z: L.z, solids: up.filter((q, k) => k % Math.max(1, Math.floor(up.length / 6)) === 0) }; vis.set(key, PA.Land.visible(T, e, P2)); }
+      return vis.get(key);
+    };
+    const sils = new Map(), sil = (i, c, f) => { const key = i + ':' + c.x + ':' + c.z + ':' + c.k + ':' + f.id; if (!sils.has(key)) sils.set(key, PA.Land.sil(Lof(i, c), f.eye)); return sils.get(key); };
+    const pick = ans.map(() => 0);
+    const score = (i, c) => {
+      let s = 0;
+      const L = Lof(i, c);
+      for (const id of ans[i].forks || []) {
+        const f = fk.get(id);
+        if (!f) continue;
+        s += seen(i, c, f.eye, id) >= 0.4 ? 10 : seen(i, c, f.eye, id);
+        if (f.side) continue;
+        for (let j = 0; j < ans.length; j++) {
+          if (j === i || !(ans[j].forks || []).includes(id)) continue;
+          const M = Lof(j, C[j][pick[j]]);
+          if (da(ang(f.eye, L), ang(f.eye, M)) < (32 * Math.PI) / 180) continue;
+          s += 4;
+          const a = sil(i, c, f), b = sil(j, C[j][pick[j]], f);
+          if (PA.Land.iou(a, b) < 0.5 && PA.Land.axes(a, b) >= 2) s += 2;
+        }
+      }
+      return s - c.k * 0.01 - Math.hypot(c.x - ans[i].x, c.z - ans[i].z) * 0.001;
+    };
+    for (let round = 0; round < 5; round++) for (let i = 0; i < ans.length; i++) {
+      let best = pick[i], bs = score(i, C[i][best]);
+      C[i].forEach((c, k) => { const sc = score(i, c); if (sc > bs + 1e-9) { bs = sc; best = k; } });
+      pick[i] = best;
+    }
+    return ans.map((an, i) => Lof(i, C[i][pick[i]]));
   }
   // the forks among them, as Land.check takes them: the Gauge, each zone's way out with two ways on, each side-link
   function forks(T, lands) {
@@ -487,6 +511,6 @@
     return own.length ? own.concat(grow.call(this, si, sj).filter((R) => !H.covers(R.box))) : grow.call(this, si, sj);
   };
 
-  const ZonesHigh = { PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, landmark, landmarks, forks, foot, High, kitFor, STRUCT, off: false };
+  const ZonesHigh = { PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, build, landmarks, forks, foot, High, kitFor, STRUCT, off: false };
   PA.ZonesHigh = ZonesHigh;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
