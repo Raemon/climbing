@@ -188,7 +188,8 @@
     put(part) { part.id = this.prefix + ':' + this.n++; part.lane = this.lane; this.parts.push(part); return part; }
     // a top len ahead, w wide (centred on t), the way on from its far end
     pad(len, w, role, t) {
-      len = q2(len); w = q2(w);
+      // (widths whole metres, so a top centred on the way has its sides on the grid)
+      len = q2(len); w = Math.round(w);
       const F = P.frame(this.at(len, t || 0), this.d), m = P.T.rest({ len, w, role: role || 'pad' }, F, { y: this.y, base: this.base });
       const id = this.prefix + ':' + this.n;
       if (!this.grid.take(m, id)) return null;
@@ -212,7 +213,7 @@
     }
     // turn a quarter on a square pad
     turn(side) {
-      const S = Math.max(4, q2(this.w));
+      const S = Math.max(4, Math.ceil(this.w));
       if (!this.pad(S, S, 'turn')) return false;
       const c = this.at(-S / 2), n = P.frame(this.o, this.d).n, nd = [side * n[0], side * n[1]];
       this.o = [c[0] + nd[0] * S / 2, c[1] + nd[1] * S / 2]; this.d = nd; this.run = S; this.w = S;
@@ -271,7 +272,7 @@
         // (long enough, with the commit patch, that the pontoon under the crux is more than a swim from the low tops)
         return d && t.move('F', d, Math.max(6, RUN(next.v) + 0.5), 4, { band: d.p.band, climb: true });
       }
-      if (n.k === 'rest') return t.pad(q2(r.range(4.5, 6)), q2(r.range(4.5, 6)), 'rest');
+      if (n.k === 'rest') return t.pad(q2(r.range(4.5, 6)), r.int(5, 6), 'rest');
       // (wider or narrower than the top before by a metre a side, so the two tops' sides are not one ledge to hang along)
       if (n.k === 'commit') return t.pad(Math.max(5, RUN(next.v) + 0.5), t.w <= 3 ? 5 : t.w + 2, 'commit');
       if (n.k === 'e' || n.k === 'crux') {
@@ -294,11 +295,12 @@
         const n = nodes[k];
         if (n.k === 'split') { if (!split(t, n)) return false; continue; }
         // (a quarter turn now and then, on a pad, between moves that are not about the crux)
-        if (n.k === 'e' && !n.teach && t.lane === 0 && r.next() < g.turn && !(nodes[k + 1] && nodes[k + 1].k === 'commit')) {
+        const free = n.k === 'e' && !n.teach && t.lane === 0 && !(nodes[k + 1] && nodes[k + 1].k === 'commit') && !(nodes[k - 1] && nodes[k - 1].k === 'crux');
+        if (free && r.next() < g.turn) {
           const side = r.next() < 0.5 ? 1 : -1, back = t.d;
           if (!t.turn(side)) return false;
           t.back = t.back || back;
-        } else if (t.back && t.lane === 0 && r.next() < 0.6 && n.k !== 'commit') {
+        } else if (t.back && free && r.next() < 0.6) {
           // (and back to the way out)
           const n0 = P.frame(t.o, t.d).n, side = n0[0] * t.back[0] + n0[1] * t.back[1] > 0 ? 1 : -1;
           if (!t.turn(side)) return false;
