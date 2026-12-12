@@ -233,7 +233,7 @@
       };
       if (!solve(0)) for (const id of order) { const n = G.nodes[id]; if (!n.inputs.crux.length) n.inputs.crux = POOL[n.place].crux.options.slice(0, POOL[n.place].crux.count); }
     }
-    for (const n of zones) if (n.inputs.type) n.inputs.band = n.inputs.type === 'L' ? (n.inputs.difficulty <= 2 ? 'mid-hard' : 'hard') : 'mid';
+    for (const n of zones) if (n.inputs.type) n.inputs.band = n.inputs.type === 'L' ? (n.inputs.difficulty <= 2 ? ['mid', 'hard'] : ['hard']) : ['mid'];
     // the tags: first what coverage needs (G1), then each zone filled to its least count with the verbs least like its
     // neighbours' (G6)
     cover(G, paths, r, canon);
@@ -517,7 +517,7 @@
   // the canonical graph. The result:
   //   { seed, mirror, canonical, tries, nodes: {id: node}, edges: [{a, b, kind}], rows, anchors, forks, valid }
   //   node: { id, kind: 'hub'|'fork'|'zone', place, name, seg, tier ('sea', 0..6), sector, in, out, at, a,
-  //           inputs: { type: 'L'|'P'|null, crux: [verbs], tags: [verbs], difficulty, band }, anchor }
+  //           inputs: { type: 'L'|'P'|null, crux: [verbs], tags: [verbs], difficulty, band: [the crux's prims bands] }, anchor }
   function make(seed, F, attempt, canon) {
     const r = new PA.RNG(PA.hashInt(seed, 0x6a7a + attempt * 7919));
     const D = draw(r, canon), G = build(D, r, canon);

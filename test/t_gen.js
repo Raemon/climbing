@@ -1,9 +1,11 @@
 'use strict';
 // The voxel mountain: same seed, same rock; a summit well above the shore; a start you can stand on; holds of every
-// class growing out of the rock by themselves; tiles that meet flush.
+// class growing out of the rock by themselves; tiles that meet flush. The Region is the saved tiles of seed 1013
+// (test/fixtures); more seeds grow the island as it is now.
 const path = require('path');
 for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
+const fixtures = require('./fixtures/make');
 const N = +process.argv[2] || 1;
 let fails = 0;
 const fail = (...a) => { fails++; console.log('  FAIL', ...a); };
@@ -43,7 +45,7 @@ for (let s = 1; s <= N; s++) {
   if (seamDiff > Math.max(12, inner + 0.5)) fail('seed', s, 'seam step of', seamDiff, 'm, steepest inside', inner);
 
   // stand at the start; holds of every kind somewhere on the way up
-  const R = new PA.Region(seed);
+  const R = s === 1 ? fixtures.region('gen') : new PA.Region(seed);
   const here = R.begin(true);
   const pl = new PA.Player(R.world);
   pl.reset(here.spawn);

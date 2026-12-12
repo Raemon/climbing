@@ -6,7 +6,7 @@
 // graph, whatever the era; the era is rolled from the seed among the built eras.
 // usage: node test/t_graph.js [seeds]    FULL=1 for 200 islands and 1000 draws
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'haar_graph', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'haar_graph', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, HG = PA.HaarGraph, FULL = !!process.env.FULL;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : FULL ? Array.from({ length: 200 }, (_, i) => i + 1) : [1013, 2026, 7];
 const DRAWS = FULL ? 1000 : 120;
@@ -22,6 +22,8 @@ const rolled = {};
 for (let s = 0; s < 2000; s++) { const e = PA.eraOf(s * 7919 + 3); rolled[e] = (rolled[e] || 0) + 1; }
 if (Object.keys(rolled).join() !== 'I') fail('eraOf rolls ' + JSON.stringify(rolled));
 if (PA.eraColor('I', 'plate', 2).map((v) => Math.round(v * 255)).join() !== '179,154,85') fail('the Iron palette: crane yellow is ' + PA.eraColor('I', 'plate', 2));
+
+if (HG.VERBS.slice().sort().join() !== PA.Prims.VERBS.slice().sort().join()) fail('the graph\'s verbs are not the bands\' (' + HG.VERBS + ' / ' + PA.Prims.VERBS + ')');
 
 // ------------------------------------------------------------ one graph
 const strip = (G) => JSON.stringify({ n: G.nodes, e: G.edges, a: G.anchors, f: G.forks });
@@ -43,7 +45,7 @@ function check(G, F, tag) {
     if (miss.length) { fail(tag + ': a route forces no ' + miss + ' (' + route.map((p) => p.join('>')).join(' | ') + ')'); break; }
     const stakes = route.map((p) => p.reduce((a, id) => a + (N[id].inputs && N[id].inputs.type === 'L' ? N[id].inputs.crux.length : 0), 0));
     if (stakes.join() !== HG.STAKES.join()) { fail(tag + ': a route has stakes ' + stakes + ', not ' + HG.STAKES); break; }
-    for (const id of route.flat()) { const n = N[id]; if (n.inputs.tags.length > 4 || (n.place !== 'guard' && n.place !== 'lid' && n.inputs.tags.length < 2)) { fail(tag + ': ' + id + ' asks ' + n.inputs.tags); break; } }
+    for (const id of route.flat()) { const n = N[id]; if (n.inputs.band && n.inputs.band.some((b) => !PA.Prims.BANDS.H[b])) fail(tag + ': ' + id + ' asks a band ' + n.inputs.band); if (n.inputs.tags.length > 4 || (n.place !== 'guard' && n.place !== 'lid' && n.inputs.tags.length < 2)) { fail(tag + ': ' + id + ' asks ' + n.inputs.tags); break; } }
   }
   // the forks: the Guard offers three sea options; every fork's options have their own crux verbs and landmarks
   if (N.guard.next.length !== 3) fail(tag + ': the Guard offers ' + N.guard.next.length);
