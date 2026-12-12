@@ -146,10 +146,12 @@
       this.finish = { lamp: true, x: lx, z: lz, y: q.top, hw: 3.2, h: 5 };
       const Q = this.piece('quaylamp', q.s0 + 2, 0);
       Q.lamp(q.s0 + 2, -0.4, q.top, 3.2);
-      // the Anvil: a flat rock under the crane rail
+      // the Anvil: a flat rock under the crane rail (its two rails along the quay either side of it, flush)
       Q.rock(q.s0 + 3.5, q.s0 + 5.5, 4, 6.5, q.top - 1, q.top + 0.5);
+      for (const rs of [q.s0 + 3.1, q.s0 + 5.9]) { const [ax, az] = F.at(rs, -1), [bx, bz] = F.at(rs, 11); Q.D.props.push({ type: 'bits', x: ax, y: q.top, z: az, settle: false, parts: [{ k: 'pole', a: [0, 0.04, 0], b: [bx - ax, 0.04, bz - az], r: 0.06, m: 'iron' }] }); }
       Q.finish({ kind: 'fishquay' });
-      if (S && PA.KitIron) {
+      // (without the sea's zones, wagons on the quay's rails; with them, the fish market: market())
+      if (!S && PA.KitIron) {
         const K = PA.KitIron;
         for (const [k, t] of [[0, -16], [1, 13], [2, 26]]) {
           const o = K.build('wagon', PA.hashInt(T.seed, 0x3a9 + k), { type: k === 1 ? 'open' : 'flat' }), [x, z] = F.at(q.s0 + 4, t);
@@ -179,7 +181,10 @@
       const T = this.T, K = PA.KitIron, add = (R, kind) => { R.harbour = { kind }; this.pieces.push(R); this.index(R); };
       const made = [];
       for (const res of this.sea.all()) for (const R of yield* PA.Zones.emitG(res, T)) made.push([R, 'zone']);
+      // (each zone's reservation grid let go once it is built: nothing reads it after, and it is most of what the sea holds)
+      for (const res of this.sea.all()) res.grid = null;
       for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }
+      if (this.sea.ship) { yield; for (const R of yield* K.draftsG(this.sea.ship.obj, T, this.sea.ship.F, PA.hashInt(T.seed, 0x5419))) made.push([R, 'ship']); }
       if (this.era === 'I') for (const R of yield* this.market()) made.push([R, 'market']);
       // the sea floor dredged to four metres and more under everything in the sea's zones
       const F = this.F, cut = new Map();
@@ -222,21 +227,67 @@
       for (const [R, kind] of made) add(R, kind);
       this.seaBuilt = true;
     }
-    // Fish Quay, the hub the sea's ways on come in to: along the back of its apron, between where each comes in (and
-    // clear of the lamp), the fish market's stalls, its crates and the plate stacked for the yards; the way in from each
-    // and the way from the lamp up into the town kept open
+    // Fish Quay, the hub the sea's ways on come in to, as a working fish market: along the back of its apron stalls under
+    // striped awnings with the catch in boxes on their counters, the weigh-house, nets hung to dry between poles; along
+    // the quay's edge the catch landed, in stacks of fish boxes, barrels and handcarts; a walk along between them. Every
+    // way in (the width of its pad and more), the lamp, the way up into the town, the rail wagons and a landmark on the
+    // quay kept clear, the apron's full depth.
     *market() {
-      const F = this.F, K = PA.KitIron, T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [];
-      const busy = this.sea.all().filter((z) => z.spec.gen === 'yard').map((z) => F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2])).concat([0]);
-      const lane = this.houses && this.houses.length ? [Math.min(...this.houses.map((h) => h.t0)) - 3, Math.max(...this.houses.map((h) => h.t1)) + 3] : [-4, 4];
-      for (let t = -42, n = 0; t < 42; t += r.pick([5, 6, 7]), n++) {
-        if (busy.some((b) => Math.abs(b - t) < 7) || (t > lane[0] - 3 && t < lane[1] + 3)) continue;
-        const kind = r.pick(['cabin', 'crates', 'plates', 'crates', 'cabin']), o = K.build(kind, PA.hashInt(T.seed, 0xf16 + n), kind === 'cabin' ? { L: 4, W: 3, h: 2.5, m: r.pick(['pale', 'oxide']) } : {}), bb = o.bbox;
-        // (its length along the quay, its back to the town: its t runs out toward the sea)
-        const [x, z] = F.at(AT.quay + 7.75 + bb.t0, t - (bb.s0 + bb.s1) / 2);
-        yield;
-        for (const R of yield* K.draftsG(o, T, K.frame(x, z, AT.quayTop, [F.b[0], F.b[1]]), PA.hashInt(T.seed, 0xf17 + n))) out.push(R);
+      const F = this.F, K = PA.KitIron, T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [], y = AT.quayTop;
+      const busy = this.sea.all().filter((z) => z.spec.gen === 'yard').map((z) => [F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]), 5]);
+      busy.push([0, 3.5], [5, 7]);
+      if (this.houses && this.houses.length) { const h = this.houses.reduce((p, q) => (q.s0 < p.s0 ? q : p)); busy.push([(h.t0 + h.t1) / 2, (h.t1 - h.t0) / 2 + 2]); }
+      // (and round the feet of a landmark standing on the quay: its solids at the apron's height)
+      for (const A of this.sea.anchors) for (const q of A.solids) {
+        const a = q.a, ss = [F.s(a[0], a[2]), F.s(a[3], a[5])], ts = [F.t(a[0], a[2]), F.t(a[3], a[5])];
+        if (a[1] < y + 2.5 && a[4] > y && Math.max(...ss) > AT.quay - 0.5) busy.push([(ts[0] + ts[1]) / 2, Math.abs(ts[1] - ts[0]) / 2 + 1.5]);
       }
+      const free = (t0, t1) => !busy.some(([c, h]) => t1 > c - h && t0 < c + h);
+      // (a bits prop at (s, t) on the apron, its parts given along s, up, along t)
+      const V = (ds, dy, dt) => [F.a[0] * ds + F.b[0] * dt, dy, F.a[1] * ds + F.b[1] * dt];
+      const bits = (P, s, t, parts) => { const [x, z] = F.at(s, t); P.D.props.push({ type: 'bits', x, y, z, settle: false, parts: parts.map((q) => Object.assign({}, q, q.a ? { a: V(...q.a), b: V(...q.b) } : {}, q.c ? { c: V(...q.c), u: V(...q.u), v: V(...q.v) } : {})) }); };
+      const pole = (a, b, rad, m) => ({ k: 'pole', a, b, r: rad, m });
+      const back = AT.quay + 8, front = AT.quay;
+      let weigh = false, n = 0;
+      const row = function* (H, sBack, deep, kinds) {
+        for (let t = -44; t < 44; ) {
+          const w = r.pick([4, 5, 6]);
+          if (!free(t - 0.5, t + w + 0.5)) { t += 1; continue; }
+          const tc = t + w / 2, P = new Piece(H, 'market', sBack - deep / 2, tc, PA.hashInt(T.seed, 0xf16 + n++)), kind = !weigh && deep >= 3 && w >= 5 ? 'weigh' : r.pick(kinds);
+          const s0 = sBack - deep, s1 = sBack;
+          if (kind === 'weigh') {
+            weigh = true;
+            const o = K.build('cabin', PA.hashInt(T.seed, 0xf18), { L: 4, W: 3, h: 2.75, m: 'pale' }), bb = o.bbox, [x, z] = F.at(s1 - 0.25 + bb.t0, tc - (bb.s0 + bb.s1) / 2);
+            for (const R of yield* K.draftsG(o, T, K.frame(x, z, y, [F.b[0], F.b[1]]), PA.hashInt(T.seed, 0xf19))) { R.harbour = { kind: 'weigh-house' }; out.push(R); }
+            bits(P, s1 - 3.6, tc + 1.4, [pole([0, 0, 0], [0, 2.4, 0], 0.05, 'iron'), pole([0, 2.3, 0], [-0.6, 2.3, 0], 0.04, 'iron'), pole([-0.6, 2.3, 0], [-0.6, 1.5, 0], 0.01, 'rope'), { k: 'box', a: [-0.9, 1.3, -0.3], b: [-0.3, 1.5, 0.3], m: 'iron' }]);
+          } else if (kind === 'stall') {
+            // the counter and the catch on it, under an awning on four posts, sloping toward the walk
+            P.wood(s1 - 1.75, s1 - 0.75, tc - w / 2 + 0.5, tc + w / 2 - 0.5, y, y + 0.9, 'beam');
+            for (let u = tc - w / 2 + 0.75; u < tc + w / 2 - 0.9; u += 0.75) P.wood(s1 - 1.65, s1 - 0.85, u, u + 0.6, y + 0.9, y + 1.1, 'beam');
+            const hw = w / 2 - 0.25;
+            bits(P, s1 - 1.25, tc, [pole([-1, 0, -hw], [-1, 2.3, -hw], 0.05, 'wood'), pole([-1, 0, hw], [-1, 2.3, hw], 0.05, 'wood'), pole([1, 0, -hw], [1, 2.8, -hw], 0.05, 'wood'), pole([1, 0, hw], [1, 2.8, hw], 0.05, 'wood'),
+              { k: 'sheet', c: [0, 2.55, 0], u: [0, 0, 1], v: [-0.97, -0.24, 0], hu: hw + 0.15, hv: 1.15, t: 0.03, m: 'cloth' }, ...Array.from({ length: Math.floor(w) }, (_, k) => ({ k: 'box', a: [-0.4, 1.1, -hw + 0.3 + k * 0.9], b: [0.3, 1.16, -hw + 0.8 + k * 0.9], m: 'bone' }))]);
+          } else if (kind === 'nets') {
+            const hw = w / 2 - 0.3;
+            bits(P, s1 - deep / 2, tc, [pole([0, 0, -hw], [0, 2.6, -hw], 0.06, 'wood'), pole([0, 0, hw], [0, 2.6, hw], 0.06, 'wood'), pole([0, 2.5, -hw], [0, 2.5, hw], 0.02, 'rope'),
+              { k: 'sheet', c: [0, 1.75, -hw / 2], u: [0, 0, 1], v: [0.08, -1, 0], hu: hw / 2 - 0.1, hv: 0.8, t: 0.02, m: 'rope' }, { k: 'sheet', c: [0, 1.85, hw / 2], u: [0, 0, 1], v: [-0.06, -1, 0], hu: hw / 2 - 0.1, hv: 0.7, t: 0.02, m: 'rope' }]);
+          } else if (kind === 'barrels') {
+            for (let u = tc - w / 2 + 0.5, k = 0; u < tc + w / 2 - 1; u += 1, k++) { const sb = s0 + 0.5 + (k % 2) * 1.0; P.wood(sb, sb + 0.75, u, u + 0.75, y, y + 1, 'beam'); bits(P, sb + 0.375, u + 0.375, [pole([0, 0.25, 0], [0, 0.29, 0], 0.4, 'iron'), pole([0, 0.75, 0], [0, 0.79, 0], 0.4, 'iron')]); }
+          } else if (kind === 'cart') {
+            P.wood(s0 + 0.75, s0 + 2.25, tc - 1, tc + 1, y + 0.45, y + 0.95, 'beam');
+            bits(P, s0 + 1.5, tc, [{ k: 'sheet', c: [0, 0.45, -1.1], u: [1, 0, 0], v: [0, 1, 0], hu: 0.45, hv: 0.45, t: 0.08, m: 'wood' }, { k: 'sheet', c: [0, 0.45, 1.1], u: [1, 0, 0], v: [0, 1, 0], hu: 0.45, hv: 0.45, t: 0.08, m: 'wood' }, pole([-0.6, 0.9, 0.9], [-0.6, 0.5, 2.3], 0.04, 'wood'), pole([0.6, 0.9, 0.9], [0.6, 0.5, 2.3], 0.04, 'wood')]);
+          } else {
+            // the catch landed: fish boxes in stacks of one to three
+            for (let u = tc - w / 2 + 0.5; u < tc + w / 2 - 0.9; u += 1) for (let sb = s0 + 0.5; sb < s1 - 0.9; sb += 1) { const h = 0.35 * r.int(1, 3); P.wood(sb, sb + 0.8, u, u + 0.8, y, y + h, 'beam'); }
+          }
+          const R = P.D.finish();
+          if (R) { R.harbour = { kind: 'market' }; out.push(R); }
+          t += w + r.pick([1, 1.5, 2]);
+          yield;
+        }
+      };
+      yield* row(this, back - 0.25, 3, ['stall', 'stall', 'nets', 'stall', 'barrels']);
+      yield* row(this, front + 3.25, 2, ['boxes', 'boxes', 'barrels', 'cart']);
       return out;
     }
     // the tops of the sea's routes ahead of (x, z), nearest first, up to 60 m on (once the sea is made)

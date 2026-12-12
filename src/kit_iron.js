@@ -487,9 +487,9 @@
     for (const k of [-1.5, 1.5]) b.pole([Lg / 2 + k, gy - 0.3, tc + 1], [Lg / 2 + k, sy + 0.4, tc + 1], 0.02, 'rope');
     b.pbox(Lg / 2 - 3, Lg / 2 + 3, tc + 0.2, tc + 1.8, sy, sy + 0.4, 'yellow');
     // rungs up the outer face of two legs, between their chords; a tie across each portal to monkey under
-    b.ladder('s', 0, -1, -hs + 0.5, -hs + 1, 1.25, gy, { inset: true });
-    b.ladder('s', Lg, 1, hs - 1, hs - 0.5, 1.25, gy, { inset: true });
-    const ty = qy(r.range(Math.max(4.5, H * 0.45), Math.min(H - 2.5, H * 0.6)));
+    // (P.ladders false: a landmark on a quay, nothing on it in reach from the ground)
+    if (P.ladders !== false) { b.ladder('s', 0, -1, -hs + 0.5, -hs + 1, 1.25, gy, { inset: true }); b.ladder('s', Lg, 1, hs - 1, hs - 0.5, 1.25, gy, { inset: true }); }
+    const ty = P.ladders === false ? qy(H - 2.5) : qy(r.range(Math.max(4.5, H * 0.45), Math.min(H - 2.5, H * 0.6)));
     b.bars('t', 0.75, -hs + 2, hs - 2, ty, { w: 0.8 });
     for (const k of [0.4, 1.1]) b.pole([k, ty + 0.03, -hs + lw], [k, ty + 0.03, hs - lw], 0.035, 'yellow');
   };
@@ -509,8 +509,9 @@
       b.pole(k % 2 ? [ps, y, pt] : [qs, y, qt], k % 2 ? [qs, top, qt] : [ps, top, pt], 0.035, 'iron');
     }
     // the ladder up the t = -1 face, between the chords; an elbow platform beside it every 5.5 m
-    b.ladder('t', -1, -1, -0.5, 0.5, base + 0.25, H, { inset: true });
-    for (let y = base + 5.5; y < H - 2; y += 5.5) {
+    // (P.ladders false: a landmark on a quay, nothing on it in reach from the ground)
+    if (P.ladders !== false) b.ladder('t', -1, -1, -0.5, 0.5, base + 0.25, H, { inset: true });
+    for (let y = base + 5.5; P.ladders !== false && y < H - 2; y += 5.5) {
       const py = qy(y);
       b.c(1, 2.5, -2, -0.5, py - YL, py, 'iron');
       b.top(1, 2.5, -2, -0.5, py, { verbs: ['rest', 'elbow'] });

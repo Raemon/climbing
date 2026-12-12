@@ -125,9 +125,9 @@
   // crane over Crane Basin, the floating dock with its flood-light towers over the Graving Docks
   // (the middle way's stands on the quay where it comes in, a gantry over its berth or a crane beside it: only those may)
   const ANCHOR = {
-    crane: { kind: 'hammerhead', cls: 'arm-horizontal', s: -44, t: 50, quay: { s: -5, t: 9 }, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)) }) },
+    crane: { kind: 'hammerhead', cls: 'arm-horizontal', s: -44, t: 50, quay: { s: -5, t: 9, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)), ladders: false }) }, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)) }) },
     graving: { kind: 'floatdock', cls: 'wide-low', s: -58, t: 56, P: () => ({ L: 34, W: 16, wh: 10, ship: true }) },
-    container: { kind: 'gantry', cls: 'wide-high', s: -46, t: 50, quay: { s: -4, t: 0, P: (r) => ({ span: q2(r.range(21, 23)), H: 15, over: 3, back: 3 }) }, P: (r) => ({ span: q2(r.range(16, 18)), H: 15, over: q2(r.range(9, 11)) }) },
+    container: { kind: 'gantry', cls: 'wide-high', s: -46, t: 50, quay: { s: -4, t: 0, P: (r) => ({ span: q2(r.range(21, 23)), H: 15, over: 3, back: 3, ladders: false }) }, P: (r) => ({ span: q2(r.range(16, 18)), H: 15, over: q2(r.range(9, 11)) }) },
     spit: { kind: 'steamcrane', cls: 'arm-low', s: -50, t: 52, P: (r) => ({ J: q2(r.range(14, 16)), M: q2(r.range(5.5, 6.5)) }) },
   };
   const QUAYED = Object.keys(ANCHOR).filter((k) => ANCHOR[k].quay);
@@ -275,7 +275,14 @@
     // the lamps that mean something: the crux's take-off and the Guard's deck (the crane's cab has its own)
     const post = (x, y, z, h, light, sz) => { props.push({ type: 'bits', x, y, z, settle: false, parts: [pole([0, 0, 0], [0, h, 0], 0.07, 'iron')] }); props.push({ type: 'lamp', x, y: y + h, z, chain: 0.1, s: sz, light }); };
     for (const p of res.route.crux) { const L = p.m.landing, [x, z] = p.F.at(-1, ((p.w0 || L.w || 3) / 2 - 0.4) * (r.next() < 0.5 ? -1 : 1)); post(x, p.m.y0, z, 2.4, 'arc', 1.6); }
-    if (place === 'guard') { const o = res.route.parts.find((p) => p.role === 'out'), L = o.m.landing, F = o.m.F, [x, z] = F.at(L.s0 + 1, (L.t || 0) + (L.w || 6) / 2 - 0.6); post(x, L.y, z, 3.2, 'tended', 2.2); }
+    if (place === 'guard') {
+      const o = res.route.parts.find((p) => p.role === 'out'), L = o.m.landing, F = o.m.F, hw = (L.w || 6) / 2, [x, z] = F.at(L.s0 + 1, (L.t || 0) + hw - 0.6);
+      post(x, L.y, z, 3.2, 'tended', 2.2);
+      // the shift bell (design §5.3): hung in an iron frame at the deck's far corner, its rope down
+      const [bx, bz] = F.at(L.s1 - 1, (L.t || 0) - hw + 0.8), [ux, uz] = [F.n[0] * 0.7, F.n[1] * 0.7];
+      props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 2.6, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 2.6, uz], 0.06, 'iron'), pole([-ux, 2.6, -uz], [ux, 2.6, uz], 0.06, 'iron'),
+        { k: 'rock', a: [-0.32, 1.85, -0.32], b: [0.32, 2.55, 0.32], m: 'clay' }, pole([0, 1.9, 0], [0, 0.9, 0], 0.015, 'rope')] });
+    }
     res.props = (res.props || []).concat(props);
     return res;
   }
@@ -322,6 +329,16 @@
         const [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, at.y, a);
         return { place: o.place, side: o.side, kind: A.kind, cls: A.cls, obj, F: Fo, x, z, solids: solidsOf(obj, Fo) };
       }));
+    }
+    // the Ship (design §5.3; the kit's 40–60 m ship, the hero object), re-plated and fitting out: moored beyond Crane Basin's hammerhead where Crane Basin is a way
+    // beside the middle; else on the Graving Docks' floating dock (its anchor carries her); else off the Long Line
+    get ship() {
+      if (this._ship !== undefined) return this._ship;
+      const F = this.F, cr = this.options.find((o) => o.place === 'crane' && o.side), mid = this.options.some((q) => !q.side);
+      if (!cr && this.options.some((o) => o.place === 'graving')) return (this._ship = null);
+      const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: -205, t: 22 * this.m };
+      const obj = KI.build('ship', PA.hashInt(this.seed, 0x5419), {}), bb = obj.bbox, [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, 0, [F.a[0], F.a[1]]);
+      return (this._ship = { obj, F: Fo, solids: solidsOf(obj, Fo), at });
     }
     // the order the ways on are made in: the middle one first, those beside it kept clear of it
     get order() { return this.options.slice().sort((p, q) => Math.abs(p.side) - Math.abs(q.side)); }
@@ -399,7 +416,8 @@
         keep.push([x0, w, z0, x0 + 0.5, y, z1], [x1 - 0.5, w, z0, x1, y, z1], [x0, w, z0, x1, y, z0 + 0.5], [x0, w, z1 - 0.5, x1, y, z1]);
       }
       if (mid) for (const A of this.anchors) if (A !== an) for (const q of A.solids) keep.push(q.a);
-      const inputs = { o: D.c, d: o.side ? this.across(o.side) : this.dir(1), y: D.y, water: AT.water, keep: mid ? keep : undefined, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [mid && o.side ? 12 : 4, 5], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
+      if (this.ship) for (const q of this.ship.solids) keep.push(q.a);
+      const inputs = { o: D.c, d: o.side ? this.across(o.side) : this.dir(1), y: D.y, water: AT.water, keep: keep.length ? keep : undefined, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [mid && o.side ? 12 : 4, 5], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
       this.zones[o.place] = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
     }
     // every zone made, in order
