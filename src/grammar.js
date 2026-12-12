@@ -298,7 +298,7 @@
   }
 
   // the point of a path 20 m on from the one nearest o, as [ahead, aside] of frame F
-  const ahead = (path, o, F) => { let i = 0, d = Infinity; path.forEach((p, k) => { const e = Math.hypot(p[0] - o[0], p[1] - o[1]); if (e < d) { d = e; i = k; } }); const p = path[Math.min(path.length - 1, i + 5)]; return [F.s(p[0], p[1]), F.t(p[0], p[1])]; };
+  const ahead = (path, o, F, k) => { let i = 0, d = Infinity; path.forEach((p, k) => { const e = Math.hypot(p[0] - o[0], p[1] - o[1]); if (e < d) { d = e; i = k; } }); const p = path[Math.min(path.length - 1, i + (k || 5))]; return [F.s(p[0], p[1]), F.t(p[0], p[1])]; };
   // the derivation built: { parts, crux, ports, lanes } or null where it will not go (the caller rolls again)
   function embed(der, spec, r, grid, opts) {
     opts = opts || {};
@@ -417,10 +417,11 @@
         // (toward opts.to where given: a quarter turn its way when the way out lies more than 6 m to a side, and back
         // when it lies ahead)
         const to = opts.to && !t.back && t.lane === 0 ? P.frame(t.o, t.d).t(opts.to[0], opts.to[1]) : 0;
-        // (along a planned path: a quarter turn toward it where the point 20 m on along it lies 6 m or more to a side, or behind)
-        const ph = opts.path && t.lane === 0 ? ahead(opts.path, t.o, P.frame(t.o, t.d)) : null;
+        // (along a planned path: a quarter turn toward it where the point 20 m on along it (40 m before a crux, where the
+        // line cannot turn) lies 6 m or more to a side, or behind)
+        const ph = opts.path && t.lane === 0 ? ahead(opts.path, t.o, P.frame(t.o, t.d), nodes.slice(k + 1, k + 4).some((q) => q.k === 'commit' || q.k === 'crux') ? 10 : 5) : null;
         if (opts.ground) {
-          if (ph && free && (Math.abs(ph[1]) >= 6 || ph[0] < 2) && !t.turn(ph[1] > 0 ? 1 : -1)) return false;
+          if (ph && (free || n.k === 'rest') && (Math.abs(ph[1]) >= 6 || ph[0] < 2) && (!t.flight(opts.ground, opts.top) || !t.turn(ph[1] > 0 ? 1 : -1))) return false;
         } else if (free && (Math.abs(to) > 6 ? r.next() < 0.6 : !opts.to && r.next() < g.turn)) {
           const side = opts.to ? (to > 0 ? 1 : -1) : r.next() < 0.5 ? 1 : -1, back = t.d;
           if (!t.turn(side)) return false;
@@ -431,7 +432,7 @@
           if (!t.turn(side)) return false;
           t.back = null;
         }
-        if (opts.ground && n.k === 'e' && !n.teach && t.lane === 0 && !(nodes[k - 1] && ['commit', 'crux'].includes(nodes[k - 1].k)) && !t.flight(opts.ground, opts.top)) return false;
+        if (opts.ground && ((n.k === 'e' && !n.teach) || n.k === 'rest' || n.k === 'commit') && t.lane === 0 && !(nodes[k - 1] && ['commit', 'crux'].includes(nodes[k - 1].k)) && !t.flight(opts.ground, opts.top)) return false;
         if (!step(t, n, nodes[k + 1])) return false;
       }
       return true;
