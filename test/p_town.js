@@ -13,7 +13,7 @@ module.exports = async (page, shot) => {
     return o;
   }, view);
   const at = async (name, eye, target, fov) => {
-    await page.evaluate(([e, t, fov]) => { PA.debug.go(e[0], e[2]); PA.debug.step(20); PA.debug.settle(); for (const g of [PA.game.R.body.root, PA.game.R.hands.root]) g.traverse((o) => { if (o.isMesh) o.visible = false; }); PA.debug.view(e[0], e[1], e[2], t[0], t[1], t[2], fov); }, [eye, target, fov]);
+    await page.evaluate(([e, t, fov]) => { PA.debug.go(e[0], e[2]); PA.debug.step(20); PA.debug.settle(); PA.game.fade = 0; PA.game.fadeTo = 0; for (const g of [PA.game.R.body.root, PA.game.R.hands.root]) g.traverse((o) => { if (o.isMesh) o.visible = false; }); PA.debug.view(e[0], e[1], e[2], t[0], t[1], t[2], fov); }, [eye, target, fov]);
     await shot('town_' + name);
   };
   const q = info.q;
