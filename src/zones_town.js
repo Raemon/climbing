@@ -175,6 +175,33 @@
       if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), of: p, lane: p.lane, id: p.id + 'c' });
     }
     if (site && site.ground && site.groundInZone) out.push(groundPart(route, site, out));
+    if (site && site.wings) out.push(...wings(route, out, cruxIds));
+    return out;
+  }
+  // A way's tops are roofs of buildings of a believable size: each top (but the crux's, the patch before it and the
+  // move up after it) carried out sideways at its own height, two metres a side, as far as it stays clear of every other
+  // box of the way and of every path a body takes across it
+  function wings(route, more, cruxIds) {
+    const parts = route.parts, out = [], solids = [], keep = [];
+    for (const p of parts.concat(more)) for (const b of p.m.boxes) if (b.kind !== 'thin') solids.push({ a: b.a, id: p.id });
+    for (const p of parts) for (const a of p.m.keepout || []) keep.push(a);
+    const near = new Set(route.crux.map((p) => p.id));
+    route.crux.forEach((c) => { const k = parts.indexOf(c); for (let i = k - 1; i >= 0 && i >= k - 2; i--) near.add(parts[i].id); for (let i = k + 1; i < parts.length && i <= k + 2; i++) near.add(parts[i].id); });
+    const clash = (a, id) => solids.some((q) => q.id !== id && a[0] < q.a[3] + 0.5 && q.a[0] < a[3] + 0.5 && a[2] < q.a[5] + 0.5 && q.a[2] < a[5] + 0.5 && q.a[4] > a[4] - 5 && Math.abs(q.a[4] - a[4]) > 0.3) || keep.some((q) => a[0] < q[3] - 0.3 && q[0] < a[3] - 0.3 && a[2] < q[5] - 0.3 && q[2] < a[5] - 0.3 && q[1] < a[4] + 2);
+    for (const p of parts) {
+      if (near.has(p.id) || cruxIds.has(p.id) || p.role === 'out' || p.role === 'commit' || !p.m) continue;
+      const b = p.m.boxes.find((x) => x.kind !== 'thin' && (x.role === 'landing' || x.role === p.role));
+      if (!b) continue;
+      const a = b.a, m = new P.Move('wing', 'easy', {}, P.frame([0, 0], [1, 0]), { y: 0, base: p.m.base });
+      // (out along the axis the top is narrower on)
+      const alongX = a[3] - a[0] < a[5] - a[2];
+      for (const side of [-1, 1]) {
+        const w = alongX ? (side < 0 ? [a[0] - 2, a[1], a[2], a[0], a[4], a[5]] : [a[3], a[1], a[2], a[3] + 2, a[4], a[5]]) : (side < 0 ? [a[0], a[1], a[2] - 2, a[3], a[4], a[2]] : [a[0], a[1], a[5], a[3], a[4], a[5] + 2]);
+        if (clash(w, p.id)) { WHY.wingClash = (WHY.wingClash || 0) + 1; continue; }
+        m.boxes.push({ a: w, kind: 'solid', role: 'roof' }); solids.push({ a: w, id: p.id });
+      }
+      if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), id: p.id + 'w' });
+    }
     return out;
   }
   // The ground round a way, as it will be once the way is built: two metres a column, merged along rows; cut down to the
@@ -292,7 +319,7 @@
     const F = H.F, T = H.T, ground = groundOf(T);
     const box = (a) => { const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])), s1 = Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])), t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])), t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])); return { s0, s1, t0, t1 }; };
     return {
-      F, lane, out, ground, base: -4, taken, minRise: 6, maxRise: 34, ladder: 12, sunk: 6, lift: 2, clear: -8,
+      F, lane, out, ground, base: -4, taken, wings: true, minRise: 6, maxRise: 34, ladder: 12, sunk: 6, lift: 2, clear: -8,
       face: (t) => { const c = H.cliffAt(t); return { s: sn(c.s), lip: qd(c.lip) }; }, footAt: (t) => H.cliffAt(t).foot,
       inside: (a) => { const b = box(a), t = (b.t0 + b.t1) / 2; return b.s0 > 14 && b.t0 > -W && b.t1 < W && Math.abs(t - lane) < 36 && b.s1 < H.cliffAt(t).s + 14; },
     };
