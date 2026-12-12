@@ -13,10 +13,11 @@
   const WORLDS = { haar: () => PA.TerrainD, fells: () => PA.TerrainC };
 
   class Region {
-    constructor(seed, kind) {
+    // (opts.T: a terrain already made, such as a test's saved tiles)
+    constructor(seed, kind, opts) {
       this.seed = seed >>> 0;
       this.kind = WORLDS[kind] ? kind : 'haar';
-      this.T = new (WORLDS[this.kind]())(this.seed);
+      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed);
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
       // (where the whole sea can be swum, nothing in it is the abyss)
@@ -127,7 +128,7 @@
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
       for (const e of t.extras || []) {
-        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides });
+        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, mat: e.mat });
         b.chunk = c; b.extra = true; c.boxes.push(b);
       }
       W.addLedges(c.boxes);

@@ -16,6 +16,20 @@
   const { clamp } = PA;
   const XZ = 0.5, YL = 0.25, SITE = 24;
   const ROCK = 1, AIR = 2, LINE = 3, STONE = 4;
+  // Material cells (12 and up): mat in the high bits, one of eight tones in the low. Each material's tones, and the
+  // shading kind (PA.Rock.K) it is drawn with; a palette may give other tones for the same slots.
+  const MAT0 = 12, MAT = { plate: 0, iron: 1, brick: 2, glass: 3, lime: 4, turf: 5 };
+  const MATS = [
+    { id: 'plate', k: 7, tones: [0x2d2e31, 0x7d4535, 0xb39a55, 0x6e3330, 0x8c8a80, 0x262422, 0x4d5a62, 0x5c6450] }, // hull, red oxide, crane yellow, oxblood, pale deck, rust black, two container tones
+    { id: 'iron', k: 8, tones: [0x3b3936, 0x2f2d2b, 0x4a4540, 0x5a4a3e, 0x34383a, 0x45403a, 0x2a2928, 0x504c46] },
+    { id: 'brick', k: 9, tones: [0x9b5b46, 0x8a4f3e, 0xa66a50, 0x4a3a33, 0x7a4a3a, 0x6e3330, 0x93604c, 0x5e4038] }, // red, darker, paler, soot, burnt, oxblood
+    { id: 'glass', k: 5, tones: [0x3e4a52, 0x2f3940, 0x56646a, 0x47505a, 0x384448, 0x5a6266, 0x2a3236, 0x4c585c] },
+    { id: 'lime', k: 6, tones: [0xd8d2c2, 0xcfc8b4, 0xe0dccf, 0xc4bca6, 0xd2c9ae, 0xbdb7a8, 0xe4ddc8, 0xcac4b4] },
+    { id: 'turf', k: 6, tones: [0x5f6e45, 0x6f7d52, 0x57653f, 0x687349, 0x4f5c3c, 0x76804f, 0x63704a, 0x5a6844] },
+  ];
+  const cell = (mat, tone) => MAT0 + (((typeof mat === 'string' ? MAT[mat] : mat) << 3) | ((tone || 0) & 7));
+  // a cell's material (-1: not a material cell) and tone
+  const cellMat = (v) => (v >= MAT0 ? (v - MAT0) >> 3 : -1);
 
   // one ruin as it is being drawn: boxes of cells, in order, later ones over earlier ones
   class Draft {
@@ -26,11 +40,15 @@
       this.fall = null; // decay: (x, y, z, top) => true where the stone has come down
     }
     // a box of cells, in metres (snapped to the grid); v: what to put there; ruin: whether decay takes it
-    put(x0, x1, y0, y1, z0, z1, v, ruin) {
+    // (v may be a material cell, PA.cell(mat, tone); slab: [nx, nz], its tops to be held, never stood on, sliding
+    // that way; cells the mask reserves at the time are left as they were)
+    put(x0, x1, y0, y1, z0, z1, v, ruin, slab) {
       if (x1 < x0) [x0, x1] = [x1, x0];
       if (z1 < z0) [z0, z1] = [z1, z0];
-      this.ops.push({ x0, x1, y0, y1, z0, z1, v: v === undefined ? STONE + this.tone : v, ruin: ruin !== false });
+      this.ops.push({ x0, x1, y0, y1, z0, z1, v: v === undefined ? STONE + this.tone : v, ruin: ruin !== false, slab: slab || null, mask: this.mask || null });
     }
+    // reserve(m): from now on, nothing put or decayed touches a cell where m(i, k, j) (or m.has(i, k, j)) is true
+    reserve(m) { this.mask = !m ? null : typeof m === 'function' ? m : (i, k, j) => m.has(i, k, j); }
     stone(x0, x1, y0, y1, z0, z1, ruin) { this.put(x0, x1, y0, y1, z0, z1, STONE + this.tone, ruin); }
     clear(x0, x1, y0, y1, z0, z1) { this.put(x0, x1, y0, y1, z0, z1, 0, false); }
     open(x0, x1, y0, y1, z0, z1) { this.put(x0, x1, y0, y1, z0, z1, AIR, false); }
@@ -50,15 +68,21 @@
       const out = { kind: this.kind, x: this.x, z: this.z, extras: this.extras, props: this.props, hints: this.hints, bb: null, occ: null, box: null };
       if (i0 <= i1) {
         const ni = i1 - i0 + 1, nj = j1 - j0 + 1, nk = k1 - k0 + 1, occ = new Uint8Array(ni * nj * nk);
+        const slabs = [], sl = this.ops.some((o) => o.slab) ? new Uint16Array(occ.length) : null;
         for (const o of this.ops) {
           const c = o.c;
           if (!c) continue;
+          const m = o.mask, fall = o.v >= STONE && o.ruin && this.fall, s = o.slab ? (slabs.push(o.slab), slabs.length) : 0;
           for (let k = c[4]; k <= c[5]; k++) for (let j = c[2]; j <= c[3]; j++) for (let i = c[0]; i <= c[1]; i++) {
-            if (o.v >= STONE && o.ruin && this.fall && this.fall((i + 0.5) * XZ, (k + 0.5) * YL, (j + 0.5) * XZ, o.y1)) continue;
-            occ[((k - k0) * nj + (j - j0)) * ni + (i - i0)] = o.v;
+            if (m && m(i, k, j)) continue;
+            if (fall && !(this.mask && this.mask(i, k, j)) && this.fall((i + 0.5) * XZ, (k + 0.5) * YL, (j + 0.5) * XZ, o.y1)) continue;
+            const q = ((k - k0) * nj + (j - j0)) * ni + (i - i0);
+            occ[q] = o.v;
+            if (sl) sl[q] = o.v ? s : 0;
           }
         }
         out.bb = { i0, i1, j0, j1, k0, k1 }; out.occ = occ;
+        if (sl) { out.sl = sl; out.slabs = slabs; }
       }
       // how far it reaches, in metres (things standing on their own too)
       let x0 = i0 * XZ, x1 = (i1 + 1) * XZ, z0 = j0 * XZ, z1 = (j1 + 1) * XZ;
@@ -1092,5 +1116,6 @@
   }
 
   Ruins.STONE = STONE; Ruins.AIR = AIR; Ruins.LINE = LINE; Ruins.ROCK = ROCK; Ruins.Draft = Draft;
+  Ruins.MAT0 = MAT0; PA.MAT = MAT; PA.MATS = MATS; PA.cell = cell; PA.cellMat = cellMat;
   PA.Ruins = Ruins;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

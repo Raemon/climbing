@@ -175,7 +175,7 @@
   }
 
   // shading kinds (aMisc.y): what the surface is
-  const K = { rock: 0, hold: 1, wood: 2, stone: 3, far: 4, glass: 5, rope: 6 };
+  const K = { rock: 0, hold: 1, wood: 2, stone: 3, far: 4, glass: 5, rope: 6, plate: 7, iron: 8, brick: 9 };
   const ROCK = { slate: 0, sandstone: 1, limestone: 2, basalt: 3, granite: 4 };
   // the stretches, in the order the shader knows them (paPal)
   const ORDER = ['cistern', 'galleries', 'aviary', 'foundry', 'choir', 'glass', 'crown', 'summit'];
@@ -646,8 +646,30 @@
               paRough = 0.9;
             } else if (kind < 5.5) { // lamp glass
               paEmit = diffuseColor.rgb * vMisc.x; paRough = 0.3;
-            } else { // rope and iron
+            } else if (kind < 6.5) { // rope and iron
               diffuseColor.rgb *= 0.8 + 0.3 * mix(0.5, paNoise(tuv * 30.0), paVis(0.03)); paRough = 0.75;
+            } else if (kind < 7.5) { // plate: strakes 1.5 m deep, butts 2 m apart and a third of the way on from the strake below
+              vec2 g = an.y > 0.6 ? vec2(P.x, P.z) / vec2(2.0, 1.5) : vec2(su, P.y) / vec2(2.0, 1.5);
+              g.x += 0.375 * mod(floor(g.y), 4.0);
+              vec2 gi = floor(g), gf = fract(g);
+              float seam = max(paLine(min(gf.y, 1.0 - gf.y) * 1.5, 0.014), paLine(min(gf.x, 1.0 - gf.x) * 2.0, 0.012));
+              vec3 c = paTone(diffuseColor.rgb, mix(1.0, 0.95 + 0.1 * paHash(gi + 2.3), paVis(1.0)), 1.0);
+              diffuseColor.rgb = paInk(c, seam * 0.75);
+              paH = -seam * 0.01; paRough = 0.62;
+            } else if (kind < 8.5) { // iron: bolt heads on a half-metre grid
+              vec2 g = (an.y > 0.6 ? P.xz : vec2(su, P.y)) / 0.5 + 0.5, d = (fract(g) - 0.5) * 0.5;
+              float bolt = paDot(length(d), 0.022);
+              diffuseColor.rgb = paInk(diffuseColor.rgb * (0.94 + 0.1 * mix(0.5, paNoise(paHUV * 6.0), paVis(0.1))), bolt * 0.7);
+              paHi = 0.5 * bolt * paInkK; paH = bolt * 0.004; paRough = 0.68;
+            } else { // brick in running bond: courses a third of a cell, bricks a quarter metre long
+              float row = floor((an.y > 0.6 ? P.z / 0.125 : P.y / 0.08333) + 1e-3);
+              vec2 g = an.y > 0.6 ? vec2(P.x / 0.25 + 0.5 * mod(row, 2.0), P.z / 0.125) : vec2(su / 0.25 + 0.5 * mod(row, 2.0), P.y / 0.08333);
+              vec2 gi = floor(g), gf = fract(g);
+              float dj = min(min(gf.x, 1.0 - gf.x) * 0.25, min(gf.y, 1.0 - gf.y) * (an.y > 0.6 ? 0.125 : 0.08333));
+              float joint = paLine(dj, 0.009);
+              vec3 c = paTone(diffuseColor.rgb, mix(1.0, 0.9 + 0.2 * paHash(gi + 0.7), paVis(0.08)), mix(1.0, 0.85 + 0.3 * paHash(gi + 5.1), paVis(0.08)));
+              diffuseColor.rgb = paInk(c, joint * 0.55);
+              paH = -joint * 0.006; paRough = 0.9;
             }
           }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = paRough;')

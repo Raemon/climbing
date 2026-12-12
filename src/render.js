@@ -162,6 +162,12 @@
   // cut stone is the stretch's own stone (look.plat), each builder's a shade lighter or darker, duller or richer: [v, s]
   const STONE_SHADES = [[1, 1], [1.15, 0.65], [0.85, 1.15], [0.7, 0.9], [1.25, 0.45], [0.95, 1.3], [1.05, 0.8], [0.8, 0.6]];
   const shade = (c, v, s) => { const l = lum(c); return c.map((x) => Math.max(0, (l + (x - l) * s) * v)); };
+  // a material cell's colour (linear) and shading kind, by cell value
+  let MC = null;
+  const matCol = (v) => {
+    if (!MC) MC = PA.MATS.flatMap((m) => m.tones.map((t) => ({ c: LIN(PA.hex(t)), k: m.k })));
+    return MC[v - 12] || MC[0];
+  };
 
   // ---- the hour and the weather of one stretch, as numbers that can be blended
   function lookTarget(L, P, extra) {
@@ -748,7 +754,14 @@
       const deepRef = Math.min(B.y0, b.y1 - 8) - 0.5, nb = b.y0 < DEEPISH;
       const opt = (base, more) => Object.assign({}, base, { deepRef }, nb ? { noBottom: true } : null, more);
       const ex = b.x1 - b.x0, ey = b.y1 - b.y0, ez = b.z1 - b.z0, axis = ex >= ez ? 0 : 2;
+      // built of a material (b.mat: a cell value), or one of the built kinds: plain boxes in their own colour
+      if (b.kind !== 'hold' && b.kind !== 'ashlar' && (b.mat >= 12 || b.kind === 'plate' || b.kind === 'chain')) {
+        const mc = matCol(b.mat >= 12 ? b.mat : b.kind === 'chain' ? 20 : 12);
+        G.near.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, mc.c.map((x) => x * (0.96 + 0.08 * h)), [0, b.kind === 'chain' ? K.rope : mc.k, axis, h]);
+        return;
+      }
       switch (b.kind) {
+        case 'ashlar': G.near.rock(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, opt(O.gate), this.tone(L.plat, t, 0.1, h), [0, K.stone, 0, h]); break;
         case 'far': {
           const d = Math.max(B.x0 - b.x1, b.x0 - B.x1, B.z0 - b.z1, b.z0 - B.z1, 0), close = d < 22;
           const o = Object.assign({}, O.far, { deepRef: b.y1 - 3 }, close ? { cell: 2.6, flare: 0.05, amp: 1.2 } : d > 70 ? { cell: 8, grow: 24, oct: 1 } : null);
@@ -907,9 +920,9 @@
       for (let i = 0; i < n; i++) {
         const mt = M.mat ? M.mat[i] : 0, sh = M.shade[i];
         // the mountain's own rock (painted by the shader from where it is), or cut stone (its tone chosen by whoever built there)
-        const base = mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
+        const mc = mt >= 12 ? matCol(mt) : null, base = mc ? mc.c : mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
-        misc[i * 4 + 1] = mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
+        misc[i * 4 + 1] = mc ? mc.k : mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 16383) === 16383) yield;
       }
       const g = new THREE.BufferGeometry();
