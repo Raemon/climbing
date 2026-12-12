@@ -25,7 +25,7 @@ for (const seed of SEEDS) {
   while (!R.settled) { R.update(R.spawn.x, R.spawn.z, 60); R.settle(); R.log.length = 0; }
   // (the run: standing about the start, 5 ms a frame, until the high work is done)
   let f = 0;
-  for (; f < 60 * 120 && !R.zones.get('high') && R.zones.busy(); f++) { R.update(R.spawn.x, R.spawn.z, 5); R.log.length = 0; }
+  for (; f < 60 * 120 && !R.zones.done.has('high') && R.zones.busy(); f++) { R.update(R.spawn.x, R.spawn.z, 5); R.log.length = 0; }
   const H = T.high, secs = f / 60;
   if (!H || H.zones.size < H.nodes.length) fail(seed + ': the high work not done in ' + secs.toFixed(0) + ' s of play');
   else if (secs > 60) fail(seed + ': the high work took ' + secs.toFixed(0) + ' s of play');

@@ -782,7 +782,9 @@
       if (Math.abs(z.out.p[0] - ex.p[0]) + Math.abs(z.out.p[2] - ex.p[2]) > 3) todo.push([z.out, ex, n.id]);
       for (const b of n.next) if (zones.has(b)) hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out);
     }
-    for (const b of G.nodes.fold.next) if (zones.has(b)) hop(edge([fo.x, fo.z], 11, 11, fo.y, zones.get(b).in.p), b);
+    const free = (e) => { for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) return false; } return true; };
+    const fEdge = (p) => { const es = [edge([fo.x, fo.z], 11, 11, fo.y, p), ...AXES.map((d) => edge([fo.x, fo.z], 11, 11, fo.y, [fo.x + d[0] * 99, 0, fo.z + d[1] * 99]))]; return es.find(free) || es[0]; };
+    for (const b of G.nodes.fold.next) if (zones.has(b)) hop(fEdge(zones.get(b).in.p), b);
     for (const b of G.nodes.gauge.next) hop(gEdge(pt(G.nodes[b].in)), b, ga);
     // (every way's air before any way's treads, so none cuts another's; and the ways last of all, so they stand)
     const ops = { air: [], fill: [] };
@@ -802,7 +804,7 @@
     yield 'landmarks';
     for (const z of zones.values()) {
       if (z.kind === 'mine') continue;
-      pieces.push(...(yield* Zs.emitG(z.res, T)).filter(Boolean));
+      pieces.push(...(yield* Zs.emitG(z.res, T, true)).filter(Boolean));
       z.res.grid = null; z.res.greybox = null; z.res.greyReport = null;
     }
     const g = placeGauge(T, gh), O = new (ZT().Build)(T, PA.hashInt(T.seed, 0x3a1e), 'mid');
