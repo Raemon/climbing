@@ -124,7 +124,7 @@
     sea() {
       const F = this.F, T = this.T, S = PA.SeaZones, AT = S ? S.AT : { pier: -118, quay: -4, quayTop: 2.25 }, path = this.path;
       this.era = T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
-      this.sea = S ? new S.Sea(F, T.seed, { era: this.era }) : null;
+      this.sea = S ? new S.Sea(F, T.seed, { era: this.era, plan: () => T.graph }) : null;
       const [sx, sz] = F.at(AT.pier + 2.5, 0);
       this.start = { x: sx, z: sz, y: 2.5 };
       path.push({ kind: 'pier', s0: AT.pier, s1: AT.pier + 5, t0: -2.5, t1: 2.5, top: 2.5 });
@@ -181,6 +181,7 @@
       const made = [];
       for (const res of this.sea.all()) for (const R of yield* PA.Zones.emitG(res, T)) made.push([R, 'zone']);
       for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }
+      if (this.era === 'I') for (const R of yield* this.market()) made.push([R, 'market']);
       // the sea floor dredged to four metres and more under everything in the sea's zones
       const F = this.F, cut = new Map();
       let nb = 0;
@@ -204,6 +205,23 @@
       for (const D of sites.values()) { yield; const R = D.finish(); if (R) made.push([R, 'dredge']); }
       for (const [R, kind] of made) add(R, kind);
       this.seaBuilt = true;
+    }
+    // Fish Quay, the hub the sea's ways on come in to: along the back of its apron, between where each comes in (and
+    // clear of the lamp), the fish market's stalls, its crates and the plate stacked for the yards; the way in from each
+    // and the way from the lamp up into the town kept open
+    *market() {
+      const F = this.F, K = PA.KitIron, T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [];
+      const busy = this.sea.all().filter((z) => z.spec.gen === 'yard').map((z) => F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2])).concat([0]);
+      const lane = this.houses && this.houses.length ? [Math.min(...this.houses.map((h) => h.t0)) - 3, Math.max(...this.houses.map((h) => h.t1)) + 3] : [-4, 4];
+      for (let t = -42, n = 0; t < 42; t += r.pick([5, 6, 7]), n++) {
+        if (busy.some((b) => Math.abs(b - t) < 7) || (t > lane[0] - 3 && t < lane[1] + 3)) continue;
+        const kind = r.pick(['cabin', 'crates', 'plates', 'crates', 'cabin']), o = K.build(kind, PA.hashInt(T.seed, 0xf16 + n), kind === 'cabin' ? { L: 4, W: 3, h: 2.5, m: r.pick(['pale', 'oxide']) } : {}), bb = o.bbox;
+        // (its length along the quay, its back to the town: its t runs out toward the sea)
+        const [x, z] = F.at(AT.quay + 7.75 + bb.t0, t - (bb.s0 + bb.s1) / 2);
+        yield;
+        for (const R of yield* K.draftsG(o, T, K.frame(x, z, AT.quayTop, [F.b[0], F.b[1]]), PA.hashInt(T.seed, 0xf17 + n))) out.push(R);
+      }
+      return out;
     }
     // the tops of the sea's routes ahead of (x, z), nearest first, up to 60 m on (once the sea is made)
     ahead(x, z) {

@@ -83,24 +83,33 @@
   //   along the staging; up the wing wall's rungs; a long jump between the wing walls' ends over the dock's deck; down
   //   the far wing and onto the quay.
   const OPT = {
-    crane: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.4 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 4, C: 1, V: 1, K: 0.5 }, arms: [[E('C'), E('H')], [E('Ba'), E('C')], [E('K'), E('LJ', 'mid'), E('H')], [E('H'), E('C'), E('H', 'mid')], [E('V'), E('H'), E('C')]] },
-    container: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.5 ? 'C' : 'H', 'mid'), cruxOpts: ['WR', 'LJ'], W: { H: 3, C: 2, V: 2, K: 1, LJ: 2 }, arms: [[E('C'), E('H')], [E('K'), E('H')], [E('V'), E('H'), E('C')], [E('H'), E('C'), E('H', 'mid')], [E('LJ', 'mid'), E('C')]] },
-    spit: { after: [1, 3, 0, 2], high: 15, low: [0.75, 11], lowEnd: [4.5, 10], first: (r) => E(r && r.next() < 0.5 ? 'LJ' : 'H', 'mid'), cruxOpts: ['Ba', 'WJ', 'LJ'], W: { H: 3, LJ: 3, V: 1, C: 1, Cr: 1, Ba: 1 }, arms: [[E('Cr'), E('C')], [E('Ba'), E('C')], [E('H'), E('V'), E('C')], [E('LJ', 'mid'), E('C')]] },
+    crane: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.4 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 4, C: 1, V: 1, K: 0.5 }, arms: [[E('C'), E('H')], [E('Ba'), E('C')], [E('K'), E('LJ', 'mid'), E('H')], [E('H'), E('C'), E('H', 'mid')], [E('V'), E('H'), E('C')], [E('LJ', 'mid'), E('V'), E('V')], [E('H'), E('LJ', 'mid'), E('K')]] },
+    container: { after: [1, 3, 0, 2], high: 15.5, low: [1.5, 11.5], lowEnd: [4.5, 10.25], first: (r) => E(r && r.next() < 0.5 ? 'LJ' : 'H', 'mid'), cruxOpts: ['LJ'], W: { H: 3, LJ: 3, C: 1.5, V: 1.5, K: 0.5 }, arms: [[E('C'), E('H')], [E('K'), E('LJ', 'mid')], [E('V'), E('H'), E('C')], [E('H'), E('C'), E('H', 'mid')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('LJ', 'mid')], [E('H'), E('H'), E('C')]] },
+    spit: { after: [1, 2, 0, 1], high: 15, low: [0.75, 11], lowEnd: [4.5, 10], first: (r) => (r ? E(r.pick(['H', 'H', 'V', 'C']), 'mid') : E('H', 'mid')), cruxOpts: ['Ba', 'LJ'], W: { H: 3, LJ: 3, V: 1.5, C: 1.5 }, arms: [[E('C'), E('H')], [E('H'), E('LJ', 'mid'), E('C')], [E('H'), E('V'), E('C')], [E('LJ', 'mid'), E('C')], [E('V'), E('V'), E('H')], [E('C'), E('LJ', 'mid'), E('H', 'mid')], [E('V'), E('LJ', 'mid'), E('V'), E('H')], [E('H', 'mid'), E('C')]] },
     graving: { lift: true, after: [1, 3, 0, 2], high: 14.5, low: [0.75, 10], lowEnd: [4.5, 9.25], first: () => ({ k: 'e', v: 'Ro', band: 'easy' }), cruxOpts: ['Ro'], W: { H: 3, LJ: 2, V: 2, C: 2, Cr: 1 }, arms: [[E('Cr'), E('C')], [E('Ba'), E('C')], [E('V'), E('H'), E('C')], [E('C'), E('Cr'), E('H')]] },
   };
+  // two arms of a split that can climb to one height (within a metre and a half down and 3 m up, as embed asks)
+  const sums = (arm) => arm.reduce((S, n) => { const out = new Set(); for (const a of S) for (const d of Gr().domain(n.v, n.band)) out.add(Math.round((a + d.dy) * 4) / 4); return out; }, new Set([0]));
+  function pairOf(r, arms) {
+    const ks = shuffleArr(r, arms.map((_, i) => i)), H = arms.map((a) => [...sums(a)].filter((v) => v >= -1.5 && v <= 3));
+    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) if (H[ks[i]].some((v) => H[ks[j]].includes(v))) return [ks[i], ks[j]];
+    return ks.slice(0, 2);
+  }
   function optSpec(place, side, cruxOpts) {
     const O = OPT[place], opts = (cruxOpts || O.cruxOpts).filter((v) => O.cruxOpts.includes(v));
     const s = {
-      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, keepRest: true, commitSame: true, kit: seaKit, sides: true, hull: true, shape: hulls, high: O.high, low: O.low, lowEnd: O.lowEnd,
+      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, tries: 12, keepRest: true, commitSame: true, kit: seaKit, sides: true, hull: true, shape: hulls, high: O.high, low: O.low, lowEnd: O.lowEnd,
       crux: { type: 'L', options: opts.length ? opts : O.cruxOpts, count: 1 }, grammar: { turn: 0, sep: 11 }, time: [30, 300], rest: false,
       nodes: (r) => {
         const lowE = (n) => Array.from({ length: n }, () => E(pickW(r, O.W), r.next() < 0.6 ? 'easy' : 'mid'));
         const fix = (ns) => { for (let k = 1; k < ns.length; k++) if (ns[k - 1].v === 'V' && ns[k].k === 'e' && ns[k].v !== 'H') ns[k] = E('H'); return ns; };
-        const pair = shuffleArr(r, O.arms.map((_, i) => i)).slice(0, 2), arms = pair.map((i) => JSON.parse(JSON.stringify(O.arms[i])));
-        const v = r.pick(s.crux.options), wr = v === 'WR' ? [E('WR', 'easy')] : [], split = { k: 'split', arms }, mid = lowE(r.int(O.after[0], O.after[1]));
+        const pair = pairOf(r, O.arms), arms = pair.map((i) => JSON.parse(JSON.stringify(O.arms[i])));
+        const v = r.pick(s.crux.options), wr = v === 'WR' ? [E('WR', 'easy')] : [], split = { k: 'split', arms }, mid = lowE(side ? r.int(O.after[0], O.after[1]) : r.int(0, 1));
         const so = side || 1, turn = side ? [{ k: 'turn', side: -side }] : [];
-        const before = lowE(r.int(1, 2)), tail = v === 'Ro' ? [{ k: 'turn', side: -so }] : [E('C'), ...r.pick([[RO(), RO()], [RO(), E('H', 'mid'), RO()], [RO(), E('LJ', 'mid'), RO()]])];
-        return fix([O.first(r), ...(O.lift ? [E('C')] : []), ...before.slice(O.lift ? 1 : 0), ...turn, ...mid, split, ...(r.next() < 0.3 ? [{ k: 'rest' }] : []), ...lowE(r.int(O.after[2], O.after[3])), ...(r.next() < 0.4 ? [{ k: 'rest' }] : []), ...wr, { k: 'climb' }, ...(v === 'Ro' ? [{ k: 'turn', side: so }] : []), { k: 'commit' }, { k: 'crux', v, band: 'hard', len: v === 'Ro' ? 10 : undefined }, ...tail, { k: 'fill', min: 12 }]);
+        // (the middle way on heads in from the first: fewer low moves, or it is past the quay before its crux)
+        const n0 = side ? r.int(1, 2) : 1, n1 = side ? r.int(O.after[2], O.after[3]) : r.int(0, 1);
+        const before = lowE(n0), tail = v === 'Ro' ? [{ k: 'turn', side: -so }] : [E('C'), ...r.pick([[RO(), RO()], [RO(), E('H', 'mid'), RO()], [RO(), E('LJ', 'mid'), RO()]])];
+        return fix([O.first(r), ...(O.lift ? [E('C')] : []), ...before.slice(O.lift ? 1 : 0), ...turn, ...mid, split, ...(r.next() < 0.3 ? [{ k: 'rest' }] : []), ...lowE(n1), ...(r.next() < 0.4 ? [{ k: 'rest' }] : []), ...wr, { k: 'climb' }, ...(v === 'Ro' ? [{ k: 'turn', side: so }] : []), { k: 'commit' }, { k: 'crux', v, band: 'hard', len: v === 'Ro' ? 10 : undefined }, ...tail, { k: 'fill', min: 12 }]);
       },
     };
     s.canonical = (inputs) => {
@@ -114,15 +123,15 @@
   // ------------------------------------------------------------------ the anchors
   // the landmark object each option is announced by, standing beyond its route at the basin's outer side: a hammerhead
   // crane over Crane Basin, the floating dock with its flood-light towers over the Graving Docks
-  // (the middle way's stands on the quay beside where it comes in: only a crane's or a gantry's may)
+  // (the middle way's stands on the quay where it comes in, a gantry over its berth or a crane beside it: only those may)
   const ANCHOR = {
-    crane: { kind: 'hammerhead', cls: 'arm-horizontal', s: -44, t: 50, quay: true, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)) }) },
+    crane: { kind: 'hammerhead', cls: 'arm-horizontal', s: -44, t: 50, quay: { s: -5, t: 9 }, P: (r) => ({ H: qy(r.range(20, 24)), J: q2(r.range(18, 24)) }) },
     graving: { kind: 'floatdock', cls: 'wide-low', s: -58, t: 56, P: () => ({ L: 34, W: 16, wh: 10, ship: true }) },
-    container: { kind: 'gantry', cls: 'wide-high', s: -46, t: 50, quay: true, P: (r) => ({ span: q2(r.range(14, 18)), H: qy(r.range(15, 17)) }) },
-    spit: { kind: 'fins', cls: 'square-jagged', s: -50, t: 52, P: () => ({ n: 4, L: 14, h: 9 }) },
+    container: { kind: 'gantry', cls: 'wide-high', s: -46, t: 50, quay: { s: -4, t: 0, P: (r) => ({ span: q2(r.range(21, 23)), H: 15, over: 3, back: 3 }) }, P: (r) => ({ span: q2(r.range(16, 18)), H: 15, over: q2(r.range(9, 11)) }) },
+    spit: { kind: 'steamcrane', cls: 'arm-low', s: -50, t: 52, P: (r) => ({ J: q2(r.range(14, 16)), M: q2(r.range(5.5, 6.5)) }) },
   };
   const QUAYED = Object.keys(ANCHOR).filter((k) => ANCHOR[k].quay);
-  const anchorAt = (A, side, m) => (side ? { s: A.s, t: side * A.t, y: 0 } : { s: AT.quay + 3, t: 20 * m, y: AT.quayTop });
+  const anchorAt = (A, side, m, mid) => (side ? { s: A.s, t: side * (A.t + (mid ? 10 : 0)), y: 0, P: A.P } : { s: AT.quay + A.quay.s, t: A.quay.t * m, y: 0, P: A.quay.P || A.P });
   // an object's solids: its cells on a grid of a metre, runs up each column merged along x, the biggest 44 (for the
   // far layer: thin chords and truss posts count as the metre they stand in)
   function solidsOf(o, Fo) {
@@ -302,8 +311,8 @@
       if (this._anchors) return this._anchors;
       const F = this.F, a = [F.a[0], F.a[1]];
       return (this._anchors = this.options.map((o) => {
-        const A = ANCHOR[o.place], at = anchorAt(A, o.side, this.m), ar = new PA.RNG(PA.hashInt(this.seed, PA.hashStr(o.place) ^ 0xa1c)), [x, z] = F.at(at.s, at.t);
-        const obj = KI.build(A.kind, PA.hashInt(this.seed, 0xa2 + PA.hashStr(o.place)), A.P(ar)), bb = obj.bbox;
+        const A = ANCHOR[o.place], at = anchorAt(A, o.side, this.m, this.options.some((q) => !q.side)), ar = new PA.RNG(PA.hashInt(this.seed, PA.hashStr(o.place) ^ 0xa1c)), [x, z] = F.at(at.s, at.t);
+        const obj = KI.build(A.kind, PA.hashInt(this.seed, 0xa2 + PA.hashStr(o.place)), at.P(ar)), bb = obj.bbox;
         const [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, at.y, a);
         return { place: o.place, side: o.side, kind: A.kind, cls: A.cls, obj, F: Fo, x, z, solids: solidsOf(obj, Fo) };
       }));
@@ -372,9 +381,14 @@
       const outPad = (tu) => { const len = q2(AT.quay + 4 - q(...tu.o)); return len >= 4.5 && len <= 18 && Math.abs(tu.d[0] - F.a[0]) + Math.abs(tu.d[1] - F.a[1]) < 1e-6 ? [len, 5] : null; };
       // (with a way on down the middle, clear of the ways on made before it by four metres, and of every landmark but its own)
       const keep = [], mid = this.options.some((q) => !q.side);
-      if (mid) for (const p of this.order.slice(0, this.order.indexOf(o))) for (const b of this.zones[p.place].inst.boxes) if (b.layer === 'route' && b.kind !== 'thin' && b.a[4] > AT.water) { const pt = this.zones[p.place].route.parts.find((q) => q.id === b.src); if (!pt || pt.role !== 'in') keep.push([b.a[0] - 4, b.a[1], b.a[2] - 4, b.a[3] + 4, b.a[4] + 4, b.a[5] + 4]); }
+      if (mid) for (const p of this.order.slice(0, this.order.indexOf(o))) for (const pt of this.zones[p.place].route.parts) {
+        const bs = pt.m.boxes.filter((b) => b.kind !== 'thin');
+        if (pt.kind === 'exit' || pt.role === 'in' || !bs.length) continue;
+        const u = [0, 2, 3, 5].map((k) => (k < 3 ? Math.min : Math.max)(...bs.map((b) => b.a[k]))), y1 = Math.max(...bs.map((b) => b.a[4]));
+        if (y1 > AT.water && Math.hypot((u[0] + u[2]) / 2 - D.c[0], (u[1] + u[3]) / 2 - D.c[1]) > 14) keep.push([u[0] - 4, AT.water, u[1] - 4, u[2] + 4, y1 + 4, u[3] + 4]);
+      }
       if (mid) for (const A of this.anchors) if (A !== an) for (const q of A.solids) keep.push(q.a);
-      const inputs = { o: D.c, d: o.side ? this.across(o.side) : this.dir(1), y: D.y, water: AT.water, keep: mid ? keep : undefined, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [4, 5], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
+      const inputs = { o: D.c, d: o.side ? this.across(o.side) : this.dir(1), y: D.y, water: AT.water, keep: mid ? keep : undefined, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [mid && o.side ? 12 : 4, 5], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
       this.zones[o.place] = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
     }
     // every zone made, in order
