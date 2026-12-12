@@ -199,6 +199,21 @@ for (const seed of SEEDS) {
   const C = K.build('hammerhead', seed), jib = C.roles.find((q) => q.verbs && q.verbs.includes('jib'));
   if (!inB(jib.s1, [12, 30])) fail('hammerhead@' + seed + ': jib ' + jib.s1);
 }
+// a body set down on a careened hulk's flank slides off it, out the way the flank faces; on its keel ridge it stands
+{
+  const { run } = require('./harness');
+  for (const [seed, F] of [[1013, K.frame(0, 0, 0)], [7, K.frame(20, -10, 0, [0, -1])]]) {
+    const o = K.build('hulk', seed), { W, boxes } = K.world(o, F), ridge = o.roles.find((q) => q.type === 'top');
+    const mid = (o.bbox.s0 + o.bbox.s1) / 2, [rx, rz] = F.at(mid, 0);
+    const flank = boxes.filter((b) => b.slab && Math.abs(b.y1 - ridge.y / 2) < 0.6).sort((p, q) => Math.hypot((p.x0 + p.x1) / 2 - rx, (p.z0 + p.z1) / 2 - rz) - Math.hypot((q.x0 + q.x1) / 2 - rx, (q.z0 + q.z1) / 2 - rz))[0];
+    if (!flank) { fail('hulk@' + seed + ': no slab on its flank'); continue; }
+    const drop = (x, y, z) => { const pl = new PA.Player(W); pl.reset({ x, y: y + 0.02, z, yaw: 0 }); run(pl, 2.5, () => {}); return pl.pos; };
+    const x = (flank.x0 + flank.x1) / 2, z = (flank.z0 + flank.z1) / 2, p = drop(x, flank.y1, z), out = (p.x - x) * flank.slab[0] + (p.z - z) * flank.slab[1];
+    if (!(p.y < flank.y1 - 1 && out > 0.5)) fail('hulk@' + seed + ': a body on its flank at ' + flank.y1 + ' stays (now ' + p.y.toFixed(2) + ', ' + out.toFixed(2) + ' out)');
+    const q = drop(rx, ridge.y, rz);
+    if (Math.abs(q.y - ridge.y) > 0.1) fail('hulk@' + seed + ': a body on its ridge does not stand (' + q.y.toFixed(2) + ')');
+  }
+}
 // placed through a frame turned on the grid, the same cells land where the frame says
 const o = K.build('lighter', 3), F = K.frame(10, -20, 0, [0, -1]), a = K.world(o).W, b = K.world(o, F).W;
 if (a.nLedges !== b.nLedges) fail('a turned frame changes the holds (' + a.nLedges + ' vs ' + b.nLedges + ')');

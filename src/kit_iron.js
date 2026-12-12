@@ -47,7 +47,8 @@
     has(v) { return this.want.includes(v); }
     // cells (snapped to the grid), air (cut out of cells drawn before), thin boxes, solid boxes of their own
     grid(...v) { for (let i = 0; i < v.length; i++) if (Math.abs(v[i] - (i < 4 ? sn(v[i]) : qy(v[i]))) > 1e-6) { this.offgrid = (this.offgrid || 0) + 1; return; } }
-    c(s0, s1, t0, t1, y0, y1, m) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push({ k: 'c', s0, s1, t0, t1, y0, y1, m: m || 'plate' }); }
+    // (slab: [ns, nt], tops to be held, never stood on, sliding that way)
+    c(s0, s1, t0, t1, y0, y1, m, slab) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push(Object.assign({ k: 'c', s0, s1, t0, t1, y0, y1, m: m || 'plate' }, slab ? { slab } : {})); }
     a(s0, s1, t0, t1, y0, y1) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push({ k: 'a', s0, s1, t0, t1, y0, y1 }); }
     t(s0, s1, t0, t1, y0, y1, kind) { this.boxes.push({ k: 't', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'rung' }); }
     x(s0, s1, t0, t1, y0, y1, kind, sides) { this.boxes.push({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }); }
@@ -275,13 +276,14 @@
         const yy = y + YL / 2, g = yy < 0.5 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((yy - 0.5) / (R - 0.5), 2.2)));
         const w = Math.max(kw, fl(hw * g * f + 0.25));
         if (f * hw < kw) continue;
-        b.c(s, s + XZ, -w, w, y, y + YL, yy < 0.75 ? 'rust' : (Math.floor(s / 3) + Math.floor(y)) % 5 === 0 ? 'oxide' : 'black');
+        const m = yy < 0.75 ? 'rust' : (Math.floor(s / 3) + Math.floor(y)) % 5 === 0 ? 'oxide' : 'black', fl0 = y >= 0 && w > kw;
+        b.c(s, s + XZ, -w, -kw, y, y + YL, m, fl0 ? [0, -1] : null); b.c(s, s + XZ, kw, w, y, y + YL, m, fl0 ? [0, 1] : null); b.c(s, s + XZ, -kw, kw, y, y + YL, m);
       }
       if (f * hw >= kw) { s0k = Math.min(s0k, s); s1k = Math.max(s1k, s + XZ); }
     }
     b.top(s0k, s1k, -kw, kw, R, { verbs: ['ridge', 'P'] });
-    b.role('slab', { s0: 0, s1: L, t0: -hw - 0.5, t1: -kw, y0: 0, y1: R - YL, n: [0, -1], verbs: ['Sb'], needsFlag: true });
-    b.role('slab', { s0: 0, s1: L, t0: kw, t1: hw + 0.5, y0: 0, y1: R - YL, n: [0, 1], verbs: ['Sb'], needsFlag: true });
+    b.role('slab', { s0: 0, s1: L, t0: -hw - 0.5, t1: -kw, y0: 0, y1: R - YL, n: [0, -1], verbs: ['Sb'] });
+    b.role('slab', { s0: 0, s1: L, t0: kw, t1: hw + 0.5, y0: 0, y1: R - YL, n: [0, 1], verbs: ['Sb'] });
     // the rudder and a blade of the screw, standing up at the stern, out of reach
     b.pole([0.6, R - 0.4, 0], [-0.6, R + 1.3, 0], 0.12, 'rust');
     b.pole([1.2, R - 0.2, 0], [1.2, R + 1.0, 0.8], 0.15, 'rust');
@@ -984,6 +986,9 @@
     return props.concat(extra);
   }
 
+  // a slab's way out of its object, turned through the frame into the world
+  const slabOf = (n, F) => [F.a[0] * n[0] + F.b[0] * n[1], F.a[1] * n[0] + F.b[1] * n[1]];
+
   // into Drafts (ruins.js): one per 24 m site its boxes' centres fall in, so no piece reaches far from its site
   function drafts(o, T, F, seed, floor) {
     const out = new Map(), D = (x, z) => {
@@ -993,7 +998,7 @@
     };
     for (const q of o.boxes) {
       const R = F.rect(q.s0, q.s1, q.t0, q.t1), y0 = F.y + q.y0, y1 = F.y + q.y1, d = D((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2);
-      if (q.k === 'c') d.put(R.x0, R.x1, y0, y1, R.z0, R.z1, cellOf(q.m), false);
+      if (q.k === 'c') d.put(R.x0, R.x1, y0, y1, R.z0, R.z1, cellOf(q.m), false, q.slab ? slabOf(q.slab, F) : undefined);
       else if (q.k === 'a') d.put(R.x0, R.x1, y0, y1, R.z0, R.z1, PA.Ruins.AIR, false);
       else d.extras.push({ x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1, y0, y1, kind: q.kind, thin: q.k === 't', sides: q.sides });
     }
@@ -1029,7 +1034,7 @@
         const key = i + ',' + j;
         let col = cells.get(key);
         if (!col) cells.set(key, (col = new Map()));
-        for (let k = ck(F.y + q.y0); k < ck(F.y + q.y1); k++) if (q.k === 'c') col.set(k, q.m); else col.delete(k);
+        for (let k = ck(F.y + q.y0); k < ck(F.y + q.y1); k++) if (q.k === 'c') col.set(k, { m: q.m, slab: q.slab ? slabOf(q.slab, F) : undefined }); else col.delete(k);
       }
     }
     const boxes = [];
@@ -1038,7 +1043,8 @@
       for (let n = 0; n < ks.length;) {
         let e = n;
         while (e + 1 < ks.length && ks[e + 1] === ks[e] + 1) e++;
-        boxes.push(W.add(i * XZ, ks[n] * YL, j * XZ, (i + 1) * XZ, (ks[e] + 1) * YL, (j + 1) * XZ, { kind: 'wall', mat: col.get(ks[e]) }));
+        const top = col.get(ks[e]);
+        boxes.push(W.add(i * XZ, ks[n] * YL, j * XZ, (i + 1) * XZ, (ks[e] + 1) * YL, (j + 1) * XZ, { kind: 'wall', mat: top.m, slab: top.slab }));
         n = e + 1;
       }
     }
@@ -1054,7 +1060,7 @@
   // as zcheck takes an instance: the boxes of world(), role-tagged, and the sea where it stands in one
   function instance(o, F) {
     const { boxes } = world(o, F);
-    return { boxes: boxes.map((b) => ({ a: [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], kind: b.thin ? 'thin' : 'solid', role: b.thin ? (b.kind === 'bar' ? 'bar' : 'rung') : 'wall' })), extras: [], water: o.sea ? 0 : null };
+    return { boxes: boxes.map((b) => Object.assign({ a: [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], kind: b.thin ? 'thin' : 'solid', role: b.thin ? (b.kind === 'bar' ? 'bar' : 'rung') : 'wall' }, b.slab ? { slab: b.slab } : {})), extras: [], water: o.sea ? 0 : null };
   }
 
   // the showcase (?kit, or PA.KitIron.showing = true before the run): a row of every object out on the Haar's sea
