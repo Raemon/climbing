@@ -21,7 +21,7 @@
     const spec = {
       id: o.id, tier: o.tier, catch: 'floor', gen: o.gen || 'town', difficulty: o.difficulty || 2, forceable: [], taught: o.taught || [],
       crux: { type: 'L', options: o.crux, count: 1 }, branches: o.branches || { min: 1, max: 2 }, time: o.time || [20, 420],
-      grammar: Object.assign({ edges: [7, 11], split: 0.55, cruxSplit: 0, restAfter: 0, sep: 11, turn: 0.18 }, o.grammar), tries: o.tries || 64,
+      grammar: Object.assign({ edges: [7, 11], split: 0.55, cruxSplit: 0, restAfter: 0, sep: 10, turn: 0.1 }, o.grammar), tries: o.tries || 96,
     };
     // the derivation, ending at the move up after the crux (what comes after it is on the hill, the zone's out-port);
     // how high it climbs, drawn with it
@@ -62,18 +62,23 @@
   function place(rt, site, eo, spec, it, force) {
     const up = upMove(rt);
     if (!up) return null;
-    const F = site.F, f0 = up.F.at(0, 0), lane = site.lane, ts = [lane, lane + 4, lane - 4, lane + 8, lane - 8];
+    const F = site.F, f0 = up.F.at(0, 0), lane = site.lane, out = site.out || 0, ts = out ? [0, 4, 8, -4, 12, 16, -8, 20, 24, 28].map((k) => lane + out * k) : [lane, lane + 4, lane - 4, lane + 8, lane - 8, lane + 12, lane - 12, lane + 16, lane - 16];
     const r = new PA.RNG(PA.hashInt(PA.hashStr(spec.id), Math.round(rt.ports.in[0] * 2) * 7 + Math.round(rt.ports.in[2] * 2)));
-    let steer = null;
-    for (const t of r.chance(0.5) ? ts : ts.reverse()) {
+    let steer = null, best = null;
+    for (const t of out || r.chance(0.5) ? ts : ts.reverse()) {
       const fc = site.face(t);
       if (!fc) continue;
       const [tx, tz] = F.at(fc.s, t), dx = sn(tx - f0[0]), dz = sn(tz - f0[1]), dy = qy(fc.lip - up.m.landing.y), got = fits(rt, site, dx, dy, dz, up);
       if (got === true) return { o: [eo.o[0] + dx, eo.o[1] + dz], y: eo.y + dy, base: site.base !== undefined ? site.base : eo.base + dy, shift: [dx, dy, dz] };
       if (steer === null && got.err !== undefined) steer = got.err;
-      // (forced: the first face there is, whatever the ground; the cuts and the ladder to the way in make it good)
-      if (force) return { o: [eo.o[0] + dx, eo.o[1] + dz], y: eo.y + dy, base: site.base !== undefined ? site.base : eo.base + dy, shift: [dx, dy, dz], forced: true };
+      // (forced: whatever the ground, at the face where the way out stands nearest the hill; the cuts, the stair off
+      // it and the ladder to the way in make it good)
+      if (force) {
+        const po = rt.parts.find((p) => p.role === 'out'), b = po.m.boxes[0].a, a = [b[0] + dx, b[1] + dy, b[2] + dz, b[3] + dx, b[4] + dy, b[5] + dz], e = Math.abs(gmax(site.ground, a) - a[4]);
+        if (!best || e < best.e) best = { e, at: { o: [eo.o[0] + dx, eo.o[1] + dz], y: eo.y + dy, base: site.base !== undefined ? site.base : eo.base + dy, shift: [dx, dy, dz], forced: true } };
+      }
     }
+    if (best) return best.at;
     if (root.DBG) root.DBG.push([it, spec.rise, steer && +steer.toFixed(1)]);
     if (it < 2 && steer !== null && spec.rise !== undefined && Math.abs(steer) > 0.6) return { rise: qy(Math.max(site.minRise, Math.min(site.maxRise, spec.rise + steer))) };
     return null;
@@ -98,7 +103,7 @@
       if (!site.inside(a)) return why('inside', { err });
       for (const q of site.taken || []) if (a[0] < q[3] + 2 && q[0] < a[3] + 2 && a[2] < q[5] + 2 && q[2] < a[5] + 2) return why('taken', { err });
       // (the way out stands on the hill over the cliff, not in front of it nor sunk in it)
-      if (p.role === 'out' && gmin(G, a) < a[4] - 4) return why('out', { err });
+      if (p.role === 'out' && (gmin(G, a) < a[4] - 4 || gmax(G, a) > a[4] + 6 || (site.footAt && a[4] - site.footAt(F.t((a[0] + a[3]) / 2, (a[2] + a[5]) / 2)) < 5))) return why('out', { err });
       if (hill.has(p.id) || p === pin) continue;
       // (in front of the cliff: no top of the way in under its lip)
       const fc = site.face(F.t((a[0] + a[3]) / 2, (a[2] + a[5]) / 2));
@@ -153,7 +158,7 @@
         if (under(0.5, -0.6) && under(0.5, 0.6)) for (let y = y0 - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
       }
       // (aprons: round every top but the crux's landing, as far under it)
-      if (APRONS && !cruxIds.has(p.id)) for (const b of p.m.boxes) {
+      if ((APRONS || (route.padAprons && p.kind === 'pad' && p.role !== 'commit' && p.role !== 'out')) && !cruxIds.has(p.id)) for (const b of p.m.boxes) {
         if (b.kind === 'thin' || (b.role !== 'landing' && b.role !== p.role)) continue;
         const a = b.a, yc = qd(a[4] - 6.25), pieces = clip([a[0] - 1.25, p.m.base, a[2] - 1.25, a[3] + 1.25, yc, a[5] + 1.25]);
         if (!pieces.length) continue;
@@ -242,7 +247,7 @@
       }
       if (at) Object.assign(eo, at);
       const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
-      if (rt && at) return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d });
+      if (rt && at) { rt.padAprons = true; return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d }); }
       if (rt) last = Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, unplaced: true });
     }
     // (no fit anywhere: forced onto the cliff, so there is always a way up)
@@ -253,7 +258,7 @@
       if (!at) continue;
       Object.assign(eo, at);
       const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
-      if (rt) return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, forced: true });
+      if (rt) { rt.padAprons = true; return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, forced: true }); }
     }
     if (last) return last;
     throw new Error('zones_town: no canonical instance for ' + spec.id);
@@ -269,13 +274,13 @@
   const W = 66;
   // where a lane's way goes up the town: from anywhere in it over what is built (a cutting where it meets the step) to
   // the cliff's lip
-  function site(H, lane, taken) {
+  function site(H, lane, taken, out) {
     const F = H.F, T = H.T, ground = groundOf(T);
     const box = (a) => { const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])), s1 = Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])), t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])), t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])); return { s0, s1, t0, t1 }; };
     return {
-      F, lane, ground, base: -4, taken, minRise: 6, maxRise: 34, ladder: 12, sunk: 6, lift: 2, clear: -8,
-      face: (t) => { const c = H.cliffAt(t); return { s: sn(c.s), lip: qd(c.lip) }; },
-      inside: (a) => { const b = box(a), t = (b.t0 + b.t1) / 2; return b.s0 > 14 && b.t0 > -W && b.t1 < W && Math.abs(t - lane) < 22 && b.s1 < H.cliffAt(t).s + 14; },
+      F, lane, out, ground, base: -4, taken, minRise: 6, maxRise: 34, ladder: 12, sunk: 6, lift: 2, clear: -8,
+      face: (t) => { const c = H.cliffAt(t); return { s: sn(c.s), lip: qd(c.lip) }; }, footAt: (t) => H.cliffAt(t).foot,
+      inside: (a) => { const b = box(a), t = (b.t0 + b.t1) / 2; return b.s0 > 14 && b.t0 > -W && b.t1 < W && Math.abs(t - lane) < 36 && b.s1 < H.cliffAt(t).s + 14; },
     };
   }
 
@@ -375,7 +380,7 @@
     const F = H.F, T = H.T, taken = lands.flatMap((L) => L.solids.map((q) => q.a));
     for (const p of ps) {
       if (!VERBS[p.place]) continue;
-      const L = lands.find((q) => q.zone === p.id), site0 = site(H, p.lane, taken.slice());
+      const L = lands.find((q) => q.zone === p.id), site0 = site(H, p.lane, taken.slice(), Math.sign(p.lane));
       const cv = p.crux[0], spec = fitted({ id: p.place, tier: 0, crux: p.crux, difficulty: 3, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: site0 });
       const [ox, oz] = F.at(30, p.lane), inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
       const res = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });

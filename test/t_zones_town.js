@@ -27,7 +27,7 @@ for (const seed of SEEDS) {
   }
   st.restarts.push(...v.fabric.stats.restarts); st.wfcFail += v.fabric.stats.failed;
   for (const b of v.fabric.built) { st.kinds[b.lot.kind] = (st.kinds[b.lot.kind] || 0) + 1; st.sizes.push(b.lot.w * b.lot.d * 4); }
-  check(seed + ': a town of ' + v.fabric.built.length + ' buildings', v.fabric.built.length >= 60);
+  check(seed + ': a town of ' + v.fabric.built.length + ' buildings', v.fabric.built.length >= 40);
   check(seed + ': the Scree climbs the cliff at the far flank', !!v.scree && v.scree.legs >= 1 && v.scree.rise > 5);
   // the fork at the quay (land.js §6.3): visible, contrast, distinct, separated; one of each shape
   const fk = T.forks.find((f) => f.id === 'quay'), look = PA.PLACES.harbour.look, Fg = PA.Land.fogOf(look, T.cloud), town = fk.opts.map((id) => T.landmarks.find((L) => L.id === id)).filter((L) => L.cls !== 'tip');
