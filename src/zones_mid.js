@@ -76,15 +76,6 @@
     // (the floor under a box: the lowest cell under it)
     const under = (a) => { let lo = Infinity; for (let k = Math.max(0, Math.floor((a[2] - Z0) / CELL)); k <= Math.min(nz - 1, Math.floor((a[5] - Z0 - 1e-6) / CELL)); k++) for (let i = Math.max(0, Math.floor((a[0] - X0) / CELL)); i <= Math.min(nx - 1, Math.floor((a[3] - X0 - 1e-6) / CELL)); i++) lo = Math.min(lo, Math.floor(f[k * nx + i] / YL) * YL); return lo; };
     for (const { b } of tops) { const u = under(b.a); if (isFinite(u)) b.a[1] = Math.max(b.a[1], u - 1); }
-    // (a long top over a deep floor on piers at its ends, open under its deck between them: the bay a structure fills)
-    if (spec.bay) for (const p of parts) {
-      const b = p.m.boxes.find((q) => q.kind === 'solid' && (q.role === 'landing' || q.role === p.role)), F = p.F || p.m.F, a = b && b.a, k = F.d[0] ? 0 : 2;
-      if (!b || cx.has(p) || a[k + 3] - a[k] < 4.5 || a[5 - k] - a[2 - k] < 2 || a[4] - spec.bay - under(a) < 2.5) continue;
-      const e = a[k + 3] - a[k] >= 7 ? 1.5 : 1, deck = a.slice(), pier = a.slice();
-      deck[1] = a[4] - spec.bay; deck[k] += e; deck[k + 3] -= e; pier[k] = a[k + 3] - e; a[k + 3] = a[k] + e;
-      p.m.boxes.push({ a: deck, kind: 'solid', role: 'deck' }, { a: pier, kind: 'solid', role: b.role });
-      p.bay = deck;
-    }
     // (rungs up a face from the floor to a top, the way out of the cutting it is)
     const ladder = (Fr, y) => {
       const foot = Fr.box(-0.75, -0.25, -0.25, 0.25, 0, 0), fy = under(foot);
@@ -97,7 +88,7 @@
       if (cx.has(p) || sealed.has(p)) continue;
       const L = p.m.landing, F = p.F || p.m.F;
       if (p.kind === 'move' && GAPS.includes(p.v)) ladder(P.frame(F.at(0, 0), [-F.d[0], -F.d[1]]), p.y0);
-      if (L.s1 - L.s0 >= 2 && !p.teach) for (const k of [1, -1]) if (ladder(P.frame(F.at(p.bay ? L.s0 + 0.5 : (L.s0 + L.s1) / 2, (L.t || 0) + k * (L.w || 2) / 2), [-k * F.n[0], -k * F.n[1]]), L.y)) break;
+      if (L.s1 - L.s0 >= 2 && !p.teach) for (const k of [1, -1]) if (ladder(P.frame(F.at((L.s0 + L.s1) / 2, (L.t || 0) + k * (L.w || 2) / 2), [-k * F.n[0], -k * F.n[1]]), L.y)) break;
     }
     // (every stretch of floor with a way up off it: where one has none, rungs up the face of a top beside it)
     const own = new Int32Array(nx * nz).fill(-1), comp = new Int32Array(nx * nz).fill(-1), at = (x, z) => { const i = Math.floor((x - X0) / CELL), k = Math.floor((z - Z0) / CELL); return i >= 0 && k >= 0 && i < nx && k < nz ? k * nx + i : -1; };
@@ -191,21 +182,6 @@
       cell: (q, m, whole, tr) => { if (whole && (S.ground(q), c.mask.box(q))) return false; o.cells.push(Object.assign({ a: q, v: cel2(m) }, tr ? { sl: tr } : {})); return true; },
       // (trim: a top that slides a body off it the way n and gives no hold)
       trim: (q, m, n, whole) => S.cell(q, m, whole, [n[0], n[1], 1]),
-      // (the bay under a deck: { d, k, f (its floor), L, H })
-      // (all of it trim, sliding out of the bay's sides: whatever of it the mask leaves is no footing)
-      bay: () => { const d = sl.part.bay, k = F.d[0] ? 0 : 2; if (!d) return null; const f = S.ground([d[0], d[1] - 30, d[2], d[3], d[1], d[5]])[1], c = (d[2 - k] + d[5 - k]) / 2; return { d, k, f, L: d[k + 3] - d[k], H: d[1] - f, put: (q, m) => { const e = (q[2 - k] + q[5 - k]) / 2 < c ? -1 : 1; return S.trim(q, m, k ? [e, 0] : [0, e]); } }; },
-      // (the bay filled slice by slice along it from its soffit, an arch of arch(H, L) = [spring, rise], to the deck;
-      // its lowest course in ring)
-      vault: (m, ring, arch) => {
-        const B = S.bay();
-        if (!B) return;
-        const { d, k, f, L, put } = B, [spring, rise] = arch(B.H, L);
-        for (let u = d[k]; u < d[k + 3] - 1e-6; u += XZ) {
-          const t = (u + XZ / 2 - d[k]) / L, y = sy(f + spring + rise * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2))), q = d.slice();
-          q[k] = u; q[k + 3] = u + XZ; q[1] = Math.min(y, d[1]); q[4] = d[1];
-          if (q[4] - q[1] > 0.5) { const r = q.slice(); r[4] = q[1] + 0.5; q[1] = r[4]; put(q, m); put(r, ring); } else if (q[4] > q[1]) put(q, ring);
-        }
-      },
       // (piers along both sides of a top, standing out of it on the floor, their heads h under it, trimmed)
       piers: (step, h, m) => { for (let s = sl.L.s0 + step / 2; s < sl.L.s1 - 0.5; s += step) for (const e of [1, -1]) { const [x, z] = F.at(s, (sl.L.t || 0) + e * ((sl.w || 2) / 2 + 0.25)), n = [e * F.n[0], e * F.n[1]]; S.trim([sn(x - 0.25), sl.y - 30, sn(z - 0.25), sn(x - 0.25) + XZ, sy(sl.y - h), sn(z - 0.25) + XZ], m, n, true); } },
       pole: (p, q, r, m) => { bits.parts.push({ k: 'pole', a: [p[0] - bits.x, p[1] - bits.y, p[2] - bits.z], b: [q[0] - bits.x, q[1] - bits.y, q[2] - bits.z], r: r || 0.08, m: m || 'iron' }); },
@@ -244,7 +220,6 @@
         else if (['in', 'out', 'rest', 'meet', 'part', 'run', 'turn'].includes(v)) { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.5, 'brick'); }
         else { S.part(a, 0, 0.25, 'turf'); S.ring(a, 0, 0.25, 0.5, 'pale'); S.part(a, 0.25, 0.5, 'gravel'); }
       }
-      S.vault('buff', 'pale', (H, L) => [Math.min(1.25, H - 1.5), Math.min(1.25, L / 2)]);
       S.piers(2.5, 1, 'pale');
     },
     // the Rifts: fins and benches of bedded rock, the beds running on from one to the next; ore wagons
@@ -268,8 +243,7 @@
       for (const b of S.boxes) {
         const a = b.a, h = a[4] - a[1];
         S.fill(a, 'buff'); for (let y = 2.5; y < h; y += 1) S.part(a, y, y + 0.25, 'gravel'); S.ribs(a, 4, 0.5, 2.5, h, 'shale', k, 1);
-        if (sl.part.bay && b.role !== 'deck') { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.25, 'shale'); S.part(a, 0.25, 0.5, 'pale'); }
-        else if (['V', 'C', 'H'].includes(v)) wagon(S, a, S.g.next() < 0.5 ? 'oxide' : 'rust', k);
+        if (['V', 'C', 'H'].includes(v)) wagon(S, a, S.g.next() < 0.5 ? 'oxide' : 'rust', k);
         else if (v === 'crux' || v === 'Ba' || v === 'Dy' || v === 'commit') { S.fill(a, 'black'); S.ribs(a, 1, 0.25, 0, h, 'iron', k, 0.25); for (let y = 0.75; y < h; y += 2) S.part(a, y, y + 0.25, 'iron'); S.part(a, 0, 0.25, 'plate'); }
         else if (v === 'rest') {
           S.fill(a, 'brick'); S.part(a, 0, 0.25, 'slate'); S.ring(a, 0, 0.5, 0.5, 'soot'); S.part(a, 0.5, 0.75, 'pale');
@@ -279,7 +253,6 @@
           if (S.cell(q, 'brick', true)) { const p = q.slice(); p[1] = q[4] - 1; S.cell(p, 'soot'); S.o.props.push({ type: 'smoke', x: (q[0] + q[3]) / 2, y: q[4] + 0.5, z: (q[2] + q[5]) / 2, h: 20, w: 0.6 }); }
         } else { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.5, 'shale'); }
       }
-      S.vault('buff', 'brick', (H, L) => [Math.max(0.75, H - L / 2 - 0.75), Math.min(L / 2, H - 1.5)]);
     },
     // the Sawmill woods: mossy outcrops, sawn logs stacked, stumps; the trunks the limbs grow from at each bar's ends;
     // the flume's trestle over the crux
@@ -306,12 +279,6 @@
         }
         if (sl.part.crux) { const p = [0, 0, 0], q = [0, 0, 0], c = (ba[2 - k] + ba[5 - k]) / 2; p[k] = ba[k]; q[k] = ba[k + 3]; p[1] = q[1] = y + 1.5; p[2 - k] = q[2 - k] = c; S.pole(p, q, 0.3, 'wood'); }
       }
-      // (a top on a trunk: the bay under it a bole from the floor, its roots spread)
-      const B = S.bay();
-      if (B) {
-        const { d, f, put } = B, cx = sn((d[0] + d[3]) / 2) - 0.5, cz = sn((d[2] + d[5]) / 2) - 0.5;
-        if (Math.min(d[3] - d[0], d[5] - d[2]) >= 3) { put([cx, f, cz, cx + 1, d[1], cz + 1], 'timber'); put([cx - 0.5, d[1] - 0.5, cz - 0.5, cx + 1.5, d[1], cz + 1.5], 'plank'); }
-      }
     },
     // the Flume: troughs on trestles (plate, a rust rim, the trestle's legs under it), log piles, stumps, sledges; the
     // ore chute's oxide trough at the crux
@@ -329,17 +296,6 @@
         } else if (v === 'C' || v === 'K') { for (let y = 0; y < Math.min(3, h); y += 0.5) S.part(a, y, y + 0.5, (y / 0.5) % 2 ? 'timber' : 'plank'); S.ribs(a, 0.5, 0.25, 0, 3, 'pale', 2 - kk, 0.25); }
         else if (v === 'V') { S.part(a, 0, 0.5, 'timber'); S.part(a, 0.5, 0.75, 'iron'); S.ribs(a, 1, 0.25, 0, 0.5, 'plank', kk, 0.5); }
         else { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.5, 'shale'); }
-      }
-      // (the bay a trestle: four legs, braced corner to corner up each side)
-      const B = S.bay();
-      if (B) {
-        const { d, f, put } = B, box = (u0, u1, w0, w1, y0, y1) => { const q = [0, y0, 0, 0, y1, 0]; q[k] = u0; q[k + 3] = u1; q[2 - k] = w0; q[5 - k] = w1; return q; };
-        const u0 = d[k] + 0.5, u1 = d[k + 3] - 1;
-        for (const w of [d[2 - k], d[5 - k] - 0.5]) {
-          const e = w === d[2 - k] ? -1 : 1, n = k ? [e, 0] : [0, e];
-          for (const u of [u0, u1]) put(box(u, u + 0.5, w, w + 0.5, f, d[1]), 'timber');
-          for (let u = u0 + 0.5; u < u1 - 1e-6; u += 0.5) { const y = sy(f + ((u - u0) / (u1 - u0)) * (d[1] - f)); S.trim(box(u, u + 0.5, w, w + 0.5, Math.max(f, y - 0.5), y), 'plank', n); }
-        }
       }
     },
     // the lid lines: dressed stone, coursed
@@ -429,7 +385,7 @@
     // M5 the Allotments: sheds and cold frames to vault and catch, plot walls with culverts, a retaining wall to kick;
     // the line splits through the plots or along the reservoir wall. Crux: a long jump off the water-tower's tank, or a
     // hop between the last two shed roofs, over the reservoir's spillway.
-    gardens: spec('gardens', { bay: 1.5, crux: { type: 'L', options: ['LJ', 'H', 'WR'], count: 1 }, grammar: { weights: { V: 4, H: 3, C: 3, Cr: 1.5, K: 1, LJ: 1 }, edges: [7, 10], split: 0.6, turn: 0.15 },
+    gardens: spec('gardens', { crux: { type: 'L', options: ['LJ', 'H', 'WR'], count: 1 }, grammar: { weights: { V: 4, H: 3, C: 3, Cr: 1.5, K: 1, LJ: 1 }, edges: [7, 10], split: 0.6, turn: 0.15 },
       canon: (v) => [E('V'), E('H'), E('C'), R, E('Cr'), E('H'), E('V'), E('H')].concat(XS(v), [E('H')]) }),
     // M6 the Rifts (the Mine's way over the top, and its canonical instance): fissures to wall-jump, gullies to run along,
     // benches to catch and kick, ore wagons to hop. Crux: a wall-run high over a gully, or a wall-jump up a fissure.
@@ -438,7 +394,7 @@
     // M7 the Incline, up the fall line under the cable: wagons to vault and catch, the trestle's bars over the cutting;
     // two cruxes: hand over hand along the trestle over the first gully, then a throw across the bay that fell out of
     // the second, taught on a short pitch before it.
-    incline: spec('incline', { tier: 2, bay: 2, crux: { type: 'L', options: ['Ba', 'Dy'], count: 2 }, dyno: [1], grammar: { weights: { V: 3, C: 3, H: 2, Ba: 1.5, K: 1 }, edges: [11, 14], split: 0.35, turn: 0 },
+    incline: spec('incline', { tier: 2, crux: { type: 'L', options: ['Ba', 'Dy'], count: 2 }, dyno: [1], grammar: { weights: { V: 3, C: 3, H: 2, Ba: 1.5, K: 1 }, edges: [11, 14], split: 0.35, turn: 0 },
       zone: (c, NT) => {
         const n = c.budget, a = Math.max(2, Math.round(n * 0.2)), b = Math.max(5, Math.round(n * 0.5)), [v1, v2] = c.spec.crux.options, D = (v) => (v === 'Dy' ? 'Ba' : v);
         const teach = (v) => (SIGN.includes(v) ? [NT('Edge', { v, band: 'easy', teach: true })] : []), crux = (v) => [{ k: 'commit' }, { k: 'crux', v: D(v), band: 'hard' }, NT('Edge', { up: true, narrow: D(v) === 'Ba' })];
@@ -449,11 +405,11 @@
     // M8 the Sawmill woods: limbs grown to the line (bars), crotches to rest in, root caves to crawl, sawpits; the line
     // splits through the canopy or along the log flume. Crux: hand over hand along the flume's trestle over the gully, or
     // a throw across the gap where its boards have gone.
-    woods: spec('woods', { tier: 3, bay: 1.5, crux: { type: 'L', options: ['Ba', 'Dy'], count: 1 }, dynoIf: 'Dy', grammar: { weights: { Ba: 3, C: 2, H: 2, Cr: 1, LJ: 1, V: 1 }, edges: [6, 9], split: 0.55, turn: 0.2 },
+    woods: spec('woods', { tier: 3, crux: { type: 'L', options: ['Ba', 'Dy'], count: 1 }, dynoIf: 'Dy', grammar: { weights: { Ba: 3, C: 2, H: 2, Cr: 1, LJ: 1, V: 1 }, edges: [6, 9], split: 0.55, turn: 0.2 },
       canon: (v) => [E('C'), E('Ba'), E('H'), R, E('Cr'), E('C'), E('H')].concat(v === 'Dy' ? [T('Dy'), CM, X('Ba'), E('C')] : XS('Ba')) }),
     // M9 the Flume: stumps to hop, log piles to catch and kick, sledges to vault, a fire to rest by, the flume on its
     // trestles beside the line. Crux: a wall-run along the flume's side over the gully, or a long jump across it.
-    chute: spec('chute', { tier: 3, bay: 1.5, crux: { type: 'L', options: ['WR', 'LJ', 'H'], count: 1 }, grammar: { weights: { H: 4, C: 2, K: 2, V: 2, LJ: 1 }, edges: [7, 10], split: 0.3, turn: 0.1 },
+    chute: spec('chute', { tier: 3, crux: { type: 'L', options: ['WR', 'LJ', 'H'], count: 1 }, grammar: { weights: { H: 4, C: 2, K: 2, V: 2, LJ: 1 }, edges: [7, 10], split: 0.3, turn: 0.1 },
       canon: (v) => [E('H'), E('H'), E('C'), R, E('V'), E('H'), E('K')].concat(XS(v), [E('H')]) }),
     // the lid lines: up through the cloud, blind; short hops and low steps, every miss caught three metres down, the
     // crux a hop over a moat whose way out is back up its take-off. Nothing kills (G7).
