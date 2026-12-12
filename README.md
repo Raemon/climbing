@@ -25,6 +25,7 @@ Both islands are grown by the machinery written for the first island, the Mounta
   - **Ink**: the look described above, cut true.
   - **Sketchbook** (the default): the line wanders off the edge and is redrawn five times a second, its weight swelling and thinning; what the sun misses is hatched in fine pen, cross-hatched on undersides and the darker walls; the whole is laid on warm, toothed paper.
   - **Gouache**: paint laid in flat strokes (of the four quarters round each point, the colour of the one that varies least), richer colour, lines drawn in a deep shade of what they bound rather than black, on canvas. Whatever glows keeps its edge through the paint.
+  - **Still Gouache**: Gouache that holds still as you move. The four quarters are blended by how little each varies rather than one chosen outright, so the paint does not flicker from one to another; the line sits on the edge at an even weight; the canvas is fainter.
   - **Riso**: printed in a few tones stepped between in a dot screen, the line slipped off the fill by a press's misregistration, on cream stock.
 - **Streaming.** The rock is grown in 16 m tiles around the climber, a few milliseconds a frame. Beyond them, a coarse mesh of the whole mountain is drawn, and it hides itself tile by tile as the detailed rock arrives.
 
