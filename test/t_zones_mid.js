@@ -15,7 +15,7 @@ const path = require('path');
 const { PA } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_mid', 'zones_mine', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const Zs = PA.Zones, Gr = PA.Grammar, M = PA.ZonesMid, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
-const N = +process.argv[2] || (FULL ? 200 : 6);
+const N = +process.argv[2] || (FULL ? 200 : 4);
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };
@@ -32,8 +32,7 @@ for (const id of IDS) {
   const base = M.PLACES[id];
   let ms = 0, n = 0;
   for (const verbs of options(base)) for (const seed of [1, 2, 3]) for (const era of ['G', 'I']) {
-    if (!FULL && era === 'G' && seed > 1) continue;
-    if (!FULL && verbs !== options(base)[0] && seed > 1) continue;
+    if (!FULL && seed > 1 && (era === 'G' || verbs !== options(base)[0] || seed > 2)) continue;
     const sp = M.withCrux(base, verbs), res = Zs.make(sp, inputs, { seed, era });
     ms += res.ms; n++;
     check(id + ' ' + verbs.join('+') + ' seed ' + seed + ' ' + era + ': zcheck passes (' + res.objects.length + ' objects, ' + res.props.length + ' props)', res.report.ok, res.report.failures.slice(0, 3));

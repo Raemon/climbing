@@ -98,7 +98,7 @@
       for (const c of this.col(i, j)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
       if (best) return { cell: best, h: y - best.y };
       // (into a crack too narrow to stand in, over something solid: the body comes to rest in the nearest cell beside it)
-      if (this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) {
+      if (this.wy === null && this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) {
         for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) for (const c of this.col(i + di, j + dj)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
         if (best) return { cell: best, h: y - best.y };
       }

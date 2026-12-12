@@ -303,7 +303,7 @@
       o.dyno = [0]; o.crux.options = ['Ba'];
       o.zone = (c, NT) => { const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.3, 0.45))), b = Math.max(1, Math.round(n * c.r.range(0.15, 0.3))); c.low = true; c.no.push('Ba'); return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: b }), NT('Edge', { v: 'Dy', band: 'easy', teach: true }), { k: 'commit' }, { k: 'crux', v: 'Ba', band: 'hard' }, NT('Edge', { up: true, narrow: true }), NT('Seg', { n: Math.max(1, n - a - b) })]; };
     } else if (sp.dynoIf) o.dyno = [];
-    o.canonical = (inputs) => canonical(o, inputs, sp._canon(...o.crux.options));
+    o.canonical = (inputs) => canonical(o, inputs, sp._canon(...(sp.crux.count > 1 ? o.crux.options : verbs)));
     return o;
   }
 
