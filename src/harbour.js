@@ -100,7 +100,6 @@
       this.seq = 0;
       this.sea();
       this.town();
-      this.scree();
       if (PA.KitIron && PA.KitIron.showing) PA.KitIron.show(this);
       this.bySite = new Map();
       for (const R of this.pieces) {
@@ -110,7 +109,7 @@
       }
     }
     piece(kind, s, t) { return new Piece(this, kind, s, t, PA.hashInt(this.T.seed, 0x51a7 + this.seq++)); }
-    at(si, sj) { return this.bySite.get(si + ',' + sj) || []; }
+    at(si, sj) { const own = this.bySite.get(si + ',' + sj) || []; return this.zones ? own.concat(this.zones.at(si, sj)) : own; }
     area(s0, s1, t0, t1, F) { this.areas.push((F || this.F).rect(s0, s1, t0, t1)); }
     covers(x, z, m) { for (const a of this.areas) if (x > a.x0 - m && x < a.x1 + m && z > a.z0 - m && z < a.z1 + m) return true; return false; }
     overlaps(b, m) { for (const a of this.areas) if (b.x0 < a.x1 + m && a.x0 < b.x1 + m && b.z0 < a.z1 + m && a.z0 < b.z1 + m) return true; return false; }
@@ -202,6 +201,23 @@
         sites.get(sk).put(x, x + 2, -4.75, qu(Math.max(g, 0) + 0.5), z, z + 2, AIR, false);
       }
       for (const D of sites.values()) { yield; const R = D.finish(); if (R) made.push([R, 'dredge']); }
+      // (and where the sea floor lies deeper than a zone's footing, its stone carried down to the floor: built stone
+      // that hangs in the water joins no ground, and the tiles take it away)
+      let nf = 0;
+      for (const res of this.sea.all()) for (const b of res.inst.boxes) {
+        const a = b.a;
+        if (b.kind === 'thin' || a[1] > -3.5) continue;
+        if (!(++nb & 15)) yield;
+        let g = Infinity;
+        for (let x = a[0] + 0.25; x < a[3]; x += 2) for (let z = a[2] + 0.25; z < a[5]; z += 2) g = Math.min(g, T.height(x, z));
+        for (const [x, z] of [[a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25]]) g = Math.min(g, T.height(x, z));
+        if (!(g < a[1] - 0.25)) continue;
+        const D = new Draft(T, PA.hashInt(T.seed, 0xf007 + nf++), snap((a[0] + a[3]) / 2), snap((a[2] + a[5]) / 2));
+        D.kind = 'footing';
+        D.stone(a[0], a[3], Math.max(-15.5, qu(g - 0.5)), a[1] + 0.25, a[2], a[5], false);
+        const R = D.finish();
+        if (R) made.push([R, 'footing']);
+      }
       for (const [R, kind] of made) add(R, kind);
       this.seaBuilt = true;
     }
@@ -249,214 +265,34 @@
     }
 
     // ------------------------------------------------------------ the town
+    // Where the Town Step and the Town Cliff stand across the town (zones_town.js builds on them): at each t, the foot
+    // of each (s) and the ground there and at its lip.
     town() {
-      const F = this.F, r = this.r, T = this.T;
-      // where the cliff stands at t: its foot (s) and its lip (the top of the bench behind it)
-      const cliff = (t) => {
-        let s = 4;
-        for (; s < 140; s += XZ) if (F.g(s + XZ, t) - F.g(s, t) > 3) break;
-        let lip = -1e9;
-        for (let d = 1; d <= 4; d += 0.5) lip = Math.max(lip, F.g(s + d, t));
-        return { s: s + XZ, foot: F.g(s, t), lip };
-      };
-      // the tower: against the cliff, its top level with the lip, with a way from it onto the hill
-      const tc = snap(r.range(-5, 5)), C = cliff(tc);
-      let sF = C.s;
-      for (const dt of [-2, -1, 1, 2]) sF = Math.min(sF, cliff(tc + dt).s);
-      const lip = qz(Math.max(C.lip, ...[-1.5, 1.5].map((d) => cliff(tc + d).lip)));
-      const tower = { s0: sF - 4, s1: sF + 0.5, t0: tc - 2, t1: tc + 2, top: lip };
-      this.cliffAt = cliff; this.lip = lip; this.sF = sF;
-      // the way up from the quay: houses in a line, each a move from the last, the last a climb from the tower's foot
-      const quay = this.path[this.path.length - 1], plan = this.plan(quay, tower);
-      const houses = plan || this.fallback(quay, tower);
-      for (const h of houses) this.house(h, true);
-      // the tower and the path off it
-      const P = this.piece('tower', (tower.s0 + tower.s1) / 2, tc), tlo = F.span(tower.s0, tower.s1, tower.t0, tower.t1)[0] - 1;
-      P.stone(tower.s0, tower.s1, tower.t0, tower.t1, tlo, lip);
-      this.windows(P, tower, 's0', houses.length ? houses[houses.length - 1].top : tlo + 1, lip);
-      P.stone(tower.s0, sF + 4.5, tc - 1.5, tc + 1.5, lip - 1.5, lip);
-      P.air(tower.s0, sF + 4.5, tc - 1.5, tc + 1.5, lip, lip + 3.5);
-      P.lamp(tower.s0 + 0.3, tower.t1 - 0.3, lip, 2.2);
-      P.finish({ kind: 'tower', path: tower });
-      this.tower = tower; this.houses = houses;
-      // and the rest of the town round them: lanes of houses up the slope, gabled, smoking
-      this.fill(houses, tower);
-      this.area(-4, sF + 5, -34, 34);
-    }
-
-    // Lays out the houses between the quay and the tower: a list of { s0, s1, t0, t1, top, move } (move: how the house is
-    // reached from the one before), or null if none of the tries fits. The rises add up to the tower's height, and the
-    // lengths to the room there is; every roof stands at least two and a half metres over its ground.
-    plan(quay, tower) {
-      const F = this.F, r = new PA.RNG(PA.hashInt(this.T.seed, 0x70e));
-      const L = tower.s0 - quay.s1, rise = tower.top - quay.top;
-      for (let tries = 0; tries < 400; tries++) {
-        const n = r.int(3, 9), moves = [];
-        for (let i = 0; i < n; i++) moves.push(i === 0 ? r.pick(['climb', 'catch']) : r.pick(['climb', 'catch', 'catch', 'hop']));
-        // the last into the tower is a climb
-        const rises = moves.map((m) => r.range(MOVE[m].rise[0], MOVE[m].rise[1]));
-        const need = rise - r.range(MOVE.climb.rise[0], MOVE.climb.rise[1]);
-        let sum = rises.reduce((a, b) => a + b, 0);
-        // spread what is over or short across the moves, as far as each allows
-        for (let pass = 0; pass < 3 && Math.abs(sum - need) > 0.01; pass++) for (let i = 0; i < n && Math.abs(sum - need) > 0.01; i++) {
-          const R = MOVE[moves[i]].rise, want = rises[i] + (need - sum) / (n - i), v = clamp(want, R[0], R[1]);
-          sum += v - rises[i]; rises[i] = v;
-        }
-        if (Math.abs(sum - need) > 0.3) continue;
-        const gaps = moves.map((m) => snap(r.range(MOVE[m].gap[0], MOVE[m].gap[1])));
-        const room = L - gaps.reduce((a, b) => a + b, 0);
-        if (room < n * 3.5 || room > n * 7) continue;
-        // depths: what room is left, shared out unevenly
-        const wts = moves.map(() => r.range(0.7, 1.3)), ws = wts.reduce((a, b) => a + b, 0);
-        let s = quay.s1, y = quay.top, t = snap(tower.t0 + 2 + r.range(-3, 3)), ok = true;
+      const F = this.F, T = this.T, step = T.townStep || { lip: 16 };
+      // (every rise of more than 3 m going in; the cliff the one whose lip is nearest the town's, the step the tallest
+      // before it)
+      const lip0 = T.lips ? T.lips[0] : 34;
+      const risers = (t) => {
         const out = [];
-        for (let i = 0; i < n && ok; i++) {
-          s += gaps[i];
-          const d = i === n - 1 ? tower.s0 - s : snap((room * wts[i]) / ws), w = snap(r.range(4, 5.5));
-          if (d < 3.5) { ok = false; break; }
-          y = qz(y + rises[i]);
-          // (the last house lines up with the tower; the rest wander a little)
-          t = i === n - 1 ? (tower.t0 + tower.t1) / 2 : snap(clamp(t + r.range(-1.5, 1.5), -8, 8));
-          const h = { s0: s, s1: s + d, t0: snap(t - w / 2), t1: snap(t - w / 2) + w, top: y, move: moves[i] };
-          const [, hi] = F.span(h.s0, h.s1, h.t0, h.t1);
-          if (y < hi + 2.5) ok = false;
-          out.push(h); s += d;
+        for (let s = 2; s < 220 && out.length < 12; s += XZ) {
+          if (F.g(s + XZ, t) - F.g(s, t) <= 1.5) continue;
+          let u = s + XZ;
+          while (u < s + 6 && F.g(u + XZ, t) - F.g(u, t) > 0.6) u += XZ;
+          let lip = -1e9;
+          for (let e = 0.5; e <= 2; e += 0.5) lip = Math.max(lip, F.g(u + e, t));
+          if (lip - F.g(s, t) > 3) out.push({ s: s + XZ, foot: F.g(s, t), top: u + XZ, lip });
+          s = u;
         }
-        if (!ok) continue;
-        const last = out[out.length - 1];
-        if (tower.top - last.top < 2.25 || tower.top - last.top > 3.75) continue;
         return out;
-      }
-      return null;
-    }
-    // where no plan fits: a stair of houses, each a climb above the last
-    fallback(quay, tower) {
-      const L = tower.s0 - quay.s1, out = [], n = clamp(Math.round((tower.top - quay.top) / 3) - 1, 1, Math.max(1, Math.floor(L / 2))), d = Math.max(1, snap(L / n));
-      let s = quay.s1;
-      for (let i = 0; i < n; i++) {
-        const s1 = i === n - 1 ? Math.max(tower.s0, s + 1) : s + d;
-        out.push({ s0: s, s1, t0: tower.t0, t1: tower.t1, top: qz(quay.top + ((tower.top - quay.top) * (i + 1)) / (n + 1)), move: 'climb' });
-        s = s1;
-      }
-      return out;
-    }
-
-    // a house: cut stone from under the ground to its roof, windows on every face; on the way up (main), a flat roof
-    // clear for landing, and on the face climbed to it, its windows set for climbing
-    house(h, main) {
-      const F = this.F, P = this.piece(main ? 'house' : 'cottage', (h.s0 + h.s1) / 2, (h.t0 + h.t1) / 2);
-      const [lo, hi] = F.span(h.s0, h.s1, h.t0, h.t1), base = lo - 1.5, r = P.r;
-      P.stone(h.s0, h.s1, h.t0, h.t1, base, h.top);
-      // the face that the house before stands against, or the street
-      const prev = h.prevTop !== undefined ? h.prevTop : hi;
-      if (main && h.move === 'climb') this.windows(P, h, 's0', prev, h.top);
-      else for (const f of ['s0', 's1', 't0', 't1']) if (r.chance(0.6)) this.windows(P, h, f, hi + 0.5, h.top, true);
-      if (!main) {
-        // a gable over it, in steps, along its longer side
-        const alongS = h.s1 - h.s0 > h.t1 - h.t0;
-        for (let j = 0, y = h.top; ; j++, y += YL) {
-          const a = j * XZ;
-          const s0 = alongS ? h.s0 : h.s0 + a, s1 = alongS ? h.s1 : h.s1 - a, t0 = alongS ? h.t0 + a : h.t0, t1 = alongS ? h.t1 - a : h.t1;
-          if (s1 - s0 < 1 || t1 - t0 < 1) break;
-          P.stone(s0, s1, t0, t1, y, y + YL);
-        }
-        // a chimney, smoking, and a door on the side to the street
-        const cs = snap(h.s0 + 0.5 + r.range(0, Math.max(0, h.s1 - h.s0 - 1.5))), ct = r.chance(0.5) ? h.t0 + 0.5 : h.t1 - 1;
-        P.stone(cs, cs + 0.5, ct, ct + 0.5, h.top, h.top + 2.25);
-        if (r.chance(0.6)) { const [x, z] = F.at(cs + 0.25, ct + 0.25); P.D.props.push({ type: 'smoke', x, y: h.top + 2.25, z, h: 10, w: 0.3 }); }
-        const dt = snap((h.t0 + h.t1) / 2 - 0.5), gs = F.g(h.s0 - 0.25, dt + 0.5);
-        if (gs > lo - 0.1 && gs < hi + 0.6) { P.air(h.s0, h.s0 + 0.5, dt, dt + 1, qu(gs), qu(gs) + 2); P.wood(h.s0 + 0.35, h.s0 + 0.5, dt, dt + 1, qu(gs), qu(gs) + 2, 'door'); }
-      } else {
-        // a lamp on the corner of the roof away from the way on
-        if (r.chance(0.5)) P.lamp(h.s0 + 0.3, r.chance(0.5) ? h.t0 + 0.3 : h.t1 - 0.3, h.top, 1.8);
-      }
-      return P.finish({ kind: P.D.kind, path: main ? h : null });
-    }
-    // windows down one face (f: which side of the box) between y0 and y1: recesses a cell deep and three layers tall,
-    // their sills holds. (climb: sills a metre apart, the first a metre up, for climbing; otherwise scattered)
-    windows(P, h, f, y0, y1, loose) {
-      const alongS = f === 't0' || f === 't1', a0 = alongS ? h.s0 : h.t0, a1 = alongS ? h.s1 : h.t1, r = P.r;
-      const plane = h[f], d0 = f === 's0' || f === 't0' ? plane : plane - XZ, d1 = d0 + XZ;
-      const sp = loose ? r.range(1.5, 2.2) : 1;
-      for (let a = a0 + 0.5; a < a1 - 1; a += loose ? snap(r.range(1.5, 2.5)) : snap(r.range(1, 1.5))) {
-        for (let y = qz(y0 + (loose ? 0.75 : r.range(0.75, 1.25))); y < y1 - 0.9; y = qz(y + sp + (loose ? 0 : r.range(-0.25, 0.25)))) {
-          const w = r.chance(0.3) ? 1 : 0.5;
-          if (a + w > a1 - 0.5) continue;
-          if (alongS) P.air(a, a + w, d0, d1, y, y + 0.75); else P.air(d0, d1, a, a + w, y, y + 0.75);
-        }
-      }
-    }
-    // the rest of the town: rows of cottages up the slope either side of the way up, lanes between them
-    fill(houses, tower) {
-      const F = this.F, r = new PA.RNG(PA.hashInt(this.T.seed, 0xf111)), taken = houses.map((h) => ({ s0: h.s0 - 1.5, s1: h.s1 + 1.5, t0: h.t0 - 1.5, t1: h.t1 + 1.5 }));
-      taken.push({ s0: tower.s0 - 1.5, s1: tower.s1 + 6, t0: tower.t0 - 2, t1: tower.t1 + 2 });
-      // (the line of the way up, from the quay to the tower, is kept open)
-      const lo = Math.min(...houses.map((h) => h.t0), tower.t0) - 2, hi = Math.max(...houses.map((h) => h.t1), tower.t1) + 2;
-      taken.push({ s0: -4, s1: this.sF + 6, t0: lo, t1: hi });
-      const clash = (q) => taken.some((o) => q.s0 < o.s1 && o.s0 < q.s1 && q.t0 < o.t1 && o.t0 < q.t1);
-      let lamps = 0;
-      for (let s = 3.5; s < this.sF - 4; s += snap(r.range(8, 10))) {
-        for (const dir of [-1, 1]) {
-          let t = dir > 0 ? hi + snap(r.range(0, 1.5)) : lo - snap(r.range(0, 1.5));
-          for (let n = 0; n < 4; n++) {
-            const w = snap(r.range(4, 6)), d = snap(r.range(4, 6)), t0 = dir > 0 ? t : t - w;
-            const q = { s0: snap(s + r.range(-0.5, 0.5)), s1: 0, t0, t1: t0 + w };
-            q.s1 = q.s0 + d;
-            t = dir > 0 ? q.t1 + snap(r.range(1.5, 3)) : q.t0 - snap(r.range(1.5, 3));
-            if (Math.abs(q.t0) > 32 || Math.abs(q.t1) > 32) break;
-            const C = this.cliffAt((q.t0 + q.t1) / 2);
-            if (q.s1 > C.s - 1 || clash(q)) continue;
-            const [, gh] = F.span(q.s0, q.s1, q.t0, q.t1);
-            if (gh < 0.5) continue;
-            q.top = qz(gh + r.range(2.75, 4.5));
-            this.house(q, false);
-            taken.push({ s0: q.s0 - 0.5, s1: q.s1 + 0.5, t0: q.t0 - 0.5, t1: q.t1 + 0.5 });
-            if (lamps < 10 && r.chance(0.35)) {
-              lamps++;
-              const P = this.piece('lamp', q.s0 - 0.75, (q.t0 + q.t1) / 2);
-              P.lamp(q.s0 - 0.75, q.t0 + 0.5, F.g(q.s0 - 0.75, q.t0 + 0.5), 2.6);
-              P.finish();
-            }
-          }
-        }
-      }
-    }
-
-    // ------------------------------------------------------------ the long way round
-    // Far round the shore either side of the town, scree has fallen against the first cliff in a ramp: a long walk
-    // there, and an easy one up.
-    scree() {
-      const T = this.T, S = T.summit, a = this.F.a, first = T.zoneBand[0] + 1, g = new Float64Array(T._g.length);
-      for (const dir of [[a[1], -a[0]], [-a[1], a[0]]]) {
-        // the shore that way, and in from it, the foot of the cliff
-        let d = 40;
-        while (d < 700 && T.height(S.x + dir[0] * d, S.z + dir[1] * d) > 1.0) d += 1;
-        if (d >= 700) continue;
-        const qx = snap(S.x + dir[0] * d), qz_ = snap(S.z + dir[1] * d), F = new Frame(T, qx, qz_, [-dir[0], -dir[1]]);
-        let room = 0;
-        while (room < 120) { T.heightG(F.at(room, 0)[0], F.at(room, 0)[1], g); if (g[4] >= first - 0.01) break; room += 1; }
-        if (room >= 120 || room < 6) continue;
-        const foot = (t) => { let s = Math.max(0, room - 12); for (; s < room + 12; s += XZ) if (F.g(s + XZ, t) - F.g(s, t) > 3) break; return s + XZ; };
-        const P = new Piece(Object.assign(Object.create(this), { F }), 'scree', room - 2, 0, PA.hashInt(T.seed, 0x5c3e + dir[0] * 3 + dir[1]));
-        const f0 = foot(0), y0 = F.g(f0 - 1, 0);
-        let lip = -1e9;
-        for (let dd = 1; dd <= 4; dd += 0.5) lip = Math.max(lip, F.g(foot(0) + dd, 0));
-        const len = snap(Math.max(8, (lip - y0) / 0.5)), side = this.r.sign();
-        // up along the cliff's foot, a metre in every two; at the top, a landing out onto the hill
-        for (let i = 0; i * XZ < len; i++) {
-          const t = side * i * XZ, ft = foot(t), y = qz(y0 + i * XZ * 0.5 + YL), ta = Math.min(t, t + side * XZ), tb = ta + XZ;
-          const lo = Math.min(F.g(ft - 3, t), y) - 1.5, bank = 1 + P.r.range(0, 1.25);
-          P.rock(ft - 3 - bank, ft + 0.5, ta, tb, lo, y - 0.75);
-          P.rock(ft - 3, ft + 0.5, ta, tb, lo, y);
-          P.air(ft - 3, ft + 0.5, ta, tb, y, y + 2.5);
-        }
-        const te = side * len, fe = foot(te), ye = qz(y0 + len * 0.5 + YL);
-        P.rock(fe - 3, fe + 4, Math.min(te, te + side * 3), Math.max(te, te + side * 3), ye - 3, ye);
-        P.air(fe - 3, fe + 4, Math.min(te, te + side * 3), Math.max(te, te + side * 3), ye, ye + 3);
-        const R = P.finish({ kind: 'scree' });
-        if (R) this.ramps.push({ x: (R.box.x0 + R.box.x1) / 2, z: (R.box.z0 + R.box.z1) / 2, top: ye, F, foot: f0, len, side });
-        this.area(f0 - 6, f0 + 5, Math.min(0, te) - 3, Math.max(0, te) + 3, F);
-      }
+      };
+      const memo = new Map(), at = (t) => { const k = Math.round(t * 2); if (!memo.has(k)) memo.set(k, risers(t)); return memo.get(k); };
+      const cliff = (t) => { const R = at(t).filter((q) => q.lip - q.foot >= 6); return R.length ? R.reduce((a, q) => (Math.abs(q.lip - lip0 + 3) < Math.abs(a.lip - lip0 + 3) ? q : a)) : { s: 120, foot: 20, lip: lip0, top: 121 }; };
+      const stepAt = (t) => { const c = cliff(t), R = at(t).filter((q) => q.s < c.s); return R.length ? R.reduce((a, q) => (q.lip - q.foot > a.lip - a.foot ? q : a)) : null; };
+      this.cliffAt = cliff; this.stepAt = stepAt;
+      let sF = 1e9;
+      for (let t = -5; t <= 5; t += 1) sF = Math.min(sF, cliff(t).s);
+      this.sF = sF; this.lip = qz(cliff(0).lip); this.step = step;
+      this.zones = PA.ZonesTown && PA.ZonesTown.attach ? PA.ZonesTown.attach(this) : null;
     }
   }
 

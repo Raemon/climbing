@@ -364,7 +364,8 @@
     // (G4 repair: an option not seen from its fork, lost in the mist or the cloud, or with another landmark in line with
     // it, moved nearer the fork and to either side of its bearing, raised or lowered, until it is seen and stands apart;
     // each candidate judged on its own, against the landmarks as they stand)
-    if (PA.Land && PA.PLACES) for (const fk of forks) {
+    // (again while a repair for one fork has put a landmark in line with another's options, three times at most)
+    if (PA.Land && PA.PLACES) for (let pass = 0, moved = true; pass < 3 && moved; pass++) { moved = false; for (const fk of forks) {
       const look = (PA.PLACES[T.placeAt(fk.x, fk.y, fk.z)] || PA.PLACES.harbour).look, F = PA.Land.fogOf(look, T.cloud), L = PA.Land;
       const bear = (p) => Math.atan2(p.x - fk.x, p.z - fk.z), ang = (a, b) => Math.abs(PA.angDiff(a, b)) * 180 / Math.PI;
       const good = (A) => {
@@ -384,8 +385,9 @@
           done = good(A);
         }
         if (!done) [A.x, A.z, A.y, A.h] = keep;
+        else moved = true;
       }
-    }
+    } }
     return { anchors: out, forks };
   }
 
