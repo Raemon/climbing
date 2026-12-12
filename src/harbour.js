@@ -349,12 +349,10 @@
     }
     // where no plan fits: a stair of houses, each a climb above the last
     fallback(quay, tower) {
-      const out = [], n = Math.max(1, Math.round((tower.top - quay.top) / 3) - 1), L = tower.s0 - quay.s1, d = snap(L / n);
+      const L = tower.s0 - quay.s1, out = [], n = clamp(Math.round((tower.top - quay.top) / 3) - 1, 1, Math.max(1, Math.floor(L / 2))), d = Math.max(1, snap(L / n));
       let s = quay.s1;
       for (let i = 0; i < n; i++) {
-        const s1 = i === n - 1 ? tower.s0 : s + d;
-        // (no room for a house: the tower stands at the quay)
-        if (s1 - s <= XZ) break;
+        const s1 = i === n - 1 ? Math.max(tower.s0, s + 1) : s + d;
         out.push({ s0: s, s1, t0: tower.t0, t1: tower.t1, top: qz(quay.top + ((tower.top - quay.top) * (i + 1)) / (n + 1)), move: 'climb' });
         s = s1;
       }

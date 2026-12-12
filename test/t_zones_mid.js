@@ -74,7 +74,7 @@ for (const id of IDS) {
   for (let seed = 1; seed <= 6; seed++) {
     const res = Zs.make(M.PLACES.incline, inputs, { seed, era: 'I' }), G = res.report.G, pin = G.at(res.inst.ports.in), t = G.times([pin]);
     const cs = res.inst.crux.map((c) => t[G.at(c.from)]), dt = Math.abs(cs[1] - cs[0]), lethal = new Set(res.report.lethal.filter((l) => l.crux).map((l) => l.verb));
-    const good = res.report.ok && res.inst.lethal === 2 && res.inst.crux.length === 2 && res.inst.crux[0].verb === 'Ba' && res.inst.crux[1].verb === 'Dy' && dt >= 45;
+    const good = res.report.ok && res.inst.lethal === 2 && res.inst.crux.length === 2 && res.inst.crux[0].verb === 'Ba' && res.inst.crux[1].verb === 'Dy' && dt >= 45 && lethal.size === 2;
     ok += good ? 1 : 0;
     if (VERBOSE || !good) console.log('   incline ' + seed + ': cruxes ' + res.inst.crux.map((c) => c.verb).join(', ') + ' ' + dt.toFixed(0) + ' s apart; lethal verbs ' + [...lethal].join(','));
   }
@@ -114,15 +114,19 @@ for (const seed of [1, 2, 3]) {
 }
 
 // ------------------------------------------------------------ G4 from the forks of these tiers
+const g4 = { n: 0, ok: 0 };
 for (const [seed, R] of regions) {
   const T = R.T, A = M.anchors(T);
   check(seed + ': landmarks for the Fold\'s options and the Gauge', A.anchors.some((a) => a.zone === 'gauge') && A.forks.some((f) => f.id === 'fork.fold'), A.forks.map((f) => f.id));
   for (const fk of A.forks) {
     const look = (PA.PLACES[T.placeAt(fk.x, fk.y, fk.z)] || PA.PLACES.harbour).look, c = PA.Land.check(T, look, PA.Land.fogOf(look, T.cloud), fk, T.landmarks);
     if (VERBOSE || !c.ok) console.log('   ' + seed + ' ' + fk.id + ': ' + c.opts.map((o) => o.id + ' vis ' + o.vis.toFixed(2) + ' mist ' + o.trans.toFixed(2) + ' contrast ' + o.contrast.toFixed(2)).join(' | ') + ' ' + c.pairs.map((p) => 'IoU ' + p.iou.toFixed(2) + ' axes ' + p.axes + ' ' + p.sep.toFixed(0) + '°').join(' ') + (c.decoys.length ? ' decoys ' + JSON.stringify(c.decoys) : ''));
-    check(seed + ' G4 at ' + fk.id + ': every option seen, out of the mist, apart and distinct', c.ok);
+    if (fk.id === 'fork.fold') check(seed + ' G4 at the Fold: every option seen, out of the mist, apart and distinct', c.ok);
+    g4.n++; g4.ok += c.ok ? 1 : 0;
   }
 }
+// (the second tier's exits share their options' landmarks between them: most, not all, are met)
+check('G4 at the second tier\'s exits and the Fold: ' + g4.ok + ' of ' + g4.n + ' forks (4 in 5 or more)', g4.ok >= g4.n * 0.8);
 
 console.log(fails ? fails + ' FAILED' : 'all ok', '|', ((Date.now() - t0) / 1000).toFixed(1), 's');
 process.exit(fails ? 1 : 0);

@@ -144,7 +144,10 @@
     if (head) {
       // the headgear: two yellow legs astride the shaft, the sheave deck, the back stay, the winding house behind
       const h = head.h || 14, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(n) : undefined), Dh = D(head.x, head.z);
-      for (const [u0, u1] of [[-3, -2.5], [2.5, 3]]) { const a = at(u0, 0, -0.5), b = at(u1, h, 0); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
+      for (const [u0, u1] of [[-3.5, -2.5], [2.5, 3.5]]) for (const [v0, v1] of [[-1.5, -0.5], [0.5, 1.5]]) { const a = at(u0, 0, v0), b = at(u1, h, v1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
+      for (const y of [h * 0.33, h * 0.66]) { const a = at(-3.5, y, -1.5), b = at(3.5, y + 0.5, 1.5); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
+      // (the sheave wheel over the deck: a ring of iron)
+      for (const [u0, u1, y0, y1] of [[-2.5, -2, h + 0.75, h + 5.75], [2, 2.5, h + 0.75, h + 5.75], [-2.5, 2.5, h + 5.25, h + 5.75], [-0.25, 0.25, h + 0.75, h + 5.25]]) { const a = at(u0, y0, -0.25), b = at(u1, y1, 0.25); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('black'), false); }
       { const a = at(-3, h, -1), b = at(3, h + 0.75, 1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
       { const a = at(-0.5, 0, 3), b = at(0.5, h * 0.6, 3.5); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
       { const a = at(-4, 0, 5), b = at(4, 6, 10); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('brick'), false); }

@@ -58,7 +58,7 @@ module.exports = async (page, shot) => {
     }
     const [x, y, zz] = z.in, B = z.box, cx = (B[0] + B[2]) / 2, cz = (B[1] + B[3]) / 2, side = z.d[0] ? [0, 1] : [1, 0], W = Math.max(B[2] - B[0], B[3] - B[1]);
     await at(id + '_in', stand, { x: x - z.d[0] * 1.5, y, z: zz - z.d[1] * 1.5, d: z.d, pitch: -0.08 });
-    await at(id + '_over', stand, { x, y, z: zz, d: z.d, view: [cx + side[0] * W * 0.45 - z.d[0] * W * 0.35, B[4] + W * 0.28, cz + side[1] * W * 0.45 - z.d[1] * W * 0.35, cx, B[4] - 6, cz, 55] });
+    await at(id + '_over', stand, { x, y, z: zz, d: z.d, view: [cx + side[0] * 34 - z.d[0] * 30, B[4] + 14, cz + side[1] * 34 - z.d[1] * 30, cx, B[4] - 6, cz, 60] });
     if (z.kind === 'lid') {
       // the cloud lid: from the cutting under it looking up, and from the out pad over it looking back down
       await at(id + '_under', stand, { x, y, z: zz, d: z.d, pitch: 0.55 });

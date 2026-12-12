@@ -30,6 +30,12 @@
       if (q.role === 'commit' || q.role === 'part' || cx.has(q)) break;
     }
     for (const q of parts) if (q.role === 'commit') sealed.add(q);
+    // (between two cruxes in a row, no rungs on the later half: the way from one to the next is along the line, never
+    // a walk across the floor to the second, so the two stay a full stretch apart)
+    if (spec.crux.count > 1 && route.crux.length > 1) {
+      const [c1, c2] = route.crux, F = c1.F, s1 = F.s(...c1.F.at(c1.m.landing.s1, 0)), s2 = F.s(...c2.F.at(0, 0));
+      for (const q of parts) { const b = q.m.boxes[0].a, sq = F.s((b[0] + b[3]) / 2, (b[2] + b[5]) / 2); if (sq > s1 + 0.4 * (s2 - s1) && sq < s2 + 1) sealed.add(q); }
+    }
     // (a lethal crux over a gully: nothing under it, from its take-off to well past its landing; a punishing one over a
     // moat the gap's width across and 5.25 m under the floor, the way out of it up the take-off)
     const band = (p, s0, s1) => { const a = p.F.at(s0, 0), b = p.F.at(s1, 0); return p.F.d[0] ? { ax: 0, lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]), p } : { ax: 1, lo: Math.min(a[1], b[1]), hi: Math.max(a[1], b[1]), p }; };
@@ -228,7 +234,7 @@
     s.catches = function (route, r) { return floor(this, route, r); };
     if (LOOK[id]) s.kits = { I: kitI(id) };
     s._canon = o.canon;
-    s.canonical = (inputs) => canonical(s, inputs, o.canon(s.crux.options[0]));
+    s.canonical = (inputs) => canonical(s, inputs, o.canon(...s.crux.options));
     return s;
   }
   const R = { k: 'rest' }, CM = { k: 'commit' }, T = (v) => ({ k: 'e', v, band: 'easy', teach: true });
@@ -249,8 +255,13 @@
     // two cruxes: hand over hand along the trestle over the first gully, then a throw across the bay that fell out of
     // the second, taught on a short pitch before it.
     incline: spec('incline', { tier: 2, crux: { type: 'L', options: ['Ba', 'Dy'], count: 2 }, dyno: [1], grammar: { weights: { V: 3, C: 3, H: 2, Ba: 1.5, K: 1 }, edges: [11, 14], split: 0.35, turn: 0 },
-      zone: (c, NT) => { const n = c.budget, a = Math.max(2, Math.round(n * 0.25)), b = Math.max(3, Math.round(n * 0.45)); c.low = true; c.no.push('Ba'); return [NT('Seg', { n: a }), NT('Rest'), { k: 'commit' }, { k: 'crux', v: 'Ba', band: 'hard' }, NT('Edge', { up: true, narrow: true }), NT('Seg', { n: b }), NT('Rest'), NT('Seg', { n: Math.max(1, n - a - b - 2) }), NT('Edge', { v: 'Dy', band: 'easy', teach: true }), { k: 'commit' }, { k: 'crux', v: 'Ba', band: 'hard' }, NT('Edge', { up: true, narrow: true }), NT('Seg', { n: 1 })]; },
-      canon: () => [E('V'), E('C'), E('H'), R, CM, X('Ba'), E('C'), E('V'), E('H'), E('C'), E('H'), R, E('V'), E('C'), E('H'), E('V'), T('Dy'), CM, X('Ba'), E('C'), E('H')] }),
+      zone: (c, NT) => {
+        const n = c.budget, a = Math.max(2, Math.round(n * 0.2)), b = Math.max(5, Math.round(n * 0.5)), [v1, v2] = c.spec.crux.options, D = (v) => (v === 'Dy' ? 'Ba' : v);
+        const teach = (v) => (SIGN.includes(v) ? [NT('Edge', { v, band: 'easy', teach: true })] : []), crux = (v) => [{ k: 'commit' }, { k: 'crux', v: D(v), band: 'hard' }, NT('Edge', { up: true, narrow: D(v) === 'Ba' })];
+        c.low = true; c.no.push('Ba', 'LJ');
+        return [NT('Seg', { n: a }), NT('Rest'), ...teach(v1), ...crux(v1), NT('Seg', { n: b }), NT('Rest'), NT('Seg', { n: Math.max(1, n - a - b - 2) }), ...teach(v2), ...crux(v2), NT('Seg', { n: 1 })];
+      },
+      canon: (v1, v2) => [E('V'), E('C'), E('H'), R].concat(SIGN.includes(v1) ? [T(v1)] : [], [CM, X(v1 === 'Dy' ? 'Ba' : v1 || 'Ba'), E('C'), E('V'), E('H'), E('C'), E('H'), R, E('V'), E('C'), E('H'), E('V')], SIGN.includes(v2 || 'Dy') ? [T(v2 || 'Dy')] : [], [CM, X((v2 || 'Dy') === 'Dy' ? 'Ba' : v2), E('C'), E('H')]) }),
     // M8 the Sawmill woods: limbs grown to the line (bars), crotches to rest in, root caves to crawl, sawpits; the line
     // splits through the canopy or along the log flume. Crux: hand over hand along the flume's trestle over the gully, or
     // a throw across the gap where its boards have gone.
@@ -285,13 +296,14 @@
   function withCrux(sp, verbs) {
     if (!verbs || !verbs.length) return sp;
     const o = Object.create(sp);
-    o.crux = Object.assign({}, sp.crux, { options: sp.crux.count > 1 ? sp.crux.options : verbs });
+    o.crux = Object.assign({}, sp.crux, { options: sp.crux.count > 1 && verbs.length < sp.crux.count ? sp.crux.options : verbs });
+    if (sp.crux.count > 1) o.dyno = o.crux.options.map((v, i) => (v === 'Dy' ? i : -1)).filter((i) => i >= 0);
     // (a throw across a bay gone from a bar: derived as the bar, taught by a short pitch of throws before it)
     if (sp.dynoIf && verbs.includes(sp.dynoIf)) {
       o.dyno = [0]; o.crux.options = ['Ba'];
       o.zone = (c, NT) => { const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.3, 0.45))), b = Math.max(1, Math.round(n * c.r.range(0.15, 0.3))); c.low = true; c.no.push('Ba'); return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: b }), NT('Edge', { v: 'Dy', band: 'easy', teach: true }), { k: 'commit' }, { k: 'crux', v: 'Ba', band: 'hard' }, NT('Edge', { up: true, narrow: true }), NT('Seg', { n: Math.max(1, n - a - b) })]; };
     } else if (sp.dynoIf) o.dyno = [];
-    o.canonical = (inputs) => canonical(o, inputs, sp._canon(verbs[0]));
+    o.canonical = (inputs) => canonical(o, inputs, sp._canon(...o.crux.options));
     return o;
   }
 
@@ -314,7 +326,8 @@
   }
 
   // ------------------------------------------------------------------ far landmarks
-  // Each of these tiers' anchors as the landmark layer draws it from a long way off ([u0, y0, v0, u1, y1, v1, tone]: u
+  // Each of these tiers' anchors as the landmark layer draws it from a long way off (its own silhouette, not the kit
+  // object's: the kit's water tower and headgear are too alike from the Fold) ([u0, y0, v0, u1, y1, v1, tone]: u
   // across the view, v along it, y up): the Allotments' water tower, the Mine's headgear, the Incline's chimney over its
   // trestle, the Sawmill's chimney over the trees, the Flume's trough on trestles, and the Gauge's column.
   const SHAPES = {
@@ -348,33 +361,37 @@
       const v = PA.HaarGraph.viewOf(G, f.node), y = T.height(v.x, v.z);
       forks.push({ id: f.id, x: v.x, y: y + 1.62, z: v.z, opts: ids });
     }
-    // (G4 repair: an option not seen from its fork, lost in the mist, or with another landmark in line with it, moved
-    // nearer the fork and to either side of its bearing and raised, until it is seen and stands apart)
+    // (G4 repair: an option not seen from its fork, lost in the mist or the cloud, or with another landmark in line with
+    // it, moved nearer the fork and to either side of its bearing, raised or lowered, until it is seen and stands apart;
+    // each candidate judged on its own, against the landmarks as they stand)
     if (PA.Land && PA.PLACES) for (const fk of forks) {
-      const look = (PA.PLACES[T.placeAt(fk.x, fk.y, fk.z)] || PA.PLACES.harbour).look, F = PA.Land.fogOf(look, T.cloud);
-      const lands = () => out.map((a) => PA.Land.make(a));
-      let c = PA.Land.check(T, look, F, fk, lands());
+      const look = (PA.PLACES[T.placeAt(fk.x, fk.y, fk.z)] || PA.PLACES.harbour).look, F = PA.Land.fogOf(look, T.cloud), L = PA.Land;
+      const bear = (p) => Math.atan2(p.x - fk.x, p.z - fk.z), ang = (a, b) => Math.abs(PA.angDiff(a, b)) * 180 / Math.PI;
+      const good = (A) => {
+        const M = L.make(A), top = { x: M.x, y: (M.y + M.top) / 2 + (M.top - M.y) * 0.25, z: M.z };
+        if (Math.hypot(M.x - fk.x, M.z - fk.z) > 110 || L.visible(T, fk, M) < 0.3 || L.fogT(F, fk, top, true).trans < 0.25) return false;
+        for (const B of out) if (B !== A && ang(bear(A), bear(B)) < (fk.opts.includes(B.id) ? 20 : 10)) return false;
+        return L.contrast(T, look, F, fk, M) >= 0.5;
+      };
       for (const id of fk.opts) {
-        const bad = () => { const o = c.opts.find((q) => q.id === id); return !o.ok || c.decoys.some((d) => d.includes(id)); };
-        if (!bad()) continue;
-        const A = out.find((a) => a.id === id), keep = [A.x, A.z, A.y, A.h], dx = A.x - fk.x, dz = A.z - fk.z, L = Math.hypot(dx, dz) || 1;
+        const A = out.find((a) => a.id === id);
+        if (good(A)) continue;
+        const keep = [A.x, A.z, A.y, A.h], dx = A.x - fk.x, dz = A.z - fk.z, D = Math.hypot(dx, dz) || 1;
         let done = false;
-        for (const k of [0.85, 0.7, 1.15]) for (const t of [0, 8, -8, 16, -16]) for (const lift of [1, 1.3]) {
+        for (const k of [0.8, 0.6, 0.45, 1.1]) for (const t of [0, 10, -10, 20, -20, 32, -32]) for (const lift of [1, 0.65, 1.3]) {
           if (done) break;
-          A.x = sn(fk.x + dx * k - (dz / L) * t); A.z = sn(fk.z + dz * k + (dx / L) * t); A.y = T.height(A.x, A.z); A.h = keep[3] * lift;
-          c = PA.Land.check(T, look, F, fk, lands());
-          if (!bad()) done = true;
+          A.x = sn(fk.x + dx * k - (dz / D) * t); A.z = sn(fk.z + dz * k + (dx / D) * t); A.y = T.height(A.x, A.z); A.h = keep[3] * lift;
+          done = good(A);
         }
-        if (!done) { [A.x, A.z, A.y, A.h] = keep; c = PA.Land.check(T, look, F, fk, lands()); }
+        if (!done) [A.x, A.z, A.y, A.h] = keep;
       }
-      fk.ok = c.ok;
     }
     return { anchors: out, forks };
   }
 
   // ------------------------------------------------------------------ on the island
   // A place built where the planner put it (its zone's way in, heading along the grid axis nearest its way out, at the
-  // ground there), as pieces for the ruins' sites: first the cutting (air from its floor up past its tops, and down the
+  // ground there), as pieces for the ruins' sites: first the cutting (air from its floor up to the sky, and down the
   // gullies), then the zone. The way in and out run on to the bench as causeways. { res, pieces, at, d }
   const SITE = 24;
   function frameOf(T, n) {
@@ -389,7 +406,7 @@
     return { sites, at, box, done: () => [...sites.values()].map((d) => d.finish()).filter(Boolean) };
   }
   function cutting(T, res, seed) {
-    const S = drafts(T, seed), b = res.inst.boxes, fl = b.filter((q) => q.role === 'floor'), top = Math.max(...b.map((q) => q.a[4])) + 14, fp = res.route.parts.find((p) => p.id === 'floor');
+    const S = drafts(T, seed), b = res.inst.boxes, fl = b.filter((q) => q.role === 'floor'), top = Math.max(...b.map((q) => q.a[4])) + 40, fp = res.route.parts.find((p) => p.id === 'floor');
     for (const q of fl) S.box(q.a[0], q.a[3], q.a[4], top, q.a[2], q.a[5], (D, x0, x1, z0, z1) => D.open(x0, x1, q.a[4], top, z0, z1));
     let lo = Infinity, X0 = 1e9, Z0 = 1e9, X1 = -1e9, Z1 = -1e9;
     for (const q of fl) { lo = Math.min(lo, q.a[4]); X0 = Math.min(X0, q.a[0]); Z0 = Math.min(Z0, q.a[2]); X1 = Math.max(X1, q.a[3]); Z1 = Math.max(Z1, q.a[5]); }
