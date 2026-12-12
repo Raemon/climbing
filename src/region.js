@@ -20,6 +20,9 @@
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed);
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
+      // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
+      // first; where the zones are (a budget of 8 ms a frame in one)
+      this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
       // (where the whole sea can be swum, nothing in it is the abyss)
       this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
@@ -84,17 +87,27 @@
       return Math.hypot(dx, dz);
     }
 
+    // the tiles under the route ahead (points along it, nearest first) not yet standing: after those within 16 m, before
+    // the rest
+    lookAhead(points) { this.ahead = points || []; }
+    aheadTile() {
+      for (const [x, z] of this.ahead) { const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE); if (!this.tiles.has(this.keyOf(tx, tz))) return { tx, tz }; }
+      return null;
+    }
+    budget(x, z, ms) { return ms < 8 && this.zoneAt && this.zoneAt(x, z) ? 8 : ms; }
+
     pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!this.job); }
 
     // keep the tiles around (x, z) standing; grow for up to ms milliseconds. Returns true when nothing is left to grow.
     update(x, z, ms, reach) {
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
+      ms = this.budget(x, z, ms);
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const w = this.wanted(x, z, reach).find((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)));
-          if (!w) return true;
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 16) || this.aheadTile() || want[0];
+          if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();

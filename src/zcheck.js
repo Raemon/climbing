@@ -141,7 +141,7 @@
         for (const r of rs) { const [a, b] = this.judge(r); for (const v of a) inner.add(v); for (const v of b) outer.add(v); if (a.length > 0 && !(at.inner > 0)) { at = r; at.inner = a.length; } }
         const r = at;
         if (inner.size || outer.size) this.edge(r.c.pid, r.d.pid, [...inner], [...outer], { from: r.c, to: r.d, gap: r.gap, rise: r.rise, run: r.run, dir: [r.di, r.dj], kind: 'move' });
-        else if (r.gap < 6 && this.past(r) <= 0.8) this.near.push(r);
+        else if (r.gap < 6 && r.rise > -9.5 && this.past(r) <= 0.8) this.near.push(r);
       }
     }
     // a run along a wall from c, and off it across to a top on the other side: how far that top is from the wall's
@@ -318,7 +318,9 @@
           const outer = lip ? (up <= Bv.outer ? ['V'] : ['C']) : up <= 2.3 ? [''] : ['C'];
           this.edge(c.pid, h.node, inner, outer, { kind: 'grab', h, from: c });
         }
-        const u = this.under(h.x + h.nx * TU.standoff, h.z + h.nz * TU.standoff, h.y - HANG);
+        // (where a top is under the feet of the hanging body, it stands on it)
+        let u = this.under(h.x + h.nx * TU.standoff, h.z + h.nz * TU.standoff, h.y - HANG);
+        if (!u.cell) { const v = this.under(h.x + h.nx * TU.standoff, h.z + h.nz * TU.standoff, h.y - 0.3); if (v.cell) u = { cell: v.cell, h: 0 }; }
         h.drop = u;
         if (u.cell && u.cell.pid !== (lip && lip.pid)) {
           const f = this.fate(u);
@@ -470,8 +472,9 @@
       if (pouts.some((p) => r[p])) { if (on('Z2')) fail('Z2', v + ' is not forced (a way round it)'); } else report.tags.push(v);
     }
     // Z3 no crux bypass
+    // (the cruxes of a crux split are one: a way round counts only round all of them)
     for (const cr of inst.crux || []) {
-      const r = G.reach([pin], true, null, cruxEdges(G, cr));
+      const fs = (inst.crux || []).filter((o) => o === cr || (cr.group !== undefined && o.group === cr.group)).map((o) => cruxEdges(G, o)), r = G.reach([pin], true, null, (e) => fs.some((f) => f(e)));
       if (on('Z3') && pouts.some((p) => r[p])) fail('Z3', 'the ' + cr.verb + ' crux has a way round it');
     }
     // Z4 lethality: every forward edge's misses (a way through goes on from in, and on to an out): falls from the
@@ -513,8 +516,10 @@
         for (const e of adj[u]) { if (!fwd(e)) continue; const m = Math.min(cap, n + (e.lethal ? 1 : 0)), s = e.b + ':' + m; if (!seen.has(s)) { seen.add(s); st.push([e.b, m]); } }
       }
       if (lo !== k || hi !== k) fail('Z4', 'lethal edges on a way through: ' + (lo === hi ? lo : lo + '..' + (hi >= cap ? '>' + (cap - 1) : hi)) + ', not ' + k);
+      // (not back across a lethal edge the wrong way either)
+      const deadly = new Set(G.edges.filter(lethalSet).flatMap((e) => [e.a + ',' + e.b, e.b + ',' + e.a]));
       for (const e of G.edges.filter(lethalSet)) {
-        const d = G.times([e.b], lethalSet);
+        const d = G.times([e.b], (x) => deadly.has(x.a + ',' + x.b));
         if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45)) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
       }
     }

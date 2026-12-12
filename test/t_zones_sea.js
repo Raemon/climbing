@@ -1,0 +1,140 @@
+'use strict';
+// The zone framework (src/grammar.js, claim.js, zones.js) on a toy sea place: low tops over the water with ladders
+// out, a face up out of the sea's reach, and a long jump or a hop high enough to kill.
+//   zcheck:    50 seeds, each zone proven on the greybox (and the fallback rate under 8%, the time per zone);
+//   fallback:  a route broken on every draw gives way to the canonical instance, which passes;
+//   order:     a zone is the same made first or last, alone or sliced in a queue beside another;
+//   G vs I:    the Iron era's objects and dress change nothing inside a reservation (the greybox diff), and pass;
+//   mutation:  a dresser that goes round the mask (a hold beside the climb, a block in the crux's gap) fails the diff
+//              and zcheck; one that keeps to it is clipped;
+//   variety:   distinct derivations and their edit distance over 50 seeds;
+//   streaming: the queue's slices, and the region's look-ahead, zone budget and generation when idle.
+// usage: node test/t_zones_sea.js [seeds]   VERBOSE=1 for every zone
+const path = require('path');
+const { PA } = require('./harness');
+for (const f of ['noise', 'places', 'ruins', 'terrain', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+const Zs = PA.Zones, Gr = PA.Grammar;
+const N = +process.argv[2] || 50, VERBOSE = !!process.env.VERBOSE;
+let fails = 0;
+const t0 = Date.now();
+const check = (name, ok, got) => { if (!ok) fails++; if (!ok || VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };
+
+const spec = (id) => {
+  const s = { id, tier: 0, catch: 'water', crux: { type: 'L', options: ['LJ', 'H'], count: 1 }, difficulty: 3, branches: { min: 0, max: 1 }, time: [20, 240] };
+  const E = (v) => ({ k: 'e', v, band: 'easy' });
+  s.canonical = (inputs) => Zs.fixed(s, inputs, [E('H'), E('H'), E('C'), { k: 'rest' }, E('H'), E('LJ'), { k: 'climb' }, { k: 'commit' }, { k: 'crux', v: 'LJ', band: 'hard' }, E('C')]);
+  return s;
+};
+const toy = spec('toy'), inputs = { o: [0, 0], d: [1, 0], y: 3, water: 0 };
+
+// ------------------------------------------------------------ zcheck over 50 seeds
+{
+  let ok = 0, canon = 0, ms = 0, max = 0, tries = 0, arms = 0, xs = 0;
+  for (let seed = 1; seed <= N; seed++) {
+    const res = Zs.make(toy, inputs, { seed });
+    ok += res.report.ok ? 1 : 0; canon += res.canonical ? 1 : 0; ms += res.ms; max = Math.max(max, res.ms); tries += res.tries;
+    arms += res.report.ok && res.der.tokens.includes('<') ? 1 : 0; xs += res.report.ok && res.inst.crux.length > 1 ? 1 : 0;
+    if (VERBOSE || !res.report.ok) console.log('  ', seed, res.der.sig, res.tries + ' tries', res.ms.toFixed(0) + ' ms', res.report.ok ? '' : res.report.failures.slice(0, 3));
+  }
+  check('zcheck: the toy sea place passes on ' + ok + ' of ' + N + ' seeds', ok === N);
+  check('fallback: ' + canon + ' of ' + N + ' canonical (under 8%); ' + (tries / N).toFixed(1) + ' draws a zone', canon < N * 0.08);
+  check('time: ' + (ms / N).toFixed(0) + ' ms a zone on average (budget 900), ' + max.toFixed(0) + ' at most', ms / N <= 900);
+  check('zcheck: zones with branches (' + arms + ') and with a crux split (' + xs + ') among them', arms > 5 && xs > 2);
+}
+
+// ------------------------------------------------------------ a forced failure falls back
+{
+  const res = Zs.make(toy, inputs, { seed: 7, mutate: (inst, stage) => { if (stage === 'route') inst.boxes = inst.boxes.filter((b) => !(b.role === 'landing' && b.src === inst.boxes.find((x) => x.role === 'landing' && x.a[4] > 13).src)); } });
+  check('fallback: a route broken on every draw (' + res.log.filter((l) => l.stage === 'zcheck' && !l.ok).length + ' of ' + res.log.length + ') gives the canonical instance', res.canonical && res.tries === 0);
+  check('fallback: the canonical instance passes zcheck', res.report.ok, res.report.failures);
+  check('fallback: and is the same every time', Zs.hash(res.inst) === Zs.hash(Zs.make(toy, inputs, { seed: 99, canonical: true }).inst));
+}
+
+// ------------------------------------------------------------ order independence
+{
+  const a = spec('quay'), b = spec('basin'), h = (s, seed, era) => Zs.hash(Zs.make(s, inputs, { seed, era }).inst);
+  const ab = [h(a, 3), h(b, 3)], ba = [h(b, 3), h(a, 3)].reverse();
+  check('order: two zones made in either order are the same', ab[0] === ba[0] && ab[1] === ba[1], [ab, ba]);
+  check('order: two places on one seed differ', ab[0] !== ab[1]);
+  const Q = new Zs.Queue();
+  Q.want('b', 1, () => Zs.generate(b, inputs, { seed: 3 }));
+  Q.want('a', 0, () => Zs.generate(a, inputs, { seed: 3 }));
+  let slices = 0, worst = 0;
+  for (;;) { const s = Date.now(), more = Q.step(8); worst = Math.max(worst, Date.now() - s); slices++; if (!more) break; }
+  check('order: sliced in a queue (' + slices + ' slices, the longest ' + worst + ' ms), each the same as made alone', Zs.hash(Q.get('a').inst) === ab[0] && Zs.hash(Q.get('b').inst) === ab[1]);
+  check('order: the Iron era of a zone is the same made twice', h(a, 5, 'I') === h(a, 5, 'I'));
+}
+
+// ------------------------------------------------------------ G vs I: the greybox diff
+{
+  let objs = 0, kinds = new Set();
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const res = Zs.make(toy, inputs, { seed, era: 'I' }), d = Zs.diff(res.greybox, res.inst, res.grid);
+    objs += res.objects.length; for (const o of res.objects) kinds.add(o.kind);
+    check(seed + ': I passes zcheck (' + res.objects.length + ' objects, ' + res.repairs + ' repairs)', res.report.ok, res.report.failures);
+    check(seed + ': I holds what G holds inside every reservation', d.length === 0, d.slice(0, 3));
+    check(seed + ': I and G share the route', res.greybox.boxes.filter((b) => b.layer === 'route').every((b, k) => res.inst.boxes[k].a.join() === b.a.join()));
+  }
+  check('G vs I: objects claimed and kept (' + objs + ': ' + [...kinds].join(', ') + ')', objs > 0 && kinds.size >= 2);
+}
+
+// ------------------------------------------------------------ mutation: a careless dresser
+{
+  // the climb's holds and the crux's gap, from the greybox
+  const base = Zs.make(toy, inputs, { seed: 4, era: 'G' }), climb = base.route.parts.find((p) => p.climb), crux = base.route.crux[0];
+  const hold = climb.m.boxes.find((b) => b.kind === 'thin').a, F = crux.F, mid = F.at(crux.m.landing.s0 / 2, 0), y = crux.m.y0;
+  const run = (dresser) => { const res = Zs.make(toy, inputs, { seed: 4, era: 'I', strict: true, dresser }); return { res, d: Zs.diff(res.greybox, res.inst, res.grid) }; };
+  const a = run((ctx) => ctx.raw({ a: [hold[0], hold[1] + 1.4, hold[2] + 1.2, hold[3], hold[4] + 1.4, hold[5] + 1.2], kind: 'thin', role: 'rung' }));
+  check('mutation: a hold beside the climb fails the diff, named', a.d.some((x) => x.src === 'dress:raw'), a.d.slice(0, 2));
+  const b = run((ctx) => ctx.raw({ a: [mid[0] - 0.5, y - 1, mid[1] - 0.5, mid[0] + 0.5, y, mid[1] + 0.5], kind: 'solid', role: 'prop' }));
+  check('mutation: a block in the crux gap fails the diff', b.d.some((x) => x.what === 'cell' && x.src === 'dress:raw'), b.d.slice(0, 2));
+  check('mutation: and zcheck finds the way round the crux', b.res.report.failures.some((f) => /^Z3/.test(f)), b.res.report.failures);
+  const c = run((ctx) => ctx.put([mid[0] - 0.5, y - 1, mid[1] - 0.5, mid[0] + 0.5, y, mid[1] + 0.5], 4));
+  check('mutation: the same block put through the mask is clipped: no diff, and it passes', c.d.length === 0 && c.res.report.ok, [c.d.slice(0, 2), c.res.report.failures]);
+  const g = Zs.make(toy, inputs, { seed: 4, era: 'I', dresser: (ctx) => ctx.raw({ a: [mid[0] - 0.5, y - 1, mid[1] - 0.5, mid[0] + 0.5, y, mid[1] + 0.5], kind: 'solid', role: 'prop' }) });
+  check('mutation: the pipeline repairs it (the dress let go) and passes', g.report.ok && !g.inst.boxes.some((b) => b.src === 'dress:raw'));
+}
+
+// ------------------------------------------------------------ variety
+{
+  const ders = [];
+  for (let seed = 1; seed <= 50; seed++) ders.push(Gr.derive(toy, Zs.streams(seed, toy, 'G', 0).derive));
+  const sigs = new Set(ders.map((d) => d.sig)), verbs = new Set(ders.map((d) => d.tokens.filter((t) => /^X?[A-Z]/.test(t)).join(' ')));
+  let sum = 0, n = 0;
+  for (let i = 0; i < ders.length; i++) for (let j = i + 1; j < ders.length; j++) { sum += Gr.dist(ders[i].tokens, ders[j].tokens); n++; }
+  const splits = ders.filter((d) => d.tokens.includes('<')).length, xs = ders.filter((d) => d.crux.length > 1).length;
+  console.log('   variety: ' + sigs.size + ' derivations, ' + verbs.size + ' verb sequences, edit distance ' + (sum / n).toFixed(2) + ', ' + splits + ' with branches, ' + xs + ' crux splits, crux ' + [...new Set(ders.flatMap((d) => d.crux))].join('/'));
+  check('variety: 30 distinct verb sequences or more over 50 seeds', verbs.size >= 30);
+  check('variety: mean edit distance 0.4 or more', sum / n >= 0.4);
+  check('variety: branches and crux splits both drawn', splits > 5 && xs > 2);
+}
+
+// ------------------------------------------------------------ emit
+{
+  const res = Zs.make(toy, inputs, { seed: 2, era: 'I' }), pieces = Zs.emit(res, {});
+  const cells = pieces.reduce((a, R) => a + (R.occ ? R.occ.filter(Boolean).length : 0), 0), extras = pieces.reduce((a, R) => a + R.extras.length, 0);
+  check('emit: ' + pieces.length + ' pieces, ' + cells + ' cells, ' + extras + ' extras; every piece within 26 m of its site', pieces.length > 2 && cells > 1000 && extras > 20 && pieces.every((R) => Math.max(R.box.x1 - R.x, R.x - R.box.x0, R.box.z1 - R.z, R.z - R.box.z0) < 26 + 24));
+  const W = Zs.world(res);
+  check('emit: into a World, its ledges as zcheck has them', W.ledges.length === PA.ZCheck.world(res.inst).ledges.length);
+}
+
+// ------------------------------------------------------------ the region: look-ahead, budget, generation when idle
+{
+  const TILE = PA.Terrain.TILE, built = [];
+  const T = { summit: { x: 0, y: 10, z: 0 }, start: { x: 0, z: 0, y: 2 }, marks: [], swim: true, placeAt: () => 'harbour', height: () => 0,
+    *tile(tx, tz) { built.push(tx + ',' + tz); yield 0; return { tx, tz, x0: tx * TILE, x1: (tx + 1) * TILE, z0: tz * TILE, z1: (tz + 1) * TILE, y0: -5, y1: 5, boxes: [], extras: [], props: [] }; } };
+  const R = new PA.Region(1, 'haar', { T });
+  R.lookAhead([[200, 0], [216, 0]]);
+  R.update(0, 0, 50);
+  const ahead = built.indexOf(Math.floor(200 / TILE) + ',0'), far = built.findIndex((k) => { const [tx, tz] = k.split(',').map(Number); return R.distTo(tx, tz, 0, 0) >= 16 && tx < 10; });
+  check('region: the route ahead is built after the tiles within 16 m and before the rest', ahead >= 0 && (far < 0 || ahead < far), built.slice(0, 12));
+  R.zoneAt = (x) => x > 100;
+  check('region: 8 ms a frame in a zone, 5 elsewhere', R.budget(150, 0, 5) === 8 && R.budget(0, 0, 5) === 5);
+  R.zones.want('quay', 0, () => Zs.generate(spec('quay'), inputs, { seed: 3 }));
+  let frames = 0;
+  while (!R.zones.get('quay') && frames < 2000) { R.update(0, 0, 8); frames++; }
+  check('region: a zone queued is made while nothing in reach wants building (' + frames + ' frames)', !!R.zones.get('quay') && Zs.hash(R.zones.get('quay').inst) === Zs.hash(Zs.make(spec('quay'), inputs, { seed: 3 }).inst));
+}
+
+console.log(fails ? fails + ' FAILED' : 'all ok', '|', ((Date.now() - t0) / 1000).toFixed(1), 's');
+process.exit(fails ? 1 : 0);
