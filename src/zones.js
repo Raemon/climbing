@@ -330,5 +330,17 @@
     }
   }
 
-  PA.Zones = { GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
+  // Lamps are objects, never route marks (D9): on an iron bracket off a top's side under its edge, out of the line a body
+  // takes across it (d: that line); or on a post of their own
+  function bracket(prop, a, d, o) {
+    const side = (o && o.side) || 1, nx = Math.abs(d[0]) > 0.5 ? 0 : side, nz = Math.abs(d[0]) > 0.5 ? side : 0;
+    const x = nx > 0 ? a[3] : nx < 0 ? a[0] : (a[0] + a[3]) / 2, z = nz > 0 ? a[5] : nz < 0 ? a[2] : (a[2] + a[5]) / 2, y = a[4] - 1.1;
+    prop({ type: 'bits', x, y, z, settle: false, parts: [{ k: 'pole', a: [0, 0.35, 0], b: [nx * 0.8, 0.35, nz * 0.8], r: 0.04, m: 'iron' }, { k: 'pole', a: [0, -0.25, 0], b: [nx * 0.55, 0.35, nz * 0.55], r: 0.03, m: 'iron' }] });
+    prop({ type: 'lamp', x: x + nx * 0.8, y, z: z + nz * 0.8, chain: 0.3, s: (o && o.s) || 1.4, light: (o && o.light) || 'oil', decorHigh: !!(o && o.decorHigh) });
+  }
+  function lampPost(prop, x, y, z, o) {
+    prop({ type: 'bits', x, y, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.5, 0], r: 0.06, m: 'iron' }] });
+    prop({ type: 'lamp', x, y: y + 2.5, z, chain: 0.1, s: (o && o.s) || 1.3, light: (o && o.light) || 'arc', decorHigh: !!(o && o.decorHigh) });
+  }
+  PA.Zones = { bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

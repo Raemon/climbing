@@ -132,7 +132,7 @@
     }
     for (const b of q.inst.boxes) if (b.kind === 'thin') B.thin(b.a, b.role === 'bar' ? 'bar' : 'rung');
     q.stair = ZT().stairOut(B, q, ground, q.place.F);
-    for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') { const a = p.m.boxes[0].a; B.prop({ type: 'lamp', x: (a[0] + a[3]) / 2, y: a[4] + 2.2, z: (a[2] + a[5]) / 2, s: 1.5 }); }
+    for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') Zs.bracket((o) => B.prop(o), p.m.boxes[0].a, ((p.F || p.m.F || {}).d || [1, 0]), { s: 1.5 });
   }
 
   // attach: the T1 places and the Fold as jobs the harbour's tiles pull in (and the finish at the Fold)

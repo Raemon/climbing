@@ -274,7 +274,7 @@
   // a chord from the floor up: a post to be seen, not held (the structure keeps clear of the way's moves)
   const column = (ctx, x, z, y0, y1, m) => { const b = new Bits(x + 0.25, y0, z + 0.25); b.pole([x + 0.25, y0, z + 0.25], [x + 0.25, y1, z + 0.25], 0.22, m === 'lime' || m === 'stone' ? 'stone' : m === 'oxide' || m === 'soot' ? 'dark' : 'iron'); ctx.prop(b.p); };
   // a lamp on a rest
-  const lamps = (ctx, R, light) => { for (const t of R.tops) if (t.p.role === 'rest' || t.p.role === 'in') ctx.prop({ type: 'lamp', x: (t.a[0] + t.a[3]) / 2, y: t.a[4] + 3.4, z: (t.a[2] + t.a[5]) / 2, chain: 0.4, s: 1.4, light: light || 'arc', decorHigh: true }); };
+  const lamps = (ctx, R, light) => { for (const t of R.tops) if (t.p.role === 'rest' || t.p.role === 'in') PA.Zones.bracket((o) => ctx.prop(o), t.a, ((t.p.F || t.p.m.F || {}).d || [1, 0]), { s: 1.4, light: light || 'arc', decorHigh: true }); };
   // the climb's face, and a frame of four chords round it from the floor to the top of the climb
   function tower(ctx, R, m, open) {
     const c = R.climb;

@@ -683,7 +683,7 @@
     }
     q.stair = stairOut(B, q, ground, F);
     // a lamp at the start and over the rest
-    for (const p of q.route.parts) if (p.role === 'in' || p.role === 'rest') { const a = p.m.boxes[0].a; B.prop({ type: 'lamp', x: (a[0] + a[3]) / 2, y: a[4] + 2.2, z: (a[2] + a[5]) / 2, s: 1.6 }); }
+    for (const p of q.route.parts) if (p.role === 'in' || p.role === 'rest') Zs.bracket((o) => B.prop(o), p.m.boxes[0].a, ((p.F || p.m.F || {}).d || [1, 0]), { s: 1.6 });
   }
   // off the way out onto the hill: a stair cut into it (or built down to it), a quarter metre a half-metre step
   function stairOut(B, q, ground, F) {

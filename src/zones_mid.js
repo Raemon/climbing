@@ -329,7 +329,7 @@
       objects,
       dress(ctx) {
         const S = site(ctx.route), r = ctx.r, put = (o, at) => { for (const b of o) ctx.put([at[0] + b[0], at[1] + (b[1] === 0 ? -6 : b[1]), at[2] + b[2], at[0] + b[3], at[1] + b[4], at[2] + b[5]].map((v, k) => (k === 1 || k === 4 ? sy(v) : sn(v))), cel(b[6])); };
-        for (const x of ctx.exits) ctx.prop({ type: 'lamp', x: (x.a[0] + x.a[3]) / 2, y: x.a[4] + 2.6, z: (x.a[2] + x.a[5]) / 2, chain: 0.1, s: 1.3, light: 'arc', decorHigh: true });
+        for (const x of ctx.exits) PA.Zones.lampPost((o) => ctx.prop(o), x.a[0] + 0.25, x.a[4], x.a[2] + 0.25, { decorHigh: true });
         const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put(WORKS[kind](ctx, h), at); return at; };
         if (id === 'gardens') {
           work('tower', r.range(0.6, 0.85), sy(r.range(8, 11)));
@@ -342,7 +342,7 @@
           for (let n = 0; n < 6; n++) { const a2 = spot(S, r.range(S.X0, S.X1), r.range(S.Z0, S.Z1), r); if (a2) put([[0, 0, 0, 4, 0.25, 0.5, 'iron'], [0.5, 0.25, -0.5, 3.5, 1.25, 1, 'rust']], a2); }
         } else if (id === 'incline') {
           const at = work('winding', r.range(0.4, 0.6), sy(r.range(18, 24)));
-          if (at) { ctx.prop({ type: 'smoke', x: at[0] + 6, y: at[1] + 24, z: at[2], h: 40, w: 0.9 }); ctx.prop({ type: 'lamp', x: at[0], y: at[1] + 4, z: at[2] - 3.4, s: 1.6, light: 'tended', decorHigh: true }); }
+          if (at) { ctx.prop({ type: 'smoke', x: at[0] + 6, y: at[1] + 24, z: at[2], h: 40, w: 0.9 }); ctx.prop({ type: 'lamp', x: at[0], y: at[1] + 4, z: at[2] - 3.4, s: 1.6, light: 'oil', decorHigh: true }); }
           // (the steel trestle's posts beside each crux, and the cable over it)
           for (const p of ctx.route.crux) for (const k of [0.2, 0.8]) { const L = p.m.landing, [x, z] = p.F.at(L.s0 * k, 0), y = p.y0 - 12; for (const s2 of [-2.5, 2]) put([[0, 0, 0, 0.5, 12 + 2.5, 0.5, 'iron']], [sn(x + p.F.n[0] * s2), y, sn(z + p.F.n[1] * s2)]); }
         } else if (id === 'woods') {
@@ -473,7 +473,7 @@
   const SHAPES = {
     tank: { shape: (r, h) => { const t = h * 0.62, o = []; for (const u of [-3, 2.4]) for (const v of [-3, 2.4]) o.push([u, 0, v, u + 0.6, t, v + 0.6, 'iron']); o.push([-3.4, t, -3.4, 3.4, t + 0.6, 3.4, 'soot'], [-3.4, t + 0.6, -3.4, 3.4, h, 3.4, 'plate'], [-1, h, -1, 1, h + 0.8, 1, 'soot']); return o; } },
     wheel: { shape: (r, h) => { const o = [[-7, 0, -0.8, -5.4, h * 0.5, 0.8, 'iron'], [5.4, 0, -0.8, 7, h * 0.5, 0.8, 'iron'], [-5.8, h * 0.5, -0.8, -3.8, h * 0.8, 0.8, 'iron'], [3.8, h * 0.5, -0.8, 5.8, h * 0.8, 0.8, 'iron'], [-4.6, h * 0.8, -1, 4.6, h * 0.86, 1, 'iron']]; const c = h * 0.86 + 2.6; o.push([-2.6, c - 2.6, -0.3, -2, c + 2.6, 0.3, 'soot'], [2, c - 2.6, -0.3, 2.6, c + 2.6, 0.3, 'soot'], [-2.6, c + 2, -0.3, 2.6, c + 2.6, 0.3, 'soot'], [-0.3, c - 2, -0.3, 0.3, c + 2, 0.3, 'soot'], [-6, 0, 3, 6, 6, 7, 'brick'], [-5.4, h * 0.25, -0.6, 5.4, h * 0.3, 0.6, 'iron']); return o; }, smoke: (h) => ({ y: 6.5, u: 4 }) },
-    incline: { shape: (r, h) => [[-1.3, 0, -1.3, 1.3, h, 1.3, 'brick'], [-1.6, h - 1, -1.6, 1.6, h, 1.6, 'soot'], [-4, 0, -3, 4, 6, 3, 'brick'], [4, h * 0.16, -1, 30, h * 0.2, 1, 'iron'], [10, 0, -0.5, 10.6, h * 0.16, 0.5, 'iron'], [17, 0, -0.5, 17.6, h * 0.16, 0.5, 'iron'], [24, 0, -0.5, 24.6, h * 0.16, 0.5, 'iron']], smoke: (h) => ({ y: h + 0.5, u: 0 }), glow: (h) => ({ y: 3, u: 4.3, light: 'tended', s: 1.4 }) },
+    incline: { shape: (r, h) => [[-1.3, 0, -1.3, 1.3, h, 1.3, 'brick'], [-1.6, h - 1, -1.6, 1.6, h, 1.6, 'soot'], [-4, 0, -3, 4, 6, 3, 'brick'], [4, h * 0.16, -1, 30, h * 0.2, 1, 'iron'], [10, 0, -0.5, 10.6, h * 0.16, 0.5, 'iron'], [17, 0, -0.5, 17.6, h * 0.16, 0.5, 'iron'], [24, 0, -0.5, 24.6, h * 0.16, 0.5, 'iron']], smoke: (h) => ({ y: h + 0.5, u: 0 }), glow: (h) => ({ y: 3, u: 4.3, light: 'oil', s: 1.4 }) },
     mill: { shape: (r, h) => [[-1, 0, -1, 1, h, 1, 'brick'], [-1.3, h - 2.5, -1.3, 1.3, h - 1.8, 1.3, 'soot'], [-7, 0, -4, 0, 7, 4, 'brick'], [-7, 7, -4, -5, 8.5, 4, 'soot'], [-4.5, 7, -4, -2.5, 8.5, 4, 'soot']], smoke: (h) => ({ y: h + 0.5, u: 0 }) },
     flume: { shape: (r, h) => { const L = 16, o = [[-L, h - 1.4, -1, L, h, 1, 'plate'], [-L, h, -1, L, h + 0.5, -0.7, 'soot']]; for (let u = -L + 1; u < L; u += 5) o.push([u, 0, -0.4, u + 0.6, h - 1.4, 0.4, 'iron'], [u - 1.2, 0, -0.3, u - 0.8, h - 1.4, 0.3, 'iron']); return o; } },
     gauge: { shape: (r, h) => { const o = []; for (let y = 0; y < h; y += 1.5) o.push([-1.6 + ((y / 1.5) % 2) * 0.4, y, -1.6, 1.6 - ((y / 1.5) % 3 === 0 ? 0.6 : 0), y + 1.5, 1.6, 'soot']); o.push([1.6, 0, -0.35, 2.1, h + 1, 0.35, 'plate']); return o; }, glow: (h) => ({ y: 2.2, u: -2.6, light: 'tended', s: 1.2 }) },
