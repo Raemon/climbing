@@ -51,7 +51,7 @@
     c(s0, s1, t0, t1, y0, y1, m, slab) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push(Object.assign({ k: 'c', s0, s1, t0, t1, y0, y1, m: m || 'plate' }, slab ? { slab } : {})); }
     a(s0, s1, t0, t1, y0, y1) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push({ k: 'a', s0, s1, t0, t1, y0, y1 }); }
     t(s0, s1, t0, t1, y0, y1, kind) { this.boxes.push({ k: 't', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'rung' }); }
-    x(s0, s1, t0, t1, y0, y1, kind, sides) { this.boxes.push({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }); }
+    x(s0, s1, t0, t1, y0, y1, kind, sides, m) { this.boxes.push(Object.assign({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }, m ? { m } : {})); }
     // to be seen only: p, q as [s, y, t]
     pole(p, q, r, m) { this.parts.push({ k: 'pole', p, q, r: r || 0.04, m: m || 'iron' }); }
     pbox(s0, s1, t0, t1, y0, y1, m) { this.parts.push({ k: 'box', s0, s1, t0, t1, y0, y1, m: m || 'iron' }); }
@@ -113,15 +113,17 @@
       return qy(o.deck + (o.sheer || 0) * Math.pow(Math.max(0, (u - 0.6) / 0.4), 2) + (o.sheerA || 0) * Math.pow(Math.max(0, (0.25 - u) / 0.25), 2));
     };
     const hb = Math.min(2.5, (o.deck - keel) * 0.45);
-    const half = (sc, y, dk) => {
+    const exact = (sc, y, dk) => {
       const xb = (sc - (s0 + L - bow)) / Math.max(0.5, bow - (o.rake || 0) * (dk - y)), xs = (s0 + stern - sc) / Math.max(0.5, stern - (o.rakeA || 0) * (dk - y));
       const fb = xb > 0 ? Math.max(0, 1 - Math.pow(xb, o.bowP || 2)) : 1, fs = xs > 0 ? Math.sqrt(Math.max(0, 1 - xs * xs)) : 1;
       const g = y >= keel + hb ? 1 : 0.3 + 0.7 * Math.sqrt(Math.max(0, 1 - Math.pow((keel + hb - y) / hb, 2)));
-      return fl(hw * fb * fs * g);
+      return xb >= 1 ? 0 : hw * fb * fs * g;
     };
+    const half = (sc, y, dk) => fl(exact(sc, y, dk));
     const rim = [];
     for (let s = s0; s < s0 + L - 1e-6; s += XZ) {
       const sc = s + XZ / 2, dk = deckAt(sc);
+      if (o.cut !== undefined && s >= o.cut - 1e-6) { rim.push({ s, w: exact(sc, dk - YL / 2, dk), y: dk }); continue; }
       let run = null;
       const flush = () => { if (run) b.c(s, s + XZ, -run.w, run.w, run.y0, run.y1, run.m); run = null; };
       for (let y = keel; y < dk - 1e-6; y += YL) {
@@ -135,7 +137,7 @@
       rim.push({ s, w, y: dk });
       if (o.bulwark && w >= 1) b.c(s, s + XZ, -w, -w + XZ, dk, dk + o.bulwark, o.bulm || o.m), b.c(s, s + XZ, w - XZ, w, dk, dk + o.bulwark, o.bulm || o.m);
     }
-    return { deckAt, half: (sc, y) => half(sc, y, deckAt(sc)), rim, top: Math.max(...rim.map((q) => q.y)) };
+    return { deckAt, half: (sc, y) => half(sc, y, deckAt(sc)), exact: (sc, y) => exact(sc, y, deckAt(sc)), bilge: keel + hb, rim, top: Math.max(...rim.map((q) => q.y)) };
   }
 
   // portholes or windows flush in a face (glazing as cells of glass where the plating was: nothing to hold)
@@ -191,6 +193,67 @@
       for (const n2 of [-1, 1]) out.push(b.ladder('t', n2 * q.w, n2, sc - 0.25, sc + 0.25, -0.45, q.y + (over || 0), { exit: true }));
     }
     return out;
+  }
+  // a round body about (sc, tc): each 0.5 m column across it in runs as wide as rf(y) at its height, in mf(y)
+  function round(b, sc, tc, rf, y0, y1, mf) {
+    const M = typeof mf === 'function' ? mf : () => mf, F = typeof rf === 'function' ? rf : () => rf;
+    let R = 0;
+    for (let y = y0; y < y1 - 1e-6; y += YL) R = Math.max(R, F(y + YL / 2));
+    for (let s = -Math.ceil(R / XZ) * XZ; s < R - 1e-6; s += XZ) {
+      const u = s + XZ / 2;
+      let run = null;
+      const flush = () => { if (run) b.c(sc + s, sc + s + XZ, tc - run.w, tc + run.w, run.y0, run.y1, run.m); run = null; };
+      for (let y = y0; y < y1 - 1e-6; y += YL) {
+        const rr = F(y + YL / 2), w = fl(Math.sqrt(Math.max(0, rr * rr - u * u)) + 0.25), m = M(y + YL / 2);
+        if (w < XZ) { flush(); continue; }
+        if (run && run.w === w && run.m === m) run.y1 = y + YL; else { flush(); run = { w, m, y0: y, y1: y + YL }; }
+      }
+      flush();
+    }
+  }
+  // a wheel standing in the s-y plane, t0..t1 thick, its centre at (sc, cy): a rim th deep, or solid (th 0)
+  function wheel(b, sc, cy, R, th, t0, t1, m) {
+    for (let s = -Math.ceil(R / XZ) * XZ; s < R - 1e-6; s += XZ) {
+      const u = Math.abs(s + XZ / 2), yo = Math.sqrt(Math.max(0, R * R - u * u)), ri = R - th, yi = th && u < ri ? Math.sqrt(ri * ri - u * u) : 0;
+      if (yo < 0.2) continue;
+      if (yi > 0) { b.c(sc + s, sc + s + XZ, t0, t1, qy(cy - yo), qy(cy - yi), m); b.c(sc + s, sc + s + XZ, t0, t1, qy(cy + yi), qy(cy + yo), m); }
+      else b.c(sc + s, sc + s + XZ, t0, t1, qy(cy - yo), qy(cy + yo), m);
+    }
+    for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; b.pole([sc, cy, (t0 + t1) / 2], [sc + Math.cos(a) * (R - th), cy + Math.sin(a) * (R - th), (t0 + t1) / 2], 0.06, 'iron'); }
+  }
+  // a pyramid (or along s a ridge, ws > wt) in layers stepping in 0.5 every rise; returns its top
+  function spire(b, sc, tc, ws, wt, y0, rise, m) {
+    let y = y0;
+    for (; ws >= XZ - 1e-6 && wt >= XZ - 1e-6; ws -= XZ, wt -= XZ) { b.c(sc - ws, sc + ws, tc - wt, tc + wt, y, qy(y + rise), m); y = qy(y + rise); }
+    return y;
+  }
+  // a pitched roof along s over s0..s1, from half-width w at y0, stepping in 0.5 every rise
+  function roof(b, s0, s1, tc, w, y0, rise, m) {
+    let y = y0;
+    for (; w >= XZ - 1e-6; w -= XZ) { b.c(s0, s1, tc - w, tc + w, y, qy(y + rise), m); y = qy(y + rise); }
+    return y;
+  }
+  // a member rising or falling along s, t0..t1 across, its top at yAt(s), h deep: held in thin slices (solid, unseen) and
+  // drawn as one straight beam over them (m: a prop's material)
+  function slant(b, s0, s1, t0, t1, yAt, h, m) {
+    for (let s = s0; s < s1 - 1e-6; s += 0.25) { const z = Math.min(s1, s + 0.25), a = yAt(s), c = yAt(z); b.x(s, z, t0, t1, Math.min(a, c) - h, Math.max(a, c), 'trim', 0); }
+    const a = [s0, yAt(s0) - h / 2, (t0 + t1) / 2], z = [s1, yAt(s1) - h / 2, (t0 + t1) / 2], d = [z[0] - a[0], z[1] - a[1], 0], l = Math.hypot(d[0], d[1]) || 1;
+    b.parts.push({ k: 'obox', p: [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2, a[2]], u: [d[0] / l, d[1] / l, 0], v: [0, 0, 1], hu: l / 2 + 0.05, hv: (t1 - t0) / 2, th: h * Math.abs(d[0] / l), m: m || 'iron' });
+  }
+  // a lattice leg's diagonal bracing in the panels of a face, to be seen
+  function brace(b, axis, e, lo, hi, ys, r) {
+    for (let i = 1; i < ys.length; i++) {
+      const [a, z] = i % 2 ? [lo, hi] : [hi, lo];
+      if (axis === 's') b.pole([e, ys[i - 1], a], [e, ys[i], z], r || 0.04, 'iron'); else b.pole([a, ys[i - 1], e], [z, ys[i], e], r || 0.04, 'iron');
+    }
+  }
+  // girts round a square of legs (half-widths ws, wt) at each height: bands of cells along the faces
+  function girts(b, ws, wt, ys, m, th) {
+    for (const y of ys) {
+      const y1 = qy(y + (th || XZ));
+      b.c(-ws, ws, -wt, -wt + XZ, y, y1, m); b.c(-ws, ws, wt - XZ, wt, y, y1, m);
+      b.c(-ws, -ws + XZ, -wt, wt, y, y1, m); b.c(ws - XZ, ws, -wt, wt, y, y1, m);
+    }
   }
 
   // ------------------------------------------------------------ the catalogue
@@ -489,16 +552,33 @@
   K.ship = (b) => {
     const r = b.r, P = b.P, L = sn(P.L || r.range(40, 60)), hw = P.hw || clamp(W1(L / 7), 7, 9) / 2, deck = qy(P.deck || r.range(5, 7));
     b.wet();
-    const H = hull(b, { L, hw, deck, keel: -3, bow: L / 3, bowP: 1.4, stern: L * 0.12, rake: 0.45, rakeA: 0.6, sheer: 1.25, sheerA: 0.75, m: 'black', boot: ['oxblood', 1], bulwark: 0.5 });
+    const fcS = sn(L * 0.86), fc = qy(r.range(2, 2.5)), sB = sn(L - L / 3);
+    const H = hull(b, { L, hw, deck, keel: -3, bow: L / 3, bowP: 1.4, stern: L * 0.12, rake: 0.45, rakeA: 0.6, sheer: 1.25, sheerA: 0.75, m: 'black', boot: ['oxblood', 1], bulwark: 0.5, cut: sB });
+    // her bow, forward of where she starts to fine, in thin slices (the stem a clean rake, her lines a smooth curve,
+    // narrowing to the bilge), but for the forecastle's bulkhead, a column of cells (its front a lip)
+    for (let s = sB, ds = 0.25; s < L - 1e-6; s += ds) {
+      ds = s >= L - (H.top + 3) * 0.45 ? 0.125 : 0.25;
+      const sc = s + ds / 2, dk = H.deckAt(sc), yb = Math.max(-3, dk - (L - sc) / 0.45), top = dk + (s >= fcS ? fc : 0), wd = H.exact(sc, dk - 0.05);
+      if (wd < 0.05 || (s >= fcS - 1e-6 && s < fcS + XZ - 1e-6)) continue;
+      const yl = Math.min(top, Math.max(yb, H.bilge)), wl = Math.min(wd, Math.max(0.05, H.exact(sc, yl - 0.05)));
+      for (const [a, z, w] of [[yb, yl, wl], [yl, top, wd]]) {
+        if (z - a < 0.05) continue;
+        if (a < 1) b.x(s, s + ds, -w, w, a, Math.min(z, 1), 'plate', 0, 'oxblood');
+        if (z > 1) b.x(s, s + ds, -w, w, Math.max(a, 1), z, 'plate', 0, 'black');
+      }
+    }
+    {
+      const dk = H.deckAt(fcS + 0.25), wd = H.half(fcS + 0.25, dk - 0.1), wl = Math.min(wd, H.half(fcS + 0.25, H.bilge - 0.1));
+      b.c(fcS, fcS + XZ, -wl, wl, -3, H.bilge, 'black'); b.c(fcS, fcS + XZ, -wd, wd, H.bilge, dk + fc, 'black'); b.c(fcS, fcS + XZ, -wl, wl, -3, 1, 'oxblood');
+    }
+    b.pole([L - 0.05, H.deckAt(L) + fc, 0], [L - (H.deckAt(L) + 3) * 0.45 - 0.05, -3, 0], 0.16, 'iron');
     // primer patches on her plating, a line of portholes
     for (let i = 0, n = r.int(2, 4); i < n; i++) {
-      const s = sn(r.range(L * 0.2, L * 0.7)), y = qy(r.range(1.5, deck - 2)), side = r.sign(), len = sn(r.range(1.5, 3)), hh = qy(r.range(1, 2));
+      const s = sn(r.range(L * 0.2, sB - 3)), y = qy(r.range(1.5, deck - 2)), side = r.sign(), len = sn(r.range(1.5, 3)), hh = qy(r.range(1, 2));
       for (let a = s; a < s + len; a += XZ) { const w = H.half(a + 0.25, y + 0.1); b.c(a, a + XZ, side < 0 ? -w : w - XZ, side < 0 ? -w + XZ : w, y, y + hh, 'oxide'); }
     }
-    for (let s = sn(L * 0.2); s < L * 0.75; s += 2) { const y = qy(deck - 1.5), w = H.half(s + 0.25, y + 0.1); b.c(s, s + XZ, -w, -w + XZ, y, y + 0.5, 'glass'); b.c(s, s + XZ, w - XZ, w, y, y + 0.5, 'glass'); }
+    for (let s = sn(L * 0.2); s < sB - XZ; s += 2) { const y = qy(deck - 1.5), w = H.half(s + 0.25, y + 0.1); b.c(s, s + XZ, -w, -w + XZ, y, y + 0.5, 'glass'); b.c(s, s + XZ, w - XZ, w, y, y + 0.5, 'glass'); }
     // the forecastle
-    const fcS = sn(L * 0.86), fc = qy(r.range(2, 2.5));
-    for (const q of H.rim) if (q.s >= fcS && q.w >= XZ) b.c(q.s, q.s + XZ, -q.w, q.w, q.y, q.y + fc, 'black');
     const fcY = H.deckAt(fcS + 0.25) + fc;
     const fw = H.half(fcS + 0.25, fcY - 0.1);
     b.top(fcS, L, -fw, fw, fcY, { y1: H.top + fc });
@@ -653,7 +733,24 @@
     for (const k of [-1, 1]) b.lip('t', k * hw, -k, 0, L, cope, ys);
     // bollards on the coping, keel blocks down the floor
     for (let s = 2; s < L - 1; s += 6) for (const k of [-1, 1]) b.c(s, s + XZ, k < 0 ? -hw - 1.5 : hw + 1, k < 0 ? -hw - 1 : hw + 1.5, cope, cope + 0.5, 'iron');
+    // pale nosings on the altars and the coping's edge, so the steps read from the quay; a wet line down the floor
+    for (let i = 1; i <= steps; i++) {
+      const w = f + (i - 1) * tread, sh = (steps - i + 1) * tread, y = yi(i);
+      b.c(sh, L, -w - XZ, -w, y - YL, y, 'lime'); b.c(sh, L, w, w + XZ, y - YL, y, 'lime'); b.c(sh - XZ, sh, -w, w, y - YL, y, 'lime');
+    }
+    b.c(-rim, L, -hw - 1, -hw, cope - XZ, cope, 'lime'); b.c(-rim, L, hw, hw + 1, cope - XZ, cope, 'lime'); b.c(-1, 0, -hw, hw, cope - XZ, cope, 'lime');
+    b.c(steps * tread, L, -1, 1, floor - YL, floor, 'glass');
     for (let s = steps * tread + 3; s < L - 2; s += 3) { b.c(s, s + 1, -0.5, 0.5, floor, floor + 1, 'oxide'); b.top(s, s + 1, -0.5, 0.5, floor + 1, { verbs: ['V'] }); }
+    // the caisson across its mouth: its walkway a top between the copings, overhanging the basin, rungs under it
+    if (P.caisson !== false) {
+      b.c(L, L + 2, -hw, hw, -1.5, cope - XZ, 'oxide'); b.c(L, L + 2, -hw, hw, -1.5, floor + 1, 'black');
+      b.c(L, L + 3, -hw, hw, cope - XZ, cope, 'iron');
+      b.top(L, L + 3, -hw, hw, cope, { verbs: ['top', 'walk'] });
+      b.bars('t', L + 2.5, -hw + 0.5, hw - 0.5, qy(cope - 0.75), { w: 0.8 });
+      glaze(b, 's', L, -1, -hw + 1, hw - 1, floor + 1.5, cope - 2, { m: 'rust', w: 0.5, h: 0.5, ds: 2, dy: 2 });
+      for (const k of [-1, 1]) b.pole([L + 0.2, cope + 1, k * hw], [L + 2.8, cope + 1, k * hw], 0.03, 'iron');
+      b.pole([L + 0.2, cope + 1, -hw], [L + 0.2, cope + 1, hw], 0.03, 'iron');
+    }
   };
 
   // a caisson: the gate across a dock's mouth, a walkway on its top overhanging the dock, rungs under the overhang
@@ -679,7 +776,7 @@
     let s = bare + 1;
     const gaps = [];
     while (s < L - 3) {
-      if (Math.min(H.half(s + 0.25, kb + 0.1), H.half(s + 0.75, kb + 0.1)) >= XZ) b.c(s, s + 1, -0.5, 0.5, 0, kb, 'stone');
+      if (Math.min(H.half(s + 0.25, kb + 0.1), H.half(s + 0.75, kb + 0.1)) >= XZ) { b.c(s, s + 1, -0.5, 0.5, 0, kb, 'stone'); if (P.bogie) for (const k of [-1, 1]) b.parts.push({ k: 'wheel', p: [s + 0.5, 0.35, k * 0.75], r: 0.35, m: 'iron' }); }
       const g = sn(P.gap || r.range(1.5, 2.5));
       if (s + 1 + g < L - 3) gaps.push([s + 1, s + 1 + g]);
       s += 1 + g;
@@ -698,6 +795,9 @@
     }
     // shores against her bilges
     for (let ss = bare + 2; ss < L - 3; ss += 4) for (const k of [-1, 1]) { const y = kb + 2.5, w = H.half(ss + 0.25, y); b.pole([ss, 0, k * (w + 3)], [ss, y, k * w], 0.1, 'wood'); }
+    // on a launching cradle: poppets up under her bilges off the groundways; or on bogies, rails under her
+    if (P.cradle) for (let ss = bare + 1; ss < L - 2; ss += 1.5) for (const k of [-1, 1]) { const y = kb + 1.75, w = H.half(ss + 0.25, y); b.pole([ss, 0.2, k * 1.75], [ss, y, k * w], 0.14, 'wood'); }
+    if (P.cradle || P.bogie) for (const k of [-1.75, 1.75]) b.pbox(-2, L + 2, k - (P.bogie ? 0.04 : 0.3), k + (P.bogie ? 0.04 : 0.3), 0, P.bogie ? 0.14 : 0.25, P.bogie ? 'iron' : 'wood');
   };
 
   // staging: a scaffold against a face (t = 0, standing out to -t), lifts of boards a catch apart, a hole in each for a
@@ -716,20 +816,36 @@
     }
   };
 
-  // a half-hull in the breakers' yard: a fin of plating, frames on one side (ribs: -1, 0, 1), its top torn ragged
+  // a half-hull in the breakers' yard: one side of a ship cut down her centreline and stood on end. Outboard, her plating:
+  // black topsides over a red boot, rust run down from her seams and ports, her sheer rising to the bow, the stern end torn
+  // away ragged. Inboard on the cut face (ribs: -1, 1; 0 for plating both sides) her frames in red primer, standing out
+  // deeper up to the knees and the deck stringer, so the cut face narrows down to the bilge and has nothing to stand on
   K.halfhull = (b) => {
     const r = b.r, P = b.P, L = sn(P.L || r.range(8, 16)), th = P.th || 1, h = qy(P.h || r.range(4, 12)), ribs = P.ribs !== undefined ? P.ribs : r.pick([-1, 1]), base = P.base !== undefined ? P.base : -1.5;
     if (base < 0) b.wet();
-    const t0 = -th / 2, t1 = th / 2;
-    let lo = 1e9;
+    const t0 = -th / 2, t1 = th / 2, bow = r.sign(), sheer = qy(r.range(0.75, 1.5)), boot = qy(Math.max(base + 0.75, r.range(0.5, 1))), port = qy(h - r.range(1.75, 2.5)), fy = qy(Math.max(base, 0) + (base < 0 ? 0 : 1.5));
+    const outs = ribs < 0 ? [[t1 - XZ, t1]] : ribs > 0 ? [[t0, t0 + XZ]] : [[t0, t0 + XZ], [t1 - XZ, t1]], cut = ribs < 0 ? t0 : t1, k = ribs < 0 ? -1 : 1;
     const tops = [];
     for (let s = 0; s < L - 1e-6; s += XZ) {
-      const u = (s + 0.25) / L, end = Math.min(u, 1 - u), y = qy(h - (end < 0.15 ? (0.15 - end) * h * 2.5 : 0) - (r.chance(0.3) ? 0.25 : 0) - (Math.sin(s * 1.7 + b.seed) > 0.6 ? 0.5 : 0));
-      b.c(s, s + XZ, t0, t1, base, y, (Math.floor(s / 2) + Math.floor(y)) % 4 ? 'rust' : 'black');
-      lo = Math.min(lo, y); tops.push(y);
-      if (ribs && Math.round(s * 2) % 3 === 0) b.c(s, s + XZ, ribs < 0 ? t0 - XZ : t1, ribs < 0 ? t0 : t1 + XZ, base, y, 'rust');
+      const v = bow > 0 ? (s + 0.25) / L : 1 - (s + 0.25) / L, end = 1 - v;
+      const y = qy(h + sheer * Math.pow(Math.max(0, (v - 0.55) / 0.45), 2) - (end < 0.15 ? (0.15 - end) * h * 2.5 : 0) - (Math.sin(s * 1.7 + b.seed) > 0.75 ? 0.5 : 0) - (r.chance(0.25) ? 0.25 : 0));
+      tops.push(y);
+      b.c(s, s + XZ, t0, t1, base, y, 'black');
+      const ip = Math.round(s * 2) % 4 === 1 && port < y - 0.75, streak = ip || r.chance(0.3), sy = ip ? port : qy(y - r.range(0.5, 2)), sl = qy(r.range(1.5, 4));
+      for (const [a, z] of outs) {
+        b.c(s, s + XZ, a, z, base, boot, 'oxide');
+        if (streak && sy - sl > boot) b.c(s, s + XZ, a, z, sy - sl, sy, r.chance(0.7) ? 'rust' : 'oxide');
+        if (ip) b.c(s, s + XZ, a, z, port, port + XZ, 'glass');
+      }
+      if (ribs) {
+        const e = cut, f = (d) => (k < 0 ? [e - d, e] : [e, e + d]);
+        b.c(s, s + XZ, ...(k < 0 ? [t0, t0 + XZ] : [t1 - XZ, t1]), fy, y, 'rust');
+        b.c(s, s + XZ, ...f(XZ), y - XZ, y, 'oxide');
+        if (Math.round(s * 2) % 2 === 0) { b.c(s, s + XZ, ...f(XZ), fy, y, 'oxide'); b.c(s, s + XZ, ...f(1), y - 1.25, y, 'oxide'); }
+      }
     }
-    b.top(0, L, t0 - (ribs < 0 ? XZ : 0), t1 + (ribs > 0 ? XZ : 0), lo, { y1: h, verbs: ['ridge'] });
+    const lo = Math.min(...tops);
+    b.top(0, L, t0 - (ribs < 0 ? 1 : 0), t1 + (ribs > 0 ? 1 : 0), lo, { y1: Math.max(...tops), verbs: ['ridge'] });
     const mid = tops.slice(Math.floor(tops.length * 0.15), Math.ceil(tops.length * 0.85));
     for (const [e, n] of [[t1, 1], [t0, -1]]) if (n !== ribs) b.wall('t', e, n, sn(L * 0.15), sn(L * 0.85), Math.max(0, base), Math.min(...mid), { verbs: ['WR', 'WJ'] });
     if (base < 0) { const i = Math.floor(tops.length / 2); b.ladder('t', ribs > 0 ? t0 : t1, ribs > 0 ? -1 : 1, i * XZ, i * XZ + XZ, -0.45, tops[i], { exit: true }); }
@@ -760,27 +876,53 @@
     return o;
   };
 
-  // a toppled crane: its lattice boom lying from its wrecked cab to a heap of plate, a ridge to walk, battens under it
+  // a toppled crane: its cab crushed on its side at the foot, the lattice boom lying from it broken-backed at a kink and
+  // bent aside, its head over a heap of plate and on out past it, the hook down in the water; what is left of its tower
+  // lying behind. A ridge to walk (both legs of the boom), battens under it to monkey along
   K.toppled = (b) => {
     const r = b.r, P = b.P, L = sn(P.L || r.range(12, 24)), y0 = qy(P.y0 || r.range(3, 6)), y1 = qy(P.y1 !== undefined ? P.y1 : y0 + r.range(0, 3)), w = P.w || 1;
-    const t0 = -w / 2, t1 = w / 2;
-    // the cab at the low end, the heap at the high end
-    b.c(-3, 0.5, -1.5, 1.5, 0, y0 - 0.5, 'yellow');
-    glaze(b, 's', -3, -1, -1, 1, y0 - 2, y0 - 1.25, { w: 1, h: 0.75 });
-    b.top(-3, 0.5, -1.5, 1.5, y0 - 0.5, { verbs: ['H', 'rest'] });
-    b.c(L - 0.5, L + 3, -1.5, 1.5, 0, y1 - 0.5, 'rust');
-    b.top(L - 0.5, L + 3, -1.5, 1.5, y1 - 0.5, { verbs: ['H'] });
-    for (let s = 0; s < L - 1e-6; s += XZ) { const y = qy(y0 + ((y1 - y0) * (s + 0.25)) / L); b.c(s, s + XZ, t0, t1, y - 0.5, y, 'yellow'); }
-    b.top(-3, L + 3, t0, t1, y0, { y1, verbs: ['ridge', 'LJ'] });
-    for (const [lo, hi] of [[-3, 0.5], [L - 0.5, L + 3]]) for (const e of [-1.5, 1.5]) b.lip('t', e, Math.sign(e), lo, hi, lo < 0 ? y0 - 0.5 : y1 - 0.5, 0);
-    // the bottom chords hung a metre under, battens across them a stride apart
-    const by = (s) => qy(y0 + ((y1 - y0) * s) / L) - 1.25;
-    const R = b.role('bar', { axis: 's', c: 0, lo: 1, hi: 1, y: by(1), y1: by(L - 1), pitch: PITCH, w, verbs: ['Ba'] });
-    for (let s = 1; s <= L - 1; s += PITCH) { const y = by(s) + 0.06; b.t(s - 0.04, s + 0.04, t0, t1, y - 0.06, y); R.hi = s; }
-    for (const t of [t0, t1]) b.pole([0.5, by(0.5) + 0.03, t], [L - 0.5, by(L - 0.5) + 0.03, t], 0.04, 'yellow');
-    for (let s = 0.5; s < L - 1; s += 1.5) for (const t of [t0 - 0.02, t1 + 0.02]) b.pole([s, by(s), t], [s + 1.5, by(s + 1.5) + 0.75, t], 0.03, 'iron');
-    // what is left of its tower, lying
-    for (const k of [-0.6, 0.6]) b.pole([-3, 0.3, k - 2], [-12, 0.3, k - 6], 0.15, 'yellow');
+    const t0 = -w / 2, t1 = w / 2, K0 = sn(L * r.range(0.45, 0.6)), yK = qy(Math.max(2.75, Math.min(y0, y1) - r.range(1, 2))), dt = P.kink !== undefined ? P.kink : r.sign() * r.pick([1, 1.5]), tip = L + sn(r.range(3.5, 5));
+    const yAt = (s) => qy(s < K0 ? y0 + ((yK - y0) * s) / K0 : yK + ((y1 - yK) * (s - K0)) / (L - K0)), tAt = (s) => (s < K0 ? 0 : s < K0 + 1.5 ? sn((dt * (s - K0 + XZ)) / 2) : dt);
+    // the cab on its side: its roof now a wall (black), its side windows looking at the sky, one corner stove in
+    b.c(-4, 0.5, -2, 2, 0, y0 - 0.5, 'yellow');
+    b.c(-4, 0.5, -2, -1.5, 0, y0 - 0.5, 'black');
+    for (const s of [-3.5, -2]) b.c(s, s + 1, -1, 0.5, y0 - 0.75, y0 - 0.5, 'glass');
+    glaze(b, 's', -4, -1, -1, 1, 0.75, y0 - 1.5, { w: 0.5, h: 1.5, ds: 1 });
+    b.a(-1.5, 0.5, -2, -0.5, y0 - 1.5, y0 - 0.5);
+    b.top(-4, 0.5, -2, 2, y0 - 1.5, { y1: y0 - 0.5, verbs: ['H', 'rest'] });
+    // the heap of scrap plate the head came down on, in two courses
+    const hy = qy((y1 - 0.5) / 2);
+    b.c(L - 1, L + 3.5, -2.5 + dt, 2.5 + dt, 0, hy, 'oxide'); b.c(L - 0.5, L + 3, -1.5 + dt, 1.5 + dt, hy, y1 - 0.5, 'rust');
+    for (let y = 0.5; y < hy; y += 0.75) b.c(L - 1, L + 3.5, -2.5 + dt, 2.5 + dt, y, y + YL, 'black');
+    b.top(L - 1, L + 3.5, -2.5 + dt, 2.5 + dt, hy, { y1: y1 - 0.5, verbs: ['H'] });
+    for (const k of [-1, 1]) { b.lip('t', k * 2, k, -4, 0.5, y0 - 0.5, 0); b.lip('t', k * 1.5 + dt, k, L - 0.5, L + 3, y1 - 0.5, hy); b.lip('t', k * 2.5 + dt, k, L - 1, L + 3.5, hy, 0); }
+    // the boom: its top chords a ridge, stepping up to the kink and down from it, jogged aside there
+    for (let s = 0; s < tip - 1e-6; s += XZ) { const y = yAt(Math.min(s + 0.25, L)), t = tAt(s); b.c(s, s + XZ, t0 + t, t1 + t, y - 0.5, y, 'yellow'); }
+    const seg = (a, z) => { let lo = 1e9, hi = -1e9, ta = 1e9, tz = -1e9; for (let s = a; s < z - 1e-6; s += XZ) { const y = yAt(Math.min(s + 0.25, L)); lo = Math.min(lo, y); hi = Math.max(hi, y); ta = Math.min(ta, tAt(s)); tz = Math.max(tz, tAt(s)); } b.top(a, z, t0 + ta, t1 + tz, lo, { y1: hi, verbs: ['ridge', 'LJ'] }); };
+    seg(0, K0); seg(K0, K0 + 1.5); seg(K0 + 1.5, tip);
+    // the bottom chords hung a metre under, battens across a stride apart, either leg
+    const by = (s) => yAt(s) - 1.25;
+    for (const [a, z, c] of [[1, K0 - 0.75, 0], [K0 + 2.25, L - 1, dt]]) {
+      if (z - a < 1.5) continue;
+      const R = b.role('bar', { axis: 's', c, lo: a, hi: a, y: by(a) + 0.06, y1: by(z) + 0.06, pitch: PITCH, w, verbs: ['Ba'] });
+      for (let s = a; s <= z + 1e-6; s += PITCH) { const y = by(s) + 0.06; b.t(s - 0.04, s + 0.04, c + t0, c + t1, y - 0.06, y); R.hi = s; }
+      R.y1 = by(R.hi) + 0.06;
+      for (const t of [t0, t1]) b.pole([a - 0.5, by(a - 0.5) + 0.03, c + t], [z + 0.5, by(z + 0.5) + 0.03, c + t], 0.05, 'clay');
+      for (let s = a - 0.5; s < z; s += 1.5) for (const t of [t0 - 0.02, t1 + 0.02]) { b.pole([s, by(s), c + t], [s + 0.75, yAt(s + 0.75) - 0.5, c + t], 0.04, 'clay'); b.pole([s + 0.75, yAt(s + 0.75) - 0.5, c + t], [s + 1.5, by(s + 1.5), c + t], 0.04, 'clay'); }
+    }
+    // the kink: its chords torn and buckled out
+    for (const t of [t0 - 0.05, t1 + 0.05]) { b.pole([K0 - 1, by(K0 - 1), t], [K0 + 0.4, yK - 2.2, t * 2.5 + dt * 0.4], 0.07, 'clay'); b.pole([K0 + 2, by(K0 + 2), t + dt], [K0 + 0.6, yK - 2, t * 2.5 + dt * 0.6], 0.07, 'clay'); }
+    // its head sheave, the fall down past the heap to the hook in the water
+    b.parts.push({ k: 'wheel', p: [tip - 0.5, yAt(L) + 0.1, dt + t1 + 0.1], r: 0.6, m: 'iron' });
+    b.pole([tip - 0.3, yAt(L) - 0.4, dt], [tip + 0.6, -0.2, dt + 0.3], 0.025, 'rope');
+    b.pbox(tip + 0.3, tip + 0.9, dt, dt + 0.6, -0.7, -0.1, 'clay'); b.pole([tip + 0.6, -0.7, dt + 0.3], [tip + 0.9, -1.2, dt + 0.5], 0.06, 'iron');
+    // what is left of its tower, lying behind the cab: four chords, lacing between
+    const ta = -2.5, tb = ta - 2, s0 = -4.5, s1 = s0 - sn(r.range(7, 10));
+    for (const [t, y] of [[ta, 0.3], [tb, 0.3], [ta, 2.3], [tb, 2.3]]) b.pole([s0, y, t], [s1, y, t - 1], 0.2, 'clay');
+    for (let s = s0, k = 0; s > s1; s -= 1.5, k++) { const f = (s - s0) / (s1 - s0); b.pole([s, 0.3, ta - f], [s - 1.5, 2.3, ta - f], 0.08, 'clay'); b.pole([s, k % 2 ? 0.3 : 2.3, tb - f], [s - 1.5, k % 2 ? 2.3 : 0.3, tb - f], 0.08, 'clay'); b.pole([s, 2.3, ta - f], [s, 2.3, tb - f], 0.08, 'clay'); b.pole([s, 0.3, ta - f], [s, 0.3, tb - f], 0.08, 'clay'); }
+    // the cab's apex frame and slewing ring, lying out from its side
+    b.parts.push({ k: 'wheel', p: [-1.75, 1.6, 2.1], r: 1.4, m: 'iron' });
+    for (const s of [-3.5, 0]) b.pole([s, 0.4, 2], [-1.75, 2.6, 4.5], 0.1, 'clay');
   };
 
   // a cutting shed: plate on a brick plinth, a low-pitched roof, shutters at both ends rolled down to a crawl under a hood
@@ -913,6 +1055,12 @@
     b.top(-1.5, 1.5, -1, 1.5, H, { rest: true, verbs: ['rest'] });
     b.lamp(0, H + 1.4, 0, 'arc');
     b.pole([0, H, 0], [0, H + 1.3, 0], 0.05, 'iron');
+    // an anemometer's head: a post up off the platform, its cups spinning, a vane
+    if (P.cups) {
+      b.x(-0.2, 0.2, 0.3, 0.7, H, H + 2.75, 'post', 0);
+      for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, c = Math.cos(a) * 0.9, d = 0.5 + Math.sin(a) * 0.9; b.pole([0, H + 2.6, 0.5], [c, H + 2.6, d], 0.03, 'iron'); b.pbox(c - 0.15, c + 0.15, d - 0.15, d + 0.15, H + 2.45, H + 2.75, 'iron'); }
+      b.pole([0, H + 2.75, 0.5], [0, H + 3.4, 0.5], 0.03, 'iron'); b.pole([-0.6, H + 3.3, 0.5], [0.6, H + 3.3, 0.5], 0.03, 'iron'); b.pbox(-0.7, -0.4, 0.45, 0.55, H + 3.15, H + 3.45, 'iron');
+    }
     void w;
   };
 
@@ -942,13 +1090,35 @@
     for (const t of [0, w]) { b.pole([0, 1, t], [L, dy + 1, t], 0.03, 'iron'); for (let s = 0; s <= L; s += 1) b.pole([s, (dy * s) / L, t], [s, (dy * s) / L + 1, t], 0.02, 'iron'); }
   };
 
-  // a slipway: a ramp of stone into the sea, groundways on it, a way out of the water up it
+  // a slipway: a long ramp of stone out of the sea to a head at the quay, two tarred groundways up it, a hull on her
+  // cradle of blocks and shores part way up (stern to the water), the winch house on the head, its wire down to her
   K.slipway = (b) => {
-    const r = b.r, P = b.P, L = sn(P.L || r.range(20, 40)), W = W1(P.W || r.range(8, 12)), top = qy(P.top || 2.5), hw = W / 2, toe = -1.5;
-    for (let s = 0; s < L - 1e-6; s += XZ) { const y = qy(toe + ((top - toe) * (s + 0.25)) / L); b.c(s, s + XZ, -hw, hw, -2, y, 'stone'); }
-    b.top(0, L, -hw, hw, toe, { y1: top, verbs: ['walk', 'exit'] });
+    const r = b.r, P = b.P, L = sn(P.L || r.range(30, 44)), hw = W1(P.W || r.range(10, 14)) / 2, top = qy(P.top || r.range(3, 4)), toe = -1.5, hd = sn(P.head || r.range(6, 8));
+    const yAt = (s) => qy(toe + ((top - toe) * (s + 0.25)) / L), gw = [[-2.5, -1.5], [1.5, 2.5]];
+    for (let s = 0; s < L - 1e-6; s += XZ) {
+      const y = yAt(s);
+      b.c(s, s + XZ, -hw, hw, -2, y, 'stone');
+      if (Math.round(s * 2) % 6 === 0) b.c(s, s + XZ, -hw, hw, y - YL, y, 'lime');
+      for (const [a, z] of gw) b.c(s, s + XZ, a, z, y - YL, y, 'black');
+    }
+    b.c(L, L + hd, -hw, hw, -2, top, 'stone'); b.c(L, L + hd, -hw, hw, top - YL, top, 'lime');
+    b.top(0, L + hd, -hw, hw, toe, { y1: top, verbs: ['walk', 'exit'] });
     b.role('exit', { kind: 'slipway', s0: 0, s1: L, t0: -hw, t1: hw, y: 0 });
-    for (const t of [-2, 1.5]) for (let s = 0; s < L - 1e-6; s += 2) { const y = qy(toe + ((top - toe) * (s + 1)) / L); b.pbox(s, s + 2, t, t + 0.5, y, y + 0.12, 'wood'); }
+    for (const [e, n] of [[-hw, -1], [hw, 1]]) b.lip('t', e, n, L, L + hd, top, null, { verbs: ['C'] });
+    b.lip('s', L + hd, 1, -hw, hw, top, null, { verbs: ['C'] });
+    // the hull on the ways, her keel level on blocks that stand taller down the slope, narrowing down to them
+    if (P.hull !== false) {
+      const hl = sn(Math.min(L * 0.55, r.range(14, 20))), h1 = sn(L - 2), h0 = h1 - hl, kb = qy(yAt(h1) + 0.75), hwh = r.pick([2.5, 3]), dk = qy(kb + r.range(4.5, 6));
+      const H = hull(b, { s0: h0, L: hl, hw: hwh, deck: dk, keel: kb, bow: hl * 0.3, stern: 2, rake: 0.8, rakeA: 0.3, sheer: 0.5, m: P.m || r.pick(['black', 'oxide', 'plate']), boot: ['oxblood', kb + 1.25], bulwark: 0.5 });
+      for (let s = h0 + 2; s < h1 - 2; s += 2.5) if (Math.min(H.half(s + 0.25, kb + 0.1), H.half(s + 0.75, kb + 0.1)) >= XZ) b.c(s, s + 1, -0.5, 0.5, -1, kb, 'oxide');
+      b.top(h0, h1, -hwh, hwh, H.deckAt(h0 + hl / 2), { y1: H.top + 0.5, verbs: ['top', 'LJ'] });
+      for (let s = h0 + 2; s < h1 - 2; s += 3) for (const k of [-1, 1]) { const y = kb + 1.75, w = H.half(s + 0.25, y); b.pole([s, yAt(s), k * (w + 2.5)], [s, y, k * w], 0.12, 'wood'); }
+      for (let s = h0 + 1; s < h1 - 1; s += 1.5) for (const [a, z] of gw) b.pole([s, yAt(s) + 0.1, (a + z) / 2], [s, kb + 0.6, Math.sign(a) * 1.2], 0.1, 'wood');
+      b.pole([h1 - 1, H.deckAt(h1) - 0.3, 0], [L + hd - 2, top + 1.2, 0], 0.03, 'rope');
+    }
+    // the winch house on the head, its drum to be seen through the door
+    house(b, L + hd - 4.5, L + hd - 0.5, -hw + 1, -hw + 4, top, 2.75, { m: 'black', base: top, windows: false });
+    b.c(L + hd - 4.5, L + hd - 4, -hw + 1.5, -hw + 3.5, top, top + 2, 'glass');
     b.wet();
   };
 
@@ -983,6 +1153,322 @@
     for (const [s, t] of [[-0.6, 0.2], [1.2, 0.4], [0.3, 1.3]]) b.pole([s, -1, t], [s + 0.1, top - r.range(0.4, 1.5), t], 0.14, 'wood');
   };
 
+  // ------------------------------------------------------------ landmarks: the anchors the planner names, big and read from afar
+  // a lighthouse: a round tower tapering from a straight foot, banded, a gallery round its head, the lamp room, a cap
+  K.lighthouse = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(12, 14)), R0 = P.R || r.pick([2.5, 3]), R1 = R0 - r.pick([0.75, 1]), band = P.band !== undefined ? P.band : r.chance(0.6), m2 = r.pick(['oxblood', 'black']);
+    const rf = (y) => (y < 4.5 ? R0 : R0 - ((R0 - R1) * (y - 4.5)) / (H - 4.5));
+    round(b, 0, 0, rf, 0, H, (y) => (y < 1.5 ? 'stone' : band && Math.floor((y - 1.5) / 3) % 2 ? m2 : 'pale'));
+    b.c(-R0, -R0 + XZ, -0.5, 0.5, 0, 2.25, 'black');
+    for (let y = 5.5, k = 0; y < H - 2; y += 3, k++) { const w = fl(rf(y) + 0.25), t = k % 2 ? -w : w - XZ; b.c(0, XZ, t, t + XZ, y, y + 0.75, 'glass'); }
+    round(b, 0, 0, R1 + 0.75, H, H + 0.5, 'black');
+    for (let k = 0; k < 12; k++) { const a = (k * Math.PI) / 6, c = Math.cos(a) * (R1 + 0.6), d = Math.sin(a) * (R1 + 0.6); b.pole([c, H + 0.5, d], [c, H + 1.5, d], 0.03, 'iron'); b.pole([c, H - 1.2, d * 0.7], [c * 0.8, H, d * 0.8], 0.06, 'iron'); }
+    round(b, 0, 0, 1.5, H + 0.5, H + 2.5, 'glass');
+    for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; b.pole([Math.cos(a) * 1.55, H + 0.5, Math.sin(a) * 1.55], [Math.cos(a) * 1.55, H + 2.5, Math.sin(a) * 1.55], 0.04, 'iron'); }
+    round(b, 0, 0, (y) => 1.9 - (y - H - 2.5) * 0.95, H + 2.5, H + 4, 'black');
+    b.pole([0, H + 4, 0], [0, H + 5.5, 0], 0.05, 'iron'); b.pole([0, H + 5.2, -0.6], [0, H + 5.2, 0.6], 0.03, 'iron');
+    b.lamp(0, H + 1.5, 0, 'oil');
+  };
+
+  // a clock tower: a square brick shaft, quoins, string courses, a clock on each face, a belfry of louvres, a cornice
+  // and a spire
+  K.clocktower = (b) => {
+    const r = b.r, P = b.P, w = P.w || r.pick([2.5, 3]), H = qy(P.H || r.range(17, 21)), sp = qy(P.spire || r.range(7, 9)), cy = H - 8, cr = w - 1;
+    b.c(-w, w, -w, w, 0, H, 'brick');
+    b.c(-w, w, -w, w, 0, 1.5, 'soot');
+    for (let y = 1.5; y < H - 1; y += 1) for (const [s, t] of [[-w, -w], [w - XZ, -w], [-w, w - XZ], [w - XZ, w - XZ]]) b.c(s, s + XZ, t, t + XZ, y, y + 0.5, 'lime');
+    for (const y of [qy(H * 0.3), H - 5.5]) b.c(-w - XZ, w + XZ, -w - XZ, w + XZ, y, y + 0.5, 'soot');
+    b.c(-w, -w + XZ, -XZ, XZ, 0, 2.75, 'black');
+    for (const [axis, e, n] of [['s', -w, -1], ['s', w, 1], ['t', -w, -1], ['t', w, 1]]) {
+      const cut = n > 0 ? [e - XZ, e] : [e, e + XZ], out = n > 0 ? [e, e + XZ] : [e - XZ, e];
+      const put = (a0, a1, y0, y1, m, o) => (axis === 's' ? b.c((o || cut)[0], (o || cut)[1], a0, a1, y0, y1, m) : b.c(a0, a1, (o || cut)[0], (o || cut)[1], y0, y1, m));
+      put(-0.5, 0.5, qy(H * 0.3) + 1.5, qy(H * 0.3) + 3.5, 'glass');
+      for (const a of [-1.5, 0.5]) put(a, a + 1, H - 4.5, H - 1.25, 'black');
+      // the clock: a pale dial standing out of the face, its hands
+      for (let a = -cr; a < cr - 1e-6; a += XZ) { const u = a + 0.25, hh = Math.sqrt(Math.max(0, cr * cr - u * u)) + 0.15; put(a, a + XZ, qy(cy - hh), qy(cy + hh), 'pale', out); }
+      const f = e + n * 0.55, at = (a, y) => (axis === 's' ? [f, y, a] : [a, y, f]);
+      b.pole(at(0, cy), at(0, cy + cr * 0.8), 0.06, 'iron'); b.pole(at(0, cy), at(cr * 0.55, cy - cr * 0.3), 0.07, 'iron');
+    }
+    b.c(-w - XZ, w + XZ, -w - XZ, w + XZ, H, H + 0.5, 'soot');
+    const st = Math.round(w / XZ), top = spire(b, 0, 0, w, w, H + 0.5, Math.max(YL, qy(sp / st)), 'slate');
+    b.pole([0, top, 0], [0, top + 2, 0], 0.06, 'iron'); b.pole([-0.6, top + 1.6, 0], [0.6, top + 1.6, 0], 0.03, 'iron');
+    for (const [axis, e, n] of [['s', -w, -1], ['s', w, 1], ['t', -w, -1], ['t', w, 1]]) if (!(axis === 's' && n < 0)) b.wall(axis, e, n, -w, w, 0, qy(H * 0.3));
+  };
+
+  // a chapel's nave: stone walls between buttresses, lancets, a steep slated roof between coped gables, a chancel east
+  // of it lower and narrower, a bellcote on the west gable
+  K.nave = (b) => {
+    const r = b.r, P = b.P, L = sn(P.L || r.range(13, 17)), hw = P.hw || r.pick([4, 4.5]), eave = qy(P.eave || r.range(5.5, 6.5)), cl = sn(P.cl || r.range(4, 6)), ch = hw - 1.5, ce = qy(eave - 1), pitch = 0.75;
+    b.c(0, L, -hw, hw, 0, eave, 'stone'); b.c(L, L + cl, -ch, ch, 0, ce, 'stone');
+    const nb = Math.max(3, Math.round(L / 3.5));
+    for (let i = 0; i <= nb; i++) {
+      const s = sn((i * (L - XZ)) / nb);
+      for (const k of [-1, 1]) b.c(s, s + XZ, k < 0 ? -hw - XZ : hw, k < 0 ? -hw : hw + XZ, 0, eave - 1, 'stone');
+      if (i < nb) { const m = sn((((i + 0.5) * (L - XZ)) / nb)); for (const k of [-1, 1]) { const t = k < 0 ? -hw : hw - XZ; b.c(m - 0.5, m + 0.5, t, t + XZ, 1.5, 4, 'glass'); b.c(m, m + XZ, t, t + XZ, 4, 4.5, 'glass'); } }
+    }
+    const ridge = roof(b, XZ, L - XZ, 0, hw + XZ, eave, pitch, 'slate');
+    for (const s of [0, L - XZ]) roof(b, s, s + XZ, 0, hw, eave, pitch, 'lime');
+    roof(b, L, L + cl + XZ, 0, ch + XZ, ce, pitch, 'slate');
+    b.c(0, XZ, -1, 1, 0, 2.5, 'black'); b.c(0, XZ, -0.5, 0.5, 2.5, 3, 'black');
+    for (let a = -1; a < 1; a += XZ) { const u = a + 0.25, hh = Math.sqrt(1 - u * u); b.c(0, XZ, a, a + XZ, qy(eave + 1.5 - hh), qy(eave + 1.5 + hh), 'glass'); }
+    b.c(L + cl - XZ, L + cl, -0.5, 0.5, 1.5, 4, 'glass');
+    // the bellcote: a little gable of its own on the west gable's apex, open, its bell, a cross
+    const by = qy(ridge - 1.5);
+    b.c(0, 1, -1, 1, by, by + 3.5, 'lime'); b.a(0, 1, -0.5, 0.5, by + 1.5, by + 3);
+    b.pbox(0.3, 0.7, -0.3, 0.3, by + 2.1, by + 2.8, 'iron');
+    const bt = roof(b, -0.5, 1.5, 0, 1.5, by + 3.5, 0.5, 'slate');
+    b.pole([0.5, bt, 0], [0.5, bt + 1.5, 0], 0.06, 'iron'); b.pole([0.5, bt + 1.1, -0.4], [0.5, bt + 1.1, 0.4], 0.05, 'iron');
+  };
+
+  // a pithead headframe: four legs up to the sheave deck, girts and bracing between, raking back-legs down to the
+  // winding house (or footings of their own), the sheave wheels on its head, big and open; the winding house behind
+  K.headframe = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(17, 20)), R = P.R || r.pick([2.5, 3]), house = P.house !== undefined ? P.house : r.chance(0.5), m = P.m || r.pick(['black', 'oxide']);
+    const B = sn(P.B || H * r.range(0.45, 0.55)), ws = 1.5, wt = 2;
+    for (const s of [-ws, ws - 1]) for (const t of [-wt, wt - 1]) b.c(s, s + 1, t, t + 1, 0, H, m);
+    const gy = []; for (let y = 5; y < H - 1; y += 4) gy.push(y);
+    girts(b, ws, wt, gy, m);
+    for (const [axis, e, lo, hi] of [['s', -ws - 0.02, -wt, wt], ['s', ws + 0.02, -wt, wt], ['t', -wt - 0.02, -ws, ws], ['t', wt + 0.02, -ws, ws]]) brace(b, axis, e, lo, hi, [0, ...gy, H], 0.05);
+    b.c(-ws - 1, ws + 1, -wt - XZ, wt + XZ, H, H + 0.5, 'iron');
+    // the sheaves: two wheels side by side on bearings, their ropes down the shaft and back to the drum
+    const cy = H + 0.5 + R, wheels = P.wheels || r.pick([1, 2]), tw = wheels === 2 ? [[-1.5, -1], [1, 1.5]] : [[-0.5, 0.5]];
+    for (const [t0, t1] of tw) wheel(b, 0, cy, R, XZ, t0, t1, 'black');
+    for (const t of [-wt, wt - XZ]) b.c(-XZ, XZ, t, t + XZ, H + 0.5, qy(cy + 0.5), 'iron');
+    b.pole([0, cy, -wt], [0, cy, wt], 0.12, 'iron');
+    for (const [t0, t1] of tw) { const tc = (t0 + t1) / 2; b.pole([R, cy, tc], [R, 0, tc], 0.03, 'rope'); b.pole([0, cy + R, tc], [-B - 2, (house ? 5 : 3), tc * 0.5], 0.03, 'rope'); }
+    b.pbox(R - 0.7, R + 0.7, -0.7, 0.7, 1, 3, 'iron');
+    // the back-legs, raking from the head down behind it
+    const foot = house ? qy(P.eave || 6) + 1 : 5;
+    for (const t of [-wt, wt - XZ]) slant(b, -B, -ws, t, t + XZ, (s) => foot + ((H - foot) * (s + B)) / (B - ws), 0.6);
+    if (!house) for (const t of [-wt - XZ, wt - XZ]) b.c(-B - XZ, -B + XZ, t, t + 1, 0, foot, 'stone');
+    else {
+      const e = qy(P.eave || 6), h0 = -B - sn(r.range(6, 8)), h1 = -B + 2, hw = 3.5;
+      b.c(h0, h1, -hw, hw, 0, e, 'brick');
+      for (let s = h0 + 1; s < h1 - 1; s += 2) for (const t of [-hw, hw - XZ]) b.c(s, s + 1, t, t + XZ, 1.5, 4, 'glass');
+      b.c(h1 - XZ, h1, -1, 1, 0, 3, 'black');
+      const rd = roof(b, h0 - XZ, h1 + XZ, 0, hw + XZ, e, XZ, 'slate');
+      b.c(h0 + 1, h0 + 2, -0.5, 0.5, e, rd + 4, 'brick'); b.c(h0 + 0.5, h0 + 2.5, -1, 1, rd + 3.5, rd + 4, 'soot');
+      b.parts.push({ k: 'smoke', p: [h0 + 1.5, rd + 4, 0] });
+      for (const t of [-hw, hw]) b.wall('t', t, Math.sign(t), h0, h1, 0, e);
+    }
+    b.lamp(0, H + 0.8, wt + 0.3, 'arc');
+  };
+
+  // a tunnel mouth: a stone face with a round arch through it, a ring of voussoirs and a keystone, a coping over, wing
+  // walls either side, the cable's rails running in
+  K.portal = (b) => {
+    const r = b.r, P = b.P, hw = sn(P.W || r.range(9, 11)) / 2, H = qy(P.H || r.range(8, 9.5)), D = sn(P.D || r.range(3, 5)), ow = P.ow || r.pick([2.5, 3]), sp = qy(P.spring || r.range(2.5, 3.5)), wing = sn(P.wing || r.range(2.5, 3.5));
+    const S = sn(hw);
+    for (let s = -S; s < S - 1e-6; s += XZ) {
+      const u = Math.abs(s + XZ / 2), lo = u < ow ? qy(sp + Math.sqrt(ow * ow - u * u)) : 0, ring = u < ow + 1 ? qy(sp + Math.sqrt(Math.max(0, (ow + 1) * (ow + 1) - u * u))) : 0;
+      b.c(s, s + XZ, 0, D, lo, H - XZ, 'stone');
+      if (ring) b.c(s, s + XZ, 0, XZ, Math.max(lo, u >= ow ? sp : lo), ring + (u < 0.5 ? 0.5 : 0), 'lime');
+      if (u >= ow && u < ow + 1) b.c(s, s + XZ, 0, XZ, 0, sp, 'lime');
+    }
+    b.c(-S - XZ, S + XZ, -XZ, D, H - XZ, H, 'soot');
+    b.c(-1, 1, 0, XZ, H - 2, H - 1.25, 'pale');
+    for (const k of [-1, 1]) { const a = k < 0 ? -S - wing : S, z = k < 0 ? -S : S + wing; b.c(a, z, 0, 1, 0, 4.75, 'stone'); b.c(a, z, -0.5, 1, 4.75, 5, 'soot'); }
+    for (const k of [-0.75, 0.75]) b.pbox(k - 0.04, k + 0.04, -6, D + 2, 0, 0.14, 'iron');
+    for (let t = -6; t < D + 2; t += 2.5) b.pole([0, 0.2, t], [0, 0.2, t + 0.3], 0.12, 'iron');
+    b.pole([0, 0.3, -8], [0, 0.3, D + 2], 0.02, 'rope');
+    for (const k of [-1, 1]) b.wall('t', 0, -1, k < 0 ? -S : ow + 1, k < 0 ? -ow - 1 : S, 0, H - 1);
+  };
+
+  // a spoil-tip gantry: a square trestle of four legs braced, a hopper on its head narrowing down to its spout, a deck,
+  // and the tip road running off it on a girder with a tub on its end
+  K.tipgantry = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(9, 11)), ws = P.ws || r.pick([3, 3.5]), wt = P.wt || r.pick([2.5, 3]), run = sn(P.run || r.range(4, 6)), m = 'black';
+    for (const s of [-ws, ws - 1]) for (const t of [-wt, wt - 1]) b.c(s, s + 1, t, t + 1, 0, H, m);
+    const gy = [5, qy((5 + H) / 2)];
+    girts(b, ws, wt, gy, 'iron');
+    for (const [axis, e, lo, hi] of [['s', -ws - 0.02, -wt, wt], ['s', ws + 0.02, -wt, wt], ['t', -wt - 0.02, -ws, ws], ['t', wt + 0.02, -ws, ws]]) brace(b, axis, e, lo, hi, [0, ...gy, H], 0.06);
+    b.c(-ws - XZ, ws + XZ, -wt - XZ, wt + XZ, H, H + XZ, 'iron');
+    // the hopper, wider every course up, hollow
+    let w = 1.5, y = H + XZ;
+    for (; w <= Math.min(ws, wt) + 0.5 + 1e-6; w += XZ, y = qy(y + 0.75)) { b.c(-w, w, -w, w, y, qy(y + 0.75), 'oxide'); if (w > 1.5) b.a(-w + 1, w - 1, -w + 1, w - 1, y, qy(y + 0.75)); }
+    w -= XZ;
+    b.c(-w, w, -w, -w + XZ, y - 0.5, y, 'black'); b.c(-w, w, w - XZ, w, y - 0.5, y, 'black');
+    b.c(-XZ, XZ, -XZ, XZ, H - 2, H, 'oxide');
+    // the tip road off the deck, on a girder, a raking strut under it, the tub at its end
+    const e = ws + XZ + run;
+    b.c(ws + XZ, e, -1, 1, H, H + XZ, 'iron');
+    for (const k of [-0.6, 0.6]) b.pbox(-ws, e, k - 0.04, k + 0.04, H + XZ, H + 0.64, 'iron');
+    for (const k of [-0.9, 0.9]) b.pole([ws, H - 4, k], [e - 0.5, H, k], 0.08, 'iron');
+    b.c(e - 2.5, e - XZ, -1, 1, H + XZ, H + 1.75, 'rust');
+    b.pole([e, H, 0], [e + 4, 0, 0], 0.05, 'rope');
+  };
+
+  // a steam derrick crane: its cab and boiler on the ground, a mast with stays, a lattice jib luffed up off the mast foot,
+  // the fall down to the hook
+  K.steamcrane = (b) => {
+    const r = b.r, P = b.P, J = P.J || r.range(13, 16), ang = P.ang || r.range(0.75, 0.95), M = qy(P.M || r.range(5, 7));
+    b.c(-3, 1.5, -1.5, 1.5, 0, 4.5, P.m || r.pick(['black', 'oxide', 'plate']));
+    b.c(-3.5, 2, -2, 2, 4.5, 4.75, 'slate');
+    glaze(b, 't', -1.5, -1, -2.5, 1, 1.5, 2.5, { w: 1, h: 1, ds: 1.5 }); glaze(b, 't', 1.5, 1, -2.5, 1, 1.5, 2.5, { w: 1, h: 1, ds: 1.5 });
+    b.c(-3, -2.5, -1.5, -0.5, 0.5, 2.5, 'black');
+    b.c(-2.5, -2, -0.5, 0, 4.75, 7.75, 'black'); b.parts.push({ k: 'smoke', p: [-2.25, 7.75, -0.25] });
+    // the mast, its two stays back to the ground
+    const my = qy(4.75 + M);
+    b.c(0.5, 1, -0.5, 0, 4.75, my, 'iron');
+    for (const k of [-1, 1]) b.pole([0.75, my - 0.2, -0.25], [-7, 0, k * 5], 0.12, 'iron');
+    // the jib: two chords, lacing between, rising off the foot
+    const c = Math.cos(ang), sn_ = Math.sin(ang), s0 = 1.5, y0 = 5, s1 = sn(s0 + J * c);
+    const yAt = (s) => y0 + (s - s0) * (sn_ / c);
+    for (const t of [-0.5, 0.25]) { slant(b, s0, s1, t, t + 0.25, yAt, 0.35); slant(b, s0 + 0.5, s1, t, t + 0.25, (s) => yAt(s) + 1.1, 0.3); }
+    for (let s = s0 + 0.5, k = 0; s < s1 - 1; s += 1, k++) for (const t of [-0.4, 0.4]) b.pole(k % 2 ? [s, yAt(s) - 0.2, t] : [s, yAt(s) + 0.95, t], k % 2 ? [s + 1, yAt(s + 1) + 0.95, t] : [s + 1, yAt(s + 1) - 0.2, t], 0.035, 'iron');
+    const ty = qy(yAt(s1));
+    b.pbox(s1 - XZ, s1 + XZ, -XZ, XZ, ty - 0.5, ty + 0.25, 'iron');
+    b.pole([0.75, my, -0.25], [s1, ty + 0.2, 0], 0.025, 'rope');
+    const hy = qy(r.range(2, 4));
+    b.pole([s1 + 0.3, ty - 0.4, 0], [s1 + 0.3, hy + 0.5, 0], 0.02, 'rope');
+    b.pbox(s1, s1 + 0.6, -0.3, 0.3, hy, hy + 0.5, 'iron'); b.pole([s1 + 0.3, hy, 0], [s1 + 0.3, hy - 0.5, 0.25], 0.05, 'iron');
+  };
+
+  // a lattice pylon: four legs leaning in from a broad foot, girts and bracing, two cross-arms with their strings, a peak
+  K.pylon = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(21, 24)), w0 = P.w || r.pick([2.5, 3]), arm = sn(P.arm || r.range(3, 4)), m = 'iron';
+    const half = (y) => (y < 4.5 ? w0 : Math.max(XZ, fl(w0 - ((w0 - 0.75) * (y - 4.5)) / (H - 4.5) + 0.25)));
+    const legs = (y0, y1, h) => { for (const s of [-h, h - 1]) for (const t of [-h, h - 1]) b.c(s, s + 1, t, t + 1, y0, y1, m); };
+    let y0 = 0, h = half(0);
+    for (let y = 0; y < H - 1e-6; y += YL) { const hh = half(y + YL / 2); if (hh !== h) { legs(y0, y, h); y0 = y; h = hh; } }
+    legs(y0, H, h);
+    const gy = []; for (let y = 5; y < H - 1; y += 3.5) gy.push(qy(y));
+    for (const y of gy) girts(b, half(y + 0.1), half(y + 0.1), [y], m, YL);
+    for (let i = 1; i < gy.length; i++) { const a = half(gy[i - 1]), z = half(gy[i]); for (const k of [-1, 1]) { b.pole([k * a, gy[i - 1], -a], [k * z, gy[i], z], 0.035, 'iron'); b.pole([-a, gy[i - 1], k * a], [z, gy[i], k * z], 0.035, 'iron'); } }
+    for (const k of [-1, 1]) b.pole([k * w0, 0, -w0], [k * half(5), 5, w0], 0.04, 'iron');
+    for (const [ya, aw] of [[qy(H - 7), arm + 1], [qy(H - 3), arm]]) {
+      const hh = half(ya);
+      b.c(-XZ, XZ, -aw - hh, aw + hh, ya, ya + XZ, m);
+      for (const k of [-1, 1]) {
+        b.pole([0, ya + XZ, k * (aw + hh)], [0, ya + 2, k * hh], 0.04, 'iron');
+        b.pole([0, ya, k * (aw + hh - 0.25)], [0, ya - 1.5, k * (aw + hh - 0.25)], 0.08, 'bone');
+        for (const d of [-1, 1]) b.pole([0, ya - 1.5, k * (aw + hh - 0.25)], [d * 10, ya - 2.6, k * (aw + hh - 0.25)], 0.015, 'iron');
+      }
+    }
+    b.c(-1, 1, -1, 1, H - XZ, H, m); b.c(-XZ, XZ, -XZ, XZ, H, H + 2.5, m); b.c(-XZ, 0, -XZ, 0, H + 2.5, H + 3.5, m);
+  };
+
+  // a water tower: a round tank on four legs, girts and bracing between, a riser up the middle, a conical lid
+  K.watertower = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(13, 15)), R = P.R || r.pick([3, 3.5]), th = qy(P.th || r.range(5, 6)), lw = fl((R - 0.5) / 1.414) + XZ, m = P.m || r.pick(['oxide', 'plate', 'rust']);
+    for (const s of [-lw, lw - XZ]) for (const t of [-lw, lw - XZ]) b.c(s, s + XZ, t, t + XZ, 0, H, 'iron');
+    const gy = [5, qy((5 + H) / 2)];
+    girts(b, lw, lw, gy, 'iron', YL);
+    for (const [axis, e, lo, hi] of [['s', -lw, -lw, lw], ['s', lw, -lw, lw], ['t', -lw, -lw, lw], ['t', lw, -lw, lw]]) brace(b, axis, e, lo, hi, [0, ...gy, H], 0.035);
+    b.c(-XZ, XZ, -XZ, XZ, 0, H, 'black');
+    round(b, 0, 0, R, H, H + th, (y) => (y < H + 0.5 || y > H + th - 0.5 ? 'black' : Math.floor((y - H) / 1.5) % 2 ? m : 'plate'));
+    round(b, 0, 0, (y) => R + 0.25 - (y - H - th) * 2, H + th, H + th + 1.25, 'black');
+    b.pole([0, H + th + 1.25, 0], [0, H + th + 2.2, 0], 0.08, 'iron');
+    b.pole([lw + 0.2, 0, -lw + 0.1], [R + 0.1, H + th, -0.2], 0.03, 'iron'); b.pole([lw + 0.2, 0, -lw + 0.6], [R + 0.1, H + th, 0.3], 0.03, 'iron');
+  };
+
+  // a mill chimney: a square base, a round shaft tapering, banded, sooted toward its head, an oversailing cap
+  K.chimney = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(29, 33)), w = P.w || r.pick([2, 2.5]), R0 = w, R1 = w - 0.75, by = 5.5;
+    b.c(-w - XZ, w + XZ, -w - XZ, w + XZ, 0, by, 'brick'); b.c(-w - XZ, w + XZ, -w - XZ, w + XZ, 0, 1, 'soot');
+    b.c(-w - XZ, -w, -XZ, XZ, 0, 2.25, 'black');
+    b.c(-w - 1, w + 1, -w - 1, w + 1, by - XZ, by, 'soot');
+    const rf = (y) => R0 - ((R0 - R1) * (y - by)) / (H - 2 - by);
+    round(b, 0, 0, rf, by, H - 2, (y) => (Math.floor((y - by) / 6) % 2 && (y - by) % 6 < 0.75 ? 'soot' : y > H - 8 ? 'soot' : 'brick'));
+    round(b, 0, 0, R1 + 0.5, H - 2, H - 1, 'soot'); round(b, 0, 0, R1 + 0.75, H - 1, H, 'black');
+    b.a(-XZ, XZ, -XZ, XZ, H - 1.5, H);
+    b.parts.push({ k: 'smoke', p: [0, H, 0] });
+    for (const [axis, e, n] of [['s', w + XZ, 1], ['t', -w - XZ, -1], ['t', w + XZ, 1]]) b.wall(axis, e, n, -w - XZ, w + XZ, 0, by - XZ);
+  };
+
+  // a flume: a long timber trough on trestle bents, falling bay by bay, water in it
+  K.flume = (b) => {
+    const r = b.r, P = b.P, L = sn(P.L || r.range(26, 30)), y = qy(P.y || r.range(8, 9.5)), bay = sn(P.bay || r.range(3.5, 4.5)), fall = P.fall !== undefined ? P.fall : 0.25, nb = Math.ceil(L / bay);
+    for (let i = 0; i < nb; i++) {
+      const s0 = i * bay, s1 = Math.min(L, s0 + bay), ys = qy(y - fall * i);
+      b.c(s0, s1, -1.5, 1.5, ys - XZ, ys, 'oxide');
+      b.c(s0, s1, -1.5, -1, ys, ys + 1.25, 'oxide'); b.c(s0, s1, 1, 1.5, ys, ys + 1.25, 'oxide');
+      b.c(s0, s1, -1, 1, ys, ys + 0.75, 'glass');
+      for (let s = s0 + 0.5; s < s1; s += 1) for (const t of [-1.52, 1.52]) b.pole([s, ys - 0.4, t], [s, ys + 1.25, t], 0.05, 'wood');
+      // the bent under the bay's head: two legs, a cap, a girt, braces
+      const yb = ys - XZ;
+      for (const k of [-1, 1]) b.c(s0, s0 + XZ, k < 0 ? -2 : 1.5, k < 0 ? -1.5 : 2, 0, yb - XZ, 'black');
+      b.c(s0, s0 + XZ, -2.5, 2.5, yb - XZ, yb, 'black');
+      b.c(s0, s0 + XZ, -2, 2, 5, 5.5, 'black');
+      for (const k of [-1, 1]) { b.pole([s0 + 0.25, 0, k * 3.2], [s0 + 0.25, 5, k * 1.8], 0.08, 'wood'); b.pole([s0 + 0.25, 5.5, k * 1.8], [s0 + 0.25, yb - 0.5, -k * 1.4], 0.06, 'wood'); }
+      if (i) b.pole([s0 - bay + 0.25, 5.5, -1.75], [s0 + 0.25, yb - 0.5, -1.75], 0.05, 'wood');
+    }
+    b.pole([L, qy(y - fall * (nb - 1)) + 0.3, 0], [L + 1.5, 0, 0], 0.25, 'bone');
+  };
+
+  // a tramway trestle: a deck of stringers on battered bents, rails along it, a tub on them
+  K.trestle = (b) => {
+    const r = b.r, P = b.P, L = sn(P.L || r.range(26, 30)), y = qy(P.y || r.range(7.5, 8.5)), bay = sn(P.bay || r.range(3.5, 4.5)), m = P.m || r.pick(['black', 'iron']), yk = 4.75;
+    b.c(0, L, -1.5, 1.5, y - 0.75, y, m);
+    for (let s = 0.25; s < L; s += 0.6) b.pbox(s, s + 0.2, -1.2, 1.2, y, y + 0.12, 'wood');
+    for (const k of [-0.7, 0.7]) b.pbox(0, L, k - 0.04, k + 0.04, y + 0.12, y + 0.26, 'iron');
+    for (let s = 0; s <= L - XZ + 1e-6; s += bay) {
+      const a = sn(s);
+      for (const k of [-1, 1]) { b.c(a, a + XZ, k < 0 ? -3 : 2.5, k < 0 ? -2.5 : 3, 0, yk, m); b.c(a, a + XZ, k < 0 ? -2.5 : 2, k < 0 ? -2 : 2.5, yk - XZ, y - 0.75, m); }
+      b.c(a, a + XZ, -3, 3, yk, yk + XZ, m); b.c(a, a + XZ, -2.5, 2.5, y - 1.25, y - 0.75, m);
+      for (const k of [-1, 1]) { b.pole([a + 0.25, 0.2, k * 2.75], [a + 0.25, yk, -k * 2.4], 0.06, 'iron'); b.pole([a + 0.25, yk + 0.5, k * 2.25], [a + 0.25, y - 0.75, -k * 1.5], 0.06, 'iron'); }
+      if (s + bay < L) for (const k of [-2.75, 2.75]) b.pole([a + 0.25, 0.3, k], [a + bay + 0.25, yk, k], 0.04, 'iron');
+    }
+    const ts = sn(L * r.range(0.3, 0.7));
+    b.c(ts, ts + 2, -1, 1, y, y + 1.25, 'rust');
+    b.pole([0, y + 0.2, 0], [-6, 0, 0], 0.03, 'rope');
+  };
+
+  // a crusher house: a tall plated box on a sooted plinth, a lower wing, a lantern on its roof, the feed gallery rising
+  // to it on a trestle, a bin on its head
+  K.crusher = (b) => {
+    const r = b.r, P = b.P, L = sn(P.L || r.range(10, 12)), hw = W1(P.D || r.range(9, 11)) / 2, H = qy(P.H || r.range(11, 13)), m = P.m || r.pick(['plate', 'oxide']), wy = qy(H * 0.6), g = sn(P.g || r.range(6, 8));
+    b.c(0, L, -hw, hw, 0, H, m); b.c(0, L, -hw, hw, 0, 1.5, 'soot');
+    for (let y = 3; y + 1.5 < H; y += 3.5) { glaze(b, 't', -hw, -1, 1, L - 1, y, y + 1.5, { w: 1.5, h: 1.5, ds: 2.5 }); glaze(b, 't', hw, 1, 1, L - 1, y, y + 1.5, { w: 1.5, h: 1.5, ds: 2.5 }); }
+    for (let s = 0.5; s < L; s += 0.75) for (const t of [-hw - 0.02, hw + 0.02]) b.pole([s, 1.5, t], [s, H - 0.1, t], 0.012, 'iron');
+    b.c(-5, 0, -hw + 1, hw - 1, 0, wy, m); b.c(-5, 0, -hw + 1, hw - 1, 0, 1.5, 'soot');
+    glaze(b, 's', -5, -1, -hw + 2, hw - 2, 2, 4, { w: 1, h: 2, ds: 2 });
+    b.c(1, L - 1, -1.5, 1.5, H, H + 1.5, m); glaze(b, 't', -1.5, -1, 1.5, L - 1.5, H + 0.5, H + 1.25, { w: 1, h: 0.75, ds: 1.5 });
+    b.c(0.5, L - 0.5, -2, 2, H + 1.5, H + 1.75, 'slate');
+    // the feed gallery: a box rising off its trestle to the bin on the house's head
+    const g0 = L, yA = 5.5, yB = H - 1;
+    slant(b, g0, g0 + g, -1, 1, (s) => yB + 1.75 - ((yB - yA) * (s - g0)) / g, 1.75, 'dark');
+    b.c(g0 + g - 1, g0 + g, -XZ, XZ, 0, yA, 'black');
+    b.c(L - 3.5, L - 0.5, -2, 2, H + 1.75, H + 4.25, 'rust');
+    for (const [axis, e, n] of [['t', -hw, -1], ['t', hw, 1]]) b.wall(axis, e, n, 0, L, 0, H);
+  };
+
+  // a winding drum house: a brick engine house with a pitched roof, and beside it the great cable drum on its bearings,
+  // flanged, the rope wound on it running off down the incline
+  K.windinghouse = (b) => {
+    const r = b.r, P = b.P, R = P.R || r.pick([3.5, 4]), e = qy(P.eave || r.range(5, 6)), hw = 3.5, hl = sn(P.hl || r.range(6, 8)), cy = qy(Math.max(5, R + 1.5)), sc = 1 + R + 0.5, m = P.m || r.pick(['oxide', 'black']);
+    b.c(-hl, 0, -hw, hw, 0, e, 'brick'); b.c(-hl, 0, -hw, hw, 0, 1, 'soot');
+    for (let s = -hl + 1; s < -1; s += 2) for (const t of [-hw, hw - XZ]) b.c(s, s + 1, t, t + XZ, 1.5, 4.25, 'glass');
+    roof(b, -hl - XZ, XZ, 0, hw + XZ, e, XZ, 'slate');
+    b.c(-hl + 1, -hl + 2, -0.5, 0.5, e, e + 6, 'brick'); b.c(-hl + 0.5, -hl + 2.5, -1, 1, e + 5.5, e + 6, 'soot');
+    b.parts.push({ k: 'smoke', p: [-hl + 1.5, e + 6, 0] });
+    wheel(b, sc, cy, R, 0, -1.5, 1.5, m);
+    for (const k of [-1, 1]) wheel(b, sc, cy, R + XZ, 0, k < 0 ? -2 : 1.5, k < 0 ? -1.5 : 2, 'black');
+    b.c(sc - XZ, sc + XZ, -2.5, 2.5, cy - XZ, cy + XZ, 'iron');
+    for (const k of [-1, 1]) { b.c(sc - XZ, sc + XZ, k < 0 ? -2.5 : 2, k < 0 ? -2 : 2.5, 0, cy + XZ, 'iron'); b.pole([sc - 2, 0, k * 2.75], [sc, cy, k * 2.75], 0.12, 'iron'); b.pole([sc + 2, 0, k * 2.75], [sc, cy, k * 2.75], 0.12, 'iron'); }
+    b.pole([sc, cy, -3.2], [sc, cy, 3.2], 0.15, 'iron');
+    for (let k = 0; k < 6; k++) b.pole([sc - R - 0.02, cy - R + 0.6 * k + 0.5, -1.45], [sc - R - 0.02, cy - R + 0.6 * k + 0.7, 1.45], 0.04, 'rope');
+    b.pole([sc, cy + R, 0], [sc + 14, 0, 0], 0.04, 'rope');
+    for (const t of [-hw, hw]) b.wall('t', t, Math.sign(t), -hl, 0, 0, e);
+  };
+
+  // an incline's brake tower: four legs up, girts and bracing, the brake house on its head with the sheave out of its
+  // side, a pointed roof
+  K.braketower = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(15, 18)), w = 2.5, hh = qy(P.hh || r.range(5, 6)), m = P.m || r.pick(['oxide', 'black', 'plate']);
+    for (const s of [-w, w - 1]) for (const t of [-w, w - 1]) b.c(s, s + 1, t, t + 1, 0, H, 'black');
+    const gy = []; for (let y = 5; y < H - 1; y += 4) gy.push(y);
+    girts(b, w, w, gy, 'black');
+    for (const [axis, e, lo, hi] of [['s', -w - 0.02, -w, w], ['s', w + 0.02, -w, w], ['t', -w - 0.02, -w, w], ['t', w + 0.02, -w, w]]) brace(b, axis, e, lo, hi, [0, ...gy, H], 0.05);
+    b.c(-w - XZ, w + XZ, -w - XZ, w + XZ, H, H + hh, m);
+    b.c(-w - XZ, w + XZ, -w - XZ, w + XZ, H, H + XZ, 'black');
+    for (const [axis, e, n] of [['s', -w - XZ, -1], ['s', w + XZ, 1], ['t', -w - XZ, -1], ['t', w + XZ, 1]]) glaze(b, axis, e, n, -w + 0.5, w - 0.5, H + hh - 2.25, H + hh - 1.25, { w: 1, h: 1, ds: 1.5 });
+    const top = spire(b, 0, 0, w + 1, w + 1, H + hh, 0.75, 'slate');
+    b.pole([0, top, 0], [0, top + 2, 0], 0.06, 'iron');
+    wheel(b, 0, qy(H + hh / 2), 2, XZ, w + XZ, w + 1, 'black');
+    b.pole([0, H + hh / 2, w + 0.75], [-30, 0, w + 0.75], 0.04, 'rope');
+  };
+
   // ------------------------------------------------------------ building, and putting it in the world
   const RANGES = {
     lighter: { L: [6, 10], W: [3, 4], deck: [1.5, 3] }, coaster: { L: [14, 24], W: [5, 7], deck: [3, 5] }, hulk: { L: [16, 24], ridge: [3.5, 5] },
@@ -990,10 +1476,15 @@
     graving: { L: [30, 50], W: [10, 14], D: [8, 9] }, caisson: { W: [12, 14] }, keelhull: { L: [18, 30], deck: [6, 9], kb: [1, 1.25] }, gantry: { span: [8, 20], H: [8, 16] },
     hammerhead: { H: [9, 24], J: [12, 30] }, halfhull: { L: [8, 16], h: [4, 12] }, toppled: { L: [12, 24], y0: [3, 6] }, shed: { L: [8, 12], gap: [1, 1.25] },
     wagon: { L: [6, 8], top: [1, 1.25] }, warehouse: { L: [10, 120], D: [8, 14], eave: [6, 10] }, tenement: { L: [10, 14], D: [6, 8], storeys: [3, 5] }, cabin: { L: [3, 6], W: [3, 5], h: [2.5, 3.75] },
+    lighthouse: { H: [12, 14], R: [2.5, 3] }, clocktower: { H: [17, 21], spire: [7, 9] }, nave: { L: [13, 17], eave: [5.5, 6.5], cl: [4, 6] }, headframe: { H: [17, 20], R: [2.5, 3] },
+    portal: { W: [9, 11], H: [8, 9.5], D: [3, 5] }, tipgantry: { H: [9, 11], run: [4, 6] }, steamcrane: { J: [13, 16], M: [5, 7] }, pylon: { H: [21, 24], arm: [3, 4] },
+    watertower: { H: [13, 15], R: [3, 3.5], th: [5, 6] }, chimney: { H: [29, 33], w: [2, 2.5] }, flume: { L: [26, 30], y: [8, 9.5] }, trestle: { L: [26, 30], y: [7.5, 8.5] },
+    crusher: { L: [10, 12], D: [9, 11], H: [11, 13] }, windinghouse: { R: [3.5, 4], eave: [5, 6] }, braketower: { H: [15, 18], hh: [5, 6] },
   };
   // sea objects first, then the yards' and the town's
   const ORDER = ['lighter', 'coaster', 'hulk', 'pontoon', 'buoy', 'chain', 'containers', 'gantry', 'hammerhead', 'ship', 'floatdock', 'graving', 'caisson', 'keelhull', 'staging',
-    'halfhull', 'fins', 'toppled', 'shed', 'wagon', 'warehouse', 'tenement', 'cabin', 'mast', 'fender', 'bollard', 'gangway', 'slipway', 'plates', 'crates', 'piles'];
+    'halfhull', 'fins', 'toppled', 'shed', 'wagon', 'warehouse', 'tenement', 'cabin', 'mast', 'fender', 'bollard', 'gangway', 'slipway', 'plates', 'crates', 'piles',
+    'lighthouse', 'clocktower', 'nave', 'headframe', 'portal', 'tipgantry', 'steamcrane', 'pylon', 'watertower', 'chimney', 'flume', 'trestle', 'crusher', 'windinghouse', 'braketower'];
 
   // kind, seed, size parameters (any left out are drawn from its ranges), the verbs a zone wants of it
   function build(kind, seed, P, want) {
@@ -1022,6 +1513,7 @@
       if (q.k === 'pole') parts.push({ k: 'pole', a: v(q.p), b: v(q.q), r: q.r, m: q.m });
       else if (q.k === 'box') { const R = F.rect(q.s0, q.s1, q.t0, q.t1); parts.push({ k: 'box', a: [R.x0 - F.x, q.y0, R.z0 - F.z], b: [R.x1 - F.x, q.y1, R.z1 - F.z], m: q.m }); }
       else if (q.k === 'wheel') { const c = v(q.p); parts.push({ k: 'sheet', c, u: [F.a[0], 0, F.a[1]], v: [0, 1, 0], hu: q.r, hv: q.r, t: 0.08, m: q.m, upright: true }); }
+      else if (q.k === 'obox') { const d = (w) => [F.a[0] * w[0] + F.b[0] * w[2], w[1], F.a[1] * w[0] + F.b[1] * w[2]]; parts.push({ k: 'sheet', c: v(q.p), u: d(q.u), v: d(q.v), hu: q.hu, hv: q.hv, t: q.th, m: q.m }); }
       else if (q.k === 'smoke') { const c = v(q.p); extra.push({ type: 'smoke', x: F.x + c[0], y: F.y + c[1], z: F.z + c[2], h: 12, w: 0.6 }); }
     }
     const props = parts.length ? [{ type: 'bits', x: F.x, y: F.y, z: F.z, settle: false, parts }] : [];
@@ -1036,16 +1528,26 @@
   function drafts(o, T, F, seed, floor) { const it = draftsG(o, T, F, seed, floor); for (;;) { const r = it.next(); if (r.done) return r.value; } }
   // the same, a slice at a time (each draft finished in a slice of its own)
   function* draftsG(o, T, F, seed, floor) {
-    const out = new Map(), D = (x, z) => {
+    const out = new Map(), pre = new Map(), D = (x, z, M) => {
+      M = M || out;
       const key = Math.floor(x / SITE) + ',' + Math.floor(z / SITE);
-      if (!out.has(key)) { const d = new PA.Ruins.Draft(T, PA.hashInt(seed, out.size), x, z); d.kind = 'iron-' + o.kind; out.set(key, d); }
-      return out.get(key);
+      if (!M.has(key)) { const d = new PA.Ruins.Draft(T, PA.hashInt(seed, out.size + pre.size * 7919 + (M === pre ? 0x5a : 0)), x, z); d.kind = 'iron-' + o.kind; M.set(key, d); }
+      return M.get(key);
     };
     for (const q of o.boxes) {
-      const R = F.rect(q.s0, q.s1, q.t0, q.t1), y0 = F.y + q.y0, y1 = F.y + q.y1, d = D((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2);
+      const R = F.rect(q.s0, q.s1, q.t0, q.t1), y0 = F.y + q.y0, y1 = F.y + q.y1;
+      // air cuts what was drawn before it, in every draft, and what lies under the object (in drafts of air laid first)
+      if (q.k === 'a') {
+        for (const d of out.values()) d.put(R.x0, R.x1, y0, y1, R.z0, R.z1, PA.Ruins.AIR, false);
+        for (let x = Math.floor(R.x0 / SITE) * SITE; x < R.x1; x += SITE) for (let z = Math.floor(R.z0 / SITE) * SITE; z < R.z1; z += SITE) {
+          const a0 = Math.max(x, R.x0), a1 = Math.min(x + SITE, R.x1), c0 = Math.max(z, R.z0), c1 = Math.min(z + SITE, R.z1);
+          D((a0 + a1) / 2, (c0 + c1) / 2, pre).put(a0, a1, y0, y1, c0, c1, PA.Ruins.AIR, false);
+        }
+        continue;
+      }
+      const d = D((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2);
       if (q.k === 'c') d.put(R.x0, R.x1, y0, y1, R.z0, R.z1, cellOf(q.m), false, q.slab ? slabOf(q.slab, F) : undefined);
-      else if (q.k === 'a') d.put(R.x0, R.x1, y0, y1, R.z0, R.z1, PA.Ruins.AIR, false);
-      else d.extras.push({ x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1, y0, y1, kind: q.kind, thin: q.k === 't', sides: q.sides });
+      else d.extras.push(Object.assign({ x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1, y0, y1, kind: q.kind, thin: q.k === 't', sides: q.sides }, q.m ? { mat: cellOf(q.m) } : {}));
     }
     const first = D(F.x, F.z);
     first.props.push(...bits(o, F));
@@ -1061,18 +1563,15 @@
         if (g < F.y + q.y0) D((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2).put(R.x0, R.x1, qy(g - 1), F.y + q.y0, R.z0, R.z1, cellOf('black'), false);
       }
     }
-    // the air a cell box cuts only reaches cells drawn in the same draft: cut what was drawn in the others too
-    for (const q of o.boxes) if (q.k === 'a') { const R = F.rect(q.s0, q.s1, q.t0, q.t1); for (const d of out.values()) d.put(R.x0, R.x1, F.y + q.y0, F.y + q.y1, R.z0, R.z1, PA.Ruins.AIR, false); }
     const fin = [];
-    for (const d of out.values()) { yield; const R = d.finish(); if (R) fin.push(R); }
+    for (const d of [...pre.values(), ...out.values()]) { yield; const R = d.finish(); if (R) fin.push(R); }
     return fin;
   }
 
   // into a World of its own, as the tiles would give it: each column of cells as runs, the rest as they are; with its
   // ledges. (For tests and zcheck: no terrain.)
-  function world(o, F, W) {
-    F = F || frame(0, 0, 0);
-    W = W || new PA.World();
+  // its cells as columns, through a frame: 'i,j' -> Map(k -> { m, slab })
+  function columns(o, F) {
     const cells = new Map(), ci = (v) => Math.round(v / XZ), ck = (v) => Math.round(v / YL);
     for (const q of o.boxes) {
       if (q.k !== 'c' && q.k !== 'a') continue;
@@ -1084,6 +1583,12 @@
         for (let k = ck(F.y + q.y0); k < ck(F.y + q.y1); k++) if (q.k === 'c') col.set(k, { m: q.m, slab: q.slab ? slabOf(q.slab, F) : undefined }); else col.delete(k);
       }
     }
+    return cells;
+  }
+  function world(o, F, W) {
+    F = F || frame(0, 0, 0);
+    W = W || new PA.World();
+    const cells = columns(o, F);
     const boxes = [];
     for (const [key, col] of cells) {
       const [i, j] = key.split(',').map(Number), ks = [...col.keys()].sort((a, c) => a - c);
@@ -1110,6 +1615,134 @@
     return { boxes: boxes.map((b) => Object.assign({ a: [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], kind: b.thin ? 'thin' : 'solid', role: b.thin ? (b.kind === 'bar' ? 'bar' : 'rung') : 'wall' }, b.slab ? { slab: b.slab } : {})), extras: [], water: o.sea ? 0 : null };
   }
 
+  // ------------------------------------------------------------ the far landmark: its silhouette, and the planner's anchors
+  // Its mass as at most 48 boxes, each 0.5 m or more every way, [s0, y0, t0, s1, y1, t1, tone] in its own frame: every box
+  // it is built of (cells as the tiles stand them, bars, boards) inside one of them, and each filled out to its faces by
+  // what is built in it, both to within 0.5 m (§6.2, Z11). Finest grid that gives few enough boxes, tones kept if it can.
+  const TONE = { brick: 'brick', stone: 'brick', lime: 'brick', pale: 'brick', soot: 'soot', black: 'soot', glass: 'soot', iron: 'iron', rust: 'iron', slate: 'iron' };
+  const TONES = ['iron', 'brick', 'plate', 'soot'], toneOf = (m) => TONES.indexOf(TONE[m] || 'plate');
+  const GRIDS = [[1, 1, 1], [1, 1, 0], [1.5, 1, 0], [2, 1.5, 0], [2, 2, 0], [3, 2, 0], [3, 3, 0], [4, 4, 0], [6, 6, 0], [8, 8, 0], [12, 12, 0], [1e4, 1e4, 0]];
+  function silhouette(o, most) {
+    most = most || 48;
+    const real = [], bits = [];
+    for (const [key, col] of columns(o, frame(0, 0, 0))) {
+      const [i, j] = key.split(',').map(Number), ks = [...col.keys()].sort((a, c) => a - c), s0 = i * XZ, t0 = j * XZ;
+      for (let n = 0; n < ks.length;) {
+        let e = n;
+        while (e + 1 < ks.length && ks[e + 1] === ks[e] + 1) e++;
+        real.push([s0, ks[n] * YL, t0, s0 + XZ, (ks[e] + 1) * YL, t0 + XZ]);
+        for (let a = n; a <= e;) { let z = a; const m = col.get(ks[a]).m; while (z + 1 <= e && col.get(ks[z + 1]).m === m) z++; bits.push([s0, ks[a] * YL, t0, s0 + XZ, (ks[z] + 1) * YL, t0 + XZ, toneOf(m)]); a = z + 1; }
+        n = e + 1;
+      }
+    }
+    for (const q of o.boxes) if (q.k === 't' || q.k === 'x') { const a = [q.s0, q.y0, q.t0, q.s1, q.y1, q.t1]; real.push(a); bits.push([...a, q.m ? toneOf(q.m) : 0]); }
+    if (!real.length) return { solids: [], bbox: null };
+    const lo = [0, 1, 2].map((k) => Math.min(...real.map((a) => a[k]))), hi = [0, 1, 2].map((k) => Math.max(...real.map((a) => a[k + 3])));
+    const inside = (a, s) => a[0] >= s[0] - 1e-6 && a[1] >= s[1] - 1e-6 && a[2] >= s[2] - 1e-6 && a[3] <= s[3] + 1e-6 && a[4] <= s[4] + 1e-6 && a[5] <= s[5] + 1e-6;
+    const vol = (a) => (a[3] - a[0]) * (a[4] - a[1]) * (a[5] - a[2]), over = (a, s) => Math.max(0, Math.min(a[3], s[3]) - Math.max(a[0], s[0])) * Math.max(0, Math.min(a[4], s[4]) - Math.max(a[1], s[1])) * Math.max(0, Math.min(a[5], s[5]) - Math.max(a[2], s[2]));
+    for (const [g, gy, keep] of GRIDS) {
+      const G = [g, gy, g], n = [0, 1, 2].map((k) => Math.max(1, Math.ceil((hi[k] - lo[k]) / G[k] - 1e-6))), N = n[0] * n[1] * n[2];
+      if (N > 4e6) continue;
+      const acc = new Float32Array(N * 4), id = (a, c, e) => (e * n[1] + c) * n[0] + a;
+      for (const p of bits) {
+        const r0 = [0, 1, 2].map((k) => clamp(Math.floor((p[k] - lo[k]) / G[k] + 1e-6), 0, n[k] - 1)), r1 = [0, 1, 2].map((k) => clamp(Math.ceil((p[k + 3] - lo[k]) / G[k] - 1e-6) - 1, r0[k], n[k] - 1));
+        for (let e = r0[2]; e <= r1[2]; e++) for (let c = r0[1]; c <= r1[1]; c++) for (let a = r0[0]; a <= r1[0]; a++) {
+          const v = Math.max(1e-4, over(p, [lo[0] + a * g, lo[1] + c * gy, lo[2] + e * g, lo[0] + (a + 1) * g, lo[1] + (c + 1) * gy, lo[2] + (e + 1) * g]));
+          acc[id(a, c, e) * 4 + p[6]] += v;
+        }
+      }
+      const tone = new Int8Array(N).fill(-1);
+      for (let q = 0; q < N; q++) { let best = -1, bv = 0; for (let k = 0; k < 4; k++) if (acc[q * 4 + k] > bv) { bv = acc[q * 4 + k]; best = k; } tone[q] = best; }
+      // greedy: up first, then along, then across
+      const used = new Uint8Array(N), boxes = [];
+      const ok = (a, c, e, tn) => tone[id(a, c, e)] >= 0 && !used[id(a, c, e)] && (!keep || tone[id(a, c, e)] === tn);
+      scan: for (let e = 0; e < n[2]; e++) for (let a = 0; a < n[0]; a++) for (let c = 0; c < n[1]; c++) {
+        if (!ok(a, c, e, tone[id(a, c, e)])) continue;
+        const tn = tone[id(a, c, e)];
+        let c1 = c, a1 = a, e1 = e;
+        while (c1 + 1 < n[1] && ok(a, c1 + 1, e, tn)) c1++;
+        const row = (aa, ee) => { for (let cc = c; cc <= c1; cc++) if (!ok(aa, cc, ee, tn)) return false; return true; };
+        while (a1 + 1 < n[0] && row(a1 + 1, e)) a1++;
+        const sheet = (ee) => { for (let aa = a; aa <= a1; aa++) if (!row(aa, ee)) return false; return true; };
+        while (e1 + 1 < n[2] && sheet(e1 + 1)) e1++;
+        const w = new Float64Array(4);
+        for (let ee = e; ee <= e1; ee++) for (let aa = a; aa <= a1; aa++) for (let cc = c; cc <= c1; cc++) { used[id(aa, cc, ee)] = 1; for (let k = 0; k < 4; k++) w[k] += acc[id(aa, cc, ee) * 4 + k]; }
+        boxes.push({ a: [lo[0] + a * g, lo[1] + c * gy, lo[2] + e * g, lo[0] + (a1 + 1) * g, lo[1] + (c1 + 1) * gy, lo[2] + (e1 + 1) * g], w });
+        if (boxes.length > most) break scan;
+      }
+      if (boxes.length > most) continue;
+      // each shrunk to what is built in it, then grown over any box it cuts that no other holds whole
+      let S = boxes.map((B) => {
+        const U = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+        for (const a of real) if (over(a, B.a) > 0) for (let k = 0; k < 3; k++) { U[k] = Math.min(U[k], Math.max(a[k], B.a[k])); U[k + 3] = Math.max(U[k + 3], Math.min(a[k + 3], B.a[k + 3])); }
+        return { a: U, w: B.w };
+      }).filter((B) => B.a[3] > B.a[0]);
+      for (const a of real) {
+        if (S.some((B) => inside(a, B.a))) continue;
+        let best = null, bv = 1e18;
+        for (const B of S) { const U = [0, 1, 2].map((k) => Math.max(B.a[k + 3], a[k + 3]) - Math.min(B.a[k], a[k])), v = U[0] * U[1] * U[2] - vol(B.a); if (v < bv) { bv = v; best = B; } }
+        for (let k = 0; k < 3; k++) { best.a[k] = Math.min(best.a[k], a[k]); best.a[k + 3] = Math.max(best.a[k + 3], a[k + 3]); }
+      }
+      S = S.filter((B, i) => !S.some((C, j) => j !== i && inside(B.a, C.a) && (!inside(C.a, B.a) || j < i)));
+      const solids = S.map((B) => {
+        const a = B.a.slice();
+        for (let k = 0; k < 3; k++) if (a[k + 3] - a[k] < 0.5) { const m = (a[k] + a[k + 3]) / 2; a[k] = m - 0.25; a[k + 3] = m + 0.25; }
+        let t = 0; for (let k = 1; k < 4; k++) if (B.w[k] > B.w[t]) t = k;
+        return [...a.map((v) => Math.round(v * 1000) / 1000), TONES[t]];
+      });
+      const bb = { s0: Math.min(...solids.map((q) => q[0])), y0: Math.min(...solids.map((q) => q[1])), t0: Math.min(...solids.map((q) => q[2])), s1: Math.max(...solids.map((q) => q[3])), y1: Math.max(...solids.map((q) => q[4])), t1: Math.max(...solids.map((q) => q[5])) };
+      return { solids, bbox: bb, grid: [g, gy] };
+    }
+    return { solids: [], bbox: null };
+  }
+
+  // the planner's anchor kinds (haar_graph.js POOL anchor.kinds.I) as kit objects: the kind, its parameters, and fit: the
+  // parameters that scale it toward the planner's size [w, h, d] ({ param: [size index, the extent it sets: s, y or t] })
+  const ANCHOR = {
+    lighthouse: { kind: 'lighthouse', P: { H: 13 }, fit: { H: [1, 'y'] } },
+    'container-gantry': { kind: 'gantry', P: { span: 18, H: 18, Lg: 9, over: 8, back: 3 }, fit: { H: [1, 'y'] } },
+    hammerhead: { kind: 'hammerhead', P: { H: 30, J: 22 }, fit: { H: [1, 'y'], J: [0, 's'] } },
+    'floating-dock': { kind: 'floatdock', P: { L: 40, W: 16, wh: 11 }, fit: { L: [0, 's'], wh: [1, 'y'] } },
+    'half-hulls': { kind: 'fins', P: { n: 3, h: 14, L: 16 }, fit: { h: [1, 'y'] } },
+    clocktower: { kind: 'clocktower', P: { H: 19, spire: 8 }, fit: { H: [1, 'y'] } },
+    'iron-headframe': { kind: 'headframe', P: { H: 19, house: true, wheels: 2 }, fit: { H: [1, 'y'] } },
+    nave: { kind: 'nave', P: { L: 15, eave: 6 }, fit: { L: [0, 's'] } },
+    'cable-tunnel': { kind: 'portal', P: { W: 10, H: 8.5, D: 4 }, fit: { W: [0, 's'], H: [1, 'y'] } },
+    'tip-gantry': { kind: 'tipgantry', P: { H: 10 }, fit: { H: [1, 'y'] } },
+    'steam-crane': { kind: 'steamcrane', P: { J: 15, M: 6 }, fit: { J: [0, 's'] } },
+    pylon: { kind: 'pylon', P: { H: 22 }, fit: { H: [1, 'y'] } },
+    'bogie-hull': { kind: 'keelhull', P: { L: 24, hw: 3.5, deck: 8, kb: 1.25 }, fit: { L: [0, 's'] } },
+    'water-tower': { kind: 'watertower', P: { H: 14 }, fit: { H: [1, 'y'] } },
+    headgear: { kind: 'headframe', P: { H: 19, house: false, wheels: 1 }, fit: { H: [1, 'y'] } },
+    incline: { kind: 'braketower', P: { H: 18 }, fit: { H: [1, 'y'] } },
+    'mill-chimney': { kind: 'chimney', P: { H: 32 }, fit: { H: [1, 'y'] } },
+    flume: { kind: 'flume', P: { L: 28, y: 9 }, fit: { L: [0, 's'] } },
+    lattice: { kind: 'mast', P: { bays: 13, bay: 2.75 }, fit: { bays: [1, 'y'] } },
+    crusher: { kind: 'crusher', P: { L: 11, D: 10, H: 12 }, fit: { H: [1, 'y'] } },
+    'pier-scaffold': { kind: 'staging', P: { bays: 15, lifts: 4, lh: 2.5 }, fit: { bays: [0, 's'] } },
+    drum: { kind: 'windinghouse', P: { R: 4 } },
+    anemometer: { kind: 'mast', P: { bays: 6, bay: 2.75, cups: true }, fit: { bays: [1, 'y'] } },
+    'chute-gantry': { kind: 'gantry', P: { span: 14, H: 14, Lg: 6, over: 4, back: 2 }, fit: { H: [1, 'y'] } },
+    'tramway-trestle': { kind: 'trestle', P: { L: 28, y: 8 }, fit: { L: [0, 's'] } },
+    cradles: { kind: 'keelhull', P: { L: 24, hw: 4, deck: 7, kb: 1.25, cradle: true }, fit: { L: [0, 's'] } },
+  };
+  const COUNT = new Set(['bays', 'lifts', 'n']);
+  // the anchor the planner names (plannerKind), built from seed, scaled toward size [w, h, d] if given: { kind, P, obj, sil }
+  function anchor(plannerKind, seed, size) {
+    const A = ANCHOR[plannerKind];
+    if (!A) throw new Error('kit_iron: no anchor ' + plannerKind);
+    let P = Object.assign({}, A.P), o = build(A.kind, seed, P);
+    if (size && A.fit) {
+      const ext = { s: o.bbox.s1 - o.bbox.s0, y: o.bbox.y1 - Math.max(0, o.bbox.y0), t: o.bbox.t1 - o.bbox.t0 };
+      for (const k in A.fit) {
+        const [i, ax] = A.fit[k], f = clamp(size[i] / Math.max(1, ext[ax]), 0.75, 1.35);
+        P[k] = COUNT.has(k) ? Math.max(1, Math.round(A.P[k] * f)) : Math.round(A.P[k] * f * 4) / 4;
+      }
+      o = build(A.kind, seed, P);
+    }
+    return { kind: A.kind, P, obj: o, sil: silhouette(o) };
+  }
+
   // the showcase (?kit, or PA.KitIron.showing = true before the run): a row of every object out on the Haar's sea
   // beside the shoals, the yards' and the town's on a hard standing of their own
   function show(H) {
@@ -1120,7 +1753,8 @@
       { t: side * 34, y: 0, kinds: ['lighter', 'coaster', 'hulk', 'pontoon', 'buoy', 'chain', 'ship', 'fins', 'piles', 'fender', 'slipway'] },
       { t: side * 74, y: 0, kinds: ['floatdock', 'caisson', 'containers', 'hammerhead'] },
       { t: side * 116, y: 2, kinds: ['gantry', 'graving', 'keelhull', 'staging', 'halfhull', 'toppled', 'shed', 'wagon', 'cabin', 'mast'] },
-      { t: -side * 40, y: 2, kinds: ['bollard', 'gangway', 'plates', 'crates', 'warehouse', 'tenement'] },
+      { t: -side * 40, y: 2, kinds: ['bollard', 'gangway', 'plates', 'crates', 'warehouse', 'tenement', 'lighthouse', 'clocktower', 'nave', 'headframe', 'portal', 'tipgantry', 'steamcrane'] },
+      { t: -side * 85, y: 2, kinds: ['pylon', 'watertower', 'chimney', 'flume', 'trestle', 'crusher', 'windinghouse', 'braketower'] },
     ];
     const placed = [];
     for (const row of rows) {
@@ -1128,17 +1762,19 @@
       row.kinds.forEach((kind, i) => {
         const P = kind === 'warehouse' ? { L: 30 } : kind === 'containers' ? { bays: 2, rows: 3, len: 6 } : kind === 'chain' ? { ends: true } : kind === 'floatdock' ? { ship: true } : {};
         const o = build(kind, PA.hashInt(seed, i * 31 + row.t), P);
-        const bb = o.bbox, t = row.t - (bb.t0 + bb.t1) / 2, s0 = s - bb.s1, sunk = kind === 'graving' ? bb.y1 - 0.5 : 0;
-        const Fo = frame(...F.at(s0, t), row.y - sunk, F.a);
+        // the graving dock stands with its floor just over the sea, inset in a quay up to its coping, its mouth on the sea
+        const bb = o.bbox, t = row.t - (bb.t0 + bb.t1) / 2, s0 = s - bb.s1, dock = kind === 'graving', y = dock ? 0 : row.y;
+        const Fo = frame(...F.at(s0, t), y, F.a);
         if (row.y > 0) {
           const P2 = new PA.Ruins.Draft(T, PA.hashInt(seed, 0x9a + i), ...Fo.at((bb.s0 + bb.s1) / 2, (bb.t0 + bb.t1) / 2).map(sn));
-          const R = Fo.rect(bb.s0 - 2, bb.s1 + 2, bb.t0 - 2, bb.t1 + 2);
-          P2.put(R.x0, R.x1, -16, row.y, R.z0, R.z1, cellOf('stone'), false);
+          const R = dock ? Fo.rect(bb.s0 - 8, bb.s1 - 3, bb.t0 - 8, bb.t1 + 8) : Fo.rect(bb.s0 - 2, bb.s1 + 2, bb.t0 - 2, bb.t1 + 2);
+          P2.put(R.x0, R.x1, -16, dock ? bb.y1 - 0.5 : row.y, R.z0, R.z1, cellOf('stone'), false);
+          for (const q of o.boxes) if (q.k === 'a') { const A = Fo.rect(q.s0, q.s1, q.t0, q.t1); P2.put(A.x0, A.x1, y + q.y0, y + q.y1, A.z0, A.z1, PA.Ruins.AIR, false); }
           const fin = P2.finish(); if (fin) { fin.harbour = { kind: 'standing' }; H.pieces.push(fin); }
         }
         for (const R of drafts(o, T, Fo, PA.hashInt(seed, 0x77 + i))) { R.harbour = { kind: 'iron-' + kind, obj: o }; H.pieces.push(R); }
         const [x, z] = Fo.at((bb.s0 + bb.s1) / 2, (bb.t0 + bb.t1) / 2);
-        placed.push({ kind, x, z, y: row.y, F: Fo, obj: o });
+        placed.push({ kind, x, z, y, F: Fo, obj: o });
         H.area(s - (bb.s1 - bb.s0) - 2, s + 2, row.t - (bb.t1 - bb.t0) / 2 - 3, row.t + (bb.t1 - bb.t0) / 2 + 3);
         s -= bb.s1 - bb.s0 + 10;
       });
@@ -1146,6 +1782,6 @@
     H.kit = placed;
   }
 
-  const KitIron = { build, frame, drafts, draftsG, world, instance, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
+  const KitIron = { build, frame, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
   PA.KitIron = KitIron;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

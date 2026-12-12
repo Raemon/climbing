@@ -86,5 +86,14 @@ for (const seed of SEEDS) {
   if (Math.abs(parts.reduce((s, b) => s + vol(b), 0) - vol(a)) > 1e-6 || parts.length !== 9) fail('a box cut on the seams lost volume or was cut wrong (' + parts.length + ')');
 }
 
+// ------------------------------------------------------------ the Scree's tip gantry is told from the town's three
+{
+  const eye = { x: 0, y: 4, z: -90 }, at = (cls, h) => Land.make({ id: cls, cls, x: 0, y: 0, z: 0, h, axis: 'x', seed: 3 }), tip = Land.sil(at('tip', 16), eye);
+  for (const [cls, h] of [['tall-thin', 24], ['wide-low', 11], ['arm-horizontal', 20]]) {
+    const o = Land.sil(at(cls, h), eye), u = Land.iou(tip, o), ax = Land.axes(tip, o);
+    if (u >= 0.55 || ax < 2) fail('the tip gantry looks like the ' + cls + ' (iou ' + f2(u) + ', ' + ax + ' axes)');
+  }
+}
+
 if (fails) { console.log(fails + ' failure(s)'); process.exit(1); }
 console.log('all landmark checks pass');
