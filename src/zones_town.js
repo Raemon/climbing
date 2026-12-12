@@ -158,7 +158,7 @@
         if (under(0.5, -0.6) && under(0.5, 0.6)) for (let y = y0 - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
       }
       // (aprons: round every top but the crux's landing, as far under it)
-      if ((APRONS || (route.padAprons && p.kind === 'pad' && p.role !== 'commit' && p.role !== 'out')) && !cruxIds.has(p.id)) for (const b of p.m.boxes) {
+      if ((APRONS || (route.padAprons && p.role !== 'commit' && p.role !== 'out')) && !cruxIds.has(p.id)) for (const b of p.m.boxes) {
         if (b.kind === 'thin' || (b.role !== 'landing' && b.role !== p.role)) continue;
         const a = b.a, yc = qd(a[4] - 6.25), pieces = clip([a[0] - 1.25, p.m.base, a[2] - 1.25, a[3] + 1.25, yc, a[5] + 1.25]);
         if (!pieces.length) continue;
@@ -235,7 +235,7 @@
     const nodes = [E('C'), E('K'), E('C'), { k: 'rest' }, E('K'), E('H'), E('C'), ...teach, { k: 'commit' }, { k: 'crux', v, band: v === 'F' || v === 'Dy' ? 'high' : 'hard' }, E('C')];
     const der = () => { const d = { nodes: JSON.parse(JSON.stringify(nodes)) }; d.sig = Gr.sig(d.nodes); d.tokens = Gr.tokens(d.nodes); return d; };
     const sp = span(nodes);
-    let last = null;
+    let last = null, tried = 0, forcedTries = 0, firstForced = null;
     for (let k = 0; k < 48; k++) {
       const eo = { o: inputs.o, d: inputs.d, y: inputs.y, base: inputs.base, water: 0 };
       let at = null;
@@ -247,7 +247,13 @@
       }
       if (at) Object.assign(eo, at);
       const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
-      if (rt && at) { rt.padAprons = true; return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d }); }
+      if (rt && at) {
+        rt.padAprons = true;
+        const cand = Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d });
+        // (the canonical instance proves itself: the first of a few fits that zcheck passes)
+        if (tried++ < 6 && !PA.ZCheck.check(Zs.instance(spec, inputs, cand)).ok) { last = last || cand; continue; }
+        return cand;
+      }
       if (rt) last = Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, unplaced: true });
     }
     // (no fit anywhere: forced onto the cliff, so there is always a way up)
@@ -257,9 +263,17 @@
       const rt0 = Gr.embed(der(), spec, new PA.RNG(0xc0ffee + k), new P.Grid(), eo), at = rt0 && place(rt0, site, eo, spec, 9, true);
       if (!at) continue;
       Object.assign(eo, at);
-      const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
-      if (rt) { rt.padAprons = true; return Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, forced: true }); }
+      // (and proves itself where it can: with aprons round its tops or without, the first fit zcheck passes)
+      for (const ap of [false, true]) {
+        const r = new PA.RNG(0xc0ffee + k), grid = new P.Grid(), d = der(), rt = Gr.embed(d, spec, r, grid, eo);
+        if (!rt) break;
+        rt.padAprons = ap;
+        const cand = Object.assign(Zs.parts(spec, rt, r, inputs), { grid, der: d, forced: true });
+        if (forcedTries++ < 16 && !PA.ZCheck.check(Zs.instance(spec, inputs, cand)).ok) { firstForced = firstForced || cand; continue; }
+        return cand;
+      }
     }
+    if (firstForced) return firstForced;
     if (last) return last;
     throw new Error('zones_town: no canonical instance for ' + spec.id);
   }
