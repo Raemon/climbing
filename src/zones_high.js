@@ -135,7 +135,7 @@
     else return false;
     return true;
   }
-  const FACE = ['V', 'C', 'K', 'F'];
+  const FACE = ['V', 'C', 'K', 'F', 'Dy'];
   function under(route, style) {
     for (const p of route.parts) {
       const face = p.kind === 'move' && FACE.includes(p.v) && !p.crux;
@@ -151,6 +151,13 @@
         const d = p.F.d, sk = d[0] > 0 ? [a[0], a[1], a[2], a[0] + 1, yb, a[5]] : d[0] < 0 ? [a[3] - 1, a[1], a[2], a[3], yb, a[5]] : d[1] > 0 ? [a[0], a[1], a[2], a[3], yb, a[2] + 1] : [a[0], a[1], a[5] - 1, a[3], yb, a[5]];
         rest = d[0] > 0 ? [a[0] + 1, a[1], a[2], a[3], y, a[5]] : d[0] < 0 ? [a[0], a[1], a[2], a[3] - 1, y, a[5]] : d[1] > 0 ? [a[0], a[1], a[2] + 1, a[3], y, a[5]] : [a[0], a[1], a[2], a[3], y, a[5] - 1];
         if (Math.min(rest[3] - rest[0], rest[5] - rest[2]) < 2) continue;
+        // (only from a little under where it is climbed from: below that two posts carry it)
+        const s0 = Math.max(a[1], sy(p.m.y0 - 1.5));
+        if (s0 > a[1] + 8) {
+          const zs = d[0] !== 0;
+          for (const e of [0, 1]) keep.push({ a: zs ? [sk[0], a[1], e ? sk[5] - 0.5 : sk[2], sk[3], s0, e ? sk[5] : sk[2] + 0.5] : [e ? sk[3] - 0.5 : sk[0], a[1], sk[2], e ? sk[3] : sk[0] + 0.5, s0, sk[5]], kind: 'solid', role: 'leg', of, top: y });
+          sk[1] = s0;
+        }
         keep.push({ a: sk, kind: 'solid', role: 'skin', of, top: y });
       }
       // (rails behind a face's wall would close a pit with it: legs there)
