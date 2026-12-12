@@ -387,11 +387,16 @@
       const outPad = (tu) => { const len = q2(AT.quay + 4 - q(...tu.o)); return len >= 4.5 && len <= 18 && Math.abs(tu.d[0] - F.a[0]) + Math.abs(tu.d[1] - F.a[1]) < 1e-6 ? [len, 5] : null; };
       // (with a way on down the middle, clear of the ways on made before it by four metres, and of every landmark but its own)
       const keep = [], mid = this.options.some((q) => !q.side);
-      if (mid) for (const p of this.order.slice(0, this.order.indexOf(o))) for (const pt of this.zones[p.place].route.parts) {
-        const bs = pt.m.boxes.filter((b) => b.kind !== 'thin');
-        if (pt.kind === 'exit' || pt.role === 'in' || !bs.length) continue;
-        const u = [0, 2, 3, 5].map((k) => (k < 3 ? Math.min : Math.max)(...bs.map((b) => b.a[k]))), y1 = Math.max(...bs.map((b) => b.a[4]));
-        if (y1 > AT.water && Math.hypot((u[0] + u[2]) / 2 - D.c[0], (u[1] + u[3]) / 2 - D.c[1]) > 14) keep.push([u[0] - 4, AT.water, u[1] - 4, u[2] + 4, y1 + 4, u[3] + 4]);
+      // (as the walls of the box round each, from the water to 4 m over its tops: a way crossing in is a way crossing them)
+      if (mid) for (const p of this.order.slice(0, this.order.indexOf(o))) {
+        const u = [1e9, 1e9, -1e9, -1e9], y1 = [AT.water + 1];
+        for (const pt of this.zones[p.place].route.parts) {
+          if (pt.kind === 'exit' || pt.role === 'in') continue;
+          for (const b of pt.m.boxes) if (b.kind !== 'thin' && Math.hypot((b.a[0] + b.a[3]) / 2 - D.c[0], (b.a[2] + b.a[5]) / 2 - D.c[1]) > 14) { u[0] = Math.min(u[0], b.a[0]); u[1] = Math.min(u[1], b.a[2]); u[2] = Math.max(u[2], b.a[3]); u[3] = Math.max(u[3], b.a[5]); y1.push(b.a[4]); }
+        }
+        if (u[0] > u[2]) continue;
+        const [x0, z0, x1, z1] = [u[0] - 4, u[1] - 4, u[2] + 4, u[3] + 4], y = Math.max(...y1) + 4, w = AT.water;
+        keep.push([x0, w, z0, x0 + 0.5, y, z1], [x1 - 0.5, w, z0, x1, y, z1], [x0, w, z0, x1, y, z0 + 0.5], [x0, w, z1 - 0.5, x1, y, z1]);
       }
       if (mid) for (const A of this.anchors) if (A !== an) for (const q of A.solids) keep.push(q.a);
       const inputs = { o: D.c, d: o.side ? this.across(o.side) : this.dir(1), y: D.y, water: AT.water, keep: mid ? keep : undefined, anchor: { solids: an.solids.map((s) => s.a), boxes: an.solids.map((s) => s.a) }, embed: { yEnd: [AT.quayTop, AT.quayTop], yLow: 1, inPad: [mid && o.side ? 12 : 4, 5], outPad, fillTo: (tu) => AT.quay - q(...tu.o) } };
