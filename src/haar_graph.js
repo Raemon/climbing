@@ -22,9 +22,9 @@
   const SHAPE = { tower: 'tall-thin', nave: 'wide-low', arch: 'wide-low', jib: 'arm' };
 
   // The pool: every place a run may draw, as a spec (§7.1, abstract: no geometry). seg: the hub segment; tier: 'sea',
-  // 0 the town, 1..6; lanes: the sectors it may take; crux: L lethal or P punishing, its verb options and count;
-  // time: [min, max] s; diff: [min, max]; needs: the bench it wants, [across, in]; anchor: silhouette, size [w, h, d],
-  // its object in each era.
+  // 0 the town, 1..6; lanes: the sectors it may take; crux: L lethal or P punishing, its verb options (only those its
+  // zone builds deadly) and count; time: [min, max] s; diff: [min, max]; needs: the bench it wants, [across, in];
+  // anchor: silhouette, size [w, h, d], its object in each era.
   const P = (id, name, seg, tier, gen, lanes, forceable, crux, time, diff, needs, anchor, more) => Object.assign({ id, name, seg, tier, gen, lanes, forceable, crux, time, diff, needs, anchor }, more);
   const L = (options, count) => ({ type: 'L', options, count: count || 1 }), Pc = (options) => ({ type: 'P', options, count: 1 });
   const A = (sil, size, I) => ({ sil, size, kinds: { I, G: 'block' } });
@@ -32,18 +32,18 @@
   for (const p of [
     P('line', 'The Long Line', 0, 'sea', 'line', 'C', ['H', 'LJ', 'V', 'C'], Pc(['H', 'LJ', 'Ba']), [180, 300], [1, 1], null, A('lamp', [6, 18, 6], 'lighthouse')),
     P('guard', 'The Guard', 0, 'sea', 'hub', 'C', ['Ba', 'F', 'K'], null, [40, 90], [1, 2], null, null),
-    P('container', 'The Container Quay', 0, 'sea', 'yard', 'LCR', ['H', 'V', 'C', 'K', 'WR', 'Cr'], L(['WR', 'LJ', 'K']), [150, 240], [1, 2], null, A('gantry', [30, 24, 12], 'container-gantry')),
-    P('crane', 'Crane Basin', 0, 'sea', 'yard', 'LCR', ['LJ', 'C', 'K', 'Ba', 'F', 'WR'], L(['LJ', 'Dy', 'WR']), [150, 240], [1, 2], null, A('hammer', [30, 38, 6], 'hammerhead')),
-    P('graving', 'The Graving Docks', 0, 'sea', 'yard', 'LCR', ['V', 'C', 'K', 'F', 'Ba', 'Lo', 'Cr', 'WR'], L(['Ro', 'LJ', 'Lo']), [150, 240], [1, 2], null, A('dock', [40, 14, 16], 'floating-dock')),
-    P('spit', "The Breakers' Yard", 0, 'sea', 'line', 'LCR', ['H', 'WR', 'Ba', 'Cr', 'Sw'], L(['WJ', 'LJ', 'Ba']), [150, 240], [1, 2], null, A('fins', [24, 18, 10], 'half-hulls')),
-    P('rooftops', 'Rooftops', 1, 0, 'town', 'C', ['H', 'LJ', 'C', 'K', 'WR', 'F'], L(['Dy', 'WR', 'LJ']), [360, 540], [2, 3], null, A('tower', [7, 30, 7], 'clocktower')),
-    P('ropewalk', 'Ropewalk & Hoist', 1, 0, 'town', 'LR', ['H', 'V', 'K', 'WR', 'WJ', 'Ba'], L(['Dy', 'WJ', 'Ba']), [360, 540], [2, 3], null, A('jib', [18, 26, 8], 'iron-headframe')),
-    P('chapel', 'Chapel & Cut', 1, 0, 'town', 'LR', ['V', 'C', 'K', 'Lo', 'Cr', 'Ba', 'F'], L(['F', 'Lo', 'Dy']), [360, 540], [2, 3], null, A('nave', [22, 12, 10], 'nave')),
+    P('container', 'The Container Quay', 0, 'sea', 'yard', 'LCR', ['H', 'V', 'C', 'K', 'WR', 'Cr'], L(['LJ']), [150, 240], [1, 2], null, A('gantry', [30, 24, 12], 'container-gantry')),
+    P('crane', 'Crane Basin', 0, 'sea', 'yard', 'LCR', ['LJ', 'C', 'K', 'Ba', 'F', 'WR'], L(['LJ', 'Ba']), [150, 240], [1, 2], null, A('hammer', [30, 38, 6], 'hammerhead')),
+    P('graving', 'The Graving Docks', 0, 'sea', 'yard', 'LCR', ['V', 'C', 'K', 'F', 'Ba', 'Lo', 'Cr', 'WR'], L(['Ro']), [150, 240], [1, 2], null, A('dock', [40, 14, 16], 'floating-dock')),
+    P('spit', "The Breakers' Yard", 0, 'sea', 'line', 'LCR', ['H', 'WR', 'Ba', 'Cr', 'Sw'], L(['Ba', 'LJ']), [150, 240], [1, 2], null, A('fins', [24, 18, 10], 'half-hulls')),
+    P('rooftops', 'Rooftops', 1, 0, 'town', 'C', ['H', 'LJ', 'C', 'K', 'WR', 'F'], L(['LJ', 'H', 'Ba']), [360, 540], [2, 3], null, A('tower', [7, 30, 7], 'clocktower')),
+    P('ropewalk', 'Ropewalk & Hoist', 1, 0, 'town', 'LR', ['H', 'V', 'K', 'WR', 'WJ', 'Ba'], L(['Ba', 'H', 'LJ']), [360, 540], [2, 3], null, A('jib', [18, 26, 8], 'iron-headframe')),
+    P('chapel', 'Chapel & Cut', 1, 0, 'town', 'LR', ['V', 'C', 'K', 'Lo', 'Cr', 'Ba', 'F'], L(['H', 'Ba', 'LJ']), [360, 540], [2, 3], null, A('nave', [22, 12, 10], 'nave')),
     P('seacave', 'The Sea Cave', 1, 0, 'cave', 'LR', ['C', 'Cr', 'Ba', 'Sw', 'H'], L(['F', 'LJ', 'Ba']), [360, 540], [2, 3], null, A('arch', [16, 10, 6], 'cable-tunnel'), { cave: true }),
     P('scree', 'The Scree', 1, 0, 'walk', 'F', [], null, [600, 720], [1, 1], null, A('tip', [14, 16, 8], 'tip-gantry'), { safe: true }),
-    P('quarry', 'The Quarry', 1, 1, 'carve', 'LCR', ['K', 'C', 'WR', 'WJ', 'V', 'H'], L(['F', 'WJ']), [300, 480], [2, 3], [30, 18], A('jib', [16, 18, 8], 'steam-crane')),
-    P('overhang', 'The Overhang', 1, 1, 'field', 'LCR', ['Dy', 'Lo', 'Ba', 'F', 'Cr', 'K'], L(['Dy', 'Lo', 'F']), [300, 480], [2, 3], [30, 18], A('mast', [6, 26, 6], 'pylon')),
-    P('haulroad', 'The Haul Road', 1, 1, 'line', 'LCR', ['K', 'V', 'Ba', 'Cr', 'WR', 'Sb'], L(['Sb', 'WR', 'K']), [300, 480], [2, 3], [30, 18], A('hull', [24, 10, 8], 'bogie-hull')),
+    P('quarry', 'The Quarry', 1, 1, 'carve', 'LCR', ['K', 'C', 'WR', 'WJ', 'V', 'H'], L(['Dy', 'LJ', 'H', 'Ba']), [300, 480], [2, 3], [30, 18], A('jib', [16, 18, 8], 'steam-crane')),
+    P('overhang', 'The Overhang', 1, 1, 'field', 'LCR', ['Dy', 'Lo', 'Ba', 'F', 'Cr', 'K'], L(['Dy', 'H', 'Ba', 'LJ']), [300, 480], [2, 3], [30, 18], A('mast', [6, 26, 6], 'pylon')),
+    P('haulroad', 'The Haul Road', 1, 1, 'line', 'LCR', ['K', 'V', 'Ba', 'Cr', 'WR', 'Sb'], L(['Ba', 'LJ', 'H', 'Dy']), [300, 480], [2, 3], [30, 18], A('hull', [24, 10, 8], 'bogie-hull')),
     P('gardens', 'The Allotments', 2, 2, 'plots', 'LCR', ['V', 'C', 'Cr', 'K', 'H'], L(['LJ', 'H', 'WR']), [300, 420], [3, 4], [30, 18], A('tank', [8, 22, 8], 'water-tower')),
     P('mine', 'The Mine', 2, 2, 'cave', 'LCR', ['Ba', 'C', 'H', 'V', 'Sw', 'Cr', 'WJ', 'WR'], L(['WR', 'WJ']), [300, 420], [3, 4], [30, 18], A('wheel', [10, 24, 8], 'headgear'), { cave: true }),
     P('incline', 'The Incline', 2, 2, 'line', 'LCR', ['V', 'C', 'Ba', 'Dy'], L(['Ba', 'Dy'], 2), [600, 780], [3, 4], [20, 18], A('tower', [6, 32, 6], 'incline'), { span: 2 }),
@@ -71,32 +71,71 @@
       shore: { x: sh.x, z: sh.z, a: sh.a.slice(), room: sh.room, sF: H ? H.sF : Math.max(24, sh.room) },
       start: { x: T.start.x, y: T.start.y, z: T.start.z }, lips: T.lips.slice(), lid: T.lid, cloud: Object.assign({}, T.cloud),
       benches: T.benches.map((row) => { const o = {}; for (const k in row) o[k] = Object.assign({}, row[k]); return o; }),
+      hm: heights(T),
     };
+  }
+  // the ground on an 8 m grid out to 330 m from the summit (for the mid lines' paths)
+  const HM = 8, HR = 330;
+  function heights(T) {
+    const n = Math.round((2 * HR) / HM) + 1, x0 = T.summit.x - HR, z0 = T.summit.z - HR, h = [];
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) h.push(Math.round(T.height(x0 + i * HM, z0 + k * HM) * 10) / 10);
+    return { x0, z0, n, h };
+  }
+  const hAt = (F, x, z) => {
+    const m = F.hm, u = Math.max(0, Math.min(m.n - 1.001, (x - m.x0) / HM)), v = Math.max(0, Math.min(m.n - 1.001, (z - m.z0) / HM)), i = Math.floor(u), k = Math.floor(v), a = u - i, b = v - k, H = (ii, kk) => m.h[kk * m.n + ii];
+    return (H(i, k) * (1 - a) + H(i + 1, k) * a) * (1 - b) + (H(i, k + 1) * (1 - a) + H(i + 1, k + 1) * a) * b;
+  };
+  // a mid line's path from p along heading a: 4 m at a time, bending up to 40 degrees a step to keep the ground at the
+  // height the line climbs to there (rise g a metre) and away from the summit's foot of other lines; len metres
+  function trace(F, p, a, g, len) {
+    const h0 = hAt(F, p.x, p.z), pts = [[p.x, p.z]];
+    let x = p.x, z = p.z;
+    for (let s = 4; s <= len; s += 4) {
+      let best = null;
+      for (let d = -40; d <= 40; d += 10) {
+        const b = a + (d * Math.PI) / 180, nx = x + Math.cos(b) * 4, nz = z + Math.sin(b) * 4, c = Math.abs(hAt(F, nx, nz) - h0 - g * s) + Math.abs(d) * 0.01;
+        if (!best || c < best.c) best = { c, b, nx, nz };
+      }
+      a = best.b; x = best.nx; z = best.nz; pts.push([Math.round(x * 2) / 2, Math.round(z * 2) / 2]);
+    }
+    return pts;
   }
 
   // ------------------------------------------------------------ the draw
   // tier layout: which places stand in which sector (L, C, R) of each tier; the mirror coin says which flank is L. Above
   // the Gauge every place but the Ways may stand in any tier, two or three a tier, so the upper island differs by seed.
   const HIGH = ['tree', 'organ', 'piers', 'ridge', 'tors', 'sledge', 'slabs'];
-  const fits = (F, t, sc, id) => { const b = F.benches[t - 1][sc], n = POOL[id].needs; return !n || (b.w >= n[0] && b.d >= n[1]); };
+  const holds = (b, n) => !n || (b.w >= n[0] && b.d >= n[1]);
+  const fits = (F, t, sc, id) => holds(F.benches[t - 1][sc], POOL[id].needs);
+  // the zones of a row ({sector: place}) whose benches fall short where another seating of the row would hold more
+  const unfit = (F, t, row) => {
+    const scs = Object.keys(row), bad = scs.filter((sc) => !fits(F, t, sc, row[sc]));
+    if (!bad.length) return bad;
+    const room = ['L', 'C', 'R'].filter((sc) => holds(F.benches[t - 1][sc], POOL[row[bad[0]]].needs)).length;
+    return bad.length > scs.length - Math.min(scs.length, room) ? bad : [];
+  };
   const unlike = (ids) => ids.every((a, i) => ids.every((b, j) => j <= i || SIL[POOL[a].anchor.sil].filter((x, k) => x !== SIL[POOL[b].anchor.sil][k]).length >= 2));
+  // whether places can each take a crux verb of their own
+  const apart = (ids, used) => !ids.length || POOL[ids[0]].crux.options.some((v) => !(used || []).includes(v) && apart(ids.slice(1), [...(used || []), v]));
   function draw(r, canon, F) {
     const pick = (ids, n) => { const a = ids.slice(); for (let i = a.length - 1; i > 0; i--) { const j = r.int(0, i); [a[i], a[j]] = [a[j], a[i]]; } return canon ? ids.slice(0, n) : a.slice(0, n); };
     const place = (ids, secs) => { const out = {}; const a = canon ? ids : pick(ids, ids.length); secs.forEach((s, i) => { if (a[i]) out[s] = a[i]; }); return out; };
     const secs = (n) => (n === 3 ? ['L', 'C', 'R'] : canon ? ['L', 'R'] : pick(['L', 'C', 'R'], n).sort());
     const D = { mirror: canon ? 1 : r.sign(), tiers: {} };
-    D.tiers.sea = place(pick(['crane', 'graving', 'container', 'spit'], 3), ['L', 'C', 'R']);
-    const t2 = canon ? ['gardens', 'mine'] : pick(['gardens', 'mine', 'incline'], r.chance(0.6) ? 3 : 2);
+    let sea = pick(['crane', 'graving', 'container', 'spit'], 3);
+    for (let k = 0; k < 12 && !apart(sea); k++) sea = pick(['crane', 'graving', 'container', 'spit'], 3);
+    D.tiers.sea = place(sea, ['L', 'C', 'R']);
+    const drawn = canon ? ['gardens', 'mine'] : pick(['gardens', 'mine', 'incline'], r.chance(0.6) ? 3 : 2), t2 = ['gardens', 'mine'];
     // (the Chapel stands on a flank whenever the Mine gives the run its cave, mostly; else the Sea Cave does)
-    const flank = canon ? ['chapel', 'ropewalk'] : pick([t2.includes('mine') && r.chance(0.85) ? 'chapel' : 'seacave', 'ropewalk'], 2);
+    const flank = canon ? ['chapel', 'ropewalk'] : pick([drawn.includes('mine') && r.chance(0.85) ? 'chapel' : 'seacave', 'ropewalk'], 2);
     D.tiers[0] = { L: flank[0], C: 'rooftops', R: flank[1] };
     D.screeTo = canon ? 'R' : r.chance(0.5) ? 'L' : 'R';
-    D.tiers[1] = place(['quarry', 'overhang', 'haulroad'], ['L', 'C', 'R']);
-    D.tiers[2] = place(t2, secs(t2.length));
-    for (let k = 0; k < 12 && !canon && !Object.keys(D.tiers[2]).every((sc) => fits(F, 2, sc, D.tiers[2][sc])); k++) D.tiers[2] = place(t2, secs(t2.length));
+    const seat = (t, ids, ss) => { let row = place(ids, ss()); for (let k = 0; k < 12 && !canon && unfit(F, t, row).length; k++) row = place(ids, ss()); return row; };
+    D.tiers[1] = seat(1, ['quarry', 'overhang', 'haulroad'], () => ['L', 'C', 'R']);
+    D.tiers[2] = seat(2, t2, () => secs(t2.length));
     const inc = Object.keys(D.tiers[2]).find((s) => D.tiers[2][s] === 'incline');
-    const s3 = ['L', 'C', 'R'].filter((s) => s !== inc), s3p = s3.length === 3 ? (canon ? ['L', 'R'] : pick(s3, 2).sort()) : s3;
-    D.tiers[3] = place(['woods', 'chute'], s3p);
+    const s3 = ['L', 'C', 'R'].filter((s) => s !== inc);
+    D.tiers[3] = seat(3, ['woods', 'chute'], () => (s3.length === 3 ? (canon ? ['L', 'R'] : pick(s3, 2).sort()) : s3));
     let hi = null;
     // (who stands is drawn first, then where, so that look-alikes kept out of one row are not kept off the island)
     for (let k = 0; k < 40 && !hi; k++) {
@@ -105,13 +144,14 @@
         const a = j ? pick(m, m.length) : m, rows = [a.slice(0, n4), a.slice(n4, n4 + n5), [a[n4 + n5], 'ways']];
         if (!canon && !rows.every(unlike)) continue;
         const at = rows.map((ids) => place(ids, secs(ids.length)));
-        if (canon || at.every((row, i) => Object.keys(row).every((sc) => fits(F, 4 + i, sc, row[sc])))) hi = at;
+        if (canon || at.every((row, i) => !unfit(F, 4 + i, row).length)) hi = at;
       }
     }
     (hi || [{ L: 'tree', C: 'organ', R: 'piers' }, { L: 'ridge', C: 'tors', R: 'sledge' }, { L: 'slabs', R: 'ways' }]).forEach((row, i) => { D.tiers[4 + i] = row; });
     return D;
   }
 
+  const MID = { woods: [120, 0.07], chute: [100, 0.07], lid: [65, 0.08] };
   const SX = { L: -1, C: 0, R: 1 }, ORDER = ['sea', 0, 1, 2, 3, 4, 5, 6];
   // the nodes and edges: hubs, zones, up-edges between tiers (every zone at least one in and one out; a zone joins the
   // next tier's zone in its own sector, or the nearest, and mostly its neighbour in that row too, a diagonal) and
@@ -209,6 +249,25 @@
     }
     return out;
   }
+  // the edges of a segment's zones the planner may let go: side-links, and up-edges from a zone with another way on to
+  // a zone with another way in
+  const spare = (G, s) => G.edges.filter((e) => {
+    const a = G.nodes[e.a], b = G.nodes[e.b];
+    if (a.kind !== 'zone' || b.kind !== 'zone' || a.seg !== s || b.seg !== s || b.place === 'lid') return false;
+    return e.kind === 'side' || (a.next.length > 1 && G.edges.filter((x) => x.b === e.b && x.kind === 'up').length > 1);
+  });
+  const cut = (G, e) => {
+    const i = G.edges.indexOf(e), a = G.nodes[e.a], b = G.nodes[e.b], ai = (e.kind === 'side' ? a.side : a.next).indexOf(e.b), bi = b.side.indexOf(e.a);
+    G.edges.splice(i, 1);
+    if (e.kind === 'side') { a.side.splice(ai, 1); b.side.splice(bi, 1); } else a.next.splice(ai, 1);
+    return () => { G.edges.splice(i, 0, e); if (e.kind === 'side') { a.side.splice(ai, 0, e.b); b.side.splice(bi, 0, e.a); } else a.next.splice(ai, 0, e.b); };
+  };
+  // G2 in a tier: a side-edge where neighbours lead on apart, and none between two that lead on alike
+  const braided = (G, t) => {
+    const key = (id) => G.nodes[id].next.slice().sort().join(), open = G.rows[t].filter((id) => G.nodes[id].place !== 'incline').sort((a, b) => SX[G.nodes[a].sector] - SX[G.nodes[b].sector]);
+    if (open.some((id, i) => i && key(id) !== key(open[i - 1])) && !open.some((id) => G.nodes[id].side.length)) return false;
+    return G.edges.every((e) => e.kind !== 'side' || key(e.a) !== key(e.b));
+  };
   // nodes each node sees as a neighbour (G6): up and side edges between zones
   const neighbours = (G) => G.edges.filter((e) => G.nodes[e.a].kind === 'zone' && G.nodes[e.b].kind === 'zone');
 
@@ -230,12 +289,13 @@
       if (n.place === 'line') n.inputs.tags = p.forceable.slice();
     }
     // the cruxes, segment by segment: fork options differ (G12), no verb twice on a path in a segment (G13); the
-    // Incline takes two of its verbs. Every option is tried, in an order leaning toward the zone's road.
+    // Incline takes two of its verbs. Every option is tried, in an order leaning toward the zone's road. Where none
+    // fits, a side-link or a diagonal of the segment is let go (one G2 can spare), and again.
     const paths = allPaths(G);
     for (let s = 0; s < 4; s++) {
+      let fks;
       const zs = [...new Set(paths[s].flat())].filter((id) => POOL[G.nodes[id].place].crux);
       const order = canon ? zs : zs.map((z) => [z, r.next()]).sort((a, b) => a[1] - b[1]).map((a) => a[0]);
-      const fks = forks(G).filter((f) => !f.side && f.options.every((b) => G.nodes[b].seg === s));
       const ok = () => {
         for (const p of paths[s]) { const v = p.flatMap((id) => (lethal(G, id) ? G.nodes[id].inputs.crux : [])); if (new Set(v).size < v.length) return false; }
         for (const f of fks) {
@@ -253,8 +313,22 @@
         n.inputs.crux = [];
         return false;
       };
-      if (!solve(0)) for (const id of order) { const n = G.nodes[id]; if (!n.inputs.crux.length) n.inputs.crux = POOL[n.place].crux.options.slice(0, POOL[n.place].crux.count); }
+      const again = () => { paths[s] = segPaths(G, s); fks = forks(G).filter((f) => !f.side && f.options.every((b) => G.nodes[b].seg === s)); return solve(0); };
+      let done = again();
+      for (let k = 0; k < 4 && !done; k++) {
+        const cs = spare(G, s);
+        let keep = null;
+        for (const e of canon ? cs : cs.map((e) => [e, r.next()]).sort((a, b) => a[1] - b[1]).map((a) => a[0])) {
+          const undo = cut(G, e), fine = braided(G, G.nodes[e.a].tier);
+          if (fine && (done = again())) break;
+          undo();
+          if (fine && !keep) keep = e;
+        }
+        if (!done && keep) cut(G, keep);
+      }
+      if (!done) { again(); for (const id of order) { const n = G.nodes[id]; if (!n.inputs.crux.length) n.inputs.crux = POOL[n.place].crux.options.slice(0, POOL[n.place].crux.count); } }
     }
+    G.paths = paths;
     for (const n of zones) if (n.inputs.type) n.inputs.band = n.inputs.type === 'L' ? (n.inputs.difficulty <= 2 ? ['mid', 'hard'] : ['hard']) : ['mid'];
     // the tags: each zone filled to its least count with the verbs of its road least like its neighbours' (G6), then
     // what coverage needs (G1)
@@ -322,6 +396,8 @@
   function frames(G, F) {
     const sh = F.shore, a = sh.a, b = [-a[1], a[0]], at = (s, t, y) => ({ x: sh.x + a[0] * s + b[0] * t, y, z: sh.z + a[1] * s + b[1] * t });
     const S = F.summit, m = G.mirror, sF = sh.sF, T = Math.min(40, Math.max(18, 0.6 * sF));
+    // (a mid line's path along its bench from its way in, away from the middle, and its way out where the path ends)
+    const line = (n, ra) => { const [len, g] = MID[n.place]; n.path = trace(F, n.in, ra + ((SX[n.sector] || 1) * m * Math.PI) / 2, g, len); const e = n.path[n.path.length - 1], q = n.path[Math.floor(n.path.length * 0.75)]; n.out = { x: e[0], y: hAt(F, e[0], e[1]), z: e[1] }; if (n.anchorAt) n.anchorAt = { x: q[0], y: hAt(F, q[0], q[1]) - 4, z: q[1] }; };
     const ray = (ang, r, y) => ({ x: S.x + Math.cos(ang) * r, y, z: S.z + Math.sin(ang) * r });
     const bench = (k, s) => F.benches[k - 1][s];
     const lip = (k) => F.lips[Math.min(k, F.lips.length - 1)];
@@ -344,14 +420,17 @@
       else if (n.tier === 0) Object.assign(n, { in: at(2 + 0.2 * (sF - 5), 0.2 * x * T, 2.25), out: at(sF + 1, x * T, lip(0)), anchorAt: at(sF - 3, x * T, 2.25) });
       else {
         const k = n.tier, be = bench(k, n.sector), hi = n.place === 'incline' ? bench(3, n.sector) : be;
-        if (n.place === 'lid') { const o = G.nodes[n.of], ob = bench(3, o.sector); Object.assign(n, { in: ray(ob.a, (ob.r0 + ob.r1) / 2, lip(3) - 12), out: ray(ob.a, ob.r0 - 3, lip(3)) }); continue; }
+        if (n.place === 'lid') continue;
         const top = n.place === 'incline' || k === 3 ? lip(3) - 12 : lip(k);
         Object.assign(n, { in: ray(be.a, be.r1 - 2, lip(k - 1)), out: ray(hi.a, k === 3 || n.place === 'incline' ? (hi.r0 + hi.r1) / 2 : hi.r0 - 3, top) });
         // (three quarters of the way up the zone's line; above the cloud a flank's stands out on its outer side)
         const fl = lip(k - 1) >= F.lid - 0.5 && n.sector !== 'C', ar = be.r1 + 0.75 * (hi.r0 - be.r1), aa = be.a + (fl ? SX[n.sector] * m * Math.min(0.2, 20 / Math.max(20, ar)) : 0);
         n.anchorAt = ray(aa, ar, lip(k - 1) + 0.75 * (top - lip(k - 1)) - 4);
+        if (MID[n.place]) line(n, be.a);
       }
     }
+    // (a lid line on from its zone's way out)
+    for (const id in G.nodes) { const n = G.nodes[id], o = G.nodes[n.of]; if (n.place !== 'lid' || n.in) continue; n.in = { x: o.out.x, y: o.out.y, z: o.out.z }; line(n, Math.atan2(o.out.z - S.z, o.out.x - S.x)); }
     for (const id in G.nodes) { const n = G.nodes[id]; if (n.in && n.out) n.a = Math.atan2(n.out.z - n.in.z, n.out.x - n.in.x); }
   }
 
@@ -416,7 +495,7 @@
     for (let pass = 0; pass < 2 && best > 0; pass++) for (const an of G.anchors) {
       const z = G.nodes[an.zone], L = Math.hypot(z.out.x - z.in.x, z.out.z - z.in.z) || 1, ux = (z.out.x - z.in.x) / L, uz = (z.out.z - z.in.z) / L;
       const low = z.tier === 'sea' || z.tier === 0, cands = [];
-      for (const f of low ? [-8, 0, 8] : [0.5, 0.65, 0.8, 0.95]) for (const o of [-2, -1, -0.5, 0, 0.5, 1, 2]) {
+      for (const f of low ? [-12, -6, 0, 6, 12] : [0.5, 0.65, 0.8, 0.95]) for (const o of [-2, -1, -0.5, 0, 0.5, 1, 2]) {
         const w = o * (low ? 8 : Math.min(14, 0.2 * L));
         if (low) cands.push([an.x0 + ux * f - uz * w, an.y, an.z0 + uz * f + ux * w]);
         else cands.push([z.in.x + (z.out.x - z.in.x) * f - uz * w, z.in.y + (z.out.y - z.in.y) * f - 4, z.in.z + (z.out.z - z.in.z) * f + ux * w]);
@@ -490,11 +569,10 @@
     }
     const fMax = maxF(G, paths);
     if (fMax > 3) f('G13', fMax + ' F cruxes on a route');
-    for (const id in G.nodes) {
-      const n = G.nodes[id], p = n.place && POOL[n.place];
-      if (!p || !p.needs || typeof n.tier !== 'number' || n.tier < 1) continue;
-      const be = F.benches[n.tier - 1][n.sector];
-      if (be.w < p.needs[0] || be.d < p.needs[1]) (loose ? warn : fails).push('G11: ' + id + ' wants ' + p.needs.join('×') + ', its bench is ' + be.w + '×' + be.d);
+    for (let t = 1; t <= 6; t++) {
+      const row = {};
+      for (const id of G.rows[t]) row[G.nodes[id].sector] = G.nodes[id].place;
+      for (const sc of unfit(F, t, row)) { const be = F.benches[t - 1][sc]; (loose ? warn : fails).push('G11: ' + row[sc] + ' wants ' + POOL[row[sc]].needs.join('×') + ', its bench is ' + be.w + '×' + be.d); }
     }
     for (const fk of forks(G)) {
       if (fk.side) continue;

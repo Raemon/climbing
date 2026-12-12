@@ -16,6 +16,7 @@
   // its tops kept clear of the ground under them and of what other zones took. site: { F (s inland, t across), face(t)
   // -> { s, lip }: where the move up onto the lip stands, ground(x, z), lane: t, spread, inside(x, z), taken: [boxes],
   // minRise, maxRaise }
+  const trim = (ns) => { let i = -1; ns.forEach((n, k) => { if (n.k === 'crux' || (n.k === 'split' && n.crux)) i = k; }); return i >= 0 ? ns.slice(0, ns[i].k === 'crux' ? i + 2 : i + 1) : ns; };
   function fitted(o) {
     const site = o.site;
     const spec = {
@@ -26,10 +27,10 @@
     // the derivation, ending at the move up after the crux (what comes after it is on the hill, the zone's out-port);
     // how high it climbs, drawn with it
     spec.derive = (sp, r, pin) => {
-      const d = Gr.derive(sp, r);
-      let i = -1;
-      d.nodes.forEach((n, k) => { if (n.k === 'crux' || (n.k === 'split' && n.crux)) i = k; });
-      if (i >= 0) d.nodes = d.nodes.slice(0, d.nodes[i].k === 'crux' ? i + 2 : i + 1);
+      let d = Gr.derive(sp, r);
+      // (asked for a rise its moves cannot make: another draw, until one can)
+      for (let n = 0; pin !== undefined && n < 24; n++) { const s = span(trim(d.nodes)); if (pin >= s[0] - 0.5 && pin <= s[1] + 0.5) break; d = Gr.derive(sp, r); }
+      d.nodes = trim(d.nodes);
       // (on land a face crux kills only from high up it)
       for (const n of d.nodes.flatMap((n) => (n.k === 'split' ? n.arms.flat() : [n]))) if (n.k === 'crux' && (n.v === 'F' || n.v === 'Dy')) n.band = 'high';
       d.sig = Gr.sig(d.nodes); d.tokens = Gr.tokens(d.nodes);
@@ -62,7 +63,7 @@
   function place(rt, site, eo, spec, it, force) {
     const up = upMove(rt);
     if (!up) return null;
-    const F = site.F, f0 = up.F.at(0, 0), lane = site.lane, out = site.out || 0, ts = out ? [0, 4, 8, -4, 12, 16, -8, 20, 24, 28].map((k) => lane + out * k) : [lane, lane + 4, lane - 4, lane + 8, lane - 8, lane + 12, lane - 12, lane + 16, lane - 16];
+    const F = site.F, f0 = up.F.at(0, 0), lane = site.lane, out = site.out || 0, ts = out ? [0, 4, 8, -4, 12, 16, -8, 20, 24, 28].map((k) => lane + out * k) : [0, 4, -4, 8, -8, 12, -12, 16, -16].concat(site.spread ? [20, -20, 24, -24, 28, -28, 32, -32] : []).map((k) => lane + k);
     const r = new PA.RNG(PA.hashInt(PA.hashStr(spec.id), Math.round(rt.ports.in[0] * 2) * 7 + Math.round(rt.ports.in[2] * 2)));
     let steer = null, best = null;
     for (const t of out || r.chance(0.5) ? ts : ts.reverse()) {
@@ -350,7 +351,7 @@
     const memo = new Map();
     return (T._zg = (x, z) => { const k = Math.round(x * 2) * 131072 + Math.round(z * 2); let v = memo.get(k); if (v === undefined) { const was = T._inBlk; T._inBlk = true; v = T.height(x, z); T._inBlk = was; memo.set(k, v); } return v; });
   }
-  const W = 66;
+  const W = 66, WX = 6;
   // where a lane's way goes up the town: from anywhere in it over what is built (a cutting where it meets the step) to
   // the cliff's lip
   function site(H, lane, taken, out) {
@@ -359,7 +360,7 @@
     return {
       F, lane, out, ground, base: -4, taken, wings: true, minRise: 6, maxRise: 34, ladder: 12, sunk: 6, lift: 2, clear: -8,
       face: (t) => { const c = H.cliffAt(t); return { s: sn(c.s), lip: qd(c.lip) }; }, footAt: (t) => H.cliffAt(t).foot,
-      inside: (a) => { const b = box(a), t = (b.t0 + b.t1) / 2; return b.s0 > 14 && b.t0 > -W && b.t1 < W && Math.abs(t - lane) < 36 && b.s1 < H.cliffAt(t).s + 14; },
+      inside: (a) => { const b = box(a), t = (b.t0 + b.t1) / 2; return b.s0 > 14 && b.t0 > -W - WX && b.t1 < W + WX && Math.abs(t - lane) < 36 && b.s1 < H.cliffAt(t).s + 14; },
     };
   }
 
@@ -496,6 +497,7 @@
     for (const x of [8, w >> 1, w - 9]) if (!mouths.some((m) => Math.abs(m.x - x) < 6)) mouths.push({ x });
     const S = PA.Growth.streets({ w, d, cell: CELL, mouths, ground: (i, k) => gAt[Math.min(d - 1, k) * w + i], maxAgents: 9, pBranch: 0.16 }, PA.hashInt(T.seed, 0x7a1));
     yield 'streets';
+    for (let k = 0; k < d; k++) for (let i = 0; i < w; i++) if (S.grid[k * w + i] && (k + 1) * CELL < cliffS[i] - 1) paveLane(B, F, ground, k * CELL, -W + i * CELL, CELL);
     // (no building over the cliff, the sea, a way, a landmark or the lane to where a way starts)
     const block = new Uint8Array(w * d), mark = (a, m) => {
       const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])) - m, s1 = Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) + m, t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])) - m, t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])) + m;
@@ -686,24 +688,31 @@
   function stairOut(B, q, ground, F) {
     const po = q.route.parts.find((p) => p.role === 'out');
     if (!po) return 0;
-    const a = po.m.boxes[0].a, d = po.m.F ? po.m.F.d : F.a, Fo = P.frame(po.m.F ? po.m.F.at(0, 0) : [a[3], a[5]], d), w = 1.5;
-    let y = a[4], n = 0;
-    for (let s0 = 0; n < 120; s0 += XZ, n++) {
-      const [x, z] = Fo.at(s0 + 0.25, 0), g = qd(ground(x, z));
-      if (Math.abs(g - y) < 0.55) { q.walkOff = { x, z, y, g }; break; }
-      y = qy(y + Math.sign(g - y) * Math.min(0.5, Math.abs(g - y) - 0.25));
-      const box = Fo.box(s0, s0 + XZ, -w, w, -10, 0);
-      B.put([box[0], qd(Math.min(g, y) - 2), box[2], box[3], y, box[5]], cell('plate', 4));
-      B.put([box[0], y, box[2], box[3], qy(Math.max(g, y) + 2.5), box[5]], AIR);
-    }
-    return n;
+    const a = po.m.boxes[0].a, d = po.m.F ? po.m.F.d : F.a, o = po.m.F ? po.m.F.at(0, 0) : [a[3], a[5]], w = 1.5;
+    // (straight on; where the hill behind is too steep for it, along the lip either way)
+    const walk = (Fo, build) => {
+      let y = a[4], n = 0;
+      for (let s0 = 0; n < 120; s0 += XZ, n++) {
+        const [x, z] = Fo.at(s0 + 0.25, 0), g = qd(ground(x, z));
+        if (Math.abs(g - y) < 0.55) return { n, at: { x, z, y, g } };
+        y = qy(y + Math.sign(g - y) * Math.min(0.5, Math.abs(g - y) - 0.25));
+        if (!build) continue;
+        const box = Fo.box(s0, s0 + XZ, -w, w, -10, 0);
+        B.put([box[0], qd(Math.min(g, y) - 2), box[2], box[3], y, box[5]], cell('plate', 4));
+        B.put([box[0], y, box[2], box[3], qy(Math.max(g, y) + 2.5), box[5]], AIR);
+      }
+      return { n };
+    };
+    const Fs = [P.frame(o, d), P.frame(o, [-d[1], d[0]]), P.frame(o, [d[1], -d[0]])], Fo = Fs.find((f) => walk(f, false).at) || Fs[0], got = walk(Fo, true);
+    if (got.at) q.walkOff = got.at;
+    return got.n;
   }
   const gmin = (G, a) => { let g = 1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.min(g, G(x, z)); return g; };
 
   // a landmark built as it is drawn from afar
   const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
   function dressLand(B, L) {
-    if (L.kit && PA.KitIron) { const k = L.kit, o = PA.KitIron.build(k.kind, k.seed, k.P); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
+    if (L.kit && PA.KitIron) { const k = L.kit, o = PA.KitIron.build(k.kind, k.seed, k.P); for (const q of L.plinths || []) B.put(q, cell('brick', 3)); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
     for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick)));
     return [];
   }
@@ -743,6 +752,26 @@
   }
 
   // ------------------------------------------------------------------ attach: the town as the harbour holds it
+  // Fish Quay's apron: setts from the quay's back ten metres in, level with its deck and the market on it, walled and
+  // stepped where the ground stands over it; the lanes out of it paved, a step a quarter metre
+  const SETT = (k, s, t) => cell('lime', [5, 3, 7, 5][PA.hashInt(Math.round(s * 2) * 7919 + Math.round(t * 2), 0x5e7) % (k ? 2 : 4)] || 5), APRON = [2, 14];
+  function apron(B, H) {
+    const F = H.F, ground = groundOf(H.T), y = PA.SeaZones ? PA.SeaZones.AT.quayTop : 2.25;
+    for (let t = -W - WX; t < W + WX; t += 1) for (let s = APRON[0]; s < APRON[1]; s += 1) {
+      const gs = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].map(([u, v]) => ground(...F.at(s + u, t + v)));
+      if (Math.max(...gs) < -1) continue;
+      const R = F.rect(s, s + 1, t, t + 1);
+      B.put([R.x0, qd(Math.min(...gs) - 1), R.z0, R.x1, y, R.z1], SETT(0, s, t));
+      if (Math.max(...gs) > y - 0.25) B.put([R.x0, y, R.z0, R.x1, qy(Math.max(...gs) + 1.5), R.z1], AIR);
+    }
+  }
+  function paveLane(B, F, ground, s0, t0, n) {
+    for (let s = s0; s < s0 + n; s += XZ) for (let t = t0; t < t0 + n; t += XZ) {
+      if (s < APRON[1]) continue;
+      const R = F.rect(s, s + XZ, t, t + XZ), g = qd(ground((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2));
+      if (g > 0.5) B.put([R.x0, g - 0.5, R.z0, R.x1, g, R.z1], SETT(1, s, t));
+    }
+  }
   function attach(H) {
     const F = H.F, T = H.T, Z = new Lazy();
     let smax = 0;
@@ -755,6 +784,7 @@
       yield* routes(H, ps, LS, res);
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
+      apron(B, H);
       const cp = ps.find((p) => p.place === 'seacave'), cave = cp && PA.ZonesCave ? PA.ZonesCave.seaCave(H, cp.lane, PA.hashInt(T.seed, 0xca5e)) : null;
       if (cave) { cave.place = cp; cave.build(B); }
       yield 'cave';

@@ -504,8 +504,9 @@
       const L = Object.assign({}, B, { x: B.x + dx, z: B.z + dz, y: g, top: B.top + dy, lift: c.k, solids: B.solids.flatMap((q) => PA.Land.split(mv(q.a)).map((a) => ({ a, m: q.m, tone: 0 }))), glows: B.glows.map((q) => Object.assign({}, q, { x: q.x + dx, y: q.y + dy, z: q.z + dz })) });
       if (B.kit) L.kit = Object.assign({}, B.kit, { frame: [B.kit.frame[0] + dx, B.kit.frame[1] + dz, B.kit.frame[2] + dy, B.kit.frame[3]] });
       if (c.k > 0) { const F = B.solids.reduce((a, q) => [Math.min(a[0], q.a[0] + dx), Math.min(a[1], q.a[2] + dz), Math.max(a[2], q.a[3] + dx), Math.max(a[3], q.a[5] + dz)], [1e9, 1e9, -1e9, -1e9]); L.plinth = [sn(F[0]), g - 6, sn(F[1]), sn(F[2]), g + c.k, sn(F[3])]; for (const a of PA.Land.split(L.plinth)) L.solids.push({ a, m: 'brick', tone: 0 }); }
-      cache.set(key, L);
-      return L;
+      const S = PA.Land.seat(L, (x, z) => T.height(x, z));
+      cache.set(key, S);
+      return S;
     };
     // (seen: rays to some of the solids of its top half, as the contract's go to all of them)
     const vis = new Map(), exact = new Set(), seen = (i, c, e, id) => {

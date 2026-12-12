@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
   const PA = root.PA, ZT = () => PA.ZonesTown, Zs = PA.Zones;
-  const XZ = 0.5, YL = 0.25, W = 22;
+  const XZ = 0.5, YL = 0.25, W = 60;
   const sn = (v) => Math.round(v / XZ) * XZ, qy = (v) => Math.round(v / YL) * YL, qd = (v) => Math.floor(v / YL + 1e-6) * YL;
   const cell = (m, t) => PA.cell(m, t || 0), AIR = 2;
   const SX = { L: -1, C: 0, R: 1 };
@@ -62,9 +62,9 @@
   function site(T, p, taken) {
     const F = p.F, ground = ZT().groundOf(T), cliff = cliffOf(T, F, T.lips[1]);
     return {
-      F, lane: 0, ground, base: -4 + T.lips[0], taken, minRise: 4, maxRise: 34, ladder: 10, sunk: 4, outSunk: 3, lift: 1.5, clear: -8,
+      F, lane: 0, ground, base: T.lips[0] - 24, taken, minRise: 4, maxRise: 34, ladder: 10, sunk: 4, outSunk: 6, lift: 1.5, clear: -8,
       face: (t) => cliff(t),
-      inside: (a) => { const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])), t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])), t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])), c = cliff((t0 + t1) / 2); return s0 > -6 && t0 > -W && t1 < W && !!c && Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) < c.s + 14; },
+      spread: 1, inside: (a) => { const s0 = Math.min(F.s(a[0], a[2]), F.s(a[3], a[5])), t0 = Math.min(F.t(a[0], a[2]), F.t(a[3], a[5])), t1 = Math.max(F.t(a[0], a[2]), F.t(a[3], a[5])), c = cliff((t0 + t1) / 2); return s0 > -6 && t0 > -W && t1 < W && !!c && Math.max(F.s(a[0], a[2]), F.s(a[3], a[5])) < c.s + 14; },
     };
   }
 
@@ -144,7 +144,7 @@
       for (const p of ps) {
         const L = LS.find((q) => q.zone === p.id), st = site(T, p, taken.slice()), cv = p.crux[0];
         const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
-        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 4, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
         const q = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
         q.place = p; res.push(q);
         for (const b of q.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);

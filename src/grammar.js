@@ -232,6 +232,21 @@
       this.o = this.at(len); this.run += len; this.w = Math.max(this.w, w);
       return part;
     }
+    // a flight of steps a quarter up every half metre, laid on ahead while the way lies more than 2 m under the ground
+    // there, to top at most: an incline's bed up the slope
+    flight(ground, top) {
+      const F0 = this.F(), y0 = this.y, w = Math.max(2, Math.min(4, Math.round(this.w)));
+      let n = 0;
+      while (n < 80 && y0 + n * 0.25 < top && ground(...F0.at(n * 0.5 + 0.25, 0)) - (y0 + n * 0.25) > 2) n++;
+      if (n < 8) return true;
+      const L = n * 0.5, F = P.frame(this.at(L), this.d), m = new P.Move('rest', 'easy', {}, F, { y: y0, base: this.base }), y1 = y0 + n * 0.25;
+      for (let i = 0; i < n; i++) m.top(-L + i * 0.5, -L + (i + 1) * 0.5, -w / 2, w / 2, y0 + (i + 1) * 0.25, 'flight');
+      m.done({ y1, s1: -L, s2: 0 }, { s0: -L, s1: 0, y: y1, w }, { s: 0, y: y1 });
+      if (!this.grid.take(m, this.prefix + ':' + this.n)) return false;
+      this.put({ kind: 'pad', role: 'flight', m, len: L, w });
+      this.o = this.at(L); this.y = y1; this.run = 0; this.w = w;
+      return true;
+    }
     // a move from its template: the drawn parameters, a landing len long and w wide
     move(v, d, len, w, info) {
       if (this.run < RUN(v) - 1e-6 && !this.pad(RUN(v) - this.run + 0.5, Math.max(2, Math.min(this.w, 4)), 'run')) return null;
@@ -257,6 +272,33 @@
     }
   }
 
+  // the way on to a target [x, z] from where a turtle stands: straight on where the target is within 2.5 m of its line,
+  // else a deck to abreast of it, a quarter turn and the out pad on to it (behind or beside: a quarter turn first)
+  function plan(o, d, w, to, depth) {
+    const F = P.frame(o, d), s = F.s(to[0], to[1]), t = F.t(to[0], to[1]), S = Math.max(4, Math.ceil(w));
+    if (Math.abs(t) <= 2.5) { const L = q2(2 * s); if (L >= 4.5 && L <= 90) return { steps: [], L, err: Math.abs(t), pts: [o, F.at(L, 0)] }; }
+    const p = q2(s - S / 2), deck = p >= 1 ? p : 0, L = q2(Math.max(4.5, 2 * (Math.abs(t) - S / 2)));
+    if (p >= -1 && L <= 90 && Math.abs(t) > 2.5) {
+      const c = F.at(deck + S / 2, 0), sg = t > 0 ? 1 : -1, end = [c[0] + F.n[0] * sg * (S / 2 + L / 2), c[1] + F.n[1] * sg * (S / 2 + L / 2)];
+      return { steps: [...(deck ? [{ pad: deck }] : []), { turn: sg }], L, err: Math.hypot(end[0] - to[0], end[1] - to[1]), pts: [o, c, [c[0] + F.n[0] * sg * (S / 2 + L), c[1] + F.n[1] * sg * (S / 2 + L)]] };
+    }
+    if (depth) return null;
+    let best = null;
+    for (const sg of [1, -1]) {
+      const c = F.at(S / 2, 0), nd = [F.n[0] * sg, F.n[1] * sg], o2 = [c[0] + nd[0] * S / 2, c[1] + nd[1] * S / 2], q = plan(o2, nd, 4, to, 1);
+      if (q && (!best || q.err < best.err)) best = Object.assign(q, { steps: [{ turn: sg }, ...q.steps], pts: [o, c, ...q.pts] });
+    }
+    return best;
+  }
+  function walk(tu, to) {
+    const pl = plan(tu.o, tu.d, tu.w, to);
+    if (!pl) return null;
+    for (const st of pl.steps) if (st.pad ? !tu.pad(st.pad, 3, 'deck') : !tu.turn(st.turn)) return null;
+    return [pl.L, 4];
+  }
+
+  // the point of a path 20 m on from the one nearest o, as [ahead, aside] of frame F
+  const ahead = (path, o, F) => { let i = 0, d = Infinity; path.forEach((p, k) => { const e = Math.hypot(p[0] - o[0], p[1] - o[1]); if (e < d) { d = e; i = k; } }); const p = path[Math.min(path.length - 1, i + 5)]; return [F.s(p[0], p[1]), F.t(p[0], p[1])]; };
   // the derivation built: { parts, crux, ports, lanes } or null where it will not go (the caller rolls again)
   function embed(der, spec, r, grid, opts) {
     opts = opts || {};
@@ -375,7 +417,11 @@
         // (toward opts.to where given: a quarter turn its way when the way out lies more than 6 m to a side, and back
         // when it lies ahead)
         const to = opts.to && !t.back && t.lane === 0 ? P.frame(t.o, t.d).t(opts.to[0], opts.to[1]) : 0;
-        if (free && (Math.abs(to) > 6 ? r.next() < 0.6 : !opts.to && r.next() < g.turn)) {
+        // (along a planned path: a quarter turn toward it where the point 20 m on along it lies 6 m or more to a side, or behind)
+        const ph = opts.path && t.lane === 0 ? ahead(opts.path, t.o, P.frame(t.o, t.d)) : null;
+        if (opts.ground) {
+          if (ph && free && (Math.abs(ph[1]) >= 6 || ph[0] < 2) && !t.turn(ph[1] > 0 ? 1 : -1)) return false;
+        } else if (free && (Math.abs(to) > 6 ? r.next() < 0.6 : !opts.to && r.next() < g.turn)) {
           const side = opts.to ? (to > 0 ? 1 : -1) : r.next() < 0.5 ? 1 : -1, back = t.d;
           if (!t.turn(side)) return false;
           t.back = t.back || back;
@@ -385,6 +431,7 @@
           if (!t.turn(side)) return false;
           t.back = null;
         }
+        if (opts.ground && n.k === 'e' && !n.teach && t.lane === 0 && !(nodes[k - 1] && ['commit', 'crux'].includes(nodes[k - 1].k)) && !t.flight(opts.ground, opts.top)) return false;
         if (!step(t, n, nodes[k + 1])) return false;
       }
       return true;
@@ -410,6 +457,7 @@
     };
     if (!line(tu, der.nodes)) return null;
     if (tu.back && !tu.turn(P.frame(tu.o, tu.d).n[0] * tu.back[0] + P.frame(tu.o, tu.d).n[1] * tu.back[1] > 0 ? 1 : -1)) return null;
+    if (opts.ground && !tu.flight(opts.ground, opts.top)) return null;
     const ol = opts.outPad ? opts.outPad(tu, r) : [q2(r.range(4.5, 6)), 4.5];
     if (!ol) return null;
     const out = tu.pad(ol[0], ol[1], 'out');
@@ -466,5 +514,5 @@
     return out;
   }
 
-  PA.Grammar = { DEFAULT, GAP, FACE, SIGNATURE, RULES, isGap, isFace, derive, sig, tokens, dist, domain, heights, Turtle, embed, exits };
+  PA.Grammar = { plan, walk, DEFAULT, GAP, FACE, SIGNATURE, RULES, isGap, isFace, derive, sig, tokens, dist, domain, heights, Turtle, embed, exits };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
