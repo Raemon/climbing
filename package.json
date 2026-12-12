@@ -5,6 +5,6 @@
   "description": "A first-person climbing game.",
   "scripts": {
     "build": "node build.js",
-    "test": "node test/run.js test/t_arm.js test/t_chain.js test/t_room.js test/t_mantle.js test/t_gen.js test/t_cross.js test/t_leg.js test/t_elbow.js test/t_click.js test/t_fells.js test/t_haar.js test/t_seal.js"
+    "test": "node test/run.js test/t_arm.js test/t_chain.js test/t_room.js test/t_mantle.js test/t_gen.js test/t_cross.js test/t_leg.js test/t_elbow.js test/t_click.js test/t_fells.js test/t_haar.js test/t_seal.js test/t_town.js"
   }
 }
