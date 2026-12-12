@@ -287,13 +287,13 @@
         }
       }
       this.hgrid = new Map();
-      for (const h of hs) { const k = Math.floor(h.x) + ',' + Math.floor(h.z); if (!this.hgrid.has(k)) this.hgrid.set(k, []); this.hgrid.get(k).push(h); }
+      for (const h of hs) { const k = Math.floor(h.x) * 65536 + Math.floor(h.z); if (!this.hgrid.has(k)) this.hgrid.set(k, []); this.hgrid.get(k).push(h); }
       // (a throw's reach up and across, hold to hold: across, between the nodes nearest each other, about 0.4 m nearer
       // than the middles of the 0.6 m holds the bands are measured between)
       const sv = P.BANDS.Dy, dyIn = [sv.hard[1] + 0.05, sv.side.hard[1] - 0.4], dyOut = [sv.outer, sv.side.outer - 0.4];
       for (const h of hs) {
         // hand to hand: a reach (F; Ba along bars, Sb up slab), or a throw (Dy)
-        for (const o of this.holdsNear(h.x, h.z, dyOut[1])) {
+        for (const o of this.holdsNear(h.x, h.z, dyOut[1], h.y - 1.2, h.y + dyOut[0])) {
           const dy = o.y - h.y;
           if (o === h || dy > dyOut[0] || dy < -1.2 || h.nx * o.nx + h.nz * o.nz < 0.5) continue;
           const dh = Math.hypot(o.x - h.x, o.z - h.z);
@@ -352,9 +352,13 @@
         for (const [node, g] of got) this.edge(pid, node, g <= iw ? ['Sw'] : [], ['Sw'], { kind: 'swim', swim: g });
       }
     }
-    holdsNear(x, z, r) {
-      const out = [];
-      for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) for (const h of this.hgrid.get(i + ',' + j) || []) if (Math.hypot(h.x - x, h.z - z) <= r) out.push(h);
+    holdsNear(x, z, r, y0, y1) {
+      const out = [], r2 = r * r;
+      if (y0 === undefined) { y0 = -Infinity; y1 = Infinity; }
+      for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) {
+        const hs = this.hgrid.get(i * 65536 + j);
+        if (hs) for (const h of hs) if (h.y >= y0 && h.y <= y1 && (h.x - x) * (h.x - x) + (h.z - z) * (h.z - z) <= r2) out.push(h);
+      }
       return out;
     }
     // ------------------------------------------------------------------ queries
@@ -393,13 +397,11 @@
     }
     // seconds along the edges from src (inner, leaving out skip): walking over patches and each move's cost
     times(src, skip) {
-      const adj = this.adj(), d = new Float64Array(this.n).fill(Infinity), q = [];
-      for (const s of src) { d[s] = 0; q.push([0, s]); }
+      const adj = this.adj(), d = new Float64Array(this.n).fill(Infinity), q = new Heap();
+      for (const s of src) { d[s] = 0; q.push(0, s); }
       const pos = (u) => (u < this.patches.length ? this.patches[u] : this.holds[u - this.patches.length]);
-      while (q.length) {
-        let bi = 0;
-        for (let k = 1; k < q.length; k++) if (q[k][0] < q[bi][0]) bi = k;
-        const [g, u] = q[bi]; q[bi] = q[q.length - 1]; q.pop();
+      while (q.size) {
+        const [g, u] = q.pop();
         if (g > d[u]) continue;
         for (const e of adj[u]) {
           if (!e.inner.length || (skip && skip(e))) continue;
@@ -407,10 +409,31 @@
           let c = COST[v] + (Math.hypot(f.x - a.x, f.z - a.z) + Math.hypot(t.x - b.x, t.z - b.z)) / TU.walkSpeed;
           if (v === 'F' || v === 'Sb' || v === 'Ba') c += COST[v] * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
           if (v === 'Sw') c += COST.Sw * (e.swim || 0) + 3;
-          if (d[u] + c < d[e.b]) { d[e.b] = d[u] + c; q.push([d[e.b], e.b]); }
+          if (d[u] + c < d[e.b]) { d[e.b] = d[u] + c; q.push(d[e.b], e.b); }
         }
       }
       return d;
+    }
+  }
+  // a binary heap of [key, value], least key first
+  class Heap {
+    constructor() { this.k = []; this.v = []; }
+    get size() { return this.k.length; }
+    push(key, val) {
+      const k = this.k, v = this.v;
+      let i = k.length;
+      k.push(key); v.push(val);
+      while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; }
+      k[i] = key; v[i] = val;
+    }
+    pop() {
+      const k = this.k, v = this.v, top = [k[0], v[0]], lk = k.pop(), lv = v.pop(), n = k.length;
+      if (n) {
+        let i = 0;
+        for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && k[c + 1] < k[c]) c++; if (k[c] >= lk) break; k[i] = k[c]; v[i] = v[c]; i = c; }
+        k[i] = lk; v[i] = lv;
+      }
+      return top;
     }
   }
   const EMPTY = [], OFFS = [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]];
@@ -453,6 +476,8 @@
       return out;
     }
     if ((e.kind === 'hand' || e.kind === 'throw') && e.h.drop) return [e.h.drop];
+    // (a drop a body lives through only with a roll: the drop itself, not rolled)
+    if (e.kind === 'move' && e.to && e.gap <= 0.05 && e.rise <= -9.5) return [{ cell: e.to, h: -e.rise }];
     return [];
   }
   const sees = (W, a, b) => W.raycast(a[0], a[1], a[2], b[0] - a[0], b[1] - a[1], b[2] - a[2]) > 0.98;
@@ -476,7 +501,7 @@
     // Z3 no crux bypass
     // (the cruxes of a crux split are one: a way round counts only round all of them)
     for (const cr of inst.crux || []) {
-      const fs = (inst.crux || []).filter((o) => o === cr || (cr.group !== undefined && o.group === cr.group)).map((o) => cruxEdges(G, o)), r = G.reach([pin], true, null, (e) => fs.some((f) => f(e)));
+      const fs = (inst.crux || []).filter((o) => o === cr || (cr.group !== undefined && o.group === cr.group)).map((o) => cruxEdges(G, o)), r = G.reach([pin], true, null, (e) => fs.some((f) => f(e)) || (inst.lethal === 0 && e.kind === 'swim'));
       if (on('Z3') && pouts.some((p) => r[p])) fail('Z3', 'the ' + cr.verb + ' crux has a way round it');
     }
     // Z4 lethality: every forward edge's misses (a way through goes on from in, and on to an out): falls from the
@@ -495,9 +520,10 @@
       if (fs.some((f) => f !== 'lethal')) fail('Z4', 'a ' + cheapest(e.inner) + ' whose misses are not all lethal');
       // stakes in view (from the edge, looking down), and a patch to commit from
       if (e.from && e.to) {
-        const mx = (e.from.x + e.to.x) / 2, mz = (e.from.z + e.to.z) / 2, u = G.under(mx, mz, e.from.y), l = Math.hypot(mx - e.from.x, mz - e.from.z) || 1;
+        const drop = e.gap <= 0.05, mx = drop ? e.to.x : (e.from.x + e.to.x) / 2, mz = drop ? e.to.z : (e.from.z + e.to.z) / 2, u = G.under(mx, mz, e.from.y), l = Math.hypot(mx - e.from.x, mz - e.from.z) || 1;
         const at = [e.from.x + ((mx - e.from.x) / l) * 0.3, e.from.y + TU.eyeStand, e.from.z + ((mz - e.from.z) / l) * 0.3];
-        if (!u.abyss && !sees(W, at, [mx, (u.cell ? u.cell.y : G.wy) + 0.1, mz])) fail('Z4', 'the fall under the ' + cheapest(e.inner) + ' is out of sight');
+        const ly = (u.cell ? u.cell.y : G.wy) + 0.1, ux = (mx - e.from.x) / l, uz = (mz - e.from.z) / l;
+        if (!u.abyss && ![0, 1, 2, 3].some((k) => (k === 0 || drop) && sees(W, at, [mx + ux * k, ly, mz + uz * k]))) fail('Z4', 'the fall under the ' + cheapest(e.inner) + ' is out of sight');
         if (!squareAt(G, e.from, 2)) fail('Z4', 'no 2 x 2 patch to commit from before the ' + cheapest(e.inner));
       }
     }
@@ -505,7 +531,7 @@
     if (on('Z4')) (inst.moves || []).forEach((m, k) => {
       const fs = (m.footprints || []).map((f) => G.fate(G.under(f.x, f.z, f.y))), crux = (inst.crux || []).some((cr) => cr.move === k);
       if (!crux && fs.includes('lethal')) fail('Z4', 'a ' + m.verb + ' (move ' + k + ') with a lethal miss that is not the crux');
-      if (crux && fs.length && !fs.every((f) => f === 'lethal')) fail('Z4', 'the ' + m.verb + ' crux (move ' + k + ') with a miss that does not kill');
+      if (crux && inst.lethal !== 0 && fs.length && !fs.every((f) => f === 'lethal')) fail('Z4', 'the ' + m.verb + ' crux (move ' + k + ') with a miss that does not kill');
     });
     // lethal edges on each way through (forward edges, so ways do not go round in circles), and how far apart
     const lethalSet = (e) => e.lethal;
@@ -527,6 +553,7 @@
     }
     // Z5 catches: a fall that does not kill lands where the way back is short and safe; and no soft-locks
     if (on('Z5')) {
+      const memo = new Map();
       for (const e of G.edges) {
         if (!e.inner.length || !inner[e.a] || e.lethal || !(e.from && e.to) || e.kind !== 'move' || e.gap <= 0.05) continue;
         const u = G.under((e.from.x + e.to.x) / 2, (e.from.z + e.to.z) / 2, Math.max(e.from.y, e.to.y));
@@ -534,7 +561,7 @@
         let land = u.cell ? [u.cell.pid] : [];
         if (u.water) { const s = G.nearWater((e.from.x + e.to.x) / 2, (e.from.z + e.to.z) / 2); if (s) { const d = G.swim([s], 6); for (const [kk] of d) for (const x of G.exitsAt(G.wcells.get(kk))) land.push(x.node); } }
         if (!land.length) continue;
-        const d = G.times(land, lethalSet), lim = cruxOf(e) ? Infinity : 60;
+        const lk = land.slice().sort((x, y) => x - y).join(','), d = memo.get(lk) || memo.set(lk, G.times(land, lethalSet)).get(lk), lim = cruxOf(e) ? Infinity : 60;
         if (!G.patches.some((p) => d[p.id] <= lim && tin[p.id] <= tin[e.a] + 1e-6)) { fail('Z5', 'a miss off the ' + cheapest(e.inner) + ' at ' + e.from.x.toFixed(1) + ',' + e.from.z.toFixed(1) + ' has no way back'); break; }
       }
       const back = reverse(G, ends);
@@ -557,7 +584,7 @@
       for (const e of G.edges) {
         if (!e.inner.length || !inner[e.a] || e.kind !== 'move' || e.gap <= 0.05) continue;
         const mx = (e.from.x + e.to.x) / 2, mz = (e.from.z + e.to.z) / 2, u = G.under(mx, mz, Math.max(e.from.y, e.to.y));
-        if (!u.water) continue;
+        if (!u.water || u.h >= TU.waterFall) continue;
         if (u.h > 3.6 && u.floor > G.wy - 3) fail('Z7', 'shallow water (' + u.floor.toFixed(1) + ') under a fall of ' + u.h.toFixed(1));
         const s = G.nearWater(mx, mz);
         if (!s) continue;
@@ -592,7 +619,7 @@
     // Z9 teach: the crux's verb done earlier on every way to it
     if (on('Z9')) for (const cr of inst.crux || []) {
       if (!SIGNATURE.includes(cr.verb) || (inst.taught || []).includes(cr.verb)) continue;
-      const a = G.at(cr.from), f = cruxEdges(G, cr), r = G.reach([pin], false, null, (e) => !f(e) && e.inner.length === 1 && e.inner[0] === cr.verb);
+      const a = G.at(cr.from), f = cruxEdges(G, cr), r = G.reach([pin], false, null, (e) => !f(e) && ((e.inner.length === 1 && e.inner[0] === cr.verb) || (cr.verb === 'Ro' && ((e.kind === 'move' && e.gap <= 0.05 && e.rise <= -P.BANDS.Ro.easy[0]) || e.kind === 'swim'))));
       if (a >= 0 && r[a]) fail('Z9', 'the ' + cr.verb + ' crux is not taught on every way to it');
     }
     // Z10 budgets

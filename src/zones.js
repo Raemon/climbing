@@ -50,7 +50,7 @@
     }
     const crux = route.crux.map((p) => {
       const m = p.m, L = m.landing, a = p.F.at(-0.75, 0), b = p.F.at(Math.min(L.s1 - 0.5, L.s0 + 1), L.t || 0);
-      return { verb: p.v, move: moves.findIndex((x) => x.part === p), from: [a[0], m.y0, a[1]], to: [b[0], L.y, b[1]], holds: m.boxes.filter((x) => x.kind === 'thin').map((x) => x.a), group: route.crux.length > 1 ? 0 : undefined };
+      return { verb: p.v, move: moves.findIndex((x) => x.part === p), from: [a[0], m.y0, a[1]], to: [b[0], L.y, b[1]], holds: m.boxes.filter((x) => x.kind === 'thin').map((x) => x.a).concat(p.v === 'Lo' ? [p.F.box(-0.3, 0.3, -(L.w || 3) / 2, (L.w || 3) / 2, m.y0 - 0.2, m.y0 + 0.1)] : []), group: route.crux.length > 1 ? 0 : undefined };
     });
     const io = (q) => [q[0], q[2], q[1]], forced = (spec.forceable || []).filter((v) => route.der && route.der.nodes.every((n) => n.k !== 'split') && route.parts.some((p) => p.v === v && p.kind === 'move' && Gr.isFace(v)));
     return {
@@ -67,7 +67,7 @@
 
   // where the turtle starts, and what the tops stand on: the sea floor (inputs.base, or 4 m under the water) or 20 m
   // under the start
-  const embedOpts = (spec, inputs) => ({ o: inputs.o, d: inputs.d, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 });
+  const embedOpts = (spec, inputs) => Object.assign({ o: inputs.o, d: inputs.d, y: inputs.y, water: inputs.water || 0, base: inputs.base !== undefined ? inputs.base : spec.catch === 'water' ? (inputs.water || 0) - 4 : (inputs.y === undefined ? 3 : inputs.y) - 20 }, inputs.embed);
 
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
@@ -92,7 +92,7 @@
   // objects claimed round the route and the dress, each through the mask (cells the route reserves or fills are left
   // as they were); props in a no-new-hold volume only where they are high (decorHigh) or collidable
   function layers(spec, inputs, R, era, seed, k, opts, drop) {
-    const K = kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
+    const K = spec.kit && !kit(era).greybox ? spec.kit(era) : kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
     const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k));
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
