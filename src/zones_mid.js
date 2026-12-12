@@ -755,7 +755,7 @@
     // (and the first tier's ways, which the second's are laid over)
     const hw = ((hill && hill.ways) || []).flatMap((w) => w.pts.filter((q, i) => i % 4 === 0).map((q) => [q[0] - 2.5, q[2] - 2.5, q[0] + 2.5, q[2] + 2.5]));
     keep.push(...hw);
-    const high = (HI && HI.pick ? [...HI.pick.values()].map((c) => c.room) : []).concat(hill ? hill.res.map((q) => bbox(q.inst.boxes)) : [], hw.map((r) => [r[0], 0, r[1], r[2], 0, r[3]]));
+    const tall = HI && HI.pick ? [...HI.pick.values()].map((c) => c.room) : [], high = tall.concat(hill ? hill.res.map((q) => bbox(q.inst.boxes)) : [], hw.map((r) => [r[0], 0, r[1], r[2], 0, r[3]]));
     cut = HI && HI.pick ? [...HI.pick.values()].map((c) => (c.decks || []).reduce((B, d) => [Math.min(B[0], d[0] - 3), Math.min(B[1], d[2] - 3), Math.max(B[2], d[3] + 3), Math.max(B[3], d[5] + 3)], [c.room[0], c.room[2], c.room[3], c.room[5]])) : [];
     keep.push(...cut, ...(T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5])));
     const clear = (x, z, d) => { for (let k = 0; k < 80 && cut.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); k++) { x += d[0]; z += d[1]; } return [sn(x), sn(z)]; };
@@ -768,7 +768,7 @@
         for (const [b, l] of [[0, 0], [-15, 0], [-30, 0], [0, 24], [0, -24], [-15, 24], [-15, -24], [-30, 24], [-30, -24], [-45, 0], [0, 48], [0, -48]]) {
           const m = Object.assign({}, n, { in: { x: n.in.x + d[0] * b - d[1] * l, y: n.in.y, z: n.in.z + d[1] * b + d[0] * l } }), far = [m.in.x + d[0] * 60, 0, m.in.z + d[1] * 60];
           if (hw.some((r) => overlap([Math.min(m.in.x, far[0]) - 15, 0, Math.min(m.in.z, far[2]) - 15, Math.max(m.in.x, far[0]) + 15, 0, Math.max(m.in.z, far[2]) + 15], [r[0], 0, r[1], r[2], 0, r[3]], 0) > 0)) continue;
-          for (let k = 0; k < 4 && !P; k++) { P = yield* PA.ZonesMine.placeG(T, m, T.seed + k); if (P && hw.some((r) => overlap(bbox(P.res.inst.boxes), [r[0], 0, r[1], r[2], 0, r[3]], 2) > 0)) P = null; }
+          for (let k = 0; k < 4 && !P; k++) { P = yield* PA.ZonesMine.placeG(T, m, T.seed + k); if (P && (hw.some((r) => overlap(bbox(P.res.inst.boxes), [r[0], 0, r[1], r[2], 0, r[3]], 2) > 0) || tall.some((r) => overlap(bbox(P.res.inst.boxes), r, 0) > 0))) P = null; }
           if (P) break;
         }
         if (P) {
@@ -783,23 +783,24 @@
       // its exit, the Gauge's yard for the lid lines, clear of the zones about it)
       const node = n.place === 'mine' ? Object.assign({}, n, { place: 'rifts' }) : n, ex = exit(n), lid = n.next.includes('gauge');
       const yards = [[foldYard[0], 0, foldYard[1], foldYard[2], 0, foldYard[3]], [gaugeYard[0], 0, gaugeYard[1], gaugeYard[2], 0, gaugeYard[3]]];
-      let best = null;
+      const cands = [];
       for (const d of AXES) {
-        if (d[0] * (n.out.x - n.in.x) + d[1] * (n.out.z - n.in.z) < -0.7 * Math.hypot(n.out.x - n.in.x, n.out.z - n.in.z)) continue;
         const o = nf(n) ? [sn(fo.x + d[0] * 13), sn(fo.z + d[1] * 13)] : [sn(n.in.x), sn(n.in.z)], at = { o, to: [o[0] + n.out.x - n.in.x, o[1] + n.out.z - n.in.z] };
         const z = yield* aimG(T, node, d, 'G', at), ps = prints(z.res.inst.boxes);
-        for (const k of [0, 16, -16, 32, -32, 48, -48, 64, -64]) {
+        for (const k of [0, 16, -16, 32, -32, 48, -48, 64, -64, 80, -80, 96, -96]) {
           const f = [sn(d[1] * k), sn(-d[0] * k)], room = [z.room[0] + f[0], z.room[1], z.room[2] + f[1], z.room[3] + f[0], z.room[4], z.room[5] + f[1]], out = { p: [z.out.p[0] + f[0], z.out.p[1], z.out.p[2] + f[1]], d: z.out.d }, gx = lid ? gEdge0(out.p).p : ex.p;
           const ln = line(out, { p: gx, d: [0, 0] }, keep.concat(ps.map((q) => [q[0] + f[0], q[1] + f[1], q[2] + f[0], q[3] + f[1]])));
           const deep = [out.p, [(room[0] + room[3]) / 2, out.p[1], (room[2] + room[5]) / 2]].reduce((c, q) => c + Math.max(0, ground(q[0], q[2]) - q[1] - 8), 0);
-          const cost = 4 * deep + 8 * Math.abs(ground(at.o[0] + f[0], at.o[1] + f[1]) - (nf(n) ? fo.y : n.in.y)) + Math.abs(k) + ln.len + 10 * ln.hit + 3 * Math.max(0, Math.abs(gx[1] - out.p[1]) - ln.len + 2) + rooms.reduce((c, r) => c + 200 * overlap(room, r, 3), 0) + yards.concat(high).reduce((c, r) => c + 20 * overlap(room, r, 3), 0);
-          if (!best || cost < best.cost) best = { cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]] } };
+          const cost = 4 * deep + 8 * Math.abs(ground(at.o[0] + f[0], at.o[1] + f[1]) - (nf(n) ? fo.y : n.in.y)) + Math.abs(k) + ln.len + 10 * ln.hit + 3 * Math.max(0, Math.abs(gx[1] - out.p[1]) - ln.len + 2) + rooms.reduce((c, r) => c + 200 * overlap(room, r, 3), 0) + yards.concat(high).reduce((c, r) => c + 20 * overlap(room, r, 3), 0) + tall.reduce((c, r) => c + 1e4 * overlap(room, r, 0), 0);
+          cands.push({ cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]] } });
           yield 'aim';
         }
         yield 'aim';
       }
-      const z = yield* aimG(T, node, best.d, 'I', best.at);
-      z.cost = best.cost;
+      // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
+      cands.sort((a, b) => a.cost - b.cost);
+      let z = null;
+      for (const c of cands.slice(0, 6)) { z = yield* aimG(T, node, c.d, 'I', c.at); z.cost = c.cost; if (!tall.some((r) => overlap(z.room, r, 0) > 0)) break; }
       zones.set(n.id, z);
       rooms.push(z.room); keep.push(...prints(z.res.inst.boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)))));
