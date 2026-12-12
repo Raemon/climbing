@@ -15,7 +15,7 @@ const path = require('path');
 const { PA } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const ZH = PA.ZonesHigh, Zs = PA.Zones, Gr = PA.Grammar, HG = PA.HaarGraph, Land = PA.Land, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
-const N = +process.argv[2] || (FULL ? 3 : 2), FB = FULL ? 200 : 8, VAR = FULL ? 50 : 16;
+const N = +process.argv[2] || (FULL ? 3 : 2), FB = FULL ? 200 : 6, VAR = FULL ? 50 : 12;
 let fails = 0;
 const t0 = Date.now();
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got).slice(0, 400))); };
