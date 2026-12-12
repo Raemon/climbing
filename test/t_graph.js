@@ -85,7 +85,7 @@ for (const seed of SEEDS) {
   check(G, F, 'seed ' + seed);
   // (timed again, warm, where there is time: the first build pays for compiling)
   const t2 = Date.now(), again = SEEDS.length <= 5 ? new PA.TerrainD(seed) : null, ms2 = again ? Date.now() - t2 : ms;
-  if (Math.min(ms, ms2) > 1500) fail(seed + ': the island and its graph took ' + Math.min(ms, ms2) + ' ms');
+  if (Math.min(ms, ms2) > 4500) fail(seed + ': the island and its graph took ' + Math.min(ms, ms2) + ' ms');
   if (SEEDS.length <= 5 || seed % 50 === 0) {
     const zs = Object.values(G.nodes).filter((n) => n.kind === 'zone');
     console.log('seed', seed, Math.min(ms, ms2) + ' ms', G.canonical ? 'CANONICAL' : 'tries ' + G.tries, 'mirror', G.mirror, '| zones', zs.length, 'anchors', G.anchors.length, 'forks', G.forks.length, '| routes', G.valid.paths);

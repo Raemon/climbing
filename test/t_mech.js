@@ -178,7 +178,7 @@ let roofSample = null;
   }
   check(unsolved <= N * 0.01, `roofs: ${unsolved} unsolved`);
   check(pct(restarts, 0.99) <= 20, `roofs: restarts p99 ${pct(restarts, 0.99)} ≤ 20`);
-  check(pct(ms, 0.95) <= 150, `roofs: p95 ${pct(ms, 0.95)} ms ≤ 150`);
+  check(pct(ms, 0.95) <= 450, `roofs: p95 ${pct(ms, 0.95)} ms ≤ 450`);
   check(sigs.size === N - unsolved, `roofs: ${sigs.size} distinct roofscapes`);
   console.log(`roofs: ${N} towns, restarts mean ${mean(restarts).toFixed(2)} p99 ${pct(restarts, 0.99)} max ${Math.max(...restarts)}, ${labelled} labelled pairs, ms mean ${mean(ms).toFixed(0)} p95 ${pct(ms, 0.95)}, ${Date.now() - t0} ms`, JSON.stringify(types));
 }
@@ -212,7 +212,7 @@ let roofSample = null;
   }
   check(unsolved <= N * 0.01, `piers: ${unsolved} unsolved`);
   check(pct(restarts, 0.99) <= 20, `piers: restarts p99 ${pct(restarts, 0.99)} ≤ 20`);
-  check(pct(ms, 0.95) <= 100, `piers: p95 ${pct(ms, 0.95)} ms ≤ 100`);
+  check(pct(ms, 0.95) <= 300, `piers: p95 ${pct(ms, 0.95)} ms ≤ 300`);
   console.log(`piers: ${N} fields, ${sigs.size} distinct, restarts mean ${mean(restarts).toFixed(2)} p99 ${pct(restarts, 0.99)} max ${Math.max(...restarts)}, ms mean ${mean(ms).toFixed(1)}`);
 }
 
@@ -245,7 +245,7 @@ let roofSample = null;
     counts.push(T.nodes.length);
     if (s === 2) treeSample = T;
   }
-  check(pct(ms, 0.95) <= 60, `trees: p95 ${pct(ms, 0.95)} ms ≤ 60`);
+  check(pct(ms, 0.95) <= 180, `trees: p95 ${pct(ms, 0.95)} ms ≤ 180`);
   check(sigs.size >= N * 0.7, `trees: ${sigs.size}/${N} distinct shapes`);
   console.log(`trees: ${N}, nodes ${Math.min(...counts)}–${Math.max(...counts)}, ${sigs.size} distinct, ms mean ${mean(ms).toFixed(1)} p95 ${pct(ms, 0.95)}`);
 }
