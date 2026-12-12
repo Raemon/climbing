@@ -13,31 +13,58 @@
   const Terrain = PA.Terrain, TerrainC = PA.TerrainC, YL = Terrain.YL;
   // the stretch each of the Fells' stretches is here, and the eight the rock is painted by (see Rock.placeMountain)
   const NAME = { cistern: 'harbour', galleries: 'h_hollows', aviary: 'h_hollows', foundry: 'h_shrouds', choir: 'h_shrouds', glass: 'h_crest', crown: 'h_heights', summit: 'h_summit' };
+  // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
+  // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
+  const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
+  const LIPS = [62, 90, 116, 146, 174, 200], TOWN = 16.25, GEN_VERSION = 1;
+  const SECTORS = ['L', 'C', 'R'];
+  // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
+  const SPREAD = [0, 55, 55, 55, 50, 45, 40], HL = 18, HW = 10;
 
   class TerrainD extends TerrainC {
     constructor(seed) {
       super(seed);
-      // the cloud: from a few metres under the top of the third stretch's cliff to a little over it
-      const top = this.B0[this.zoneBand[2] + 1];
-      this.cloud = { lo: top - 8, hi: top + 1.5, y: top - 3 };
+      // the cloud: a lid twelve metres deep up to the lip of the stretch cliff nearest 0.58 of the top
+      const lips = this.zoneBand.map((i) => this.B0[i + 1]), c = lips.reduce((b, l) => (Math.abs(l - 0.58 * this.top) < Math.abs(b - 0.58 * this.top) ? l : b));
+      this.lips = lips; this.lid = c;
+      this.cloud = { lo: c - 12, hi: c + 1.5, y: c - 5 };
+      this.benches = this.findBenches();
+      this.graph = PA.HaarGraph ? PA.HaarGraph.plan(seed, PA.HaarGraph.facts(this)) : null;
+    }
+
+    // The Fells' massif, lifted above the town so its top stands about SUMMIT high: heights over HL are stretched by one
+    // factor for the seed (blended in over HW), so the shore and the town's ground lie as they did.
+    base(x, z) {
+      const h = super.base(x, z);
+      if (this._lift === undefined) {
+        this._lift = 0;
+        let P = -1e9;
+        for (let x = -160; x <= 160; x += 6) for (let z = -160; z <= 160; z += 6) P = Math.max(P, super.base(x, z));
+        this._lift = (SUMMIT + 3 - HL) / (P - HL) - 1;
+      }
+      const u = h - HL;
+      return u <= 0 ? h : h + this._lift * (u < HW ? (u * u) / (2 * HW) : u - HW / 2);
     }
 
     // The Fells' bands, with the town's cliff first: tall, sheer, and no riser below it, so the shore runs up to its
     // foot in one long slope for the town. Above it more stretches have a riser between their cliffs, and every band
     // gets a share of slab (SLAB): the cliffs between stretches little, the risers between them most.
     bands() {
-      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = Terrain.TIERS.slice(1).map((t) => t[0] * this.top);
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31));
       this.zoneBand = []; this.SLAB = new Float64Array(80);
       let at = -7.6, k = 0, R = lerp(12, 13, rb.range(0, 1)), more = false;
       for (let i = 0; i < 80; i++) {
         const r1 = rb.range(0, 1), r2 = rb.range(0, 1), tall = rb.chance(0.25), sl = rb.range(0, 1);
         let bh, bt, slab = lerp(0.55, 0.95, sl);
+        const lip = k ? LIPS[k - 1] : TOWN + R / 2;
         if (i === 0) { bh = 7.6; bt = 0.1; }
+        // (over the summit's cliff, the dome: no riser)
+        else if (k > LIPS.length) { bh = 60; bt = 1; slab = 0; }
         else {
           bh = tall ? lerp(13, 17, r1) : lerp(9.5, 13, r1);
           let rise = lerp(6, 8.5, r2);
-          if (k < edges.length && (!more || at + bh > edges[k] - R / 2 - 3.5)) {
-            bh = edges[k] + R / 2 - at; rise = R;
+          if (!more || at + bh > lip - R - 3.5) {
+            bh = lip - at; rise = R;
             slab = k === 0 ? 0 : lerp(0.15, 0.4, sl);
             this.zoneBand.push(i); k++; R = lerp(9.5, 12, rb.range(0, 1)); more = rb.chance(0.75);
           }
@@ -49,12 +76,66 @@
     }
 
     placeAt(x, y, z) {
-      const p = super.placeAt(x, y, z);
+      const p = this.stretchAt(x, y, z);
       if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return 'shoals';
       return NAME[p] || p;
     }
-    // the Fells' stretch at (x, z), for what is laid out there
-    stretchAt(x, y, z) { return super.placeAt(x, y, z); }
+    // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
+    stretchAt(x, y, z) {
+      const S = this.summit;
+      if (!this.zoneBand || !S || !this.start) return super.placeAt(x, y, z);
+      if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
+      const t = TIERS[Math.min(this.tierAt(x, z), TIERS.length - 1)];
+      return t.length > 2 && Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > 0.25 ? t[2] : t[1];
+    }
+    // which tier (x, z) is on: 0 the town, 1..6 T1..T6, 7 the summit's dome, by the stretch cliffs below it
+    tierAt(x, z) {
+      const U = this.bandAt(x, z);
+      let k = 0;
+      while (k < this.zoneBand.length && U >= this.zoneBand[k] + 1) k++;
+      return k;
+    }
+
+    // Benches per sector: for each tier above the town and each of the sectors L, C, R (bearings from the summit, C
+    // toward the start, L and R SPREAD across at the C bench's middle), the ground of that tier along the sector's line
+    // (moved up to 12 m across to the deepest):
+    // where it starts and ends going in, its middle, and how wide the tier is across the line there.
+    // benches[k - 1][sector] = {k, sector, a, r0, r1, x, z, y, d, w}.
+    findBenches() {
+      const S = this.summit, out = [];
+      for (let k = 1; k < TIERS.length; k++) {
+        const row = {};
+        let mid = 0;
+        for (const j of [1, 0, 2]) {
+          const span = (b) => {
+            let r0 = -1, r1 = -1;
+            for (let r = 6; r < 560; r += 2) {
+              const t = this.tierAt(S.x + Math.cos(b) * r, S.z + Math.sin(b) * r);
+              if (t === k) { if (r1 < 0) r1 = r; r0 = r; } else if (r1 >= 0 && t < k) break;
+            }
+            return r1 < 0 ? null : { r0: r0 + 1, r1: r1 - 1 };
+          };
+          const a0 = this.start.a + (j - 1) * Math.min(1, SPREAD[k] / Math.max(30, mid)), at = Math.max(30, mid || 150);
+          let a = a0, m = { r0: 0, r1: 0 };
+          for (const d of [0, -6, 6, -12, 12]) {
+            const q = span(a0 + d / at);
+            if (q && q.r0 - q.r1 > m.r0 - m.r1 + 6) { a = a0 + d / at; m = q; }
+          }
+          const rm = (m.r0 + m.r1) / 2;
+          if (j === 1) mid = rm;
+          const x = S.x + Math.cos(a) * rm, z = S.z + Math.sin(a) * rm;
+          let w = 0;
+          for (const sg of [-1, 1]) for (let d = 2; d <= 80; d += 2) {
+            const q = this.tierAt(x - Math.sin(a) * d * sg, z + Math.cos(a) * d * sg);
+            if (q !== k) break;
+            w += 2;
+          }
+          row[SECTORS[j]] = { k, sector: SECTORS[j], a, r0: m.r1, r1: m.r0, x, z, y: this.height(x, z), d: m.r0 - m.r1, w };
+        }
+        out.push(row);
+      }
+      return out;
+    }
 
     // The climb starts out at sea, on the head of a pier, looking in at the island. The way in runs along a line of
     // the grid, so what is built on it lies square: of the four, the one whose shore leaves the most room for the town
@@ -130,7 +211,10 @@
   TerrainD.prototype.summitPlace = 'h_summit';
   // (the waymarks are lit: towers with fires and gates hung with lamps, to be seen through the mist)
   TerrainD.prototype.markKinds = ['tower', 'stele', 'tower', 'arch', 'tree'];
-  TerrainD.prototype.palette = ['harbour', 'h_hollows', 'h_hollows', 'h_shrouds', 'h_shrouds', 'h_crest', 'h_heights', 'h_summit'];
-  Object.assign(TerrainD, { XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
+  TerrainD.prototype.palette = ['harbour', 'h_hollows', 'h_hollows', 'h_shrouds', 'h_shrouds', 'h_shrouds', 'h_crest', 'h_summit'];
+  // (the far mesh reaches over the island and the sea round it)
+  TerrainD.prototype.farHalf = 620;
+  Object.assign(TerrainD, { XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS, LIPS, SUMMIT, SECTORS, GEN_VERSION });
   PA.TerrainD = TerrainD;
+  PA.GEN_VERSION = GEN_VERSION;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
