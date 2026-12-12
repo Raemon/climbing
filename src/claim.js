@@ -7,6 +7,7 @@
   'use strict';
   const PA = root.PA, P = PA.Prims;
   const XZ = 0.5, YL = 0.25, B = 2;
+  const sk = (c) => (c.sl ? c.sl.join(':') : '');
   const ck = (i, k, j) => (i + 4096) * 67108864 + (j + 4096) * 16384 + (k + 8192);
 
   // ------------------------------------------------------------------ the mask
@@ -46,10 +47,10 @@
   // put through a mask; as boxes again for zcheck and the diff
   class Cells {
     constructor(mask) { this.mask = mask; this.c = new Map(); this.clipped = 0; }
-    put(a, v, src) {
+    put(a, v, src, sl) {
       for (let i = Math.round(a[0] / XZ); i < Math.round(a[3] / XZ); i++) for (let j = Math.round(a[2] / XZ); j < Math.round(a[5] / XZ); j++) for (let k = Math.round(a[1] / YL); k < Math.round(a[4] / YL); k++) {
         if (this.mask && this.mask.hit(i, k, j)) { this.clipped++; continue; }
-        if (v) this.c.set(ck(i, k, j), { v, src, i, k, j }); else this.c.delete(ck(i, k, j));
+        if (v) this.c.set(ck(i, k, j), { v, src, i, k, j, sl }); else this.c.delete(ck(i, k, j));
       }
     }
     // runs up each column, then equal runs side by side along x merged
@@ -61,8 +62,8 @@
         col.sort((a, b) => a.k - b.k);
         for (let n = 0; n < col.length;) {
           let e = n;
-          while (e + 1 < col.length && col[e + 1].k === col[e].k + 1 && col[e + 1].v === col[n].v && col[e + 1].src === col[n].src) e++;
-          const key = col[n].j + ',' + col[n].k + ',' + col[e].k + ',' + col[n].v + ',' + col[n].src;
+          while (e + 1 < col.length && col[e + 1].k === col[e].k + 1 && col[e + 1].v === col[n].v && col[e + 1].src === col[n].src && sk(col[e + 1]) === sk(col[n])) e++;
+          const key = col[n].j + ',' + col[n].k + ',' + col[e].k + ',' + col[n].v + ',' + sk(col[n]) + ',' + col[n].src;
           if (!runs.has(key)) runs.set(key, []);
           runs.get(key).push(col[n].i);
           n = e + 1;
@@ -70,12 +71,12 @@
       }
       const out = [];
       for (const [key, is] of runs) {
-        const [j, k0, k1, v] = key.split(',').map(Number), src = key.split(',').slice(4).join(',');
+        const [j, k0, k1, v] = key.split(',').map(Number), sl = key.split(',')[4], src = key.split(',').slice(5).join(',');
         is.sort((a, b) => a - b);
         for (let n = 0; n < is.length;) {
           let e = n;
           while (e + 1 < is.length && is[e + 1] === is[e] + 1) e++;
-          out.push({ a: [is[n] * XZ, k0 * YL, j * XZ, (is[e] + 1) * XZ, (k1 + 1) * YL, (j + 1) * XZ], kind: 'solid', role: 'body', v, src });
+          out.push(Object.assign({ a: [is[n] * XZ, k0 * YL, j * XZ, (is[e] + 1) * XZ, (k1 + 1) * YL, (j + 1) * XZ], kind: 'solid', role: 'body', v, src }, sl ? { slab: sl.split(':').map(Number) } : {}));
           n = e + 1;
         }
       }
@@ -125,7 +126,7 @@
     const objects = [], thin = [], props = [], paint = [];
     picks.forEach((pk, n) => {
       const id = pk.id || 'o' + n + ':' + pk.kind, b = pk.build({ seed: PA.hashInt(seed, n), mask }), cells = new Cells(mask);
-      for (const c of b.cells || []) cells.put(c.a, c.v, id);
+      for (const c of b.cells || []) cells.put(c.a, c.v, id, c.sl);
       const keep = (b.thin || []).filter((t) => !mask.box(t.a));
       for (const t of keep) thin.push(Object.assign({ src: id }, t));
       for (const p of b.props || []) props.push(Object.assign({ src: id }, p));

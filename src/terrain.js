@@ -1018,7 +1018,7 @@
               if (dr >= 3.2 && run.y1 > base + 0.3 && run.y1 < base + dr - 0.6) for (let q = 0; q < 25; q++) { const gq = G(ci + (q % 5) - 2, cj + Math.floor(q / 5) - 2); if (SLB[gq * 7] >= 0.3) sb = Math.max(sb, SLB[gq * 7 + 5]); }
               if (sb >= 0 && Math.min(dA, dB) < 2.4 + sb + 1) run.slab = [NX[g], NZ[g]];
             }
-            if (BS && kTop >= kmin && kTop <= kmax) { const sv = BS[c * NL + (kTop - kmin)]; if (sv) run.slab = BV[sv - 1]; }
+            if (BS && kTop >= kmin && kTop <= kmax) { const sv = BS[c * NL + (kTop - kmin)]; if (sv) { run.slab = BV[sv - 1]; if (run.slab[2]) run.noLedge = true; } }
             boxes.push(run); run = null;
           };
           // the rock goes down for ever; only the last few metres of it, which anything could reach, are kept

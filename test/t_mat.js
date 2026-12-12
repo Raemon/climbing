@@ -30,7 +30,7 @@ function build(v, slab, mask) {
   for (let i = 0; i < 3; i++) D.put(X + 1.5 + i * 2, X + 2.5 + i * 2, 2 + i * 0.5, 2.75 + i * 0.5, Z + 6, Z + 6.5, PA.Ruins.AIR);
   D.put(X + 1, X + 3, 1, 1.5 + 0.5, Z + 4.5, Z + 6, v);
   D.put(X + 0.5, X + 7.5, 4.5, 4.75, Z + 5, Z + 8, v);
-  for (let s = 0; s < 6; s++) D.put(X + 4 + s * 0.5, X + 8, 1, 1.5 + s * 0.5, Z + 1, Z + 4, v, false, slab ? [-1, 0] : null);
+  for (let s = 0; s < 6; s++) D.put(X + 4 + s * 0.5, X + 8, 1, 1.5 + s * 0.5, Z + 1, Z + 4, v, false, slab ? (slab === true ? [-1, 0] : slab) : null);
   D.put(X + 1, X + 2, 1, 6, Z + 1, Z + 2, v);
   return D.finish();
 }
@@ -82,6 +82,38 @@ for (const m of ['plate', 'iron', 'brick', 'glass', 'lime', 'turf']) {
   }
   console.log('slab steps', steps.length, 'slid off', slid, 'of 4; stood on plain steps', stood, 'of 4');
   if (slid !== 4) fail('a body set on a built slab did not slide off it, down and out (' + slid + ' of 4)');
+}
+
+// ---- trim: a built slab that gives no hold either, neither stood on, jumped from nor caught
+{
+  const P = world(PA.cell('plate', 0), [-1, 0, 1]), steps = P.W.boxes.filter((b) => b.slab);
+  if (steps.length < 6 || steps.some((b) => !b.noLedge)) fail('the trim steps are not flagged slab and no-hold (' + steps.length + ')');
+  if (P.W.ledges.some((L) => L.box.slab)) fail('a trim step gives a hold');
+  let off = 0;
+  for (let s = 1; s < 5; s++) {
+    const x = X + 4 + s * 0.5 + 0.25, z = Z + 2.5, y = 1.5 + s * 0.5, pl = new PA.Player(P.W);
+    pl.reset({ x, y: y + 0.02, z, yaw: 0 });
+    let top = -1e9;
+    run(pl, 1.5, (t, w, p) => { w.jump = t > 0.02 && t < 0.3; if (t < 0.3) top = Math.max(top, p.pos.y); });
+    if (top < y + 0.3 && pl.pos.x < x - 0.3) off++;
+  }
+  const hangs = (sl) => {
+    const D = new Draft(T, 2, X, Z);
+    D.put(X, X + 8, -16, 1, Z, Z + 8, STONE); D.put(X + 4, X + 4.5, 1, 3.25, Z + 2, Z + 6, STONE, false, sl);
+    extra = [D.finish()];
+    const W = new PA.World();
+    for (const b of grow(T, TX, TZ).boxes) W.add(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, { kind: 'wall', wild: true, noLedge: b.noLedge, slab: b.slab });
+    W.addLedges(W.boxes);
+    const pl = new PA.Player(W);
+    let hung = false;
+    pl.reset({ x: X + 3.3, y: 1.02, z: Z + 4, yaw: -Math.PI / 2 });
+    run(pl, 1.5, (t, w, p) => { w.yaw = -Math.PI / 2; w.pitch = 0.4; w.mz = t < 0.5 ? 1 : 0; w.jump = t > 0.1 && t < 0.3; w.grab = [true, true]; if (p.mode === 'hang' || p.mode === 'mantle') hung = true; });
+    return hung;
+  };
+  const plain = hangs([-1, 0]), trim = hangs([-1, 0, 1]);
+  console.log('trim steps', steps.length, 'slid off without a jump', off, 'of 4; a wall caught: slab', plain, 'trim', trim);
+  if (off !== 4) fail('a body on trim stood, or jumped from it (' + off + ' of 4 slid off)');
+  if (!plain || trim) fail('a trim wall was caught, or a slab one was not (the driver proves nothing)');
 }
 
 // ---- the reservation mask: nothing put or decayed touches a reserved cell

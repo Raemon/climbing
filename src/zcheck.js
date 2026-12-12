@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ the world
   function world(inst) {
     const W = new PA.World();
-    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' });
+    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' || !!(b.slab && b.slab[2]) });
     for (const e of inst.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, slab: e.slab });
     W.water = inst.water === undefined || inst.water === null ? null : { y: inst.water };
     W.killY = W.water ? W.water.y - 8 : -40;

@@ -279,7 +279,7 @@
     return out;
   }
   // into a World, as zcheck builds it (for tests and tools)
-  function world(res, W) { W = W || new PA.World(); const w = Z.world(res.inst); for (const b of w.boxes) W.add(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, { kind: b.kind, thin: b.thin, slab: b.slab }); W.addLedges(W.boxes); W.water = w.water; return W; }
+  function world(res, W) { W = W || new PA.World(); const w = Z.world(res.inst); for (const b of w.boxes) W.add(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, { kind: b.kind, thin: b.thin, slab: b.slab, noLedge: b.noLedge }); W.addLedges(W.boxes); W.water = w.water; return W; }
   // a hash of what was built (golden hashes, order independence)
   function hash(inst) {
     let h = 0x811c9dc5;
