@@ -86,9 +86,9 @@
     const secs = (n) => (n === 3 ? ['L', 'C', 'R'] : canon ? ['L', 'R'] : pick(['L', 'C', 'R'], n).sort());
     const D = { mirror: canon ? 1 : r.sign(), tiers: {} };
     D.tiers.sea = place(pick(['crane', 'graving', 'container', 'spit'], 3), ['L', 'C', 'R']);
-    const t2 = canon ? ['gardens', 'mine'] : pick(['gardens', 'mine', 'incline'], r.chance(0.6) ? 3 : 2);
+    const drawn = canon ? ['gardens', 'mine'] : pick(['gardens', 'mine', 'incline'], r.chance(0.6) ? 3 : 2), t2 = ['gardens', 'mine'];
     // (the Chapel stands on a flank whenever the Mine gives the run its cave, mostly; else the Sea Cave does)
-    const flank = canon ? ['chapel', 'ropewalk'] : pick([t2.includes('mine') && r.chance(0.85) ? 'chapel' : 'seacave', 'ropewalk'], 2);
+    const flank = canon ? ['chapel', 'ropewalk'] : pick([drawn.includes('mine') && r.chance(0.85) ? 'chapel' : 'seacave', 'ropewalk'], 2);
     D.tiers[0] = { L: flank[0], C: 'rooftops', R: flank[1] };
     D.screeTo = canon ? 'R' : r.chance(0.5) ? 'L' : 'R';
     D.tiers[1] = place(['quarry', 'overhang', 'haulroad'], ['L', 'C', 'R']);
@@ -416,7 +416,7 @@
     for (let pass = 0; pass < 2 && best > 0; pass++) for (const an of G.anchors) {
       const z = G.nodes[an.zone], L = Math.hypot(z.out.x - z.in.x, z.out.z - z.in.z) || 1, ux = (z.out.x - z.in.x) / L, uz = (z.out.z - z.in.z) / L;
       const low = z.tier === 'sea' || z.tier === 0, cands = [];
-      for (const f of low ? [-8, 0, 8] : [0.5, 0.65, 0.8, 0.95]) for (const o of [-2, -1, -0.5, 0, 0.5, 1, 2]) {
+      for (const f of low ? [-12, -6, 0, 6, 12] : [0.5, 0.65, 0.8, 0.95]) for (const o of [-2, -1, -0.5, 0, 0.5, 1, 2]) {
         const w = o * (low ? 8 : Math.min(14, 0.2 * L));
         if (low) cands.push([an.x0 + ux * f - uz * w, an.y, an.z0 + uz * f + ux * w]);
         else cands.push([z.in.x + (z.out.x - z.in.x) * f - uz * w, z.in.y + (z.out.y - z.in.y) * f - 4, z.in.z + (z.out.z - z.in.z) * f + ux * w]);
