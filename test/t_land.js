@@ -47,6 +47,8 @@ for (const seed of SEEDS) {
       if (a[3] > (i + 1) * 16 + 1e-6 || a[5] > (k + 1) * 16 + 1e-6) fail(seed + ' ' + L.id + ': a box crosses a tile seam');
       if (Math.min(a[3] - a[0], a[4] - a[1], a[5] - a[2]) <= 0) fail(seed + ' ' + L.id + ': an empty box');
     }
+    const st = Land.seated(L, (x, z) => T.height(x, z));
+    if (!st.ok) fail(seed + ' ' + L.id + ': floats or sinks (foot ' + st.y.toFixed(1) + ', lowest box ' + st.bottom.toFixed(1) + ', ground ' + st.lo.toFixed(1) + '–' + st.hi.toFixed(1) + ')');
     const c = R.lands.find((x) => x.land === L);
     if (!c || !R.signals.includes(c) || c.props.length !== L.glows.length + L.smoke.length) fail(seed + ' ' + L.id + ': its fires and smoke are not kept burning');
   }

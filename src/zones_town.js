@@ -712,7 +712,7 @@
   // a landmark built as it is drawn from afar
   const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
   function dressLand(B, L) {
-    if (L.kit && PA.KitIron) { const k = L.kit, o = PA.KitIron.build(k.kind, k.seed, k.P); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
+    if (L.kit && PA.KitIron) { const k = L.kit, o = PA.KitIron.build(k.kind, k.seed, k.P); for (const q of L.plinths || []) B.put(q, cell('brick', 3)); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
     for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick)));
     return [];
   }
