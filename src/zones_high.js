@@ -201,7 +201,12 @@
     const out = [], m = new P.Move('catch', 'easy', {}, P.frame([0, 0], [1, 0]), { y: FLOOR, base: FLOOR - 1 });
     m.boxes.push(...shelves(route));
     const pin = route.parts.find((p) => p.kind === 'pad' && p.role === 'in'), F = pin.m.F, L = pin.m.landing;
-    for (let k = 1, y = pin.m.y0 - 0.5; y > FLOOR + 1e-6; k++, y -= 0.5) m.boxes.push({ a: F.box(L.s0 - k * 0.75, L.s0 - (k - 1) * 0.75, -1, 1, FLOOR - 1, y), kind: 'solid', role: 'stair' });
+    // (a stair: treads half a metre deep on a post at either side every other step, not a wall of risers)
+    for (let k = 1, y = pin.m.y0 - 0.5; y > FLOOR + 1e-6; k++, y -= 0.5) {
+      const s0 = L.s0 - k * 0.75, s1 = L.s0 - (k - 1) * 0.75, yb = Math.max(FLOOR - 1, y - 0.5);
+      m.boxes.push({ a: F.box(s0, s1, -1, 1, yb, y), kind: 'solid', role: 'stair' });
+      if (yb > FLOOR && (k & 1)) for (const t of [-1, 0.5]) m.boxes.push({ a: F.box(s0 + 0.25, s1, t, t + 0.5, FLOOR - 1, yb), kind: 'solid', role: 'stair' });
+    }
     const B = bbox(route.parts.flatMap((p) => p.m.boxes).concat(m.boxes));
     m.boxes.push({ a: [Math.floor(B[0] - 3), FLOOR - 1, Math.floor(B[2] - 3), Math.ceil(B[3] + 3), FLOOR, Math.ceil(B[5] + 3)], kind: 'solid', role: 'floor' });
     if (id) under(route, UNDER[PLACES[id].frame]);

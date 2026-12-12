@@ -23,14 +23,22 @@ module.exports = async (page, shot) => {
     g.region.update(p[0], p[2], Infinity); g.drain(true);
     g.yaw = Math.atan2(-(cx - p[0]), -(cz - p[2])); g.pitch = o.pitch || 0.15;
     if (!o.side) return { id: o.id, place: n.place, crux: n.inputs.crux, sig: res.der.sig, canonical: res.canonical, ok: res.report.ok, in: p.map((v) => +v.toFixed(1)) };
-    const w = Math.max(B[3] - B[0], B[5] - B[2]), d = w * 0.75 + 20;
-    const vs = [[cx + 6, cz + d], [cx + 6, cz - d], [cx + d, cz + 6], [cx - d, cz + 6]].map(([x, z]) => [x, Math.max(B[4] + 8, T.height(x, z) + 6), z]);
-    const v = vs.reduce((a, b) => (b[1] < a[1] ? b : a));
+    // (the side the fewest of the zone's own boxes stand between it and the middle on, then the lowest)
+    const w = Math.max(B[3] - B[0], B[5] - B[2]), d = w * (o.near ? 0.45 : 0.75) + (o.near ? 8 : 20), mid = [cx, cy + 2, cz];
+    const vs = [[cx + 6, cz + d], [cx + 6, cz - d], [cx + d, cz + 6], [cx - d, cz + 6]].map(([x, z]) => [x, Math.max(B[4] + (o.near ? 8 : 20), T.height(x, z) + 6), z]);
+    // (and whatever else the world has standing in the way: sampled along the line, the near half most)
+    const W = g.region.world, inWorld = (v) => { let n = 0; for (let k = 1; k <= 24; k++) { const t = k / 40, x = v[0] + (mid[0] - v[0]) * t, y = v[1] + (mid[1] - v[1]) * t, z = v[2] + (mid[2] - v[2]) * t; if (W.query(x - 0.1, y - 0.1, z - 0.1, x + 0.1, y + 0.1, z + 0.1, []).some((b) => !b.thin)) n++; } return n; };
+    // (across the view, not only down its middle: lines to points either side of the middle, a third of the way out)
+    const ground = (v) => { let n = 0; const L = Math.hypot(mid[0] - v[0], mid[2] - v[2]), ux = -(mid[2] - v[2]) / L, uz = (mid[0] - v[0]) / L; for (const f of [-0.35, -0.18, 0, 0.18, 0.35]) { const tx = mid[0] + ux * f * L, tz = mid[2] + uz * f * L; for (let k = 1; k <= 20; k++) { const t = k / 20, x = v[0] + (tx - v[0]) * t, z = v[2] + (tz - v[2]) * t, y = v[1] + (mid[1] - v[1]) * t; if (T.height(x, z) > y) n++; if (W.query(x - 0.2, y - 0.2, z - 0.2, x + 0.2, y + 0.2, z + 0.2, []).some((b) => !b.thin)) n++; } } return n; };
+    const crowd = (v) => ground(v) * 10 + (W.query(v[0] - 6, v[1] - 6, v[2] - 6, v[0] + 6, v[1] + 6, v[2] + 6, []).some((b) => !b.thin) ? 100 : 0);
+    const hid = (v) => crowd(v) + inWorld(v) * 4 + I.boxes.filter((b) => b.kind === 'solid' && b.role !== 'floor' && PA.ZonesHigh.segBox([v, mid], b.a) && !(v[0] >= b.a[0] && v[0] <= b.a[3] && v[2] >= b.a[2] && v[2] <= b.a[5])).length;
+    const v = vs.map((q) => [q, hid(q)]).reduce((a, b) => (b[1] < a[1] || (b[1] === a[1] && b[0][1] < a[0][1]) ? b : a))[0];
     return { id: o.id, view: [...v, cx, cy + 2, cz, 55] };
   };
   for (const id of ids) {
     await at(id + '_in', zone, { id, pitch: 0.2 });
     await at(id + '_side', zone, { id, side: 1 });
+    await at(id + '_near', zone, { id, side: 1, near: true });
   }
   // the Gauge: the three options of Tier 4 above the cloud
   await at('gauge', () => { const g = PA.game, T = g.region.T, v = PA.HaarGraph.viewOf(T.graph, 'gauge'), H = T.high; const ls = H.lands.filter((L) => T.graph.nodes[L.zone].tier === 4); const mx = ls.reduce((a, L) => a + L.x, 0) / ls.length, mz = ls.reduce((a, L) => a + L.z, 0) / ls.length; PA.debug.go(v.x, v.z, Math.atan2(-(mx - v.x), -(mz - v.z))); g.pitch = 0.12; return { at: [v.x, v.y, v.z].map((x) => +x.toFixed(0)), lands: ls.map((L) => L.cls) }; });
