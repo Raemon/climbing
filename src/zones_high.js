@@ -121,7 +121,7 @@
   // the top a slab a metre and a half deep, and under it, inside what the column was, pilings, pipes, a truss's
   // posts, a narrowing stack, rails, trestle legs or cradles. A face's column, the commit patch, walls and fins stay.
   const UNDER = { lattice: 'truss', pipes: 'pipes', scaffold: 'pile', crest: 'stack', tors: 'stack', stair: 'rail', trestle: 'trestle', cradles: 'cradle' };
-  const HOLLOW = ['H', 'LJ', 'WR', 'Ba', 'WJ'], PADS = ['rest', 'part', 'meet', 'even', 'run'];
+  const HOLLOW = ['H', 'LJ', 'WR', 'Ba', 'WJ'], PADS = ['rest', 'part', 'meet', 'even', 'run', 'turn', 'commit'];
   function frame(a, yb, style, push) {
     const w = a[3] - a[0], d = a[5] - a[2], xs = w >= d, L = xs ? w : d, B = (u0, u1, v0, v1) => push(xs ? [u0, a[1], v0, u1, yb, v1] : [v0, a[1], u0, v1, yb, u1]);
     const u0 = xs ? a[0] : a[2], u1 = xs ? a[3] : a[5], v0 = xs ? a[2] : a[0], v1 = xs ? a[5] : a[3];
@@ -131,7 +131,7 @@
     else if (style === 'pipes') for (let u = u0; u + 1 <= u1 + 1e-6; u += 1.5) B(u, u + 1, v0 + 0.5 > v1 - 0.5 ? v0 : v0 + 0.5, v0 + 0.5 > v1 - 0.5 ? v1 : v1 - 0.5);
     else if (style === 'rail') { B(u0, u1, v0, v0 + 0.5); B(u0, u1, v1 - 0.5, v1); }
     else if (style === 'cradle') { B(u0, u0 + 0.5, v0, v1); B(u1 - 0.5, u1, v0, v1); if (L > 5) B(sn((u0 + u1) / 2 - 0.25), sn((u0 + u1) / 2 - 0.25) + 0.5, v0, v1); }
-    else if (style === 'stack') for (let t = yb, k = 1; t > a[1] + 1e-6; t -= 3, k++) { const e = Math.min(0.5 * k, (Math.min(w, d) - 1.5) / 2); push([sn(a[0] + e), Math.max(a[1], t - 3), sn(a[2] + e), sn(a[3] - e), t, sn(a[5] - e)]); }
+    else if (style === 'stack') for (let t = yb, k = 1; t > a[1] + 1e-6; t -= 3, k++) { const e = Math.min(1 * k, (Math.min(w, d) - 1.5) / 2); push([sn(a[0] + e), Math.max(a[1], t - 3), sn(a[2] + e), sn(a[3] - e), t, sn(a[5] - e)]); }
     else return false;
     return true;
   }
@@ -175,7 +175,8 @@
   }
   function catches(route, id) {
     // (the deck on to the way out: a slab on pilings, not a wall from the floor)
-    for (const p of route.parts) if (p.kind === 'pad' && p.role === 'deck') {
+    const lastMove = route.parts.reduce((k, q, i) => (q.kind === 'move' && q.lane === 0 ? i : k), -1);
+    for (const p of route.parts) if (p.kind === 'pad' && (p.role === 'deck' || (route.parts.indexOf(p) > lastMove && p.lane === 0 && ['turn', 'out'].includes(p.role)))) {
       const b = p.m.boxes[0], a = b.a.slice(), y = a[4];
       b.a = [a[0], y - 1, a[2], a[3], y, a[5]];
       const xs = a[3] - a[0] > a[5] - a[2];
