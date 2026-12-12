@@ -227,6 +227,11 @@
   // on plate, steam let off (audio.js beds); the harbour more of the yard and less of the open sea
   PLACES.h_I_shoals.audio = Object.assign({}, PLACES.shoals.audio, { sea: 1, horn: 0.8, birds: 'gull', bells: 0.35, hiss: 0.3, hammer: 0.55, wind: 0.4, gust: 0.35, echo: 0.4 });
   PLACES.h_I_harbour.audio = Object.assign({}, PLACES.harbour.audio, { sea: 0.7, horn: 0.5, birds: 'gull', bells: 0.25, hiss: 0.5, hammer: 0.8, echo: 0.45 });
+  // the Iron land: the town in its lanes (the yards heard over the roofs, steam, the chapel's bell, gulls; the sea and the
+  // horn far off), and the hills over it (a charge let off in the quarry, the winding engines' steam, stone dressed by
+  // hand, crows), each the harbour's light
+  PLACES.h_I_town = Object.assign({}, PLACES.h_I_harbour, { name: 'Saltgrave', audio: Object.assign({}, PLACES.harbour.audio, { sea: 0.3, horn: 0.3, birds: 'gull', bells: 0.35, hiss: 0.3, hammer: 0.4, wind: 0.3, gust: 0.25, echo: 0.6 }) });
+  PLACES.h_I_hollows = Object.assign(iron(PLACES.h_hollows, { motes: 'mist', fog: 0.033 }), { name: PLACES.h_hollows.name, audio: Object.assign({}, PLACES.h_hollows.audio, { sea: 0.15, horn: 0.15, birds: 'crow', rumble: 0.25, hiss: 0.3, hammer: 0.25, bells: 0.1, wind: 0.55, echo: 0.6 }) });
   for (const k in PLACES) PLACES[k].id = k;
 
   // lamp colours by way on
