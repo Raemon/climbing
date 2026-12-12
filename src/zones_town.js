@@ -39,7 +39,7 @@
       return d;
     };
     spec.fit = (rt, inputs, eo, it) => place(rt, site, eo, spec, it);
-    spec.catches = (route) => catches(route, site);
+    spec.catches = (route) => catches(route, site, o.id);
     spec.canonical = (inputs) => canonical(spec, inputs, site, o);
     return spec;
   }
@@ -118,7 +118,7 @@
   // of it, and a ladder up the take-off's face back onto the way; round every other top, an apron as far under it,
   // with a ladder up each of its faces. None of it under the crux: from where it takes off to where it lands and a
   // body's width or two beside.
-  function catches(route, site) {
+  function catches(route, site, place) {
     const out = [], danger = [];
     for (const p of route.crux) {
       const L = p.m.landing;
@@ -175,32 +175,70 @@
       if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), of: p, lane: p.lane, id: p.id + 'c' });
     }
     if (site && site.ground && site.groundInZone) out.push(groundPart(route, site, out));
-    if (site && site.wings) out.push(...wings(route, out, cruxIds));
+    if (site && site.wings) out.push(...lots(route, out, cruxIds, place));
     return out;
   }
-  // A way's tops are roofs of buildings of a believable size: each top (but the crux's, the patch before it and the
-  // move up after it) carried out sideways at its own height, two metres a side, as far as it stays clear of every other
-  // box of the way and of every path a body takes across it
-  function wings(route, more, cruxIds) {
-    const parts = route.parts, out = [], solids = [], keep = [];
-    for (const p of parts.concat(more)) for (const b of p.m.boxes) if (b.kind !== 'thin') solids.push({ a: b.a, id: p.id });
+  // A way's tops are the roofs of buildings of a believable size. The way parts into buildings at each gap (and at the
+  // crux); each building's tops are grown out at their own heights, a metre a side a round, until its footprint is its
+  // kind's, keeping a lane's width from every other building's tops and clear of every path a body takes
+  const KINDS = { rooftops: [[6, 8], [8, 12], [10, 14]], ropewalk: [[8, 18], [10, 24], [6, 10]], chapel: [[8, 12], [6, 8], [10, 16]] };
+  function buildings(route) {
+    const of = new Map();
+    let n = 0;
+    for (const p of route.parts) {
+      if (p.kind === 'exit') continue;
+      if (p.kind === 'move' && (GAPS.includes(p.v) || p.crux || p.v === 'Dy' || p.v === 'F')) n++;
+      of.set(p.id, n);
+      if (p.crux) n++;
+    }
+    return of;
+  }
+  function lots(route, more, cruxIds, place) {
+    const parts = route.parts, out = [], solids = [], keep = [], bld = buildings(route);
+    route.bld = bld;
+    for (const p of parts.concat(more)) for (const b of p.m.boxes) if (b.kind !== 'thin') solids.push({ a: b.a, k: bld.has(p.id) ? bld.get(p.id) : p.of ? -1 : -2 });
     for (const p of parts) for (const a of p.m.keepout || []) keep.push(a);
     const near = new Set(route.crux.map((p) => p.id));
     route.crux.forEach((c) => { const k = parts.indexOf(c); for (let i = k - 1; i >= 0 && i >= k - 2; i--) near.add(parts[i].id); for (let i = k + 1; i < parts.length && i <= k + 2; i++) near.add(parts[i].id); });
-    const clash = (a, id) => solids.some((q) => q.id !== id && a[0] < q.a[3] + 0.5 && q.a[0] < a[3] + 0.5 && a[2] < q.a[5] + 0.5 && q.a[2] < a[5] + 0.5 && q.a[4] > a[4] - 5 && Math.abs(q.a[4] - a[4]) > 0.3) || keep.some((q) => a[0] < q[3] - 0.3 && q[0] < a[3] - 0.3 && a[2] < q[5] - 0.3 && q[2] < a[5] - 0.3 && q[1] < a[4] + 2);
+    const ov = (a, q, m) => a[0] < q[3] + m && q[0] < a[3] + m && a[2] < q[5] + m && q[2] < a[5] + m;
+    const clash = (a, k) => solids.some((q) => q.a !== a && (q.k === k ? ov(a, q.a, -1e-6) : q.k === -1 ? ov(a, q.a, -1e-6) && q.a[4] > a[4] - 4.5 : ov(a, q.a, 3) && q.a[4] > a[4] - 4.5)) || keep.some((q) => ov(a, q, -0.3) && q[1] < a[4] + 2);
+    const groups = new Map();
     for (const p of parts) {
       if (near.has(p.id) || cruxIds.has(p.id) || p.role === 'out' || p.role === 'commit' || !p.m) continue;
       const b = p.m.boxes.find((x) => x.kind !== 'thin' && (x.role === 'landing' || x.role === p.role));
       if (!b) continue;
-      const a = b.a, m = new P.Move('wing', 'easy', {}, P.frame([0, 0], [1, 0]), { y: 0, base: p.m.base });
-      // (out along the axis the top is narrower on)
-      const alongX = a[3] - a[0] < a[5] - a[2];
-      for (const side of [-1, 1]) {
-        const w = alongX ? (side < 0 ? [a[0] - 2, a[1], a[2], a[0], a[4], a[5]] : [a[3], a[1], a[2], a[3] + 2, a[4], a[5]]) : (side < 0 ? [a[0], a[1], a[2] - 2, a[3], a[4], a[2]] : [a[0], a[1], a[5], a[3], a[4], a[5] + 2]);
-        if (clash(w, p.id)) { WHY.wingClash = (WHY.wingClash || 0) + 1; continue; }
-        m.boxes.push({ a: w, kind: 'solid', role: 'roof' }); solids.push({ a: w, id: p.id });
+      const k = bld.get(p.id), g = groups.get(k) || { k, tops: [] };
+      g.tops.push({ p, a: b.a, r: b.a.slice() });
+      groups.set(k, g);
+    }
+    const sizes = KINDS[place] || KINDS.rooftops;
+    for (const g of groups.values()) {
+      const h = PA.hashInt(Math.round(g.tops[0].a[0] * 2) * 7919 + Math.round(g.tops[0].a[2] * 2), 0x1075), [w0, w1] = sizes[h % sizes.length];
+      const ext = () => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const t of g.tops) { x0 = Math.min(x0, t.r[0]); z0 = Math.min(z0, t.r[2]); x1 = Math.max(x1, t.r[3]); z1 = Math.max(z1, t.r[5]); } return [x1 - x0, z1 - z0]; };
+      const live = g.tops.map(() => [true, true, true, true]);
+      for (let round = 0; round < 12; round++) {
+        let grew = false;
+        g.tops.forEach((t, i) => {
+          for (let s = 0; s < 4; s++) {
+            if (!live[i][s]) continue;
+            const [ex, ez] = ext(), ax = s < 2 ? 0 : 2, big = Math.max(ex, ez), small = Math.min(ex, ez), along = (ax === 0 ? ex : ez);
+            const cap = along >= (along === big ? w1 : w0) || (along === small && big < w0 && along >= w0);
+            if (cap) { live[i][s] = false; continue; }
+            const r = t.r, strip = s === 0 ? [r[0] - 1, r[1], r[2], r[0], r[4], r[5]] : s === 1 ? [r[3], r[1], r[2], r[3] + 1, r[4], r[5]] : s === 2 ? [r[0], r[1], r[2] - 1, r[3], r[4], r[2]] : [r[0], r[1], r[5], r[3], r[4], r[5] + 1];
+            if (clash(strip, g.k)) { live[i][s] = false; WHY.lotClash = (WHY.lotClash || 0) + 1; continue; }
+            if (s === 0) r[0] -= 1; else if (s === 1) r[3] += 1; else if (s === 2) r[2] -= 1; else r[5] += 1;
+            solids.push({ a: strip, k: g.k });
+            grew = true;
+          }
+        });
+        if (!grew) break;
       }
-      if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), id: p.id + 'w' });
+      for (const t of g.tops) {
+        const a = t.a, r = t.r, m = new P.Move('roof', 'easy', {}, P.frame([0, 0], [1, 0]), { y: 0, base: t.p.m.base });
+        const pcs = [[r[0], a[0], r[2], r[5]], [a[3], r[3], r[2], r[5]], [a[0], a[3], r[2], a[2]], [a[0], a[3], a[5], r[5]]];
+        for (const [x0, x1, z0, z1] of pcs) if (x1 - x0 > 1e-6 && z1 - z0 > 1e-6) m.boxes.push({ a: [x0, a[1], z0, x1, a[4], z1], kind: 'solid', role: 'roof' });
+        if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), id: t.p.id + 'w', bld: g.k });
+      }
     }
     return out;
   }
@@ -590,11 +628,14 @@
     // sheds glazed under their eaves, the Chapel's limewashed houses with brick quoins; catches the lower roofs round
     // them. Only the materials of the cells: nothing a hand or foot meets is changed)
     const look = ROUTE_LOOK[q.place.place] || ROUTE_LOOK.rooftops;
+    const bld = new Map();
+    for (const p of q.route.parts) { const k = p.bld !== undefined ? p.bld : q.route.bld ? q.route.bld.get(p.id) : undefined; if (k !== undefined) bld.set(p.id, k); }
     for (const b of boxes) {
-      const a = b.a, catchy = b.role === 'catch', tone = PA.hashInt(Math.round(a[0] * 2), Math.round(a[2] * 2)) % 3, lo = base(a);
+      const a = b.a, catchy = b.role === 'catch', k = bld.get(b.src), tone = PA.hashInt(k === undefined ? Math.round(a[0] * 2) : k, PA.hashStr(q.place.place) + (k === undefined ? Math.round(a[2] * 2) : 0)) % 3, lo = base(a);
       const wall = catchy ? look.low : look.wall[tone % look.wall.length];
       B.put([a[0], lo, a[2], a[3], a[4], a[5]], cell(...wall));
-      if (look.quoin && !catchy) for (const [x, z] of [[a[0], a[2]], [a[3] - 0.5, a[2]], [a[0], a[5] - 0.5], [a[3] - 0.5, a[5] - 0.5]]) B.put([x, lo, z, x + 0.5, a[4] - 0.25, z + 0.5], cell(...look.quoin));
+      const inner = (x, z) => boxes.some((o) => o !== b && bld.get(o.src) === k && x > o.a[0] && x < o.a[3] && z > o.a[2] && z < o.a[5]);
+      if (look.quoin && !catchy) for (const [x, z] of [[a[0], a[2]], [a[3] - 0.5, a[2]], [a[0], a[5] - 0.5], [a[3] - 0.5, a[5] - 0.5]]) if (k === undefined || ![[-0.25, 0.25], [0.75, 0.25], [0.25, -0.25], [0.25, 0.75]].some(([u, v]) => inner(x + u, z + v))) B.put([x, lo, z, x + 0.5, a[4] - 0.25, z + 0.5], cell(...look.quoin));
       if (a[4] - lo > 4) for (let y = qd(lo + 2.5); y + 1.5 < a[4] - 1; y += 3) {
         if (look.band && !catchy) for (const q2 of [[a[0], y - 0.25, a[2], a[3], y, a[2] + 0.5], [a[0], y - 0.25, a[5] - 0.5, a[3], y, a[5]], [a[0], y - 0.25, a[2], a[0] + 0.5, y, a[5]], [a[3] - 0.5, y - 0.25, a[2], a[3], y, a[5]]]) B.put(q2, cell(...look.band));
         if (look.clerestory && y + 3 < a[4] - 1) continue;
@@ -602,6 +643,13 @@
         for (let z = a[2] + 0.5; z + 1 <= a[5] - 0.5; z += look.pane) { B.put([a[0], y, z, a[0] + 0.5, y + 1.5, z + 1], cell('glass', 0)); B.put([a[3] - 0.5, y, z, a[3], y + 1.5, z + 1], cell('glass', 0)); }
       }
       B.put([a[0], a[4] - 0.25, a[2], a[3], a[4], a[5]], cell(...(catchy ? look.lowRoof : look.roof)));
+      // (a stack at the outer end of each grown roof, smoking)
+      if (b.role === 'roof' && a[3] - a[0] >= 2 && a[5] - a[2] >= 2 && (PA.hashInt(Math.round(a[0] * 2), Math.round(a[5] * 2)) & 1)) {
+        const own = boxes.filter((o) => o !== b && bld.get(o.src) === k && o.role !== 'roof' && Math.abs(o.a[4] - a[4]) < 0.1)[0], cx = own ? (own.a[0] + own.a[3]) / 2 : 0, cz = own ? (own.a[2] + own.a[5]) / 2 : 0;
+        const x = Math.abs(a[0] - cx) > Math.abs(a[3] - cx) ? a[0] : a[3] - 1, z = Math.abs(a[2] - cz) > Math.abs(a[5] - cz) ? a[2] : a[5] - 0.5, hh = a[4] + 1.75;
+        B.put([x, a[4], z, x + 1, hh - 0.25, z + 0.5], cell(...look.wall[0])); B.put([x, hh - 0.25, z, x + 1, hh, z + 0.5], cell('brick', 3));
+        B.prop({ type: 'smoke', x: x + 0.5, y: hh, z: z + 0.25, h: 9, w: 0.3 });
+      }
     }
     for (const b of q.inst.boxes) if (b.kind === 'thin') B.thin(b.a, b.role === 'bar' ? 'bar' : 'rung');
     // (a column of holds up a face is a fire escape's: two iron stringers either side of it; a bar is hung from a trestle
