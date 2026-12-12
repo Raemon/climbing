@@ -20,6 +20,13 @@ module.exports = async (page, shot) => {
     window.sea = () => PA.game.region.T.harbour.sea;
     window.port = (res, k) => { const p = k === 'in' ? res.inst.ports.in : res.inst.ports.outs[0]; return p; };
   });
+  // from a free camera at c looking at t, the ground under t streamed in first
+  const view = async (name, fn, arg) => {
+    const v = await page.evaluate(fn, arg);
+    await page.evaluate((v) => { PA.debug.go(...(v.g || [v.t[0], v.t[2]])); PA.debug.settle(); PA.debug.step(20); PA.debug.settle(); PA.debug.step(3); PA.debug.view(...v.c, ...v.t, v.fov || 50); }, v);
+    console.log(name, JSON.stringify(v));
+    await shot('slice_' + seed + '_' + name);
+  };
   // the Long Line: from the pier head, from the middle of the first leg, and its last leg at the Guard
   await at('line_pier', () => { const S = sea(), a = port(S.legs[0], 'in'), b = port(S.legs[0], 'out'); return standLook(a[0], a[2], b[0], 3, b[2]); });
   await at('line_mid', () => { const S = sea(), L = S.legs[Math.min(1, S.legs.length - 1)], a = port(L, 'in'), b = port(L, 'out'); return standLook(a[0], a[2], b[0], 3, b[2]); });
@@ -34,6 +41,10 @@ module.exports = async (page, shot) => {
     await at('opt' + k + '_crux', (k) => { const S = sea(), z = S.zones[S.options[k].place], c = z.inst.crux[0], dx = c.to[0] - c.from[0], dz = c.to[2] - c.from[2], l = Math.hypot(dx, dz) || 1; return standLook(c.from[0] - dx / l * 1.5, c.from[2] - dz / l * 1.5, c.to[0] + dx / l * 4, c.to[1] - 4, c.to[2] + dz / l * 4); }, k);
     await at('opt' + k + '_quay', (k) => { const S = sea(), z = S.zones[S.options[k].place], o = z.inst.ports.outs[0], c = z.inst.crux[0]; return standLook(o[0], o[2], c.from[0], c.from[1], c.from[2]); }, k);
   }
+  // (last: a free camera leaves the player's view as it is not)
+  // the Long Line's hulls from the water beside them
+  for (const k of [0, 1]) await view('line_side' + k, (k) => { const S = sea(), L = S.legs[Math.min(k, S.legs.length - 1)], a = port(L, 'in'), b = port(L, 'out'), mx = (a[0] + b[0]) / 2, mz = (a[2] + b[2]) / 2; return { c: [mx + S.F.b[0] * 22, 4, mz + S.F.b[1] * 22], t: [mx, 1.5, mz] }; }, k);
+  for (const k of [0, 1]) await view('opt' + k + '_side', (k) => { const S = sea(), z = S.zones[S.options[k].place], c = z.inst.crux[0], o = z.inst.ports.in, mx = (o[0] + c.from[0]) / 2, mz = (o[2] + c.from[2]) / 2; const sd = S.options[k].side, bx = S.F.b[0] * sd, bz = S.F.b[1] * sd; return { c: [mx + bx * 40 - S.F.a[0] * 12, 16, mz + bz * 40 - S.F.a[1] * 12], t: [mx, 5, mz], g: S.deck.c, fov: 60 }; }, k);
   if (process.env.FLY) {
     for (const k of [0, 1]) {
       const n = await page.evaluate((k) => { const S = sea(); return S.zones[S.options[k].place].route.parts.filter((p) => p.kind === 'move').length; }, k);
