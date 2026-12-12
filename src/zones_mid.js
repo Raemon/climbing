@@ -162,7 +162,7 @@
   // ------------------------------------------------------------------ the route as the place's own works
   // Each top and face is a part of the thing it stands for: its boxes painted course by course (the route's boxes, the
   // cells' material only), body cells round it where the mask leaves room, and what is only to be seen as bits.
-  const TONE = { timber: ['brick', 7], plank: ['brick', 3], gravel: ['lime', 5], pale: ['lime', 2], ash: ['iron', 6], moss2: ['turf', 2] };
+  const TONE = { timber: ['brick', 7], plank: ['brick', 3], gravel: ['lime', 5], pale: ['lime', 2], sand: ['lime', 3], buff: ['lime', 4], ash: ['iron', 6], shale: ['iron', 4], moss2: ['turf', 2] };
   const cel2 = (n) => (TONE[n] ? PA.cell(...TONE[n]) : /^s\d$/.test(n) ? PA.Ruins.STONE + +n[1] : cel(n));
   function skin(sl, c) {
     const g = new PA.RNG(c.seed), o = { cells: [], paint: [], props: [] }, E = new Map(), F = sl.F;
@@ -202,10 +202,10 @@
       const v = kindOf(sl);
       for (const b of S.boxes) {
         const a = b.a, h = a[4] - a[1];
-        if (b.role === 'wall') { S.fill(a, 's2'); S.ribs(a, 1.5, 0.25, 0.75, h, 's4', 1); for (let y = 1; y < h; y += 1.5) S.part(a, y, y + 0.25, 's0'); S.part(a, 0, 0.5, 'pale'); S.part(a, h - 1.5, h, 'dark'); continue; }
+        if (b.role === 'wall') { S.fill(a, 'buff'); for (let y = 1; y < h; y += 1.5) S.part(a, y, y + 0.25, 'gravel'); S.part(a, 0, 0.5, 'pale'); S.part(a, h - 1.5, h, 'dark'); continue; }
         if (b.role === 'roof') { S.fill(a, 'brick'); S.part(a, 0, 0.25, 'pale'); S.ribs(a, 0.5, 0.25, 0.25, h, 'soot', S.lx(a), 0); continue; }
         if (a[4] - a[1] < 0.6) continue;
-        S.fill(a, 's1'); S.ribs(a, 3, 0.5, 0.25, h, 'brick', S.lx(a), 0.25); for (let y = 2.25; y < h - 1; y += 2.25) S.part(a, y, y + 0.25, 'brick');
+        S.fill(a, 'sand'); S.ribs(a, 3, 0.5, 0.25, h, 'soot', S.lx(a), 0.25); for (let y = 2.25; y < h - 1; y += 2.25) S.part(a, y, y + 0.25, 'buff');
         if (v === 'commit') {
           S.fill(a, 'brick'); for (let y = 3; y < h; y += 2.5) S.part(a, y, y + 0.25, 'pale');
           S.part(a, 0, 2.5, 'oxide'); for (const y of [0.75, 1.5]) S.part(a, y, y + 0.25, 'black'); S.ring(a, 0, 0.25, 0.5, 'black'); S.part(a, 2.5, 2.75, 'black');
@@ -214,15 +214,15 @@
           S.ribs(a, 2.5, 1, 1.0, 1.75, 'glass', S.lx(a), 0.75); S.part(a, 0, 0.25, 'slate'); S.ring(a, 0, 0.25, 0.25, 'soot'); S.part(a, 2.5, 2.75, 'pale');
         } else if (v === 'V') { S.part(a, 0, 0.25, 'glass'); S.ring(a, 0, 0.25, 0.5, 'pale'); S.part(a, 0.25, 0.75, 'pale'); S.ribs(a, 1, 0.25, 0.25, 0.75, 'glass', S.lx(a), 0.5); }
         else if (['in', 'out', 'rest', 'meet', 'part', 'run', 'turn'].includes(v)) { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.5, 'brick'); }
-        else { S.part(a, 0, 0.25, 'turf'); S.ring(a, 0, 0.25, 0.5, 'pale'); S.part(a, 0.25, 0.5, 's0'); }
+        else { S.part(a, 0, 0.25, 'turf'); S.ring(a, 0, 0.25, 0.5, 'pale'); S.part(a, 0.25, 0.5, 'gravel'); }
       }
     },
     // the Rifts: fins and benches of bedded rock, the beds running on from one to the next; ore wagons
     rifts(S, sl) {
-      const v = kindOf(sl), BEDS = ['s0', 's1', 's2', 's5', 'dark', 's3', 's1', 'ash'];
+      const v = kindOf(sl), BEDS = ['sand', 'buff', 'shale', 'sand', 'ash', 'gravel', 'plank', 'buff', 'shale'];
       for (const b of S.boxes) {
         const a = b.a;
-        S.strata(a, BEDS, 0.5); S.part(a, 0, 0.25, b.role === 'wall' ? 'dark' : S.g.next() < 0.5 ? 'moss' : 's2');
+        S.strata(a, BEDS, 0.5); S.part(a, 0, 0.25, b.role === 'wall' ? 'shale' : S.g.next() < 0.5 ? 'moss' : 'gravel');
         if (v === 'H' && b === S.boxes[0]) wagon(S, a, 'rust', S.F.d[0] ? 0 : 2);
       }
     },
@@ -232,7 +232,7 @@
       const v = kindOf(sl), k = S.F.d[0] ? 0 : 2;
       for (const b of S.boxes) {
         const a = b.a, h = a[4] - a[1];
-        S.fill(a, 's1'); for (let y = 2.5; y < h; y += 1) S.part(a, y, y + 0.25, 's3'); S.ribs(a, 4, 0.5, 2.5, h, 's0', k, 1);
+        S.fill(a, 'buff'); for (let y = 2.5; y < h; y += 1) S.part(a, y, y + 0.25, 'gravel'); S.ribs(a, 4, 0.5, 2.5, h, 'shale', k, 1);
         if (['V', 'C', 'H'].includes(v)) wagon(S, a, S.g.next() < 0.5 ? 'oxide' : 'rust', k);
         else if (v === 'crux' || v === 'Ba' || v === 'Dy' || v === 'commit') { S.fill(a, 'black'); S.ribs(a, 1, 0.25, 0, h, 'iron', k, 0.25); for (let y = 0.75; y < h; y += 2) S.part(a, y, y + 0.25, 'iron'); S.part(a, 0, 0.25, 'plate'); }
         else if (v === 'rest') {
@@ -241,7 +241,7 @@
           const q = [0, 0, 0, 0, 0, 0];
           q[k] = sn((a[k] + a[k + 3]) / 2) - 0.75; q[k + 3] = q[k] + 1.5; q[2 - k] = a[5 - k] + 1; q[5 - k] = q[2 - k] + 1.5; q[1] = a[1]; q[4] = sy(a[4] + S.g.range(11, 14));
           if (S.cell(q, 'brick', true)) { const p = q.slice(); p[1] = q[4] - 1; S.cell(p, 'soot'); S.o.props.push({ type: 'smoke', x: (q[0] + q[3]) / 2, y: q[4] + 0.5, z: (q[2] + q[5]) / 2, h: 20, w: 0.6 }); }
-        } else { S.part(a, 0, 0.25, 's2'); S.ring(a, 0, 0.25, 0.5, 's0'); }
+        } else { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.5, 'shale'); }
       }
     },
     // the Sawmill woods: mossy outcrops, sawn logs stacked, stumps; the trunks the limbs grow from at each bar's ends;
@@ -250,7 +250,7 @@
       const v = kindOf(sl), k = S.F.d[0] ? 0 : 2;
       for (const b of S.boxes) {
         const a = b.a, h = a[4] - a[1];
-        S.strata(a, ['moss', 's2', 'dark', 's5'], 0.75); S.part(a, 0, 0.25, 'moss');
+        S.strata(a, ['moss', 'shale', 'moss2', 'plank', 'ash'], 0.75); S.part(a, 0, 0.25, 'moss');
         if (v === 'C' || v === 'V') { for (let y = 0; y < Math.min(2, h); y += 0.5) S.part(a, y, y + 0.5, (y / 0.5) % 2 ? 'timber' : 'plank'); S.ribs(a, 0.5, 0.25, 0, 2, 'pale', 2 - S.lx(a), 0); S.part(a, 0, 0.25, 'timber'); }
         else if (v === 'crux' || v === 'commit' || v === 'Dy') { S.fill(a, 'black'); S.ribs(a, 1.5, 0.5, 0, h, 'timber', k, 0.25); S.part(a, 0, 0.5, 'timber'); }
         else if (v === 'H' || v === 'LJ') { S.part(a, 0, 1.5, 'timber'); S.ring(a, 0, 1.5, 0.25, 'plank'); S.part(a, 0, 0.25, 'pale'); S.ring(a, 0, 0.25, 0.5, 'plank'); }
@@ -277,7 +277,7 @@
       for (const b of S.boxes) {
         const a = b.a, h = a[4] - a[1], kk = S.lx(a);
         if (b.role === 'wall') { S.fill(a, 'plate'); for (let y = 0.25; y < h; y += 1.25) S.part(a, y, y + 0.25, 'rust'); S.ribs(a, 1.5, 0.25, 0, h, 'black', kk, 0); S.part(a, 0, 0.5, 'rust'); continue; }
-        S.strata(a, ['s1', 's2', 'moss', 's5'], 1);
+        S.strata(a, ['buff', 'shale', 'moss', 'sand'], 1);
         if (v === 'H' || v === 'LJ' || v === 'crux' || v === 'commit') {
           const m = v === 'crux' || v === 'commit' ? 'oxide' : 'plate';
           S.part(a, 0, 1.25, m); S.ring(a, 0, 0.5, 0.5, 'rust'); S.ribs(a, 1.5, 0.25, 0.5, 1.25, 'black', kk, 0.5);
@@ -285,7 +285,7 @@
           for (const [u, w] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const x = u ? a[3] + 0.12 : a[0] - 0.12, z = w ? a[5] + 0.12 : a[2] - 0.12; S.pole([x, a[1] + 1, z], [x, a[4] - 1.5, z], 0.1, 'wood'); }
         } else if (v === 'C' || v === 'K') { for (let y = 0; y < Math.min(3, h); y += 0.5) S.part(a, y, y + 0.5, (y / 0.5) % 2 ? 'timber' : 'plank'); S.ribs(a, 0.5, 0.25, 0, 3, 'pale', 2 - kk, 0.25); }
         else if (v === 'V') { S.part(a, 0, 0.5, 'timber'); S.part(a, 0.5, 0.75, 'iron'); S.ribs(a, 1, 0.25, 0, 0.5, 'plank', kk, 0.5); }
-        else { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.5, 's0'); }
+        else { S.part(a, 0, 0.25, 'gravel'); S.ring(a, 0, 0.25, 0.5, 'shale'); }
       }
     },
     // the lid lines: dressed stone, coursed
