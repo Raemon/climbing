@@ -33,9 +33,17 @@
       out.push([-0.6, y, -0.6, 0.6, y + 4, 0.6, 'iron'], [J - 2.4, y - 7, -0.3, J - 1.8, y - 1.2, 0.3, 'iron'], [J - 3, y - 8.2, -0.8, J - 1.2, y - 7, 0.8, 'soot']);
       return out;
     },
+    tip: (r, h) => {
+      const W = lerp(5, 6.5, r.next()), D = 3, y = h - 3.4, out = [];
+      // the Scree's tip gantry: four splayed legs and cross-ties, a deck, the hopper on it and the chute under it
+      for (const u of [-1, 1]) for (const v of [-1, 1]) out.push([u * W - 0.4 + (u < 0 ? 0.6 : -0.6), 0, v * D - 0.4, u * W + 0.4 + (u < 0 ? 0.6 : -0.6), y, v * D + 0.4, 'iron']);
+      for (const k of [0.3, 0.62]) out.push([-W, h * k - 0.5, -D - 0.4, W, h * k, -D + 0.4, 'iron']);
+      out.push([-W - 0.5, y, -D - 0.5, W + 0.5, y + 0.8, D + 0.5, 'plate'], [-W + 0.5, y + 0.8, -D + 0.5, W - 0.5, h, D - 0.5, 'soot'], [-1.2, y - 4, -1.2, 1.2, y, 1.2, 'soot']);
+      return out;
+    },
   };
-  const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }) };
-  const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null };
+  const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }), tip: (h) => ({ y: h - 2.6, u: 0, light: 'oil', s: 0.9 }) };
+  const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null, tip: () => null };
 
   // a box cut on the 16 m tile seams, so every piece lies in one tile and is handed over with it
   function split(a, tile) {
@@ -47,8 +55,10 @@
   function cuts(a, b, t) { const o = [a]; for (let s = Math.floor(a / t) * t + t; s < b - 1e-6; s += t) if (s > a + 1e-6) o.push(s); o.push(b); return o; }
 
   // An anchor made into the landmark it stands for. anchor: { id, zone, cls, x, z, y (ground), h, axis ('x' | 'z': the
-  // way across the view from its fork), flip, forks, section, glow, smoke, seed }
+  // way across the view from its fork), flip, forks, section, glow, smoke, seed }; or the planner's anchor (it has
+  // kinds), drawn as its era's kit object
   function make(A, era) {
+    if (A.kinds) return fromKit(A, era);
     const r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), shp = SHAPES[A.cls](r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
     const toW = (u, v) => (ax ? [A.x + v, A.z + u * f] : [A.x + u * f, A.z + v]);
     const solids = [];
@@ -66,6 +76,31 @@
     if (sm) { const [x, z] = toW(sm.u, 0); smoke.push({ x, y: A.y + sm.y, z }); }
     const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke, forks: A.forks || [], section: A.section };
     return L;
+  }
+
+  // The kit object a planner's anchor is in an era, and where it stands: { kind, seed, P, frame: [x, z, y, a] }; a zone
+  // builds that object there (PA.KitIron.build(kind, seed, P) in PA.KitIron.frame(...frame)) and it is the landmark.
+  // Its broad side faces the anchor's fork; it stands centred on the anchor. Null in the greybox era or with no kit.
+  function kitOf(A, era) {
+    const K = PA.KitIron, kind = A.kinds[era || 'I'] || A.kinds.I;
+    if (!K || !K.anchor || (era || 'I') === 'G' || kind === 'block') return null;
+    const seed = A.seed >>> 0 || PA.hashStr(String(A.id)), k = K.anchor(kind, seed, [A.w, A.h, A.d]), bb = k.sil.bbox;
+    const f = A.face || [0, 1], a = [-f[1], f[0]], b = [-a[1], a[0]], sc = (bb.s0 + bb.s1) / 2, tc = (bb.t0 + bb.t1) / 2;
+    return { kind: k.kind, seed, P: k.P, frame: [A.x - a[0] * sc - b[0] * tc, A.z - a[1] * sc - b[1] * tc, A.y, a], sil: k.sil, lamps: k.obj.lamps || [] };
+  }
+  function fromKit(A, era) {
+    const k = kitOf(A, era), solids = [], glows = [];
+    if (!k) for (const b of split([A.x - A.w / 2, A.y, A.z - A.d / 2, A.x + A.w / 2, A.y + A.h, A.z + A.d / 2])) solids.push({ a: b, m: 'plate', tone: 0 });
+    else {
+      const F = PA.KitIron.frame(...k.frame);
+      for (const q of k.sil.solids) {
+        const p = F.at(q[0], q[2]), r = F.at(q[3], q[5]);
+        for (const b of split([Math.min(p[0], r[0]), F.y + q[1], Math.min(p[1], r[1]), Math.max(p[0], r[0]), F.y + q[4], Math.max(p[1], r[1])])) solids.push({ a: b, m: TONES[q[6]] ? q[6] : 'plate', tone: 0 });
+      }
+      for (const l of k.lamps) { const [x, z] = F.at(l.s, l.t); glows.push({ x, y: F.y + l.y, z, light: ['fire', 'oil', 'arc', 'riding', 'tended'].includes(l.light) ? l.light : 'arc', s: 1 }); }
+    }
+    const top = Math.max(...solids.map((s) => s.a[4]));
+    return { id: A.id, zone: A.zone, era: era || 'I', cls: A.sil, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke: [], forks: A.forks || [], section: A.section, kit: k ? { kind: k.kind, seed: k.seed, P: k.P, frame: k.frame } : null };
   }
 
   // ------------------------------------------------------------ silhouettes
@@ -272,5 +307,5 @@
     return { anchors, forks: [eye] };
   }
 
-  PA.Land = { make, split, sil, iou, axes, fogT, fogOf, contrast, visible, check, provisional, TONES, TILE, RW, RH };
+  PA.Land = { make, kitOf, SHAPES, split, sil, iou, axes, fogT, fogOf, contrast, visible, check, provisional, TONES, TILE, RW, RH };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

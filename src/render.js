@@ -131,12 +131,12 @@
 
   // what drifts in the air, by kind
   const MOTES = {
-    dust: { size: 0.02, drift: [0.06, -0.03, 0.03], sway: 0.3, tw: 0.3, k: 0.55, squash: 1, box: 22, max: 48 },
-    petal: { size: 0.05, drift: [0.35, -0.55, 0.12], sway: 0.7, tw: 0, k: 0.6, squash: 0.45, box: 26, max: 48 },
-    ash: { size: 0.03, drift: [0.18, -0.32, 0.08], sway: 0.6, tw: 0, k: 0.32, squash: 0.7, box: 24, max: 48 },
-    spark: { size: 0.028, drift: [0.0, 0.06, 0.0], sway: 0.22, tw: 1.0, k: 3.2, squash: 1, box: 24, max: 48 },
-    snow: { size: 0.036, drift: [1.7, -1.3, 0.5], sway: 0.5, tw: 0, k: 0.75, squash: 1, box: 28, max: 48 },
-    mist: { size: 1.6, drift: [0.3, 0.03, 0.12], sway: 1.4, tw: 0, k: 0.03, squash: 0.55, box: 30, max: 320 },
+    dust: { size: 0.02, drift: [0.06, -0.03, 0.03], sway: 0.3, tw: 0.3, k: 0.55, squash: 1, box: 22, max: 12 },
+    petal: { size: 0.05, drift: [0.35, -0.55, 0.12], sway: 0.7, tw: 0, k: 0.6, squash: 0.45, box: 26, max: 28 },
+    ash: { size: 0.03, drift: [0.18, -0.32, 0.08], sway: 0.6, tw: 0, k: 0.32, squash: 0.7, box: 24, max: 16 },
+    spark: { size: 0.028, drift: [0.0, 0.06, 0.0], sway: 0.22, tw: 1.0, k: 3.2, squash: 1, box: 24, max: 12 },
+    snow: { size: 0.036, drift: [1.7, -1.3, 0.5], sway: 0.5, tw: 0, k: 0.75, squash: 1, box: 28, max: 18 },
+    mist: { size: 1.6, drift: [0.3, 0.03, 0.12], sway: 1.4, tw: 0, k: 0.03, squash: 0.55, box: 30, max: 110, near: 5, clear: true },
   };
 
   // ---- how each kind of box is shaped (see Rock.Geo.rock)
@@ -183,7 +183,7 @@
       haar: extra && extra.cloud ? [extra.cloud.lo, extra.cloud.hi, L.haarK === undefined ? 0.07 : L.haarK] : [-200, -190, 0],
       landFog: L.landFog === undefined ? 0.4 : L.landFog,
       haarCol: LIN(L.haarCol || L.horizon).map((v, i) => lerp(v, LIN(L.sun)[i] * 0.4 + 0.5, L.haarCol ? 0 : 0.35)),
-      moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1), mSquash: M.squash, mBox: M.box, mMax: M.max,
+      moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1), mSquash: M.squash, mBox: M.box, mMax: M.max, mNear: M.near || 0.5, mClear: M.clear && extra && extra.cloud ? 1 : 0,
     };
   }
   function blend(cur, tgt, k) {
@@ -340,10 +340,10 @@
         for (let i = 0; i < N * 3; i++) p[i] = rng.next();
         for (let i = 0; i < N * 4; i++) rn[i] = rng.next();
         g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aRnd', new THREE.BufferAttribute(rn, 4));
-        this.moteU = { uDrift: { value: v3() }, uTime: U.uTime, uBox: { value: 26 }, uSize: { value: 0.02 }, uScale: U.uPx, uSway: { value: 0.3 }, uTwinkle: { value: 0 }, uCol: { value: col() }, uSquash: { value: 1 }, uMax: { value: 48 } };
+        this.moteU = { uDrift: { value: v3() }, uTime: U.uTime, uBox: { value: 26 }, uSize: { value: 0.02 }, uScale: U.uPx, uSway: { value: 0.3 }, uTwinkle: { value: 0 }, uCol: { value: col() }, uSquash: { value: 1 }, uMax: { value: 48 }, uNear: { value: 0.25 }, uTop: { value: 0 }, uClear: { value: 0 } };
         this.motes = new THREE.Points(g, new THREE.ShaderMaterial(Object.assign({
           uniforms: this.moteU, fog: false,
-          vertexShader: `attribute vec4 aRnd; uniform vec3 uDrift; uniform float uTime, uBox, uSize, uScale, uSway, uTwinkle, uMax; varying float vA; varying float vRot;
+          vertexShader: `attribute vec4 aRnd; uniform vec3 uDrift; uniform float uTime, uBox, uSize, uScale, uSway, uTwinkle, uMax, uNear, uTop, uClear; varying float vA; varying float vRot;
             void main(){
               vec3 p = position * uBox + uDrift * uTime * (0.6 + 0.8 * aRnd.x);
               p.x += sin(uTime * (0.3 + aRnd.y) + aRnd.z * 6.28) * uSway;
@@ -355,9 +355,10 @@
               gl_Position = projectionMatrix * mv;
               float d = max(-mv.z, 0.01);
               float sz = uSize * (0.5 + aRnd.x) * uScale / d;
-              gl_PointSize = clamp(sz, 1.0, uMax);
+              float mx = uMax * uScale / 600.0;
+              gl_PointSize = clamp(sz, 1.0, mx);
               float tw = 1.0 - uTwinkle * (0.5 + 0.5 * sin(uTime * (2.0 + aRnd.y * 5.0) + aRnd.z * 40.0));
-              vA = smoothstep(0.25, 1.0, d) * (1.0 - smoothstep(uBox * 0.36, uBox * 0.5, dist)) * tw * min(1.0, sz) * min(1.0, uMax / max(sz, 1.0));
+              vA = smoothstep(uNear, uNear * 4.0, d) * (1.0 - smoothstep(uBox * 0.36, uBox * 0.5, dist)) * tw * min(1.0, sz) * min(1.0, mx / max(sz, 1.0)) * (1.0 - uClear * smoothstep(uTop, uTop + 12.0, p.y + cameraPosition.y));
               vRot = aRnd.w * 6.28 + uTime * (aRnd.y - 0.5) * 3.0;
             }`,
           fragmentShader: `uniform vec3 uCol; uniform float uSquash; varying float vA; varying float vRot;
@@ -672,7 +673,7 @@
       // the sky fills the shade well, so what is out of the sun keeps its colour
       this.hemi.intensity = c.ambI * 2.3;
       this.exposure = c.exposure; this.grade.set(c.grade[0], c.grade[1], c.grade[2]); this.dark = c.dark;
-      MU.uSize.value = c.mSize; MU.uDrift.value.set(c.mDrift[0], c.mDrift[1], c.mDrift[2]); MU.uSway.value = c.mSway; MU.uTwinkle.value = c.mTw; MU.uSquash.value = c.mSquash; MU.uBox.value = c.mBox; MU.uMax.value = c.mMax;
+      MU.uSize.value = c.mSize; MU.uDrift.value.set(c.mDrift[0], c.mDrift[1], c.mDrift[2]); MU.uSway.value = c.mSway; MU.uTwinkle.value = c.mTw; MU.uSquash.value = c.mSquash; MU.uBox.value = c.mBox; MU.uMax.value = c.mMax; MU.uNear.value = c.mNear; MU.uTop.value = c.haar[1] + 4; MU.uClear.value = c.mClear;
       MU.uCol.value.setRGB(c.moteCol[0], c.moteCol[1], c.moteCol[2]).multiplyScalar(c.mK);
       this.waterMat.color.setRGB(c.abyss[0] * 0.45, c.abyss[1] * 0.5, c.abyss[2] * 0.5);
     }

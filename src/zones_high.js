@@ -345,20 +345,8 @@
   }
 
   // ------------------------------------------------------------------ landmarks
-  // the landmark of each sil, in its own frame (u across the view, v along it, y up from its foot): [u0, y0, v0, u1,
-  // y1, v1, material]; h its height
-  const SHAPES = {
-    mast: (h) => { const out = [[-2.5, 0, -2.5, 2.5, 1.5, 2.5, 'soot']]; for (let y = 1.5; y < h - 6; y += 6) { const w = 2.2 * (1 - (y / h) * 0.6); out.push([-w, y, -w, -w + 0.5, y + 6, -w + 0.5, 'iron'], [w - 0.5, y, -w, w, y + 6, -w + 0.5, 'iron'], [-w, y, w - 0.5, -w + 0.5, y + 6, w, 'iron'], [w - 0.5, y, w - 0.5, w, y + 6, w, 'iron'], [-w, y + 5.5, -w, w, y + 6, w, 'iron']); } out.push([-5, h - 6, -0.5, 5, h - 5.5, 0.5, 'iron'], [-0.5, h - 6, -0.5, 0.5, h, 0.5, 'iron']); return out; },
-    block: (h) => [[-7, 0, -6, 7, h * 0.7, 6, 'brick'], [-5, h * 0.7, -5, 5, h, 5, 'brick'], [-1.5, h, -1.5, 0.5, h + 5, 0.5, 'soot'], [7, h * 0.5, -1, 13, h * 0.62, 1, 'iron'], [-13, h * 0.3, -1, -7, h * 0.42, 1, 'iron']],
-    deck: (h) => { const out = [[-15, h - 1.5, -4, 15, h, 4, 'plate']]; for (let u = -14; u <= 14; u += 4) out.push([u - 0.4, 0, -3.5, u + 0.4, h - 1.5, -2.7, 'iron'], [u - 0.4, 0, 2.7, u + 0.4, h - 1.5, 3.5, 'iron']); out.push([-15, h * 0.45, -3.8, 15, h * 0.45 + 0.6, 3.8, 'iron'], [10, h, -2, 14, h + 3, 2, 'brick']); return out; },
-    drum: (h) => { const out = [[-6, 0, -4, 6, h * 0.25, 4, 'soot']]; for (let k = 0; k < 7; k++) { const y = h * 0.25 + (h * 0.75 * k) / 7, c = Math.sin((Math.PI * (k + 0.5)) / 7), u = 2 + 3.5 * c; out.push([-u, y, -3, u, y + (h * 0.75) / 7, 3, 'iron']); } return out; },
-    jib: (h) => [[-2, 0, -2, 2, 1.2, 2, 'soot'], [-0.8, 1.2, -0.8, 0.8, h, 0.8, 'iron'], [-6, h - 1.5, -0.8, 16, h, 0.8, 'iron'], [-6, h - 4, -1.2, -3.5, h - 1.5, 1.2, 'soot'], [14, h - 9, -0.3, 14.6, h - 1.5, 0.3, 'iron'], [12, 0, -0.5, 13, h * 0.5, 0.5, 'iron'], [-0.5, h, -0.5, 0.5, h + 3, 0.5, 'iron']],
-    line: (h) => { const out = [[-15, h - 1.2, -1.5, 15, h, 1.5, 'iron']]; for (let u = -14; u <= 14; u += 5) out.push([u - 0.5, 0, -1.2, u + 0.5, h - 1.2, -0.4, 'iron'], [u - 0.5, 0, 0.4, u + 0.5, h - 1.2, 1.2, 'iron'], [u - 2.5, h * 0.5, -1.2, u + 2.5, h * 0.5 + 0.5, 1.2, 'iron']); return out; },
-    dock: (h) => [[-11, 0, -5, 11, h * 0.3, 5, 'brick'], [-11, h * 0.3, -5, -6, h, 5, 'plate'], [6, h * 0.3, -5, 11, h, 5, 'plate'], [-6, h * 0.3, -1, 6, h * 0.45, 1, 'plate']],
-  };
-  const HEIGHT = { mast: 34, block: 18, deck: 11, drum: 20, jib: 18, line: 8, dock: 16 };
-  // the landmark of an anchor: its solids (split on the tile seams), standing on the ground at the anchor, turned
-  // across the view from the Gauge (or the island's middle), and its lamp
+  // ------------------------------------------------------------------ landmarks
+  // the landmark of an anchor: its kit object, where it is seen from its forks
   function landmark(an, T, placed, opts) {
     const G = T.graph, eyes = (an.forks || []).map((id) => G.forks.find((f) => f.id === id)).filter(Boolean).map((f) => PA.HaarGraph.viewOf(G, f.node));
     // (the least it must be raised to be seen from every fork it stands for, apart from and unlike the other options
@@ -388,26 +376,15 @@
     }
     return best.L;
   }
+  // the anchor's kit object (land.js) standing on the ground at (an.x, an.z), lift metres up on a plinth of brick
   function build(an, T, lift) {
-    const S = T.summit, g = T.height(an.x, an.z), y = sy(g - 1 + lift), h = HEIGHT[an.sil] || an.h, sh = SHAPES[an.sil] || SHAPES.mast;
-    const d = Math.atan2(an.z - S.z, an.x - S.x), ax = Math.abs(Math.cos(d)) > Math.abs(Math.sin(d)) ? 'z' : 'x';
-    const solids = [];
-    for (const q of sh(h)) {
-      const p = ax === 'z' ? [an.x + q[2], an.z + q[0]] : [an.x + q[0], an.z + q[2]], r = ax === 'z' ? [an.x + q[5], an.z + q[3]] : [an.x + q[3], an.z + q[5]];
-      const a = [sn(Math.min(p[0], r[0])), sy(y + q[1]), sn(Math.min(p[1], r[1])), sn(Math.max(p[0], r[0])), sy(y + q[4]), sn(Math.max(p[1], r[1]))];
-      if (a[3] - a[0] < 0.5) a[3] = a[0] + 0.5;
-      if (a[5] - a[2] < 0.5) a[5] = a[2] + 0.5;
-      for (const b of PA.Land.split(a)) solids.push({ a: b, m: q[6], tone: 0 });
-    }
-    // (raised to be seen: on legs of lattice from the ground)
-    // (raised to be seen: what stands in the air on legs of lattice, what is solid on a plinth of brick)
+    const g = sy(T.height(an.x, an.z) - 1), L = PA.Land.make(Object.assign({}, an, { y: g + lift }), T.era || 'I');
     if (lift > 0) {
-      const B = solids.filter((q) => q.a[1] <= y + 0.01).reduce((a, q) => [Math.min(a[0], q.a[0]), Math.min(a[1], q.a[2]), Math.max(a[2], q.a[3]), Math.max(a[3], q.a[5])], [1e9, 1e9, -1e9, -1e9]);
-      if (['block', 'drum', 'dock'].includes(an.sil)) for (const b of PA.Land.split([B[0], sy(g - 1), B[1], B[2], y, B[3]])) solids.push({ a: b, m: 'brick', tone: 0 });
-      else for (const [x, z] of [[B[0], B[1]], [B[2] - 1, B[1]], [B[0], B[3] - 1], [B[2] - 1, B[3] - 1]]) for (const b of PA.Land.split([sn(x), sy(g - 1), sn(z), sn(x) + 1, y, sn(z) + 1])) solids.push({ a: b, m: 'iron', tone: 0 });
+      const B = L.solids.filter((q) => q.a[1] <= g + lift + 0.6).reduce((a, q) => [Math.min(a[0], q.a[0]), Math.min(a[1], q.a[2]), Math.max(a[2], q.a[3]), Math.max(a[3], q.a[5])], [1e9, 1e9, -1e9, -1e9]);
+      L.plinth = [sn(B[0]), g - 6, sn(B[1]), sn(B[2]), g + lift, sn(B[3])];
+      for (const b of PA.Land.split(L.plinth)) L.solids.push({ a: b, m: 'brick', tone: 0 });
     }
-    const top = Math.max(...solids.map((s) => s.a[4]));
-    return { id: an.id, lift, zone: an.zone, era: T.era || 'I', cls: an.sil, x: an.x, y, z: an.z, top, solids, glows: [{ x: an.x, y: top + 0.3, z: an.z, light: 'arc', s: 1.6 }], smoke: an.sil === 'block' ? [{ x: an.x, y: top + 0.5, z: an.z }] : [], forks: an.forks || [], high: true };
+    return Object.assign(L, { lift, high: true, y: g, x: an.x, z: an.z });
   }
   // the high tiers' landmarks for a terrain with a graph
   function landmarks(T) {
@@ -456,7 +433,7 @@
       this.T = T; this.G = T.graph; this.zones = new Map(); this.sites = new Map(); this.made = new Set();
       this.nodes = Object.values(this.G.nodes).filter((n) => n.place && PLACES[n.place] && n.tier >= 4);
       this.lands = (T.landmarks || []).filter((L) => L.high);
-      for (const L of this.lands) this.add(this.landPiece(L));
+      for (const L of this.lands) for (const R of this.landPiece(L)) this.add(R);
       const TW = PA.Tower && T.summit ? this.tower() : null;
       this.foot = foot(T, TW);
       for (const R of this.foot.pieces) this.add(R);
@@ -464,10 +441,13 @@
     tower() { if (!this._tw) this._tw = new PA.Tower(PA.hashInt(this.T.seed, 0x7077), { x: this.T.summit.x, y: this.T.summit.y, z: this.T.summit.z }, (x, z) => this.T.height(x, z)); return this._tw; }
     add(R) { const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, []); this.sites.get(key).push(R); }
     landPiece(L) {
-      const D = new PA.Ruins.Draft(this.T, PA.hashStr(L.id), sn(L.x), sn(L.z));
+      const out = [], D = new PA.Ruins.Draft(this.T, PA.hashStr(L.id), sn(L.x), sn(L.z));
       D.kind = 'landmark';
-      for (const s of L.solids) D.put(s.a[0], s.a[3], s.a[1] - (s.a[1] <= L.y + 1e-6 ? 12 : 0), s.a[4], s.a[2], s.a[5], cell(s.m === 'brick' ? 'brick' : s.m === 'soot' ? 'soot' : s.m === 'plate' ? 'plate' : 'yellow'), false);
-      return D.finish();
+      if (L.plinth) D.put(L.plinth[0], L.plinth[3], L.plinth[1], L.plinth[4], L.plinth[2], L.plinth[5], cell('brick'), false);
+      if (L.kit && PA.KitIron) out.push(...PA.KitIron.drafts(PA.KitIron.build(L.kit.kind, L.kit.seed, L.kit.P), this.T, PA.KitIron.frame(...L.kit.frame), L.kit.seed));
+      else for (const q of L.solids) D.put(q.a[0], q.a[3], q.a[1], q.a[4], q.a[2], q.a[5], cell(q.m === 'brick' || q.m === 'soot' ? q.m : 'plate'), false);
+      const R = D.finish();
+      return R ? [R, ...out] : out;
     }
     // the zone of a node, made and placed (once)
     zone(n) {
@@ -507,6 +487,6 @@
     return own.length ? own.concat(grow.call(this, si, sj).filter((R) => !H.covers(R.box))) : grow.call(this, si, sj);
   };
 
-  const ZonesHigh = { PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, landmark, landmarks, forks, foot, High, SHAPES, HEIGHT, kitFor, STRUCT, off: false };
+  const ZonesHigh = { PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, landmark, landmarks, forks, foot, High, kitFor, STRUCT, off: false };
   PA.ZonesHigh = ZonesHigh;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
