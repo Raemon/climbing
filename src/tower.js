@@ -575,6 +575,7 @@
           put(x - m * 0.9, x + m * 0.9, y + m * 1.32, y + m * 1.32 + 0.5, z - 0.3, z + 0.3, 'beam', 'yellow', sec);
           for (const s of [-1, 1]) put(x + s * m * 0.9 - 0.15, x + s * m * 0.9 + 0.15, y + m * 1.32 - 1.5, y + m * 1.32 + 0.5, z - 0.15, z + 0.15, 'post', 'iron', sec);
           put(x - 0.12, x + 0.12, y - m * 0.15, y + m * 0.4, z - 0.12, z + 0.12, 'post', 'iron', sec); put(x - 0.3, x + 0.3, y - m * 0.3, y - m * 0.15, z - 0.3, z + 0.3, 'plate', 'iron', sec);
+          this.bell = { x, y, z, m };
           return true;
         },
       };
@@ -597,12 +598,12 @@
       for (const b of this.boxes.slice()) {
         if (b.role !== 'route' || b.sec < 4 || b.node === undefined || b === this.head) continue;
         const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, hx = (b.x1 - b.x0) / 2, hz = (b.z1 - b.z0) / 2;
-        // (the Last Pier: piles of oxide down into nothing under every deck, braced across, the deck's edges yellow)
+        // (the Last Pier: dark piles down into nothing under every deck, braced across, the deck's edges lit gold)
         if (b.sec === 6) {
           const d = r.range(9, 16);
-          for (const s of [-1, 1]) put(cx + s * hx * 0.6 - 0.25, cx + s * hx * 0.6 + 0.25, b.y0 - d, b.y0, cz - 0.25, cz + 0.25, 'post', 'oxide', 6);
-          put(cx - hx * 0.6, cx + hx * 0.6, b.y0 - d * 0.45, b.y0 - d * 0.45 + 0.3, cz - 0.15, cz + 0.15, 'beam', 'oxide', 6);
-          put(b.x0 - 0.06, b.x1 + 0.06, b.y1 - 0.2, b.y1, b.z0 - 0.06, b.z1 + 0.06, 'plate', 'yellow', 6);
+          for (const s of [-1, 1]) put(cx + s * hx * 0.6 - 0.25, cx + s * hx * 0.6 + 0.25, b.y0 - d, b.y0, cz - 0.25, cz + 0.25, 'post', 'plate', 6);
+          put(cx - hx * 0.6, cx + hx * 0.6, b.y0 - d * 0.45, b.y0 - d * 0.45 + 0.3, cz - 0.15, cz + 0.15, 'beam', 'plate', 6);
+          put(b.x0 - 0.06, b.x1 + 0.06, b.y1 - 0.2, b.y1, b.z0 - 0.06, b.z1 + 0.06, 'plate', 'lit', 6);
           continue;
         }
         const d = r.range(0.75, 2.5);
@@ -623,7 +624,7 @@
       // (its lantern: a glass house on the post, a cap of iron over it)
       this.wbox(hx - 0.35, hx + 0.35, H.y1 + 2.05, H.y1 + 2.75, hz - 0.35, hz + 0.35, 'plate', 'glass', 'body');
       this.wbox(hx - 0.45, hx + 0.45, H.y1 + 2.75, H.y1 + 2.95, hz - 0.45, hz + 0.45, 'plate', 'iron', 'body');
-      this.props = [{ type: 'beacon', x: hx, y: H.y1 + 2.4, z: hz, s: 0.8, h: 60, settle: false }];
+      this.props = [{ type: 'beacon', x: hx, y: H.y1 + 2.4, z: hz, s: 0.8, h: 60, settle: false }, { type: 'lamp', x: hx, y: H.y1 + 2.4, z: hz, s: 3.2, light: 'tended', decorHigh: true, settle: false }];
     }
 
     // whether a miss off a move lands on the way below, within 6 m
@@ -793,7 +794,7 @@
     // what is drawn far off, by section: big boxes only; and how hazed each section is until it shows clear
     far() {
       const out = [];
-      for (let sec = 0; sec < SECTIONS.length; sec++) out.push({ sec, haze: [0, 0, 0, 0, 0.45, 0.6, 0.7][sec], boxes: this.tower.boxes.filter((b) => b.sec === sec && !b.thin && b.role !== 'steps' && Math.min(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) >= 0.2) });
+      for (let sec = 0; sec < SECTIONS.length; sec++) out.push({ sec, haze: [0, 0, 0, 0, 0.45, 0.6, 0.35][sec], boxes: this.tower.boxes.filter((b) => b.sec === sec && !b.thin && b.role !== 'steps' && Math.min(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) >= 0.2) });
       return out;
     }
     // whether a far section shows to an eye at height y, and clear (else in haze): nothing from under the cloud
@@ -801,7 +802,7 @@
   }
 
   // the Iron colours of what the tower is made of (§10)
-  Tower.COLORS = { brick: 0x9b5b46, soot: 0x4a3a33, plate: 0x2d2e31, oxide: 0x7d4535, yellow: 0xb39a55, iron: 0x3b3936, bronze: 0x6f917a, strake: 0x6e3330, glass: 0xe4e8f2, stone: 0x7c7a74 };
+  Tower.COLORS = { brick: 0x9b5b46, soot: 0x4a3a33, plate: 0x2d2e31, oxide: 0x7d4535, yellow: 0xb39a55, iron: 0x3b3936, bronze: 0x6f917a, strake: 0x6e3330, glass: 0xe4e8f2, stone: 0x7c7a74, lit: 0xf0c868 };
   Tower.BANDS = BANDS; Tower.SECTIONS = SECTIONS; Tower.CHUNK = CHUNK; Tower.GRIP = GRIP; Tower.PITCH = PITCH; Tower.DIRS = DIRS;
   PA.Tower = Tower;
   PA.TowerStreamer = TowerStreamer;

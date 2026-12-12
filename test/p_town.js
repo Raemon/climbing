@@ -9,7 +9,7 @@ module.exports = async (page, shot) => {
     const o = { q: [qx, 2.25 + 1.62, qz], a: F.a, b: F.b, lands: T.landmarks.map((L) => ({ zone: L.zone, cls: L.cls, x: L.x, y: L.y, z: L.z, top: L.top })) };
     o.ways = town.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], cr: q.inst.crux[0] && q.inst.crux[0].from, to: q.inst.crux[0] && q.inst.crux[0].to }));
     if (town.cave) { const n = town.cave.net; o.cave = n.nodes.filter((d) => d.room).slice(0, 4).map((d) => [d.x, d.y, d.z]); o.mouth = town.cave.mouth[0]; }
-    if (view === 'hill') { const hill = H.zones.get('hill'); o.hill = hill.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], a: q.place.F.a })); o.fold = T.finish; }
+    if (view === 'hill') { const hill = H.zones.get('hill'); o.hill = hill.res.map((q) => ({ place: q.place.place, inp: q.inst.ports.in, out: q.inst.ports.outs[0], a: q.place.F.a })); o.fold = T.fold; }
     return o;
   }, view);
   const at = async (name, eye, target, fov) => {
@@ -34,6 +34,10 @@ module.exports = async (page, shot) => {
     await at('cave_mouth', [info.mouth[0] - info.a[0] * 8, 3.5, info.mouth[1] - info.a[1] * 8], [info.mouth[0], 1, info.mouth[1]], 70);
     info.cave.forEach(async () => {});
     for (let k = 0; k < Math.min(3, info.cave.length); k++) { const c = info.cave[k], n = info.cave[k + 1] || info.cave[k]; await at('cave_' + k, [c[0], c[1] + 1.6, c[2]], [n[0] + 2, n[1] + 1.2, n[2] + 2], 85); }
+  } else if (view === 'story') {
+    const sp = await page.evaluate(() => { const T = PA.game.region.T, H = T.harbour, F = H.F, t = H.zones.get('town'), g = t.graves, hill = H.zones.get('hill'), st = hill && hill.res.map((q) => q.story).find(Boolean); return { g: g && [...F.at(g.s + 3, g.t + 4.5), g.y], a: F.a, st: st && [st.x, st.y, st.z] }; });
+    if (sp.g) await at('graves', [sp.g[0] - sp.a[0] * 9 + 4, sp.g[2] + 5, sp.g[1] - sp.a[1] * 9 + 4], [sp.g[0], sp.g[2], sp.g[1]], 60);
+    if (sp.st) await at('hill_story', [sp.st[0] + 5, sp.st[1] + 3, sp.st[2] + 5], [sp.st[0], sp.st[1] + 0.5, sp.st[2]], 60);
   } else if (view === 'hill') {
     const w = info.ways[0];
     await at('t1_from_lip', [w.out[0], w.out[1] + 1.8, w.out[2]], [info.fold.x, info.fold.y + 5, info.fold.z], 75);

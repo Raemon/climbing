@@ -90,7 +90,7 @@
     let y = -1e9;
     for (let dx = -8; dx <= 8; dx += 2) for (let dz = -8; dz <= 8; dz += 2) y = Math.max(y, g(x + dx, z + dz));
     y = qy(y);
-    return { x, z, y, finish: { x, y, z, hw: 3.2, h: 5, fold: true } };
+    return { x, z, y };
   }
   function buildFold(B, T, f, r) {
     const { x, z, y } = f, g = ZT().groundOf(T);
@@ -135,7 +135,46 @@
     for (const p of q.route.parts) if (p.role === 'rest' || p.role === 'in') Zs.bracket((o) => B.prop(o), p.m.boxes[0].a, ((p.F || p.m.F || {}).d || [1, 0]), { s: 1.5 });
   }
 
+  // the ways on from each town way out to the first tier's ways in it leads to, and from each of those's walk-off to the
+  // Fold's yard, where they do not meet: { ways, pieces }
+  function* seams(H, T, res, f) {
+    const M = PA.ZonesMid, G = T.graph, town = H.zones.get('town');
+    if (!M || !M.join || !G || !town) return { ways: [], pieces: [] };
+    const ax = (a, b) => (Math.abs(b[0] - a[0]) > Math.abs(b[2] - a[2]) ? [Math.sign(b[0] - a[0]), 0] : [0, Math.sign(b[2] - a[2])]);
+    const end = (q, out) => { const i = q.inst.ports.in, o = q.walkOff ? [q.walkOff.x, q.walkOff.y, q.walkOff.z] : q.inst.ports.outs[0], d = ax(i, q.inst.ports.outs[0]); return out ? { p: o.map((v, k) => (k === 1 ? qy(v) : sn(v))), d } : { p: i.map((v, k) => (k === 1 ? qy(v) : sn(v))), d: [-d[0], -d[1]] }; };
+    const apart = (a, b) => Math.hypot(a.p[0] - b.p[0], a.p[2] - b.p[2]) > 3 || Math.abs(a.p[1] - b.p[1]) > 1, todo = [];
+    for (const q of res) {
+      const id = q.place.id, b = end(q, false);
+      for (const t of town.res) if (G.edges.some((e) => e.a === t.place.id && e.b === id)) { const a = end(t, true); if (apart(a, b)) todo.push([a, b, id]); }
+      if (f && G.edges.some((e) => e.a === id && e.b === 'fold')) { const a = end(q, true), y = M.foldEdge(f, a.p); if (Math.hypot(a.p[0] - f.x, a.p[2] - f.z) > 13 || Math.abs(a.p[1] - f.y) > 1) todo.push([a, y, 'fold']); }
+    }
+    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
+    const ways = yield* M.join(T, W, todo, keep);
+    return { ways, pieces: W.pieces({ id: 'hill' }) };
+  }
+
   // attach: the T1 places and the Fold as jobs the harbour's tiles pull in (and the finish at the Fold)
+  // what each place was at work on, left beside its way in, to be seen and walked past (props only, nothing to stand
+  // on): the Quarry's dressed blocks by their sledge, the Haul Road's rails and a wagon on them, the Overhang's cable
+  // drum with a bucket off its wire
+  const STORY = {
+    quarry: [['box', -1.2, 0, -0.6, 0, 0.8, 0.6, 'stone'], ['box', 0, 0, -0.6, 1.2, 0.8, 0.6, 'stone'], ['box', -0.6, 0.8, -0.6, 0.6, 1.6, 0.6, 'stone'], ['box', -1.6, 0, 1, 1.6, 0.15, 2, 'wood'], ['box', -1.4, 0.15, 1.2, 1.2, 0.7, 1.8, 'stone']],
+    haulroad: [['box', -3, 0, -0.75, 3, 0.1, -0.65, 'iron'], ['box', -3, 0, 0.65, 3, 0.1, 0.75, 'iron'], ...[-2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4].map((u) => ['box', u - 0.12, -0.05, -1, u + 0.12, 0.05, 1, 'wood']), ['box', -1.3, 0.45, -0.7, 1.3, 1.4, 0.7, 'iron'], ...[-0.9, 0.9].map((u) => ['box', u - 0.3, 0.1, -0.8, u + 0.3, 0.6, 0.8, 'iron'])],
+    overhang: [['box', -0.15, 0, -0.9, 0.15, 1.8, 0.9, 'wood'], ['box', 1.05, 0, -0.9, 1.35, 1.8, 0.9, 'wood'], ['box', 0.15, 0.4, -0.55, 1.05, 1.4, 0.55, 'rope'], ['box', 2.2, 0, -0.5, 3.2, 0.9, 0.5, 'iron']],
+  };
+  function story(B, q, ground) {
+    const p = q.place, kit = STORY[p.place], F = p.F, ip = q.inst.ports.in;
+    if (!kit) return null;
+    const boxes = q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), V = (u, v) => [F.a[0] * u + F.b[0] * v, F.a[1] * u + F.b[1] * v];
+    for (const side of [5, -5, 8, -8]) {
+      const [x, z] = [ip[0] + F.b[0] * side, ip[2] + F.b[1] * side], y = ground(x, z);
+      if (boxes.some((a) => x > a[0] - 4 && x < a[3] + 4 && z > a[2] - 4 && z < a[5] + 4 && a[4] > y - 1)) continue;
+      const parts = kit.map(([k, u0, y0, v0, u1, y1, v1, m]) => { const A = V(u0, v0), C = V(u1, v1); return { k, a: [Math.min(A[0], C[0]), y0, Math.min(A[1], C[1])], b: [Math.max(A[0], C[0]), y1, Math.max(A[1], C[1])], m }; });
+      B.prop({ type: 'bits', x, y, z, settle: false, parts });
+      return { x, y, z, kind: p.place };
+    }
+    return null;
+  }
   function attach(H, Z) {
     const T = H.T;
     const job = function* () {
@@ -149,14 +188,15 @@
         q.place = p; res.push(q);
         for (const b of q.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);
         dress(B, q, LOOK[p.place], ground);
+        q.story = story(B, q, ground);
       }
       const f = T.fold;
       if (f) buildFold(B, T, f, r);
-      const kits = LS.flatMap((L) => ZT().dressLand(B, L));
-      return { pieces: B.pieces({ id: 'hill' }).concat(kits), res, fold: f, ms: Date.now() - t0 };
+      const kits = LS.flatMap((L) => ZT().dressLand(B, L)), ways = yield* seams(H, T, res, f);
+      return { pieces: B.pieces({ id: 'hill' }).concat(kits, ways.pieces), res, fold: f, ways: ways.ways, ms: Date.now() - t0 };
     };
     // (where the job reaches: round each place's line and the Fold; kept off by everything else)
-    const boxes = places(T).map((p) => { const R = p.F.rect(-14, Math.hypot(p.out.x - p.F.x, p.out.z - p.F.z) + 18, -W - 8, W + 8); return R; });
+    const boxes = places(T).map((p) => { const R = p.F.rect(-70, Math.hypot(p.out.x - p.F.x, p.out.z - p.F.z) + 18, -W - 8, W + 8); return R; });
     T.fold = fold(T);
     if (T.fold) boxes.push({ x0: T.fold.x - 14, x1: T.fold.x + 14, z0: T.fold.z - 14, z1: T.fold.z + 14 });
     if (!boxes.length) return Z;
@@ -164,7 +204,6 @@
     for (const q of boxes) H.areas.push(q);
     const j = Z.add('hill', rect, 2, job);
     j.hit = (x0, z0, x1, z1) => boxes.some((q) => q.x0 < x1 && x0 < q.x1 && q.z0 < z1 && z0 < q.z1);
-    T.finish = T.fold ? T.fold.finish : null;
     T.zoneJobs = (T.zoneJobs || []).concat([j]);
     return Z;
   }

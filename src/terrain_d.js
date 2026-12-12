@@ -31,6 +31,7 @@
       this.benches = this.findBenches();
       this.graph = PA.HaarGraph ? PA.HaarGraph.plan(seed, PA.HaarGraph.facts(this)) : null;
       this.landmarks = this.lands();
+      if (PA.ZonesMid && this.graph) PA.ZonesMid.attach(this);
     }
 
     // The Fells' massif, lifted above the town so its top stands about SUMMIT high: heights over HL are stretched by one
@@ -68,10 +69,6 @@
       if (this.harbour && this.harbour.warm) yield* this.harbour.warm(tx * TL - m, tz * TL - m, (tx + 1) * TL + m, (tz + 1) * TL + m);
       return yield* super.tile(tx, tz);
     }
-    // the run's end while the Haar is being built: the Fold's (zones_hill.js sets it) where there is one, further up
-    // the island; else Fish Quay's lamp
-    get finish() { return this._finish || (this.harbour ? this.harbour.finish : null); }
-    set finish(f) { this._finish = f; }
     // the landmarks stand in for the waymarks (the Fells' search still runs, for the ground it shapes)
     findMarks(r) { super.findMarks(r); return (this.marks = []); }
 
@@ -113,7 +110,8 @@
       const p = this.stretchAt(x, y, z);
       const iron = this.harbour && this.harbour.era === 'I';
       if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? 'h_I_shoals' : 'shoals';
-      return iron && p === 'cistern' ? 'h_I_harbour' : NAME[p] || p;
+      if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? 'h_I_town' : 'h_I_harbour';
+      return iron && NAME[p] === 'h_hollows' ? 'h_I_hollows' : NAME[p] || p;
     }
     // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
     stretchAt(x, y, z) {

@@ -36,7 +36,7 @@
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
   // the map: where each stretch sits on it, for each world
-  const HNODES = { shoals: [200, 438], harbour: [200, 384], h_I_shoals: [200, 438], h_I_harbour: [200, 384], h_hollows: [200, 318], h_shrouds: [200, 250], h_crest: [200, 180], h_heights: [200, 108], h_summit: [200, 36] };
+  const HNODES = { shoals: [200, 438], harbour: [200, 384], h_I_shoals: [200, 438], h_I_harbour: [200, 384], h_I_town: [200, 360], h_hollows: [200, 318], h_I_hollows: [200, 318], h_shrouds: [200, 250], h_crest: [200, 180], h_heights: [200, 108], h_summit: [200, 36] };
   const NODES_M = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
 
   function loadSave() { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
@@ -511,14 +511,8 @@
       }
     }
 
-    // the fire at the top (where there is a tower, the lamp at the head of its pier; for now on the Haar, its finish)
-    checkLamp() {
-      const p = this.player.pos;
-      // (while the Haar is being built, its run ends at its finish: the Fold's where there is one, else Fish Quay's lamp)
-      const fin = this.region.T.finish;
-      if (fin) { if (Math.hypot(p.x - fin.x, p.z - fin.z) < fin.hw && p.y > fin.y - 0.5 && p.y < fin.y + fin.h) this.win(); return; }
-      for (const g of this.region.tower ? [this.region.tower.gate] : this.chunk.gates) if (g.lamp && Math.hypot(p.x - g.x, p.z - g.z) < g.hw && p.y > g.y - 0.5 && p.y < g.y + g.h) this.win();
-    }
+    // the fire at the top (where there is a tower, the lamp at the head of its pier)
+    checkLamp() { if (this.region.won(this.player.pos)) this.win(); }
 
     win() {
       if (this.state !== 'play') return;

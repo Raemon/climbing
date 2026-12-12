@@ -245,7 +245,9 @@
   }
 
   // the checks: ceilings, breakthroughs, the true route and the crux carved and connected, branches apart from each other
-  function check(net, vol) {
+  function check(net, vol) { const it = checkG(net, vol); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  // (the same, a row of columns at a time)
+  function* checkG(net, vol) {
     const { x0, y0, z0, nx, ny, nz, data: d } = vol, out = { ceiling: 0, breach: 0, connected: false, bypass: false, apart: true };
     const nearPort = (x, z) => net.port.some((p) => Math.hypot(x - p.x, z - p.z) < PORT + 1);
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
@@ -260,6 +262,7 @@
           if (!crawl && (t - j) * YL < 2.2 - 1e-6 && !(t === ny)) out.ceiling++;
         }
       }
+      if (i === nx - 1) yield;
     }
     const flood = (D) => {
       const seen = new Uint8Array(nx * ny * nz), cell = (p) => [Math.floor((p.x - x0) / XZ), Math.floor((p.y + 0.6 - y0) / YL), Math.floor((p.z - z0) / XZ)];
@@ -278,6 +281,7 @@
       return false;
     };
     out.connected = flood(d);
+    yield;
     const cut = carve(net, { skip: net.crux });
     out.bypass = cut.x0 === x0 && cut.nx === nx && cut.ny === ny && cut.nz === nz ? flood(cut.data) : true;
     // separate branches: no two edges that share no node come within their widths + 1.5 m of rock, unless one passes ≥1.5 m over the other
@@ -293,6 +297,7 @@
         if (pa < sb + 1.5 && sa < pb + 1.5) { out.apart = false; out.clash = [A.id, B.id]; break; }
       }
     }
+    yield;
     for (const nd of net.nodes) for (const m of net.nodes) {
       if (m.id <= nd.id || !nd.room || !m.room || (nd.kind === 'gallery' ? 'g' : nd.branch || 's') === (m.kind === 'gallery' ? 'g' : m.branch || 's')) continue;
       if (Math.hypot(nd.x - m.x, nd.z - m.z) < Math.max(nd.room.rx, nd.room.rz) * 1.2 + Math.max(m.room.rx, m.room.rz) * 1.2 + 1 && Math.abs(nd.y - m.y) < 5 && !E.some((e) => (e.a === nd.id && e.b === m.id) || (e.b === nd.id && e.a === m.id))) out.apart = false;
@@ -315,5 +320,5 @@
     return last || { net: null, vol: null, report: { ok: false, attempts: tries, ms: Date.now() - t0 } };
   }
 
-  PA.Cave = { network, carve, check, make, ROCK, AIR, CRAWL, WATER, SHAFT, XZ, YL };
+  PA.Cave = { network, carve, check, checkG, make, ROCK, AIR, CRAWL, WATER, SHAFT, XZ, YL };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
