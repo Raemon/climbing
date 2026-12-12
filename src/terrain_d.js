@@ -110,7 +110,8 @@
       const p = this.stretchAt(x, y, z);
       const iron = this.harbour && this.harbour.era === 'I';
       if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? 'h_I_shoals' : 'shoals';
-      return iron && p === 'cistern' ? 'h_I_harbour' : NAME[p] || p;
+      if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? 'h_I_town' : 'h_I_harbour';
+      return iron && NAME[p] === 'h_hollows' ? 'h_I_hollows' : NAME[p] || p;
     }
     // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
     stretchAt(x, y, z) {

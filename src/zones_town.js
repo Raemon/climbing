@@ -501,7 +501,7 @@
   // laid by WFC, each lot a building of its kind under its roof
   // the lines a way's crux is seen along from the apron: from the eye at its lane's mouth to its take-off and landing
   const previewLines = (F, lane, c) => { const [x, z] = F.at(APRON[0] + 2, lane), e = [x, 2.25 + 1.62, z]; return [c.from, c.to].map((t) => [e, [t[0], t[1] + 0.5, t[2]]]); };
-  function* fabric(H, B, res, lands, r) {
+  function* fabric(H, B, res, lands, r, keep) {
     const F = H.F, T = H.T, ground = groundOf(T), CELL = 2;
     let smax = 0;
     for (let t = -W; t <= W; t += 4) smax = Math.max(smax, H.cliffAt(t).s);
@@ -531,6 +531,7 @@
       for (let s = 0; s <= F.s(ip[0], ip[2]); s += 1) { const t = F.t(ip[0], ip[2]), [x, z] = F.at(s, t); mark([x - 1, 0, z - 1, x + 1, 0, z + 1], 0.5); }
     }
     for (const L of lands) for (const q of L.solids) mark(q.a, 1.5);
+    for (const a of keep || []) mark(a, 1);
     for (let c = 0; c < w * d; c++) if (block[c]) S.grid[c] = S.grid[c] || 3;
     const Lt = PA.Growth.lots(S, { mix: { cottage: 1.2, tenement: 1.6, warehouse: 0.7, tower: 0.2, yard: 0.35 } }, PA.hashInt(T.seed, 0x7a2));
     yield 'lots';
@@ -806,6 +807,36 @@
       if (g > 0.5) B.put([R.x0, g - 0.5, R.z0, R.x1, g, R.z1], SETT(1, s, t));
     }
   }
+  // Chapel & Cut's graves (§5.3): a walled yard on level ground by the chapel, clear of the ways; its rows of stones
+  // with their kerbs, the newest (nearest the mountain) facing it
+  function graves(B, H, res, LS, ps) {
+    const cp = ps.find((p) => p.place === 'chapel'), L = cp && LS.find((q) => q.zone === cp.id);
+    if (!L) return null;
+    const F = H.F, ground = groundOf(H.T), s0 = sn(F.s(L.x, L.z)), t0 = sn(F.t(L.x, L.z)), D = 6, Wd = 9;
+    const taken = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)).concat(L.solids.map((q) => q.a));
+    // (by the chapel, else beside its lane anywhere between the apron and the cliff)
+    const lane = cp.lane, at = [[0, 9], [0, -9], [-8, 0], [-8, 9], [-8, -9], [8, 0], [0, 14], [0, -14], [-12, 0]].map(([ds, dt]) => [s0 + ds, t0 + dt]);
+    for (let s = APRON[1] + 6; s < H.cliffAt(lane).s - 8; s += 4) for (const dt of [8, -8, 14, -14, 20, -20]) at.push([s, lane + dt]);
+    for (const [sc, tc] of at) {
+      const S0 = sn(sc - D / 2), T0 = sn(tc - Wd / 2), R = F.rect(S0, S0 + D, T0, T0 + Wd), a = [R.x0, -1e3, R.z0, R.x1, 1e3, R.z1];
+      if (S0 < APRON[1] + 2 || S0 + D > H.cliffAt(T0 + Wd / 2).s - 4) continue;
+      if (taken.some((q) => q[0] < a[3] + 2 && a[0] < q[3] + 2 && q[2] < a[5] + 2 && a[2] < q[5] + 2)) continue;
+      let lo = 1e9, hi = -1e9;
+      for (let s = S0; s <= S0 + D; s += 1) for (let t = T0; t <= T0 + Wd; t += 1) { const g = ground(...F.at(s, t)); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+      if (hi - lo > 3 || lo < 1) continue;
+      const y = qd(hi), box = (sa, sb, ta, tb, ya, yb) => { const Q = F.rect(sa, sb, ta, tb); return [Q.x0, ya, Q.z0, Q.x1, yb, Q.z1]; };
+      B.put(box(S0, S0 + D, T0, T0 + Wd, qd(lo - 1), y), cell('lime', 3));
+      B.put(box(S0, S0 + D, T0, T0 + Wd, y, y + 3), AIR);
+      for (const [sa, sb, ta, tb] of [[S0, S0 + 0.5, T0, T0 + Wd / 2 - 1], [S0, S0 + 0.5, T0 + Wd / 2 + 1, T0 + Wd], [S0 + D - 0.5, S0 + D, T0, T0 + Wd], [S0, S0 + D, T0, T0 + 0.5], [S0, S0 + D, T0 + Wd - 0.5, T0 + Wd]]) B.put(box(sa, sb, ta, tb, y, y + 0.75), cell('lime', 1));
+      for (let s = S0 + 1.5; s + 1.5 <= S0 + D - 0.5; s += 1.75) for (let t = T0 + 1; t + 0.75 <= T0 + Wd - 1; t += 1.25) {
+        const hgt = 0.5 + 0.25 * (PA.hashInt(Math.round(s * 2), Math.round(t * 2)) % 3);
+        B.put(box(s + 0.75, s + 1, t, t + 0.5, y, y + hgt), cell('lime', (Math.round(s) + Math.round(t)) % 2 ? 0 : 5));
+        B.put(box(s - 0.5, s + 0.75, t, t + 0.5, y, y + 0.25), cell('lime', 5));
+      }
+      return { a, s: S0, t: T0, y };
+    }
+    return null;
+  }
   function attach(H) {
     const F = H.F, T = H.T, Z = new Lazy();
     let smax = 0;
@@ -819,15 +850,16 @@
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
       apron(B, H);
+      const yard = graves(B, H, res, LS, ps);
       const cp = ps.find((p) => p.place === 'seacave'), cave = cp && PA.ZonesCave ? PA.ZonesCave.seaCave(H, cp.lane, PA.hashInt(T.seed, 0xca5e)) : null;
       if (cave) { cave.place = cp; cave.build(B); }
       yield 'cave';
       const sp = ps.find((p) => p.place === 'scree'), scr = sp ? scree(B, H, Math.max(-W - 30, Math.min(W + 30, sp.lane)), r) : null;
-      const fab = yield* fabric(H, B, res, LS, r);
+      const fab = yield* fabric(H, B, res, LS, r, yard ? [yard.a] : []);
       for (const q of res) dressRoute(B, H, q);
       const kits = LS.flatMap((L) => dressLand(B, L));
       const pieces = B.pieces({ id: 'town' }).concat(kits);
-      return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, ms: Date.now() - t0 };
+      return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, graves: yard, ms: Date.now() - t0 };
     });
     T.zoneJobs = (T.zoneJobs || []).concat(Z.jobs);
     Z.F = F;
