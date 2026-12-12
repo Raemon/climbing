@@ -11332,7 +11332,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
     for (const b of q.inst.boxes) if (b.kind === 'thin' && b.role === 'bar') {
       const a = b.a, y = a[4];
-      for (const [x, z] of [[a[0], a[2]], [a[3], a[5]]]) B.prop({ type: 'bits', x, y: y - 2.2, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.6, 0], r: 0.08, m: 'iron' }, { k: 'pole', a: [0, 2.6, 0], b: [(a[3] - a[0]) > 1 ? (x === a[0] ? 0.6 : -0.6) : 0, 2.6, (a[5] - a[2]) > 1 ? (z === a[2] ? 0.6 : -0.6) : 0], r: 0.06, m: 'iron' }] });
+      // (each post beside the bar's line, not on it where a body stands to take it; its arm across to the bar's end)
+      const ox = a[3] - a[0] > 1 ? 0 : 0.7, oz = a[3] - a[0] > 1 ? 0.7 : 0;
+      for (const [x, z] of [[a[0], a[2]], [a[3], a[5]]]) B.prop({ type: 'bits', x: x + ox, y: y - 2.2, z: z + oz, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.6, 0], r: 0.08, m: 'iron' }, { k: 'pole', a: [0, 2.6, 0], b: [-ox, 2.2, -oz], r: 0.06, m: 'iron' }] });
     }
     // the way in: a ladder up from the lane where its first top stands over it
     const pin = q.route.parts.find((p) => p.role === 'in');
@@ -12003,34 +12005,81 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           const R2 = this.rect(e.at - 4.5, e.at + e.gap + 3.5, l0 + s * 0.5, l0 + s * 1.5);
           put(R2.x0, R2.x1, e.y0 + e.hw + 0.5, e.y0 + 20, R2.z0, R2.z1, 'plate', 'plate', 3);
           for (const a of [e.at - 5.5, e.at + e.gap + 4.5]) { const R3 = this.rect(a - 0.4, a + 0.4, l0, l0 + s * 6.5); put(R3.x0, R3.x1, e.y0 - 10, e.y0 + 6, R3.z0, R3.z1, 'beam', 'yellow', 3); }
+          // (and she reads as a ship: the boot-top red at her stern, a strake down each side, a row of ports, her bow
+          // stepping in over the top, the screw under her)
+          const sh = (a0, a1, b0, b1, ya, yb, mat) => { const Q = this.rect(a0, a1, l0 + s * b0, l0 + s * b1); return put(Q.x0, Q.x1, ya, yb, Q.z0, Q.z1, 'plate', mat, 3); }, A0 = e.at - 5, A1 = e.at + e.gap + 4, mid = (A0 + A1) / 2;
+          sh(A0 - 0.1, A1 + 0.1, 5.5, 5.62, e.y0 - 9, e.y0 - 5, 'oxide');
+          for (const a of [A0 - 0.12, A1]) sh(a, a + 0.12, 1.5, 5.5, e.y0 - 9, e.y0 + 22, 'strake');
+          for (let yy = e.y0 - 3; yy < e.y0 + 19; yy += 3) for (const da of [-3.5, 0, 3.5]) sh(mid + da - 0.35, mid + da + 0.35, 5.5, 5.6, yy, yy + 0.7, 'glass');
+          sh(A0 + 1, A1 - 1, 2, 5, e.y0 + 22, e.y0 + 24.5, 'plate');
+          sh(mid - 1.5, mid + 1.5, 2.75, 4.25, e.y0 + 24.5, e.y0 + 27, 'plate');
+          sh(mid - 0.4, mid + 0.4, 3.1, 3.9, e.y0 - 11, e.y0 - 9, 'bronze');
+          sh(mid - 2.2, mid + 2.2, 3.3, 3.7, e.y0 - 10.4, e.y0 - 9.6, 'bronze');
+          sh(mid - 0.2, mid + 0.2, 3.3, 3.7, e.y0 - 12.6, e.y0 - 7.4, 'bronze');
         }
       }
-      // F5–F6: what the tower came apart into, drifting: plates, jibs, lattice, the Bell; bigger and further apart higher up
-      const drift = (sec, n, size, spread) => {
+      // F5–F6: what the tower came apart into, drifting, few and large and each what it was: a crane's lattice jib
+      // with its hook, a sheaf of riveted plates, a section of a hull (keel, boot-top, strake), brick torn from the
+      // courses; and the Bell, once, hung in its yoke. Bigger and further apart higher up
+      const PIECES = {
+        jib: (x, y, z, m, sec, r) => {
+          const along = r.chance(0.5), L = m * 1.8, u = (a, b, y0, y1, w0, w1, mat, kind) => (along ? put(x + a, x + b, y + y0, y + y1, z + w0, z + w1, kind || 'beam', mat, sec) : put(x + w0, x + w1, y + y0, y + y1, z + a, z + b, kind || 'beam', mat, sec));
+          let ok = u(-L, L, 0, 0.35, -0.3, 0.3, 'yellow') && u(-L, L, 1.4, 1.75, -0.3, 0.3, 'yellow');
+          if (!ok) return null;
+          for (let a = -L + 0.2; a < L; a += 1.4) u(a, a + 0.2, 0.35, 1.4, -0.2, 0.2, 'yellow', 'post');
+          u(L - 0.1, L + 0.1, -2.6, 0, -0.06, 0.06, 'iron', 'post'); u(L - 0.4, L + 0.4, -3.2, -2.6, -0.3, 0.3, 'soot');
+          return ok;
+        },
+        plates: (x, y, z, m, sec, r) => {
+          let ok = null;
+          for (let k = 0; k < 3; k++) { const dx = k * m * 0.25, dy = k * 0.3, b = put(x - m + dx, x + m * 0.6 + dx, y + dy, y + dy + 0.25, z - m * 0.7, z + m * 0.7, 'plate', k === 1 ? 'oxide' : 'plate', sec); if (b) { ok = b; put(x + m * 0.6 + dx - 0.2, x + m * 0.6 + dx, y + dy + 0.25, y + dy + 0.3, z - m * 0.7, z + m * 0.7, 'plate', 'strake', sec); } }
+          return ok;
+        },
+        hull: (x, y, z, m, sec, r) => {
+          const w = m, h = m * 0.8, L = m * 0.9;
+          if (!put(x - w * 0.25, x + w * 0.25, y, y + 0.4, z - L, z + L, 'plate', 'plate', sec)) return null;
+          for (const s of [-1, 1]) { put(x + s * w - (s > 0 ? 0.3 : 0), x + s * w + (s < 0 ? 0.3 : 0), y + 0.4, y + h, z - L, z + L, 'plate', 'plate', sec); put(x + s * w - 0.05, x + s * w + 0.05, y + 0.4, y + h * 0.35, z - L, z + L, 'plate', 'oxide', sec); put(x + s * w - 0.1, x + s * w + 0.1, y + h - 0.35, y + h - 0.1, z - L, z + L, 'plate', 'strake', sec); }
+          for (const s of [-1, 1]) put(x + s * w * 0.6 - 0.2, x + s * w * 0.6 + 0.2, y + 0.2, y + 0.6, z - L, z + L, 'plate', 'plate', sec);
+          return true;
+        },
+        brick: (x, y, z, m, sec, r) => put(x - m * 0.5, x + m * 0.5, y - m * 0.3, y + m * 0.3, z - m * 0.4, z + m * 0.4, 'ashlar', r.pick(['brick', 'soot']), sec),
+        bell: (x, y, z, m, sec) => {
+          const rows = [[0, 0.18, 0.62], [0.18, 0.45, 0.55], [0.45, 0.95, 0.42], [0.95, 1.2, 0.34], [1.2, 1.32, 0.2]];
+          if (!put(x - m * 0.62, x + m * 0.62, y, y + m * 0.18, z - m * 0.62, z + m * 0.62, 'plate', 'bronze', sec)) return null;
+          for (const [a, b, w] of rows.slice(1)) put(x - m * w, x + m * w, y + m * a, y + m * b, z - m * w, z + m * w, 'plate', 'bronze', sec);
+          put(x - m * 0.9, x + m * 0.9, y + m * 1.32, y + m * 1.32 + 0.5, z - 0.3, z + 0.3, 'beam', 'yellow', sec);
+          for (const s of [-1, 1]) put(x + s * m * 0.9 - 0.15, x + s * m * 0.9 + 0.15, y + m * 1.32 - 1.5, y + m * 1.32 + 0.5, z - 0.15, z + 0.15, 'post', 'iron', sec);
+          put(x - 0.12, x + 0.12, y - m * 0.15, y + m * 0.4, z - 0.12, z + 0.12, 'post', 'iron', sec); put(x - 0.3, x + 0.3, y - m * 0.3, y - m * 0.15, z - 0.3, z + 0.3, 'plate', 'iron', sec);
+          return true;
+        },
+      };
+      const drift = (sec, n, size, spread, kinds) => {
         const s = S[sec];
-        for (let k = 0; k < n * 4 && n > 0; k++) {
-          const y = r.range(s.y0, s.y1), a = r.range(0, Math.PI * 2), R = r.chance(0.5) ? r.range(2, this.helixIn(y) - 1) : r.range(this.helixOut(y) + 2, this.helixOut(y) + spread);
-          const x = X + Math.cos(a) * R, z = Z + Math.sin(a) * R, kind = r.pick(['hull', 'jib', 'lattice', 'bell', 'chunk']), m = size * r.range(0.6, 1.4);
-          let ok = 0;
-          if (kind === 'hull') ok = put(x - m, x + m, y - m * 0.15, y + m * 0.15, z - m * 0.4, z + m * 0.4, 'plate', r.pick(['plate', 'oxide']), sec);
-          else if (kind === 'jib') { const along = r.chance(0.5); ok = put(x - (along ? m * 1.6 : 0.4), x + (along ? m * 1.6 : 0.4), y - 0.4, y + 0.4, z - (along ? 0.4 : m * 1.6), z + (along ? 0.4 : m * 1.6), 'beam', 'yellow', sec); }
-          else if (kind === 'lattice') { for (let i = 0; i < 3; i++) ok = put(x - 0.3, x + 0.3, y + i * m * 0.8, y + i * m * 0.8 + m * 0.7, z - 0.3, z + 0.3, 'post', 'iron', sec) || ok; }
-          else if (kind === 'bell') { ok = put(x - m * 0.5, x + m * 0.5, y, y + m * 0.4, z - m * 0.5, z + m * 0.5, 'plate', 'bronze', sec); if (ok) { put(x - m * 0.35, x + m * 0.35, y + m * 0.4, y + m * 0.9, z - m * 0.35, z + m * 0.35, 'plate', 'bronze', sec); put(x - m * 0.2, x + m * 0.2, y + m * 0.9, y + m * 1.1, z - m * 0.2, z + m * 0.2, 'plate', 'bronze', sec); } }
-          else ok = put(x - m * 0.4, x + m * 0.4, y - m * 0.3, y + m * 0.3, z - m * 0.4, z + m * 0.4, 'ashlar', r.pick(['brick', 'soot']), sec);
-          if (ok && --n <= 0) break;
+        for (let k = 0; k < n * 6 && n > 0; k++) {
+          const y = r.range(s.y0, s.y1), a = r.range(0, Math.PI * 2), R = r.chance(0.35) ? r.range(2, this.helixIn(y) - 1) : r.range(this.helixOut(y) + 2, this.helixOut(y) + spread);
+          const x = X + Math.cos(a) * R, z = Z + Math.sin(a) * R, kind = kinds[k % kinds.length], m = size * r.range(0.8, 1.25);
+          if (PIECES[kind](x, y, z, m, sec, r) && --n <= 0) break;
         }
       };
       this.helixIn = (y) => lane(y - 2, y + 2) < 1e8 ? lane(y - 2, y + 2) : 8;
       this.helixOut = (y) => { let m = 0; for (const b of this.boxes) if (b.role === 'route' && b.lat !== undefined && Math.abs(b.y1 - y) < 6) m = Math.max(m, b.lat + b.w / 2); return m || 12; };
-      drift(3, 6, 1.5, 6);
-      drift(4, 26, 2.2, 10);
-      drift(5, 18, 4.5, 16);
-      drift(6, 4, 3, 10);
+      drift(3, 4, 1.5, 6, ['brick', 'plates']);
+      drift(4, 10, 2.6, 10, ['jib', 'plates', 'hull', 'brick']);
+      drift(4, 1, 3.2, 8, ['bell']);
+      drift(5, 7, 4, 14, ['hull', 'jib', 'plates']);
+      drift(6, 3, 3, 10, ['jib', 'plates']);
       // under the floating pieces of the way: what they were part of, hanging below them
       for (const b of this.boxes.slice()) {
         if (b.role !== 'route' || b.sec < 4 || b.node === undefined || b === this.head) continue;
         const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, hx = (b.x1 - b.x0) / 2, hz = (b.z1 - b.z0) / 2;
-        if (b.sec === 6) { for (const s of [-1, 1]) put(cx + s * hx * 0.6 - 0.15, cx + s * hx * 0.6 + 0.15, b.y0 - r.range(4, 8), b.y0, cz - 0.15, cz + 0.15, 'post', 'iron', 6); continue; }
+        // (the Last Pier: piles of oxide down into nothing under every deck, braced across, the deck's edges yellow)
+        if (b.sec === 6) {
+          const d = r.range(9, 16);
+          for (const s of [-1, 1]) put(cx + s * hx * 0.6 - 0.25, cx + s * hx * 0.6 + 0.25, b.y0 - d, b.y0, cz - 0.25, cz + 0.25, 'post', 'oxide', 6);
+          put(cx - hx * 0.6, cx + hx * 0.6, b.y0 - d * 0.45, b.y0 - d * 0.45 + 0.3, cz - 0.15, cz + 0.15, 'beam', 'oxide', 6);
+          put(b.x0 - 0.06, b.x1 + 0.06, b.y1 - 0.2, b.y1, b.z0 - 0.06, b.z1 + 0.06, 'plate', 'yellow', 6);
+          continue;
+        }
         const d = r.range(0.75, 2.5);
         put(cx - hx * r.range(0.3, 0.8), cx + hx * r.range(0.3, 0.8), b.y0 - d, b.y0, cz - hz * r.range(0.3, 0.8), cz + hz * r.range(0.3, 0.8), 'plate', r.pick(['iron', 'oxide', 'plate']), b.sec);
       }
@@ -12046,6 +12095,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // the tended lamp on the pier head, on its post
       const H = this.head, hx = (H.x0 + H.x1) / 2, hz = (H.z0 + H.z1) / 2;
       this.wbox(hx - 0.1, hx + 0.1, H.y1, H.y1 + 2.4, hz - 0.1, hz + 0.1, 'post', 'iron', 'body');
+      // (its lantern: a glass house on the post, a cap of iron over it)
+      this.wbox(hx - 0.35, hx + 0.35, H.y1 + 2.05, H.y1 + 2.75, hz - 0.35, hz + 0.35, 'plate', 'glass', 'body');
+      this.wbox(hx - 0.45, hx + 0.45, H.y1 + 2.75, H.y1 + 2.95, hz - 0.45, hz + 0.45, 'plate', 'iron', 'body');
       this.props = [{ type: 'beacon', x: hx, y: H.y1 + 2.4, z: hz, s: 0.8, h: 60, settle: false }];
     }
 
