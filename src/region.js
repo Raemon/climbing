@@ -117,7 +117,7 @@
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
       for (const e of t.extras || []) {
-        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides });
+        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, mat: e.mat });
         b.chunk = c; b.extra = true; c.boxes.push(b);
       }
       W.addLedges(c.boxes);
