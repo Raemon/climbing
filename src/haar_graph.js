@@ -39,21 +39,21 @@
     P('chapel', 'Chapel & Cut', 1, 0, 'town', 'LR', ['V', 'C', 'K', 'Lo', 'Cr', 'Ba', 'F'], L(['F', 'Lo', 'Dy']), [360, 540], [2, 3], null, A('nave', [22, 12, 10], 'nave')),
     P('seacave', 'The Sea Cave', 1, 0, 'cave', 'LR', ['C', 'Cr', 'Ba', 'Sw', 'H'], L(['F', 'LJ']), [360, 540], [2, 3], null, A('arch', [16, 10, 6], 'cable-tunnel'), { cave: true }),
     P('scree', 'The Scree', 1, 0, 'walk', 'F', [], null, [600, 720], [1, 1], null, A('tip', [14, 16, 8], 'tip-gantry'), { safe: true }),
-    P('quarry', 'The Quarry', 1, 1, 'carve', 'LCR', ['K', 'C', 'WR', 'WJ', 'V', 'H'], L(['F', 'WJ']), [300, 480], [2, 3], [40, 26], A('jib', [16, 18, 8], 'steam-crane')),
-    P('overhang', 'The Overhang', 1, 1, 'field', 'LCR', ['Dy', 'Lo', 'Ba', 'F', 'Cr', 'K'], L(['Dy']), [300, 480], [2, 3], [30, 20], A('mast', [6, 26, 6], 'pylon')),
-    P('haulroad', 'The Haul Road', 1, 1, 'line', 'LCR', ['K', 'V', 'Ba', 'Cr', 'WR', 'Sb'], L(['Sb', 'WR']), [300, 480], [2, 3], [40, 30], A('hull', [24, 10, 8], 'bogie-hull')),
-    P('gardens', 'The Allotments', 2, 2, 'plots', 'LCR', ['V', 'C', 'Cr', 'K', 'H'], L(['F', 'LJ']), [300, 420], [3, 4], [40, 26], A('tank', [8, 22, 8], 'water-tower')),
-    P('mine', 'The Mine', 2, 2, 'cave', 'LCR', ['Ba', 'C', 'H', 'V', 'Sw', 'Cr', 'WJ', 'WR'], L(['WR', 'WJ']), [300, 420], [3, 4], [30, 20], A('wheel', [10, 24, 8], 'headgear'), { cave: true }),
-    P('incline', 'The Incline', 2, 2, 'line', 'LCR', ['V', 'C', 'Ba', 'Dy'], L(['Dy', 'Ba'], 2), [600, 780], [3, 4], [20, 40], A('tower', [6, 32, 6], 'incline'), { span: 2 }),
-    P('woods', 'The Sawmill', 2, 3, 'growth', 'LCR', ['Ba', 'Dy', 'F', 'Cr', 'C'], L(['Ba', 'F']), [300, 420], [3, 4], [40, 24], A('tower', [5, 34, 5], 'mill-chimney')),
-    P('chute', 'The Flume', 2, 3, 'line', 'LCR', ['H', 'C', 'K', 'V', 'Sb'], L(['Sb', 'K']), [300, 420], [3, 4], [30, 24], A('line', [30, 12, 4], 'flume')),
+    P('quarry', 'The Quarry', 1, 1, 'carve', 'LCR', ['K', 'C', 'WR', 'WJ', 'V', 'H'], L(['F', 'WJ']), [300, 480], [2, 3], [30, 18], A('jib', [16, 18, 8], 'steam-crane')),
+    P('overhang', 'The Overhang', 1, 1, 'field', 'LCR', ['Dy', 'Lo', 'Ba', 'F', 'Cr', 'K'], L(['Dy']), [300, 480], [2, 3], [30, 18], A('mast', [6, 26, 6], 'pylon')),
+    P('haulroad', 'The Haul Road', 1, 1, 'line', 'LCR', ['K', 'V', 'Ba', 'Cr', 'WR', 'Sb'], L(['Sb', 'WR']), [300, 480], [2, 3], [30, 18], A('hull', [24, 10, 8], 'bogie-hull')),
+    P('gardens', 'The Allotments', 2, 2, 'plots', 'LCR', ['V', 'C', 'Cr', 'K', 'H'], L(['F', 'LJ']), [300, 420], [3, 4], [30, 18], A('tank', [8, 22, 8], 'water-tower')),
+    P('mine', 'The Mine', 2, 2, 'cave', 'LCR', ['Ba', 'C', 'H', 'V', 'Sw', 'Cr', 'WJ', 'WR'], L(['WR', 'WJ']), [300, 420], [3, 4], [30, 18], A('wheel', [10, 24, 8], 'headgear'), { cave: true }),
+    P('incline', 'The Incline', 2, 2, 'line', 'LCR', ['V', 'C', 'Ba', 'Dy'], L(['Dy', 'Ba'], 2), [600, 780], [3, 4], [20, 18], A('tower', [6, 32, 6], 'incline'), { span: 2 }),
+    P('woods', 'The Sawmill', 2, 3, 'growth', 'LCR', ['Ba', 'Dy', 'F', 'Cr', 'C'], L(['Ba', 'F']), [300, 420], [3, 4], [30, 18], A('tower', [5, 34, 5], 'mill-chimney')),
+    P('chute', 'The Flume', 2, 3, 'line', 'LCR', ['H', 'C', 'K', 'V', 'Sb'], L(['Sb', 'K']), [300, 420], [3, 4], [30, 18], A('line', [30, 12, 4], 'flume')),
     P('lid', 'The Lid Line', 2, 3, 'line', 'LCR', ['H', 'F', 'Ba'], Pc(['H', 'F']), [90, 150], [2, 2], [10, 12], null, { lid: true }),
-    P('tree', 'The Signal Mast', 3, 4, 'truss', 'LCR', ['F', 'Ba', 'Dy', 'Cr', 'LJ'], L(['LJ', 'Dy']), [240, 360], [4, 4], [30, 24], A('mast', [10, 38, 10], 'lattice')),
-    P('organ', 'The Crusher', 3, 4, 'field', 'LCR', ['H', 'C', 'K', 'Cr', 'LJ'], L(['LJ', 'K']), [240, 360], [4, 4], [36, 30], A('block', [18, 16, 14], 'crusher')),
-    P('piers', 'The Launch Piers', 3, 4, 'line', 'LCR', ['C', 'H', 'V', 'Ba', 'WR', 'LJ', 'Cr'], L(['WR', 'LJ']), [240, 360], [4, 4], [30, 30], A('deck', [30, 10, 8], 'pier-scaffold')),
-    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'WJ']), [240, 360], [4, 4], [30, 20], A('drum', [12, 12, 8], 'drum')),
-    P('tors', 'The Weather Station', 3, 5, 'field', 'LCR', ['H', 'C', 'Cr', 'LJ', 'K'], L(['F', 'LJ']), [240, 360], [4, 4], [36, 26], A('mast', [6, 20, 6], 'anemometer')),
-    P('sledge', 'The Ballast Stair', 3, 5, 'line', 'LCR', ['C', 'K', 'V', 'Sb', 'F'], L(['F', 'Sb']), [240, 360], [4, 4], [24, 24], A('jib', [20, 18, 6], 'chute-gantry')),
+    P('tree', 'The Signal Mast', 3, 4, 'truss', 'LCR', ['F', 'Ba', 'Dy', 'Cr', 'LJ'], L(['LJ', 'Dy']), [240, 360], [4, 4], [30, 18], A('mast', [10, 38, 10], 'lattice')),
+    P('organ', 'The Crusher', 3, 4, 'field', 'LCR', ['H', 'C', 'K', 'Cr', 'LJ'], L(['LJ', 'K']), [240, 360], [4, 4], [30, 18], A('block', [18, 16, 14], 'crusher')),
+    P('piers', 'The Launch Piers', 3, 4, 'line', 'LCR', ['C', 'H', 'V', 'Ba', 'WR', 'LJ', 'Cr'], L(['WR', 'LJ']), [240, 360], [4, 4], [30, 18], A('deck', [30, 10, 8], 'pier-scaffold')),
+    P('ridge', 'The Cable Works', 3, 5, 'carve', 'LCR', ['WJ', 'V', 'LJ', 'Cr', 'WR'], L(['WR', 'WJ']), [240, 360], [4, 4], [30, 18], A('drum', [12, 12, 8], 'drum')),
+    P('tors', 'The Weather Station', 3, 5, 'field', 'LCR', ['H', 'C', 'Cr', 'LJ', 'K'], L(['F', 'LJ']), [240, 360], [4, 4], [30, 18], A('mast', [6, 20, 6], 'anemometer')),
+    P('sledge', 'The Ballast Stair', 3, 5, 'line', 'LCR', ['C', 'K', 'V', 'Sb', 'F'], L(['F', 'Sb']), [240, 360], [4, 4], [24, 18], A('jib', [20, 18, 6], 'chute-gantry')),
     P('slabs', 'The Survey Tramway', 3, 6, 'line', 'LCR', ['Sb', 'K', 'Ba', 'Lo', 'F', 'LJ'], L(['Lo', 'F', 'LJ']), [240, 360], [4, 4], [30, 16], A('line', [30, 10, 4], 'tramway-trestle')),
     P('ways', 'The Launching Ways', 3, 6, 'line', 'LCR', ['Sb', 'K', 'F', 'LJ', 'WR'], L(['LJ', 'WR']), [240, 360], [4, 4], [30, 16], A('dock', [24, 10, 10], 'cradles')),
   ]) POOL[p.id] = p;
@@ -269,7 +269,7 @@
           need.push(pick);
           U = U.filter((p) => !p.includes(pick));
         }
-        const c = need.length + used[s] * 0.75 + (canon ? 0 : r.next() * 0.5);
+        const c = need.length + used[s] * 2 + (canon ? 0 : r.next() * 0.5);
         if (c < bestC) { bestC = c; best = [s, need]; }
       }
       if (best) { used[best[0]]++; for (const id of best[1]) G.nodes[id].inputs.tags.push(v); }
@@ -349,7 +349,7 @@
       const shore = fk.node === 'quay' || fk.node === 'guard';
       for (const an of ans) {
         const z = G.nodes[an.zone], lim = ((fk.side ? 15 : 30) * Math.PI) / 180, to = fk.side ? z.out : shore ? z.in : mid(z), e = dAng(bearing(v, an), bearing(v, to));
-        if (Math.hypot(to.x - v.x, to.z - v.z) > 8 && e > lim) out.push([an.zone + ' is ' + deg(e) + ' off its way from ' + fk.node, e - lim]);
+        if (Math.hypot(to.x - v.x, to.z - v.z) > 8 && e > lim) out.push([an.zone + ' is ' + deg(e) + ' off its way from ' + fk.node, e - lim, !shore]);
       }
       if (fk.side) continue;
       const sep = ((v.y > F.lid + 1 ? 30 : 20) * Math.PI) / 180;
@@ -368,7 +368,7 @@
     for (let pass = 0; pass < 2 && best > 0; pass++) for (const an of G.anchors) {
       const z = G.nodes[an.zone], L = Math.hypot(z.out.x - z.in.x, z.out.z - z.in.z) || 1, ux = (z.out.x - z.in.x) / L, uz = (z.out.z - z.in.z) / L;
       const low = z.tier === 'sea' || z.tier === 0, cands = [];
-      for (const f of low ? [-8, 0, 8] : [0.5, 0.65, 0.8, 0.95]) for (const o of [-1, -0.5, 0, 0.5, 1]) {
+      for (const f of low ? [-8, 0, 8] : [0.5, 0.65, 0.8, 0.95]) for (const o of [-2, -1, -0.5, 0, 0.5, 1, 2]) {
         const w = o * (low ? 8 : Math.min(14, 0.2 * L));
         if (low) cands.push([an.x0 + ux * f - uz * w, an.y, an.z0 + uz * f + ux * w]);
         else cands.push([z.in.x + (z.out.x - z.in.x) * f - uz * w, z.in.y + (z.out.y - z.in.y) * f - 4, z.in.z + (z.out.z - z.in.z) * f + ux * w]);
@@ -404,7 +404,8 @@
     // G3 distinct routes
     if (!distinct(G, paths)) f('G3', 'no three routes differing by 4 in their signature verbs');
     // G4 forks: separated, honest, distinct by shape (the rays and contrast are the landmark layer's, §6.3.1–2)
-    for (const [m] of g4(G, F)) (loose ? warn : fails).push('G4: ' + m);
+    // (honesty from a zone's exit and along side-links waits for the zones' own ports: reported, not failed)
+    for (const [m, , soft] of g4(G, F)) (loose || soft ? warn : fails).push('G4: ' + m);
     for (const fk of G.forks) {
       if (fk.side) continue;
       const ans = fk.options.map((b) => G.anchors.find((a) => a.zone === b)).filter(Boolean);

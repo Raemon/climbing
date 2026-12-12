@@ -19,7 +19,7 @@
   const LIPS = [62, 90, 116, 146, 174, 200], TOWN = 16.25, GEN_VERSION = 1;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
-  const SPREAD = [0, 55, 55, 55, 50, 45, 40], HL = 18, HW = 10;
+  const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
 
   class TerrainD extends TerrainC {
     constructor(seed) {
@@ -98,39 +98,44 @@
 
     // Benches per sector: for each tier above the town and each of the sectors L, C, R (bearings from the summit, C
     // toward the start, L and R SPREAD across at the C bench's middle), the ground of that tier along the sector's line
-    // (moved up to 12 m across to the deepest):
-    // where it starts and ends going in, its middle, and how wide the tier is across the line there.
+    // (the longest unbroken run in from its lip; the line moved up to 24 m across to where the bench best holds a zone
+    // of 30 × 40): where it starts and ends going in, its middle, and how wide the tier is across the line there.
     // benches[k - 1][sector] = {k, sector, a, r0, r1, x, z, y, d, w}.
     findBenches() {
       const S = this.summit, out = [];
+      const span = (k, b) => {
+        let best = null, r1 = -1;
+        for (let r = 6; r < 563; r += 3) {
+          const on = r < 560 && this.tierAt(S.x + Math.cos(b) * r, S.z + Math.sin(b) * r) === k;
+          if (on && r1 < 0) r1 = r;
+          if (!on && r1 >= 0) { if (!best || r - r1 > best.r0 - best.r1) best = { r1, r0: r - 3 }; r1 = -1; }
+        }
+        return best;
+      };
+      const across = (k, a, x, z) => {
+        let w = 0;
+        for (const sg of [-1, 1]) for (let d = 2; d <= 80; d += 2) {
+          if (this.tierAt(x - Math.sin(a) * d * sg, z + Math.cos(a) * d * sg) !== k) break;
+          w += 2;
+        }
+        return w;
+      };
       for (let k = 1; k < TIERS.length; k++) {
         const row = {};
         let mid = 0;
         for (const j of [1, 0, 2]) {
-          const span = (b) => {
-            let r0 = -1, r1 = -1;
-            for (let r = 6; r < 560; r += 2) {
-              const t = this.tierAt(S.x + Math.cos(b) * r, S.z + Math.sin(b) * r);
-              if (t === k) { if (r1 < 0) r1 = r; r0 = r; } else if (r1 >= 0 && t < k) break;
-            }
-            return r1 < 0 ? null : { r0: r0 + 1, r1: r1 - 1 };
-          };
           const a0 = this.start.a + (j - 1) * Math.min(1, SPREAD[k] / Math.max(30, mid)), at = Math.max(30, mid || 150);
-          let a = a0, m = { r0: 0, r1: 0 };
-          for (const d of [0, -6, 6, -12, 12]) {
-            const q = span(a0 + d / at);
-            if (q && q.r0 - q.r1 > m.r0 - m.r1 + 6) { a = a0 + d / at; m = q; }
+          let best = null;
+          for (const dd of [0, -8, 8, -16, 16, -24, 24]) {
+            const a = a0 + dd / at, m = span(k, a);
+            if (!m) continue;
+            const rm = (m.r0 + m.r1) / 2, x = S.x + Math.cos(a) * rm, z = S.z + Math.sin(a) * rm, w = across(k, a, x, z), d = m.r0 - m.r1;
+            const sc = Math.min(d, 30) + Math.min(w, 40) - Math.abs(dd) * 0.05;
+            if (!best || sc > best.sc) best = { sc, a, r0: m.r1, r1: m.r0, rm, x, z, d, w };
           }
-          const rm = (m.r0 + m.r1) / 2;
-          if (j === 1) mid = rm;
-          const x = S.x + Math.cos(a) * rm, z = S.z + Math.sin(a) * rm;
-          let w = 0;
-          for (const sg of [-1, 1]) for (let d = 2; d <= 80; d += 2) {
-            const q = this.tierAt(x - Math.sin(a) * d * sg, z + Math.cos(a) * d * sg);
-            if (q !== k) break;
-            w += 2;
-          }
-          row[SECTORS[j]] = { k, sector: SECTORS[j], a, r0: m.r1, r1: m.r0, x, z, y: this.height(x, z), d: m.r0 - m.r1, w };
+          if (!best) { const x = S.x + Math.cos(a0) * mid, z = S.z + Math.sin(a0) * mid; best = { a: a0, r0: mid, r1: mid, rm: mid, x, z, d: 0, w: 0 }; }
+          if (j === 1) mid = best.rm;
+          row[SECTORS[j]] = { k, sector: SECTORS[j], a: best.a, r0: best.r0, r1: best.r1, x: best.x, z: best.z, y: this.height(best.x, best.z), d: best.d, w: best.w };
         }
         out.push(row);
       }
