@@ -23,8 +23,9 @@ module.exports = async (page, shot) => {
     g.region.update(p[0], p[2], Infinity); g.drain(true);
     g.yaw = Math.atan2(-(cx - p[0]), -(cz - p[2])); g.pitch = o.pitch || 0.15;
     if (!o.side) return { id: o.id, place: n.place, crux: n.inputs.crux, sig: res.der.sig, canonical: res.canonical, ok: res.report.ok, in: p.map((v) => +v.toFixed(1)) };
-    const w = Math.max(B[3] - B[0], B[5] - B[2]), ex = B[3] - B[0] > B[5] - B[2] ? 0 : 1, d = w * 0.75 + 20;
-    const v = ex === 0 ? [cx + 6, B[4] + 8, cz + d * o.side] : [cx + d * o.side, B[4] + 8, cz + 6];
+    const w = Math.max(B[3] - B[0], B[5] - B[2]), d = w * 0.75 + 20;
+    const vs = [[cx + 6, cz + d], [cx + 6, cz - d], [cx + d, cz + 6], [cx - d, cz + 6]].map(([x, z]) => [x, Math.max(B[4] + 8, T.height(x, z) + 6), z]);
+    const v = vs.reduce((a, b) => (b[1] < a[1] ? b : a));
     return { id: o.id, view: [...v, cx, cy + 2, cz, 55] };
   };
   for (const id of ids) {
@@ -33,6 +34,8 @@ module.exports = async (page, shot) => {
   }
   // the Gauge: the three options of Tier 4 above the cloud
   await at('gauge', () => { const g = PA.game, T = g.region.T, v = PA.HaarGraph.viewOf(T.graph, 'gauge'), H = T.high; const ls = H.lands.filter((L) => T.graph.nodes[L.zone].tier === 4); const mx = ls.reduce((a, L) => a + L.x, 0) / ls.length, mz = ls.reduce((a, L) => a + L.z, 0) / ls.length; PA.debug.go(v.x, v.z, Math.atan2(-(mx - v.x), -(mz - v.z))); g.pitch = 0.12; return { at: [v.x, v.y, v.z].map((x) => +x.toFixed(0)), lands: ls.map((L) => L.cls) }; });
+  // a fork's lookout: stood on it, looking between its options
+  await at('lookout', () => { const g = PA.game, T = g.region.T, H = T.high, f = PA.ZonesHigh.forks(T, H.lands).find((x) => !x.side && x.node !== 'gauge'), ls = H.lands.filter((L) => f.opts.includes(L.id)), mx = ls.reduce((a, L) => a + L.x, 0) / ls.length, mz = ls.reduce((a, L) => a + L.z, 0) / ls.length; g.region.update(f.x, f.z, Infinity); g.drain(true); PA.debug.tp(f.x, f.y - 1.62 + 0.02, f.z); g.yaw = Math.atan2(-(mx - f.x), -(mz - f.z)); g.pitch = 0.05; return { fork: f.id, opts: f.opts, at: [f.x, f.y, f.z].map((v) => +v.toFixed(1)) }; });
   // the Tower Foot: from the way out of a Tier 6 zone, and from a camera below it with the tower above
   await at('foot_walk', () => { const g = PA.game, T = g.region.T, H = T.high, n = H.nodes.find((x) => x.tier === 6), res = H.zone(n), p = res.inst.ports.outs[0], f = H.foot; g.region.update(p[0], p[2], Infinity); g.drain(true); PA.debug.tp(p[0], p[1] + 0.02, p[2]); g.yaw = Math.atan2(-(f.x - p[0]), -(f.z - p[2])); g.pitch = 0.35; if (g.region.tower) g.region.tower.update(p[0], p[1], p[2], Infinity); return { from: n.id, out: p.map((v) => +v.toFixed(1)), foot: [f.x, f.y, f.z].map((v) => +v.toFixed(1)) }; });
   await at('foot_view', () => { const g = PA.game, T = g.region.T, H = T.high, f = H.foot, TW = H.tower(), ft = TW.foot; PA.debug.go(f.x + (ft.x - f.x) * 2.2, f.z + (ft.z - f.z) * 2.2); if (g.region.tower) g.region.tower.update(f.x, f.y, f.z, Infinity); const dx = ft.x - f.x, dz = ft.z - f.z, l = Math.hypot(dx, dz) || 1; return { view: [f.x + (dx / l) * 45, f.y + 6, f.z + (dz / l) * 45, TW.x, f.y + 40, TW.z, 70] }; });

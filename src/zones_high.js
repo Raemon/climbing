@@ -50,6 +50,20 @@
   }
   // The move grammar's draw, shaped for a high place: a signature verb taught on the way in (low, where its misses fall
   // to the floor), and after the crux faces enough to come out at the next bench. Drawn again until it fits.
+  // (compact: the way in and the way up turned back on each other, and the faces past the crux off to a side)
+  function fold(ns, side, ell) {
+    const T = (s) => ({ k: 'turn', side: s }), ci = ns.findIndex((n) => n.k === 'climb'), xi = ns.findIndex((n) => n.k === 'crux');
+    const out = [];
+    let run = 0;
+    ns.forEach((n, i) => {
+      if (i === ci) out.push(T(side), E('H'), T(side));
+      if (ell && i === xi + 3 && n.k === 'e') out.push(T(-side));
+      out.push(n);
+      if (n.k === 'e') run++;
+    });
+    ns.splice(0, ns.length, ...out);
+    return ns;
+  }
   function derive(spec, r) {
     let d = null;
     for (let k = 0; k < 60; k++) {
@@ -66,6 +80,7 @@
       for (let g = 0; g < 5 && span(moves(ns.slice(ci)))[1] + sx[1] < want; g++) ns.push(E(r.pick(spec.up), r.pick(['easy', 'mid'])));
       const s2 = span(moves(ns.slice(ci)));
       if (s2[0] + sx[0] > want || s2[1] + sx[1] < want) continue;
+      if (spec.compact) fold(ns, r.next() < 0.5 ? 1 : -1, r.next() < 0.5);
       d.sig = Gr.sig(ns); d.tokens = Gr.tokens(ns);
       d.crux = ns.flatMap((n) => (n.k === 'crux' ? [n.v] : n.k === 'split' ? n.arms.flat().filter((m) => m.k === 'crux').map((m) => m.v) : []));
       d.tries = k;
@@ -131,7 +146,7 @@
     const pin = route.parts.find((p) => p.kind === 'pad' && p.role === 'in'), F = pin.m.F, L = pin.m.landing;
     for (let k = 1, y = pin.m.y0 - 0.5; y > FLOOR + 1e-6; k++, y -= 0.5) m.boxes.push({ a: F.box(L.s0 - k * 0.75, L.s0 - (k - 1) * 0.75, -1, 1, FLOOR - 1, y), kind: 'solid', role: 'stair' });
     const B = bbox(route.parts.flatMap((p) => p.m.boxes).concat(m.boxes));
-    m.boxes.push({ a: [Math.floor(B[0] - 6), FLOOR - 1, Math.floor(B[2] - 6), Math.ceil(B[3] + 6), FLOOR, Math.ceil(B[5] + 6)], kind: 'solid', role: 'floor' });
+    m.boxes.push({ a: [Math.floor(B[0] - 3), FLOOR - 1, Math.floor(B[2] - 3), Math.ceil(B[3] + 3), FLOOR, Math.ceil(B[5] + 3)], kind: 'solid', role: 'floor' });
     out.push({ kind: 'catch', m: m.done({}, { s0: 0, s1: 0, y: FLOOR }, {}), lane: 0, id: 'yard' });
     return out;
   }
@@ -140,7 +155,7 @@
   // ------------------------------------------------------------------ the spec
   // a place's spec for a zone of the graph: its crux the verb the planner assigned, its tags weighted up, the rise of
   // its tier from its way in to its way out
-  function spec(id, node) {
+  function spec(id, node, compact) {
     const pl = PLACES[id], pool = PA.HaarGraph ? PA.HaarGraph.POOL[id] : null, inp = (node && node.inputs) || {};
     const crux = inp.crux && inp.crux.length ? inp.crux : pool ? pool.crux.options.slice(0, 1) : ['LJ'];
     const rise = node && node.in && node.out ? Math.min(32, Math.max(22, q4(node.out.y - node.in.y))) : 28;
@@ -149,8 +164,8 @@
     for (const v of crux) if (w[v] === undefined) w[v] = 0.01;
     const s = {
       id, tier: node ? node.tier : 4, place: id, catch: 'floor', climb: pl.climb, high: pl.high, y0: Y0, low: LOW, lowNo: ['F', 'Sb', 'Dy', 'Ro'], rise, up: pl.up,
-      crux: { type: 'L', options: crux, count: 1 }, difficulty: inp.difficulty || 4, branches: { min: 0, max: 1 }, time: [30, 480],
-      grammar: { weights: w, edges: [5, 8], turn: Math.max(0.3, pl.turn) }, catches, derive, kit: (era) => (era === 'G' ? null : kitFor(id)),
+      compact: !!compact, crux: { type: 'L', options: crux, count: 1 }, difficulty: inp.difficulty || 4, branches: { min: 0, max: 1 }, time: [30, 480],
+      grammar: { weights: w, edges: compact ? [3, 5] : [5, 8], turn: compact ? 0 : Math.max(0.3, pl.turn) }, catches, derive, kit: (era) => (era === 'G' ? null : kitFor(id)),
     };
     s.canonical = (inputs) => {
       const sig = Gr.SIGNATURE.includes(crux[0]), low = sig && GAPS.includes(crux[0]), hi = sig && !low ? [Object.assign(E(crux[0]), { teach: true })] : [];
@@ -160,7 +175,9 @@
       const ways = [[E('C'), R, ...T, E('H'), E('V')], [...T, R, E('H'), E('H')], [E('V'), R, ...T, E('H')], [...T, R, E('H'), E('V')], [E('C'), R, ...T, E('H'), E('H')], [E('V'), ...T, R, E('H'), E('H')], [...T, R, E('H')]];
       const ci = tail.findIndex((n) => n.k === 'crux');
       if (tail.length > ci + 2) tail.splice(ci + 2, 0, { k: 'rest' });
-      return Zs.fixed(s, inputs, (ways.find((w2) => lowOk(w2.concat(tail), s)) || ways[0]).concat(tail));
+      const ns = (ways.find((w2) => lowOk(w2.concat(tail), s)) || ways[0]).concat(tail);
+      if (s.compact) for (const side of [1, -1]) try { return Zs.fixed(s, inputs, fold(ns.slice(), side, false)); } catch (e) { /* unfolded */ }
+      return Zs.fixed(s, inputs, ns);
     };
     return s;
   }
@@ -320,7 +337,7 @@
   // a zone of a place, in its own frame (the way in at the origin heading +x, the yard floor at FLOOR)
   function make(id, node, opts) {
     opts = opts || {};
-    const s = spec(id, node), inputs = Object.assign(local(), opts.inputs || {});
+    const s = spec(id, node, opts.compact), inputs = Object.assign(local(), opts.inputs || {});
     return Zs.make(s, inputs, { seed: opts.seed >>> 0, era: opts.era || 'I', canonical: opts.canonical, mutate: opts.mutate, dresser: opts.dresser, strict: opts.strict });
   }
   // a place of another tier that climbs a tier like these, stubbed by the canonical instance of a high place with its
@@ -331,51 +348,22 @@
     return place(make('organ', n, Object.assign({ era: 'G', canonical: true }, opts)), node);
   }
   // into the world: turned to the grid axis nearest the way from in to out, and moved so its way in is the node's
-  function place(res, node) {
-    const a = Math.atan2(node.out.z - node.in.z, node.out.x - node.in.x), k = ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4;
+  function place(res, node, turn, flip) {
+    const a = Math.atan2(node.out.z - node.in.z, node.out.x - node.in.x), k = ((Math.round(a / (Math.PI / 2)) + (turn || 0)) % 4 + 4) % 4;
     const pin = res.inst.ports.in, dy = sy(node.in.y - pin[1]);
-    const rot = (x, z) => (k === 0 ? [x, z] : k === 1 ? [-z, x] : k === 2 ? [-x, -z] : [z, -x]);
+    const m = flip ? -1 : 1, rot = (x, z0) => { const z = z0 * m; return k === 0 ? [x, z] : k === 1 ? [-z, x] : k === 2 ? [-x, -z] : [z, -x]; };
     const [px, pz] = rot(pin[0], pin[2]), dx = sn(node.in.x - px), dz = sn(node.in.z - pz);
     const pt = (x, y, z) => { const [u, w] = rot(x, z); return [u + dx, y + dy, w + dz]; };
     const box = (a) => { const p = pt(a[0], a[1], a[2]), q = pt(a[3], a[4], a[5]); return [Math.min(p[0], q[0]), p[1], Math.min(p[2], q[2]), Math.max(p[0], q[0]), q[1], Math.max(p[2], q[2])]; };
     const vec = (v) => { const [u, w] = rot(v[0], v[2]); return [u, v[1], w]; };
     const prop = (p) => { const [x, y, z] = pt(p.x, p.y, p.z), o = Object.assign({}, p, { x, y, z }); if (p.parts) o.parts = p.parts.map((q) => Object.assign({}, q, q.a ? { a: vec(q.a), b: vec(q.b) } : {})); if (o.parts) for (const q of o.parts) if (q.k === 'box' || q.k === 'rock') { const lo = [Math.min(q.a[0], q.b[0]), Math.min(q.a[1], q.b[1]), Math.min(q.a[2], q.b[2])], hi = [Math.max(q.a[0], q.b[0]), Math.max(q.a[1], q.b[1]), Math.max(q.a[2], q.b[2])]; q.a = lo; q.b = hi; } return o; };
     const inst = Object.assign({}, res.inst, { boxes: res.inst.boxes.map((b) => Object.assign({}, b, { a: b.kind === 'thin' ? box(b.a) : box(b.a) })), ports: { in: pt(...res.inst.ports.in), outs: res.inst.ports.outs.map((o) => pt(...o)) } });
-    return Object.assign({}, res, { inst, props: res.props.map(prop), paint: res.paint.map((p) => Object.assign({}, p, { box: box(p.box) })), world: { k, dx, dy, dz, pt, box } });
+    return Object.assign({}, res, { inst, props: res.props.map(prop), paint: res.paint.map((p) => Object.assign({}, p, { box: box(p.box) })), world: { k, m, dx, dy, dz, pt, box } });
   }
 
   // ------------------------------------------------------------------ landmarks
   // ------------------------------------------------------------------ landmarks
   // the landmark of an anchor: its kit object, where it is seen from its forks
-  function landmark(an, T, placed, opts) {
-    const G = T.graph, eyes = (an.forks || []).map((id) => G.forks.find((f) => f.id === id)).filter(Boolean).map((f) => PA.HaarGraph.viewOf(G, f.node));
-    // (the least it must be raised to be seen from every fork it stands for, apart from and unlike the other options
-    // there, at its anchor or, where that will not do, further along or across its zone's line; else the best found)
-    const n = G.nodes[an.zone], others = (placed || []).filter((M) => M.forks.some((f) => !/^side/.test(f) && (an.forks || []).includes(f)));
-    const ang = (e, P) => Math.atan2(P.x - e.x, P.z - e.z), da = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-    const score = (L) => {
-      let k = 0, v = 1;
-      for (const e of eyes) {
-        v = Math.min(v, PA.Land.visible(T, e, L));
-        for (const M of others) {
-          if (da(ang(e, L), ang(e, M)) >= (32 * Math.PI) / 180) k++;
-          const a = PA.Land.sil(L, e), b = PA.Land.sil(M, e);
-          if (PA.Land.iou(a, b) < 0.5 && PA.Land.axes(a, b) >= 2) k++;
-        }
-      }
-      return { ok: v >= 0.35 && k === eyes.length * others.length * 2, s: k * 100 + Math.min(v, 0.35) };
-    };
-    const spots = [[an.x, an.z]];
-    if (n && n.in) { const dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, l = Math.hypot(dx, dz) || 1; for (const f of [0.75, 0.5, 1]) for (const o of [0, 14, -14, 28, -28]) spots.push([sn(n.in.x + dx * f - (dz / l) * o), sn(n.in.z + dz * f + (dx / l) * o)]); }
-    if (opts && opts.fits) return score(opts.fits).ok;
-    let best = null;
-    for (const ks of [[0, 8], [16], [28]]) for (const [x, z] of spots) for (const k of ks) {
-      const L = build(Object.assign({}, an, { x, z }), T, k), sc = score(L);
-      if (sc.ok) return Object.assign(L, { ok: true });
-      if (!best || sc.s > best.s) best = { L, s: sc.s };
-    }
-    return best.L;
-  }
   // the anchor's kit object (land.js) standing on the ground at (an.x, an.z), lift metres up on a plinth of brick
   function build(an, T, lift) {
     const g = sy(T.height(an.x, an.z) - 1), L = PA.Land.make(Object.assign({}, an, { y: g + lift }), T.era || 'I');
@@ -387,15 +375,83 @@
     return Object.assign(L, { lift, high: true, y: g, x: an.x, z: an.z });
   }
   // the high tiers' landmarks for a terrain with a graph
+  // The high tiers' landmarks, placed together: each may stand anywhere on its zone's ground in sight of its forks,
+  // raised on a plinth where the hill is in the way; each in turn takes the spot (and raise) that best keeps every
+  // fork it stands at readable (each option seen, 30° and more from the others there, unlike them in shape), the
+  // others where they last stood; three times round.
   function landmarks(T) {
     const G = T.graph;
     if (!G || !PA.Land) return [];
-    // (placed one by one, each clear of those before it; then any that is not clear of the rest placed again among them)
-    const ans = G.anchors.filter((a) => typeof a.tier === 'number' && a.tier >= 4 && PLACES[a.place]), out = [];
-    for (const an of ans) out.push(landmark(an, T, out));
-    ans.forEach((an, i) => { const rest = out.filter((M, j) => j !== i); if (!out[i].ok && !landmark(an, T, rest, { fits: out[i] })) out[i] = landmark(an, T, rest); });
-    return out;
+    const ans = G.anchors.filter((a) => typeof a.tier === 'number' && a.tier >= 4 && PLACES[a.place]);
+    if (!ans.length) return [];
+    const fk = new Map(G.forks.map((f) => [f.id, Object.assign({ eye: eyeOf(G, f.node) }, f)]));
+    const lk = PA.PLACES && (PA.PLACES.h_crest || PA.PLACES.harbour), FG = PA.Land.fogOf(lk ? lk.look : {}, T.cloud);
+    const ang = (e, P) => Math.atan2(P.x - e.x, P.z - e.z), da = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const C = ans.map((an) => {
+      const n = G.nodes[an.zone], out = [[an.x, an.z]];
+      if (n && n.in) { const dx = n.out.x - n.in.x, dz = n.out.z - n.in.z, l = Math.hypot(dx, dz) || 1; for (const f of [0.25, 0.5, 0.75, 1, 1.15]) for (const o of [0, 12, -12, 24, -24, 36, -36, 48, -48]) out.push([sn(n.in.x + dx * f - (dz / l) * o), sn(n.in.z + dz * f + (dx / l) * o)]); }
+      return out.flatMap(([x, z]) => [0, 10, 20, 30, 40].map((k) => ({ x, z, k })));
+    });
+    // (each built once where its anchor is and moved: the same object, stood on the ground of each spot)
+    const base = ans.map((an) => build(an, T, 0)), H = (x, z) => sy(T.height(x, z) - 1);
+    const cache = new Map(), Lof = (i, c) => {
+      const key = i + ':' + c.x + ':' + c.z + ':' + c.k;
+      if (cache.has(key)) return cache.get(key);
+      const B = base[i], dx = sn(c.x - B.x), dz = sn(c.z - B.z), g = H(c.x, c.z), dy = g + c.k - B.y, mv = (a) => [a[0] + dx, a[1] + dy, a[2] + dz, a[3] + dx, a[4] + dy, a[5] + dz];
+      const L = Object.assign({}, B, { x: B.x + dx, z: B.z + dz, y: g, top: B.top + dy, lift: c.k, solids: B.solids.flatMap((q) => PA.Land.split(mv(q.a)).map((a) => ({ a, m: q.m, tone: 0 }))), glows: B.glows.map((q) => Object.assign({}, q, { x: q.x + dx, y: q.y + dy, z: q.z + dz })) });
+      if (B.kit) L.kit = Object.assign({}, B.kit, { frame: [B.kit.frame[0] + dx, B.kit.frame[1] + dz, B.kit.frame[2] + dy, B.kit.frame[3]] });
+      if (c.k > 0) { const F = B.solids.reduce((a, q) => [Math.min(a[0], q.a[0] + dx), Math.min(a[1], q.a[2] + dz), Math.max(a[2], q.a[3] + dx), Math.max(a[3], q.a[5] + dz)], [1e9, 1e9, -1e9, -1e9]); L.plinth = [sn(F[0]), g - 6, sn(F[1]), sn(F[2]), g + c.k, sn(F[3])]; for (const a of PA.Land.split(L.plinth)) L.solids.push({ a, m: 'brick', tone: 0 }); }
+      cache.set(key, L);
+      return L;
+    };
+    // (seen: rays to some of the solids of its top half, as the contract's go to all of them)
+    const vis = new Map(), exact = new Set(), seen = (i, c, e, id) => {
+      const key = i + ':' + c.x + ':' + c.z + ':' + c.k + ':' + id;
+      if (!vis.has(key)) { const L = Lof(i, c), mid = (L.y + L.top) / 2, up = L.solids.filter((q) => q.a[4] > mid), P2 = exact.has(i) ? L : { y: L.y, top: L.top, x: L.x, z: L.z, solids: up.filter((q, k) => k % Math.max(1, Math.floor(up.length / 6)) === 0) }; vis.set(key, PA.Land.fogT(FG, e, { x: L.x, y: mid + (L.top - L.y) * 0.25, z: L.z }, true).trans < 0.3 ? 0 : PA.Land.visible(T, e, P2)); }
+      return vis.get(key);
+    };
+    const sils = new Map(), sil = (i, c, f) => { const key = i + ':' + c.x + ':' + c.z + ':' + c.k + ':' + f.id; if (!sils.has(key)) sils.set(key, PA.Land.sil(Lof(i, c), f.eye)); return sils.get(key); };
+    const pick = ans.map(() => 0);
+    const score = (i, c, full) => {
+      let s = 0;
+      const L = Lof(i, c);
+      for (const id of ans[i].forks || []) {
+        const f = fk.get(id);
+        if (!f) continue;
+        s += seen(i, c, f.eye, id) >= 0.4 ? 10 : seen(i, c, f.eye, id);
+        if (f.side) continue;
+        for (let j = 0; j < ans.length; j++) {
+          if (j === i || !(ans[j].forks || []).includes(id)) continue;
+          const M = Lof(j, C[j][pick[j]]);
+          if (da(ang(f.eye, L), ang(f.eye, M)) < (32 * Math.PI) / 180) continue;
+          s += 4;
+          if (!full) { s += 6; continue; }
+          const a = sil(i, c, f), b = sil(j, C[j][pick[j]], f);
+          if (PA.Land.iou(a, b) < 0.5 && PA.Land.axes(a, b) >= 2) s += 6;
+        }
+      }
+      return s - c.k * 0.01 - Math.hypot(c.x - ans[i].x, c.z - ans[i].z) * 0.001;
+    };
+    const search = (only) => { for (let round = 0, moved = true; round < 5 && moved; round++) {
+      moved = false;
+      for (let i = 0; i < ans.length; i++) {
+        if (only && !only.has(i)) continue;
+        // (the shapes drawn only for spots that could still win with them: the rest scored as if they were unlike)
+        let best = pick[i], bs = score(i, C[i][best], true);
+        const up = C[i].map((c, k) => [score(i, c, false), k]).sort((a, b) => b[0] - a[0]);
+        for (const [hi, k] of up) { if (hi <= bs + 1e-9) break; const sc = score(i, C[i][k], true); if (sc > bs + 1e-9) { bs = sc; best = k; } }
+        if (best !== pick[i]) moved = true;
+        pick[i] = best;
+      }
+    } };
+    search();
+    // (and those the sample saw that the whole of them is not seen by, looked at whole and placed again)
+    const off = new Set(ans.map((an, i) => i).filter((i) => (ans[i].forks || []).some((id) => fk.get(id) && PA.Land.visible(T, fk.get(id).eye, Lof(i, C[i][pick[i]])) < 0.3)));
+    if (off.size) { for (const i of off) exact.add(i); for (const k of [...vis.keys()]) if (off.has(+k.split(':')[0])) vis.delete(k); search(off); }
+    return ans.map((an, i) => Lof(i, C[i][pick[i]]));
   }
+  const LOOK = 6;
+  const eyeOf = (G, id) => { const v = PA.HaarGraph.viewOf(G, id); return { x: v.x, y: v.y + LOOK, z: v.z }; };
   // the forks among them, as Land.check takes them: the Gauge, each zone's way out with two ways on, each side-link
   function forks(T, lands) {
     const G = T.graph, out = [], by = new Map(lands.map((L) => [L.zone, L]));
@@ -403,10 +459,22 @@
       const n = G.nodes[f.node], opts = f.options.filter((o) => by.has(o));
       if (!opts.length || !(n.tier >= 4 || f.node === 'gauge')) continue;
       if (!f.side && opts.length < 2) continue;
-      const v = PA.HaarGraph.viewOf(G, f.node);
-      out.push({ id: f.id, x: v.x, y: v.y, z: v.z, side: !!f.side, opts: opts.map((o) => by.get(o).id) });
+      const v = eyeOf(G, f.node);
+      out.push({ id: f.id, node: f.node, x: v.x, y: v.y, z: v.z, side: !!f.side, opts: opts.map((o) => by.get(o).id) });
     }
     return out;
+  }
+
+  // where a high fork is seen from: a stone lookout LOOK under the eye, with steps up from the way in to it and down
+  // the far side to the way on
+  function lookout(T, f) {
+    const n = T.graph.nodes[f.node], g = f.y - LOOK - 1.62, top = sy(g + LOOK), a = n && n.in && n.out ? Math.atan2(n.out.z - n.in.z, n.out.x - n.in.x) : 0;
+    const ax = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)), D = new PA.Ruins.Draft(T, PA.hashStr(f.id), sn(f.x), sn(f.z));
+    D.kind = 'lookout';
+    const box = (s0, s1, t0, t1, y1) => (ax ? D.put(sn(f.x + s0), sn(f.x + s1), sy(g - 2), y1, sn(f.z + t0), sn(f.z + t1), cell('stone'), false) : D.put(sn(f.x + t0), sn(f.x + t1), sy(g - 2), y1, sn(f.z + s0), sn(f.z + s1), cell('stone'), false));
+    box(-2, 2, -2, 2, top);
+    for (let k = 1; g + LOOK - k * 0.5 > g; k++) { const y = sy(g + LOOK - k * 0.5); box(2 + (k - 1) * 0.75, 2 + k * 0.75, -1, 1, y); box(-2 - k * 0.75, -2 - (k - 1) * 0.75, -1, 1, y); }
+    return D.finish();
   }
 
   // ------------------------------------------------------------------ the Tower Foot
@@ -436,6 +504,8 @@
       for (const L of this.lands) for (const R of this.landPiece(L)) this.add(R);
       const TW = PA.Tower && T.summit ? this.tower() : null;
       this.foot = foot(T, TW);
+      const by = new Map(forks(T, this.lands).map((f) => [f.node, f]));
+      for (const f of by.values()) { const R = lookout(T, f); if (R) this.add(R); }
       for (const R of this.foot.pieces) this.add(R);
     }
     tower() { if (!this._tw) this._tw = new PA.Tower(PA.hashInt(this.T.seed, 0x7077), { x: this.T.summit.x, y: this.T.summit.y, z: this.T.summit.z }, (x, z) => this.T.height(x, z)); return this._tw; }
@@ -450,9 +520,44 @@
       return R ? [R, ...out] : out;
     }
     // the zone of a node, made and placed (once)
+    // every high zone drawn a few ways and turned each way it can go, and one of each chosen together: rooms clear of
+    // each other's, ways out as near the nodes' as that leaves
+    solve() {
+      if (this.pick) return this.pick;
+      const Tt = this.T, C = this.nodes.map(() => []), drawn = this.nodes.map(() => 0);
+      const draw = (i) => {
+        const n = this.nodes[i], k = drawn[i]++, z0 = make(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + k), era: 'G', compact: true });
+        for (const turn of [0, 1, -1, 2]) for (const flip of [false, true]) { const z = place(z0, n, turn, flip), o = z.inst.ports.outs[0]; C[i].push({ k, turn, flip, room: room0(z), miss: Math.hypot(o[0] - n.out.x, o[2] - n.out.z) }); }
+      };
+      C.forEach((c, i) => { draw(i); draw(i); });
+      const at = C.map((c) => c.reduce((m, z, k) => (z.miss < c[m].miss ? k : m), 0));
+      const cost = (i, z) => C.reduce((a, c, j) => a + (j !== i && meets(z.room, c[at[j]].room) ? 1e5 : 0), z.miss);
+      const clash = () => C.flatMap((c, i) => (C.some((d, j) => j !== i && meets(c[at[i]].room, d[at[j]].room)) ? [i] : []));
+      for (let more = 0; more < 4; more++) {
+        for (let g = 0; g < 6; g++) {
+          let moved = false;
+          C.forEach((c, i) => { const k = c.reduce((m, z, k2) => (cost(i, z) < cost(i, c[m]) ? k2 : m), at[i]); if (k !== at[i]) { at[i] = k; moved = true; } });
+          // (two still in each other's room: the best of their draws together)
+          C.forEach((c, i) => C.forEach((d, j) => {
+            if (j <= i || !meets(c[at[i]].room, d[at[j]].room)) return;
+            let b = [at[i], at[j]], bc = cost(i, c[at[i]]) + cost(j, d[at[j]]);
+            for (let p = 0; p < c.length; p++) { at[i] = p; for (let q = 0; q < d.length; q++) { at[j] = q; const v = cost(i, c[p]) + cost(j, d[q]); if (v < bc) { bc = v; b = [p, q]; moved = true; } } }
+            [at[i], at[j]] = b;
+          }));
+          if (!moved) break;
+        }
+        // (and those still in another's room drawn again)
+        const bad = clash();
+        if (!bad.length) break;
+        bad.forEach(draw);
+      }
+      this.pick = new Map(this.nodes.map((n, i) => [n.id, C[i][at[i]]]));
+      return this.pick;
+    }
     zone(n) {
       if (this.zones.has(n.id)) return this.zones.get(n.id);
-      const res = place(make(n.place, n, { seed: PA.hashInt(this.T.seed, 0x41a0), era: this.T.era || 'I' }), n), Tt = this.T, pcs = [];
+      const pk = this.solve().get(n.id), res = place(make(n.place, n, { seed: PA.hashInt(this.T.seed, 0x41a0 + pk.k), era: this.T.era || 'I', compact: true }), n, pk.turn, pk.flip), Tt = this.T, pcs = [];
+      res.room = room0(res);
       const B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), fl = res.world.pt(0, FLOOR, 0)[1], top = B[4];
       // the yard: the hill cut away over the zone down to its floor
       for (let x = Math.floor(B[0] / SITE) * SITE; x < B[3]; x += SITE) for (let z = Math.floor(B[2] / SITE) * SITE; z < B[5]; z += SITE) {
@@ -478,6 +583,9 @@
     }
     covers(b) { for (const res of this.zones.values()) { const B = bbox(res.inst.boxes); if (b.x0 < B[3] + 3 && B[0] - 3 < b.x1 && b.z0 < B[5] + 3 && B[2] - 3 < b.z1) return true; } return false; }
   }
+  // the room a placed zone keeps: its route and what is cut away round it, from its floor to over its top
+  function room0(res) { const B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), fl = res.world.pt(0, FLOOR, 0)[1]; return [B[0] - 3, fl, B[2] - 3, B[3] + 3, B[4] + 8, B[5] + 3]; }
+  const meets = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
   // the ruins of a TerrainD with a graph get the high zones' pieces, and nothing else where they stand
   const grow = PA.Ruins.prototype.grow;
   PA.Ruins.prototype.grow = function (si, sj) {
@@ -487,6 +595,6 @@
     return own.length ? own.concat(grow.call(this, si, sj).filter((R) => !H.covers(R.box))) : grow.call(this, si, sj);
   };
 
-  const ZonesHigh = { PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, landmark, landmarks, forks, foot, High, kitFor, STRUCT, off: false };
+  const ZonesHigh = { LOOK, room: room0, meets, PLACES, FLOOR, Y0, LOW, spec, derive, catches, make, place, stub, build, landmarks, forks, foot, High, kitFor, STRUCT, off: false };
   PA.ZonesHigh = ZonesHigh;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

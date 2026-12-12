@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ the world
   function world(inst) {
     const W = new PA.World();
-    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge });
+    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' });
     for (const e of inst.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, slab: e.slab });
     W.water = inst.water === undefined || inst.water === null ? null : { y: inst.water };
     W.killY = W.water ? W.water.y - 8 : -40;
@@ -100,12 +100,17 @@
       const [i, j] = this.ij(x, z);
       let best = null;
       for (const c of this.col(i, j)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
+      // (feet already in a top beside the hold: the body is on it)
+      if (!best && this.wy === null) for (const c of this.col(i, j)) if (c.y <= y + 1.0 && this.W.query(x - 0.01, c.y - 0.2, z - 0.01, x + 0.01, c.y - 0.01, z + 0.01, []).some((b) => !b.thin)) return { cell: c, h: 0 };
+      // (a body falling down a wall lands where it stands, half a step out from it)
+      if (!best && this.wy === null && !this.col(i, j).length && this.W.query(x - 0.01, -1e3, z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const c of this.col(i + di, j + dj)) if (c.y <= y + 1.0 && (!best || c.y > best.y)) best = c;
       // (off the sea, a fall into a nook too tight to stand in, or onto slab, comes to rest on what is beside it)
       if (!best && this.wy === null) {
         let t = -Infinity;
         for (const b of this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, y + 0.05, z + 0.01, [])) if (!b.thin && b.y1 <= y + 0.05) t = Math.max(t, b.y1);
         for (let k = 1; k <= 3 && !best; k++) for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) if (Math.max(Math.abs(a), Math.abs(b)) === k) for (const c of this.col(i + a, j + b)) if (c.y <= t + 0.05 && (!best || c.y > best.y)) best = c;
       }
+      if (best && best.y > y) return { cell: best, h: 0 };
       if (best) return { cell: best, h: y - best.y };
       // (into a crack too narrow to stand in, over something solid: the body comes to rest in the nearest cell beside it)
       if (this.wy === null && this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) {
@@ -480,7 +485,8 @@
   // the edges a crux is: patch to patch from its take-off to its landing, and every hold in its boxes
   function cruxEdges(G, cr) {
     const a = G.at(cr.from), b = G.at(cr.to), inBox = (h) => (cr.holds || []).some((q) => h.x >= q[0] - 0.1 && h.x <= q[3] + 0.1 && h.y >= q[1] - 0.1 && h.y <= q[4] + 0.1 && h.z >= q[2] - 0.1 && h.z <= q[5] + 0.1);
-    return (e) => (e.a === a && e.b === b) || (e.h && inBox(e.h)) || (e.o && inBox(e.o));
+    // (and where a crux keeps a region of its own, any move in it from end to end)
+    return (e) => (e.a === a && e.b === b) || (e.h && inBox(e.h)) || (e.o && inBox(e.o)) || (!!cr.region && !!e.from && !!e.to && inBox(e.from) && inBox(e.to));
   }
   // a square of side m of the patch, with the cell c in it
   function squareAt(G, c, m) {

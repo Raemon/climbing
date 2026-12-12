@@ -26,7 +26,7 @@ const PL = Object.keys(ZH.PLACES);
 for (const id of PL) for (const v of HG.POOL[id].crux.options) {
   let ok = 0, n = 0, diffs = 0, high = 0, objs = 0, ms = 0;
   for (let seed = 1; seed <= N; seed++) for (const era of seed === 1 || FULL ? ['G', 'I'] : ['I']) {
-    const res = ZH.make(id, node(id, v), { seed, era });
+    const res = ZH.make(id, node(id, v), { seed, era, compact: seed % 2 === 0 });
     n++; ok += res.report.ok ? 1 : 0; ms += res.ms;
     if (!res.report.ok) console.log('   ', id, v, seed, era, res.der.sig, res.report.failures.slice(0, 3));
     if (era === 'I') { diffs += Zs.diff(res.greybox, res.inst, res.grid).length ? 1 : 0; objs += res.props.length; }
@@ -36,15 +36,17 @@ for (const id of PL) for (const v of HG.POOL[id].crux.options) {
   check(id + ' ' + v + ': zcheck passes (' + ok + '/' + n + '), ' + (ms / n).toFixed(0) + ' ms a zone', ok === n);
   check(id + ' ' + v + ': Iron holds what the greybox holds (' + diffs + ' differ), ' + objs + ' props', diffs === 0 && objs > 0);
   check(id + ' ' + v + ': the crux 14 m or more over the floor and deadly (' + high + '/' + n + ')', high === n);
-  const can = ZH.make(id, node(id, v), { seed: 1, era: 'I', canonical: true });
-  check(id + ' ' + v + ': the canonical instance passes', can.report.ok, can.report.failures);
+  for (const compact of [false, true]) {
+    const can = ZH.make(id, node(id, v), { seed: 1, era: 'I', canonical: true, compact });
+    check(id + ' ' + v + ': the ' + (compact ? 'compact ' : '') + 'canonical instance passes', can.report.ok, can.report.failures);
+  }
 }
 
 // ------------------------------------------------------------ fallback and time; variety
 for (const id of PL) {
   const opts = HG.POOL[id].crux.options;
   let can = 0, ms = 0, worst = 0;
-  for (let seed = 1; seed <= FB; seed++) { const res = ZH.make(id, node(id, opts[seed % opts.length]), { seed: seed * 7919, era: 'G' }); can += res.canonical ? 1 : 0; ms += res.ms; worst = Math.max(worst, res.ms); }
+  for (let seed = 1; seed <= FB; seed++) { const res = ZH.make(id, node(id, opts[seed % opts.length]), { seed: seed * 7919, era: 'G', compact: true }); can += res.canonical ? 1 : 0; ms += res.ms; worst = Math.max(worst, res.ms); }
   check(id + ': fallback ' + can + '/' + FB + ' (under 8%), ' + (ms / FB).toFixed(0) + ' ms a zone, ' + worst.toFixed(0) + ' at most', (FULL ? can < FB * 0.08 : can <= 1) && ms / FB <= 900);
   const s = ZH.spec(id, node(id, opts[0])), ders = [];
   for (let seed = 1; seed <= VAR; seed++) ders.push(ZH.derive(s, Zs.streams(seed, s, 'G', 0).derive));
@@ -68,6 +70,8 @@ for (const seed of FULL ? [1013, 2026, 7, 1, 2, 3, 4, 5, 6, 8, 9, 10] : [1013, 2
     if (!(sep && sh && vis) || VERBOSE) console.log('   ', seed, fk.id, fk.y.toFixed(0), c.opts.map((o) => o.cls + ' vis ' + o.vis.toFixed(2) + ' trans ' + o.trans.toFixed(2) + ' contrast ' + o.contrast.toFixed(2) + ' ' + o.dist.toFixed(0) + ' m').join(' | '), c.pairs.map((p) => 'iou ' + p.iou.toFixed(2) + ' axes ' + p.axes + ' sep ' + p.sep.toFixed(0)).join(' | '));
   }
   const H = new ZH.High(T), TW = H.tower(), f = H.foot;
+  const looks = [...H.sites.values()].flat().filter((R) => R.kind === 'lookout');
+  check(seed + ': every high fork seen from a lookout ' + ZH.LOOK + ' m up that stands there (' + looks.length + ')', forks.every((fk) => looks.some((R) => fk.x > R.box.x0 && fk.x < R.box.x1 && fk.z > R.box.z0 && fk.z < R.box.z1)));
   check(seed + ': the Tower Foot over the cloud (' + f.y.toFixed(0) + ' over ' + T.cloud.hi.toFixed(0) + ') in clear air', f.y > T.cloud.hi + 20 && Land.fogT(F, { x: f.x, y: f.y + 1.6, z: f.z }, { x: TW.x, y: TW.top, z: TW.z }, true).haar === 0);
   const ft = TW.foot, ap = f.pieces[0].box;
   check(seed + ': the apron joins the tower\'s foot (' + [ft.x - f.x, ft.z - f.z].map((v) => v.toFixed(1)) + ')', ft.x > ap.x0 && ft.x < ap.x1 && ft.z > ap.z0 && ft.z < ap.z1 && Math.abs(ft.y - f.y) < 0.6);
@@ -89,7 +93,7 @@ if (FULL) for (const seed of [1013, 2026, 7]) {
       if (Math.hypot(pin[0] - n.in.x, pin[2] - n.in.z) > 0.5 || Math.abs(pin[1] - n.in.y) > 0.3) off.push(n.id + ' in');
       if (Math.abs(pout[1] - n.out.y) > 1) off.push(n.id + ' out ' + (pout[1] - n.out.y).toFixed(2));
       if (!res.report.ok) off.push(n.id + ' zcheck');
-      boxes.push({ id: n.id, B: res.inst.boxes.filter((b) => b.role !== 'floor' && b.role !== 'stair' && b.kind !== 'thin').map((b) => b.a) });
+      boxes.push({ id: n.id, room: ZH.room(res) });
     } else if (n.out.y - n.in.y >= 24 && n.out.y - n.in.y <= 32 && n.inputs && n.inputs.type) {
       const res = ZH.stub(n, { seed });
       stub++;
@@ -97,10 +101,11 @@ if (FULL) for (const seed of [1013, 2026, 7]) {
     } else walk++;
   }
   const hit = [];
-  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (boxes[i].B.some((a) => boxes[j].B.some((b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5]))) hit.push(boxes[i].id + '/' + boxes[j].id);
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (ZH.meets(boxes[i].room, boxes[j].room)) hit.push(boxes[i].id + '/' + boxes[j].id);
   const sites = [...H.sites.values()].reduce((a, s) => a + s.length, 0);
   check(seed + ': stitched: ' + built + ' high zones built and placed, ' + stub + ' stubbed by canonical instances, ' + walk + ' joined on foot; ' + sites + ' pieces', built === Object.values(G.nodes).filter((n) => n.place && ZH.PLACES[n.place]).length && built >= 5 && !off.length, off);
-  check(seed + ': stitched: no two high zones in each other\'s way', !hit.length, hit);
+  check(seed + ': stitched: no two high zones\' rooms (route, yard, floor to over the top) meet', !hit.length, hit);
+  check(seed + ': stitched: compact, each high zone\'s room under 80 m a side', boxes.every((b) => b.room[3] - b.room[0] < 80 && b.room[5] - b.room[2] < 80), boxes.map((b) => b.id + ' ' + (b.room[3] - b.room[0]).toFixed(0) + 'x' + (b.room[5] - b.room[2]).toFixed(0)));
 }
 
 console.log(fails ? fails + ' FAILED' : 'all ok', '|', ((Date.now() - t0) / 1000).toFixed(1), 's');
