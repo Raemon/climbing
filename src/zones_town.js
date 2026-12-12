@@ -368,11 +368,21 @@
   // put it, its silhouette across the view from the quay
   function landAnchor(H, p) {
     const T = H.T, F = H.F, an = p.anchor;
-    if (!an || !CLS[an.sil] || !PA.Land) return null;
-    const ground = groundOf(T), x = sn(an.x), z = sn(an.z), across = Math.abs(F.b[0]) > Math.abs(F.b[1]) ? 'x' : 'z';
-    let y = -1e9;
-    for (let dx = -3; dx <= 3; dx += 1.5) for (let dz = -3; dz <= 3; dz += 1.5) y = Math.max(y, ground(x + dx, z + dz));
-    return { id: an.id, zone: p.id, cls: CLS[an.sil], x, z, y: qy(y), h: an.h, axis: across, flip: F.t(x, z) < 0, forks: an.forks, seed: PA.hashInt(T.seed, PA.hashStr(an.id)) };
+    if (!an || !PA.Land) return null;
+    const ground = groundOf(T), [qx, qz] = F.at(0, 0), eye = { x: qx, y: 2.25 + 1.62, z: qz }, bx = an.x - qx, bz = an.z - qz, D = Math.hypot(bx, bz) || 1;
+    // (on the planner's bearing from the quay, no further than a hundred metres, where most of it is seen)
+    let best = null;
+    for (let d = Math.min(D, 100); d >= Math.min(62, D) - 1e-6; d -= 6) {
+      const x = sn(qx + (bx * d) / D), z = sn(qz + (bz * d) / D);
+      let y = -1e9;
+      for (let dx = -4; dx <= 4; dx += 2) for (let dz = -4; dz <= 4; dz += 2) y = Math.max(y, ground(x + dx, z + dz));
+      if (!CLS[an.sil]) return null;
+      const A = { id: an.id, zone: p.id, cls: CLS[an.sil], x, z, y: qy(y), h: an.h, axis: Math.abs(F.b[0]) > Math.abs(F.b[1]) ? 'x' : 'z', flip: F.t(x, z) < 0, forks: an.forks, seed: PA.hashInt(T.seed, PA.hashStr(an.id)) };
+      const vis = PA.Land.visible(T, eye, PA.Land.make(A, 'I'));
+      if (!best || vis > best.vis + 0.05) best = { A, vis };
+      if (vis > 0.9) break;
+    }
+    return best && best.A;
   }
   // the town's landmarks and the fork at Fish Quay that offers them: { anchors, forks }
   function lands(T) {
@@ -592,7 +602,11 @@
 
   // a landmark built as it is drawn from afar
   const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
-  function dressLand(B, L) { for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick))); }
+  function dressLand(B, L) {
+    if (L.kit && PA.KitIron) { const k = L.kit, o = PA.KitIron.build(k.kind, k.seed, k.P); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
+    for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick)));
+    return [];
+  }
 
   // ------------------------------------------------------------------ the Scree
   // The long way round (design v4 §4.3, §8.3): at the town's far flank, ballast laid against the Town Cliff in
@@ -647,8 +661,8 @@
       const sp = ps.find((p) => p.place === 'scree'), scr = sp ? scree(B, H, Math.max(-W - 30, Math.min(W + 30, sp.lane)), r) : null;
       const fab = yield* fabric(H, B, res, LS, r);
       for (const q of res) dressRoute(B, H, q);
-      for (const L of LS) dressLand(B, L);
-      const pieces = B.pieces({ id: 'town' });
+      const kits = LS.flatMap((L) => dressLand(B, L));
+      const pieces = B.pieces({ id: 'town' }).concat(kits);
       return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, ms: Date.now() - t0 };
     });
     T.zoneJobs = (T.zoneJobs || []).concat(Z.jobs);
@@ -656,5 +670,5 @@
     return Z;
   }
 
-  PA.ZonesTown = { WHY, buildable, stairOut, scree, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
+  PA.ZonesTown = { WHY, dressLand, buildable, stairOut, scree, site, groundOf, Build, Lazy, places, lands, attach, VERBS, fitted, catches, place, upMove, GAPS };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

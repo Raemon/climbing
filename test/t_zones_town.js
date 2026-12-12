@@ -31,10 +31,11 @@ for (const seed of SEEDS) {
   check(seed + ': the Scree climbs the cliff at the far flank', !!v.scree && v.scree.legs >= 1 && v.scree.rise > 5);
   // the fork at the quay (land.js §6.3): visible, contrast, distinct, separated; one of each shape
   const fk = T.forks.find((f) => f.id === 'quay'), look = PA.PLACES.harbour.look, Fg = PA.Land.fogOf(look, T.cloud), town = fk.opts.map((id) => T.landmarks.find((L) => L.id === id)).filter((L) => L.cls !== 'tip');
+  const SH = (L) => ({ 'arm-horizontal': 'arm' }[L.cls] || PA.HaarGraph.SHAPE[L.cls] || L.cls);
   const res = PA.Land.check(T, look, Fg, Object.assign({}, fk, { opts: town.map((L) => L.id) }), T.landmarks);
   st.forks++; if (res.ok) st.forkOk++;
-  const shapes = town.map((L) => L.cls).sort().join(',');
-  if (shapes === 'arm-horizontal,tall-thin,wide-low') st.shape++;
+  const shapes = town.map(SH).sort().join(',');
+  if (shapes === 'arm,tall-thin,wide-low') st.shape++;
   if (!res.ok || process.env.VERBOSE) console.log('   ', seed, 'quay fork', res.ok ? 'ok' : 'short', JSON.stringify(res.opts.map((o) => [o.cls, +o.vis.toFixed(2), +o.trans.toFixed(2), +o.contrast.toFixed(2), Math.round(o.dist)])), JSON.stringify(res.pairs.map((p) => [+p.iou.toFixed(2), p.axes, Math.round(p.sep)])), res.decoys.length ? 'decoys ' + res.decoys : '');
   console.log('  ', seed, (Date.now() - t1) + ' ms', v.res.map((q) => q.place.place + ':' + q.place.crux[0] + (q.report.ok ? '' : ' (zcheck: ' + q.report.failures[0] + ')') + (q.canonical ? ' canonical' : '') + ' ' + q.der.sig).join(' | '), '|', v.fabric.built.length, 'buildings');
 }
