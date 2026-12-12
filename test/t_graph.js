@@ -111,7 +111,7 @@ for (const seed of RAND) {
 if (randFall >= Math.max(1, RAND.length * 0.02)) fail(randFall + ' of ' + RAND.length + ' random islands fall back');
 
 // ------------------------------------------------------------ the cruxes the zones build: the graph's, on the islands
-for (const f of ['zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_sea', 'zones_town']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'zones', 'zones_sea', 'zones_town']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const SZ = PA.SeaZones, ZT = PA.ZonesTown;
 const built = (place, v) => (HG.POOL[place].tier === 'sea' ? (SZ.OPT[place].cruxOpts.includes(v) ? v : null) : ZT.buildable([v], HG.POOL[place].tier === 1)[0]);
 const builder = (place) => (HG.POOL[place].tier === 'sea' ? !!SZ.OPT[place] : HG.POOL[place].tier === 0 ? !!ZT.VERBS[place] : HG.POOL[place].tier === 1);

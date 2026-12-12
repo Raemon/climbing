@@ -1161,6 +1161,8 @@
           case 'ash': return [0.11, 0.105, 0.1];
           case 'char': return [0.03, 0.026, 0.022];
           case 'dark': return this.tone(L.wall, -0.5, 0.2, 0.3);
+          case 'leaf': return LIN(PA.hex([0x46602e, 0x56703a, 0x3c5428][i % 3]));
+          case 'bloom': return LIN(PA.hex([0xb0508a, 0x9a4a7a, 0xc0609a][i % 3]));
           default: return this.tone(L.wall, 0.15, 0.3, (i % 5) / 5);
         }
       };

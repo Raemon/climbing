@@ -22,8 +22,10 @@
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
 
   class TerrainD extends TerrainC {
-    constructor(seed) {
+    constructor(seed, era) {
+      TerrainD.ERA = era || null;
       super(seed);
+      TerrainD.ERA = null;
       // the cloud: a lid twelve metres deep up to the lip of the stretch cliff nearest 0.58 of the top
       const lips = this.zoneBand.map((i) => this.B0[i + 1]), c = lips.reduce((b, l) => (Math.abs(l - 0.58 * this.top) < Math.abs(b - 0.58 * this.top) ? l : b));
       this.lips = lips; this.lid = c;
@@ -33,6 +35,9 @@
       this.landmarks = this.lands();
       if (PA.ZonesMid && this.graph) PA.ZonesMid.attach(this);
     }
+
+    // the run's era: rolled from the seed, or as asked
+    get era() { return this._era || (this._era = TerrainD.ERA || (PA.eraOf ? PA.eraOf(this.seed) : 'I')); }
 
     // The Fells' massif, lifted above the town so its top stands about SUMMIT high: heights over HL are stretched by one
     // factor for the seed (blended in over HW), so the shore and the town's ground lie as they did.

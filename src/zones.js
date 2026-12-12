@@ -16,7 +16,14 @@
   const kits = { G: { objects: {}, greybox: true } };
   function kit(era) {
     if (!kits[era] && era === 'I' && PA.KitIron) kits.I = C.iron(PA.KitIron);
+    if (!kits[era] && era === 'R' && PA.KitRuin && kit('I') !== kits.G) kits.R = PA.KitRuin.wrap(kits.I);
     return kits[era] || kits.G;
+  }
+  // a place's own kit in an era (spec.kit(era) or spec.kits[era]); in Ruin, its Iron kit come down where it has none of its own
+  function kitOf(spec, era) {
+    const own = (e) => (spec.kit && spec.kit(e)) || (spec.kits && spec.kits[e]);
+    if (era === 'R' && PA.KitRuin) { const r = own('R'), i = own('I'); if (i && (!r || r === i)) return PA.KitRuin.wrap(i); }
+    return own(era) || kit(era);
   }
 
   // ------------------------------------------------------------------ streams
@@ -117,8 +124,8 @@
   // objects claimed round the route and the dress, each through the mask (cells the route reserves or fills are left
   // as they were); props in a no-new-hold volume only where they are high (decorHigh) or collidable
   function layers(spec, inputs, R, era, seed, k, opts, drop) {
-    const K = (spec.kit && spec.kit(era)) || (spec.kits && spec.kits[era]) || kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
-    const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k));
+    const K = kitOf(spec, era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
+    const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k), K.ruin);
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
       for (const b of o.boxes) objects.boxes.push(Object.assign(b, { src: o.id }));
@@ -133,6 +140,7 @@
       raw: (b) => raw.push(Object.assign({ src: 'dress:raw' }, b)),
     };
     if (!(drop || []).includes('dress')) (opts.dresser || K.dress || (() => {}))(ctx);
+    if (K.ruin) K.ruin(cells, 'dress', PA.hashInt(seed, 0x0b8 + k));
     for (const b of cells.boxes()) dress.boxes.push(b);
     dress.boxes.push(...raw);
     return { objects: built.objects, layers: [objects, dress], props, paint: built.paint, mask };
@@ -156,7 +164,7 @@
       yield 'canonical';
     }
     const res = { spec, inputs, seed, era, gen: GEN_VERSION, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, log, repairs: 0, objects: [], props: [], paint: [] };
-    if (era === 'G' || kit(era).greybox) Object.assign(res, { inst: R.inst, report: R.rep });
+    if (era === 'G' || kitOf(spec, era).greybox) Object.assign(res, { inst: R.inst, report: R.rep });
     else {
       // the era: claim and dress; whatever the greybox diff names is taken out at once (it changed what the route
       // holds); then zcheck, and repair: drop the objects its failures point at, then the dress, then every object,
@@ -343,5 +351,5 @@
     prop({ type: 'bits', x, y, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.5, 0], r: 0.06, m: 'iron' }] });
     prop({ type: 'lamp', x, y: y + 2.5, z, chain: 0.1, s: (o && o.s) || 1.3, light: (o && o.light) || 'arc', decorHigh: !!(o && o.decorHigh) });
   }
-  PA.Zones = { bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
+  PA.Zones = { kitOf, bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

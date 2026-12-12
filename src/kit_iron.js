@@ -30,7 +30,7 @@
     rust: { m: 'iron', tone: 3, fb: 7 }, pale: { m: 'lime', tone: 0, fb: 4 },
     box1: { m: 'plate', tone: 6, fb: 2 }, box2: { m: 'plate', tone: 7, fb: 5 }, box3: { m: 'plate', tone: 1, fb: 3 }, box4: { m: 'plate', tone: 3, fb: 6 },
     iron: { m: 'iron', tone: 0, fb: 3 }, brick: { m: 'brick', tone: 0, fb: 5 }, soot: { m: 'brick', tone: 3, fb: 7 },
-    glass: { m: 'glass', tone: 0, fb: 3 }, stone: { m: 'stone', tone: 0, fb: 0 }, lime: { m: 'lime', tone: 1, fb: 4 }, slate: { m: 'iron', tone: 4, fb: 7 },
+    glass: { m: 'glass', tone: 0, fb: 3 }, stone: { m: 'stone', tone: 0, fb: 0 }, lime: { m: 'lime', tone: 1, fb: 4 }, slate: { m: 'iron', tone: 4, fb: 7 }, moss: { m: 'turf', tone: 4, fb: 1 },
   };
   const cellOf = (name) => {
     const M = MAT[name] || MAT.plate;

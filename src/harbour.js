@@ -122,7 +122,7 @@
     // leg's way in; Fish Quay the apron along the quay's face, under its tended lamp.
     sea() {
       const F = this.F, T = this.T, S = PA.SeaZones, AT = S ? S.AT : { pier: -118, quay: -4, quayTop: 2.25 }, path = this.path;
-      this.era = T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
+      this.era = T.era || T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
       this.sea = S ? new S.Sea(F, T.seed, { era: this.era, plan: () => T.graph }) : null;
       const [sx, sz] = F.at(AT.pier + 2.5, 0);
       this.start = { x: sx, z: sz, y: 2.5 };
