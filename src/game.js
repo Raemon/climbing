@@ -785,9 +785,14 @@
         const on = clamp((vx * (S.x - e.x) + vz * (S.z - e.z)) / dl, -8, 9) + 2 * clamp(vy, -3, 6);
         this.driveR = lerp(this.driveR || 0, playing && pl.mode !== 'dead' ? on : 0, 1 - Math.exp(-dt / 0.35));
       }
+      // how far along the climb is (for the score): 0 at the start, 1 at the summit, by straight-line distance
+      const progress = (() => {
+        const S = this.region.T.summit, o = this.region.T.start, e = pl.eye;
+        return o ? clamp(1 - Math.hypot(S.x - e.x, S.y - e.y, S.z - e.z) / (Math.hypot(S.x - o.x, S.y - (o.y || 0), S.z - o.z) || 1), 0, 1) : 0;
+      })();
       const cl = this.region.T.cloud;
       this.snd.update(dt, {
-        drive: clamp((this.driveR - 0.6) / 6.5, 0, 1), above: !!cl && this.camEye && this.camEye.y > cl.hi,
+        drive: clamp((this.driveR - 0.6) / 6.5, 0, 1), progress, above: !!cl && this.camEye && this.camEye.y > cl.hi,
         speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang',
         coil: pl.charging ? pl.charge : 0, wind: this.feel.wind, bph: this.feel.bph, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
         water: A.water || 0, fire: A.fire || 0, music: A.music || 0, musicPan: A.musicPan || 0, flags: A.flags || 0, bells: A.bells || 0, exposed: A.exposed === undefined ? 0.3 : A.exposed, gate: A.gate || 0,

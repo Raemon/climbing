@@ -345,7 +345,7 @@
       st.water = unit(s.water); st.fire = unit(s.fire); st.music = unit(s.music); st.musicPan = clamp(num(s.musicPan, 0), -1, 1);
       st.flags = unit(s.flags); st.bells = unit(s.bells); st.exposed = clamp(num(s.exposed, 0.3), 0, 1); st.gate = unit(s.gate);
       if (this.dead && !st.dead && t - this.dead.t > 1) this.dead = null;
-      if (this.music) try { this.music.tick(t, dt, { drive: s.drive, above: s.above, dead: st.dead || !!this.dead }); } catch (err) { this.err = err; }
+      if (this.music) try { this.music.tick(t, dt, { drive: s.drive, progress: s.progress, above: s.above, dead: st.dead || !!this.dead }); } catch (err) { this.err = err; }
       this.acc += dt;
       if (this.acc >= 0.05) { this.acc = 0; this.beds(t); }
       const dead = st.dead || !!this.dead;
