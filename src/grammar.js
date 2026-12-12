@@ -20,7 +20,9 @@
   const pickW = (r, W) => { let s = 0; for (const k in W) s += W[k]; let u = r.next() * s; for (const k in W) if ((u -= W[k]) < 0) return k; return Object.keys(W)[0]; };
   const RULES = {
     Zone: (c) => {
+      if (c.spec.zone) return c.spec.zone(c, NT);
       // (over the sea: low over the water, a face up out of reach of it, and the crux high enough to kill)
+      if (c.spec.catch === 'floor') { const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.3, 0.45))), b = Math.max(0, Math.round(n * c.r.range(0.15, 0.3))); c.low = true; return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: b }), NT('CruxSeg'), NT('Seg', { n: Math.max(1, n - a - b) })]; }
       if (c.spec.catch === 'water') { const n = c.budget - 2, a = Math.max(1, Math.round(n * c.r.range(0.55, 0.8))); c.low = true; return [NT('Seg', { n: a }), NT('Rest'), NT('Seg', { n: Math.max(1, n - a) }), { k: 'climb' }, NT('CruxSeg')]; }
       const n = c.budget, a = Math.max(1, Math.round(n * c.r.range(0.25, 0.45))), b = Math.max(0, Math.round(n * c.r.range(0.15, 0.3)));
       return c.r.next() < c.g.restAfter ? [NT('Seg', { n: a }), NT('CruxSeg'), NT('Rest'), NT('Seg', { n: Math.max(1, n - a) })]
@@ -41,7 +43,7 @@
     },
     CruxSeg: (c) => {
       const high = c.low !== undefined;
-      c.low = false;
+      if (c.spec.catch !== 'floor') c.low = false;
       const opts = c.spec.crux.options.filter((v) => c.W[v] !== undefined || isGap(v)), two = opts.length >= 2 && c.r.next() < c.g.cruxSplit;
       const vs = two ? shuffle(c.r, opts.slice()).slice(0, 2) : [c.r.pick(opts)];
       const out = [];
@@ -124,8 +126,8 @@
     } else if (v === 'Ba') { for (const len of steps(Bv[band], 0.5)) if (len >= 5) out.push({ p: { band, len }, dy: 0 }); }
     else if (v === 'Ro') for (const h of steps(Bv[band], 0.25)) out.push({ p: { band, h }, dy: -h });
     // (a face of holds from 4.2 to 5 m reads as a kick that is not there: F and Sb start over it)
-    else if (Bv && Bv.p === 'h') for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h });
-    else out.push({ p: P.sample(v, band, { next: () => 0.5 }), dy: 0 });
+    else if (Bv && Bv.p === 'h') { for (const h of steps(Bv[band], 0.25)) if (!((v === 'F' || v === 'Sb') && h < 5.25)) out.push({ p: Object.assign({ band, h }, v === 'F' ? { cls: Bv.cls[band] } : {}), dy: h }); }
+    else { const p = P.sample(v, band, { next: () => 0.5 }); out.push({ p, dy: p.rise || 0 }); }
     return out;
   }
   const DOM = new Map();
@@ -151,7 +153,7 @@
 
   // a draw from each of a string of domains that climbs target in all, staying between lo and hi on the way from y0
   // (a search in a random order, a few hundred steps at most): null where there is none
-  function fit(Ds, target, r, y0, lo, hi) {
+  function fit(Ds, target, r, y0, lo, hi, avoid) {
     y0 = y0 || 0; lo = lo === undefined ? -1e9 : lo; hi = hi === undefined ? 1e9 : hi;
     const n = Ds.length, mn = new Array(n + 1).fill(0), mx = new Array(n + 1).fill(0), out = [];
     for (let k = n - 1; k >= 0; k--) { mn[k] = mn[k + 1] + Math.min(...Ds[k].map((d) => d.dy)); mx[k] = mx[k + 1] + Math.max(...Ds[k].map((d) => d.dy)); }
@@ -161,7 +163,7 @@
       if (k === n) return Math.abs(y - y0 - target) < 1e-6;
       for (const d of shuffle(r, Ds[k].slice())) {
         const z = y + d.dy, left = y0 + target - z;
-        if (z < lo - 1e-6 || z > hi + 1e-6 || left < mn[k + 1] - 1e-6 || left > mx[k + 1] + 1e-6) continue;
+        if (z < lo - 1e-6 || z > hi + 1e-6 || left < mn[k + 1] - 1e-6 || left > mx[k + 1] + 1e-6 || (avoid && z > avoid[0] + 1e-6 && z < avoid[1] - 1e-6)) continue;
         out[k] = d;
         if (go(k + 1, z)) return true;
       }
@@ -229,11 +231,12 @@
     const all = [], crux = [], landLen = () => q2(r.range(4, 7)), landW = () => r.pick([2, 3, 3, 4, 5]);
     // heights: the main line climbs spec.rise in all, each arm of a split the same as the others
     const moves = (a) => a.filter((n) => n.k === 'e' || n.k === 'crux'), ci = der.nodes.findIndex((n) => n.k === 'climb'), y0 = opts.y === undefined ? 3 : opts.y;
-    if (ci < 0 && !heights(moves(der.nodes), spec.rise, r)) return null;
+    const fl = spec.catch === 'floor';
+    if (ci < 0 && !(fl && spec.hi !== undefined) && !heights(moves(der.nodes), spec.rise, r)) return null;
     // (the arms of a split climb the same: a height all of them can climb; over the sea, a low split within a metre
     // of level)
     for (const s of der.nodes.filter((n) => n.k === 'split')) {
-      const sp = s.arms.map((a) => span(moves(a))), low = ci >= 0 && der.nodes.indexOf(s) < ci;
+      const sp = s.arms.map((a) => span(moves(a))), low = (fl && spec.hi !== undefined) || (ci >= 0 && der.nodes.indexOf(s) < ci);
       let lo = Math.max(...sp.map((x) => x[0])), hi = Math.min(...sp.map((x) => x[1]));
       if (low) { lo = Math.max(lo, -1.5); hi = Math.min(hi, 3); }
       const both = [...sums(moves(s.arms[0]).map((n) => dom(n.v, n.band)))].filter((v) => v >= lo - 1e-6 && v <= hi + 1e-6 && s.arms.every((a) => sums(moves(a).map((n) => dom(n.v, n.band))).has(v)));
@@ -252,6 +255,15 @@
       if (!got) return null;
       low.forEach((n, k) => { if (n.k === 'e') n.d = got[k]; });
       if (!heights(moves(der.nodes.slice(ci)), undefined, r)) return null;
+    }
+    // (over a floor, every top from lo to hi over it, on the main line as in each arm)
+    if (fl && spec.hi !== undefined) {
+      const all = der.nodes.filter((n) => n.k === 'e' || n.k === 'crux' || n.k === 'split'), D = (n) => (n.k === 'split' ? [{ dy: n.dy }] : dom(n.v, n.band)), lo = spec.lo === undefined ? 2 : spec.lo, hi = spec.hi === undefined ? 6.5 : spec.hi;
+      const ends = [...sums(all.map(D))].map((v) => y0 + v).filter((v) => v >= lo - 1e-6 && v <= hi + 1e-6);
+      let got = null;
+      for (const end of shuffle(r, ends.filter((v) => !(spec.avoid && v > spec.avoid[0] && v < spec.avoid[1]))).slice(0, 4)) if ((got = fit(all.map(D), end - y0, r, y0, lo, hi, spec.avoid))) break;
+      if (!got) return null;
+      all.forEach((n, k) => { if (n.k !== 'split') n.d = got[k]; });
     }
     // (the rest where about half the zone's time is behind it: an estimate of each node's seconds, as zcheck counts them)
     const ri = der.nodes.findIndex((n) => n.k === 'rest');
