@@ -12,7 +12,7 @@
 // usage: node test/t_haar.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'haar_graph', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026];
 const VERBOSE = !!process.env.VERBOSE;
@@ -29,7 +29,13 @@ for (const seed of SEEDS) {
   const again = new PA.TerrainD(seed);
   for (const [x, z] of [[0, 0], [T.start.x, T.start.z], [T.shore.x, T.shore.z]]) if (again.height(x, z) !== T.height(x, z)) fail(seed + ': not the same land from the same seed');
   if (again.start.x !== T.start.x || again.harbour.pieces.length !== H.pieces.length) fail(seed + ': not the same harbour from the same seed');
+  if (T.summit.y < 195 || T.summit.y > 205) fail(seed + ': the summit (' + T.summit.y.toFixed(1) + ') is not at about 200');
   if (T.summit.y < T.cloud.hi + 20) fail(seed + ': the summit (' + T.summit.y.toFixed(0) + ') is not well above the cloud (' + T.cloud.hi.toFixed(0) + ')');
+  if (T.lips.length !== 7) fail(seed + ': ' + T.lips.length + ' stretch cliffs, not 7');
+  T.lips.slice(1).forEach((l, i) => { const R0 = (1 - T.BT[T.zoneBand[i + 1]]) * T.BH[T.zoneBand[i + 1]]; if (Math.abs(l - PA.TerrainD.LIPS[i]) > 0.01 || R0 < 9.5 || R0 > 12) fail(seed + ': stretch cliff ' + (i + 1) + ' is ' + R0.toFixed(1) + ' m to a lip at ' + l.toFixed(1)); });
+  if (Math.abs(T.cloud.lo - 104) > 0.5 || Math.abs(T.cloud.hi - 117.5) > 0.5) fail(seed + ': the cloud lid is at ' + T.cloud.lo.toFixed(0) + '-' + T.cloud.hi.toFixed(0) + ', not 104-116');
+  if (T.benches.length !== 6 || T.benches.some((row) => PA.TerrainD.SECTORS.some((s) => !(row[s].d > 0 && row[s].w > 0)))) fail(seed + ': a tier with no bench in a sector');
+  if (T.placeAt(T.benches[3].C.x, T.benches[3].C.y + 1, T.benches[3].C.z) !== 'h_crest') fail(seed + ': the tier over the lid is not clear air');
   if (T.height(T.start.x, T.start.z) > -1) fail(seed + ': the start is not out at sea');
   if (T.placeAt(T.start.x, T.start.y, T.start.z) !== 'shoals') fail(seed + ': the start is not in the shoals');
   if (T.placeAt(T.summit.x, T.summit.y + 1, T.summit.z) !== 'h_summit') fail(seed + ': the summit is not the summit');
@@ -127,9 +133,12 @@ for (const seed of SEEDS) {
   // ------------------------------------------------------------ the steep hills
   // tiles across the hills between the shore and the summit: slab steps, and a body set on one slides off it
   let slabs = 0, stood = 0, tried = 0;
-  for (let f = 0.2; f <= 0.8 && tried < 40; f += 0.1) {
+  const SW = new Float64Array(7);
+  // (below the cloud: the hills the slab was made for; the tiers above it are the zones')
+  for (let f = 0.1, n = 0; f <= 0.9 && n < 7; f += 0.05) {
     const x = T.shore.x + (T.summit.x - T.shore.x) * f, z = T.shore.z + (T.summit.z - T.shore.z) * f;
-    R.update(x, z, Infinity, 20);
+    if (T.height(x, z) < 20 || T.height(x, z) > T.cloud.lo) continue;
+    R.update(x, z, Infinity, 20); n++; f += 0.05;
   }
   for (const b of R.world.boxes) {
     if (!b.slab) continue;
@@ -137,6 +146,11 @@ for (const seed of SEEDS) {
     if (tried >= 40 || b.x1 - b.x0 < 0.3 || b.z1 - b.z0 < 0.3 || (slabs % 5)) continue;
     // (a step well up the face: at its foot and its lip the steps run into the ground, which is ground)
     const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+    // (a step of the slab itself: tops near it in the riser's face are flagged too, out to where the slab fades)
+    // (and in the riser's face, a step or more up from the bench at its foot, as the tile has it)
+    const o = T.heightG(cx, cz), f = o[4] - Math.floor(o[4]), gu = Math.max(1e-3, o[6]), base = o[3] - o[5] * f - ((1 - f) / gu < f / gu ? 0 : o[5]);
+    T.slab(cx, cz, o, SW, 0);
+    if (SW[0] < 0.3 || !(SW[5] > 0) || b.y1 < base + 0.75 || b.y1 > base + o[5] - 0.6) continue;
     T._inBlk = true;
     let top = -1e9, foot = 1e9;
     for (let dx = -2; dx <= 2; dx += 0.5) for (let dz = -2; dz <= 2; dz += 0.5) { const h = T.height(cx + dx, cz + dz); top = Math.max(top, h); foot = Math.min(foot, h); }

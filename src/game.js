@@ -100,6 +100,10 @@
     newRun(seed, from, world, resume) {
       this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
+      // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
+      this.run.era = this.run.world === 'haar' && PA.eraOf ? PA.eraOf(this.run.seed) : null;
+      const te = root.document && root.document.getElementById('title-era');
+      if (te) te.textContent = this.run.era ? 'The Haar · ' + PA.era(this.run.era).name : '';
       this.resume = resume || null;
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
@@ -107,7 +111,7 @@
       const reg = (this.region = new PA.Region(this.run.seed, this.run.world));
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
-      this.R.setTerrain(reg.T);
+      this.R.setTerrain(reg.T); this.R.tower = reg.tower;
       this.R.setTower(reg.tower);
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
       const c = reg.begin(false, true);
