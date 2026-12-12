@@ -575,6 +575,7 @@
           put(x - m * 0.9, x + m * 0.9, y + m * 1.32, y + m * 1.32 + 0.5, z - 0.3, z + 0.3, 'beam', 'yellow', sec);
           for (const s of [-1, 1]) put(x + s * m * 0.9 - 0.15, x + s * m * 0.9 + 0.15, y + m * 1.32 - 1.5, y + m * 1.32 + 0.5, z - 0.15, z + 0.15, 'post', 'iron', sec);
           put(x - 0.12, x + 0.12, y - m * 0.15, y + m * 0.4, z - 0.12, z + 0.12, 'post', 'iron', sec); put(x - 0.3, x + 0.3, y - m * 0.3, y - m * 0.15, z - 0.3, z + 0.3, 'plate', 'iron', sec);
+          this.bell = { x, y, z, m };
           return true;
         },
       };
