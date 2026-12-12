@@ -8,7 +8,7 @@
   const unit = (v) => clamp(num(v, 0), 0, 1);
   const R = Math.random, rr = (a, b) => a + (b - a) * R(), pick = (arr) => arr[Math.floor(R() * arr.length)];
   const SURFS = ['rock', 'gravel', 'grass', 'wood', 'stone', 'snow', 'ice'];
-  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn'];
+  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn', 'hammer'];
   const BIRDS = ['swift', 'song', 'swallow', 'crow', 'gull'];
   const DEF = { root: 45, scale: [0, 2, 4, 7, 9, 12, 14], tone: 'flute', tempo: 0.7, wind: 0.4, gust: 0.4, echo: 0.3, birds: 'none' };
   const REST = { speed: 0, vy: 0, air: false, wallrun: false, sliding: false, stamina: 1, hanging: false, coil: 0, dead: false, alt: 0, water: 0, fire: 0, music: 0, musicPan: 0, flags: 0, bells: 0, exposed: 0.3, gate: 0 };
@@ -448,6 +448,7 @@
       if (this.due('creak', t, 3, 9, m.ice)) this.creak();
       if (this.due('crack', t, 12, 30, m.ice)) this.crack();
       if (this.due('steam', t, 4, 11, m.hiss)) this.steam();
+      if (this.due('rivet', t, 3, 10, m.hammer)) this.rivets();
       if (this.due('boom', t, 9, 22, m.rumble)) this.boom();
       if (this.due('whistle', t, 6, 16, m.wind * (0.2 + 0.8 * open))) this.whistle();
       if (m.chant > 0.02) this.chant(t);
@@ -689,6 +690,18 @@
       this.nz({ t, type: 'highpass', f: 2000, q: 0, v: 0.07 * v, a: rr(0.08, 0.3), d, sw: 1.5, pan, grp: W, rv: 0.35, ec: 0.25 });
       this.nz({ t, f: 700, q: 0.6, v: 0.05 * v, a: 0.2, d: d * 0.8, pan, grp: W, rv: 0.3, ec: 0.2 });
       this.busy(t + d);
+    }
+
+    // a yard at work across the water: a riveter's burst, or a sledge on plate, a ring and a dull knock each
+    rivets() {
+      const t = this.now(), far = rr(0.35, 0.9), pan = rr(-0.9, 0.9), v = 1 - 0.6 * far, W = this.g.world, gun = R() < 0.6;
+      const n = gun ? 6 + Math.floor(R() * 12) : 2 + Math.floor(R() * 4), gap = gun ? rr(0.06, 0.08) : rr(0.55, 0.8), f = rr(900, 1500);
+      for (let i = 0; i < n; i++) {
+        const ti = t + i * gap * rr(0.9, 1.1);
+        this.ping(f * rr(0.97, 1.03), (gun ? 0.012 : 0.03) * v, gun ? 0.05 : 0.35, pan, ti, W, 0.4 + 0.4 * far);
+        this.thump(gun ? rr(180, 220) : rr(90, 120), (gun ? 0.015 : 0.04) * v, gun ? 0.04 : 0.12, 0.6, ti, W, 0.3 + 0.4 * far);
+      }
+      this.busy(t + n * gap);
     }
 
     boom() {

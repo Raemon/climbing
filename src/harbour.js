@@ -146,8 +146,9 @@
       this.finish = { lamp: true, x: lx, z: lz, y: q.top, hw: 3.2, h: 5 };
       const Q = this.piece('quaylamp', q.s0 + 2, 0);
       Q.lamp(q.s0 + 2, -0.4, q.top, 3.2);
-      // the Anvil: a flat rock under the crane rail
+      // the Anvil: a flat rock under the crane rail (its two rails along the quay either side of it, flush)
       Q.rock(q.s0 + 3.5, q.s0 + 5.5, 4, 6.5, q.top - 1, q.top + 0.5);
+      for (const rs of [q.s0 + 3.1, q.s0 + 5.9]) { const [ax, az] = F.at(rs, -1), [bx, bz] = F.at(rs, 11); Q.D.props.push({ type: 'bits', x: ax, y: q.top, z: az, settle: false, parts: [{ k: 'pole', a: [0, 0.04, 0], b: [bx - ax, 0.04, bz - az], r: 0.06, m: 'iron' }] }); }
       Q.finish({ kind: 'fishquay' });
       // (without the sea's zones, wagons on the quay's rails; with them, the fish market: market())
       if (!S && PA.KitIron) {
@@ -181,6 +182,7 @@
       const made = [];
       for (const res of this.sea.all()) for (const R of yield* PA.Zones.emitG(res, T)) made.push([R, 'zone']);
       for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }
+      if (this.sea.ship) { yield; for (const R of yield* K.draftsG(this.sea.ship.obj, T, this.sea.ship.F, PA.hashInt(T.seed, 0x5419))) made.push([R, 'ship']); }
       if (this.era === 'I') for (const R of yield* this.market()) made.push([R, 'market']);
       // the sea floor dredged to four metres and more under everything in the sea's zones
       const F = this.F, cut = new Map();
@@ -231,7 +233,7 @@
     *market() {
       const F = this.F, K = PA.KitIron, T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [], y = AT.quayTop;
       const busy = this.sea.all().filter((z) => z.spec.gen === 'yard').map((z) => [F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]), 5]);
-      busy.push([0, 3.5], [5.25, 2]);
+      busy.push([0, 3.5], [5, 7]);
       if (this.houses && this.houses.length) { const h = this.houses.reduce((p, q) => (q.s0 < p.s0 ? q : p)); busy.push([(h.t0 + h.t1) / 2, (h.t1 - h.t0) / 2 + 2]); }
       // (and round the feet of a landmark standing on the quay: its solids at the apron's height)
       for (const A of this.sea.anchors) for (const q of A.solids) {

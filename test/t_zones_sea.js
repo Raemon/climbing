@@ -40,7 +40,7 @@ const sea = (seed, era, w) => new SZ.Sea(FR, seed, { era, options: w }).finish()
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 8, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","line.1":"df15bf1a","line.1.geo":"4269fd3","guard":"594d625b","guard.geo":"7176fccf","crane":"43370c07","crane.geo":"988c131a","graving":"74cfab16","graving.geo":"13c1a200"} };
+const GOLDEN = { gen: 9, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","line.1":"df15bf1a","line.1.geo":"4269fd3","guard":"594d625b","guard.geo":"7176fccf","crane":"43370c07","crane.geo":"988c131a","graving":"74cfab16","graving.geo":"13c1a200"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;
@@ -83,6 +83,12 @@ const GOLDEN = { gen: 8, hashes: {"line.0":"5b79fcb5","line.0.geo":"4a57da06","l
     // (the middle way's landmark stands on the quay where it comes in: nothing on it to hold or stand on from the apron)
     const Am = S3.anchors.find((a) => !a.side), reach = Am ? Am.obj.boxes.filter((b) => b.k !== 'c' && b.y0 + Am.F.y < 12).length + (Am.obj.roles || []).filter((q) => q.y !== undefined && q.y + Am.F.y > 1.5 && q.y + Am.F.y < 12).length : 0;
     check(seed + ': the middle way\'s ' + (Am ? Am.kind : '') + ' on the quay out of reach from the apron (' + reach + ' holds or tops under 12 m)', reach === 0);
+    // the story (design §5.3): the Ship in Crane Basin, on the Graving Docks' floating dock, or off the Long Line, clear
+    // of every route; the Guard's shift bell on its deck
+    { S3.finish(); const sh = S3.ship, ov = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
+      const hit = sh ? S3.all().reduce((n, z) => n + z.inst.boxes.filter((b) => b.kind !== 'thin' && sh.solids.some((q) => ov(q.a, b.a))).length, 0) : 0;
+      check(seed + ': the Ship ' + (sh ? 'moored at ' + JSON.stringify(sh.at) : 'on the floating dock') + ', clear of every route', (sh || S3.options.some((o) => o.place === 'graving')) && !hit, hit);
+      check(seed + ": the Guard's shift bell on its deck", S3.zones.guard.props.some((q) => q.type === 'bits' && q.parts.some((x) => x.k === 'rock' && x.m === 'clay'))); }
     // Fish Quay's market: a dozen pieces or more on the apron, none in the way of a way in (3 m either side of its port)
     { const mk = T.harbour.market(); let st; while (!(st = mk.next()).done); const F = T.harbour.F, ins = S3.all().filter((z) => z.spec.gen === 'yard').map((z) => F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]));
       const bad = st.value.filter((R) => { const b = R.box, ts = [F.t(b.x0, b.z0), F.t(b.x1, b.z1)]; return ins.some((c) => Math.max(...ts) > c - 3 && Math.min(...ts) < c + 3); });
