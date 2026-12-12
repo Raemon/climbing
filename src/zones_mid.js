@@ -604,7 +604,7 @@
     const G = T.graph, n = opts.node ? G.nodes[opts.node] : Object.values(G.nodes).find((q) => q.place === id);
     if (!n) return null;
     const sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), ground = (x, z) => T.height(x, z);
-    const make = (path) => { const f = path ? frameOf(T, n) : frameAlong(T, n); return Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30, embed: { ground, path: path && n.path, outPad: (tu, r) => (path && Gr.plan(tu.o, tu.d, tu.w, [n.out.x, n.out.z]) ? Gr.walk(tu, [n.out.x, n.out.z]) : [sn(r.range(4.5, 6)), 4.5]) } }, { seed: T.seed, era: opts.era || 'I' }); };
+    const make = (path) => { const f = path ? frameOf(T, n) : frameAlong(T, n); return Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30, embed: { ground, top: path ? Math.max(...n.path.map((q) => T.height(q[0], q[1]))) : T.height(n.out.x, n.out.z), path: path && n.path, outPad: (tu, r) => (path && Gr.plan(tu.o, tu.d, tu.w, [n.out.x, n.out.z]) ? Gr.walk(tu, [n.out.x, n.out.z]) : [sn(r.range(4.5, 6)), 4.5]) } }, { seed: T.seed, era: opts.era || 'I' }); };
     // (along its planned path; where that falls back or cuts deeper than 8 m, along the slope too, the better of the two)
     const deep = (res) => Math.max(...res.route.parts.filter((p) => p.kind === 'move' || p.kind === 'pad').flatMap((p) => p.m.boxes.filter((b) => b.kind === 'solid' && b.role !== 'wall').map((b) => ground((b.a[0] + b.a[3]) / 2, (b.a[2] + b.a[5]) / 2) - b.a[4])));
     const score = (res) => { const o = res.inst.ports.outs[0], d = deep(res); return (res.canonical ? 1e4 : 0) + (d > 8 ? 1e3 : 0) + (Math.hypot(o[0] - n.out.x, o[2] - n.out.z) > 3 ? 100 : 0) + d; };

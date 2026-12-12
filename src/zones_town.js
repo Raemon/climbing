@@ -696,7 +696,9 @@
     }
     for (const b of q.inst.boxes) if (b.kind === 'thin' && b.role === 'bar') {
       const a = b.a, y = a[4];
-      for (const [x, z] of [[a[0], a[2]], [a[3], a[5]]]) B.prop({ type: 'bits', x, y: y - 2.2, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.6, 0], r: 0.08, m: 'iron' }, { k: 'pole', a: [0, 2.6, 0], b: [(a[3] - a[0]) > 1 ? (x === a[0] ? 0.6 : -0.6) : 0, 2.6, (a[5] - a[2]) > 1 ? (z === a[2] ? 0.6 : -0.6) : 0], r: 0.06, m: 'iron' }] });
+      // (each post beside the bar's line, not on it where a body stands to take it; its arm across to the bar's end)
+      const ox = a[3] - a[0] > 1 ? 0 : 0.7, oz = a[3] - a[0] > 1 ? 0.7 : 0;
+      for (const [x, z] of [[a[0], a[2]], [a[3], a[5]]]) B.prop({ type: 'bits', x: x + ox, y: y - 2.2, z: z + oz, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.6, 0], r: 0.08, m: 'iron' }, { k: 'pole', a: [0, 2.6, 0], b: [-ox, 2.2, -oz], r: 0.06, m: 'iron' }] });
     }
     // the way in: a ladder up from the lane where its first top stands over it
     const pin = q.route.parts.find((p) => p.role === 'in');

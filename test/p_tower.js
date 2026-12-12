@@ -7,7 +7,8 @@ module.exports = async (page, shot) => {
   const at = async (name, fn, arg) => {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) return;
     const info = await page.evaluate(fn, arg);
-    await page.evaluate(() => { PA.debug.settle(); PA.debug.step(20); PA.debug.settle(); PA.debug.step(3); });
+    await page.evaluate(() => { PA.debug.settle(); PA.debug.step(20); PA.debug.settle(); PA.debug.step(3); PA.game.fade = 0; PA.game.fadeTo = 0; });
+    await page.evaluate((v) => { const g = PA.game, p = v || [g.player.pos.x, g.player.pos.y + 1.6, g.player.pos.z]; g.R.setLook(g.region.placeAt(p[0], p[1], p[2]), g.lookOpts(), true); }, info && info.view);
     if (info && info.view) await page.evaluate((v) => PA.debug.view(...v), info.view);
     console.log(name, JSON.stringify(info));
     await shot('tower_' + name);
