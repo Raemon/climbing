@@ -56,8 +56,12 @@
 
   // An anchor made into the landmark it stands for. anchor: { id, zone, cls, x, z, y (ground), h, axis ('x' | 'z': the
   // way across the view from its fork), flip, forks, section, glow, smoke, seed }; or the planner's anchor (it has
-  // kinds), drawn as its era's kit object
+  // kinds), drawn as its era's kit object; or one that brings its own solids (those of the object built there) and glows
   function make(A, era) {
+    if (A.solids) {
+      const solids = A.solids.flatMap((q) => split(q.a).map((b) => ({ a: b, m: q.m || 'iron', tone: q.tone || 0 }))), top = Math.max(...solids.map((q) => q.a[4]));
+      return { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows: A.glows || [], smoke: A.smoke || [], forks: A.forks || [], section: A.section };
+    }
     if (A.kinds) return fromKit(A, era);
     const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), shp = (SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
     const toW = (u, v) => (ax ? [A.x + v, A.z + u * f] : [A.x + u * f, A.z + v]);

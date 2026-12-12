@@ -150,7 +150,7 @@
     const s = {
       id, tier: node ? node.tier : 4, place: id, catch: 'floor', climb: pl.climb, high: pl.high, y0: Y0, low: LOW, lowNo: ['F', 'Sb', 'Dy', 'Ro'], rise, up: pl.up,
       crux: { type: 'L', options: crux, count: 1 }, difficulty: inp.difficulty || 4, branches: { min: 0, max: 1 }, time: [30, 480],
-      grammar: { weights: w, edges: [5, 8], turn: Math.max(0.3, pl.turn) }, catches, derive, kit: (era) => (era === 'G' ? null : kitFor(id)),
+      grammar: { weights: w, edges: [5, 8], turn: Math.max(0.3, pl.turn) }, catches, draw: derive, kit: (era) => (era === 'G' ? null : kitFor(id)),
     };
     s.canonical = (inputs) => {
       const sig = Gr.SIGNATURE.includes(crux[0]), low = sig && GAPS.includes(crux[0]), hi = sig && !low ? [Object.assign(E(crux[0]), { teach: true })] : [];

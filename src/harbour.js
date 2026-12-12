@@ -98,7 +98,7 @@
       this.r = new PA.RNG(PA.hashInt(T.seed, 0x4a7b));
       this.pieces = []; this.areas = []; this.path = []; this.ramps = [];
       this.seq = 0;
-      this.shoals();
+      this.sea();
       this.town();
       this.scree();
       if (PA.KitIron && PA.KitIron.showing) PA.KitIron.show(this);
@@ -115,144 +115,126 @@
     covers(x, z, m) { for (const a of this.areas) if (x > a.x0 - m && x < a.x1 + m && z > a.z0 - m && z < a.z1 + m) return true; return false; }
     overlaps(b, m) { for (const a of this.areas) if (b.x0 < a.x1 + m && a.x0 < b.x1 + m && b.z0 < a.z1 + m && a.z0 < b.z1 + m) return true; return false; }
     // out on the water, off the shore the town stands on
-    offshore(x, z) { const s = this.F.s(x, z), t = this.F.t(x, z); return s < -1.5 && Math.abs(t) < 60; }
+    offshore(x, z) { const s = this.F.s(x, z), t = this.F.t(x, z); return s < -1.5 && Math.abs(t) < 80; }
 
-    // ------------------------------------------------------------ the shoals
-    // A line of tops from the pier head in to the quay, each a move from the last: { kind, s0, s1, t0, t1, top }.
-    shoals() {
-      const r = this.r, F = this.F, path = this.path, floor = (s0, s1, t0, t1) => Math.min(-1, F.span(s0, s1, t0, t1)[0] - 1);
-      let s = -118, t = 0, top = 2.5;
-      const add = (kind, len, w, y, more) => { const e = Object.assign({ kind, s0: s, s1: s + len, t0: snap(t - w / 2), t1: snap(t - w / 2) + w, top: y }, more); path.push(e); s += len; top = y; return e; };
-      const gap = (g) => { s += g; };
-      // the pier head, a lamp at its end, and the jetty in from it
-      const head = add('deck', 5, 5, 2.5);
-      this.start = Object.assign({ y: 2.5 }, (() => { const [x, z] = F.at(head.s0 + 1.5, 0); return { x, z }; })());
-      add('deck', snap(r.range(9, 13)), 2, 2.5);
-      // a run of rocks, a jump apart
-      for (let i = 0, n = r.int(3, 4); i < n; i++) {
-        const m = i === 0 ? 'hop' : r.pick(['hop', 'hop', 'drop']), mv = MOVE[m];
-        gap(snap(r.range(mv.gap[0], mv.gap[1])));
-        t = snap(clamp(t + r.range(-1.5, 1.5), -6, 6));
-        add('rock', snap(r.range(2.5, 3.5)), snap(r.range(2.5, 3.5)), qz(clamp(top + r.range(mv.rise[0], mv.rise[1]), 2, 4)));
+    // ------------------------------------------------------------ the sea
+    // The sea's zones (zones_sea.js) laid on the frame out from the quay: made a slice at a time as the tiles near
+    // them are wanted (warm), the Guard at once (its deck is where the sea's fork is seen from). Pier Head is the first
+    // leg's way in; Fish Quay the apron along the quay's face, its tended lamp the run's end for now.
+    sea() {
+      const F = this.F, T = this.T, S = PA.SeaZones, AT = S ? S.AT : { pier: -118, quay: -4, quayTop: 2.25 }, path = this.path;
+      this.era = T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
+      this.sea = S ? new S.Sea(F, T.seed, { era: this.era }) : null;
+      const [sx, sz] = F.at(AT.pier + 2.5, 0);
+      this.start = { x: sx, z: sz, y: 2.5 };
+      path.push({ kind: 'pier', s0: AT.pier, s1: AT.pier + 5, t0: -2.5, t1: 2.5, top: 2.5 });
+      // (without the sea's zones, a pontoon to stand on)
+      if (!this.sea) { const P = this.piece('pier', AT.pier + 2.5, 0); P.stone(AT.pier, AT.pier + 5, -2.5, 2.5, -2, 2.5); P.finish(); }
+      // the pier head's lamp, the tended lamp of every era
+      const L = this.piece('pierlamp', AT.pier + 0.75, 2);
+      L.lamp(AT.pier + 0.75, 2.1, 2.5, 2.6);
+      L.finish();
+      // Fish Quay: stone from the sea floor, rails and wagons on it, bollards along its edge, the Anvil, the lamp
+      const q = { kind: 'quay', s0: AT.quay, s1: 2, t0: -46, t1: 46, top: AT.quayTop };
+      for (let t0 = q.t0; t0 < q.t1; t0 += 23) {
+        const P = this.piece('quay', (q.s0 + q.s1) / 2, t0 + 11.5), fl = Math.min(-4.5, F.span(q.s0 - 1, q.s1, t0, t0 + 23)[0] - 1);
+        P.stone(q.s0, q.s1, t0, t0 + 23, fl, q.top);
+        for (let t = t0 + 2; t < t0 + 23; t += 6) P.stone(q.s0 + 0.5, q.s0 + 1, t, t + 0.5, q.top, q.top + 0.5);
+        P.finish({ kind: 'quay', path: q });
       }
-      // a broken jetty along a sea wall: too far to jump, so run along the wall
-      gap(snap(r.range(1.5, 2)));
-      this.wallrun(add, gap, () => top, (v) => { t = v; }, () => t, 'stone');
-      // a sea stack whose lip is to be caught, and a rock down from it
-      gap(snap(r.range(2, 2.5)));
-      add('rock', 3, 3, qz(top));
-      gap(0.5);
-      add('stack', 3, 3, qz(top + r.range(1.5, 1.75)));
-      gap(snap(r.range(1.5, 2)));
-      add('rock', 3, 3.5, qz(top - r.range(0.75, 1.25)));
-      // the breakwater: walls across it to vault
-      gap(snap(r.range(1.5, 2)));
-      const bw = add('breakwater', snap(r.range(13, 16)), 3, qz(top), { walls: [] });
-      for (let w = bw.s0 + 3.5; w < bw.s1 - 2.5; w += snap(r.range(3.5, 4.5))) bw.walls.push({ s: snap(w), h: r.pick([0.75, 1, 1]) });
-      // a second wall to run along, and the last jetty to the quay
-      gap(snap(r.range(1.5, 2)));
-      this.wallrun(add, gap, () => top, (v) => { t = v; }, () => t, 'rock');
-      gap(snap(r.range(1.5, 2)));
-      if (s < -12) add('deck', -4 - s, 2.5, 2.25);
-      else s = -4;
-      path.push({ kind: 'quay', s0: -4, s1: 2, t0: -14, t1: 14, top: 2.25 });
-      // (if the line in came out too long, everything slides out to sea)
-      this.area(-130, 0, -18, 18);
-
-      // a way out of the sea a few strokes from anywhere along the line: ladders up the sides of everything on it
-      for (const e of path) this.ladders(e);
-      // build them
-      for (const e of path) {
-        const P = this.piece(e.kind, (e.s0 + e.s1) / 2, (e.t0 + e.t1) / 2), fl = floor(e.s0 - 2, e.s1 + 2, e.t0 - 2, e.t1 + 2);
-        if (e.kind === 'deck') this.deck(P, e, fl);
-        else if (e.kind === 'rock' || e.kind === 'stack') this.stack(P, e, fl, e.kind === 'stack');
-        else if (e.kind === 'breakwater') {
-          P.stone(e.s0, e.s1, e.t0, e.t1, fl, e.top);
-          for (const w of e.walls) P.stone(w.s, w.s + 0.5, e.t0, e.t1, e.top, e.top + w.h);
-          P.lamp(e.s0 + 1, e.t0 + 0.25, e.top, 2.4);
-        } else if (e.kind === 'quay') {
-          P.stone(e.s0, e.s1, e.t0, e.t1, fl, e.top);
-          for (const tt of [e.t0 + 1, e.t1 - 1.5]) P.lamp(e.s0 + 0.5, tt, e.top, 2.6);
-          // bollards
-          for (let tt = e.t0 + 2; tt < e.t1 - 1; tt += 4) if (Math.abs(tt) > 2) P.stone(e.s0 + 0.5, e.s0 + 1, tt, tt + 0.5, e.top, e.top + 0.5);
-        } else if (e.kind === 'run') this.runway(P, e, fl);
-        for (const L of e.ladders) P.ladder(L.axis, L.a, L.dir, L.c, e.top);
-        P.finish({ kind: e.kind, path: e });
+      path.push(q);
+      const [lx, lz] = F.at(q.s0 + 2, 0);
+      this.finish = { lamp: true, x: lx, z: lz, y: q.top, hw: 3.2, h: 5 };
+      const Q = this.piece('quaylamp', q.s0 + 2, 0);
+      Q.lamp(q.s0 + 2, -0.4, q.top, 3.2);
+      // the Anvil: a flat rock under the crane rail
+      Q.rock(q.s0 + 3.5, q.s0 + 5.5, 4, 6.5, q.top - 1, q.top + 0.5);
+      Q.finish({ kind: 'fishquay' });
+      if (S && PA.KitIron) {
+        const K = PA.KitIron;
+        for (const [k, t] of [[0, -16], [1, 13], [2, 26]]) {
+          const o = K.build('wagon', PA.hashInt(T.seed, 0x3a9 + k), { type: k === 1 ? 'open' : 'flat' }), [x, z] = F.at(q.s0 + 4, t);
+          for (const R of K.drafts(o, T, K.frame(x, z, q.top, [F.b[0], F.b[1]]), PA.hashInt(T.seed, 0x3b0 + k))) { R.harbour = { kind: 'wagon' }; this.pieces.push(R); }
+        }
       }
-      // a lighthouse on a rock off to one side, its lamp lit
-      const side = r.sign(), ls = -100 + r.range(-6, 6), lt = side * snap(r.range(16, 22)), P = this.piece('lighthouse', ls, lt);
-      const lf = floor(ls - 5, ls + 5, lt - 5, lt + 5);
+      // a lighthouse on a rock off to one side of the line, its electric lantern lit
+      const r = this.r, side = r.sign(), ls = (AT.pier + AT.quay) / 2 - 25 + r.range(-6, 6), lt = side * snap(r.range(17, 22)), P = this.piece('lighthouse', ls, lt);
+      const lf = Math.min(-1, F.span(ls - 5, ls + 5, lt - 5, lt + 5)[0] - 1);
       this.stack(P, { s0: ls - 3, s1: ls + 3, t0: lt - 3, t1: lt + 3, top: 2 }, lf, false);
-      for (let y = 2; y < 15; y += 0.25) {
-        const w = 2 - (y - 2) * 0.04;
-        P.stone(snap(ls - w), snap(ls + w), snap(lt - w), snap(lt + w), y, y + 0.25);
-      }
+      for (let y = 2; y < 15; y += 0.25) { const w = 2 - (y - 2) * 0.04; P.stone(snap(ls - w), snap(ls + w), snap(lt - w), snap(lt + w), y, y + 0.25); }
       P.air(ls - 1, ls + 1, lt - 1, lt + 1, 14, 15);
-      const [lx, lz] = this.F.at(ls, lt);
-      P.D.props.push({ type: 'beacon', x: lx, y: 14.5, z: lz, s: 1.3, h: 20 });
-      P.finish();
-      this.area(ls - 5, ls + 5, lt - 5, lt + 5);
+      const [hx, hz] = F.at(ls, lt);
+      P.D.props.push({ type: 'beacon', x: hx, y: 14.5, z: hz, s: 1.3, h: 20 });
+      P.finish({ kind: 'lighthouse' });
+      this.lighthouse = { x: hx, z: hz, y: 2, s: ls, t: lt };
+      this.area(AT.pier - 6, q.s0, -80, 80);
+      this.area(q.s0, q.s1, q.t0, q.t1);
     }
-
-    // where the ladders out of the sea go up a top on the line: both sides (not a sea wall's), a few metres apart and
-    // clear of the walls across the breakwater; and up the quay's face either side of the jetty
-    ladders(e) {
-      const out = [], mid = (e.s0 + e.s1) / 2;
-      if (e.kind === 'quay') {
-        const dk = this.path[this.path.length - 2];
-        for (const t of [-10, -6, -2.75, 2.75, 6, 10]) if (!(dk && dk.kind === 'deck' && dk.s1 > e.s0 - 0.5 && t > dk.t0 - 1 && t < dk.t1 + 1)) out.push({ axis: 's', a: e.s0, dir: -1, c: t });
-      } else {
-        const len = e.s1 - e.s0, n = len < 4.5 ? 1 : Math.ceil((len - 1.5) / 5) + 1, at = [];
-        for (let i = 0; i < n; i++) at.push(n === 1 ? mid : snap(e.s0 + 0.75 + ((len - 1.5) * i) / (n - 1)));
-        for (let c of at) {
-          for (const w of e.walls || []) if (c > w.s - 0.6 && c < w.s + 1.1) c = c < w.s + 0.25 ? w.s - 0.75 : w.s + 1.25;
-          c = clamp(c, e.s0 + 0.5, e.s1 - 0.5);
-          for (const dir of [-1, 1]) if (!(e.kind === 'run' && dir === e.side)) out.push({ axis: 't', a: dir < 0 ? e.t0 : e.t1, dir, c });
+    // the sea's zones made (a slice at a time) and their pieces handed to the sites they stand in, once any rectangle
+    // near them is wanted
+    *warm(x0, z0, x1, z1) {
+      if (!this.sea || this.seaBuilt || !this.overlaps({ x0, z0, x1, z1 }, 0)) return;
+      while (!this.sea.step(4)) yield;
+      if (this.seaBuilt || this.seaBuilding) { while (!this.seaBuilt) yield; return; }
+      this.seaBuilding = true;
+      const T = this.T, K = PA.KitIron, add = (R, kind) => { R.harbour = { kind }; this.pieces.push(R); this.index(R); };
+      const made = [];
+      for (const res of this.sea.all()) for (const R of yield* PA.Zones.emitG(res, T)) made.push([R, 'zone']);
+      for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }
+      // the sea floor dredged to four metres and more under everything in the sea's zones
+      const F = this.F, cut = new Map();
+      let nb = 0;
+      for (const res of this.sea.all()) for (const b of res.inst.boxes) {
+        if (!(++nb & 63)) yield;
+        for (let x = Math.floor(b.a[0] / 2) * 2 - 6; x <= b.a[3] + 6; x += 2) for (let z = Math.floor(b.a[2] / 2) * 2 - 6; z <= b.a[5] + 6; z += 2) {
+          const key = x + ',' + z;
+          if (cut.has(key) || F.s(x + 1, z + 1) > PA.SeaZones.AT.quay - 0.5) continue;
+          cut.set(key, true);
         }
       }
-      // (only where there is sea to swim in at its foot)
-      e.ladders = out.filter((L) => (L.axis === 's' ? this.F.g(L.a + L.dir, L.c) : this.F.g(L.c, L.a + L.dir)) < -0.5);
+      const sites = new Map();
+      for (const key of cut.keys()) {
+        if (!(++nb & 63)) yield;
+        const [x, z] = key.split(',').map(Number), g = T.height(x + 1, z + 1);
+        if (g < -4.75) continue;
+        const sk = Math.floor(x / SITE) + ',' + Math.floor(z / SITE);
+        if (!sites.has(sk)) { const D = new Draft(T, PA.hashInt(T.seed, 0xd7e + sites.size), x, z); D.kind = 'dredge'; sites.set(sk, D); }
+        sites.get(sk).put(x, x + 2, -4.75, qu(Math.max(g, 0) + 0.5), z, z + 2, AIR, false);
+      }
+      for (const D of sites.values()) { yield; const R = D.finish(); if (R) made.push([R, 'dredge']); }
+      for (const [R, kind] of made) add(R, kind);
+      this.seaBuilt = true;
+    }
+    // the tops of the sea's routes ahead of (x, z), nearest first, up to 60 m on (once the sea is made)
+    ahead(x, z) {
+      if (!this.seaBuilt) return [];
+      if (!this.tops) {
+        this.tops = [];
+        for (const res of this.sea.all()) for (const p of res.route.parts) if (p.kind !== 'exit') { const L = p.m.landing, Fp = p.F || p.m.F; this.tops.push(Fp.at((L.s0 + L.s1) / 2, L.t || 0)); }
+      }
+      const s = this.F.s(x, z);
+      return this.tops.filter((q) => { const d = this.F.s(...q) - s; return d > -2 && d < 60 && Math.hypot(q[0] - x, q[1] - z) < 70; }).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
+    }
+    index(R) {
+      const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE);
+      if (!this.bySite.has(key)) this.bySite.set(key, []);
+      this.bySite.get(key).push(R);
+    }
+    // the sea's landmarks and its fork, as the far layer takes them: the lighthouse beside the line, and from the
+    // Guard's deck, the object each way on is announced by
+    lands() {
+      if (!this.sea || !PA.Land) return { anchors: [], forks: [] };
+      const D = this.sea.deckAt(), [ex, ez] = D.c, lh = this.lighthouse;
+      const out = [{ id: 'anchor.line', zone: 'line', cls: 'tall-thin', x: lh.x, z: lh.z, y: 2, h: 13, axis: Math.abs(this.F.a[0]) > 0.5 ? 'z' : 'x', forks: [], glow: 'arc', seed: PA.hashInt(this.T.seed, 0x11) }];
+      const fork = { id: 'guard', x: ex, y: D.y + 1.62, z: ez, opts: [] };
+      for (const A of this.sea.anchors) {
+        const b = A.obj.bbox, [x, z] = A.F.at((b.s0 + b.s1) / 2, (b.t0 + b.t1) / 2);
+        out.push({ id: 'anchor.' + A.place, zone: A.place, cls: A.cls, x, z, y: 0, h: b.y1, solids: A.solids, glows: A.obj.lamps.map((l) => { const [gx, gz] = A.F.at(l.s, l.t); return { x: gx, y: l.y, z: gz, light: l.light, s: l.light === 'riding' ? 1.2 : 2.2 }; }), forks: ['guard'], seed: PA.hashInt(this.T.seed, PA.hashStr(A.place)) });
+        fork.opts.push('anchor.' + A.place);
+      }
+      return { anchors: out, forks: [fork] };
     }
 
-    // A gap too wide to jump, with a wall along one side of it to run along: the top before it level beside the wall for
-    // four and a half metres, the wall from four metres before the gap to three past it, and the top after it level
-    // with the one before.
-    wallrun(add, gap, top, setT, getT, mat) {
-      const r = this.r, side = r.sign(), w = snap(r.range(4.5, 5)), y = qz(top()), t = snap(clamp(getT() + r.range(-1, 1), -5, 5));
-      setT(t);
-      // the wall's inner face at tw: the tops run up to it, a body runs a hand's width off it
-      const width = 2.5, tw = t + side * (width / 2);
-      const a = add('run', 6, width, y, { side, tw, wall: true, mat });
-      gap(w);
-      const b = add('run', snap(r.range(5.5, 7)), width, y, { side, tw, landing: true, mat });
-      a.gap = w; a.next = b; b.prev = a;
-      a.wallS0 = a.s1 - 4; a.wallS1 = b.s0 + 3; a.wallTop = y + r.pick([2.5, 2.75, 3]);
-    }
-    runway(P, e, fl) {
-      // a deck of wood on posts; the wall beside it, of stone or of the rock
-      this.deck(P, e, fl, e.wall ? 'broken' : e.landing ? 'start' : '');
-      if (e.wall) {
-        const out = e.side, t0 = out > 0 ? e.tw : e.tw - 1, t1 = out > 0 ? e.tw + 1 : e.tw;
-        // (the far side and the ends ragged; the face run along straight)
-        for (let s = e.wallS0; s < e.wallS1 - 1e-6; s += XZ) {
-          const end = Math.min(s - e.wallS0, e.wallS1 - s - XZ), lo = Math.min(-1, this.F.g(s, (t0 + t1) / 2) - 1);
-          const h = e.wallTop - (end < 1 ? (1 - end) * 0.75 : 0) + (P.r.chance(0.3) ? 0.25 : 0);
-          const thick = 1 + 0.5 * (P.r.next() < 0.4 ? 1 : 0);
-          const a = out > 0 ? t0 : t1 - thick, b = out > 0 ? t0 + thick : t1;
-          if (e.mat === 'rock') P.rock(s, s + XZ, a, b, lo, qz(h)); else P.stone(s, s + XZ, a, b, lo, qz(h));
-        }
-      }
-    }
-    // a deck of planks on posts down to the sea floor (how: 'broken' leaves posts standing on past its end)
-    deck(P, e, fl, how) {
-      const y = e.top;
-      for (let s = e.s0; s < e.s1 - 1e-6; s += 1) P.wood(s, Math.min(s + 1, e.s1), e.t0, e.t1, y - 0.2, y);
-      // two stringers under the planks, posts under them every two metres
-      for (const tt of [e.t0 + 0.15, e.t1 - 0.4]) P.wood(e.s0, e.s1, tt, tt + 0.25, y - 0.45, y - 0.2);
-      for (let s = e.s0 + 0.2; s < e.s1; s += 2) for (const tt of [e.t0 + 0.15, e.t1 - 0.4]) P.wood(s, s + 0.25, tt, tt + 0.25, fl + 0.5, y - 0.45, 'post');
-      if (how === 'broken') for (let s = e.s1 + 1.2; s < e.s1 + 3; s += 1.7) P.wood(s, s + 0.25, e.t0 + 0.15, e.t0 + 0.4, fl + 0.5, y - 1.3 - P.r.range(0, 0.8), 'post');
-      if (e.kind === 'deck' && e.s1 - e.s0 >= 5 && P.r.chance(0.7)) P.lamp(e.s1 - 0.6, e.t0 + 0.2, y, 2.4);
-    }
     // a rock standing out of the sea, its top flat for landing on, its sides flaring out into the water below
     stack(P, e, fl, sheer) {
       const W = P.r, wob = new Map(), k = (i, j) => { const key = i * 977 + j; if (!wob.has(key)) wob.set(key, W.next()); return wob.get(key); };
@@ -487,5 +469,14 @@
     return own.concat(rest);
   };
 
+  // (over the sea and the town, where zones are laid, there is no broken ledge and no course to look for)
+  const atSea = (T, si, sj) => { const H = T.harbour, x = (si + 0.5) * SITE, z = (sj + 0.5) * SITE; return !!(H && H.sea && H.F.s(x, z) < (H.sF || 60) + SITE && Math.abs(H.F.t(x, z)) < 170); };
+  for (const m of ['ledge', 'course']) {
+    const f = Ruins.prototype[m];
+    if (f) Ruins.prototype[m] = function (si, sj, seed) { return atSea(this.T, si, sj) ? null : f.call(this, si, sj, seed); };
+  }
+  // (nor the courses round a site at sea to keep clear of)
+  const wc = Ruins.prototype.warmCourse;
+  if (wc) Ruins.prototype.warmCourse = function* (si, sj) { if (atSea(this.T, si, sj)) { this.courseAt(si, sj); return; } yield* wc.call(this, si, sj); };
   PA.Harbour = Harbour;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

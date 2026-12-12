@@ -6,11 +6,11 @@
 //   mutation:  what a careless dresser might do, each caught: a cube planted beside a ladder of holds (a way round the
 //              climb), a box flush against a lip (the hold gone), a bar built solid (walked along), a box of the way
 //              decayed (the way broken);
-//   shoals:    today's harbour shoals, pier head to quay, connected by the inner moves alone (no swimming).
+//   the line:  the Long Line's legs and the Guard, pier head to deck, connected by the inner moves alone (no swimming).
 // usage: node test/t_zcheck.js [seeds]   VERBOSE=1 for every report
 const path = require('path');
 const { PA } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'prims', 'zcheck']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const P = PA.Prims, Z = PA.ZCheck;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026];
 const VERBOSE = !!process.env.VERBOSE;
@@ -190,30 +190,14 @@ const box = (a, role) => ({ a, kind: 'solid', role: role || 'top' });
 
 // ------------------------------------------------------------ the shoals
 // today's harbour: its pieces as boxes (cells of stone and rock, wood and rungs as they are), the pier head to the quay
-function shoals(seed) {
-  const T = new PA.TerrainD(seed), H = T.harbour, Fh = H.F, boxes = [], extras = [];
-  for (const R of H.pieces.filter((R) => ['deck', 'rock', 'run', 'stack', 'breakwater', 'quay'].includes(R.harbour.kind))) {
-    extras.push(...R.extras);
-    const b = R.bb;
-    if (!b) continue;
-    const ni = b.i1 - b.i0 + 1, nj = b.j1 - b.j0 + 1;
-    for (let jj = 0; jj < nj; jj++) for (let ii = 0; ii < ni; ii++) {
-      let k0 = null;
-      for (let k = b.k0; k <= b.k1 + 1; k++) {
-        const v = k <= b.k1 ? R.occ[((k - b.k0) * nj + jj) * ni + ii] : 0, solid = v === 1 || v >= 4;
-        if (solid && k0 === null) k0 = k;
-        if (!solid && k0 !== null) { boxes.push(box([(b.i0 + ii) * 0.5, k0 * 0.25, (b.j0 + jj) * 0.5, (b.i0 + ii + 1) * 0.5, k * 0.25, (b.j0 + jj + 1) * 0.5], 'stone')); k0 = null; }
-      }
-    }
-  }
-  const at = (e) => { const [x, z] = Fh.at((e.s0 + e.s1) / 2, (e.t0 + e.t1) / 2); return [x, e.top, z]; };
-  return { inst: { boxes, extras, water: 0, ports: { in: at(H.path[0]), outs: [at(H.path[H.path.length - 1])] } }, H, at };
-}
+// the Long Line's legs and the Guard joined into one instance: the pier head to the Guard's deck
 for (const seed of SEEDS) {
-  const t1 = Date.now(), { inst, H, at } = shoals(seed), r = Z.check(inst, { only: ['Z1'] }), G = r.G;
-  const dry = G.reach([G.at(inst.ports.in)], false, ['Sw']), steps = H.path.map((e) => G.at(at(e)));
-  check(seed + ': zcheck connects the shoals, pier head to quay (' + r.stats.patches + ' patches, ' + r.stats.edges + ' edges, ' + r.stats.ms + ' ms)', r.ok, r.failures);
-  check(seed + ': and without swimming, by way of every top of the line', steps.every((p) => p >= 0 && dry[p]), H.path.map((e, k) => e.kind + (dry[steps[k]] ? '' : '!')).join(' '));
+  const t1 = Date.now(), T = new PA.TerrainD(seed), S = T.harbour.sea.finish(), zs = [...S.legs, S.zones.guard];
+  const inst = { boxes: zs.flatMap((z) => z.greybox.boxes), extras: [], water: 0, ports: { in: zs[0].greybox.ports.in, outs: [S.zones.guard.greybox.ports.outs[0]] } };
+  const r = Z.check(inst, { only: ['Z1'] }), G = r.G, dry = G.reach([G.at(inst.ports.in)], false, ['Sw']);
+  const steps = zs.map((z) => G.at(z.greybox.ports.outs[0]));
+  check(seed + ': zcheck connects the Long Line, pier head to the Guard (' + r.stats.patches + ' patches, ' + r.stats.edges + ' edges, ' + r.stats.ms + ' ms)', r.ok, r.failures);
+  check(seed + ': and without swimming, by way of the end of every leg', steps.every((p) => p >= 0 && dry[p]), zs.map((z, k) => z.spec.id + (dry[steps[k]] ? '' : '!')).join(' '));
   if (VERBOSE) console.log('  ', seed, ((Date.now() - t1) / 1000).toFixed(1), 's');
 }
 
