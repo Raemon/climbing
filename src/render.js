@@ -171,9 +171,9 @@
   const STONE_SHADES = [[1, 1], [1.15, 0.65], [0.85, 1.15], [0.7, 0.9], [1.25, 0.45], [0.95, 1.3], [1.05, 0.8], [0.8, 0.6]];
   const shade = (c, v, s) => { const l = lum(c); return c.map((x) => Math.max(0, (l + (x - l) * s) * v)); };
   // a material cell's colour (linear) and shading kind, by cell value
-  let MC = null;
+  let MC = null, MERA = null;
   const matCol = (v) => {
-    if (!MC) MC = PA.MATS.flatMap((m) => m.tones.map((t) => ({ c: LIN(PA.hex(t)), k: m.k })));
+    if (!MC) { const em = (PA.eraMats && MERA && PA.eraMats(MERA)) || {}; MC = PA.MATS.flatMap((m) => (em[m.id] || m.tones).map((t) => ({ c: LIN(PA.hex(t)), k: m.k }))); }
     return MC[v - 12] || MC[0];
   };
 
@@ -859,6 +859,7 @@
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
       if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); this.lands = null; }
       this.T = T;
+      if ((T.era || null) !== MERA) { MERA = T.era || null; MC = null; }
       PA.Rock.placeMountain(this.U, T);
       const it = this.farGeo(T, 8);
       let r; while (!(r = it.next()).done);
@@ -1162,6 +1163,7 @@
           case 'char': return [0.03, 0.026, 0.022];
           case 'dark': return this.tone(L.wall, -0.5, 0.2, 0.3);
           case 'leaf': return LIN(PA.hex([0x46602e, 0x56703a, 0x3c5428][i % 3]));
+          case 'bronze': return LIN(PA.hex([0x5f8a74, 0x4e7a64, 0x6a947c][i % 3]));
           case 'bloom': return LIN(PA.hex([0xb0508a, 0x9a4a7a, 0xc0609a][i % 3]));
           default: return this.tone(L.wall, 0.15, 0.3, (i % 5) / 5);
         }
@@ -1184,7 +1186,7 @@
 
     // ------------------------------------------------------------------ the tower (tower.js): brick and iron
     towerBox(b, geo, h) {
-      const K = PA.Rock.K, c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), k = 0.9 + 0.2 * h, brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
+      const K = PA.Rock.K, c = LIN(PA.hex(PA.Tower.colors(this.T && this.T.era)[b.mat] || 0x3b3936)), k = 0.9 + 0.2 * h, brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
       geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, [c[0] * k, c[1] * k, c[2] * k], [b.mat === 'glass' ? 0.45 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, h]);
     }
     // the tower from afar, by section, in the landmark layer's material (its mist relief, and left out where the tower
@@ -1198,7 +1200,7 @@
       for (const part of TS.far()) for (const hz of part.haze ? [0, part.haze] : [0]) {
         const geo = new PA.Rock.Geo(), K = PA.Rock.K;
         for (const b of part.boxes) {
-          const c = LIN(PA.hex(PA.Tower.COLORS[b.mat] || 0x3b3936)), brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
+          const c = LIN(PA.hex(PA.Tower.colors(this.T && this.T.era)[b.mat] || 0x3b3936)), brick = b.mat === 'brick' || b.mat === 'soot' || b.mat === 'stone';
           geo.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, c.map((v, k) => lerp(v, haze[k], hz)), [b.mat === 'glass' ? 0.45 : 0, brick ? K.stone : b.mat === 'glass' ? K.glass : K.rope, 0, 0.5]);
         }
         if (!geo.nv) continue;

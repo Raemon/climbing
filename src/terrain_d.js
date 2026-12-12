@@ -113,10 +113,10 @@
 
     placeAt(x, y, z) {
       const p = this.stretchAt(x, y, z);
-      const iron = this.harbour && this.harbour.era === 'I';
-      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? 'h_I_shoals' : 'shoals';
-      if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? 'h_I_town' : 'h_I_harbour';
-      return iron && NAME[p] === 'h_hollows' ? 'h_I_hollows' : NAME[p] || p;
+      const e = this.harbour && this.harbour.era, iron = e === 'I' || e === 'R', h = 'h_' + e + '_';
+      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? h + 'shoals' : 'shoals';
+      if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? h + 'town' : h + 'harbour';
+      return iron && NAME[p] === 'h_hollows' ? h + 'hollows' : NAME[p] || p;
     }
     // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
     stretchAt(x, y, z) {

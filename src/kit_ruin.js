@@ -14,6 +14,8 @@
     return (a + (b - a) * fu) * (1 - fv) + (d + (e - d) * fu) * fv;
   }
   // how much comes down: [share of the ground decayed, deepest as a share of the column, least in metres, moss]
+  // (and per place, how hard its works came down and how green it went: the gardens and woods gone wild, the lid bare)
+  const GROW = { gardens: [0.55, 0.45, 0.5, 0.85, 0.8], woods: [0.6, 0.5, 0.5, 0.9, 0.8], rifts: [0.45, 0.4, 0.5, 0.4, 0.4], incline: [0.5, 0.5, 0.75, 0.45, 0.5], chute: [0.5, 0.45, 0.5, 0.5, 0.5], lid: [0.3, 0.3, 0.5, 0.2, 0.2] };
   const PROF = { any: [0.4, 0.4, 0.5, 0.35], hull: [0.5, 0.55, 0.75, 0.2], house: [0.85, 0.55, 1.25, 0.5], mark: [0.35, 0.2, 0.5, 0.3], cells: [0.45, 0.45, 0.5, 0.45], none: [0, 0, 0, 0.2] };
   const KIND = {
     house: ['warehouse', 'tenement', 'cabin', 'shed', 'nave', 'windinghouse', 'crusher', 'cuttingshed'],
@@ -76,7 +78,7 @@
 
   // ------------------------------------------------------------ a layer of cells, come down (claim.js Cells)
   function decay(cells, salt, prof) {
-    const P = PROF[prof || 'cells'], cols = new Map();
+    const P = Array.isArray(prof) ? prof : PROF[prof || 'cells'], cols = new Map();
     for (const [key, e] of cells.c) { const ck = e.i + ',' + e.j; if (!cols.has(ck)) cols.set(ck, []); cols.get(ck).push([key, e]); }
     for (const col of cols.values()) {
       const e0 = col[0][1], x = (e0.i + 0.5) * XZ, z = (e0.j + 0.5) * XZ;
@@ -111,30 +113,43 @@
     prop({ type: 'bits', x, y, z, settle: false, decorHigh: true, parts });
   }
   // a zone's route overgrown: weeds on some of its tops' corners, ivy down some of its faces
-  function overgrow(prop, route, salt) {
+  function overgrow(prop, route, salt, green) {
+    const gw = green === undefined ? 0.45 : green;
     let n = 0;
     for (const p of route.parts) for (const b of p.m.boxes) {
       if (b.kind === 'thin') continue;
       const a = b.a, w = a[3] - a[0], d = a[5] - a[2];
       if (w < 1 || d < 1) continue;
       const s = PA.hashInt(salt, n++);
-      if (h01(n, 1, salt) < 0.45) weeds(prop, a[0] + 0.3 + h01(n, 2, s) * (w - 0.6), a[4], h01(n, 3, s) < 0.5 ? a[2] + 0.25 : a[5] - 0.25, 0.8, s);
-      if (a[4] - a[1] > 2 && h01(n, 4, salt) < 0.4) { const side = h01(n, 5, s) < 0.5; ivy(prop, side ? a[0] - 0.02 : (a[0] + a[3]) / 2, a[4] - 0.1, side ? (a[2] + a[5]) / 2 : a[2] - 0.02, side ? [-1, 0] : [0, -1], Math.min(a[4] - a[1], 2 + h01(n, 6, s) * 4), s); }
+      if (h01(n, 1, salt) < gw) weeds(prop, a[0] + 0.3 + h01(n, 2, s) * (w - 0.6), a[4], h01(n, 3, s) < 0.5 ? a[2] + 0.25 : a[5] - 0.25, 0.8, s);
+      if (a[4] - a[1] > 2 && h01(n, 4, salt) < gw * 0.9) { const side = h01(n, 5, s) < 0.5; ivy(prop, side ? a[0] - 0.02 : (a[0] + a[3]) / 2, a[4] - 0.1, side ? (a[2] + a[5]) / 2 : a[2] - 0.02, side ? [-1, 0] : [0, -1], Math.min(a[4] - a[1], 2 + h01(n, 6, s) * 4), s); }
     }
+  }
+
+  // the Guard's shift bell, down off its deckhouse: on its side at the back of the deck, cracked up its lip
+  function bell(prop, route, r) {
+    const dk = route.parts.find((p) => p.role === 'out');
+    if (!dk) return;
+    const L = dk.m.landing, F = dk.F || dk.m.F, side = r.sign(), [x, z] = F.at(L.s0 + 1.5, (L.t || 0) + side * ((L.w || 4) / 2 - 1)), u = [F.d[0], 0, F.d[1]], parts = [];
+    for (let k = 0; k < 6; k++) { const a = k * 0.16, w = 0.32 + k * 0.07; parts.push({ k: 'rock', a: [u[0] * a - w, w * 0.8 - w, u[2] * a - w], b: [u[0] * (a + 0.17) + w, w * 0.8 + w * 0.6, u[2] * (a + 0.17) + w], m: 'bronze' }); }
+    parts.push({ k: 'sheet', c: [u[0] * 0.9, 0.55, u[2] * 0.9], u: [0, 1, 0], v: [-u[2], 0, u[0]], hu: 0.3, hv: 0.03, t: 0.02, m: 'char', upright: true });
+    parts.push({ k: 'pole', a: [-u[0] * 0.1, 0.55, -u[2] * 0.1], b: [-u[0] * 0.5, 0.5, -u[2] * 0.5], r: 0.06, m: 'iron' });
+    prop({ type: 'bits', x, y: L.y, z, settle: false, decorHigh: true, parts });
   }
 
   // ------------------------------------------------------------ an Iron zone kit, in Ruin
   const wrapped = new WeakMap();
-  function wrap(K) {
+  function wrap(K, place) {
     if (!K || K.greybox) return K;
     if (wrapped.has(K)) return wrapped.get(K);
+    const g = GROW[place], P = g ? g.slice(0, 4) : PROF.cells, green = g ? g[4] : 0.45;
     const R = {
       objects: K.objects || {}, weight: K.weight,
-      ruin: (cells, id, seed) => decay(cells, PA.hashInt(seed >>> 0, PA.hashStr(id || 'dress'))),
+      ruin: (cells, id, seed) => decay(cells, PA.hashInt(seed >>> 0, PA.hashStr(id || 'dress')), P),
       dress: (ctx) => {
         const c = Object.assign({}, ctx, { prop: (p) => { const q = quiet(p); if (q) ctx.prop(q); } });
         if (K.dress) K.dress(c);
-        overgrow(c.prop, ctx.route, ctx.r.int(0, 0x7fffffff));
+        overgrow(c.prop, ctx.route, ctx.r.int(0, 0x7fffffff), green);
       },
     };
     wrapped.set(K, R);
@@ -149,10 +164,11 @@
     }
     res.props = res.props.map(quiet).filter(Boolean);
     overgrow((p) => res.props.push(p), res.route, r.int(0, 0x7fffffff));
+    if (res.spec.id === 'guard') bell((p) => res.props.push(p), res.route, r);
     return res;
   }
 
-  const KitRuin = Object.assign({}, PA.KitIron, { build, anchor, ruin, decay, wrap, reskin, quiet, weeds, ivy, overgrow, vn, PROF, profOf });
+  const KitRuin = Object.assign({}, PA.KitIron, { build, anchor, ruin, decay, cutAt, bell, wrap, reskin, quiet, weeds, ivy, overgrow, vn, PROF, profOf });
   PA.KitRuin = KitRuin;
   // the kit an era builds its objects from
   PA.kitOf = (era) => (era === 'R' ? KitRuin : PA.KitIron);

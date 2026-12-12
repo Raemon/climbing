@@ -28,8 +28,8 @@
 
   class Tower {
     // at: the summit (x, z, and the height of the ground there); ground(x, z): the hill, for the steps up to the foot
-    constructor(seed, at, ground) {
-      this.seed = seed >>> 0; this.x = at.x; this.z = at.z; this.y = qy(at.y); this.ground = ground || (() => this.y - 20);
+    constructor(seed, at, ground, era) {
+      this.era = era || 'I'; this.seed = seed >>> 0; this.x = at.x; this.z = at.z; this.y = qy(at.y); this.ground = ground || (() => this.y - 20);
       for (this.attempt = 0; this.attempt < 24; this.attempt++) { this.grow(); if (!this.problems.length) break; }
     }
 
@@ -388,6 +388,7 @@
         for (const id of [e.a, e.b]) { const b = this.nodes[id].box; b.sides = (b.sides === undefined ? 15 : b.sides) & keep; }
       }
       this.dress();
+      if (this.era === 'R') this.fall();
       this.check();
       if (!this.problems.length) this.verify();
     }
@@ -431,6 +432,20 @@
         this.edges.push({ id: this.edges.length, v: 'miss', p: ny - A.y1, a: e.a, b: id, sec: e.sec, k: e.k, lat: l });
         e.net = id;
       }
+    }
+
+    // in Ruin: the ordinary tower's shaft come down column by column, its top broken off; the iron rusted, the rest
+    // drifting apart as ever (what the way is laid among only: it holds nothing and sheds a body)
+    fall() {
+      const salt = PA.hashInt(this.seed, 0x2a7), P = [0.75, 0.7, 1.5, 0], top = this.secs[1].y1;
+      this.boxes = this.boxes.filter((b) => {
+        if (b.role !== 'body' || b.sec > 1 || b.thin) return true;
+        const c = PA.KitRuin.cutAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, this.y, top, P, salt);
+        if (c === null || b.y1 <= c) return true;
+        if (b.y0 >= c - 0.25) return false;
+        b.y1 = c;
+        return true;
+      });
     }
 
     // ------------------------------------------------------------------ what the way is laid on and among
@@ -725,13 +740,13 @@
     constructor(region) {
       const T = region.T, S = T.summit;
       this.R = region;
-      this.tower = new Tower(PA.hashInt(region.seed, 0x7077), { x: S.x, y: S.y, z: S.z }, (x, z) => T.height(x, z));
+      this.tower = new Tower(PA.hashInt(region.seed, 0x7077), { x: S.x, y: S.y, z: S.z }, (x, z) => T.height(x, z), T.era);
       this.gate = this.tower.gate; this.foot = this.tower.foot;
       this.lid = T.cloud ? T.cloud.hi : -1e9;
       this.slices = this.tower.slices();
       this.chunks = new Map();
       this.lo = 1e9; this.hi = -1e9;
-      this.place = PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
+      this.place = (T.era === 'R' && PA.PLACES.h_R_tower) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
     }
     wanted(x, y, z) {
       const B = this.tower.bounds, out = [];
@@ -803,6 +818,8 @@
 
   // the Iron colours of what the tower is made of (§10)
   Tower.COLORS = { brick: 0x9b5b46, soot: 0x4a3a33, plate: 0x2d2e31, oxide: 0x7d4535, yellow: 0xb39a55, iron: 0x3b3936, bronze: 0x6f917a, strake: 0x6e3330, glass: 0xe4e8f2, stone: 0x7c7a74, lit: 0xf0c868 };
+  Tower.COLORS_R = Object.assign({}, Tower.COLORS, { brick: 0x8e6452, soot: 0x4e4a40, plate: 0x5a3b2c, oxide: 0x8a4a2e, yellow: 0x9a7a4a, iron: 0x4a3a30, bronze: 0x5f8a74, glass: 0x2a3034, stone: 0x86827a });
+  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : Tower.COLORS);
   Tower.BANDS = BANDS; Tower.SECTIONS = SECTIONS; Tower.CHUNK = CHUNK; Tower.GRIP = GRIP; Tower.PITCH = PITCH; Tower.DIRS = DIRS;
   PA.Tower = Tower;
   PA.TowerStreamer = TowerStreamer;

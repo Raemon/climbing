@@ -22,7 +22,7 @@
   // a place's own kit in an era (spec.kit(era) or spec.kits[era]); in Ruin, its Iron kit come down where it has none of its own
   function kitOf(spec, era) {
     const own = (e) => (spec.kit && spec.kit(e)) || (spec.kits && spec.kits[e]);
-    if (era === 'R' && PA.KitRuin) { const r = own('R'), i = own('I'); if (i && (!r || r === i)) return PA.KitRuin.wrap(i); }
+    if (era === 'R' && PA.KitRuin) { const r = own('R'), i = own('I'); if (i && (!r || r === i)) return PA.KitRuin.wrap(i, spec.id); }
     return own(era) || kit(era);
   }
 

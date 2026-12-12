@@ -643,7 +643,7 @@
       const out = [], D = new PA.Ruins.Draft(this.T, PA.hashStr(L.id), sn(L.x), sn(L.z));
       D.kind = 'landmark';
       if (L.plinth) D.put(L.plinth[0], L.plinth[3], L.plinth[1], L.plinth[4], L.plinth[2], L.plinth[5], cell('brick'), false);
-      if (L.kit && PA.KitIron) out.push(...PA.KitIron.drafts(PA.KitIron.build(L.kit.kind, L.kit.seed, L.kit.P), this.T, PA.KitIron.frame(...L.kit.frame), L.kit.seed));
+      if (L.kit && PA.KitIron) out.push(...PA.KitIron.drafts(PA.kitOf(L.era).build(L.kit.kind, L.kit.seed, L.kit.P, undefined, 'mark'), this.T, PA.KitIron.frame(...L.kit.frame), L.kit.seed));
       else for (const q of L.solids) D.put(q.a[0], q.a[3], q.a[1], q.a[4], q.a[2], q.a[5], cell(q.m === 'brick' || q.m === 'soot' ? q.m : 'plate'), false);
       const R = D.finish();
       return R ? [R, ...out] : out;
