@@ -195,6 +195,8 @@
     // a rubbing band round the deck edge, the deck's own top layer standing out over the side
     for (const q of H.rim) { b.c(q.s, q.s + XZ, -q.w, q.w, deck - YL, deck, 'oxide'); b.c(q.s, q.s + XZ, -q.w - XZ, -q.w, deck - YL, deck, 'black'); b.c(q.s, q.s + XZ, q.w, q.w + XZ, deck - YL, deck, 'black'); }
     for (const s of [0.5, L - 1]) for (const t of [-hw + 0.5, hw - 1]) b.c(s, s + XZ, t, t + XZ, deck, deck + 0.5, 'black');
+    // a hold amidships, its coaming a kerb high, boarded over
+    if (W >= 4) { b.c(1.5, L - 1.5, -hw + 0.5, hw - 0.5, deck, deck + 0.5, 'oxide'); b.c(2, L - 2, -hw + 1, hw - 1, deck + 0.25, deck + 0.5, 'deck'); }
     b.top(0, L, -hw - XZ, hw + XZ, deck, { y1: deck + 0.5, rest: L >= 4 && W >= 4, verbs: L >= 4 && W >= 4 ? ['H', 'LJ', 'rest'] : ['H', 'LJ'] });
     for (const q of [[0, -1], [L, 1]]) b.lip('s', q[0], q[1], -hw, hw, deck, null, { verbs: ['C'] });
     const n = Math.max(1, Math.ceil(L / 8));
@@ -312,6 +314,7 @@
       if (prev) b.pole([prev[0], prev[1] - 0.03, 0], [a, yy - 0.03, 0], 0.03, 'iron');
       prev = [a, yy]; R.hi = a;
     }
+    if (P.ends) for (const s of [-1.5, sn(R.hi) + 0.5]) { b.c(s, s + 1, -0.5, 0.5, -1.5, qy(y + 0.5), 'black'); b.top(s, s + 1, -0.5, 0.5, qy(y + 0.5), { verbs: ['H'] }); }
   };
 
   // a container (6 or 12 m, 2.5 wide, 2.5 or 2.75 tall), its doors on one end, a flat rack 1 m
@@ -472,6 +475,11 @@
     const fcY = H.deckAt(fcS + 0.25) + fc;
     b.top(fcS, L, -hw, hw, fcY, { y1: H.top + fc });
     b.lip('s', fcS, -1, -hw + 0.5, hw - 0.5, fcY, H.deckAt(fcS - 0.25));
+    // a poop aft, a vault above the main deck
+    const pp = sn(L * 0.12), ph = qy(r.range(1, 1.25));
+    for (const q of H.rim) if (q.s < pp && q.w >= XZ) b.c(q.s, q.s + XZ, -q.w, q.w, q.y, q.y + ph, 'black');
+    b.top(0, pp, -hw, hw, H.deckAt(pp - 0.25) + ph, { y1: H.top + ph, verbs: ['H', 'V'] });
+    b.lip('s', pp, 1, -hw + 0.5, hw - 0.5, H.deckAt(pp - 0.25) + ph, H.deckAt(pp + 0.25));
     // the main deck
     const m0 = sn(L * 0.3), m1 = sn(L * 0.68), dY = H.deckAt((m0 + m1) / 2);
     b.top(0, fcS, -hw, hw, dY, { y1: Math.max(...H.rim.filter((q) => q.s < fcS).map((q) => q.y)) + 0.5, verbs: ['H', 'LJ', 'land'] });
@@ -488,6 +496,13 @@
       b.top(a, z, t0, t1, y, { rest: z - a >= 4, verbs: ['H', 'LJ', 'rest'] });
       for (const [axis, e, n, lo, hi] of [['s', z, 1, t0, t1], ['s', a, -1, t0, t1], ['t', t0, -1, a, z], ['t', t1, 1, a, z]]) b.lip(axis, e, n, lo, hi, y, base);
     });
+    // lifeboats in chocks either side of the second tier, davits over them
+    for (const k of [-1, 1]) {
+      const a = m0 + 1.5, t0 = k < 0 ? -hw + 1 : hw - 2;
+      b.c(a, a + 4, t0, t0 + 1, ys[0], ys[0] + 0.25, 'iron'); b.c(a + 0.5, a + 3.5, t0, t0 + 1, ys[0] + 0.25, ys[0] + 0.75, 'pale');
+      b.top(a, a + 4, t0, t0 + 1, ys[0], { y1: ys[0] + 0.75, verbs: ['kerb'] });
+      for (const ds of [0.75, 3.25]) b.pole([a + ds, ys[0], t0 + 0.5 - k * 0.4], [a + ds, ys[0] + 2, t0 + 0.5 + k * 0.2], 0.05, 'iron');
+    }
     // the bridge wings out to her sides, open underneath
     const bz = m1 - 1.5, by = ys[2];
     b.c(bz - 1.5, bz, -hw, -hw + 1.5, by - 0.5, by, 'pale'); b.c(bz - 1.5, bz, hw - 1.5, hw, by - 0.5, by, 'pale');
@@ -501,7 +516,7 @@
       b.lamp(ms + 0.25, top + 0.2, 0.25, 'riding');
     }
     // hatches fore and aft: coamings to vault
-    for (const [a, z] of [[m1 + 1, sn(Math.min(L * 0.8, m1 + 3.5))], [sn(L * 0.12), sn(L * 0.18)]]) {
+    for (const [a, z] of [[m1 + 1, sn(Math.min(L * 0.8, m1 + 3.5))], [pp + 1, sn(Math.max(pp + 3, L * 0.22))]]) {
       const hy = H.deckAt((a + z) / 2), hc = qy(r.range(0.75, 1.25));
       b.c(a, z, -1.5, 1.5, hy, hy + hc, 'oxide');
       b.top(a, z, -1.5, 1.5, hy + hc, { verbs: ['H', 'V'] });
@@ -568,6 +583,7 @@
     const rise = [0.5, 0.75, 1].filter((v) => v >= first).concat([1]).find((v) => Math.ceil((D - 2.9) / v) <= most) || 1;
     const steps = Math.ceil((D - 2.9) / rise), tread = Math.max(XZ, Math.min(P.tread || 1, Math.floor((hw - 2) / steps / XZ) * XZ));
     const f = hw - steps * tread, yi = (i) => qy(floor + i * rise), ys = yi(steps);
+    b.a(0, L + 3, -hw, hw, floor, cope + 3);
     // the floor, the altars (a step in every rise up the sides and the head), sheer from the last to the coping
     b.c(-rim, L, -hw - rim, hw + rim, -1.5, floor, 'stone');
     for (let i = 1; i <= steps; i++) {
@@ -961,7 +977,7 @@
   }
 
   // into Drafts (ruins.js): one per 24 m site its boxes' centres fall in, so no piece reaches far from its site
-  function drafts(o, T, F, seed) {
+  function drafts(o, T, F, seed, floor) {
     const out = new Map(), D = (x, z) => {
       const key = Math.floor(x / SITE) + ',' + Math.floor(z / SITE);
       if (!out.has(key)) { const d = new PA.Ruins.Draft(T, PA.hashInt(seed, out.size), x, z); d.kind = 'iron-' + o.kind; out.set(key, d); }
@@ -975,6 +991,18 @@
     }
     const first = D(F.x, F.z);
     first.props.push(...bits(o, F));
+    // what stands in the sea stands on piles down to its floor (rock left hanging in the water is not kept)
+    if (o.sea) {
+      const ground = floor || ((x, z) => T.height(x, z)), low = new Map();
+      for (const q of o.boxes) if (q.k === 'c' && q.y0 < 0.5) {
+        const key = Math.floor(q.s0 / 4) + ',' + Math.floor(q.t0 / 4), p = low.get(key);
+        if (!p || q.y0 < p.y0) low.set(key, q);
+      }
+      for (const q of low.values()) {
+        const R = F.rect(q.s0, q.s0 + XZ, q.t0, q.t0 + XZ), g = ground((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2);
+        if (g < F.y + q.y0) D((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2).put(R.x0, R.x1, qy(g - 1), F.y + q.y0, R.z0, R.z1, cellOf('black'), false);
+      }
+    }
     // the air a cell box cuts only reaches cells drawn in the same draft: cut what was drawn in the others too
     for (const q of o.boxes) if (q.k === 'a') { const R = F.rect(q.s0, q.s1, q.t0, q.t1); for (const d of out.values()) d.put(R.x0, R.x1, F.y + q.y0, F.y + q.y1, R.z0, R.z1, PA.Ruins.AIR, false); }
     return [...out.values()].map((d) => d.finish()).filter(Boolean);
@@ -1024,27 +1052,28 @@
     const rows = [
       { t: side * 34, y: 0, kinds: ['lighter', 'coaster', 'hulk', 'pontoon', 'buoy', 'chain', 'ship', 'fins', 'piles', 'fender', 'slipway'] },
       { t: side * 74, y: 0, kinds: ['floatdock', 'caisson', 'containers', 'gantry', 'hammerhead'] },
-      { t: side * 120, y: 2, kinds: ['graving', 'keelhull', 'staging', 'halfhull', 'toppled', 'shed', 'wagon', 'cabin', 'mast', 'bollard', 'gangway', 'plates', 'crates', 'warehouse', 'tenement'] },
+      { t: side * 116, y: 2, kinds: ['graving', 'keelhull', 'staging', 'halfhull', 'toppled', 'shed', 'wagon', 'cabin', 'mast'] },
+      { t: -side * 40, y: 2, kinds: ['bollard', 'gangway', 'plates', 'crates', 'warehouse', 'tenement'] },
     ];
     const placed = [];
     for (const row of rows) {
-      let s = -250;
+      let s = -150;
       row.kinds.forEach((kind, i) => {
-        const P = kind === 'warehouse' ? { L: 30 } : kind === 'containers' ? { bays: 2, rows: 3, len: 6 } : {};
+        const P = kind === 'warehouse' ? { L: 30 } : kind === 'containers' ? { bays: 2, rows: 3, len: 6 } : kind === 'chain' ? { ends: true } : {};
         const o = build(kind, PA.hashInt(seed, i * 31 + row.t), P);
-        const bb = o.bbox, t = row.t - (bb.t0 + bb.t1) / 2, s0 = s - bb.s0;
-        const Fo = frame(...F.at(s0, t), row.y, F.a);
+        const bb = o.bbox, t = row.t - (bb.t0 + bb.t1) / 2, s0 = s - bb.s1, sunk = kind === 'graving' ? bb.y1 - 0.5 : 0;
+        const Fo = frame(...F.at(s0, t), row.y - sunk, F.a);
         if (row.y > 0) {
-          const P2 = new PA.Ruins.Draft(T, PA.hashInt(seed, 0x9a + i), ...Fo.at((bb.s0 + bb.s1) / 2, (bb.t0 + bb.t1) / 2));
+          const P2 = new PA.Ruins.Draft(T, PA.hashInt(seed, 0x9a + i), ...Fo.at((bb.s0 + bb.s1) / 2, (bb.t0 + bb.t1) / 2).map(sn));
           const R = Fo.rect(bb.s0 - 2, bb.s1 + 2, bb.t0 - 2, bb.t1 + 2);
-          P2.put(R.x0, R.x1, -6, row.y, R.z0, R.z1, (PA.Ruins.STONE) + 0, false);
+          P2.put(R.x0, R.x1, -16, row.y, R.z0, R.z1, cellOf('stone'), false);
           const fin = P2.finish(); if (fin) { fin.harbour = { kind: 'standing' }; H.pieces.push(fin); }
         }
         for (const R of drafts(o, T, Fo, PA.hashInt(seed, 0x77 + i))) { R.harbour = { kind: 'iron-' + kind, obj: o }; H.pieces.push(R); }
         const [x, z] = Fo.at((bb.s0 + bb.s1) / 2, (bb.t0 + bb.t1) / 2);
         placed.push({ kind, x, z, y: row.y, F: Fo, obj: o });
-        H.area(s - 2, s + (bb.s1 - bb.s0) + 2, row.t - (bb.t1 - bb.t0) / 2 - 3, row.t + (bb.t1 - bb.t0) / 2 + 3);
-        s += bb.s1 - bb.s0 + 10;
+        H.area(s - (bb.s1 - bb.s0) - 2, s + 2, row.t - (bb.t1 - bb.t0) / 2 - 3, row.t + (bb.t1 - bb.t0) / 2 + 3);
+        s -= bb.s1 - bb.s0 + 10;
       });
     }
     H.kit = placed;

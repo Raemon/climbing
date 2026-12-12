@@ -11,7 +11,8 @@ module.exports = async (page, shot) => {
       const cy = k.y + Math.max(1, (Math.max(0, bb.y0) + bb.y1) / 2);
       PA.debug.go(k.x, k.z); PA.debug.settle(); PA.debug.step(2); PA.debug.settle();
       const ex = k.x + (k.a[0] * 0.75 - b[0] * 0.9) * d, ez = k.z + (k.a[1] * 0.75 - b[1] * 0.9) * d;
-      PA.debug.view(ex, cy + d * 0.35, ez, k.x, cy, k.z, 50);
+      const up = ['graving', 'floatdock', 'keelhull', 'containers'].includes(k.kind) ? 0.75 : 0.35;
+      PA.debug.view(ex, cy + d * up, ez, k.x, cy, k.z, 50);
     }, k);
     console.log(k.kind, JSON.stringify(k.bb));
     await shot('kit_' + k.kind);

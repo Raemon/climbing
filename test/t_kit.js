@@ -52,6 +52,7 @@ function check(kind, seed, P, want) {
     if (q.type === 'top') {
       let n = 0, ok = 0, room = 0;
       for (let s = q.s0 + 0.25; s < q.s1; s += 0.5) for (let t = q.t0 + 0.25; t < q.t1; t += 0.5) {
+        if (solidAt(W, s - 0.01, q.y1 + 0.6, t - 0.01, s + 0.01, q.y1 + 0.62, t + 0.01).length) continue;
         n++;
         const under = solidAt(W, s - 0.01, q.y - 0.02, t - 0.01, s + 0.01, q.y1 + 0.53, t + 0.01).filter((b) => b.y1 >= q.y - 0.01 && b.y1 <= q.y1 + 0.53);
         if (!under.length) continue;
@@ -171,6 +172,8 @@ for (const kind of K.ORDER) {
 }
 // asked for a verb it may or may not give of itself, it gives it
 check('coaster', 5, {}, ['Ba']);
+check('chain', 3, { ends: true });
+check('lighter', 4, { W: 4 });
 check('coaster', 6, { derrick: true }, ['Ba', 'V', 'C']);
 // sizes and heights inside §8.1's ranges
 const len = (o) => o.bbox.s1 - o.bbox.s0;
