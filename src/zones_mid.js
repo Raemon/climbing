@@ -594,7 +594,9 @@
       S.box(r[0], r[1], a[4] - 8, a[4], r[2], r[3], (D, x0, x1, z0, z1) => D.stone(x0, x1, a[4] - 8, a[4], z0, z1, false));
       S.box(Math.min(r[0], a[0]), Math.max(r[1], a[3]), a[4], top, Math.min(r[2], a[2]), Math.max(r[3], a[5]), (D, x0, x1, z0, z1) => D.open(x0, x1, a[4], top, z0, z1));
     }
-    return S.done();
+    const out = [];
+    for (const d of S.sites.values()) { yield 'cutting'; const R = d.finish(); if (R) out.push(R); }
+    return out;
   }
   function place(T, id, opts) {
     opts = opts || {};
@@ -735,8 +737,14 @@
     const exit = (n) => { const d = Math.abs(n.out.x - n.in.x) > Math.abs(n.out.z - n.in.z) ? [-Math.sign(n.out.x - n.in.x), 0] : [0, -Math.sign(n.out.z - n.in.z)], [x, z] = clear(n.out.x, n.out.z, d); return { p: [x, sy(ground(x, z)), z], d }; };
     for (const n of ns) {
       if (n.place === 'mine') {
+        // (its shaft at its way in, or back from the riser or to a side of it, where the riser leaves the Mine room)
         let P = null;
-        for (let k = 0; k < 12 && !P; k++) P = yield* PA.ZonesMine.placeG(T, n, T.seed + k);
+        const d = Math.abs(n.out.x - n.in.x) > Math.abs(n.out.z - n.in.z) ? [Math.sign(n.out.x - n.in.x), 0] : [0, Math.sign(n.out.z - n.in.z)];
+        for (const [b, l] of [[0, 0], [-15, 0], [-30, 0], [0, 24], [0, -24], [-15, 24], [-15, -24], [-30, 24], [-30, -24], [-45, 0], [0, 48], [0, -48]]) {
+          const m = Object.assign({}, n, { in: { x: n.in.x + d[0] * b - d[1] * l, y: n.in.y, z: n.in.z + d[1] * b + d[0] * l } });
+          for (let k = 0; k < 4 && !P; k++) P = yield* PA.ZonesMine.placeG(T, m, T.seed + k);
+          if (P) break;
+        }
         if (P) {
           const o = P.res.inst.ports.outs[0], room = bbox(P.res.inst.boxes);
           zones.set(n.id, { kind: 'mine', mine: P, d: P.d, in: { p: [sn(P.head.x - P.d[0] * 6.5), P.head.y, sn(P.head.z - P.d[1] * 6.5)], d: [-P.d[0], -P.d[1]] }, out: { p: [sn(o[0]), sy(o[1]), sn(o[2])], d: [-P.d[0], -P.d[1]] }, room });
@@ -760,6 +768,7 @@
           const deep = [out.p, [(room[0] + room[3]) / 2, out.p[1], (room[2] + room[5]) / 2]].reduce((c, q) => c + Math.max(0, ground(q[0], q[2]) - q[1] - 8), 0);
           const cost = 4 * deep + 8 * Math.abs(ground(at.o[0] + f[0], at.o[1] + f[1]) - (nf(n) ? fo.y : n.in.y)) + Math.abs(k) + ln.len + 10 * ln.hit + 3 * Math.max(0, Math.abs(gx[1] - out.p[1]) - ln.len + 2) + rooms.reduce((c, r) => c + 200 * overlap(room, r, 3), 0) + yards.concat(high).reduce((c, r) => c + 20 * overlap(room, r, 3), 0);
           if (!best || cost < best.cost) best = { cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]] } };
+          yield 'aim';
         }
         yield 'aim';
       }

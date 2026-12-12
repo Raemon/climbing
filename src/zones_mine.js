@@ -18,7 +18,7 @@
     let best = null, found = 0;
     for (let a = 0; a < TRIES; a++) {
       const sd = PA.hashInt(seed, 0x313e + a), J = 2 + PA.hashInt(sd, 0xca7d) % 3, net = C.network(Object.assign({}, q, { junctions: [2, J] }), PA.hashInt(sd, 0xca7e));
-      if (!net) continue;
+      if (!net) { yield; continue; }
       // (every tunnel a body fits along on the half-metre grid, round its bends too; a crawl a crouching one fits)
       for (const e of net.edges) for (const p of e.s) { p.r = Math.max(p.r, 0.9); if (p.v === C.CRAWL) p.h = Math.max(p.h, 1.5); }
       const vol = C.carve(net);
@@ -27,6 +27,7 @@
       if (!rep.ok) continue;
       const M = { net, vol, report: rep, seed: sd, tries: a + 1, wet: net.edges.some((e) => e.route && e.type === 'swim') };
       M.works = works(net, new PA.RNG(PA.hashInt(sd, 0x30a)), vol);
+      yield;
       M.inst = instance(M, q);
       yield;
       M.z1 = yield* PA.ZCheck.checkG(M.inst, { only: ['Z1'] });
@@ -143,7 +144,8 @@
 
   // into Drafts: the carving (air through the rock, as the Fells' adits carve), the works as extras, the lamps and a
   // smoke over the shaft as props, the headgear over the shaft's head
-  function emit(res, T, head) {
+  function emit(res, T, head) { return drain(emitG(res, T, head)); }
+  function* emitG(res, T, head) {
     const sites = new Map(), SITE = 24, V = res.vol, D = (x, z) => {
       const key = Math.floor(x / SITE) + ',' + Math.floor(z / SITE);
       if (!sites.has(key)) { const d = new PA.Ruins.Draft(T, PA.hashInt(res.seed, PA.hashStr('mine' + key)), sn(x), sn(z)); d.kind = 'zone-mine'; sites.set(key, d); }
@@ -151,6 +153,7 @@
     };
     const { x0, y0, z0, nx, ny, nz, data: d } = V;
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) {
+      if (!i && k % 4 === 3) yield;
       const b = (k * nx + i) * ny;
       for (let j = 0; j < ny;) {
         if (d[b + j] === C.ROCK) { j++; continue; }
@@ -200,7 +203,7 @@
     const q = { entry: { x: x0, y: y0, z: z0, up: true }, exit: { x: ex.x, y: ex.y, z: ex.z, dir: d }, surface: (x, z) => T.height(x, z) };
     const res = yield* makeG(q, seed === undefined ? T.seed : seed);
     if (!res.ok) return null;
-    return { res, pieces: emit(res, T, { x: x0, y: y0, z: z0, h: 14 }), head: q.entry, exit: q.exit, d };
+    return { res, pieces: yield* emitG(res, T, { x: x0, y: y0, z: z0, h: 14 }), head: q.entry, exit: q.exit, d };
   }
 
   PA.ZonesMine = { plan, planG, works, instance, make, emit, place, placeG };
