@@ -45,6 +45,11 @@
         float fx = clamp(uFogB * fogDir.y * fogD, -24.0, 60.0);
         float fk = abs(fx) < 1e-3 ? 1.0 : (1.0 - exp(-fx)) / fx;
         float fogT = uFogA * 0.62 * exp(-uFogB * (cameraPosition.y - uFogY)) * max(fogD - 14.0, 0.0) * fk;
+        #ifdef PA_LAND
+        // (a landmark is seen through less of the mist than the land round it, from fifty metres off; not from inside the haar)
+        float paRel = vLand > 0.5 && (cameraPosition.y < uCloudLo || cameraPosition.y > uCloudHi) ? mix(1.0, uLandFog, smoothstep(50.0, 90.0, fogD)) : 1.0;
+        fogT *= paRel;
+        #endif
         #if defined(STANDARD) && defined(OPAQUE) && NUM_DIR_LIGHTS > 0
         { vec3 al = max(diffuseColor.rgb, vec3(1e-4)), LWc = vec3(0.2126, 0.7152, 0.0722);
           vec3 Ld = directionalLights[0].direction, gn = normalize(nonPerturbedNormal);
@@ -95,6 +100,9 @@
         #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, paSky(fogDir), 1.0 - exp(-fogT));
         float haar = uCloudK * paHaar(cameraPosition.y, fogDir.y, max(fogD - 1.5, 0.0), cameraPosition.xz + vFogDir.xz * 0.5);
+        #ifdef PA_LAND
+        haar *= paRel;
+        #endif
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uCloudCol, 1.0 - exp(-haar));
       }
     #endif`;
@@ -167,6 +175,7 @@
       ridgeSnow: Math.max(L.snow || 0, P.tier >= 4 ? 0.7 : P.tier >= 3 ? 0.45 : 0.25), lampI: P.final ? 0 : 0.35 + 0.22 * P.tier, lampEl: lerp(0.07, 0.2, P.tier / 6),
       cloudY: extra && extra.cloudY !== undefined ? extra.cloudY : -100,
       haar: extra && extra.cloud ? [extra.cloud.lo, extra.cloud.hi, L.haarK === undefined ? 0.07 : L.haarK] : [-200, -190, 0],
+      landFog: L.landFog === undefined ? 0.4 : L.landFog,
       haarCol: LIN(L.haarCol || L.horizon).map((v, i) => lerp(v, LIN(L.sun)[i] * 0.4 + 0.5, L.haarCol ? 0 : 0.35)),
       moteCol: LIN(L.moteCol), mSize: M.size, mDrift: M.drift.slice(), mSway: M.sway, mTw: M.tw, mK: M.k * (L.motes === 'dust' ? 1 + 1.6 * dark : 1), mSquash: M.squash, mBox: M.box, mMax: M.max,
     };
@@ -200,6 +209,8 @@
         uFogA: { value: 0.01 }, uFogB: { value: 0.01 }, uFogY: { value: 0 }, uTime: { value: 0 }, uPx: { value: 500 },
         // the haar: a layer of cloud lying over the land between two heights, and how thick it is (0: none)
         uCloudLo: { value: -200 }, uCloudHi: { value: -190 }, uCloudK: { value: 0 }, uCloudCol: { value: col() },
+        // how much of the mist a far landmark is seen through; the heights of the tower standing as boxes
+        uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
         uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 },
@@ -647,7 +658,7 @@
       U.uSunDir.value.set(c.sunDir[0], c.sunDir[1], c.sunDir[2]).normalize();
       U.uSunCol.value.setRGB(c.sun[0], c.sun[1], c.sun[2]); U.uSunGlow.value = c.sunGlow;
       U.uFogA.value = c.fog; U.uFogB.value = c.fogFall; U.uWet.value = c.wet; U.uIce.value = c.ice;
-      U.uCloudLo.value = c.haar[0]; U.uCloudHi.value = c.haar[1]; U.uCloudK.value = c.haar[2]; U.uCloudCol.value.setRGB(c.haarCol[0], c.haarCol[1], c.haarCol[2]);
+      U.uCloudLo.value = c.haar[0]; U.uCloudHi.value = c.haar[1]; U.uCloudK.value = c.haar[2]; U.uCloudCol.value.setRGB(c.haarCol[0], c.haarCol[1], c.haarCol[2]); U.uLandFog.value = c.landFog;
       S.uStars.value = c.stars; S.uClouds.value = c.clouds; S.uCirrus.value = c.cirrus; S.uCloudY.value = c.cloudY; S.uSunDisc.value = c.sunDisc; S.uRidgeSnow.value = c.ridgeSnow;
       S.uLampI.value = c.lampI; S.uLampDir.value.set(0.12, c.lampEl, -1).normalize();
       this.sun.color.setRGB(c.sun[0], c.sun[1], c.sun[2]); this.sun.intensity = c.sunI;
@@ -814,7 +825,7 @@
     // It is drawn first on a coarse grid, at once, and then again on a fine one, a few milliseconds a frame (tickFar).
     setTerrain(T) {
       if (this.far) { this.scene.remove(this.far); this.far.geometry.dispose(); }
-      if (this.waymarks) { this.scene.remove(this.waymarks); this.waymarks.geometry.dispose(); this.waymarks = null; }
+      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); this.lands = null; }
       this.T = T;
       PA.Rock.placeMountain(this.U, T);
       const it = this.farGeo(T, 8);
@@ -858,20 +869,27 @@
       const data = new Uint8Array(mt * mt * 4), tex = new THREE.DataTexture(data, mt, mt, THREE.RGBAFormat);
       tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true;
       this.mask = { data, tex, mt, mx0, mz0 };
-      const mat = PA.Rock.stoneMaterial(this.U);
-      const ob = mat.onBeforeCompile, M = this.mask;
+      const m = (this.far = new THREE.Mesh(g, this.farMat(false)));
+      m.receiveShadow = true; m.frustumCulled = false;
+      this.scene.add(m);
+      this.lands = this.landGeo(T, this.farMat(true));
+      if (this.lands) this.scene.add(this.lands);
+    }
+    // the far material: what stands in for a tile is not drawn once the tile is built. land: for the landmark layer
+    // (aLand 1: a landmark, handed over with its tiles; 2 + k: tower section k, not drawn where the tower stands as boxes)
+    farMat(land) {
+      const mat = PA.Rock.stoneMaterial(this.U), ob = mat.onBeforeCompile, M = this.mask, TILE = PA.Terrain.TILE;
+      const built = 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5';
       mat.onBeforeCompile = (sh) => {
         ob(sh);
         sh.uniforms.uMask = { value: M.tex }; sh.uniforms.uMaskO = { value: new THREE.Vector2(M.mx0 * TILE, M.mz0 * TILE) }; sh.uniforms.uMaskS = { value: M.mt * TILE };
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS;')
-          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5) discard;');
+        if (land) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLand; varying float vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = aLand;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS;' + (land ? ' varying float vLand; uniform float uLandFog, uTowerLo, uTowerHi;' : ''))
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + (land ? `vLand < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` : built) + ') discard;');
       };
-      mat.customProgramCacheKey = () => 'pa-stone-far';
-      const m = (this.far = new THREE.Mesh(g, mat));
-      m.receiveShadow = true; m.frustumCulled = false;
-      this.scene.add(m);
-      this.waymarks = this.markGeo(T, mat);
-      if (this.waymarks) this.scene.add(this.waymarks);
+      if (land) mat.defines.PA_LAND = '';
+      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : 'pa-stone-far');
+      return mat;
     }
     markTile(lvl, on) {
       const M = this.mask;
@@ -1130,10 +1148,12 @@
       });
     }
 
-    // the waymarks as they look from a long way off, until the rock round each is grown and they stand there in stone
-    markGeo(T, mat) {
-      const geo = new PA.Rock.Geo(), K = PA.Rock.K;
+    // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
+    // there: one geometry, one draw
+    landGeo(T, mat) {
+      const geo = new PA.Rock.Geo(), K = PA.Rock.K, tag = [];
       const LEAF = { rs: 2.4, rt: 2.0, rb: 1.6, cell: 1.4, grow: 1e9, amp: 0.7, ampDeep: 0.7, deepLen: 1, topAmp: 0.5, freq: 0.35, yf: 1, oct: 2, flare: 0 };
+      const mark = (v) => { while (tag.length < geo.nv) tag.push(v); };
       for (const m of T.marks || []) {
         if (!T.ruins) break;
         const P = T.ruins.plan(m), L = PA.PLACES[T.placeAt(m.x, m.y, m.z)].look, st = STONE_SHADES[m.tone & 7], stone = shade(LIN(L.plat), st[0], st[1]);
@@ -1143,8 +1163,17 @@
           else if (s.m === 'wood') geo.box(x0, y0, z0, x1, y1, z1, LIN(PA.hex(0x4a3828)), [0, K.wood, 1, 0]);
           else geo.box(x0, y0, z0, x1, y1, z1, stone, [0, K.stone, 0, 0]);
         }
+        mark(1);
       }
-      return geo.nv ? geo.build(mat) : null;
+      const TN = PA.Land ? PA.Land.TONES : {};
+      for (const L of T.landmarks || []) {
+        for (const s of L.solids) geo.box(s.a[0], s.a[1], s.a[2], s.a[3], s.a[4], s.a[5], LIN(TN[s.m] || [0.3, 0.28, 0.26]), [0, K.stone, 0, 0]);
+        mark(L.section === undefined ? 1 : 2 + L.section);
+      }
+      if (!geo.nv) return null;
+      const mesh = geo.build(mat);
+      mesh.geometry.setAttribute('aLand', new THREE.Float32BufferAttribute(tag, 1));
+      return mesh;
     }
 
     haloPoints(list) {
@@ -1190,6 +1219,7 @@
         if (s.time - this.envAt > 2.5 && Math.abs(this.cur.horizon[0] - this.tgt.horizon[0]) + Math.abs(this.cur.sunI - this.tgt.sunI) * 0.1 > 0.004) this.makeEnv();
       }
       U.uFogY.value = cam.position.y;
+      if (this.tower) { U.uTowerLo.value = this.tower.lo; U.uTowerHi.value = this.tower.hi; }
       this.dome.position.copy(cam.position);
       this.skyU.uCam.value.copy(cam.position);
       U.uPx.value = this.H / (2 * Math.tan((cam.fov * Math.PI) / 360));

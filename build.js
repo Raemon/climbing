@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
-const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region', 'hands', 'body', 'feel', 'rock', 'life', 'render', 'audio', 'music', 'game'];
+const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region', 'hands', 'body', 'feel', 'rock', 'life', 'render', 'audio', 'music', 'game'];
 // recorded sounds (src/samples): carried in the page as base64, decoded by the music (music.js) when sound starts
 const sdir = path.join(__dirname, 'src', 'samples');
 const samples = fs.existsSync(sdir) ? fs.readdirSync(sdir).filter((f) => f.endsWith('.mp3')).sort().map((f) => JSON.stringify(f.slice(0, -4)) + ':' + JSON.stringify(fs.readFileSync(path.join(sdir, f)).toString('base64'))) : [];

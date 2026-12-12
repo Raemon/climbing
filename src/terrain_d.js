@@ -20,7 +20,19 @@
       // the cloud: from a few metres under the top of the third stretch's cliff to a little over it
       const top = this.B0[this.zoneBand[2] + 1];
       this.cloud = { lo: top - 8, hi: top + 1.5, y: top - 3 };
+      this.landmarks = this.lands();
     }
+
+    // the far landmarks: each anchor the planner chose, made into its silhouette (until there is a planner, the three
+    // options up the island from the quay)
+    lands() {
+      if (!PA.Land) return [];
+      const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : PA.Land.provisional(this, PA.PLACES.harbour.look);
+      this.forks = P.forks;
+      return P.anchors.map((A) => PA.Land.make(A, this.era));
+    }
+    // the landmarks stand in for the waymarks (the Fells' search still runs, for the ground it shapes)
+    findMarks(r) { super.findMarks(r); return (this.marks = []); }
 
     // The Fells' bands, with the town's cliff first: tall, sheer, and no riser below it, so the shore runs up to its
     // foot in one long slope for the town. Above it more stretches have a riser between their cliffs, and every band
