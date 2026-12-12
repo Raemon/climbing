@@ -61,7 +61,7 @@
   }
   // the parts of a route with what catches its misses: over the sea, its ladders and pontoon
   function parts(spec, route, r, inputs) {
-    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0, spec) : [];
+    const more = spec.catch === 'water' ? Gr.exits(route, r, inputs.water || 0, spec) : spec.catches ? spec.catches(route, r, inputs) : [];
     return Object.assign({}, route, { parts: route.parts.concat(more) });
   }
 
@@ -72,8 +72,8 @@
   // ------------------------------------------------------------------ the route
   // derive, embed and prove on the greybox: the first of TRIES draws that zcheck passes. (era-free)
   function* findRoute(spec, inputs, seed, opts, log) {
-    for (let k = 0; k < TRIES; k++) {
-      const S = streams(seed, spec, 'G', k), der = Gr.derive(spec, S.derive), grid = new P.Grid();
+    for (let k = 0; k < (spec.tries || TRIES); k++) {
+      const S = streams(seed, spec, 'G', k), der = (spec.derive || Gr.derive)(spec, S.derive), grid = new P.Grid();
       if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); }
       const rt = Gr.embed(der, spec, S.embed, grid, embedOpts(spec, inputs));
       yield 'embed';
@@ -92,12 +92,12 @@
   // objects claimed round the route and the dress, each through the mask (cells the route reserves or fills are left
   // as they were); props in a no-new-hold volume only where they are high (decorHigh) or collidable
   function layers(spec, inputs, R, era, seed, k, opts, drop) {
-    const K = spec.kit && !kit(era).greybox ? spec.kit(era) : kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
+    const K = (spec.kit && spec.kit(era)) || (spec.kits && spec.kits[era]) || kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
     const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k));
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
       for (const b of o.boxes) objects.boxes.push(Object.assign(b, { src: o.id }));
-      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', src: o.id, extra: true });
+      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', ekind: t.kind, src: o.id, extra: true });
     }
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
@@ -236,7 +236,7 @@
     const paint = (a) => { for (const p of res.paint) if (p.box && p.box.every((v, k) => Math.abs(v - a[k]) < 0.26)) return p; return null; };
     for (const b of res.inst.boxes) {
       const a = b.a, d = D((a[0] + a[3]) / 2, (a[2] + a[5]) / 2);
-      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam', thin: b.kind === 'thin' });
+      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin' });
       else {
         // (a top an object took is in its material, and its top half metre in the object's deck where it has one)
         const p = b.layer === 'route' && paint(a), sl = b.slab || (b.role === 'slab' ? [0, 0] : null);

@@ -63,7 +63,7 @@
       return { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows: A.glows || [], smoke: A.smoke || [], forks: A.forks || [], section: A.section };
     }
     if (A.kinds) return fromKit(A, era);
-    const r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), shp = SHAPES[A.cls](r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
+    const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), shp = (SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
     const toW = (u, v) => (ax ? [A.x + v, A.z + u * f] : [A.x + u * f, A.z + v]);
     const solids = [];
     let jib = 0;
@@ -74,7 +74,7 @@
       jib = Math.max(jib, s[3]);
     }
     const top = Math.max(...solids.map((s) => s.a[4]));
-    const gl = A.glow === false ? null : GLOW[A.cls](A.h), sm = A.smoke === false ? null : SMOKE[A.cls](A.h);
+    const none = () => null, gl = A.glow === false ? null : (GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
     const glows = [], smoke = [];
     if (gl) { const [x, z] = toW(gl.u === 'jib' ? jib - 0.4 : gl.u, 0); glows.push({ x, y: A.y + gl.y, z, light: A.glow || gl.light, s: gl.s }); }
     if (sm) { const [x, z] = toW(sm.u, 0); smoke.push({ x, y: A.y + sm.y, z }); }

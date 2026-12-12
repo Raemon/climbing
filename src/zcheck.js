@@ -22,7 +22,7 @@
   // ------------------------------------------------------------------ the world
   function world(inst) {
     const W = new PA.World();
-    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined) });
+    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge });
     for (const e of inst.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, slab: e.slab });
     W.water = inst.water === undefined || inst.water === null ? null : { y: inst.water };
     W.killY = W.water ? W.water.y - 8 : -40;
@@ -100,8 +100,21 @@
       const [i, j] = this.ij(x, z);
       let best = null;
       for (const c of this.col(i, j)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
+      // (off the sea, a fall into a nook too tight to stand in, or onto slab, comes to rest on what is beside it)
+      if (!best && this.wy === null) {
+        let t = -Infinity;
+        for (const b of this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, y + 0.05, z + 0.01, [])) if (!b.thin && b.y1 <= y + 0.05) t = Math.max(t, b.y1);
+        for (let k = 1; k <= 3 && !best; k++) for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) if (Math.max(Math.abs(a), Math.abs(b)) === k) for (const c of this.col(i + a, j + b)) if (c.y <= t + 0.05 && (!best || c.y > best.y)) best = c;
+      }
       if (best) return { cell: best, h: y - best.y };
+      // (into a crack too narrow to stand in, over something solid: the body comes to rest in the nearest cell beside it)
+      if (this.wy === null && this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, y, z + 0.01, []).some((b) => !b.thin)) {
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) for (const c of this.col(i + di, j + dj)) if (c.y <= y + 0.05 && (!best || c.y > best.y)) best = c;
+        if (best) return { cell: best, h: y - best.y };
+      }
       if (this.wy !== null) return { water: true, h: y - this.wy, floor: this.floorAt(x, z) };
+      // (a point inside something solid is no place to fall from: a wall a miss runs into)
+      if (this.W.blocked(x - 0.05, y - 0.05, z - 0.05, x + 0.05, y + 0.05, z + 0.05)) return { inside: true, h: 0 };
       return { abyss: true, h: Infinity };
     }
     floorAt(x, z) { let y = -60; for (const b of this.W.query(x - 0.01, this.bb[4], z - 0.01, x + 0.01, this.wy, z + 0.01, [])) if (!b.thin && b.y1 <= this.wy + 1e-6) y = Math.max(y, b.y1); return y; }
@@ -320,6 +333,7 @@
         const [bi, bj] = this.ij(h.x - h.nx * 0.3, h.z - h.nz * 0.3);
         let lip = null;
         for (const c of this.col(bi, bj)) if (!c.low && c.y >= h.y - 0.1 && c.y <= h.y + 0.3) { this.edge(h.node, c.pid, [''], [''], { kind: 'mantle', h, to: c }); if (Math.abs(c.y - h.y) < 0.15) lip = c; }
+        h.lip = lip;
         // onto it: from a top in front of it, standing or with a jump. (A top's lip taken from below is a way up its
         // face: a vault's or a catch's, however it is taken)
         const fx = h.x + h.nx * 0.45, fz = h.z + h.nz * 0.45, [fi, fj] = this.ij(fx, fz), Bv = P.BANDS.V, Bc = P.BANDS.C;
@@ -485,9 +499,11 @@
       const dx = e.to.x - e.from.x, dz = e.to.z - e.from.z, l = Math.hypot(dx, dz) || 1, y = Math.max(e.from.y, e.to.y), out = [];
       for (const f of [0.15, 0.5, 0.85]) out.push(G.under(e.from.x + dx * f, e.from.z + dz * f, y));
       for (const k of [-1, 1]) out.push(G.under(e.from.x + dx / 2 - (dz / l) * k, e.from.z + dz / 2 + (dx / l) * k, y));
-      return out;
+      return out.filter((u) => !u.inside);
     }
-    if ((e.kind === 'hand' || e.kind === 'throw') && e.h.drop) return [e.h.drop];
+    // (off the lip of a top, the top behind the hands: a fall from there is a step off that top, not a move's miss)
+    if ((e.kind === 'hand' || e.kind === 'throw') && e.h.lip) return [];
+    if ((e.kind === 'hand' || e.kind === 'throw') && e.h.drop) return e.h.drop.inside ? [] : [e.h.drop];
     // (a drop a body lives through only with a roll: the drop itself, not rolled)
     if (e.kind === 'move' && e.to && e.gap <= 0.05 && e.rise <= -9.5) return [{ cell: e.to, h: -e.rise }];
     return [];
@@ -553,19 +569,25 @@
     }
     // the misses the moves themselves give (templates): lethal only at a crux, and there every one of them
     if (on('Z4')) (inst.moves || []).forEach((m, k) => {
-      const fs = (m.footprints || []).map((f) => G.fate(G.under(f.x, f.z, f.y))), crux = (inst.crux || []).some((cr) => cr.move === k);
+      const fs = (m.footprints || []).map((f) => G.under(f.x, f.z, f.y)).filter((u) => !u.inside).map((u) => G.fate(u)), crux = (inst.crux || []).some((cr) => cr.move === k);
       if (!crux && fs.includes('lethal')) fail('Z4', 'a ' + m.verb + ' (move ' + k + ') with a lethal miss that is not the crux');
-      if (crux && inst.lethal !== 0 && fs.length && !fs.every((f) => f === 'lethal')) fail('Z4', 'the ' + m.verb + ' crux (move ' + k + ') with a miss that does not kill');
+      if (crux && inst.lethal && fs.length && !fs.every((f) => f === 'lethal')) fail('Z4', 'the ' + m.verb + ' crux (move ' + k + ') with a miss that does not kill');
     });
     // lethal edges on each way through (forward edges, so ways do not go round in circles), and how far apart
     const lethalSet = (e) => e.lethal;
     if (on('Z4') && inst.lethal !== undefined) {
-      const k = inst.lethal, adj = G.adj(), cap = k + 2, seen = new Set([pin + ':0']), st = [[pin, 0]];
+      // (a crux made of several hand moves over the drop, a traverse out and up, counts once)
+      const k = inst.lethal, adj = G.adj(), cap = k + 2, cid = (e) => isCrux.findIndex((f) => f(e)), bits = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
+      const seen = new Set([pin + ':0:0']), st = [[pin, 0, 0]];
       let lo = Infinity, hi = -1;
       while (st.length) {
-        const [u, n] = st.pop();
-        if (pouts.includes(u)) { lo = Math.min(lo, n); hi = Math.max(hi, n); }
-        for (const e of adj[u]) { if (!fwd(e)) continue; const m = Math.min(cap, n + (e.lethal ? 1 : 0)), s = e.b + ':' + m; if (!seen.has(s)) { seen.add(s); st.push([e.b, m]); } }
+        const [u, n, c] = st.pop(), t = Math.min(cap, n + bits(c));
+        if (pouts.includes(u)) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
+        for (const e of adj[u]) {
+          if (!fwd(e)) continue;
+          const i = e.lethal ? cid(e) : -1, m = e.lethal && i < 0 ? Math.min(cap, n + 1) : n, cc = i >= 0 ? c | (1 << Math.min(i, 3)) : c, s = e.b + ':' + m + ':' + cc;
+          if (!seen.has(s)) { seen.add(s); st.push([e.b, m, cc]); }
+        }
       }
       if (lo !== k || hi !== k) fail('Z4', 'lethal edges on a way through: ' + (lo === hi ? lo : lo + '..' + (hi >= cap ? '>' + (cap - 1) : hi)) + ', not ' + k);
       // (not back across a lethal edge the wrong way either)
@@ -573,7 +595,8 @@
       for (const e of G.edges.filter(lethalSet)) {
         yield;
         const d = G.times([e.b], (x) => deadly.has(x.a + ',' + x.b));
-        if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45)) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
+        const ce = cid(e);
+        if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45 && (ce < 0 || cid(o) !== ce))) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
       }
     }
     // Z5 catches: a fall that does not kill lands where the way back is short and safe; and no soft-locks

@@ -123,7 +123,8 @@ console.log('graphs', n, '| fallback', (rate * 100).toFixed(1) + '%', '| mean re
 const live = n - stats.canonical, share = (o) => Math.max(...Object.values(o)) / Object.values(o).reduce((a, b) => a + b, 0);
 const loose = FULL ? 0 : 0.1, hi = Object.keys(P0).filter((id) => P0[id].tier >= 4 && id !== 'ways');
 for (const id in stats.crux) {
-  if (share(stats.crux[id]) > 0.6 + loose) fail(id + "'s crux is " + JSON.stringify(stats.crux[id]));
+  // (a place whose crux count takes all its options has the one draw)
+  if (P0[id].crux.count < P0[id].crux.options.length && share(stats.crux[id]) > 0.6 + loose) fail(id + "'s crux is " + JSON.stringify(stats.crux[id]));
   const tot = Object.values(stats.crux[id]).reduce((a, b) => a + b, 0);
   for (const v of P0[id].crux.options) if (Object.keys(stats.crux[id]).filter((k) => k.split('+').includes(v)).reduce((a, k) => a + stats.crux[id][k], 0) < tot * (FULL ? 0.1 : 0.02)) fail(id + ' hardly ever asks ' + v + ' (' + JSON.stringify(stats.crux[id]) + ')');
 }

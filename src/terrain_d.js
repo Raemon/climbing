@@ -53,8 +53,10 @@
       if (!PA.Land) return [];
       const P = this.anchors ? { anchors: this.anchors, forks: this.forks || [] } : PA.Land.provisional(this, PA.PLACES.harbour.look);
       const sea = this.harbour && this.harbour.lands ? this.harbour.lands() : { anchors: [], forks: [] };
-      this.forks = sea.forks.concat(P.forks);
-      return sea.anchors.concat(P.anchors).map((A) => PA.Land.make(A, this.era));
+      // (and the second and third tiers' and the Gauge's, from the planner's anchors: zones_mid.js)
+      const mid = PA.ZonesMid && this.graph ? PA.ZonesMid.anchors(this) : { anchors: [], forks: [] };
+      this.forks = sea.forks.concat(P.forks, mid.forks);
+      return sea.anchors.concat(P.anchors, mid.anchors).map((A) => PA.Land.make(A, this.era)).concat(PA.ZonesHigh ? PA.ZonesHigh.landmarks(this) : []);
     }
     // the sea's zones, made a slice at a time before the tiles near them are grown
     *tile(tx, tz) {
