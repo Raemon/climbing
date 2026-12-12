@@ -101,6 +101,7 @@
       this.shoals();
       this.town();
       this.scree();
+      if (PA.KitIron && PA.KitIron.showing) PA.KitIron.show(this);
       this.bySite = new Map();
       for (const R of this.pieces) {
         const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE);
