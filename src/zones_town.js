@@ -560,7 +560,7 @@
     const a = po.m.boxes[0].a, d = po.m.F ? po.m.F.d : F.a, Fo = P.frame(po.m.F ? po.m.F.at(0, 0) : [a[3], a[5]], d), w = 1.5;
     let y = a[4], n = 0;
     for (let s0 = 0; n < 60; s0 += XZ, n++) {
-      const [x, z] = Fo.at(s0 + 0.25, 0), g = qd(Math.max(ground(x, z), ground(x + d[1] * w, z - d[0] * w), ground(x - d[1] * w, z + d[0] * w)));
+      const [x, z] = Fo.at(s0 + 0.25, 0), g = qd(ground(x, z));
       if (Math.abs(g - y) < 0.3) break;
       y = qy(y + Math.sign(g - y) * YL);
       const box = Fo.box(s0, s0 + XZ, -w, w, -10, 0);
