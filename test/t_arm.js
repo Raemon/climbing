@@ -184,15 +184,16 @@ function cursor() {
   return T.report('the empty hand as the cursor');
 }
 
-// on the mountain itself: its blocks and lips, and a wall. (No scramble here: finding steep walkable ground with
-// findScrambleSpot takes minutes; node test/probe.js test/p_scramble.js looks at that by eye.)
+// on the mountain itself (the saved tiles of seed 7 round a spot to hang from, test/fixtures): its blocks and lips, and
+// a wall. (No scramble here: finding steep walkable ground with findScrambleSpot takes minutes; node test/probe.js
+// test/p_scramble.js looks at that by eye.)
 function mountain(seed) {
-  const { findHangSpot } = require('./spot');
+  const fixtures = require('./fixtures/make'), saved = fixtures.load('arm');
   const T = new Tally();
-  const hg = findHangSpot(seed);
+  const hg = seed === saved.seed ? saved.out.hang : require('./spot').findHangSpot(seed);
   if (!hg) { console.log('FAIL: no place found on seed', seed); fails++; return 0; }
   for (const first of [true, false]) {
-    const R = new PA.Region(seed); R.update(hg.x, hg.z, Infinity);
+    const R = seed === saved.seed ? fixtures.region('arm') : new PA.Region(seed); R.update(hg.x, hg.z, Infinity);
     const rig = new Rig(R.world, { x: hg.x, y: hg.y + 0.02, z: hg.z, yaw: hg.yaw }, { first }), pl = rig.pl;
     // look about at the rock, standing; then on with both hands
     watch(rig, T, 2.5, (t, want) => { want.yaw = hg.yaw + Math.sin(t * 1.9) * 0.8; want.pitch = hg.pitch * (0.5 + 0.5 * Math.sin(t * 1.3)); }, 'look');

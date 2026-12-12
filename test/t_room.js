@@ -1,12 +1,13 @@
 'use strict';
 // Wherever a hand fits on a top edge (room for the fingers over it, and for the hand in front of the face below it),
-// there is a hold to take.
+// there is a hold to take. On the saved tiles of seed 1013 (test/fixtures).
 const path = require('path');
 const { PA } = require('./harness');
+const fixtures = require('./fixtures/make');
 for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 let fails = 0;
 for (const [seed, frac] of [[1013, 0.2]]) {
-  const R = new PA.Region(seed), W = R.world, st = R.T.start, sm = R.T.summit;
+  const R = fixtures.region('room'), W = R.world, st = R.T.start, sm = R.T.summit;
   R.begin(true);
   R.update(st.x + (sm.x - st.x) * frac, st.z + (sm.z - st.z) * frac, Infinity);
   const tmp = [], out = [];

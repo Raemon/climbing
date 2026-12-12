@@ -4,7 +4,7 @@
   'use strict';
   const PA = root.PA;
   const TILE = PA.Terrain.TILE;
-  const LOAD = 44, DROP = 64;
+  const LOAD = 44, DROP = 64, FIRST = 32, HASTE = 20;
   // what has to stand before the first frame: the ground under the start and just around it. The rest is grown while
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
@@ -13,13 +13,19 @@
   const WORLDS = { haar: () => PA.TerrainD, fells: () => PA.TerrainC };
 
   class Region {
-    constructor(seed, kind) {
+    // (opts.T: a terrain already made, such as a test's saved tiles)
+    constructor(seed, kind, opts) {
       this.seed = seed >>> 0;
       this.kind = WORLDS[kind] ? kind : 'haar';
-      this.T = new (WORLDS[this.kind]())(this.seed);
+      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed);
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
-      this.waterY = 0; this.world.killY = this.waterY - 1.3;
+      // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
+      // first; where the zones are (a budget of 8 ms a frame in one)
+      this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
+      if (this.zones) for (const j of this.T.zoneJobs || []) this.zones.want(j.key, j.prio, j.iter);
+      // (where the whole sea can be swum, nothing in it is the abyss)
+      this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
       // the fire on the summit: reach it and the climb is done
       const gate = { lamp: true, x: S.x, z: S.z, y: S.y, hw: 3.2, h: 5 };
@@ -34,6 +40,18 @@
         boxes: [], props: T.ruins ? T.ruins.plan(m).signals : [], pieces: [], lanterns: [], hints: [], gates: [], lamp: null,
         bounds: { x0: m.x - 12, x1: m.x + 12, z0: m.z - 12, z1: m.z + 12, y0: m.y - 5, y1: m.y + 25 }, origin: { x: m.x, y: m.y, z: m.z },
       }));
+      // the landmarks' fires, lamps and smoke, the same
+      const LIT = { fire: (g) => ({ type: 'beacon', x: g.x, y: g.y, z: g.z, s: g.s, h: 40 }) };
+      this.lands = (T.landmarks || []).map((L, n) => ({
+        key: 'land' + L.id, land: L, place: PA.PLACES[T.placeAt(L.x, L.y, L.z)], seed: PA.hashInt(this.seed, 0x1a9 + n), world: this.world, alive: true, dirty: false,
+        boxes: [], pieces: [], lanterns: [], hints: [], gates: [], lamp: null,
+        props: [...L.glows.map((g) => (LIT[g.light] || ((g) => ({ type: 'lamp', x: g.x, y: g.y, z: g.z, s: g.s })))(g)), ...L.smoke.map((m) => ({ type: 'smoke', x: m.x, y: m.y, z: m.z, h: 30, w: 0.6 }))],
+        bounds: { x0: L.x - 24, x1: L.x + 24, z0: L.z - 24, z1: L.z + 24, y0: L.y - 5, y1: L.top + 10 }, origin: { x: L.x, y: L.y, z: L.z },
+      }));
+      this.signals = [...this.marks, ...this.lands];
+      // the tower on the summit (tower.js): streamed by height; the climb is won at its top, and the fire burns at its foot
+      this.tower = PA.TowerStreamer && this.kind === 'haar' ? new PA.TowerStreamer(this) : null;
+      if (this.tower) { const f = this.tower.foot; this.beacon.lamp = { x: f.x, y: f.y + 2.2, z: f.z }; }
       this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
     }
@@ -43,7 +61,7 @@
     begin(all, later) {
       const sp = this.spawn;
       this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
-      for (const c of this.marks) { this.chunks.push(c); this.log.push({ raised: c }); }
+      for (const c of this.signals) { this.chunks.push(c); this.log.push({ raised: c }); }
       if (later) { sp.y = this.T.height(sp.x, sp.z) + 0.02; this.settled = false; return this.here; }
       this.update(sp.x, sp.z, Infinity, all ? LOAD : NEAR);
       this.settle();
@@ -51,15 +69,16 @@
     }
     // once the ground around the start stands, stand the start on it. True when that has just happened.
     settle() {
-      if (this.settled || this.pending(this.spawn.x, this.spawn.z, NEAR)) return false;
       const sp = this.spawn;
+      if (this.settled || this.pending(sp.x, sp.z, NEAR) || this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
+      if (this.ahead === this.auto) this.ahead = [];
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
       return (this.settled = true);
     }
 
     groundAt(x, z) {
-      const q = this.world.query(x - 0.01, -20, z - 0.01, x + 0.01, 420, z + 0.01, []);
+      const q = this.world.query(x - 0.01, -20, z - 0.01, x + 0.01, 1000, z + 0.01, []);
       let y = -1e9;
       for (const b of q) if (!b.thin && b.y1 > y) y = b.y1;
       return y;
@@ -82,17 +101,33 @@
       return Math.hypot(dx, dz);
     }
 
+    // the tiles under the route ahead (points along it, nearest first) not yet standing: after those within 16 m, before
+    // the rest
+    lookAhead(points) { this.ahead = points || []; }
+    route(x, z) { const H = this.T.harbour; return H && H.ahead ? H.ahead(x, z) : []; }
+    aheadTile(x, z, reach) {
+      let best = null;
+      for (const [px, pz] of this.ahead) {
+        const d = Math.hypot(px - x, pz - z), tx = Math.floor(px / TILE), tz = Math.floor(pz / TILE);
+        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz))) best = { tx, tz, d };
+      }
+      return best;
+    }
+    budget(x, z, ms) { return Math.max(ms, this.aheadTile(x, z, HASTE) ? 16 : this.zoneAt && this.zoneAt(x, z) ? 8 : 0); }
+
     pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!this.job); }
 
     // keep the tiles around (x, z) standing; grow for up to ms milliseconds. Returns true when nothing is left to grow.
     update(x, z, ms, reach) {
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
+      if (!this.settled && !this.ahead.length) this.ahead = (this.auto = this.route(x, z));
+      ms = this.budget(x, z, ms);
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const w = this.wanted(x, z, reach).find((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)));
-          if (!w) return true;
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
+          if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();
@@ -116,14 +151,14 @@
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
       for (const e of t.extras || []) {
-        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides });
+        const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, mat: e.mat });
         b.chunk = c; b.extra = true; c.boxes.push(b);
       }
       W.addLedges(c.boxes);
       W.reledge(this.seam(c).filter((b) => b.chunk !== c));
       for (const p of c.props) if (p.settle) this.settleProp(p);
       // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
-      for (const m of this.marks) for (const p of m.props) {
+      for (const m of this.signals) for (const p of m.props) {
         if (!p.settle || p.x < t.x0 || p.x >= t.x1 || p.z < t.z0 || p.z >= t.z1) continue;
         const y = p.y;
         this.settleProp(p);
@@ -178,8 +213,8 @@
       for (const t of this.tiles.values()) for (const h of t.hints) out.push(h);
     }
 
-    placeAt(x, y, z) { return PA.PLACES[this.T.placeAt(x, y, z)]; }
-    updateKill() { this.world.killY = this.waterY - 1.3; }
+    placeAt(x, y, z) { return PA.PLACES[this.tower && this.tower.contains(x, y, z) ? 'h_tower' : this.T.placeAt(x, y, z)]; }
+    updateKill() { const w = this.world.water; if (w) w.y = this.waterY; this.world.killY = this.waterY - (w ? 8 : 1.3); }
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
 

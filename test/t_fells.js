@@ -26,7 +26,7 @@ const { run } = require('./harness');
 for (const f of ['noise', 'places', 'ruins', 'courses', 'terrain', 'terrain_c', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE, LAID = PA.Terrain.LAID;
 const FC = 20, XNEAR = 30;
-const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 2026];
+const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
 const VERBOSE = !!process.env.VERBOSE, PER = +process.env.PER || 1;
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };

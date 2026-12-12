@@ -56,9 +56,18 @@
     feetFactor: { ground: 0, ledge: 0.3, smear: 0.75, none: 1.0 },
     feetCls: [0.58, 0.42, 0.3],
     regenGround: 0.34, regenRest: 0.035, regenRestTips: 0.012,
+    // the sea (where there is one to swim in): the feet float this far under the surface, the head just out of it; a
+    // body falling in swims once its feet are swimEnter under. Out of the sea only to a hold in reach (a lunge for one
+    // just over it) or up onto a top no higher than a vault from the float. Cold builds over coldTime in the water,
+    // shows from coldFx of it, and ebbs at coldWarm a second out of it
+    swimSpeed: 1.6, swimAccel: 4, floatFeet: -1.45, swimEnter: -1.0, wadeSpeed: 0.55, lunge: 3.4, lungeUp: 0.35,
+    coldTime: 12, coldFx: 0.25, coldWarm: 0.12,
+    waterFall: 14, // a fall into the sea from this high over it or more kills; anything less is a swim
   });
 
   const CLS_NAME = ['tips', 'half', 'full'];
+  // what of a climber is kept between visits besides its plain values: these, as they are; and nothing of these
+  const VECS = ['pos', 'vel', 'eye', 'prevEye', 'look', 'fh', 'rt', 'hq', 'hn', 'stepS', 'stats', 'mt', 'wr'], SKIP = { world: 1, events: 1, ignore: 1, aim: 1, footBoxes: 1, hands: 1, mWant: 1 };
 
   function newHand(side) {
     return {
@@ -107,11 +116,48 @@
       this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
       this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0; this.heavePh = 0; this.heave = 0; this.elbowAt = -9;
       this.stats = { grips: 0, climbed: 0, maxY: sp.y };
+      this.cold = 0; this.chill = 0;
       for (const h of this.hands) { h.armed = false; h.block = false; h.latched = false; h.drop = false; h.state = 'free'; h.hold = null; h.cool = 0; h.pre = null; }
       this.ignore.length = 0;
       this.events.length = 0;
       this.syncEye();
       this.prevEye.x = this.eye.x; this.prevEye.y = this.eye.y; this.prevEye.z = this.eye.z;
+    }
+
+    // the climber as plain data, to be put back with restore: what the hands hold is kept as where it is, and found
+    // again there (the rock is grown again from the seed)
+    snapshot() {
+      const o = { hands: [] }, plain = (v) => v === null || typeof v !== 'object';
+      for (const k in this) if (k[0] !== '_' && !SKIP[k] && (plain(this[k]) || VECS.includes(k))) o[k] = plain(this[k]) ? this[k] : JSON.parse(JSON.stringify(this[k]));
+      for (const h of this.hands) {
+        const c = {};
+        for (const k in h) if (plain(h[k])) c[k] = h[k];
+        c.hold = h.hold && { x: h.hold.x, y: h.hold.y, z: h.hold.z, nx: h.hold.nx, nz: h.hold.nz };
+        o.hands.push(c);
+      }
+      return o;
+    }
+    restore(o) {
+      for (const k in o) {
+        if (k === 'hands') continue;
+        if (VECS.includes(k) && this[k] && o[k]) Object.assign(this[k], o[k]); else this[k] = o[k];
+      }
+      this.events.length = 0; this.ignore.length = 0; this.mWant = null;
+      o.hands.forEach((c, i) => {
+        const h = this.hands[i];
+        Object.assign(h, c);
+        h.hold = c.hold && this.holdAt(c.hold);
+        if (h.rd === null) h.rd = Infinity;
+        if (!h.hold) { h.state = 'free'; h.armed = h.latched = false; }
+      });
+    }
+    // the hold on a ledge at a point, facing (nx, nz)
+    holdAt(q) {
+      for (const L of this.world.ledgesNear(q.x, q.z, 0.3, this._l, q.y - 0.005, q.y + 0.005)) {
+        const t = L.alongZ ? q.z : q.x;
+        if (L.nx === q.nx && L.nz === q.nz && Math.abs(L.y - q.y) < 0.005 && Math.abs((L.alongZ ? q.x : q.z) - L.e) < 0.005 && t > L.lo - 0.005 && t < L.hi + 0.005) return this.makeHold(L, clamp(t, L.lo, L.hi));
+      }
+      return null;
     }
 
     emit(type, data) { const e = data || {}; e.type = type; this.events.push(e); }
@@ -154,6 +200,7 @@
       if (this.mode === 'hang') this.tickHang(dt, inp);
       else if (this.mode === 'mantle') this.tickMantle(dt, inp);
       else if (this.mode === 'wallrun') this.tickWallrun(dt, inp);
+      else if (this.mode === 'swim') this.tickSwim(dt, inp);
       else this.tickLoco(dt, inp);
       if (this.mode === 'dead') return;
 
@@ -174,6 +221,15 @@
       if (this.stepS.x !== 0 || this.stepS.v !== 0) { PA.spring(this.stepS, 0, 24, 1, dt); if (Math.abs(this.stepS.x) < 1e-5 && Math.abs(this.stepS.v) < 1e-4) this.stepS.x = this.stepS.v = 0; }
       this.stepOff = this.stepS.x;
       if (this.pos.y > this.stats.maxY) this.stats.maxY = this.pos.y;
+      const w = this.world.water;
+      if (w) {
+        if ((this.mode === 'loco' || this.mode === 'wallrun') && !this.onGround && this.pos.y < w.y + T.swimEnter) { this.enterSwim(); if (this.mode === 'dead') return; }
+        // (cold only in the water: hanging from a rung out of it, it ebbs)
+        const wet = this.mode === 'swim' || (this.mode === 'loco' && this.pos.y < w.y + T.swimEnter);
+        this.cold = clamp(this.cold + (wet ? dt / T.coldTime : -dt * T.coldWarm), 0, 1);
+        this.chill = smoothstep(T.coldFx, 1, this.cold);
+        if (this.cold >= 1) { this.die('cold'); return; }
+      }
       if (this.pos.y < this.world.killY) this.die('abyss');
     }
 
@@ -361,6 +417,7 @@
           const k = Math.max(smoothstep(0, 1, this.momentum), running ? T.jogFrac : 0);
           let maxS = this.crouched ? T.crouchSpeed : T.walkSpeed + (T.runSpeed - T.walkSpeed) * k;
           if (this.stun > 0) maxS *= 0.45;
+          if (this.world.water && p.y < this.world.water.y - 0.6) maxS = Math.min(maxS, T.walkSpeed * T.wadeSpeed);
           const tx = wx * maxS, tz = wz * maxS;
           const dx = tx - v.x, dz = tz - v.z, dl = Math.hypot(dx, dz);
           const acc = (wl > 0.01 ? T.groundAccel : T.groundDecel) * dt;
@@ -486,8 +543,60 @@
     tickDead(dt) {
       this.deadT += dt;
       if (this.deathCause === 'abyss') { this.pos.y += this.vel.y * dt; this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; }
+      else if (this.deathCause === 'cold') this.pos.y -= 0.4 * dt;
       else this.eyeOff += (0.22 - this.eyeOff) * (1 - Math.exp(-9 * dt));
       this.syncEye();
+    }
+
+    // ----------------------------------------------------------------- swim
+    enterSwim() {
+      const v = this.vel, impact = -v.y;
+      if (this.mode === 'wallrun') { this.wr = null; this.emit('wallrunEnd'); }
+      if (this.crouched) this.setCrouch(false);
+      this.mode = 'swim'; this.onGround = false; this.jumping = false; this.momentum = 0; this.airTime = 0; this.jumpBuf = 0;
+      if (impact >= Math.sqrt(2 * T.gravity * (T.waterFall - T.swimEnter))) { this.die('fall', impact); return; }
+      if (impact > T.hardV) this.stun = 0.6;
+      v.x *= 0.4; v.z *= 0.4; v.y = Math.max(v.y * 0.25, -4);
+      this.emit('splash', { v: impact });
+    }
+
+    // Afloat: across the water at a swimmer's pace (slower as the cold takes hold), held at the float by the sea, up
+    // onto anything low enough from there, or onto a hold. No jumping out: Space lunges only for a hold just out of reach
+    tickSwim(dt, inp) {
+      const p = this.pos, v = this.vel, w = this.world.water, res = this._res || (this._res = {});
+      let wx = this.fh.x * inp.mz + this.rt.x * inp.mx, wz = this.fh.z * inp.mz + this.rt.z * inp.mx;
+      const wl = Math.hypot(wx, wz);
+      if (wl > 1) { wx /= wl; wz /= wl; }
+      const sp = T.swimSpeed * (1 - 0.4 * this.chill) * (this.stun > 0 ? 0.5 : 1);
+      const dx = wx * sp - v.x, dz = wz * sp - v.z, dl = Math.hypot(dx, dz), acc = T.swimAccel * dt;
+      if (dl <= acc) { v.x = wx * sp; v.z = wz * sp; } else { v.x += (dx / dl) * acc; v.z += (dz / dl) * acc; }
+      if (this.jumpBuf > 0) {
+        this.jumpBuf = 0;
+        let any = false;
+        this.eye.y += T.lungeUp;
+        for (const h of this.hands) {
+          if (h.state !== 'free' || h.cool > 0) continue;
+          const c = this.findGrip(h, true);
+          if (c) { this.startReach(h, c); h.armed = true; if (this.gripMode === 'hold') h.latched = true; any = true; }
+        }
+        this.eye.y -= T.lungeUp;
+        if (any) { v.y = T.lunge; this.emit('lunge'); }
+      }
+      const fy = w.y + T.floatFeet + 0.04 * Math.sin(this.time * 2.1);
+      v.y += (16 * (fy - p.y) - 5.6 * v.y) * dt;
+      this.moveCollide(v.x * dt, v.y * dt, v.z * dt, true, res);
+      if (res.hx) v.x = 0;
+      if (res.hz) v.z = 0;
+      this.airTime = 0; this.fallPeak = p.y; this.baseY = p.y;
+      // (the feet find the bottom: wading)
+      if (res.hy < 0) { v.y = 0; this.mode = 'loco'; this.onGround = true; return; }
+      if (res.hy > 0 && v.y > 0) v.y = 0;
+      this.stride += Math.hypot(v.x, v.z) * dt;
+      if (this.stride > 1.1) { this.stride = 0; this.emit('stroke', { speed: Math.hypot(v.x, v.z) }); }
+      if (inp.mz > 0 && this.vaultCool <= 0) {
+        const m = this.findVault(wx, wz);
+        if (m) this.startMantle(m, false);
+      }
     }
 
     // -------------------------------------------------------------- wallrun

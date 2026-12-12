@@ -50,6 +50,7 @@
       else if (hang) wt = Math.max(smoothstep(0.9, 0.2, pl.stamina), 0.5 * (pl.lift || 0), pl.moveUp ? 0.55 + 0.3 * (pl.heave || 0) : 0, 0.9 * (pl.tire || 0));
       else if (mode === 'mantle') wt = 0.8;
       else if (mode === 'wallrun') wt = 0.7;
+      else if (mode === 'swim') wt = 0.45 + 0.5 * (pl.chill || 0);
       wt = clamp(wt, 0, 1);
       this.wind += (wt - this.wind) * (1 - Math.exp(-dt / (wt > this.wind ? 2.5 : 9)));
       if (mode === 'dead') this.wind *= Math.exp(-dt * 3);

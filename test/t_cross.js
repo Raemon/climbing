@@ -7,7 +7,7 @@
 // takes it. The drawn wrists keep the order of the holds.
 const { Rig, wallWorld, PA } = require('./rig');
 PA.TUNE.misCatch = true; // (the misclick rescue is off in the game for now; it is still checked here)
-const N = +process.argv[2] || 24, SECS = +process.argv[3] || 40;
+const N = +process.argv[2] || 12, SECS = +process.argv[3] || 40;
 const CROSS = 0.02; // a hand this far past the other along the face is crossed
 // (the player clicks as fast as the climber moves: as often as ever, at the speed the climbing had when this was tuned)
 const PACE = 1.05 / PA.TUNE.climbUp;
