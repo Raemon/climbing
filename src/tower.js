@@ -285,7 +285,7 @@
       const Ba = (b) => ({ v: 'Ba', b }), Dy = (b) => ({ v: 'Dy', b }), V = () => ({ v: 'V' }), Cr = () => ({ v: 'Cr' }), fork = (k) => ({ fork: k });
       const shuffle = (a) => { for (let k = a.length - 1; k > 0; k--) { const j = r.int(0, k); [a[k], a[j]] = [a[j], a[k]]; } return a; };
       switch (i) {
-        case 0: return [V(), H('easy'), C('easy'), fork(r.pick(['climb', 'hop'])), Object.assign(WR('easy'), { at: 12 / 26 }), Ba('mid'), Cr(), V()];
+        case 0: return [V(), H('easy'), C('easy'), Object.assign(WR('easy'), { at: 12 / 26 }), Ba('mid'), Cr(), V()];
         case 1: return [F('easy'), K('easy'), fork('climb'), H('mid'), crux(Ba('hard')), C('mid')];
         case 2: return [Ba('easy'), Dy('easy'), fork('hop'), C('mid'), crux(H('hard')), F('mid')];
         case 3: return [H('easy'), C('easy'), H('mid'), Ba('mid'), Cr(), fork('gap'), crux(WR('hard'))];
@@ -341,9 +341,7 @@
       this.sec = Object.assign({ i: 0 }, SECTIONS[0]);
       // the foot: a plinth round the tower, with steps down to the hill on every side
       const P = rad0 + w0 / 2 + 1.5;
-      const foot = this.wbox(this.x - P, this.x + P, this.y - 1.5, this.y, this.z - P, this.z + P, 'ashlar', 'stone', 'route');
-      // (stepping out below it, a tier every metre and a half, down into the hill)
-      for (let k = 1; k < 12; k++) { const p = P + k * 0.5; this.wbox(this.x - p, this.x + p, this.y - 1.5 * (k + 1), this.y - 1.5 * k, this.z - p, this.z + p, 'ashlar', k & 1 ? 'stone' : 'soot', 'steps'); }
+      const foot = this.wbox(this.x - P, this.x + P, this.y - 18, this.y, this.z - P, this.z + P, 'ashlar', 'soot', 'route');
       this.node(foot);
       for (let k = 0; k < 4; k++) {
         const d = DIRS[k];
@@ -414,7 +412,7 @@
         if (this.caught(e)) continue;
         // (as deep as it fits, 3.25 to 5.5 m under the take-off: clear of the way below, out of reach of it if it can be, and with room
         // over it to stand)
-        const wn = Math.max(e.w || 2.5, 3), NR = this.rect(e.at - 0.75, e.at + Math.max(e.gap, 2.25) + 0.75, l - wn / 2, l + wn / 2);
+        const wn = e.sec < 2 ? e.w || 2.5 : Math.max(e.w || 2.5, 3), NR = this.rect(e.at - 0.75, e.at + Math.max(e.gap, 2.25) + 0.75, l - wn / 2, l + wn / 2);
         const free = (ny) => ny >= top + HEAD + 0.6 && !this.boxes.some((b) => b.node !== undefined && b !== A && b !== B && hit(b, Object.assign({ y0: ny - 0.5, y1: ny + 2 }, NR)));
         let ny = null;
         for (const want of [reach + BANDS.K.outer + 0.6, -1e9]) {
