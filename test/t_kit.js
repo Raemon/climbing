@@ -181,12 +181,24 @@ for (const kind of K.ORDER) {
 // asked for a verb it may or may not give of itself, it gives it
 check('coaster', 5, {}, ['Ba']);
 check('chain', 3, { ends: true });
+// the Ship at both ends of its lengths: every role in band (check), as wide as a seventh of her length, her sides
+// tall enough to run along, a way out of the water up each side every 8 m or less
+for (const L of [24, 40, 60]) for (const seed of [1, 2, 3]) {
+  const o = check('ship', seed, { L }), tag = 'ship L=' + L + '@' + seed, beam = o.bbox.t1 - o.bbox.t0 - 0.25;
+  if (L >= 40 && !inB(beam, [6.5, 9])) fail(tag + ': beam ' + beam);
+  if (!o.roles.some((q) => q.type === 'wall' && q.verbs.includes('WR'))) fail(tag + ': no side to run along');
+  for (const n of [-1, 1]) {
+    const at = o.roles.filter((q) => q.type === 'ladder' && q.exit && q.n === n).map((q) => (q.lo + q.hi) / 2).sort((a, b) => a - b);
+    for (let i = 1; i < at.length; i++) if (at[i] - at[i - 1] > 8.01) fail(tag + ': exit ladders ' + (at[i] - at[i - 1]) + ' m apart');
+    if (at.length < Math.floor(L / 10)) fail(tag + ': only ' + at.length + ' exits on a side');
+  }
+}
 check('lighter', 4, { W: 4 });
 check('coaster', 6, { derrick: true }, ['Ba', 'V', 'C']);
 // sizes and heights inside §8.1's ranges
 const len = (o) => o.bbox.s1 - o.bbox.s0;
 for (const seed of SEEDS) {
-  for (const [kind, lo, hi] of [['lighter', 6, 10], ['coaster', 14, 24], ['hulk', 16, 24], ['pontoon', 5, 13], ['ship', 24, 30], ['floatdock', 30, 50], ['halfhull', 8, 16]]) {
+  for (const [kind, lo, hi] of [['lighter', 6, 10], ['coaster', 14, 24], ['hulk', 16, 24], ['pontoon', 5, 13], ['ship', 24, 60], ['floatdock', 30, 50], ['halfhull', 8, 16]]) {
     const o = K.build(kind, seed);
     if (len(o) < lo - 1.01 || len(o) > hi + 0.01) fail(kind + '@' + seed + ': ' + len(o) + ' m long, outside ' + lo + '-' + hi);
   }

@@ -487,7 +487,7 @@
   // the Ship fitting out: a raked stem and a cruiser stern, a forecastle, tiers of superstructure each a catch above the
   // last, a bridge with wings, a funnel to run along, masts and derricks, primer patches on her plating
   K.ship = (b) => {
-    const r = b.r, P = b.P, L = sn(P.L || r.range(24, 30)), hw = P.hw || 3.5, deck = qy(P.deck || r.range(5, 7));
+    const r = b.r, P = b.P, L = sn(P.L || r.range(40, 60)), hw = P.hw || clamp(W1(L / 7), 7, 9) / 2, deck = qy(P.deck || r.range(5, 7));
     b.wet();
     const H = hull(b, { L, hw, deck, keel: -3, bow: L / 3, bowP: 1.4, stern: L * 0.12, rake: 0.45, rakeA: 0.6, sheer: 1.25, sheerA: 0.75, m: 'black', boot: ['oxblood', 1], bulwark: 0.5 });
     // primer patches on her plating, a line of portholes
@@ -509,7 +509,7 @@
     b.top(0, pp, -hw, hw, H.deckAt(pp - 0.25) + ph, { y1: H.top + ph, verbs: ['H', 'V'] });
     b.lip('s', pp, 1, -hw + 0.5, hw - 0.5, H.deckAt(pp - 0.25) + ph, H.deckAt(pp + 0.25));
     // the main deck
-    const m0 = sn(L * 0.3), m1 = sn(L * 0.68), dY = H.deckAt((m0 + m1) / 2);
+    const sl = sn(clamp(L * 0.38, 9, 14)), m0 = sn(L * 0.49 - sl / 2), m1 = m0 + sl, dY = H.deckAt((m0 + m1) / 2);
     b.top(0, fcS, -hw, hw, dY, { y1: Math.max(...H.rim.filter((q) => q.s < fcS).map((q) => q.y)) + 0.5, verbs: ['H', 'LJ', 'land'] });
     // tiers of superstructure, each set in from the last, the bridge at the front of the top one
     const tiers = [[m0, m1, -hw + 1, hw - 1], [m0 + 1, m1 - 1, -hw + 1.5, hw - 1.5], [m1 - 4.5, m1 - 1.5, -hw + 1.5, hw - 1.5]];
@@ -538,17 +538,25 @@
     // the funnel aft of the bridge, the masts, derricks stowed
     const fa = m0 + 1.5, fz = m1 - 5, flen = Math.min(5, fz - fa);
     funnel(b, sn((fa + fz) / 2), 0, ys[1], qy(r.range(3, 4)), flen, 2.5, 'oxblood');
-    for (const [ms, h] of [[sn(L * 0.76), 10], [sn(L * 0.2), 9]]) {
-      const my = H.deckAt(ms + 0.25), top = mast(b, ms, 0, my, h, [[ms > L / 2 ? L : 0.5, 0.25, H.top + 1], [ms, -hw + 0.5, my + 0.5], [ms, hw - 0.5, my + 0.5]]);
-      for (const k of [-1, 1]) b.pole([ms + 0.25, my + 1, 0.25], [ms + (ms > L / 2 ? -5 : 5), my + 3.5, 0.25 + k * 0.6], 0.06, 'yellow');
+    // a mast at each end of the superstructure, its derricks over the hatches; hatches down the decks fore and aft,
+    // their coamings to vault
+    for (const [ms, h, dir] of [[m1 + 0.5, 10, 1], [m0 - 1.5, 9, -1]]) {
+      const my = H.deckAt(ms + 0.25), top = mast(b, ms, 0, my, h, [[dir > 0 ? L : 0.5, 0.25, H.top + 1], [ms, -hw + 0.5, my + 0.5], [ms, hw - 0.5, my + 0.5]]);
+      for (const k of [-1, 1]) b.pole([ms + 0.25, my + 1, 0.25], [ms + dir * 5, my + 3.5, 0.25 + k * 0.6], 0.06, 'yellow');
       b.lamp(ms + 0.25, top + 0.2, 0.25, 'riding');
     }
-    // hatches fore and aft: coamings to vault
-    for (const [a, z] of [[m1 + 1, sn(Math.min(L * 0.8, m1 + 3.5))], [pp + 1, sn(Math.max(pp + 3, L * 0.22))]]) {
+    const hatches = [];
+    for (const [a0, z0] of [[m1 + 1.5, fcS - 1], [pp + 1, m0 - 2]]) {
+      const n = Math.max(1, Math.round((z0 - a0) / 7));
+      for (let i = 0; i < n; i++) { const a = sn(a0 + ((z0 - a0) * i) / n), z = sn(a0 + ((z0 - a0) * (i + 1)) / n - (i < n - 1 ? 1.5 : 0)); if (z - a >= 2) hatches.push([a, z]); }
+    }
+    const hb = fl(Math.min(hw - 2, 2.5));
+    for (const [a, z] of hatches) {
       const hy = H.deckAt((a + z) / 2), hc = qy(r.range(0.75, 1.25));
-      b.c(a, z, -1.5, 1.5, hy, hy + hc, 'oxide');
-      b.top(a, z, -1.5, 1.5, hy + hc, { verbs: ['H', 'V'] });
-      for (const [axis, e, n, lo, hi] of [['s', z, 1, -1.5, 1.5], ['s', a, -1, -1.5, 1.5], ['t', -1.5, -1, a, z], ['t', 1.5, 1, a, z]]) b.lip(axis, e, n, lo, hi, hy + hc, hy);
+      b.c(a, z, -hb, hb, hy, hy + hc, 'oxide');
+      b.c(a + 0.5, z - 0.5, -hb, hb, hy + hc - YL, hy + hc, 'deck');
+      b.top(a, z, -hb, hb, hy + hc, { verbs: ['H', 'LJ', 'V'] });
+      for (const [axis, e, n, lo, hi] of [['s', z, 1, -hb, hb], ['s', a, -1, -hb, hb], ['t', -hb, -1, a, z], ['t', hb, 1, a, z]]) b.lip(axis, e, n, lo, hi, hy + hc, hy);
     }
     // her plating: a wall to run along each side under the superstructure
     for (const k of [-1, 1]) b.wall('t', k * hw, k, m0, Math.min(m1, fl(L * 0.62)), 0, dY, { over: 'water' });
