@@ -122,23 +122,39 @@
   // posts, a narrowing stack, rails, trestle legs or cradles. A face's column, the commit patch, walls and fins stay.
   const UNDER = { lattice: 'truss', pipes: 'pipes', scaffold: 'pile', crest: 'stack', tors: 'stack', stair: 'rail', trestle: 'trestle', cradles: 'cradle' };
   const HOLLOW = ['H', 'LJ', 'WR', 'Ba', 'WJ'], PADS = ['rest', 'part', 'meet', 'even', 'run'];
+  function frame(a, yb, style, push) {
+    const w = a[3] - a[0], d = a[5] - a[2], xs = w >= d, L = xs ? w : d, B = (u0, u1, v0, v1) => push(xs ? [u0, a[1], v0, u1, yb, v1] : [v0, a[1], u0, v1, yb, u1]);
+    const u0 = xs ? a[0] : a[2], u1 = xs ? a[3] : a[5], v0 = xs ? a[2] : a[0], v1 = xs ? a[5] : a[3];
+    const along = (step, f) => { const n = Math.max(1, Math.round((L - 0.5) / step)); for (let k = 0; k <= n; k++) f(sn(u0 + ((L - 0.5) * k) / n)); };
+    if (style === 'pile' || style === 'truss') along(style === 'pile' ? 4 : 99, (u) => { B(u, u + 0.5, v0, v0 + 0.5); B(u, u + 0.5, v1 - 0.5, v1); });
+    else if (style === 'trestle') along(3, (u) => { B(u, u + 0.5, v0, v0 + 0.5); B(u, u + 0.5, v1 - 0.5, v1); });
+    else if (style === 'pipes') for (let u = u0; u + 1 <= u1 + 1e-6; u += 1.5) B(u, u + 1, v0 + 0.5 > v1 - 0.5 ? v0 : v0 + 0.5, v0 + 0.5 > v1 - 0.5 ? v1 : v1 - 0.5);
+    else if (style === 'rail') { B(u0, u1, v0, v0 + 0.5); B(u0, u1, v1 - 0.5, v1); }
+    else if (style === 'cradle') { B(u0, u0 + 0.5, v0, v1); B(u1 - 0.5, u1, v0, v1); if (L > 5) B(sn((u0 + u1) / 2 - 0.25), sn((u0 + u1) / 2 - 0.25) + 0.5, v0, v1); }
+    else if (style === 'stack') for (let t = yb, k = 1; t > a[1] + 1e-6; t -= 3, k++) { const e = Math.min(0.5 * k, (Math.min(w, d) - 1.5) / 2); push([sn(a[0] + e), Math.max(a[1], t - 3), sn(a[2] + e), sn(a[3] - e), t, sn(a[5] - e)]); }
+    else return false;
+    return true;
+  }
+  const FACE = ['V', 'C', 'K', 'F'];
   function under(route, style) {
     for (const p of route.parts) {
-      if (!(p.kind === 'move' ? HOLLOW.includes(p.v) : p.kind === 'pad' && PADS.includes(p.role) && style !== 'cradle')) continue;
+      const face = p.kind === 'move' && FACE.includes(p.v) && !p.crux;
+      if (!(face || (p.kind === 'move' ? HOLLOW.includes(p.v) : p.kind === 'pad' && PADS.includes(p.role) && style !== 'cradle'))) continue;
       const i = p.m.boxes.findIndex((b) => b.kind === 'solid' && (b.role === 'landing' || b.role === p.role) && b.a[1] < FLOOR + 0.5);
       if (i < 0) continue;
-      const a = p.m.boxes[i].a, y = a[4], yb = y - 1.5, w = a[3] - a[0], d = a[5] - a[2];
-      if (Math.min(w, d) < 2 || yb - FLOOR < 3) continue;
-      const xs = w >= d, L = xs ? w : d, lo = (k) => a[k], keep = [], B = (u0, u1, v0, v1, y1) => keep.push({ a: xs ? [u0, a[1], v0, u1, y1 === undefined ? yb : y1, v1] : [v0, a[1], u0, v1, y1 === undefined ? yb : y1, u1], kind: 'solid', role: 'leg', of: p.kind === 'pad' ? p.role : 'move', top: y });
-      const u0 = xs ? a[0] : a[2], u1 = xs ? a[3] : a[5], v0 = xs ? a[2] : a[0], v1 = xs ? a[5] : a[3];
-      const along = (step, f) => { const n = Math.max(1, Math.round((L - 0.5) / step)); for (let k = 0; k <= n; k++) f(sn(u0 + ((L - 0.5) * k) / n)); };
-      if (style === 'pile' || style === 'truss') along(style === 'pile' ? 4 : 99, (u) => { B(u, u + 0.5, v0, v0 + 0.5); B(u, u + 0.5, v1 - 0.5, v1); });
-      else if (style === 'trestle') along(3, (u) => { B(u, u + 0.5, v0, v0 + 0.5); B(u, u + 0.5, v1 - 0.5, v1); });
-      else if (style === 'pipes') for (let u = u0; u + 1 <= u1 + 1e-6; u += 1.5) B(u, u + 1, v0 + 0.5 > v1 - 0.5 ? v0 : v0 + 0.5, v0 + 0.5 > v1 - 0.5 ? v1 : v1 - 0.5);
-      else if (style === 'rail') { B(u0, u1, v0, v0 + 0.5); B(u0, u1, v1 - 0.5, v1); }
-      else if (style === 'cradle') { B(u0, u0 + 0.5, v0, v1); B(u1 - 0.5, u1, v0, v1); if (L > 5) B(sn((u0 + u1) / 2 - 0.25), sn((u0 + u1) / 2 - 0.25) + 0.5, v0, v1); }
-      else if (style === 'stack') for (let t = yb, k = 1; t > a[1] + 1e-6; t -= 3, k++) { const e = Math.min(0.5 * k, (Math.min(w, d) - 1.5) / 2), b0 = Math.max(a[1], t - 3); keep.push({ a: [sn(a[0] + e), b0, sn(a[2] + e), sn(a[3] - e), t, sn(a[5] - e)], kind: 'solid', role: 'leg', of: p.kind === 'pad' ? p.role : 'move', top: y }); }
-      else continue;
+      const a = p.m.boxes[i].a, y = a[4], yb = y - 1.5;
+      if (Math.min(a[3] - a[0], a[5] - a[2]) < 2 || yb - FLOOR < 3) continue;
+      const keep = [], of = p.kind === 'pad' ? p.role : 'move', push = (b) => keep.push({ a: b, kind: 'solid', role: 'leg', of, top: y });
+      let rest = a;
+      // (a face keeps a metre of wall behind its holds, the frame behind that)
+      if (face) {
+        const d = p.F.d, sk = d[0] > 0 ? [a[0], a[1], a[2], a[0] + 1, yb, a[5]] : d[0] < 0 ? [a[3] - 1, a[1], a[2], a[3], yb, a[5]] : d[1] > 0 ? [a[0], a[1], a[2], a[3], yb, a[2] + 1] : [a[0], a[1], a[5] - 1, a[3], yb, a[5]];
+        rest = d[0] > 0 ? [a[0] + 1, a[1], a[2], a[3], y, a[5]] : d[0] < 0 ? [a[0], a[1], a[2], a[3] - 1, y, a[5]] : d[1] > 0 ? [a[0], a[1], a[2] + 1, a[3], y, a[5]] : [a[0], a[1], a[2], a[3], y, a[5] - 1];
+        if (Math.min(rest[3] - rest[0], rest[5] - rest[2]) < 2) continue;
+        keep.push({ a: sk, kind: 'solid', role: 'skin', of, top: y });
+      }
+      // (rails behind a face's wall would close a pit with it: legs there)
+      if (!frame(rest, yb, face && style === 'rail' ? 'trestle' : style, push)) continue;
       p.m.boxes[i] = { a: [a[0], yb, a[2], a[3], y, a[5]], kind: 'solid', role: p.m.boxes[i].role };
       p.m.boxes.push(...keep);
     }
@@ -398,6 +414,14 @@
   }
   // where the route stood before its out pad: [o, d, w]
   const pre = (route) => { const p = route.parts.find((q) => q.kind === 'pad' && q.role === 'out'), F = p.m.F, i = route.parts.indexOf(p), b = route.parts.slice(0, i).reverse().find((q) => q.lane === p.lane && q.m && q.m.landing); return [[F.o[0] - F.d[0] * p.len, F.o[1] - F.d[1] * p.len], F.d, b && b.m.landing.w ? b.m.landing.w : 4]; };
+  // (the same, a slice at a time: for the region's queue)
+  function* makeG(id, node, opts) {
+    opts = opts || {};
+    const s = spec(id, node, opts.compact), inputs = Object.assign(local(), opts.inputs || {});
+    const o = { seed: opts.seed >>> 0, era: opts.era || 'I', canonical: opts.canonical, mutate: opts.mutate, dresser: opts.dresser, strict: opts.strict };
+    if (opts.to) { try { return yield* Zs.generate(s, Object.assign({}, inputs, { embed: Object.assign({}, inputs.embed, { outPad: (tu) => walk(tu, opts.to) }) }), o); } catch (e) { /* unaimed */ } }
+    return yield* Zs.generate(s, inputs, o);
+  }
   function make(id, node, opts) {
     opts = opts || {};
     const s = spec(id, node, opts.compact), inputs = Object.assign(local(), opts.inputs || {});
@@ -514,6 +538,8 @@
     // (and those the sample saw that the whole of them is not seen by, looked at whole and placed again)
     const off = new Set(ans.map((an, i) => i).filter((i) => (ans[i].forks || []).some((id) => fk.get(id) && PA.Land.visible(T, fk.get(id).eye, Lof(i, C[i][pick[i]])) < 0.3)));
     if (off.size) { for (const i of off) exact.add(i); for (const k of [...vis.keys()]) if (off.has(+k.split(':')[0])) vis.delete(k); search(off); }
+    // (and the high tiers' work queued for the region, to be done a slice at a time from the start of the run)
+    if (!ZonesHigh.off && T.lips) T.zoneJobs = (T.zoneJobs || []).concat([{ key: 'high', prio: 3, iter: () => (T.high || (T.high = new High(T, true))).it }]);
     return ans.map((an, i) => Lof(i, C[i][pick[i]]));
   }
   const LOOK = 6;
@@ -563,16 +589,30 @@
   // The high zones of a run: each made when a site it reaches is first wanted, its yard cut into the hill and its
   // pieces handed to the ruins; the landmarks built at their anchors; the Tower Foot at the top.
   class High {
-    constructor(T) {
+    // (lazy: the work left to the region's queue, a slice at a time; anything wanted before it is done, done then)
+    constructor(T, lazy) {
       this.T = T; this.G = T.graph; this.zones = new Map(); this.sites = new Map(); this.made = new Set();
       this.nodes = Object.values(this.G.nodes).filter((n) => n.place && PLACES[n.place] && n.tier >= 4);
       this.lands = (T.landmarks || []).filter((L) => L.high);
-      for (const L of this.lands) for (const R of this.landPiece(L)) this.add(R);
-      const TW = PA.Tower && T.summit ? this.tower() : null;
-      this.foot = foot(T, TW);
-      const by = new Map(forks(T, this.lands).map((f) => [f.node, f]));
-      for (const f of by.values()) { const R = lookout(T, f); if (R) this.add(R); }
+      this.it = this.work();
+      if (!lazy) this.run(() => this.prepped);
+    }
+    run(until) { while (!until()) if (this.it.next().done) break; }
+    *work() {
+      yield* this.prep();
+      yield* this.solveG();
+      for (const n of this.nodes) if (!this.zones.has(n.id)) yield* this.zoneG(n);
+    }
+    *prep() {
+      for (const L of this.lands) { for (const R of this.landPiece(L)) this.add(R); yield 'landmark'; }
+      const TW = PA.Tower && this.T.summit ? this.tower() : null;
+      yield 'tower';
+      this.foot = foot(this.T, TW);
+      const by = new Map(forks(this.T, this.lands).map((f) => [f.node, f]));
+      for (const f of by.values()) { const R = lookout(this.T, f); if (R) this.add(R); }
       for (const R of this.foot.pieces) this.add(R);
+      this.prepped = true;
+      yield 'foot';
     }
     tower() { if (!this._tw) this._tw = new PA.Tower(PA.hashInt(this.T.seed, 0x7077), { x: this.T.summit.x, y: this.T.summit.y, z: this.T.summit.z }, (x, z) => this.T.height(x, z)); return this._tw; }
     add(R) { const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, []); this.sites.get(key).push(R); }
@@ -588,11 +628,12 @@
     // the zone of a node, made and placed (once)
     // every high zone drawn a few ways and turned each way it can go, and one of each chosen together: rooms clear of
     // each other's, ways out as near the nodes' as that leaves
-    solve() {
-      if (this.pick) return this.pick;
-      const Tt = this.T, C = this.nodes.map(() => []), drawn = this.nodes.map(() => 0);
-      const draw = (i) => {
-        const n = this.nodes[i], k = drawn[i]++, z0 = make(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + k), era: 'G', compact: true });
+    solve() { this.run(() => this.pick); return this.pick; }
+    *solveG() {
+      if (this.pick) return;
+      const Tt = this.T, C = this.nodes.map(() => []), drawn = this.nodes.map(() => 0), self = this;
+      const draw = function* (i) {
+        const n = self.nodes[i], k = drawn[i]++, z0 = yield* makeG(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + k), era: 'G', compact: true });
         const [o0, d0, w0] = pre(z0.route);
         for (const turn of [0, 1, -1, 2]) for (const flip of [false, true]) {
           const z = place(z0, n, turn, flip), o = z.inst.ports.outs[0], to = z.world.inv(n.out.x, n.out.z), pl = plan(o0, d0, w0, to), room = room0(z);
@@ -600,14 +641,14 @@
           C[i].push({ k, turn, flip, to: pl ? to : null, room, decks: dk, miss: pl ? pl.err : 50 + Math.hypot(o[0] - n.out.x, o[2] - n.out.z) });
         }
       };
-      C.forEach((c, i) => { draw(i); draw(i); });
+      for (let i = 0; i < C.length; i++) { yield* draw(i); yield* draw(i); }
       const at = C.map((c) => c.reduce((m, z, k) => (z.miss < c[m].miss ? k : m), 0));
       // (a deck may meet the room of the zone it leads on to, at that one's way in)
       const joint = (i, j) => { const a = this.nodes[i].out, b = this.nodes[j].in; return Math.hypot(a.x - b.x, a.z - b.z) < 15; };
       const hit = (i, z, j, y) => meets(z.room, y.room) || (!joint(i, j) && z.decks.some((d) => meets(d, y.room))) || (!joint(j, i) && y.decks.some((d) => meets(d, z.room)));
       const cost = (i, z) => C.reduce((a, c, j) => a + (j !== i && hit(i, z, j, c[at[j]]) ? 1e5 : 0), z.miss);
       const clash = () => C.flatMap((c, i) => (C.some((d, j) => j !== i && hit(i, c[at[i]], j, d[at[j]])) ? [i] : []));
-      const search = () => { for (let more = 0; more < 5; more++) {
+      const search = function* () { for (let more = 0; more < 5; more++) {
         for (let g = 0; g < 6; g++) {
           let moved = false;
           C.forEach((c, i) => { const k = c.reduce((m, z, k2) => (cost(i, z) < cost(i, c[m]) ? k2 : m), at[i]); if (k !== at[i]) { at[i] = k; moved = true; } });
@@ -624,27 +665,27 @@
         // (and those still in another's room drawn again)
         const bad = [...new Set([...clash(), ...C.flatMap((c, i) => (c[at[i]].miss > 3 && drawn[i] < 6 ? [i] : []))])];
         if (!bad.length) break;
-        bad.forEach(draw);
+        for (const i of bad) yield* draw(i);
       } };
       // (each choice made as it will be, aimed: one that does not get there, or keeps another room, given up)
       for (let v = 0; v < 4; v++) {
-        search();
+        yield* search();
         let all = true;
-        C.forEach((c, i) => {
-          const z = c[at[i]], n = this.nodes[i];
-          if (z.made || !z.to) return;
-          const r = place(make(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + z.k), era: 'G', compact: true, to: z.to }), n, z.turn, z.flip), o = r.inst.ports.outs[0];
+        for (let i = 0; i < C.length; i++) {
+          const z = C[i][at[i]], n = this.nodes[i];
+          if (z.made || !z.to) continue;
+          const r = place(yield* makeG(n.place, n, { seed: PA.hashInt(Tt.seed, 0x41a0 + z.k), era: 'G', compact: true, to: z.to }), n, z.turn, z.flip), o = r.inst.ports.outs[0];
           z.made = true;
           if (Math.hypot(o[0] - n.out.x, o[2] - n.out.z) > 3) { z.miss = 1e4; all = false; } else { z.room = room0(r); z.decks = decks(r); }
-        });
+        }
         if (all && !clash().length) break;
       }
       this.pick = new Map(this.nodes.map((n, i) => [n.id, C[i][at[i]]]));
-      return this.pick;
     }
-    zone(n) {
-      if (this.zones.has(n.id)) return this.zones.get(n.id);
-      const pk = this.solve().get(n.id), res = place(make(n.place, n, { seed: PA.hashInt(this.T.seed, 0x41a0 + pk.k), era: this.T.era || 'I', compact: true, to: pk.to }), n, pk.turn, pk.flip), Tt = this.T, pcs = [];
+    zone(n) { this.run(() => this.zones.has(n.id)); return this.zones.get(n.id); }
+    *zoneG(n) {
+      if (this.zones.has(n.id)) return;
+      const pk = this.pick.get(n.id), res = place(yield* makeG(n.place, n, { seed: PA.hashInt(this.T.seed, 0x41a0 + pk.k), era: this.T.era || 'I', compact: true, to: pk.to }), n, pk.turn, pk.flip), Tt = this.T, pcs = [];
       res.room = room0(res);
       const B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), fl = res.world.pt(0, FLOOR, 0)[1], top = B[4];
       // the yard: the hill cut away over the zone down to its floor
@@ -661,11 +702,14 @@
       for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R); }
       res.pieces = pcs.length;
       this.zones.set(n.id, res);
-      return res;
     }
     // the ruins of a site: the high zones' pieces there (each zone made when first wanted near it)
     at(si, sj) {
       const x = (si + 0.5) * SITE, z = (sj + 0.5) * SITE;
+      // (a site far from every high zone, landmark and the summit has none of their pieces: nothing to wait for)
+      if (!this.pts) this.pts = [...this.nodes.flatMap((n) => [n.in, n.out]), ...this.lands, ...(this.T.summit ? [this.T.summit] : [])];
+      if (this.pts.every((p) => Math.hypot(p.x - x, p.z - z) > 170)) return [];
+      this.run(() => this.prepped);
       for (const n of this.nodes) if (!this.zones.has(n.id) && Math.hypot(n.in.x - x, n.in.z - z) < 150) this.zone(n);
       return this.sites.get(si + ',' + sj) || [];
     }
@@ -673,7 +717,7 @@
   }
   // the room a placed zone keeps: its route and what is cut away round it, from its floor to over its top
   // (less the deck and out pad at the top: the joint to the way on, where the next zone's way in is)
-  function room0(res) { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor' && b.role !== 'piling' && !(['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01) && !(b.role === 'leg' && ['out', 'turn'].includes(b.of) && b.top > B0[4] - 0.01))), fl = res.world.pt(0, FLOOR, 0)[1]; return [B[0] - 3, fl, B[2] - 3, B[3] + 3, B[4] + 8, B[5] + 3]; }
+  function room0(res) { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')), B = bbox(res.inst.boxes.filter((b) => b.role !== 'floor' && b.role !== 'piling' && !(['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01) && !((b.role === 'leg' || b.role === 'skin') && ['out', 'turn'].includes(b.of) && b.top > B0[4] - 0.01))), fl = res.world.pt(0, FLOOR, 0)[1]; return [B[0] - 3, fl, B[2] - 3, B[3] + 3, B[4] + 8, B[5] + 3]; }
   // the deck on to the way out, as it runs over the yards: its slabs and pads at the top, a metre under to three over
   const decks = (res) => { const B0 = bbox(res.inst.boxes.filter((b) => b.role !== 'floor')); return res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role) && b.a[4] > B0[4] - 0.01).map((b) => [b.a[0], b.a[4] - 1, b.a[2], b.a[3], b.a[4] + 3, b.a[5]]); };
   const meets = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
