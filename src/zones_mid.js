@@ -750,8 +750,9 @@
   // Ways built into B between [a, b, at] ends ({ p: [x, y, z], d: the heading out of it }), each kept off keep's
   // footprints ([x0, z0, x1, z1]) and the ways before it but where they meet; every way's air before any way's treads,
   // so none cuts another's. Where one crosses another 3 m and more over it, it bridges it on a deck; where it cuts
-  // under one of spare's treads ([x0, z0, x1, z1, y], ways built before), that tread is laid again over it.
-  function* join(T, B, todo, keep, height, spare) {
+  // under one of spare's treads ([x0, z0, x1, z1, y], ways built before), that tread is laid again over it; under a box
+  // of lids (the high rooms and decks), its air stops short of that box's floor.
+  function* join(T, B, todo, keep, height, spare, lids) {
     const ops = { air: [], fill: [] }, out = [], by = [];
     height = height || ((x, z) => T.height(x, z));
     // (the treads laid so far, and spare's, by 2 m cell: [x0, z0, x1, z1, y])
@@ -796,6 +797,7 @@
     ops.air.forEach((q, n) => near(q, (m) => { if (by[m] !== by[n] && ops.air[m][1] <= q[1] - 3) ops.fill[n][1] = Math.max(ops.fill[n][1], ops.air[m][1] + 2.5); }));
     const again = [];
     for (const s of spare || []) { const q = [s[0], s[4], s[1], s[2], s[4], s[3]]; let cut = false; near(q, (m) => { const y = ops.air[m][1]; if (y >= s[4] + 3) ops.fill[m][1] = Math.max(ops.fill[m][1], s[4] + 2.5); else if (y <= s[4] - 3) cut = true; }); if (cut) again.push(s); }
+    for (const q of ops.air) for (const r of lids || []) if (r[1] > q[1] + 4 && r[0] < q[3] && q[0] < r[3] && r[2] < q[5] && q[2] < r[5]) q[4] = Math.max(q[1] + 2.5, Math.min(q[4], sy(r[1] - 1.5)));
     for (const q of ops.air) B.put(q, PA.Ruins.AIR);
     for (const q of ops.fill) B.put(q, PA.Ruins.STONE + 3);
     for (const s of again) { B.put([s[0], s[4] - 0.5, s[1], s[2], s[4], s[3]], PA.Ruins.STONE + 3); B.put([s[0], s[4], s[1], s[2], s[4] + 2.5, s[3]], PA.Ruins.AIR); }
@@ -889,7 +891,7 @@
     const inYard = (m) => m.x > gaugeYard[0] && m.x < gaugeYard[2] && m.z > gaugeYard[1] && m.z < gaugeYard[3];
     for (const b of G.nodes.gauge.next) if (!inYard(G.nodes[b].in)) hop(gEdge(pt(G.nodes[b].in)), b);
     const W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x3a1f), 'mid');
-    ways.push(...(yield* join(T, W, todo, keep, height, ((hill && hill.ways) || []).flatMap((w) => w.cells || []).concat(hill ? hill.res.flatMap((q) => q.stairCells || []) : []))));
+    ways.push(...(yield* join(T, W, todo, keep, height, ((hill && hill.ways) || []).flatMap((w) => w.cells || []).concat(hill ? hill.res.flatMap((q) => q.stairCells || []) : []), tall)));
     const LS = (T.landmarks || []).filter((L) => L.zone === 'gauge' || zones.has(L.zone)), kits = LS.flatMap((L) => ZT().dressLand(B, L));
     yield 'landmarks';
     pieces.push(...(yield* B.piecesG({ id: 'mid' })), ...kits);
