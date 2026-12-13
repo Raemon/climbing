@@ -190,7 +190,7 @@
       for (let ds = 0.5; ds < 5; ds += 2) parts.push({ k: 'pole', a: V(a0 - s0 + ds, -0.75, side * (w + 0.15)), b: V(a0 - s0 + ds, -2.7, side * (w + 0.15)), r: 0.18, m: 'black' });
       P.D.props.push({ type: 'bits', x: ax, y, z: az, settle: false, parts });
       P.finish({ kind: 'pier' });
-      const o = PA.kitOf(this.era).build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
+      const o = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
       this.berth = { obj: o, F: K.frame(ox, oz, 0, [F.a[0], F.a[1]]), side };
       // (the run starts back along the pier, the fleet ahead and the ship at her berth in view)
       const [sx, sz] = F.at(s1 - 9, 0);
@@ -259,7 +259,7 @@
     // way in (the width of its pad and more), the lamp, the way up into the town, the rail wagons and a landmark on the
     // quay kept clear, the apron's full depth.
     *market() {
-      const F = this.F, K = PA.kitOf(this.era), T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [], y = AT.quayTop, ruin = this.era === 'R';
+      const F = this.F, K = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron), T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [], y = AT.quayTop, ruin = this.era === 'R';
       const busy = this.sea.all().filter((z) => z.spec.gen === 'yard').map((z) => [F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]), 5]);
       busy.push([0, 3.5], [5, 7]);
       if (this.houses && this.houses.length) { const h = this.houses.reduce((p, q) => (q.s0 < p.s0 ? q : p)); busy.push([(h.t0 + h.t1) / 2, (h.t1 - h.t0) / 2 + 2]); }

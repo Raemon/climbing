@@ -406,7 +406,7 @@
       const F = this.F, a = [F.a[0], F.a[1]];
       return (this._anchors = this.options.map((o) => {
         const A = ANCHOR[o.place], at = anchorAt(A, o.side, this.m, this.options.some((q) => !q.side)), ar = new PA.RNG(PA.hashInt(this.seed, PA.hashStr(o.place) ^ 0xa1c)), [x, z] = F.at(at.s, at.t);
-        const obj = PA.kitOf(this.era).build(A.kind, PA.hashInt(this.seed, 0xa2 + PA.hashStr(o.place)), at.P(ar), undefined, 'mark'), bb = obj.bbox;
+        const obj = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build(A.kind, PA.hashInt(this.seed, 0xa2 + PA.hashStr(o.place)), at.P(ar), undefined, 'mark'), bb = obj.bbox;
         const [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, at.y, a);
         return { place: o.place, side: o.side, kind: A.kind, cls: A.cls, obj, F: Fo, x, z, solids: solidsOf(obj, Fo) };
       }));
@@ -418,7 +418,7 @@
       const F = this.F, cr = this.options.find((o) => o.place === 'crane' && o.side), mid = this.options.some((q) => !q.side);
       if (!cr && this.options.some((o) => o.place === 'graving')) return (this._ship = null);
       const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: -205, t: 22 * this.m };
-      const obj = PA.kitOf(this.era).build('ship', PA.hashInt(this.seed, 0x5419), {}), bb = obj.bbox, [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, 0, [F.a[0], F.a[1]]);
+      const obj = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build('ship', PA.hashInt(this.seed, 0x5419), {}), bb = obj.bbox, [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, 0, [F.a[0], F.a[1]]);
       return (this._ship = { obj, F: Fo, solids: solidsOf(obj, Fo), at });
     }
     // the order the ways on are made in: the middle one first, those beside it kept clear of it
