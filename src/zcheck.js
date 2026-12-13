@@ -527,7 +527,7 @@
     yield* G.build();
     let nn = 0;
     const report = { ok: true, failures: fails, tags: [], lethal: [], crux: inst.crux || [], rests: [], exits: [], time: 0, stats: {}, G, W };
-    const only = opts.only ? new Set(opts.only) : null, on = (z) => !only || only.has(z);
+    const only = opts.only ? new Set(opts.only) : null, on = (z) => (!only || only.has(z)) && !(inst.spec && inst.spec.skip || []).includes(z);
     const pin = G.at(inst.ports.in), pouts = inst.ports.outs.map((p) => G.at(p));
     if (pin < 0 || pouts.some((p) => p < 0)) { fail('Z1', 'a port stands on nothing'); report.ok = false; return report; }
     const ends = [pin, ...pouts];

@@ -4,7 +4,7 @@
 // usage: node test/t_ladders.js [seeds]    VERBOSE=1 for each climb
 const path = require('path');
 const { run, aimAt } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'prims', 'zcheck', 'kit_iron']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_sea']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, K = PA.KitIron, P = PA.Prims;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 7, 11];
 const VERBOSE = !!process.env.VERBOSE, SPARE = 0.3, COLD = 7;
@@ -100,6 +100,24 @@ const ladderOf = (m) => {
   // nearly spent at its foot: it stops on the rungs, gets its breath back and goes on
   const t = climb(W, rx, 0, 1, 0, ys, top, { ground: 0, stamina: 0.2, rest: 0.15 });
   check(t.up && t.min > 0.05, 'a climber nearly spent rests on the rungs and gets to the top (' + say(t) + ')');
+}
+// ------------------------------------------------------------ the Container Quay's stacks: nothing drawn over their rungs, the tallest climbed
+{
+  const FR = { a: [1, 0], b: [0, 1], at: (s, t) => [s, t], s: (x) => x, t: (x, z) => z };
+  const S = new PA.SeaZones.Sea(FR, SEEDS[0], { era: 'I', options: [{ place: 'container', side: 0 }, { place: 'spit', side: -1 }, { place: 'graving', side: 1 }] }).finish();
+  for (const z of S.all()) {
+    const rungs = z.inst.boxes.filter((b) => b.kind === 'thin' && b.role === 'rung').map((b) => b.a), hid = [];
+    for (const p of z.props || []) for (const q of p.parts || []) if (q.k === 'box') {
+      const a = [p.x + q.a[0], p.y + q.a[1], p.z + q.a[2], p.x + q.b[0], p.y + q.b[1], p.z + q.b[2]];
+      for (const r of rungs) if ([0, 1, 2].every((i) => a[i] < r[i + 3] + 0.08 && a[i + 3] > r[i] - 0.08)) hid.push(r);
+    }
+    check(!hid.length, z.spec.id + ': nothing drawn over a rung of its ladders' + (hid.length ? ' (' + hid.length + ', the first at ' + hid[0].map((v) => v.toFixed(2)) + ')' : ''));
+  }
+  const z = S.zones.container, W = PA.Zones.world(z), f = z.inst.exits.filter((x) => x.kind === 'ladder').map((x) => x.face).sort((a, b) => b.top - a.top)[0];
+  W.water = { y: 0 }; W.killY = -8;
+  const mine = z.inst.boxes.filter((b) => b.kind === 'thin' && Math.abs((b.a[0] + b.a[3]) / 2 - f.x - f.nx * 0.07) < 0.05 && Math.abs((b.a[2] + b.a[5]) / 2 - f.z - f.nz * 0.07) < 0.05 && b.a[4] < f.top);
+  const ys = [...new Set(mine.map((b) => b.a[4]))].sort((a, b) => a - b), r = climb(W, f.x + f.nx * 0.07, f.z + f.nz * 0.07, f.nx, f.nz, ys, f.top, { sea: true, cold: COLD });
+  check(ys.length > 8 && r.up && r.min > SPARE && !r.half, 'the Container Quay: up its tallest stack (' + f.top + ' m) from the sea, cold, on full holds with stamina to spare (' + say(r) + ')');
 }
 console.log(Object.keys(tallest).length + ' Iron ladders, the sea\'s and a catch\'s | ' + (fails ? fails + ' FAIL' : 'all ok'));
 process.exit(fails ? 1 : 0);

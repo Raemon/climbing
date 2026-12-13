@@ -28,7 +28,7 @@ module.exports = async (page, shot) => {
     await shot('slice_' + seed + '_' + name);
   };
   // the Long Line: from the pier head, from the middle of the first leg, and its last leg at the Guard
-  await at('line_pier', () => { const S = sea(), a = port(S.legs[0], 'in'), b = port(S.legs[0], 'out'); return standLook(a[0], a[2], b[0], 3, b[2]); });
+  await at('line_pier', () => { const S = sea(), a = PA.game.region.T.harbour.start, b = port(S.legs[0], 'out'); return standLook(a.x, a.z, b[0], 3, b[2]); });
   await at('line_mid', () => { const S = sea(), L = S.legs[Math.min(1, S.legs.length - 1)], a = port(L, 'in'), b = port(L, 'out'); return standLook(a[0], a[2], b[0], 3, b[2]); });
   await at('line_cruxleg', () => { const S = sea(), L = S.legs.find((l) => l.inst.crux.length) || S.legs[0], c = L.inst.crux[0], p = L.inst.ports.in; return standLook(p[0], p[2], c.to[0], c.to[1], c.to[2]); });
   await at('guard_approach', () => { const S = sea(), G = S.zones.guard, a = port(G, 'in'), b = port(G, 'out'); return standLook(a[0] - 3 * (b[0] - a[0]) / Math.hypot(b[0] - a[0], b[2] - a[2]), a[2] - 3 * (b[2] - a[2]) / Math.hypot(b[0] - a[0], b[2] - a[2]), b[0], b[1] + 2, b[2]); });
