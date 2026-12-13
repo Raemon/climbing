@@ -34,7 +34,7 @@
   }
   function legSpec(leg) {
     const s = {
-      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' ? FLEET : seaKit()), shape: fleet,
+      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' ? FLEET : seaKit()), sides: true, shape: fleet,
       crux: { type: 'P', options: leg.cruxOpts, count: 1 }, grammar: { turn: 0 }, time: [8, 150], rest: false,
       nodes: (r) => {
         const nodes = chain(r, Math.max(1, leg.n + r.int(-1, 1) - 1)), v = r.pick(leg.cruxOpts), at = r.int(Math.min(1, nodes.length), nodes.length);
@@ -61,9 +61,11 @@
   // the hull to the deck is the route (every era), the fit-out over it Iron's claim; ladders wherever a side faces water
   function vessel(kind, a, b, y, hw, Fr, rr, up) {
     const Bc = Math.ceil(b - a - 1e-6), W = Bc - (kind === 'lighter' ? 1 : 0), gw = 2 * hw + 3;
-    const L = kind === 'lighter' ? Math.max(6, gw + 2) : kind === 'tug' ? q2(Math.max(10, (gw + 6) / 0.7)) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
+    const L = kind === 'lighter' ? Math.max(6, gw + 2) : kind === 'tug' ? Math.min(19.5, q2(Math.max(10, (gw + 6) / 0.63))) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
     const g0 = kind === 'lighter' ? (L - gw) / 2 : kind === 'tug' ? q2(L * 0.15) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = rr.sign(), sc = a + Bc / 2;
-    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], house: qy(5.75 + up), fc: 0, castle: true, hatches: false }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
+    const rungs = [];
+    for (let t = 1.25; t < 30; t += 2.5) for (const u of [uc + t, uc - t]) if (u > 0.5 && u < L - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u - uc) - hw + 0.75) < 0.6)) rungs.push(u);
+    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], house: qy(5.75 + up), fc: 0, castle: true, hatches: false, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
     const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 0.6, keep = [];
     for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
@@ -75,9 +77,14 @@
       else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
       else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
     }
-    const [m0, m1] = [dir * -uc, dir * (L - uc)].sort((p, q) => p - q), at = [];
-    for (let t = 1.25; t < 30; t += 2.5) for (const u of [t, -t]) if (u > m0 + 0.5 && u < m1 - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u) - hw + 0.75) < 0.6)) at.push(u);
-    return { kind, a, b, y, hull, fit, keep, at, L, span: [dir * -uc, dir * (L - uc)].sort((p, q) => p - q) };
+    // (the kit's own ladders up her sides, each on the side of the beam it faces, moved onto the hull where it is cut short)
+    const ladders = o.roles.filter((R) => R.type === 'ladder' && R.exit).map((R) => {
+      const [fx, fz] = Fo.at((R.lo + R.hi) / 2, R.e), fs = Fr.s(fx, fz), sg = fs > (a + b) / 2 ? 1 : -1, sh = sg > 0 && fs > b ? b - fs : 0, mv = (A) => [A[0] + sh * Fr.d[0], A[1], A[2] + sh * Fr.d[1], A[3] + sh * Fr.d[0], A[4], A[5] + sh * Fr.d[1]];
+      const boxes = o.boxes.filter((q) => q.k === 't' && q.s1 > R.lo - 0.1 && q.s0 < R.hi + 0.1 && Math.min(Math.abs(q.t0 - R.e), Math.abs(q.t1 - R.e)) < 0.2).map((q) => { const Q = Fo.rect(q.s0, q.s1, q.t0, q.t1); return { a: mv([Q.x0, q.y0, Q.z0, Q.x1, q.y1, Q.z1]), kind: 'thin', role: 'rung' }; });
+      const F = PA.Prims.frame(Fr.at(fs + sh, Fr.t(fx, fz)), [sg * Fr.d[0], sg * Fr.d[1]]);
+      return { sg, boxes, exit: { kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, -1.3, R.top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: R.top } } };
+    });
+    return { kind, a, b, y, hull, fit, keep, ladders, L, span: [dir * -uc, dir * (L - uc)].sort((p, q) => p - q) };
   }
   function fleet(route, inputs) {
     const water = inputs.water || 0, Fr = PA.Prims.frame(inputs.o, inputs.d), groups = [];
@@ -87,7 +94,7 @@
       if (p.kind === 'exit') continue;
       const S = sOf(p), y = p.m.landing.y, hw = (p.m.landing.w || 2) / 2;
       if (!S) continue;
-      if (p.role === 'in') { pier = S.concat([y, hw]); continue; }
+      if (p.role === 'in') { pier = S; continue; }
       if (p.role === 'out') { out = S; continue; }
       const g = groups[groups.length - 1];
       if (p.kind === 'pad' && g && Math.abs(g.y - y) < 1e-6 && Math.abs(g.b - S[0]) < 1e-6) { g.b = S[1]; g.hw = Math.max(g.hw, hw); g.parts.push(p); continue; }
@@ -116,25 +123,11 @@
     const ends = [pier && pier[1], ...groups.flatMap((g) => g.vs.flatMap((v) => [v.a, v.b])), out && out[0]];
     groups.forEach((g, gi) => g.vs.forEach((v, vi) => {
       const m = new PA.Prims.Move('exit', 'easy', {}, Fr, { y: v.y, base: water - 4 }), lo = ends.indexOf(v.a) !== ends.lastIndexOf(v.a), hi = ends.indexOf(v.b) !== ends.lastIndexOf(v.b);
-      for (const [sg, touch] of [[-1, lo], [1, hi]]) if (!touch) for (const t of v.at) {
-        const on = v.hull.filter((q) => { const ts = [Fr.t(q.a[0], q.a[2]), Fr.t(q.a[3], q.a[5])]; return Math.min(...ts) < t && Math.max(...ts) > t && q.a[4] > v.y - 0.3; });
-        if (!on.length) continue;
-        const ss = on.flatMap((q) => [Fr.s(q.a[0], q.a[2]), Fr.s(q.a[3], q.a[5])]), s = sg < 0 ? Math.min(...ss) : Math.max(...ss), top = Math.max(...on.map((q) => q.a[4]));
-        const F = PA.Prims.frame(Fr.at(s, t), [sg * Fr.d[0], sg * Fr.d[1]]);
-        for (let y = top - PA.Prims.PITCH; y >= water - 0.3 - 1e-6; y -= PA.Prims.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
-        m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top } });
-      }
+      for (const l of v.ladders) if (!(l.sg < 0 ? lo : hi)) { m.boxes.push(...l.boxes); m.exits.push(l.exit); }
       if (m.boxes.length) route.parts.push({ kind: 'exit', m: m.done({}, { s0: v.a, s1: v.b, y: v.y, w: 2 }, {}), lane: 0, id: 'f' + gi + '.' + vi });
     }));
-    if (pier) {
-      const m = new PA.Prims.Move('exit', 'easy', {}, Fr, { y: pier[2], base: water - 4 });
-      for (const sv of [pier[0] + 1.25, pier[1] - 1.25]) for (const sg of [-1, 1]) {
-        const F = PA.Prims.frame(Fr.at(sv, sg * pier[3]), [sg * Fr.n[0], sg * Fr.n[1]]);
-        for (let y = pier[2] - PA.Prims.PITCH; y >= water - 0.3 - 1e-6; y -= PA.Prims.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
-        m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, pier[2]), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: pier[2] } });
-      }
-      route.parts.push({ kind: 'exit', m: m.done({}, { s0: pier[0], s1: pier[1], y: pier[2], w: 2 * pier[3] }, {}), lane: 0, id: 'pier' });
-    }
+    // (the grammar's ladders up the pier head's sides; none up the middle of a deck)
+    route.parts = route.parts.filter((x) => !(x.kind === 'exit' && route.parts.some((q) => q.afloat !== undefined && x.id === q.id + 'y')));
     // (the crux: any move across its gap)
     for (const c of route.crux) {
       const B = groups.findIndex((g) => g.parts.includes(c)), A = groups[B - 1], G = groups[B];

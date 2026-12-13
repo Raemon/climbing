@@ -195,11 +195,12 @@
     return top;
   }
   // welded rungs up a hull's side out of the sea (exits), every 8 m or less along it
+  // (or at the stations b.P.rungs asks for, up to the deck)
   function sideRungs(b, rim, s0, s1, every, over) {
-    const out = [], n = Math.max(1, Math.ceil((s1 - s0) / every));
-    for (let i = 0; i < n; i++) {
-      const sc = sn(s0 + ((s1 - s0) * (i + 0.5)) / n), q = rim.find((p) => Math.abs(p.s + 0.25 - sc) < 0.3) || rim[Math.floor(rim.length / 2)];
-      for (const n2 of [-1, 1]) out.push(b.ladder('t', n2 * q.w, n2, sc - 0.25, sc + 0.25, -0.45, q.y + (over || 0), { exit: true }));
+    const out = [], n = Math.max(1, Math.ceil((s1 - s0) / every)), at = b.P.rungs || Array.from({ length: n }, (_, i) => sn(s0 + ((s1 - s0) * (i + 0.5)) / n));
+    for (const sc of at) {
+      const q = rim.find((p) => Math.abs(p.s + 0.25 - sc) < 0.3) || rim[Math.floor(rim.length / 2)];
+      for (const n2 of [-1, 1]) out.push(b.ladder('t', n2 * q.w, n2, sc - 0.25, sc + 0.25, -0.45, q.y + (b.P.rungs ? 0 : over || 0), { exit: true }));
     }
     return out;
   }
@@ -283,7 +284,7 @@
     b.top(0, L, -hw - XZ, hw + XZ, deck, { y1: deck + 0.5, rest: L >= 4 && W >= 4, verbs: L >= 4 && W >= 4 ? ['H', 'LJ', 'rest'] : ['H', 'LJ'] });
     for (const q of [[0, -1], [L, 1]]) b.lip('s', q[0], q[1], -hw, hw, deck, null, { verbs: ['C'] });
     const n = Math.max(1, Math.ceil(L / 8));
-    for (let i = 0; i < n; i++) { const sc = sn((L * (i + 0.5)) / n); for (const k of [-1, 1]) b.ladder('t', k * (hw + XZ), k, sc - 0.25, sc + 0.25, -0.45, deck, { exit: true }); }
+    for (const sc of P.rungs || Array.from({ length: n }, (_, i) => sn((L * (i + 0.5)) / n))) for (const k of [-1, 1]) b.ladder('t', k * (hw + XZ), k, sc - 0.25, sc + 0.25, -0.45, deck, { exit: true });
     // a mooring rope off the bow to be seen
     b.pole([L - 0.75, deck + 0.4, hw - 0.75], [L + 2.5, 0, hw + 1.5], 0.03, 'rope');
   };
@@ -295,7 +296,7 @@
     b.wet();
     const H = hull(b, { L, hw, deck, keel: -2, bow: L * 0.3, stern: L * 0.15, rake: 0.7, rakeA: 0.5, sheer: 0.75, sheerA: 0.25, m: P.m || 'black', boot: ['oxblood', 0.75], bulwark: 0.5, gang: G });
     b.top(0, L, -hw, hw, H.deckAt(L * 0.5), { y1: H.top + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
-    const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * 0.15) && a + hl <= sn(L * (G ? 0.85 : 0.72)) && clear(a - 1, a + hl + 1));
+    const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * 0.15) && a + hl <= sn(L * (G ? 0.8 : 0.72)) && clear(a - 1, a + hl + 1));
     if (at !== undefined && hw >= 2) {
       const dY = H.deckAt(at + hl / 2), h = qy(P.house || r.range(2.25, 2.5));
       const whY = P.castle ? castle(b, H, at, at + hl, h) : (house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY }), qy(dY + h));
