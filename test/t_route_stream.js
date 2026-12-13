@@ -37,8 +37,8 @@ for (const seed of SEEDS) {
   // (every piece of it kept by a site that wants its job, so none is missed by a site grown before it was done)
   const S = 24, lazy = H.zones.jobs.find((j) => j.key === 'mid'), lost = M.pieces.filter((P) => { const i = Math.floor((P.box.x0 + P.box.x1) / 2 / S), k = Math.floor((P.box.z0 + P.box.z1) / 2 / S); return !lazy.hit(i * S - 2, k * S - 2, (i + 1) * S + 2, (k + 1) * S + 2); });
   check(seed + ': every piece of the mid tiers within its job\'s reach', !lost.length, lost.slice(0, 3).map((P) => P.box));
-  // (no high room over a mid zone: the high tiers' yards cut down through whatever is under them)
-  const under = [...M.zones].flatMap(([id, z]) => [...T.high.pick].filter(([, c]) => Math.min(z.room[3], c.room[3]) > Math.max(z.room[0], c.room[0]) && Math.min(z.room[5], c.room[5]) > Math.max(z.room[2], c.room[2])).map(([h]) => id + ' under ' + h));
+  // (no high room over a mid zone within 4.5 m of its tops: the mid zones' cuttings stop under the high rooms' floors)
+  const under = [...M.zones].flatMap(([id, z]) => [...T.high.pick].filter(([, c]) => Math.min(z.room[3], c.room[3]) > Math.max(z.room[0], c.room[0]) && Math.min(z.room[5], c.room[5]) > Math.max(z.room[2], c.room[2]) && z.room[4] + 4.5 > c.room[1]).map(([h]) => id + ' under ' + h));
   check(seed + ': no high room over a mid zone', !under.length, under);
   // (each zone's way in and out, where it is built; the hubs' yards: [x, y, z], how far round them is in the yard)
   const ends = new Map(), put = (id, i, o) => ends.set(id, { in: P3(i), out: P3(o) });
@@ -48,11 +48,13 @@ for (const seed of SEEDS) {
   for (const [id, z] of M.zones) put(id, z.in.p, z.out.p);
   for (const [id, r] of T.high.zones) put(id, r.inst.ports.in, r.inst.ports.outs[0]);
   const g = M.gauge.res, fo = T.fold, ft = T.high.foot;
-  const hubs = { pier: [G.nodes.pier.at, 6], quay: [G.nodes.quay.at, 8], fold: [{ x: fo.x, y: fo.y, z: fo.z }, 11], gauge: [{ x: g.o[0], y: g.y, z: g.o[1] }, Math.max(g.W, g.D)], foot: [ft, ft.R] };
-  const route = [], legs = [];
+  // (the hubs: [middle, radius] for the round ones, [middle, 0, half width, half depth] for the yards)
+  const hubs = { pier: [G.nodes.pier.at, 6], quay: [G.nodes.quay.at, 8], fold: [{ x: fo.x, y: fo.y, z: fo.z }, 0, 11, 11], gauge: [{ x: g.o[0], y: g.y, z: g.o[1] }, 0, g.W, g.D], foot: [ft, ft.R] };
+  const off = (p, h) => (h.length > 2 ? Math.hypot(Math.max(0, Math.abs(p[0] - h[0].x) - h[2]), Math.max(0, Math.abs(p[2] - h[0].z) - h[3])) : Math.max(0, Math.hypot(p[0] - h[0].x, p[2] - h[0].z) - h[1]));
+  const route = [], legs = [], apart = (pa, ha, pb, hb) => Math.max(0, ha ? off(pb, ha) - 1 : hb ? off(pa, hb) - 1 : flat(pa, pb));
   // (the ways from A, or hub a's yard, on to B or hub b's yard: one, or one to an exit and one on from there)
   const chain = (A, pa, ha, B, pb, hb) => {
-    const from = (q) => (A ? flat(q.from, A) < 1.5 : flat(q.from, pa) <= ha[1] + 1), to = (q) => (B ? flat(q.to, B) < 3 && Math.abs(q.to[1] - B[1]) < 1 : flat(q.to, pb) <= hb[1] + 1);
+    const from = (q) => (A ? flat(q.from, A) < 1.5 : off(q.from, ha) <= 1), to = (q) => (B ? flat(q.to, B) < 3 && Math.abs(q.to[1] - B[1]) < 1 : off(q.to, hb) <= 1);
     for (const q of WAYS.filter(from)) { if (to(q)) return [q]; const r = WAYS.find((u) => flat(u.from, q.to) < 1.5 && to(u)); if (r) return [q, r]; }
     return null;
   };
@@ -60,7 +62,7 @@ for (const seed of SEEDS) {
     const [h0, h1] = [['pier', 'quay'], ['quay', 'fold'], ['fold', 'gauge'], ['gauge', 'foot']][s], hop = (a, b) => (ends.has(a) ? ends.get(a).out : P3(Object.values(hubs[a][0]))), into = (b) => (ends.has(b) ? ends.get(b).in : P3(Object.values(hubs[b][0])));
     const paths = HG.segPaths(G, s).filter((p) => p.every((id) => ends.has(id) || G.nodes[id].kind !== 'zone')).map((p) => [h0, ...p, h1]);
     // (the shortest, a hand-off neither met nor built counting ten times its length)
-    const joined = (a, b) => { const A = ends.has(a) ? ends.get(a).out : null, B = ends.has(b) ? ends.get(b).in : null, ha = hubs[a], hb = hubs[b], pa = hop(a), pb = into(b); return flat(pa, pb) <= 3 + (ha ? ha[1] + 1 : 0) + (hb ? hb[1] + 1 : 0) || !!chain(A, pa, ha, B, pb, hb); };
+    const joined = (a, b) => { const A = ends.has(a) ? ends.get(a).out : null, B = ends.has(b) ? ends.get(b).in : null, ha = hubs[a], hb = hubs[b], pa = hop(a), pb = into(b); return apart(pa, ha, pb, hb) <= 3 || !!chain(A, pa, ha, B, pb, hb); };
     const len = (p) => p.slice(1).reduce((c, b, i) => c + flat(hop(p[i]), into(b)) * (joined(p[i], b) ? 1 : 10), 0), best = paths.sort((a, b) => len(a) - len(b))[0];
     check(seed + ': a built way through segment ' + s, !!best, paths.length);
     if (!best) continue;
@@ -82,15 +84,15 @@ for (const seed of SEEDS) {
   const midTier = (id) => M.zones.has(id) || id === 'fold' || id === 'gauge';
   for (let i = 0; i + 1 < route.length; i++) {
     const a = route[i], b = route[i + 1], A = ends.has(a) ? ends.get(a).out : null, B = ends.has(b) ? ends.get(b).in : null;
-    const ha = hubs[a], hb = hubs[b], pa = A || P3([ha[0].x, ha[0].y, ha[0].z]), pb = B || P3([hb[0].x, hb[0].y, hb[0].z]), r = (ha ? ha[1] + 1 : 0) + (hb ? hb[1] + 1 : 0);
+    const ha = hubs[a], hb = hubs[b], pa = A || P3([ha[0].x, ha[0].y, ha[0].z]), pb = B || P3([hb[0].x, hb[0].y, hb[0].z]), r = ha ? off(pb, ha) : hb ? off(pa, hb) : flat(pa, pb);
     const w = chain(A, pa, ha, B, pb, hb);
     let ok, how;
-    if (flat(pa, pb) <= 3 + r && Math.abs(pa[1] - pb[1]) <= Math.max(3, flat(pa, pb))) { ok = true; how = 'meet'; }
+    if (apart(pa, ha, pb, hb) <= 3 && Math.abs(pa[1] - pb[1]) <= Math.max(3, flat(pa, pb))) { ok = true; how = 'meet'; }
     else if (w) {
       let bad = 0, steep = 0, n = 0;
       for (const q of w) for (let k = 0; k < q.pts.length; k++) { const t = q.pts[k]; if (k % 8 === 0) { n++; if (stands(t) === null) bad++; } if (k && Math.abs(t[1] - q.pts[k - 1][1]) > 0.5) steep++; }
       ok = !steep && bad <= Math.floor(n / 40) && w.every((q) => Math.abs(q.end - q.to[1]) < 0.01); how = 'a way of ' + w.reduce((c, q) => c + q.pts.length / 2, 0) + ' m in ' + w.length + ', ' + bad + ' of ' + n + ' treads unstood' + (steep ? ', ' + steep + ' steps too steep' : '');
-    } else { const h = flat(pa, pb); ok = !midTier(a) && !midTier(b) && h <= 150 + r && Math.abs(pb[1] - pa[1]) <= h; how = 'a walk of ' + h.toFixed(0) + ' m, ' + (pb[1] - pa[1]).toFixed(0) + ' up'; }
+    } else { const h = flat(pa, pb); ok = !midTier(a) && !midTier(b) && r <= 150 && Math.abs(pb[1] - pa[1]) <= h; how = 'a walk of ' + h.toFixed(0) + ' m, ' + (pb[1] - pa[1]).toFixed(0) + ' up'; }
     legs.push(a + '>' + b + ': ' + how);
     check(seed + ': ' + a + ' > ' + b + ', ' + how, ok);
   }

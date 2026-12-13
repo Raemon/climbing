@@ -767,7 +767,7 @@
   // the tower as it is streamed: the slices within ±30 m of the climber's height stand in the world
   class TowerStreamer {
     constructor(region) {
-      const T = region.T, S = T.summit;
+      const T = region.T, S = T.towerAt || T.summit;
       this.R = region;
       this.tower = new Tower(PA.hashInt(region.seed, 0x7077), { x: S.x, y: S.y, z: S.z }, (x, z) => T.height(x, z), T.era);
       this.gate = this.tower.gate; this.foot = this.tower.foot;

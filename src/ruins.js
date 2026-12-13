@@ -73,6 +73,7 @@
           const c = o.c;
           if (!c) continue;
           const m = o.mask, fall = o.v >= STONE && o.ruin && this.fall, s = o.slab ? (slabs.push(o.slab), slabs.length) : 0;
+          if (!m && !fall) { for (let k = c[4]; k <= c[5]; k++) for (let j = c[2]; j <= c[3]; j++) { const q = ((k - k0) * nj + (j - j0)) * ni + (c[0] - i0); occ.fill(o.v, q, q + c[1] - c[0] + 1); if (sl) sl.fill(o.v ? s : 0, q, q + c[1] - c[0] + 1); } continue; }
           for (let k = c[4]; k <= c[5]; k++) for (let j = c[2]; j <= c[3]; j++) for (let i = c[0]; i <= c[1]; i++) {
             if (m && m(i, k, j)) continue;
             if (fall && !(this.mask && this.mask(i, k, j)) && this.fall((i + 0.5) * XZ, (k + 0.5) * YL, (j + 0.5) * XZ, o.y1)) continue;
@@ -150,7 +151,9 @@
           for (const R of this.site(si, sj)) { const b = R.box; if (b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1) out.push(R); }
         }
       }
-      return out;
+      // (in each site's order across them all: the high zones' pieces by their layer, the site's own, then the harbour's)
+      const rank = (R) => (R.high ? R.layer || 0 : R.harbour || R.lazy ? 4 : 3);
+      return out.sort((a, b) => rank(a) - rank(b));
     }
 
     // Works out, a little at a time (it yields after each piece), everything that ruinsIn will need for the

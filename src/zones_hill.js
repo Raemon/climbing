@@ -97,46 +97,55 @@
     // the yard: stone setts on a fill, the hill over it cut back
     B.put([x - 11, y - 6, z - 11, x + 11, y, z + 11], cell('plate', 4));
     B.put([x - 11, y, z - 11, x + 11, y + 8, z + 11], AIR);
-    if (B.sail) return sailFold(B, x, y, z, r);
+    if (B.sail) return sailFold(B, x, y, z, r, f);
     // the turntable: a pit a metre and a quarter deep, its deck turned in it
     B.put([x - 4, y - 1.25, z - 4, x + 4, y, z + 4], AIR);
     B.put([x - 3.5, y - 1.25, z - 0.75, x + 3.5, y - 0.75, z + 0.75], cell('iron', 0));
     B.put([x - 0.5, y - 1.25, z - 0.5, x + 0.5, y - 0.5, z + 0.5], cell('iron', 3));
-    // the engine shed: brick, glazed, a dark doorway on the yard, a sawtooth roof
-    const s0 = x + 5, s1 = x + 11, t0 = z - 9, t1 = z + 3;
-    const R = !!B.ruin;
-    if (R) B.fallen([s0, y, t0, s1, y + 6, t1]);
-    B.put([s0, y, t0, s1, y + 6, t1], cell('brick', 1), undefined, R);
-    B.put([s0, y, z - 3, s0 + 0.5, y + 4.5, z + 0], cell('plate', 5), undefined, R);
-    for (let t = t0 + 1; t + 1 < t1; t += 2) B.put([s1 - 0.5, y + 2, t, s1, y + 3.5, t + 1], cell('glass', 0), undefined, R);
-    for (let t = t0; t < t1; t += 3) for (let k = 0; k < 4; k++) B.put([s0, y + 6 + k * 0.25, t + k * 0.5, s1, y + 6.25 + k * 0.25, t + 3], cell('iron', 4), undefined, R);
+    // the engine shed: brick, glazed, a dark doorway on the yard, a sawtooth roof (on f.shed's side of the yard, s out
+    // to it and t across)
+    const Q = shedFrame(f), R = !!B.ruin;
+    if (R) B.fallen(Q(5, 11, y, y + 6, -9, 3));
+    B.put(Q(5, 11, y, y + 6, -9, 3), cell('brick', 1), undefined, R);
+    B.put(Q(5, 5.5, y, y + 4.5, -3, 0), cell('plate', 5), undefined, R);
+    for (let t = -8; t + 1 < 3; t += 2) B.put(Q(10.5, 11, y + 2, y + 3.5, t, t + 1), cell('glass', 0), undefined, R);
+    for (let t = -9; t < 3; t += 3) for (let k = 0; k < 4; k++) B.put(Q(5, 11, y + 6 + k * 0.25, y + 6.25 + k * 0.25, t + k * 0.5, t + 3), cell('iron', 4), undefined, R);
     // the weather vane: an iron mast and its arms
-    B.put([x - 9, y, z + 8, x - 8.5, y + 9, z + 8.5], cell('iron', 0));
-    B.put([x - 10, y + 8.5, z + 8, x - 7.5, y + 8.75, z + 8.5], cell('iron', 0));
-    B.prop(Object.assign({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2 }, B.ruin ? { light: 'tended' } : {}));
+    B.put(Q(-9, -8.5, y, y + 9, 8, 8.5), cell('iron', 0));
+    B.put(Q(-10, -7.5, y + 8.5, y + 8.75, 8, 8.5), cell('iron', 0));
+    const v = Q.at(-8.75, 8.25);
+    B.prop(Object.assign({ type: 'lamp', x: v[0], y: y + 9.5, z: v[1], s: 2.2 }, B.ruin ? { light: 'tended' } : {}));
     B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
     void g; void r;
   }
 
   // the Fold in Sail: a sheepfold of dry stone where the turntable will be, open on all four sides, sheep in it; a
   // shepherd's bothy of rubble under slate where the engine shed will stand; a flagstaff and its oil lamp
-  function sailFold(B, x, y, z, r) {
+  // the Fold's frame: (s, t) on the side f.shed faces, as a box [x0, y0, z0, x1, y1, z1]
+  function shedFrame(f) {
+    const d = f.shed || [1, 0], b = [-d[1], d[0]], at = (s, t) => [f.x + d[0] * s + b[0] * t, f.z + d[1] * s + b[1] * t];
+    const Q = (s0, s1, y0, y1, t0, t1) => { const p = at(s0, t0), q = at(s1, t1); return [Math.min(p[0], q[0]), y0, Math.min(p[1], q[1]), Math.max(p[0], q[0]), y1, Math.max(p[1], q[1])]; };
+    Q.at = at;
+    return Q;
+  }
+  function sailFold(B, x, y, z, r, f) {
     const dry = cell('brick', 3);
     for (const [a, b] of [[-4.5, -1], [1, 4.5]]) { B.put([x + a, y, z - 4.5, x + b, y + 0.75, z - 4], dry); B.put([x + a, y, z + 4, x + b, y + 0.75, z + 4.5], dry); B.put([x - 4.5, y, z + a, x - 4, y + 0.75, z + b], dry); B.put([x + 4, y, z + a, x + 4.5, y + 0.75, z + b], dry); }
     for (let k = 0; k < 7; k++) {
       const sx = x + r.range(-3.2, 3.2), sz = z + r.range(-3.2, 3.2), a = r.range(0, 6.283), c = Math.cos(a), s = Math.sin(a);
       B.prop({ type: 'bits', x: sx, y, z: sz, settle: false, parts: [{ k: 'rock', a: [-0.35, 0.3, -0.35], b: [0.35, 0.8, 0.35], m: 'bone' }, { k: 'rock', a: [c * 0.4 - 0.12, 0.55, s * 0.4 - 0.12], b: [c * 0.4 + 0.12, 0.85, s * 0.4 + 0.12], m: 'char' }, ...[[-0.2, -0.2], [0.2, 0.2], [-0.2, 0.2], [0.2, -0.2]].map(([u, v]) => ({ k: 'pole', a: [u, 0, v], b: [u, 0.35, v], r: 0.04, m: 'char' }))] });
     }
-    const s0 = x + 5, s1 = x + 11, t0 = z - 9, t1 = z + 3;
-    B.put([s0, y, t0, s1, y + 3.5, t1], dry);
-    B.put([s0, y, z - 3, s0 + 0.5, y + 2.25, z - 1.5], cell('iron', 6));
-    for (let t = t0 + 2; t + 1 < t1; t += 4) B.put([s0, y + 1.25, t, s0 + 0.5, y + 2, t + 0.5], cell('glass', 0));
-    for (let k = 0; k < 6; k++) B.put([s0 - 0.5 + k * 0.5, y + 3.5 + k * 0.5, t0 - 0.5, s1 + 0.5 - k * 0.5, y + 4 + k * 0.5, t1 + 0.5], cell('iron', 4));
-    B.put([s1 - 1.5, y + 3.5, t1 - 2, s1 - 0.5, y + 7.5, t1 - 1], dry);
-    B.prop({ type: 'smoke', x: s1 - 1, y: y + 7.5, z: t1 - 1.5, h: 9, w: 0.3 });
-    B.put([x - 9, y, z + 8, x - 8.5, y + 9, z + 8.5], cell('iron', 0));
-    B.prop({ type: 'bits', x: x - 8.75, y: y + 8.6, z: z + 8.25, settle: false, parts: [{ k: 'sheet', c: [0.8, 0, 0], u: [1, 0, 0], v: [0, 1, 0], hu: 0.75, hv: 0.45, t: 0.02, m: 'cloth' }] });
-    B.prop({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2, light: 'oil' });
+    const Q = shedFrame(f);
+    B.put(Q(5, 11, y, y + 3.5, -9, 3), dry);
+    B.put(Q(5, 5.5, y, y + 2.25, -3, -1.5), cell('iron', 6));
+    for (let t = -7; t + 1 < 3; t += 4) B.put(Q(5, 5.5, y + 1.25, y + 2, t, t + 0.5), cell('glass', 0));
+    for (let k = 0; k < 6; k++) B.put(Q(4.5 + k * 0.5, 11.5 - k * 0.5, y + 3.5 + k * 0.5, y + 4 + k * 0.5, -9.5, 3.5), cell('iron', 4));
+    B.put(Q(9.5, 10.5, y + 3.5, y + 7.5, 1, 2), dry);
+    const c = Q.at(10, 1.5), v = Q.at(-8.75, 8.25);
+    B.prop({ type: 'smoke', x: c[0], y: y + 7.5, z: c[1], h: 9, w: 0.3 });
+    B.put(Q(-9, -8.5, y, y + 9, 8, 8.5), cell('iron', 0));
+    B.prop({ type: 'bits', x: v[0], y: y + 8.6, z: v[1], settle: false, parts: [{ k: 'sheet', c: [0.8, 0, 0], u: [1, 0, 0], v: [0, 1, 0], hu: 0.75, hv: 0.45, t: 0.02, m: 'cloth' }] });
+    B.prop({ type: 'lamp', x: v[0], y: y + 9.5, z: v[1], s: 2.2, light: 'oil' });
     B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
   }
 
@@ -171,11 +180,11 @@
     for (const q of res) {
       const id = q.place.id, b = end(q, false);
       for (const t of town.res) if (G.edges.some((e) => e.a === t.place.id && e.b === id)) { const a = end(t, true); if (apart(a, b)) todo.push([a, b, id]); }
-      if (f && G.edges.some((e) => e.a === id && e.b === 'fold')) { const a = end(q, true), y = M.foldEdge(f, a.p); if (Math.hypot(a.p[0] - f.x, a.p[2] - f.z) > 13 || Math.abs(a.p[1] - f.y) > 1) todo.push([a, y, 'fold']); }
+      if (f && G.edges.some((e) => e.a === id && e.b === 'fold')) { const a = end(q, true), y = M.roomy(a, M.foldEdges(f, a.p)); if (Math.hypot(a.p[0] - f.x, a.p[2] - f.z) > 13 || Math.abs(a.p[1] - f.y) > 1) todo.push([a, y, 'fold']); }
     }
     const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
-    const ways = yield* M.join(T, W, todo, keep);
-    return { ways, pieces: W.pieces({ id: 'hill' }) };
+    const ways = yield* M.join(T, W, todo, keep, undefined, town.res.concat(res).flatMap((q) => q.stairCells || []));
+    return { ways, pieces: yield* W.piecesG({ id: 'hill' }) };
   }
 
   // attach: the T1 places and the Fold as jobs the harbour's tiles pull in (and the finish at the Fold)
@@ -214,14 +223,21 @@
         const q = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
         q.place = p; res.push(q);
         for (const b of q.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);
-        dress(B, q, LOOK[p.place], ground);
-        q.story = story(B, q, ground);
       }
-      const f = T.fold;
+      // (the Fold first, its shed on a side of the yard clear of the ways out onto it and on from it; then each place
+      // dressed, its stair out climbing onto the yard where it comes out in it)
+      const f = T.fold, inYard = (x, z) => f && Math.abs(x - f.x) < 11 && Math.abs(z - f.z) < 11, g = (x, z) => (inYard(x, z) ? Math.max(f.y, ground(x, z)) : ground(x, z));
+      if (f) {
+        const ps = res.map((q) => [q.inst.ports.outs[0][0], q.inst.ports.outs[0][2]]).concat((T.graph.nodes.fold.next || []).map((id) => T.graph.nodes[id].in).filter(Boolean).map((p) => [p.x, p.z]));
+        const clear = (d) => Math.min(1e9, ...ps.map(([x, z]) => Math.hypot(x - f.x - d[0] * 8, z - f.z - d[1] * 8)));
+        f.shed = clear([1, 0]) >= 14 ? [1, 0] : [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((a, d) => (clear(d) > clear(a) ? d : a));
+        buildFold(B, T, f, r);
+      }
+      B.avoid = LS.flatMap((L) => ((L.plan || L).solids || []).map((q) => q.a).concat(L.plinths || []));
+      for (const q of res) { dress(B, q, LOOK[q.place.place], g); q.story = story(B, q, g); }
       if (B.ruin) { B.keep(res); res.forEach((q, n) => PA.KitRuin.overgrow((p) => B.prop(p), q.route, PA.hashInt(T.seed, 0x714 + n))); }
-      if (f) buildFold(B, T, f, r);
       const kits = LS.flatMap((L) => ZT().dressLand(B, L)), ways = yield* seams(H, T, res, f);
-      return { pieces: B.pieces({ id: 'hill' }).concat(kits, ways.pieces), res, fold: f, ways: ways.ways, ms: Date.now() - t0 };
+      return { pieces: (yield* B.piecesG({ id: 'hill' })).concat(kits, ways.pieces), res, fold: f, ways: ways.ways, ms: Date.now() - t0 };
     };
     // (where the job reaches: round each place's line and the Fold; kept off by everything else)
     const boxes = places(T).map((p) => { const R = p.F.rect(-70, Math.hypot(p.out.x - p.F.x, p.out.z - p.F.z) + 18, -W - 8, W + 8); return R; });

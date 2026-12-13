@@ -562,7 +562,7 @@
     return { sites, at, box, done: () => [...sites.values()].map((d) => d.finish()).filter(Boolean) };
   }
   function cutting(T, res, seed) { const it = cuttingG(T, res, seed); for (;;) { const r = it.next(); if (r.done) return r.value; } }
-  function* cuttingG(T, res, seed) {
+  function* cuttingG(T, res, seed, lids) {
     const S = drafts(T, seed), b = res.inst.boxes, fl = b.filter((q) => q.role === 'floor');
     let top = Math.max(...b.map((q) => q.a[4])) + 40;
     const fp = res.route.parts.find((p) => p.id === 'floor');
@@ -578,7 +578,9 @@
     for (const g of (fp && fp.gullies) || []) each(g.ax ? [X0, 0, g.lo, X1, 0, g.hi] : [g.lo, 0, Z0, g.hi, 0, Z1], (i) => { from[i] = lo - 16; });
     const solid = new Map();
     for (const q of b) if (q.kind !== 'thin' && q.role !== 'floor') each(q.a, (i) => { if (!isNaN(from[i])) { if (!solid.has(i)) solid.set(i, []); solid.get(i).push([q.a[1], q.a[4]]); } });
-    const spans = (i) => { let y = from[i]; const out = []; for (const [a, c] of (solid.get(i) || []).sort((p, q) => p[0] - q[0])) { if (a > y + 1e-6) out.push([y, a]); y = Math.max(y, c); } out.push([y, top]); return out; };
+    const cap = new Float64Array(nx * nz).fill(top), lid = (r) => { let y = top; for (const q of lids || []) if (r[0] < q[3] && q[0] < r[3] && r[2] < q[5] && q[2] < r[5]) y = Math.min(y, sy(q[1] - 1.5)); return y; };
+    for (const q of lids || []) each(q, (i) => { cap[i] = Math.min(cap[i], sy(q[1] - 1.5)); });
+    const spans = (i) => { let y = from[i]; const out = []; for (const [a, c] of (solid.get(i) || []).sort((p, q) => p[0] - q[0])) { if (a > y + 1e-6) out.push([y, a]); y = Math.max(y, c); } if (cap[i] > y) out.push([y, cap[i]]); return out; };
     yield 'cutting';
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx;) {
       if (!i && k % 8 === 7) yield 'cutting';
@@ -595,7 +597,8 @@
       const a = p.m.boxes[0].a, F = p.m.F.d, k = p.role === 'in' ? -1 : 1, ext = F[0] ? (k * F[0] < 0 ? [a[0] - 6, a[0]] : [a[3], a[3] + 6]) : (k * F[1] < 0 ? [a[2] - 6, a[2]] : [a[5], a[5] + 6]);
       const r = F[0] ? [ext[0], ext[1], a[2], a[5]] : [a[0], a[3], ext[0], ext[1]];
       S.box(r[0], r[1], a[4] - 8, a[4], r[2], r[3], (D, x0, x1, z0, z1) => D.stone(x0, x1, a[4] - 8, a[4], z0, z1, false));
-      S.box(Math.min(r[0], a[0]), Math.max(r[1], a[3]), a[4], top, Math.min(r[2], a[2]), Math.max(r[3], a[5]), (D, x0, x1, z0, z1) => D.open(x0, x1, a[4], top, z0, z1));
+      const R = [Math.min(r[0], a[0]), 0, Math.min(r[2], a[2]), Math.max(r[1], a[3]), 0, Math.max(r[3], a[5])], t = lid(R);
+      if (t > a[4]) S.box(R[0], R[3], a[4], t, R[2], R[5], (D, x0, x1, z0, z1) => D.open(x0, x1, a[4], t, z0, z1));
     }
     const out = [];
     for (const d of S.sites.values()) { yield 'cutting'; const R = d.finish(); if (R) out.push(R); }
@@ -616,7 +619,7 @@
     return { res, pieces, at: { o: res.inputs.o, d: res.inputs.d, y: res.inputs.y }, n };
   }
   function placeGauge(T, H) {
-    const g = T.graph.nodes.gauge.at, y = sy(T.height(g.x, g.z));
+    const g = T.graph.nodes.gauge.at, y = sy(g.y);
     H = H || gauge(T.seed, { o: [sn(g.x), sn(g.z)], y, era: T.era });
     const S = drafts(T, PA.hashInt(T.seed, 0x6a));
     S.box(H.o[0] - H.W - 3, H.o[0] + H.W + 3, y, y + 12, H.o[1] - H.D - 3, H.o[1] + H.D + 3, (D, x0, x1, z0, z1) => D.open(x0, x1, y, y + 12, z0, z1));
@@ -644,6 +647,8 @@
   const mids = (G) => Object.values(G.nodes).filter((n) => n.kind === 'zone' && n.in && n.out && (n.tier === 2 || n.tier === 3) && (PLACES[n.place] || n.place === 'mine')).sort((a, b) => a.in.y - b.in.y);
   const pt = (p) => [p.x, p.y, p.z];
   const overlap = (a, b, m) => Math.max(0, Math.min(a[3], b[3]) + m - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[5], b[5]) + m - Math.max(a[2], b[2]));
+  // the xz overlap of a and a high room r over it, where a's top comes within 4.5 m of r's floor
+  const under = (a, r, m) => (a[4] + 4.5 <= r[1] ? 0 : overlap(a, r, m));
   function bbox(bs) { const B = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const b of bs) for (let k = 0; k < 3; k++) { B[k] = Math.min(B[k], b.a[k]); B[k + 3] = Math.max(B[k + 3], b.a[k + 3]); } return B; }
   // a place's zone from its way in along d: its way in and out where the ways meet it ([x, y, z], the heading there)
   function* aimG(T, n, d, era, at, from, reach) {
@@ -655,8 +660,11 @@
   }
   // the yard edge of a hub ([x, z] middle, half sizes, top y) facing p, the heading out of it
   function edge(c, hw, hd, y, p) { const dx = p[0] - c[0], dz = p[2] - c[1], ax = Math.abs(dx) / hw > Math.abs(dz) / hd, d = ax ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; return { p: [sn(ax ? c[0] + d[0] * hw : c[0]), y, sn(ax ? c[1] : c[1] + d[1] * hd)], d }; }
-  // the Fold's yard edge facing p (its east side past the engine shed)
-  function foldEdge(f, p) { const e = edge([f.x, f.z], 11, 11, f.y, p); if (e.d[0] > 0) e.p[2] = sn(f.z + 7); return e; }
+  // the Fold's yard edge facing p (on the engine shed's side, past it)
+  function foldEdge(f, p) { const e = edge([f.x, f.z], 11, 11, f.y, p), d = f.shed || [1, 0]; if (e.d[0] === d[0] && e.d[1] === d[1]) e.p = [sn(f.x + d[0] * 11 - d[1] * 7), f.y, sn(f.z + d[1] * 11 + d[0] * 7)]; return e; }
+  // of the ends es, the first a way from a has the run to rise to (a tread a half metre, and landings), else the furthest
+  const roomy = (a, es) => { const run = (e) => Math.abs(e.p[0] - a.p[0]) + Math.abs(e.p[2] - a.p[2]); return es.find((e) => run(e) >= 2 * Math.abs(e.p[1] - a.p[1]) + 6) || es.reduce((b, e) => (run(e) > run(b) ? e : b)); };
+  const foldEdges = (f, p) => [foldEdge(f, p), ...AXES.map((d) => foldEdge(f, [f.x + d[0] * 99, 0, f.z + d[1] * 99]))];
   // the ways' line from a (out of it along a.d) to b (into it along -b.d): two metres straight out of each, and between
   // the shortest way on a two-metre grid, round every footprint in keep ([x0, z0, x1, z1]) where it can be, turning seldom
   function line(a, b, keep) {
@@ -704,7 +712,7 @@
   // the footprints a way keeps off: every box of a zone (its cutting's floor too), a metre and a half round
   const prints = (bs) => bs.filter((b) => b.kind !== 'thin').map((b) => [b.a[0] - 1.5, b.a[2] - 1.5, b.a[3] + 1.5, b.a[5] + 1.5]);
   // the way built along a line: treads three metres wide, half a metre each, stepping half a metre toward b's height
-  function way(ops, a, b, ln, ground) {
+  function way(ops, a, b, ln, ground, prior) {
     let y = a.p[1], left = ln.len / XZ;
     const yb = b.p[1], ps = ln.ps, run = [];
     for (let i = 0; i + 1 < ps.length; i++) {
@@ -717,6 +725,9 @@
         // (but not where what is left of the way is only enough for the stair)
         if (Math.abs(yb - y) > 1e-6 && (left-- <= Math.abs(yb - y) / 0.5 + 1 || !((i && s < 1.5) || (i + 2 < ps.length && s > L - 2)))) y = sy(y + Math.sign(yb - y) * Math.min(0.5, Math.abs(yb - y)));
         else if (Math.abs(yb - y) <= 1e-6) left--;
+        // (over another way's tread a step from this one's: on it, so neither buries the other)
+        const o = prior ? prior(c, e, run.length ? run[run.length - 1][1] : a.p[1]) : null;
+        if (o !== null && o !== y) y = o;
         ops.air.push([c[0], y, c[1], e[0], sy(Math.max(g, y) + 2.5), e[1]]);
         // (over the ground by more than three metres, a deck a metre deep, which a way under it can pass)
         ops.fill.push([c[0], y - g > 3 ? y - 1 : sy(Math.min(g, y) - 2), c[1], e[0], y, e[1]]);
@@ -727,30 +738,44 @@
   }
   // Ways built into B between [a, b, at] ends ({ p: [x, y, z], d: the heading out of it }), each kept off keep's
   // footprints ([x0, z0, x1, z1]) and the ways before it but where they meet; every way's air before any way's treads,
-  // so none cuts another's
-  function* join(T, B, todo, keep, height) {
-    const ops = { air: [], fill: [] }, out = [];
+  // so none cuts another's. Where one crosses another 3 m and more over it, it bridges it on a deck; where it cuts
+  // under one of spare's treads ([x0, z0, x1, z1, y], ways built before), that tread is laid again over it.
+  function* join(T, B, todo, keep, height, spare) {
+    const ops = { air: [], fill: [] }, out = [], by = [];
     height = height || ((x, z) => T.height(x, z));
+    // (the treads laid so far, and spare's, by 2 m cell: [x0, z0, x1, z1, y])
+    const laid = new Map(), lay = (q) => { for (let i = Math.floor(q[0] / 2); i * 2 < q[2]; i++) for (let k = Math.floor(q[1] / 2); k * 2 < q[3]; k++) { const key = i * 65536 + k; if (!laid.has(key)) laid.set(key, []); laid.get(key).push(q); } };
+    for (const s of spare || []) lay(s);
+    const prior = (c, e, y) => { let o = null; for (let i = Math.floor(c[0] / 2); i * 2 < e[0]; i++) for (let k = Math.floor(c[1] / 2); k * 2 < e[1]; k++) for (const q of laid.get(i * 65536 + k) || []) if (q[0] < e[0] && c[0] < q[2] && q[1] < e[1] && c[1] < q[3] && Math.abs(q[4] - y) <= 0.5 && (o === null || Math.abs(q[4] - y) < Math.abs(o - y))) o = q[4]; return o; };
     for (const [a, b, at] of todo) {
-      const ln = line(a, b, keep), w = way(ops, a, b, ln, height);
-      w.at = at; out.push(w);
+      const n0 = ops.air.length, ln = line(a, b, keep), w = way(ops, a, b, ln, height, prior);
+      for (let i = n0; i < ops.air.length; i++) { const q = ops.air[i]; lay([q[0], q[2], q[3], q[5], q[1]]); }
+      w.at = at; w.cells = ops.air.slice(n0).map((q) => [q[0], q[2], q[3], q[5], q[1]]); out.push(w);
+      for (let i = n0; i < ops.air.length; i++) by.push(out.length);
       for (let i = 0; i + 1 < ln.ps.length; i++) { const [p, q] = [ln.ps[i], ln.ps[i + 1]]; if (Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) > 8) keep.push([Math.min(p[0], q[0]) - 2, Math.min(p[1], q[1]) - 2, Math.max(p[0], q[0]) + 2, Math.max(p[1], q[1]) + 2]); }
       yield 'way';
     }
+    const idx = new Map(), keys = (q, f) => { for (let i = Math.floor(q[0] / 2); i * 2 < q[3]; i++) for (let k = Math.floor(q[2] / 2); k * 2 < q[5]; k++) f(i * 65536 + k); };
+    ops.air.forEach((q, n) => keys(q, (key) => { if (!idx.has(key)) idx.set(key, []); idx.get(key).push(n); }));
+    const near = (q, f) => { const seen = new Set(); keys(q, (key) => { for (const m of idx.get(key) || []) if (!seen.has(m)) { seen.add(m); const r = ops.air[m]; if (r[0] < q[3] && q[0] < r[3] && r[2] < q[5] && q[2] < r[5]) f(m); } }); };
+    ops.air.forEach((q, n) => near(q, (m) => { if (by[m] !== by[n] && ops.air[m][1] <= q[1] - 3) ops.fill[n][1] = Math.max(ops.fill[n][1], ops.air[m][1] + 2.5); }));
+    const again = [];
+    for (const s of spare || []) { const q = [s[0], s[4], s[1], s[2], s[4], s[3]]; let cut = false; near(q, (m) => { const y = ops.air[m][1]; if (y >= s[4] + 3) ops.fill[m][1] = Math.max(ops.fill[m][1], s[4] + 2.5); else if (y <= s[4] - 3) cut = true; }); if (cut) again.push(s); }
     for (const q of ops.air) B.put(q, PA.Ruins.AIR);
     for (const q of ops.fill) B.put(q, PA.Ruins.STONE + 3);
+    for (const s of again) { B.put([s[0], s[4] - 0.5, s[1], s[2], s[4], s[3]], PA.Ruins.STONE + 3); B.put([s[0], s[4], s[1], s[2], s[4] + 2.5, s[3]], PA.Ruins.AIR); }
     return out;
   }
   // the whole job: { pieces, zones (by node), gauge, ways, areas, ms }
   function* build(T) {
     const hm = new Map(), height = (x, z) => { const k = Math.round(x * 2) * 131072 + Math.round(z * 2); let v = hm.get(k); if (v === undefined) hm.set(k, (v = T.height(x, z))); return v; };
     const t0 = Date.now(), G = T.graph, ns = mids(G), ground = height, zones = new Map(), pieces = [], ways = [], H = T.harbour;
-    const fo = T.fold || G.nodes.fold.at, ga = G.nodes.gauge.at, gy = sy(T.height(ga.x, ga.z));
+    const fo = T.fold || G.nodes.fold.at, ga = G.nodes.gauge.at, gy = sy(ga.y);
     yield 'gauge';
     const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy, era: T.era }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.iter(hj) : null;
     yield 'gauge';
     let cut = [];
-    const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))]; return es.find((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])) || es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];
+    const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))], ok = es.filter((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])); return ok.length ? roomy({ p }, ok) : es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];
     const SHORT = 40, keep = [foldYard, gaugeYard, ...(hill ? hill.res.flatMap((q) => prints(q.inst.boxes)) : [])], rooms = [];
     // (the high tiers' rooms, as their own work chooses them, kept clear too)
     const HI = PA.ZonesHigh && !PA.ZonesHigh.off ? T.high || (T.high = new PA.ZonesHigh.High(T, true)) : null;
@@ -758,7 +783,7 @@
     // (and the first tier's ways, which the second's are laid over)
     const hw = ((hill && hill.ways) || []).flatMap((w) => w.pts.filter((q, i) => i % 4 === 0).map((q) => [q[0] - 2.5, q[2] - 2.5, q[0] + 2.5, q[2] + 2.5]));
     keep.push(...hw);
-    const tall = HI && HI.pick ? [...HI.pick.values()].map((c) => c.room) : [], high = tall.concat(hill ? hill.res.map((q) => bbox(q.inst.boxes)) : [], hw.map((r) => [r[0], 0, r[1], r[2], 0, r[3]]));
+    const tall = HI && HI.pick ? [...HI.pick.values()].flatMap((c) => [c.room, ...(c.decks || [])]) : [], high = [].concat(hill ? hill.res.map((q) => bbox(q.inst.boxes)) : [], hw.map((r) => [r[0], 0, r[1], r[2], 0, r[3]]));
     cut = HI && HI.pick ? [...HI.pick.values()].map((c) => (c.decks || []).reduce((B, d) => [Math.min(B[0], d[0] - 3), Math.min(B[1], d[2] - 3), Math.max(B[2], d[3] + 3), Math.max(B[3], d[5] + 3)], [c.room[0], c.room[2], c.room[3], c.room[5]])) : [];
     keep.push(...cut, ...(T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5])));
     const clear = (x, z, d) => { for (let k = 0; k < 80 && cut.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); k++) { x += d[0]; z += d[1]; } return [sn(x), sn(z)]; };
@@ -771,7 +796,7 @@
         for (const [b, l] of [[0, 0], [-15, 0], [-30, 0], [0, 24], [0, -24], [-15, 24], [-15, -24], [-30, 24], [-30, -24], [-45, 0], [0, 48], [0, -48]]) {
           const m = Object.assign({}, n, { in: { x: n.in.x + d[0] * b - d[1] * l, y: n.in.y, z: n.in.z + d[1] * b + d[0] * l } }), far = [m.in.x + d[0] * 60, 0, m.in.z + d[1] * 60];
           if (hw.some((r) => overlap([Math.min(m.in.x, far[0]) - 15, 0, Math.min(m.in.z, far[2]) - 15, Math.max(m.in.x, far[0]) + 15, 0, Math.max(m.in.z, far[2]) + 15], [r[0], 0, r[1], r[2], 0, r[3]], 0) > 0)) continue;
-          for (let k = 0; k < 4 && !P; k++) { P = yield* PA.ZonesMine.placeG(T, m, T.seed + k); if (P && (hw.some((r) => overlap(bbox(P.res.inst.boxes), [r[0], 0, r[1], r[2], 0, r[3]], 2) > 0) || tall.some((r) => overlap(bbox(P.res.inst.boxes), r, 0) > 0))) P = null; }
+          for (let k = 0; k < 4 && !P; k++) { P = yield* PA.ZonesMine.placeG(T, m, T.seed + k); if (P && (hw.some((r) => overlap(bbox(P.res.inst.boxes), [r[0], 0, r[1], r[2], 0, r[3]], 2) > 0) || tall.some((r) => under(bbox(P.res.inst.boxes), r, 0) > 0))) P = null; }
           if (P) break;
         }
         if (P) {
@@ -794,7 +819,7 @@
           const f = [sn(d[1] * k), sn(-d[0] * k)], room = [z.room[0] + f[0], z.room[1], z.room[2] + f[1], z.room[3] + f[0], z.room[4], z.room[5] + f[1]], out = { p: [z.out.p[0] + f[0], z.out.p[1], z.out.p[2] + f[1]], d: z.out.d }, gx = lid ? gEdge0(out.p).p : ex.p;
           const ln = line(out, { p: gx, d: [0, 0] }, keep.concat(ps.map((q) => [q[0] + f[0], q[1] + f[1], q[2] + f[0], q[3] + f[1]])));
           const deep = [out.p, [(room[0] + room[3]) / 2, out.p[1], (room[2] + room[5]) / 2]].reduce((c, q) => c + Math.max(0, ground(q[0], q[2]) - q[1] - 8), 0);
-          const cost = 4 * deep + 8 * Math.abs(ground(at.o[0] + f[0], at.o[1] + f[1]) - (nf(n) ? fo.y : n.in.y)) + Math.abs(k) + ln.len + 10 * ln.hit + 3 * Math.max(0, Math.abs(gx[1] - out.p[1]) - ln.len + 2) + rooms.reduce((c, r) => c + 200 * overlap(room, r, 3), 0) + yards.concat(high).reduce((c, r) => c + 20 * overlap(room, r, 3), 0) + tall.reduce((c, r) => c + 1e4 * overlap(room, r, 0), 0);
+          const cost = 4 * deep + 8 * Math.abs(ground(at.o[0] + f[0], at.o[1] + f[1]) - (nf(n) ? fo.y : n.in.y)) + Math.abs(k) + ln.len + 10 * ln.hit + 3 * Math.max(0, Math.abs(gx[1] - out.p[1]) - ln.len + 2) + rooms.reduce((c, r) => c + 200 * overlap(room, r, 3), 0) + yards.concat(high).reduce((c, r) => c + 20 * overlap(room, r, 3), 0) + tall.reduce((c, r) => c + 20 * under(room, r, 3) + 1e4 * under(room, r, 0), 0);
           cands.push({ cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]] } });
           yield 'aim';
         }
@@ -803,15 +828,15 @@
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
       let z = null;
-      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => overlap((z.plan || z).room, r, 0) > 0 || (zi && overlap(zi.room, r, 0) > 0))) break; }
+      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => under((z.plan || z).room, r, 0) > 0 || (zi && under(zi.room, r, 0) > 0))) break; }
       zones.set(n.id, z);
       rooms.push((z.plan || z).room); keep.push(...prints((z.plan || z.res.inst).boxes));
-      pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)))));
+      pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)), tall)));
     }
     // the ways: each way out to its node's exit and on from there, from the Fold's yard and from the Gauge's to each way
     // in within a short walk, and from each lid line to the Gauge's yard
     const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x3a1d), 'mid'), gEdge = gEdge0, todo = [];
-    const inOf = (id) => { if (zones.has(id)) return zones.get(id).in; const m = G.nodes[id], p = [sn(m.in.x), sy(m.in.y), sn(m.in.z)], ax = Math.abs(p[0] - ga.x) > Math.abs(p[2] - ga.z), dd = ax ? [-Math.sign(p[0] - ga.x), 0] : [0, -Math.sign(p[2] - ga.z)]; return { p: [p[0] + dd[0] * 3, p[1], p[2] + dd[1] * 3], d: dd }; };
+    const inOf = (id) => { if (zones.has(id)) return zones.get(id).in; const m = G.nodes[id], p = [sn(m.in.x), sy(m.in.y), sn(m.in.z)], ax = Math.abs(p[0] - ga.x) > Math.abs(p[2] - ga.z), dd = ax ? [-Math.sign(p[0] - ga.x), 0] : [0, -Math.sign(p[2] - ga.z)]; return { p: [p[0] + dd[0] * 2.5, p[1], p[2] + dd[1] * 2.5], d: dd }; };
     const hop = (a, id, from) => { const b = inOf(id), m = G.nodes[id]; if (Math.abs(a.p[0] - b.p[0]) + Math.abs(a.p[2] - b.p[2]) > 3 && (!from || Math.hypot(from.x - m.in.x, from.z - m.in.z) <= SHORT)) todo.push([a, b, id]); };
     for (const n of ns) {
       const z = zones.get(n.id), ex = exit(n);
@@ -824,14 +849,15 @@
     const used = [], met = (e) => ((hill && hill.ways) || []).map((w) => w.to).concat(used).some((p) => Math.hypot(p[0] - e.p[0], p[2] - e.p[2]) < 8);
     const blocked = (e) => { let n = 0; for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) n++; } return n; };
     const free = (e) => { if (met(e)) return false; for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) return false; } return true; };
-    const fEdge = (p) => { const es = [foldEdge(fo, p), ...AXES.map((d) => foldEdge(fo, [fo.x + d[0] * 99, 0, fo.z + d[1] * 99]))]; return es.find(free) || es.filter((e) => !met(e)).sort((a, b) => blocked(a) - blocked(b))[0] || es[0]; };
+    const fEdge = (p) => { const es = foldEdges(fo, p); return es.find(free) || es.filter((e) => !met(e)).sort((a, b) => blocked(a) - blocked(b))[0] || es[0]; };
     for (const b of G.nodes.fold.next) if (zones.has(b)) { const e = fEdge(zones.get(b).in.p); used.push(e.p); hop(e, b); }
-    for (const b of G.nodes.gauge.next) hop(gEdge(pt(G.nodes[b].in)), b, ga);
+    const inYard = (m) => m.x > gaugeYard[0] && m.x < gaugeYard[2] && m.z > gaugeYard[1] && m.z < gaugeYard[3];
+    for (const b of G.nodes.gauge.next) if (!inYard(G.nodes[b].in)) hop(gEdge(pt(G.nodes[b].in)), b);
     const W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x3a1f), 'mid');
-    ways.push(...(yield* join(T, W, todo, keep, height)));
+    ways.push(...(yield* join(T, W, todo, keep, height, ((hill && hill.ways) || []).flatMap((w) => w.cells || []).concat(hill ? hill.res.flatMap((q) => q.stairCells || []) : []))));
     const LS = (T.landmarks || []).filter((L) => L.zone === 'gauge' || zones.has(L.zone)), kits = LS.flatMap((L) => ZT().dressLand(B, L));
     yield 'landmarks';
-    pieces.push(...B.pieces({ id: 'mid' }), ...kits);
+    pieces.push(...(yield* B.piecesG({ id: 'mid' })), ...kits);
     yield 'landmarks';
     for (const z of zones.values()) {
       if (z.kind === 'mine') continue;
@@ -842,7 +868,7 @@
     // (open down to each fourth-tier way in its yard)
     for (const b of G.nodes.gauge.next) {
       const m = G.nodes[b].in, x = sn(m.x), z = sn(m.z), y = sy(m.y);
-      if (!(m.x > gaugeYard[0] && m.x < gaugeYard[2] && m.z > gaugeYard[1] && m.z < gaugeYard[3])) continue;
+      if (!inYard(m)) continue;
       O.put([x - 3, y, z - 3, x + 3, gy + 3, z + 3], PA.Ruins.AIR);
       // (and steps down into it from the yard's middle side)
       const d = Math.abs(gh.o[0] - x) > Math.abs(gh.o[1] - z) ? [Math.sign(gh.o[0] - x), 0] : [0, Math.sign(gh.o[1] - z) || 1], pts = [];
@@ -854,7 +880,7 @@
       }
       if (pts.length) ways.push({ from: [x + d[0] * (2.75 + pts.length * 0.5), gy, z + d[1] * (2.75 + pts.length * 0.5)], to: [x, y, z], pts: pts.concat([[x, y, z]]), end: y, len: pts.length / 2, through: 0, at: b });
     }
-    pieces.push(...g.pieces, ...O.pieces({ id: 'mid' }), ...W.pieces({ id: 'mid' }));
+    pieces.push(...g.pieces, ...(yield* O.piecesG({ id: 'mid' })), ...(yield* W.piecesG({ id: 'mid' })));
     const areas = [...rooms.map((r) => ({ x0: r[0] - 3, x1: r[3] + 3, z0: r[2] - 3, z1: r[5] + 3 })), { x0: gaugeYard[0], x1: gaugeYard[2], z0: gaugeYard[1], z1: gaugeYard[3] }, ...ways.map((w) => { const xs = w.pts.map((q) => q[0]), zs = w.pts.map((q) => q[2]); return { x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; })];
     return (T.mid = { pieces, zones, gauge: g, ways, areas, ms: Date.now() - t0 });
   }
@@ -874,6 +900,6 @@
     return j;
   }
 
-  const ZonesMid = { PLACES, floor, spec, withCrux, gauge, anchors, SHAPES, LOOK, place, placeGauge, inject, frameOf, build, attach, mids, join, edge, foldEdge, prints, off: false };
+  const ZonesMid = { PLACES, floor, spec, withCrux, gauge, anchors, SHAPES, LOOK, place, placeGauge, inject, frameOf, build, attach, mids, join, edge, foldEdge, foldEdges, roomy, prints, off: false };
   PA.ZonesMid = ZonesMid;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

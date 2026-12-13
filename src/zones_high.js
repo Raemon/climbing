@@ -596,11 +596,13 @@
   // the hub at the top: a paved apron round the tower's plinth, the summit fire, the tended lamp, and the walk from
   // each high zone's way out to it
   function foot(T, TW) {
-    const S = TW || null, x = S ? S.x : T.summit.x, z = S ? S.z : T.summit.z, y = S ? S.y : T.summit.y;
+    const A = T.towerAt || T.summit, S = TW || null, x = S ? S.x : A.x, z = S ? S.z : A.z, y = S ? S.y : A.y;
     const D = new PA.Ruins.Draft(T, PA.hashInt(T.seed, 0xf007), sn(x), sn(z));
     D.kind = 'tower-foot';
     const R = 9 + (S ? S.b1 + 3 : 10);
-    D.put(sn(x - R), sn(x + R), sy(y - 3), sy(y - 0.5), sn(z - R), sn(z + R), cell('stone'), false);
+    let lo = y - 3;
+    if (y > T.summit.y + 0.5) for (let u = -R; u <= R; u += 4) for (let v = -R; v <= R; v += 4) lo = Math.min(lo, T.height(x + u, z + v) - 1);
+    D.put(sn(x - R), sn(x + R), sy(lo), sy(y - 0.5), sn(z - R), sn(z + R), cell('stone'), false);
     D.put(sn(x - R), sn(x + R), sy(y - 0.5), sy(y + 5), sn(z - R), sn(z + R), PA.Ruins.AIR, false);
     const fx = x + R - 2, fz = z + R - 2;
     D.props.push({ type: 'beacon', x: fx, y: y - 0.5, z: fz, s: 1.2, h: 50 }, { type: 'lamp', x: x - R + 1.5, y: y + 2.4, z: z - R + 1.5, chain: 0.2, s: 2.2, light: 'tended' });
@@ -637,8 +639,9 @@
       this.prepped = true;
       yield 'foot';
     }
-    tower() { if (!this._tw) this._tw = new PA.Tower(PA.hashInt(this.T.seed, 0x7077), { x: this.T.summit.x, y: this.T.summit.y, z: this.T.summit.z }, (x, z) => this.T.height(x, z)); return this._tw; }
-    add(R) { R.high = true; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, []); this.sites.get(key).push(R); }
+    tower() { if (!this._tw) this._tw = new PA.Tower(PA.hashInt(this.T.seed, 0x7077), this.T.towerAt || this.T.summit, (x, z) => this.T.height(x, z)); return this._tw; }
+    // (by layer: the landmarks, lookouts and foot; the yards, which cut those; the zones, which no yard cuts)
+    add(R, layer) { R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], []]); this.sites.get(key)[layer || 0].push(R); }
     landPiece(L) {
       const out = [], D = new PA.Ruins.Draft(this.T, PA.hashStr(L.id), sn(L.x), sn(L.z));
       D.kind = 'landmark';
@@ -721,8 +724,8 @@
         const R = D.finish();
         if (R) pcs.push(R);
       }
-      for (const R of Zs.emit(res, Tt)) pcs.push(R);
-      for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R); }
+      for (const R of Zs.emit(res, Tt, true)) pcs.push(R);
+      for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R, R.kind === 'yard-' + n.place ? 1 : 2); }
       res.pieces = pcs.length;
       // (what only the making needed let go: the reservations and the greybox)
       res.grid = null; res.greybox = null; res.greyReport = null;
@@ -736,7 +739,7 @@
       if (this.pts.every((p) => Math.hypot(p.x - x, p.z - z) > 170)) return [];
       this.run(() => this.prepped);
       for (const n of this.nodes) if (!this.zones.has(n.id) && Math.hypot(n.in.x - x, n.in.z - z) < 150) this.zone(n);
-      return this.sites.get(si + ',' + sj) || [];
+      return [].concat(...(this.sites.get(si + ',' + sj) || []));
     }
     covers(b) { for (const res of this.zones.values()) { const B = bbox(res.inst.boxes); if (b.x0 < B[3] + 3 && B[0] - 3 < b.x1 && b.z0 < B[5] + 3 && B[2] - 3 < b.z1) return true; } return false; }
   }

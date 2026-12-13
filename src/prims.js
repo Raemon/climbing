@@ -338,9 +338,16 @@
       const i0 = Math.floor(a[0] / CELL + 1e-6), i1 = Math.ceil(a[3] / CELL - 1e-6), j0 = Math.floor(a[1] / CELL + 1e-6), j1 = Math.ceil(a[4] / CELL - 1e-6), k0 = Math.floor(a[2] / CELL + 1e-6), k1 = Math.ceil(a[5] / CELL - 1e-6);
       for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) for (let k = k0; k < k1; k++) yield key(i, j, k);
     }
-    reserve(owner, a, flag) { for (const c of this.of(a)) { let e = this.cells.get(c); if (!e) this.cells.set(c, (e = {})); if (e[flag] === undefined) e[flag] = owner; } }
+    reserve(owner, a, flag) {
+      const C = this.cells, i0 = Math.floor(a[0] / CELL + 1e-6), i1 = Math.ceil(a[3] / CELL - 1e-6), j0 = Math.floor(a[1] / CELL + 1e-6), j1 = Math.ceil(a[4] / CELL - 1e-6), k0 = Math.floor(a[2] / CELL + 1e-6), k1 = Math.ceil(a[5] / CELL - 1e-6);
+      for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) for (let k = k0; k < k1; k++) { const c = key(i, j, k); let e = C.get(c); if (!e) C.set(c, (e = {})); if (e[flag] === undefined) e[flag] = owner; }
+    }
     // whose reservation (of flag) a box touches, other than the owners given
-    hit(a, flag, except) { for (const c of this.of(a)) { const e = this.cells.get(c); if (e && e[flag] !== undefined && (!except || !except.includes(e[flag]))) return e[flag]; } return null; }
+    hit(a, flag, except) {
+      const C = this.cells, i0 = Math.floor(a[0] / CELL + 1e-6), i1 = Math.ceil(a[3] / CELL - 1e-6), j0 = Math.floor(a[1] / CELL + 1e-6), j1 = Math.ceil(a[4] / CELL - 1e-6), k0 = Math.floor(a[2] / CELL + 1e-6), k1 = Math.ceil(a[5] / CELL - 1e-6);
+      for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) for (let k = k0; k < k1; k++) { const e = C.get(key(i, j, k)); if (e && e[flag] !== undefined && (!except || !except.includes(e[flag]))) return e[flag]; }
+      return null;
+    }
     // keep a move's volumes; a move whose volumes or boxes run into another's is refused (null), anything else kept
     take(m, id) {
       for (const a of m.keepout) if (this.hit(a, 'ko', [id]) !== null) return null;
