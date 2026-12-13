@@ -166,13 +166,21 @@
     return tp;
   }
   // a castle: a house across the whole beam, its sides the hull's (in plan), its roof flat over the highest deck under it
-  function castle(b, H, s0, s1, h, m) {
+  // (its lowest storey in the hull's plating, a raised poop or quarterdeck, the rest pale)
+  function castle(b, H, s0, s1, h, hm) {
     const rim = H.rim.filter((q) => q.s >= s0 - 1e-6 && q.s < s1 - 1e-6 && q.w >= XZ), y1 = qy(Math.max(...rim.map((q) => q.y)) + h), w = Math.max(...rim.map((q) => q.w));
-    for (const q of rim) b.c(q.s, q.s + XZ, -q.w, q.w, q.y, y1, m || 'pale');
+    for (const q of rim) { b.c(q.s, q.s + XZ, -q.w, q.w, q.y, qy(q.y + 2.5), hm || 'black'); b.c(q.s, q.s + XZ, -q.w, q.w, qy(q.y + 2.5), y1, 'pale'); }
     glaze(b, 's', s1, 1, -w + 1, w - 1, y1 - h + 1.25, y1 - 0.75, { ds: 1.5, dy: 2.5 });
     b.top(s0, s1, -w, w, y1, { verbs: ['H', 'LJ', 'rest'] });
     b.lip('s', s1, 1, -w + 0.5, w - 0.5, y1, H.deckAt(s1 + 0.25));
     return y1;
+  }
+  // stanchions and a rail along the deck's edges (outside a gangway), and the stem at the bow: to be seen
+  function rails(b, H, G, dy, stem) {
+    const st = H.rim.filter((q, i) => i % 3 === 1 && q.w >= 1 && (!G || q.s + XZ <= G[0] - 0.5 || q.s >= G[1] + 0.5)), y = (q) => q.y + (dy || 0);
+    for (const q of st) for (const k of [-1, 1]) b.pole([q.s + 0.25, y(q), k * (q.w - 0.1)], [q.s + 0.25, y(q) + 1, k * (q.w - 0.1)], 0.03, 'iron');
+    for (let i = 1; i < st.length; i++) if (st[i].s - st[i - 1].s < 1.6) for (const k of [-1, 1]) b.pole([st[i - 1].s + 0.25, y(st[i - 1]) + 1, k * (st[i - 1].w - 0.1)], [st[i].s + 0.25, y(st[i]) + 1, k * (st[i].w - 0.1)], 0.025, 'iron');
+    if (stem) { const q = H.rim[H.rim.length - 1], top = y(q) + 0.5; b.pole([q.s + 0.4, top, 0], [q.s + 0.4 - top * stem, 0, 0], 0.12, 'black'); }
   }
   // a funnel: an oval of cells, its top a perch, a dark band at the head
   function funnel(b, sc, tc, y0, h, len, wd, m) {
@@ -278,6 +286,7 @@
     b.tag = 'hull';
     for (const q of H.rim) { b.c(q.s, q.s + XZ, -q.w, q.w, deck - YL, deck, 'oxide'); b.c(q.s, q.s + XZ, -q.w - XZ, -q.w, deck - YL, deck, 'black'); b.c(q.s, q.s + XZ, q.w, q.w + XZ, deck - YL, deck, 'black'); }
     b.tag = null;
+    if (P.rails) rails(b, H, G, YL);
     for (const s of [0.5, L - 1]) if (clear(s, s + XZ)) for (const t of [-hw + 0.5, hw - 1]) b.c(s, s + XZ, t, t + XZ, deck, deck + 0.5, 'black');
     // a hold amidships, its coaming a kerb high, boarded over
     if (W >= 4 && clear(1.5, L - 1.5)) { b.c(1.5, L - 1.5, -hw + 0.5, hw - 0.5, deck, deck + 0.5, 'oxide'); b.c(2, L - 2, -hw + 1, hw - 1, deck + 0.25, deck + 0.5, 'deck'); }
@@ -296,10 +305,11 @@
     b.wet();
     const H = hull(b, { L, hw, deck, keel: -2, bow: L * 0.3, stern: L * 0.15, rake: 0.7, rakeA: 0.5, sheer: 0.75, sheerA: 0.25, m: P.m || 'black', boot: ['oxblood', 0.75], bulwark: 0.5, gang: G });
     b.top(0, L, -hw, hw, H.deckAt(L * 0.5), { y1: H.top + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
+    if (P.rails) rails(b, H, G, 0, 0.5);
     const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * 0.15) && a + hl <= sn(L * (G ? 0.8 : 0.72)) && clear(a - 1, a + hl + 1));
     if (at !== undefined && hw >= 2) {
       const dY = H.deckAt(at + hl / 2), h = qy(P.house || r.range(2.25, 2.5));
-      const whY = P.castle ? castle(b, H, at, at + hl, h) : (house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY }), qy(dY + h));
+      const whY = P.castle ? castle(b, H, at, at + hl, h, P.m || 'black') : (house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY }), qy(dY + h));
       house(b, at + hl - 2, at + hl - 0.5, -1, 1, whY, 2, { m: 'pale', door: false });
       if (hl - 2 >= 1.5) funnel(b, sn(at + (hl - 2) / 2), 0, whY, qy(r.range(1.75, 2.25)), Math.min(2, hl - 2), 1.5, P.fm || r.pick(['oxblood', 'black', 'yellow']));
       mast(b, at + hl - 1.5, 0, whY + 2, 3, [[L, 0.25, H.top], [0.5, 0.25, H.top]]);
@@ -328,10 +338,11 @@
     // the deck from the stern to the forecastle
     b.top(0, fcS, -hw, hw, H.deckAt(L * 0.5), { y1: Math.max(...H.rim.filter((q) => q.s < fcS).map((q) => q.y)) + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
     // the deckhouse aft, the wheelhouse on it set back from its front, the funnel behind
-    const dh = qy(P.house || r.range(2.5, 3.75)), dh0 = sn(L * 0.1), dh1 = sn(dh0 + r.range(4, 5.5)), dY = H.deckAt(dh1 + 0.25);
-    const whY = P.castle ? castle(b, H, 0, dh1, dh) : (house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY }), qy(dY + dh)), wh = qy(r.range(2, 2.25));
+    const dh = qy(P.house || r.range(2.5, 3.75)), dh0 = sn(L * 0.1), d1 = sn(dh0 + r.range(4, 5.5)), dh1 = P.castle ? sn(dh0 + 3) : d1, dY = H.deckAt(dh1 + 0.25);
+    if (P.rails) rails(b, H, G, 0, 0.6);
+    const whY = P.castle ? castle(b, H, 0, dh1, dh, P.m) : (house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY }), qy(dY + dh)), wh = qy(r.range(2, 2.25));
     house(b, dh1 - 2, dh1 - 0.5, -1, 1, whY, wh, { m: 'pale', door: false });
-    funnel(b, dh0 + 1, 0, whY, qy(r.range(4.5, 5.5)), 1, 1, P.fm || r.pick(['oxblood', 'black', 'yellow']));
+    funnel(b, P.castle ? dh1 - 3 : dh0 + 1, 0, whY, qy(r.range(4.5, 5.5)), 1, 1, P.fm || r.pick(['oxblood', 'black', 'yellow']));
     // hatches in the well deck: coamings to vault
     const well0 = dh1 + 1, well1 = fcS - 1, nh = well1 - well0 > 10 ? 2 : 1, hc = qy(r.range(0.75, 1.25));
     let mastS = null;

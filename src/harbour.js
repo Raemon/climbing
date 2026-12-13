@@ -123,13 +123,12 @@
     sea() {
       const F = this.F, T = this.T, S = PA.SeaZones, AT = S ? S.AT : { pier: -118, guard: -60, quay: -4, quayTop: 2.25 }, path = this.path;
       this.era = T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
-      this.sea = S ? new S.Sea(F, T.seed, { era: this.era, plan: () => T.graph }) : null;
+      this.sea = S ? new S.Sea(F, T.seed, { era: this.era, plan: () => T.graph, bow: () => (this.berth ? -this.berth.side : 1) }) : null;
       const [sx, sz] = F.at(AT.pier + 2.5, 0);
       this.start = { x: sx, z: sz, y: 2.5 };
       path.push({ kind: 'pier', s0: AT.pier, s1: AT.pier + 5, t0: -2.5, t1: 2.5, top: 2.5 });
       // (without the sea's zones, a pontoon to stand on; in Iron, a pier on piles behind the head, a ship at her berth)
       if (!this.sea) { const P = this.piece('pier', AT.pier + 2.5, 0); P.stone(AT.pier, AT.pier + 5, -2.5, 2.5, -2, 2.5); P.finish(); }
-      else if (this.era === 'I' && PA.KitIron) this.ironPier(AT);
       // the pier head's lamp, the tended lamp of every era
       const L = this.piece('pierlamp', AT.pier + 0.75, 2);
       L.lamp(AT.pier + 0.75, 2.1, 2.5, 2.6);
@@ -167,24 +166,31 @@
       P.D.props.push({ type: 'beacon', x: hx, y: 14.5, z: hz, s: 1.3, h: 20 });
       P.finish({ kind: 'lighthouse' });
       this.lighthouse = { x: hx, z: hz, y: 2, s: ls, t: lt };
+      if (this.sea && this.era === 'I' && PA.KitIron) this.ironPier(AT, -side);
       this.area(AT.pier - 50, q.s0, -80, 80);
       this.area(q.s0, q.s1, q.t0, q.t1);
     }
     // the Iron pier: a concrete deck on a steel frame and piles running back from the head, bollards and fenders along
     // her edges, a crane's rails down her middle; a cargo ship at her berth alongside, her bow at the head
-    ironPier(AT) {
-      const F = this.F, T = this.T, K = PA.KitIron, r = new PA.RNG(PA.hashInt(T.seed, 0x91e7)), s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, side = r.sign(), P = this.piece('ironpier', (s0 + s1) / 2, 0), c = K.cellOf;
-      const fl = Math.min(-4.5, F.span(s0, s1, -3, 3)[0] - 1);
-      P.put(s0, s1, -2.5, 2.5, y - 0.5, y, c('stone'));
-      P.put(s0, s1, -2.5, 2.5, y - 1, y - 0.5, c('black'));
-      for (let s = s0; s < s1; s += 3) for (const t of [-2.5, 2]) P.put(s, s + 0.5, t, t + 0.5, fl, y - 1, c('rust'));
-      for (let s = s0 + 1; s < s1 + 4; s += 5) for (const t of [-2.5, 2]) if (s < s1 - 0.5) P.put(s, s + 0.5, t, t + 0.5, y, y + 0.5, c('black'));
+    ironPier(AT, side) {
+      const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), c = K.cellOf, a0 = s1 - 5, w = 14;
+      const deck = (sa, sb, ta, tb) => {
+        const fl = Math.min(-4.5, F.span(sa, sb, ta, tb)[0] - 1);
+        P.put(sa, sb, ta, tb, y - 0.5, y, c('stone')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
+        for (let s = sa; s < sb; s += 3) for (const t of [ta, tb - 0.5]) P.put(s, s + 0.5, t, t + 0.5, fl, y - 1, c('rust'));
+        for (let t = ta; t < tb; t += 3) for (const s of [sa, sb - 0.5]) P.put(s, s + 0.5, t, t + 0.5, fl, y - 1, c('rust'));
+      };
+      deck(s0, s1, -2.5, 2.5);
+      deck(a0, s1, side > 0 ? 2.5 : -w, side > 0 ? w : -2.5);
+      for (let s = s0 + 1; s < s1 - 0.5; s += 5) for (const t of [-2.5, 2]) P.put(s, s + 0.5, t, t + 0.5, y, y + 0.5, c('black'));
+      for (let t = 4; t < w - 0.5; t += 4) P.put(a0, a0 + 0.5, side * t - 0.25, side * t + 0.25, y, y + 0.5, c('black'));
       const V = (ds, dy, dt) => [F.a[0] * ds + F.b[0] * dt, dy, F.a[1] * ds + F.b[1] * dt], [ax, az] = F.at(s0, 0), parts = [];
       for (const t of [-1, 1]) parts.push({ k: 'pole', a: V(0, 0.04, t), b: V(s1 + 5 - s0, 0.04, t), r: 0.06, m: 'iron' });
-      for (let s = 1.5; s < s1 - s0; s += 3) parts.push({ k: 'pole', a: V(s, y - 0.75 - y, side * 2.65), b: V(s, -0.2 - y, side * 2.65), r: 0.18, m: 'black' });
+      for (const s of [a0 + 1.5, s1 - 1.5]) parts.push({ k: 'pole', a: V(s - s0, 0.04, side * 2.5), b: V(s - s0, 0.04, side * w), r: 0.06, m: 'iron' });
+      for (let ds = 0.5; ds < 5; ds += 2) parts.push({ k: 'pole', a: V(a0 - s0 + ds, -0.75, side * (w + 0.15)), b: V(a0 - s0 + ds, -2.7, side * (w + 0.15)), r: 0.18, m: 'black' });
       P.D.props.push({ type: 'bits', x: ax, y, z: az, settle: false, parts });
       P.finish({ kind: 'pier' });
-      const o = K.build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(AT.pier + 4 - 44, side * (3 + o.bbox.t1));
+      const o = K.build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
       this.berth = { obj: o, F: K.frame(ox, oz, 0, [F.a[0], F.a[1]]), side };
     }
     // the sea's zones made (a slice at a time) and their pieces handed to the sites they stand in, once any rectangle
@@ -201,7 +207,7 @@
       for (const res of this.sea.all()) res.grid = null;
       for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }
       if (this.sea.ship) { yield; for (const R of yield* K.draftsG(this.sea.ship.obj, T, this.sea.ship.F, PA.hashInt(T.seed, 0x5419))) made.push([R, 'ship']); }
-      if (this.berth) { yield; for (const R of yield* K.draftsG(this.berth.obj, T, this.berth.F, PA.hashInt(T.seed, 0xbe48))) made.push([R, 'berth']); }
+      if (this.berth && !(this.sea.ship && Math.sign(this.sea.ship.at.t) === this.berth.side)) { yield; for (const R of yield* K.draftsG(this.berth.obj, T, this.berth.F, PA.hashInt(T.seed, 0xbe48))) made.push([R, 'berth']); }
       if (this.era === 'I') for (const R of yield* this.market()) made.push([R, 'market']);
       // the sea floor dredged to four metres and more under everything in the sea's zones
       const F = this.F, cut = new Map();

@@ -59,15 +59,15 @@
   // ------------------------------------------------------------------ the fleet
   // each run of tops flush at one height: kit vessels rafted abeam, a gangway clear across each where the line crosses;
   // the hull to the deck is the route (every era), the fit-out over it Iron's claim; ladders wherever a side faces water
-  function vessel(kind, a, b, y, hw, Fr, rr, up) {
+  function vessel(kind, a, b, y, hw, Fr, rr, up, bow) {
     const Bc = Math.ceil(b - a - 1e-6), W = Bc - (kind === 'lighter' ? 1 : 0), gw = 2 * hw + 3;
     const L = kind === 'lighter' ? Math.max(6, gw + 2) : kind === 'tug' ? Math.min(19.5, q2(Math.max(10, (gw + 6) / 0.63))) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
-    const g0 = kind === 'lighter' ? (L - gw) / 2 : kind === 'tug' ? q2(L * 0.15) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = rr.sign(), sc = a + Bc / 2;
+    const g0 = kind === 'lighter' ? (L - gw) / 2 : kind === 'tug' ? q2(L * 0.15) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = bow, sc = a + Bc / 2;
     const rungs = [];
     for (let t = 1.25; t < 30; t += 2.5) for (const u of [uc + t, uc - t]) if (u > 0.5 && u < L - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u - uc) - hw + 0.75) < 0.6)) rungs.push(u);
-    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], house: qy(5.75 + up), fc: 0, castle: true, hatches: false, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
+    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], house: qy(5.75 + up), fc: 0, castle: true, hatches: false, rails: true, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
-    const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 0.6, keep = [];
+    const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
     for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
     for (const q of o.boxes) {
       if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
@@ -112,7 +112,7 @@
       }
     }
     groups.forEach((g, gi) => {
-      const up = Math.max(0, ...[groups[gi - 1], groups[gi + 1]].filter(Boolean).map((n) => n.y - g.y)), vs = g.plan.map(([k, a, b]) => vessel(k, a, b, g.y, g.hw, Fr, g.rr, up));
+      const up = Math.max(0, ...[groups[gi - 1], groups[gi + 1]].filter(Boolean).map((n) => n.y - g.y)), vs = g.plan.map(([k, a, b]) => vessel(k, a, b, g.y, g.hw, Fr, g.rr, up, inputs.bow || 1));
       for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
       const p0 = g.parts[0];
       p0.m.boxes.push(...vs.flatMap((v) => v.hull));
@@ -458,7 +458,7 @@
     *line() {
       const F = this.F, q = F.s.bind(F), o = F.at(AT.pier, 0), leg = { cruxOpts: this.lineCrux, n: Math.max(1, Math.round((AT.guard - AT.pier - 5 - 14) / 11)) };
       const outPad = (tu) => { const len = q2(AT.guard - q(...tu.o)); return len >= 4.5 && len <= 20 ? [len, 5] : null; };
-      const inputs = { o, d: this.dir(1), y: 2.5, water: AT.water, embed: { yRange: [1.5, 5], yEnd: [AT.approach, AT.approach], inPad: [5, 5], outPad, fillTo: (tu) => AT.guard - q(...tu.o) } };
+      const inputs = { o, d: this.dir(1), y: 2.5, water: AT.water, bow: this.opts.bow ? this.opts.bow() : 1, embed: { yRange: [1.5, 5], yEnd: [AT.approach, AT.approach], inPad: [5, 5], outPad, fillTo: (tu) => AT.guard - q(...tu.o) } };
       const spec = legSpec(leg), res = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
       this.legs.push(res);
       const op = res.route.parts.find((p) => p.role === 'out');
