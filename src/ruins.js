@@ -341,9 +341,9 @@
       // rungs on the far wall, an arm's length apart
       let y = yf + r.range(0.9, 1.3);
       while (y < top - 1.0) {
-        const p = at(depth + 0.82, sx - 0.6), q = at(depth + 0.9, sx + 0.6);
+        const p = at(depth + 0.78, sx - 0.6), q = at(depth + 0.88, sx + 0.6);
         D.bar(p[0], q[0], y - 0.07, y, p[1], q[1], 'rung');
-        y += r.range(0.7, 0.95);
+        y += r.range(0.65, 0.75);
       }
       const m = at(-1.5, 0); D.hint(m[0], yf, m[1], 'crouch', 2.5);
       return true;
@@ -495,9 +495,9 @@
       // rungs up the inside of one wall, and a landing or two to rest on
       let y = yf + r.range(1.0, 1.4);
       while (y < yf + H - 0.8) {
-        const p = c.P(-S + th + 0.6, S - th - 0.12), q = c.P(S - th - 0.6, S - th - 0.18);
+        const p = c.P(-S + th + 0.6, S - th - 0.12), q = c.P(S - th - 0.6, S - th - 0.22);
         D.bar(p[0], q[0], y - 0.07, y, p[1], q[1], 'rung');
-        y += r.range(0.75, 0.95);
+        y += r.range(0.65, 0.75);
       }
       for (let ly = yf + r.range(3.5, 4.5); ly < yf + H - 2; ly += r.range(3, 4.5)) B(-S + th, 0, snapY(ly) - 0.25, snapY(ly), -S + th, 0);
     }
@@ -676,7 +676,7 @@
         // windows, a landing to rest on, and the rungs
         for (let y = yf + 3.5; y < yf + H - 2; y += r.range(3, 4)) { const sd = r.sign(), w = snap(r.range(-S + 1, S - 1.5)); box(w, w + 0.5, sd * S - 0.6, sd * S + 0.6, y, y + 1, 0); }
         for (let ly = yf + r.range(5, 6); ly < yf + H - 3; ly += r.range(5, 6)) stone(-S + th, 0, -S + th, 0, snapY(ly) - 0.25, snapY(ly));
-        for (let y = yf + r.range(1.0, 1.3); y < yf + H + 0.6; y += r.range(0.75, 0.9)) bar(S - th - 0.12, -0.6, S - th - 0.18, 0.6, y - 0.07, y, 'rung');
+        for (let y = yf + r.range(1.0, 1.3); y < yf + H + 0.6; y += r.range(0.65, 0.75)) bar(S - th - 0.12, -0.6, S - th - 0.22, 0.6, y - 0.07, y, 'rung');
         // the keeper's things by the door: firewood stacked, a water jar
         const wp = at(-S - 0.5, -S + 0.9), wood = new Bits(D, wp[0], yf, wp[1]);
         for (let i = 0; i < 6; i++) wood.pole(at(-S - 0.5, -S + 0.3 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, at(-S - 0.5, -S + 1.4 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, 0.06, 'wood');

@@ -58,7 +58,7 @@
     }
     // (out of the swim: rungs up the step where the flooded mouth ends)
     const [lx, lz] = F.at(s0 + 7, lane);
-    for (let y = -0.3; y < 0.5 + PITCH; y += PITCH) { const R = F.rect(s0 + 6.93, s0 + 7, lane - 0.3, lane + 0.3); B.thin([R.x0, qy(y) - 0.05, R.z0, R.x1, qy(y), R.z1], 'rung'); }
+    for (let y = -0.3; y < 0.5 + PITCH; y += PITCH) { const R = F.rect(s0 + 6.88, s0 + 6.98, lane - 0.3, lane + 0.3); B.thin([R.x0, qy(y) - 0.05, R.z0, R.x1, qy(y), R.z1], 'rung'); }
     B.prop({ type: 'lamp', x: lx, y: 2.6, z: lz, s: 1.6 });
     for (let s = s0 + 23; s < s1 - 4; s += 16) { const [x, z] = F.at(s, lane); B.prop({ type: 'lamp', x, y: 2.6, z, s: 1.2 }); }
     // the cave as carved: every open cell air (its pools are dry above the sea; at the sea's level they are the sea)
@@ -77,7 +77,7 @@
     for (const e of net.edges) {
       if (e.shaft) {
         const sh = e.shaft, nxr = 1, wx = sh.x + (sh.r - 0.05) * nxr;
-        for (let y = sh.y0 + PITCH; y <= sh.y1 + 0.75; y += PITCH) B.thin([wx - 0.07, qy(y) - 0.05, sh.z - 0.3, wx, qy(y), sh.z + 0.3], 'rung');
+        for (let y = sh.y0 + PITCH; y <= sh.y1 + 0.75; y += PITCH) B.thin([wx - 0.1, qy(y) - 0.05, sh.z - 0.3, wx, qy(y), sh.z + 0.3], 'rung');
       }
       if (e.gap) {
         const [a, b] = [e.gap.from, e.gap.to], y = a[1] + 2.0, minx = Math.min(a[0], b[0]) - 0.03, maxx = Math.max(a[0], b[0]) + 0.03, minz = Math.min(a[2], b[2]) - 0.03, maxz = Math.max(a[2], b[2]) + 0.03;

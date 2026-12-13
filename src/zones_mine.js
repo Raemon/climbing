@@ -41,7 +41,7 @@
   // the Iron works on the network's edges
   function works(net, r, vol) {
     const W = { rungs: [], rails: [], bars: [], wagons: [], lamps: [], pools: [], beams: [], posts: [], head: 2 }, open = (x, y, z) => !vol || vol.at(x, y, z) !== C.ROCK;
-    const rung = (x, y, z, ax, k) => W.rungs.push(ax ? [x - 0.3, y - 0.05, z - 0.07 * k, x + 0.3, y, z] : [x - 0.07 * k, y - 0.05, z - 0.3, x, y, z + 0.3]);
+    const rung = (x, y, z, ax, k) => W.rungs.push(ax ? [x - 0.3, y - 0.05, Math.min(z, z - 0.1 * k), x + 0.3, y, Math.max(z, z - 0.1 * k)] : [Math.min(x, x - 0.1 * k), y - 0.05, z - 0.3, Math.max(x, x - 0.1 * k), y, z + 0.3]);
     for (const e of net.edges) {
       // (a ladderway up the wall of each shaft: rungs at PITCH from a reach off its floor to its lip; the entry shaft's
       // also has the cage's two guide rails, bars to hold all the way down)
@@ -57,7 +57,7 @@
         let ytop = foot;
         for (let y = foot + 1.5; y <= sh.y1 + 1.45; y += PITCH) { rung(x, sy(y), z, ax, k); ytop = sy(y); }
         // (the ladderway's stiles either side of its rungs, timber)
-        for (const s of [-1, 1]) W.beams.push(ax ? [x + s * 0.33 - 0.04, foot + 0.5, z - 0.07 * k - 0.02, x + s * 0.33 + 0.04, ytop + 0.6, z + 0.02] : [x - 0.07 * k - 0.02, foot + 0.5, z + s * 0.33 - 0.04, x + 0.02, ytop + 0.6, z + s * 0.33 + 0.04]);
+        for (const s of [-1, 1]) W.beams.push(ax ? [x + s * 0.33 - 0.04, foot + 0.5, z - 0.1 * k - 0.02, x + s * 0.33 + 0.04, ytop + 0.6, z + 0.02] : [x - 0.1 * k - 0.02, foot + 0.5, z + s * 0.33 - 0.04, x + 0.02, ytop + 0.6, z + s * 0.33 + 0.04]);
         if (e.port) {
           for (const s of [-1, 1]) W.rails.push([sh.x + (ax ? s * 0.6 : -k * 0.6) - 0.03, sh.y0 + 0.5, sh.z + (ax ? -k * 0.6 : s * 0.6) - 0.03, sh.x + (ax ? s * 0.6 : -k * 0.6) + 0.03, sh.y1 + 2, sh.z + (ax ? -k * 0.6 : s * 0.6) + 0.03]);
           // (the cage's guides held to the far wall by buntons every three metres)
