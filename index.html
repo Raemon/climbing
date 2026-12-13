@@ -4528,7 +4528,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     yield* G.build();
     let nn = 0;
     const report = { ok: true, failures: fails, tags: [], lethal: [], crux: inst.crux || [], rests: [], exits: [], time: 0, stats: {}, G, W };
-    const only = opts.only ? new Set(opts.only) : null, on = (z) => !only || only.has(z);
+    const only = opts.only ? new Set(opts.only) : null, on = (z) => (!only || only.has(z)) && !(inst.spec && inst.spec.skip || []).includes(z);
     const pin = G.at(inst.ports.in), pouts = inst.ports.outs.map((p) => G.at(p));
     if (pin < 0 || pouts.some((p) => p < 0)) { fail('Z1', 'a port stands on nothing'); report.ok = false; return report; }
     const ends = [pin, ...pouts];
@@ -6372,16 +6372,6 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     for (const [axis, e, n, lo, hi] of [['s', s1, 1, t0, t1], ['s', s0, -1, t0, t1], ['t', t0, -1, s0, s1], ['t', t1, 1, s0, s1]]) if (!(o.skip || []).includes(axis + n)) b.lip(axis, e, n, lo, hi, y1, base);
     return tp;
   }
-  // a castle: a house across the whole beam, its sides the hull's (in plan), its roof flat over the highest deck under it
-  // (its lowest storey in the hull's plating, a raised poop or quarterdeck, the rest pale)
-  function castle(b, H, s0, s1, h, hm) {
-    const rim = H.rim.filter((q) => q.s >= s0 - 1e-6 && q.s < s1 - 1e-6 && q.w >= XZ), y1 = qy(Math.max(...rim.map((q) => q.y)) + h), w = Math.max(...rim.map((q) => q.w));
-    for (const q of rim) { b.c(q.s, q.s + XZ, -q.w, q.w, q.y, qy(q.y + 2.5), hm || 'black'); b.c(q.s, q.s + XZ, -q.w, q.w, qy(q.y + 2.5), y1, 'pale'); }
-    glaze(b, 's', s1, 1, -w + 1, w - 1, y1 - h + 1.25, y1 - 0.75, { ds: 1.5, dy: 2.5 });
-    b.top(s0, s1, -w, w, y1, { verbs: ['H', 'LJ', 'rest'] });
-    b.lip('s', s1, 1, -w + 0.5, w - 0.5, y1, H.deckAt(s1 + 0.25));
-    return y1;
-  }
   // stanchions and a rail along the deck's edges (outside a gangway), and the stem at the bow: to be seen
   function rails(b, H, G, dy, stem) {
     const st = H.rim.filter((q, i) => i % 3 === 1 && q.w >= 1 && (!G || q.s + XZ <= G[0] - 0.5 || q.s >= G[1] + 0.5)), y = (q) => q.y + (dy || 0);
@@ -6488,7 +6478,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   K.lighter = (b) => {
     const r = b.r, P = b.P, L = P.L || sn(r.range(6, 10)), W = P.W || r.pick([3, 4]), deck = qy(P.deck !== undefined ? P.deck : r.range(1.5, 3)), hw = W / 2;
     b.wet();
-    const H = hull(b, { L, hw, deck: deck - YL, keel: -1.25, bow: 0.75, stern: 0.75, rake: 0.8, rakeA: 0.8, m: r.pick(['plate', 'black']), boot: ['oxide', 0.5] }), G = P.gang, clear = (a, z) => !G || z <= G[0] || a >= G[1];
+    const H = hull(b, { L, hw, deck: deck - YL, keel: -1.25, bow: P.round ? 1.5 : 0.75, stern: P.round ? 1.25 : 0.75, rake: 0.8, rakeA: 0.8, m: r.pick(['plate', 'black']), boot: ['oxide', 0.5] }), G = P.gang, clear = (a, z) => !G || z <= G[0] || a >= G[1];
     // a rubbing band round the deck edge, the deck's own top layer standing out over the side
     b.tag = 'hull';
     for (const q of H.rim) { b.c(q.s, q.s + XZ, -q.w, q.w, deck - YL, deck, 'oxide'); b.c(q.s, q.s + XZ, -q.w - XZ, -q.w, deck - YL, deck, 'black'); b.c(q.s, q.s + XZ, q.w, q.w + XZ, deck - YL, deck, 'black'); }
@@ -6496,7 +6486,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     if (P.rails) rails(b, H, G, YL);
     for (const s of [0.5, L - 1]) if (clear(s, s + XZ)) for (const t of [-hw + 0.5, hw - 1]) b.c(s, s + XZ, t, t + XZ, deck, deck + 0.5, 'black');
     // a hold amidships, its coaming a kerb high, boarded over
-    if (W >= 4 && clear(1.5, L - 1.5)) { b.c(1.5, L - 1.5, -hw + 0.5, hw - 0.5, deck, deck + 0.5, 'oxide'); b.c(2, L - 2, -hw + 1, hw - 1, deck + 0.25, deck + 0.5, 'deck'); }
+    // (or, with a gangway across her, in the longer part beside it: a coaming to the knee and a tarpaulin over it)
+    const hold = G ? [[1.5, G[0] - 1], [G[1] + 1, L - 1.5]].sort((p, q) => q[1] - q[0] - (p[1] - p[0]))[0].map(sn) : null;
+    if (hold && hold[1] - hold[0] >= 2.5) { b.c(hold[0], hold[1], -hw + 1, hw - 1, deck, deck + 0.75, 'oxide'); b.c(hold[0] + 0.5, hold[1] - 0.5, -hw + 1.5, hw - 1.5, deck + 0.75, deck + 1, 'pale'); }
+    else if (W >= 4 && clear(1.5, L - 1.5)) { b.c(1.5, L - 1.5, -hw + 0.5, hw - 0.5, deck, deck + 0.5, 'oxide'); b.c(2, L - 2, -hw + 1, hw - 1, deck + 0.25, deck + 0.5, 'deck'); }
     b.top(0, L, -hw - XZ, hw + XZ, deck, { y1: deck + 0.5, rest: L >= 4 && W >= 4, verbs: L >= 4 && W >= 4 ? ['H', 'LJ', 'rest'] : ['H', 'LJ'] });
     for (const q of [[0, -1], [L, 1]]) b.lip('s', q[0], q[1], -hw, hw, deck, null, { verbs: ['C'] });
     const n = Math.max(1, Math.ceil(L / 8));
@@ -6510,13 +6503,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   K.tug = (b) => {
     const r = b.r, P = b.P, L = P.L || sn(r.range(9, 13)), W = P.W || r.pick([4, 5]), deck = qy(P.deck !== undefined ? P.deck : r.range(1.5, 2.75)), hw = W / 2, G = P.gang, clear = (a, z) => !G || z <= G[0] || a >= G[1];
     b.wet();
-    const H = hull(b, { L, hw, deck, keel: -2, bow: L * 0.3, stern: L * 0.15, rake: 0.7, rakeA: 0.5, sheer: 0.75, sheerA: 0.25, m: P.m || 'black', boot: ['oxblood', 0.75], bulwark: 0.5, gang: G });
+    const H = hull(b, { L, hw, deck, keel: -2, bow: L * 0.3, stern: L * 0.15, rake: 0.7, rakeA: 0.5, sheer: P.sheer || 0.75, sheerA: 0.25, m: P.m || 'black', boot: ['oxblood', 0.75], bulwark: 0.5, gang: G });
     b.top(0, L, -hw, hw, H.deckAt(L * 0.5), { y1: H.top + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
     if (P.rails) rails(b, H, G, 0, 0.5);
-    const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * 0.15) && a + hl <= sn(L * (G ? 0.8 : 0.72)) && clear(a - 1, a + hl + 1));
+    const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * (G ? 0.05 : 0.15)) && a + hl <= sn(L * (G ? 0.8 : 0.72)) && clear(a - 1, a + hl + 1));
     if (at !== undefined && hw >= 2) {
       const dY = H.deckAt(at + hl / 2), h = qy(P.house || r.range(2.25, 2.5));
-      const whY = P.castle ? castle(b, H, at, at + hl, h, P.m || 'black') : (house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY }), qy(dY + h));
+      house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY });
+      const whY = qy(dY + h);
       house(b, at + hl - 2, at + hl - 0.5, -1, 1, whY, 2, { m: 'pale', door: false });
       if (hl - 2 >= 1.5) funnel(b, sn(at + (hl - 2) / 2), 0, whY, qy(r.range(1.75, 2.25)), Math.min(2, hl - 2), 1.5, P.fm || r.pick(['oxblood', 'black', 'yellow']));
       mast(b, at + hl - 1.5, 0, whY + 2, 3, [[L, 0.25, H.top], [0.5, 0.25, H.top]]);
@@ -6545,11 +6539,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // the deck from the stern to the forecastle
     b.top(0, fcS, -hw, hw, H.deckAt(L * 0.5), { y1: Math.max(...H.rim.filter((q) => q.s < fcS).map((q) => q.y)) + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
     // the deckhouse aft, the wheelhouse on it set back from its front, the funnel behind
-    const dh = qy(P.house || r.range(2.5, 3.75)), dh0 = sn(L * 0.1), d1 = sn(dh0 + r.range(4, 5.5)), dh1 = P.castle ? sn(dh0 + 3) : d1, dY = H.deckAt(dh1 + 0.25);
+    const dh = qy(P.house || r.range(2.5, 3.75)), dh0 = sn(L * 0.1), dh1 = sn(dh0 + r.range(4, 5.5)), dY = H.deckAt(dh1 + 0.25);
     if (P.rails) rails(b, H, G, 0, 0.6);
-    const whY = P.castle ? castle(b, H, 0, dh1, dh, P.m) : (house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY }), qy(dY + dh)), wh = qy(r.range(2, 2.25));
+    house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY });
+    const whY = qy(dY + dh), wh = qy(r.range(2, 2.25));
     house(b, dh1 - 2, dh1 - 0.5, -1, 1, whY, wh, { m: 'pale', door: false });
-    funnel(b, P.castle ? dh1 - 3 : dh0 + 1, 0, whY, qy(r.range(4.5, 5.5)), 1, 1, P.fm || r.pick(['oxblood', 'black', 'yellow']));
+    funnel(b, dh0 + 1, 0, whY, qy(r.range(4.5, 5.5)), 1, 1, P.fm || r.pick(['oxblood', 'black', 'yellow']));
     // hatches in the well deck: coamings to vault
     const well0 = dh1 + 1, well1 = fcS - 1, nh = well1 - well0 > 10 ? 2 : 1, hc = qy(r.range(0.75, 1.25));
     let mastS = null;
@@ -7779,7 +7774,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
 
   // a slab's way out of its object, turned through the frame into the world
-  const slabOf = (n, F) => [F.a[0] * n[0] + F.b[0] * n[1], F.a[1] * n[0] + F.b[1] * n[1]];
+  const slabOf = (n, F) => [F.a[0] * n[0] + F.b[0] * n[1], F.a[1] * n[0] + F.b[1] * n[1]].concat(n.length > 2 ? [n[2]] : []);
 
   // into Drafts (ruins.js): one per 24 m site its boxes' centres fall in, so no piece reaches far from its site
   function drafts(o, T, F, seed, floor) { const it = draftsG(o, T, F, seed, floor); for (;;) { const r = it.next(); if (r.done) return r.value; } }
@@ -8101,7 +8096,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     return {
       boxes, extras: [], water, moves, crux, lethal: spec.crux.type === 'L' ? spec.crux.count || 1 : 0, tags: forced,
       ports: { in: io(route.ports.in), outs: route.ports.outs.map(io) }, exits: route.parts.flatMap((p) => p.m.exits.map((x) => Object.assign({ mark: 'fender' }, x))),
-      spec: { time: spec.time, rest: spec.rest }, anchor: inputs.anchor, taught: inputs.taught || spec.taught,
+      spec: { time: spec.time, rest: spec.rest, skip: spec.skip }, anchor: inputs.anchor, taught: inputs.taught || spec.taught,
     };
   }
   // the parts of a route with what catches its misses: over the sea, its ladders and pontoon
@@ -10606,7 +10601,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
   function legSpec(leg) {
     const s = {
-      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' ? FLEET : seaKit()), sides: true, shape: fleet,
+      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' ? FLEET : seaKit()), sides: true, shape: fleet, skip: ['Z2', 'Z3', 'Z8'],
       crux: { type: 'P', options: leg.cruxOpts, count: 1 }, grammar: { turn: 0 }, time: [8, 150], rest: false,
       nodes: (r) => {
         const nodes = chain(r, Math.max(1, leg.n + r.int(-1, 1) - 1)), v = r.pick(leg.cruxOpts), at = r.int(Math.min(1, nodes.length), nodes.length);
@@ -10631,13 +10626,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // ------------------------------------------------------------------ the fleet
   // each run of tops flush at one height: kit vessels rafted abeam, a gangway clear across each where the line crosses;
   // the hull to the deck is the route (every era), the fit-out over it Iron's claim; ladders wherever a side faces water
-  function vessel(kind, a, b, y, hw, Fr, rr, up, bow) {
+  function vessel(kind, a, b, y, hw, Fr, rr, bow) {
     const Bc = Math.ceil(b - a - 1e-6), W = Bc - (kind === 'lighter' ? 1 : 0), gw = 2 * hw + 3;
-    const L = kind === 'lighter' ? Math.max(6, gw + 2) : kind === 'tug' ? Math.min(19.5, q2(Math.max(10, (gw + 6) / 0.63))) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
-    const g0 = kind === 'lighter' ? (L - gw) / 2 : kind === 'tug' ? q2(L * 0.15) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = bow, sc = a + Bc / 2;
+    const L = kind === 'lighter' ? gw + 7 : kind === 'tug' ? Math.min(22, q2(Math.max(10, (gw + 6) / 0.53))) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
+    const g0 = kind === 'lighter' ? 1.5 : kind === 'tug' ? q2(L * 0.68 - gw) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = bow, sc = a + Bc / 2;
     const rungs = [];
     for (let t = 1.25; t < 30; t += 2.5) for (const u of [uc + t, uc - t]) if (u > 0.5 && u < L - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u - uc) - hw + 0.75) < 0.6)) rungs.push(u);
-    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], house: qy(5.75 + up), fc: 0, castle: true, hatches: false, rails: true, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
+    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], rails: true, round: true, sheer: 1.5, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
     const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
     for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
@@ -10684,7 +10679,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
     }
     groups.forEach((g, gi) => {
-      const up = Math.max(0, ...[groups[gi - 1], groups[gi + 1]].filter(Boolean).map((n) => n.y - g.y)), vs = g.plan.map(([k, a, b]) => vessel(k, a, b, g.y, g.hw, Fr, g.rr, up, inputs.bow || 1));
+      const vs = g.plan.map(([k, a, b]) => vessel(k, a, b, g.y, g.hw, Fr, g.rr, inputs.bow || 1));
       for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
       const p0 = g.parts[0];
       p0.m.boxes.push(...vs.flatMap((v) => v.hull));
@@ -10922,9 +10917,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       props.push({ type: 'bits', x: ox, y: 0, z: oz, settle: false, parts: bits.map((q) => ({ k: 'pole', a: [q.a[0] - ox, q.a[1], q.a[2] - oz], b: [q.b[0] - ox, q.b[1], q.b[2] - oz], r: q.r, m: q.m })) });
     }
     for (const x of res.inst.exits) {
-      if (x.kind !== 'ladder' || (place === 'line' && x.face && parts.some((p) => p.afloat !== undefined))) continue;
-      const cx = (x.a[0] + x.a[3]) / 2, cz = (x.a[2] + x.a[5]) / 2, top = x.a[4];
-      props.push({ type: 'bits', x: cx, y: top, z: cz, settle: false, parts: [{ k: 'box', a: [-0.18, -1.6, -0.18], b: [0.18, -0.2, 0.18], m: 'bone' }] });
+      if (x.kind !== 'ladder' || !x.face || (place === 'line' && parts.some((p) => p.afloat !== undefined))) continue;
+      const f = x.face, q = (n, a) => [f.nx * n - f.nz * a, f.nz * n + f.nx * a], [u0, w0] = q(0, 0.42), [u1, w1] = q(0.2, 0.72), lo = x.a[1] + 1 - f.top;
+      props.push({ type: 'bits', x: f.x, y: f.top, z: f.z, settle: false, parts: [{ k: 'box', a: [Math.min(u0, u1), lo, Math.min(w0, w1)], b: [Math.max(u0, u1), -0.3, Math.max(w0, w1)], m: 'bone' }] });
     }
     // the lamps that mean something: the crux's take-off and the Guard's deck (the crane's cab has its own)
     const post = (x, y, z, h, light, sz) => { props.push({ type: 'bits', x, y, z, settle: false, parts: [pole([0, 0, 0], [0, h, 0], 0.07, 'iron')] }); props.push({ type: 'lamp', x, y: y + h, z, chain: 0.1, s: sz, light }); };
@@ -14748,7 +14743,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), c = K.cellOf, a0 = s1 - 5, w = 14;
       const deck = (sa, sb, ta, tb) => {
         const fl = Math.min(-4.5, F.span(sa, sb, ta, tb)[0] - 1);
-        P.put(sa, sb, ta, tb, y - 0.5, y, c('stone')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
+        P.put(sa, sb, ta, tb, y - 0.5, y, c('pale')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
         for (let s = sa; s < sb; s += 3) for (const t of [ta, tb - 0.5]) P.put(s, s + 0.5, t, t + 0.5, fl, y - 1, c('rust'));
         for (let t = ta; t < tb; t += 3) for (const s of [sa, sb - 0.5]) P.put(s, s + 0.5, t, t + 0.5, fl, y - 1, c('rust'));
       };
@@ -14764,6 +14759,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       P.finish({ kind: 'pier' });
       const o = K.build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
       this.berth = { obj: o, F: K.frame(ox, oz, 0, [F.a[0], F.a[1]]), side };
+      // (the run starts back along the pier, the fleet ahead and the ship at her berth in view)
+      const [sx, sz] = F.at(s1 - 9, 0);
+      this.start = { x: sx, z: sz, y };
     }
     // the sea's zones made (a slice at a time) and their pieces handed to the sites they stand in, once any rectangle
     // near them is wanted
@@ -17007,7 +17005,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 13;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 14;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
