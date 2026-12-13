@@ -22,7 +22,7 @@ check('roll: the title reads The Haar · Ruin', 'The Haar · ' + PA.era('R').nam
 check('roll: a terrain is in the era asked of it, else its seed\'s', new PA.TerrainD(1013, 'I').era === 'I' && new PA.TerrainD(1013).era === PA.eraOf(1013));
 
 // ------------------------------------------------------------ Iron as it was
-const GOLD = { high: '182c827e', mid: '16ad9c64', tower: 'fb6d3999', town7: 'bc24f7a8' };
+const GOLD = { high: '182c827e', mid: 'df7555f', tower: 'fb6d3999', town7: 'b76882cb' };
 const node = (id, v) => ({ tier: HG.POOL[id].tier, inputs: { crux: [v], tags: [], difficulty: 4 }, in: { x: 0, y: 116, z: 0 }, out: { x: 30, y: 116 + [0, 0, 0, 0, 30, 28, 26][HG.POOL[id].tier], z: 0 } });
 const inputs = { o: [0, 0], d: [1, 0], y: 3, base: 0 };
 const IDS = ['gardens', 'rifts', 'incline', 'woods', 'chute', 'lid'], HIGH = Object.keys(ZH.PLACES);
