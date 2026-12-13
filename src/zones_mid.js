@@ -802,7 +802,7 @@
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
       let z = null;
-      for (const c of cands.slice(0, 6)) { z = yield* aimG(T, node, c.d, T.era || 'I', c.at); z.cost = c.cost; if (!tall.some((r) => overlap(z.room, r, 0) > 0)) break; }
+      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' ? yield* aimG(T, node, c.d, 'I', c.at) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at); z.cost = c.cost; if (!tall.some((r) => overlap(z.room, r, 0) > 0 || (zi && overlap(zi.room, r, 0) > 0))) break; }
       zones.set(n.id, z);
       rooms.push(z.room); keep.push(...prints(z.res.inst.boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)))));

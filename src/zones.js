@@ -278,6 +278,8 @@
         if (p && p.top) d.put(a[0], a[3], Math.max(a[1], a[4] - 0.5), a[4], a[2], a[5], p.top, false, sl);
         // (bands of other materials up its sides: a boot-top at the water, a rubbing band, windows)
         for (const [y0, y1, v] of b.bands || []) if (Math.min(a[4], y1) > Math.max(a[1], y0)) d.put(a[0], a[3], Math.max(a[1], y0), Math.min(a[4], y1), a[2], a[5], v, false, sl);
+        // (in Ruin, moss over half the route's tops: their colour only)
+        if (res.era === 'R' && b.layer === 'route' && !b.bands && PA.cell && (PA.hashInt(Math.round(a[0] * 2) * 7919 + Math.round(a[2] * 2), Math.round(a[4] * 4)) & 3) < 2) d.put(a[0], a[3], a[4] - 0.25, a[4], a[2], a[5], PA.cell('turf', (Math.round(a[0]) & 1) * 3 + 1), false, sl);
         // (and its four upright edges in another: the chords of a lattice)
         if (b.edges) for (const [x0, z0] of [[a[0], a[2]], [a[3] - 0.5, a[2]], [a[0], a[5] - 0.5], [a[3] - 0.5, a[5] - 0.5]]) d.put(x0, x0 + 0.5, Math.max(a[1], b.edges[0]), a[4], z0, z0 + 0.5, b.edges[1], false, sl);
         // (and the parts of it the object paints in its own materials, course by course)

@@ -16,7 +16,7 @@ module.exports = async (page, shot) => {
     if (tw) { const f = tw.foot, t = tw.tower; v.tower = [[f.x + 26, f.y + 8, f.z + 26], [f.x, f.y + 22, f.z]]; v.towerfoot = [[t.x + 17, t.y + 2.5, t.z + 13], [t.x, t.y + 12, t.z]]; }
     return v;
   });
-  for (const [name, [e, t]] of Object.entries(V)) {
+  for (const [name, [e, t]] of Object.entries(V).filter(([n]) => !process.env.VIEWS || process.env.VIEWS.split(',').includes(n))) {
     await page.evaluate(([e, t]) => {
       PA.debug.go(t[0], t[2]); PA.debug.settle(); PA.debug.step(20); PA.debug.settle();
       const g = PA.game; g.fade = 0; g.fadeTo = 0; if (g.region.tower) g.region.tower.update(e[0], e[1], e[2], 1e9);
