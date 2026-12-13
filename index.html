@@ -2472,6 +2472,19 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   PLACES.h_R_town = Object.assign({}, PLACES.h_R_harbour, { name: 'Saltgrave, Empty', audio: Object.assign({}, PLACES.h_R_harbour.audio, { sea: 0.25, wind: 0.45, gust: 0.35, birds: 'crow', insects: 0.3, rust: 0.3, echo: 0.65 }) });
   PLACES.h_R_hollows = Object.assign(ruin(PLACES.h_hollows, { fog: 0.0285, sunDir: [0.62, 0.3, -0.72], sun: hex(0xf0d2a4), sunI: 1.0 }, { sea: 0.1, wind: 0.55, gust: 0.45, birds: 'song', insects: 0.45, rust: 0.25, echo: 0.6 }), { name: PLACES.h_hollows.name });
   PLACES.h_R_tower = Object.assign({}, PLACES.h_tower, { name: 'The Broken Tower', look: Object.assign({}, PLACES.h_tower.look, { sun: hex(0xf6d8a8), sunDir: [0.6, 0.22, -0.77], horizon: hex(0xe8d6c4) }), audio: Object.assign({}, PLACES.h_tower.audio, { rust: 0.35 }) });
+  // the Haar in Sail: a clear morning haar, the sun low and pale through it, the town limewashed; rigging creaking in
+  // the swell, gulls, the chapel's bell, mallets and adzes on the slips; in the hills, sheep, the mill's sails, picks
+  const sail = (P, o, au) => Object.assign(iron(P, Object.assign({ motes: 'mist', moteCol: hex(0xf0ece2), grade: [1.0, 1.0, 1.01], grass: hex(0x74864e) }, o)), { audio: Object.assign({}, P.audio, { horn: 0, hiss: 0, hammer: 0, rumble: 0, rust: 0 }, au) });
+  const morn = { zenith: hex(0x6a7a88), horizon: hex(0xc4c6c0), abyss: hex(0x2e383c), sun: hex(0xf2e6c8), sunDir: [-0.55, 0.32, -0.77], sunI: 0.85, amb: hex(0x949ca2), ambI: 1.2, ground: hex(0x2e383c), wall: hex(0x585e5c), far: hex(0x667074) };
+  Object.assign(PLACES, {
+    h_S_shoals: sail(PLACES.shoals, Object.assign({}, morn, { fog: 0.0336, fogFall: 0.01, plat: hex(0x9e988a) }), { sea: 0.9, wind: 0.45, gust: 0.4, birds: 'gull', creak: 0.8, bells: 0.15, tools: 0.2, echo: 0.4 }),
+    h_S_harbour: sail(PLACES.harbour, Object.assign({}, morn, { fog: 0.03, fogFall: 0.012, plat: hex(0xb0a894) }), { sea: 0.6, wind: 0.35, gust: 0.3, birds: 'gull', creak: 0.6, bells: 0.3, tools: 0.6, echo: 0.45 }),
+  });
+  PLACES.h_S_shoals.name = 'The Roads'; PLACES.h_S_harbour.name = 'Saltgrave Harbour';
+  PLACES.h_S_shoals.low = { n: 0, to: 'h_S_harbour' };
+  PLACES.h_S_town = Object.assign({}, PLACES.h_S_harbour, { name: 'Saltgrave', audio: Object.assign({}, PLACES.h_S_harbour.audio, { sea: 0.3, creak: 0.2, bells: 0.45, tools: 0.45, birds: 'gull', wind: 0.3, gust: 0.25, echo: 0.6 }) });
+  PLACES.h_S_hollows = Object.assign(sail(PLACES.h_hollows, { fog: 0.03, sunDir: [-0.55, 0.36, -0.75], sun: hex(0xf2e6c8), sunI: 0.95 }, { sea: 0.12, wind: 0.55, gust: 0.4, birds: 'song', insects: 0.3, creak: 0.15, tools: 0.35, bells: 0.08, echo: 0.6 }), { name: PLACES.h_hollows.name });
+  PLACES.h_S_tower = Object.assign({}, PLACES.h_tower, { name: 'The Signal Tower', look: Object.assign({}, PLACES.h_tower.look, { sun: hex(0xf4ead0), sunDir: [-0.55, 0.3, -0.78], horizon: hex(0xe4e2da) }), audio: Object.assign({}, PLACES.h_tower.audio, { creak: 0.2 }) });
   for (const k in PLACES) PLACES[k].id = k;
 
   // lamp colours by way on
@@ -3637,6 +3650,20 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       turf: [0x4f6a38, 0x5e7a40, 0x46602e, 0x587040, 0x3e5630, 0x6a8048, 0x526a3a, 0x7a4a6a],
     },
   };
+  const SAIL = {
+    rock: ['#626866', '#545a56', null], grass: ['#74864e', null, null], wood: ['#6a5238', null, null], stone: ['#a49e90', null, null],
+    plate: ['#3a302a', '#8a4a32', '#b0925e'], iron: ['#4e4236', null, null], brick: ['#e0d9c6', '#6e6a62', null],
+    bronze: ['#a07a3c', null, null], strake: [null, null, '#2e4a5a'], light: ['#ffd890', '#e0a050', '#ffc46e'],
+    mats: {
+      plate: [0x3a302a, 0x8a4a32, 0xb0925e, 0x2e4a5a, 0xb4a888, 0x2c2622, 0x7a6248, 0x5e5040],
+      iron: [0x4e4236, 0x3e352c, 0x5e5040, 0x6e5e4a, 0x4a5058, 0x564a3e, 0x34302a, 0x625648],
+      brick: [0xe0d9c6, 0xd4ccb6, 0xebe5d4, 0x7a766c, 0xd2bf98, 0xa0684c, 0xe4dabe, 0x5e4a38],
+      glass: [0x283038, 0x222a30, 0x34404a, 0x2c3640, 0x262e34, 0x3a464e, 0x1e2428, 0x303a42],
+      lime: [0xe4dccb, 0xd8d0bc, 0xece6d8, 0xcac2ac, 0xdcd2b4, 0xc6c0b0, 0xeee6d0, 0xd2ccbc],
+      turf: [0x647a46, 0x74864e, 0x5c7040, 0x6c7c4a, 0x56683e, 0x7c8a52, 0x66784a, 0x60724a],
+    },
+    k: { plate: 2, iron: [2, 2, 2, 2, 3, 2, 2, 2], brick: [6, 6, 6, 3, 6, 6, 6, 2] },
+  };
   const GREY = {
     rock: ['#6a6a6a', '#5a5a5a', null], grass: ['#7a7a7a', null, null], wood: ['#8a8a8a', null, null], stone: ['#9a9a9a', null, null],
     plate: ['#8a8a8a', null, null], iron: ['#707070', null, null], brick: ['#9a9a9a', null, null],
@@ -3646,11 +3673,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const ERAS = [
     { id: 'W', name: 'Wild', moment: 'before people', light: 'dawn', fog: 0.85, glow: ['tended'] },
     { id: 'T', name: 'Timber', moment: 'the first settlers', light: 'evening', fog: 1, glow: ['fire', 'tended'] },
-    { id: 'S', name: 'Sail', moment: 'the stone town at its height', light: 'morning', fog: 1, glow: ['oil', 'tended'] },
+    { id: 'S', name: 'Sail', moment: 'the stone town at its height', light: 'morning', fog: 1, glow: ['oil', 'tended'], palette: SAIL },
     { id: 'I', name: 'Iron', moment: "the shipyard's industrial prime", light: 'noon', fog: 1.1, glow: ['arc', 'riding', 'tended'], palette: IRON },
     { id: 'R', name: 'Ruin', moment: 'after the launch', light: 'afternoon', fog: 0.95, glow: ['tended'], palette: RUIN },
   ];
-  const BUILT = ['I', 'R'];
+  const BUILT = ['I', 'R', 'S'];
   for (const e of ERAS) e.built = BUILT.includes(e.id);
   const G = { id: 'G', name: 'Greybox', moment: 'the route alone', light: 'noon', fog: 1, glow: ['tended'], palette: GREY, built: false };
   const BY = {};
@@ -3668,7 +3695,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
   // the tones an era gives the materials (ruins.js MATS), where it changes them
   const eraMats = (id) => (era(id).palette || IRON).mats || null;
-  Object.assign(PA, { ERAS, ERA_G: G, ERAS_BUILT: BUILT, eraOf, era, eraColor, eraMats });
+  // the shading an era gives a material (render.js K), by tone, where it changes it
+  const eraK = (id, mat, tone) => { const k = ((era(id).palette || IRON).k || {})[mat]; return k === undefined ? null : Array.isArray(k) ? k[tone & 7] : k; };
+  Object.assign(PA, { ERAS, ERA_G: G, ERAS_BUILT: BUILT, eraOf, era, eraColor, eraMats, eraK });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // prims.js — the moves a Haar zone is made of (design v4 §1): for each verb its bands (what a generator may draw, what
@@ -6287,11 +6316,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     c(s0, s1, t0, t1, y0, y1, m, slab) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push(Object.assign({ k: 'c', s0, s1, t0, t1, y0, y1, m: m || 'plate' }, slab ? { slab } : {}, this.tag ? { tag: this.tag } : {})); }
     a(s0, s1, t0, t1, y0, y1) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push({ k: 'a', s0, s1, t0, t1, y0, y1 }); }
     t(s0, s1, t0, t1, y0, y1, kind) { this.boxes.push({ k: 't', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'rung' }); }
-    x(s0, s1, t0, t1, y0, y1, kind, sides, m) { this.boxes.push(Object.assign({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }, m ? { m } : {})); }
+    x(s0, s1, t0, t1, y0, y1, kind, sides, m) { this.boxes.push(Object.assign({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }, m ? { m } : {}, this.tag ? { tag: this.tag } : {})); }
     // to be seen only: p, q as [s, y, t]
-    pole(p, q, r, m) { this.parts.push({ k: 'pole', p, q, r: r || 0.04, m: m || 'iron' }); }
+    pole(p, q, r, m) { this.parts.push(Object.assign({ k: 'pole', p, q, r: r || 0.04, m: m || 'iron' }, this.tag ? { tag: this.tag } : {})); }
     pbox(s0, s1, t0, t1, y0, y1, m) { this.parts.push({ k: 'box', s0, s1, t0, t1, y0, y1, m: m || 'iron' }); }
-    lamp(s, y, t, light) { this.lamps.push({ s, y, t, light: light || 'arc' }); }
+    lamp(s, y, t, light) { this.lamps.push(Object.assign({ s, y, t, light: light || 'arc' }, this.tag ? { tag: this.tag } : {})); }
     // the roles
     role(type, o) { const R = Object.assign({ type }, o); this.roles.push(R); return R; }
     top(s0, s1, t0, t1, y, o) { return this.role('top', Object.assign({ s0, s1, t0, t1, y, y1: y, verbs: ['H', 'LJ'] }, o)); }
@@ -6387,7 +6416,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // a box of a deckhouse or cabin: its roof a top and its faces lips from the deck it stands on
   function house(b, s0, s1, t0, t1, y0, h, o) {
     o = o || {};
-    const m = o.m || 'pale', y1 = qy(y0 + h);
+    const m = o.m || 'pale', y1 = qy(y0 + h), tg = b.tag;
+    b.tag = o.tag || 'house';
     b.c(s0, s1, t0, t1, y0, y1, m);
     if (o.windows !== false) {
       const wy = y0 + 1.25;
@@ -6396,6 +6426,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       glaze(b, 't', t1, 1, s0 + 0.5, s1 - 1, wy, Math.min(wy + 0.5, y1 - 0.5), { ds: 1.5 });
       if (o.door !== false) b.c(s0 + 0.5, s0 + 1.5, t1 - XZ, t1, y0, y0 + 2, 'black');
     }
+    b.tag = tg;
     const tp = b.top(s0, s1, t0, t1, y1, { rest: s1 - s0 >= 3.9 && t1 - t0 >= 3.9, verbs: ['H', 'LJ', 'rest'] });
     const base = o.base === undefined ? y0 : o.base;
     for (const [axis, e, n, lo, hi] of [['s', s1, 1, t0, t1], ['s', s0, -1, t0, t1], ['t', t0, -1, s0, s1], ['t', t1, 1, s0, s1]]) if (!(o.skip || []).includes(axis + n)) b.lip(axis, e, n, lo, hi, y1, base);
@@ -6410,22 +6441,27 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
   // a funnel: an oval of cells, its top a perch, a dark band at the head
   function funnel(b, sc, tc, y0, h, len, wd, m) {
-    const y1 = qy(y0 + h), hs = fl(len / 2), ht = fl(wd / 2);
+    const y1 = qy(y0 + h), hs = fl(len / 2), ht = fl(wd / 2), tg = b.tag;
+    b.tag = 'funnel';
     for (let s = -hs; s < hs - 1e-6; s += XZ) {
       const u = (s + XZ / 2) / hs, w = Math.max(XZ, fl(ht * Math.sqrt(Math.max(0, 1 - u * u)) + 0.25));
       b.c(sc + s, sc + s + XZ, tc - w, tc + w, y0, y1 - 0.75, m || 'oxblood');
       b.c(sc + s, sc + s + XZ, tc - w, tc + w, y1 - 0.75, y1, 'black');
     }
+    b.tag = tg;
     b.top(sc - hs, sc + hs, tc - ht - 0.5, tc + ht + 0.5, y1, { verbs: ['perch'] });
     if (len >= 3) for (const k of [-1, 1]) b.wall('t', tc + k * ht, k, sc - hs * 0.5, sc + hs * 0.5, y0, y1, { verbs: ['WR'] });
     return y1;
   }
   // a mast: a column of cells up from a deck, its head out of reach, with a crosstree and stays to be seen
   function mast(b, s, t, y0, h, stays) {
+    const tg = b.tag;
+    b.tag = 'mast';
     b.x(s + 0.05, s + 0.45, t + 0.05, t + 0.45, y0, y0 + h, 'post', 0);
     const top = y0 + h, cs = s + 0.25, ct = t + 0.25;
     b.pole([cs, top - 1.5, ct - 1.25], [cs, top - 1.5, ct + 1.25], 0.05, 'iron');
     for (const [ps, pt, py] of stays || []) b.pole([cs, top - 0.2, ct], [ps, py, pt], 0.02, 'rope');
+    b.tag = tg;
     return top;
   }
   // welded rungs up a hull's side out of the sea (exits), every 8 m or less along it
@@ -6540,10 +6576,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const dY = H.deckAt(at + hl / 2), h = qy(P.house || r.range(2.25, 2.5));
       house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY });
       const whY = qy(dY + h);
-      house(b, at + hl - 2, at + hl - 0.5, -1, 1, whY, 2, { m: 'pale', door: false });
+      house(b, at + hl - 2, at + hl - 0.5, -1, 1, whY, 2, { m: 'pale', door: false, tag: 'wheel' });
       if (hl - 2 >= 1.5) funnel(b, sn(at + (hl - 2) / 2), 0, whY, qy(r.range(1.75, 2.25)), Math.min(2, hl - 2), 1.5, P.fm || r.pick(['oxblood', 'black', 'yellow']));
       mast(b, at + hl - 1.5, 0, whY + 2, 3, [[L, 0.25, H.top], [0.5, 0.25, H.top]]);
-      b.lamp(at + hl - 1.25, whY + 5.2, 0.25, 'riding');
+      b.tag = 'mast'; b.lamp(at + hl - 1.25, whY + 5.2, 0.25, 'riding'); b.tag = null;
     }
     // the towing hook on its arch aft, tyres down her sides
     const ty = H.deckAt(L * 0.12);
@@ -6572,7 +6608,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     if (P.rails) rails(b, H, G, 0, 0.6);
     house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY });
     const whY = qy(dY + dh), wh = qy(r.range(2, 2.25));
-    house(b, dh1 - 2, dh1 - 0.5, -1, 1, whY, wh, { m: 'pale', door: false });
+    house(b, dh1 - 2, dh1 - 0.5, -1, 1, whY, wh, { m: 'pale', door: false, tag: 'wheel' });
     funnel(b, dh0 + 1, 0, whY, qy(r.range(4.5, 5.5)), 1, 1, P.fm || r.pick(['oxblood', 'black', 'yellow']));
     // hatches in the well deck: coamings to vault
     const well0 = dh1 + 1, well1 = fcS - 1, nh = well1 - well0 > 10 ? 2 : 1, hc = qy(r.range(0.75, 1.25));
@@ -6874,6 +6910,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const tiers = [[m0, m1, -hw + 1, hw - 1], [m0 + 1, m1 - 1, -hw + 1.5, hw - 1.5], [m1 - 4.5, m1 - 1.5, -hw + 1.5, hw - 1.5]];
     let y = dY;
     const ys = [];
+    b.tag = 'house';
     tiers.forEach(([a, z, t0, t1], k) => {
       const base = y, h = 2.5;
       b.c(a, z, t0, t1, y, y + h, 'pale');
@@ -6896,13 +6933,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     b.top(bz - 1.5, bz, -hw, hw, by, { verbs: ['H', 'LJ'] });
     // the funnel aft of the bridge, the masts, derricks stowed
     const fa = m0 + 1.5, fz = m1 - 5, flen = Math.min(5, fz - fa);
+    b.tag = null;
     funnel(b, sn((fa + fz) / 2), 0, ys[1], qy(r.range(3, 4)), flen, 2.5, 'oxblood');
     // a mast at each end of the superstructure, its derricks over the hatches; hatches down the decks fore and aft,
     // their coamings to vault
     for (const [ms, h, dir] of [[m1 + 0.5, 10, 1], [m0 - 1.5, 9, -1]]) {
       const my = H.deckAt(ms + 0.25), top = mast(b, ms, 0, my, h, [[dir > 0 ? L : 0.5, 0.25, H.top + 1], [ms, -hw + 0.5, my + 0.5], [ms, hw - 0.5, my + 0.5]]);
+      b.tag = 'mast';
       for (const k of [-1, 1]) b.pole([ms + 0.25, my + 1, 0.25], [ms + dir * 5, my + 3.5, 0.25 + k * 0.6], 0.06, 'yellow');
       b.lamp(ms + 0.25, top + 0.2, 0.25, 'riding');
+      b.tag = null;
     }
     const hatches = [];
     for (const [a0, z0] of [[m1 + 1.5, fcS - 1], [pp + 1, m0 - 2]]) {
@@ -8064,7 +8104,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     H.kit = placed;
   }
 
-  const KitIron = { build, frame, bits, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
+  const KitIron = { build, frame, bits, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, shapes: { hull, glaze, house, round, wheel, spire, roof, slant, brace, girts }, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
   PA.KitIron = KitIron;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
@@ -8359,6 +8399,268 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   PA.kitOf = (era) => (era === 'R' ? KitRuin : PA.KitIron);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
+// kit_sail.js — the Sail era: the island as a stone-and-plaster fishing and sailing town before industry. The same places
+// and the same objects where the route needs them, in timber, canvas, limewash and slate (eras.js SAIL): ships rigged
+// with masts, yards and furled sails where Iron's had funnels; sheer-legs, treadwheel cranes and guyed derricks for the
+// yards' cranes; a windmill for the winding house, a horse whim for the headgear; every lamp an oil lamp. Pure.
+(function (root) {
+  'use strict';
+  const PA = root.PA, KI = PA.KitIron, SH = KI.shapes, XZ = 0.5, YL = 0.25;
+  const sn = (v) => Math.round(v / XZ) * XZ, qy = (v) => Math.round(v / YL) * YL;
+  const oil = (L) => (L.light === 'tended' ? L : Object.assign({}, L, { light: 'oil' }));
+  // what a run's lights and smoke come to: lamps lit with oil, no steam or works' smoke (a hearth's thin smoke kept)
+  const calm = (p) => (p.type === 'lamp' ? oil(p) : p.type === 'smoke' && (p.w || 0.6) > 0.4 ? null : p);
+  const HOMES = new Set(['tenement', 'cabin', 'shed', 'nave']);
+  const MASTS = { lighter: 1, tug: 2, coaster: 2, ship: 3 };
+
+  // ------------------------------------------------------------ the rig: masts, yards, sails, stays and a bowsprit
+  function rig(o, n, square) {
+    const r = new PA.RNG(PA.hashInt(o.seed, 0x5a11)), cols = new Map(), parts = o.parts;
+    for (const q of o.boxes) if (q.k === 'c' && q.tag === 'hull') for (let i = Math.round(q.s0 / XZ); i < Math.round(q.s1 / XZ); i++) { const c = cols.get(i) || { y: -1e9, w: 0 }; c.y = Math.max(c.y, q.y1); c.w = Math.max(c.w, q.t1, -q.t0); cols.set(i, c); }
+    if (!cols.size) return;
+    const ks = [...cols.keys()].sort((a, b) => a - b), s0 = ks[0] * XZ, s1 = Math.max(o.bbox.s1, (ks[ks.length - 1] + 1) * XZ), L = s1 - s0;
+    const at = (s) => { let k = Math.round((s - 0.25) / XZ); k = Math.max(ks[0], Math.min(ks[ks.length - 1], k)); while (!cols.has(k)) k--; return cols.get(k); };
+    const hw = Math.max(...[...cols.values()].map((c) => c.w)), P = (p, q, rad, m) => parts.push({ k: 'pole', p, q, r: rad, m }), B = (a0, a1, b0, b1, y0, y1, m) => parts.push({ k: 'box', s0: a0, s1: a1, t0: b0, t1: b1, y0, y1, m });
+    const FR = n === 3 ? [0.7, 0.48, 0.26] : n === 2 ? [0.64, 0.3] : [0.6], tops = [];
+    FR.forEach((f, i) => {
+      const s = sn(s0 + L * f) + 0.25, y = at(s).y, H = square ? Math.min(34, L * (n === 3 ? [0.62, 0.7, 0.5][i] : [0.85, 0.78][i])) : Math.min(13, L * (i ? 0.55 : 0.8) + 2.5);
+      P([s, y - 0.5, 0], [s, y + H * 0.62, 0], square ? 0.2 : 0.12, 'wood'); P([s, y + H * 0.55, 0], [s, y + H, 0], square ? 0.12 : 0.08, 'wood');
+      tops.push([s, y + H]);
+      for (const k of [-1, 1]) for (let j = 0; j < 3; j++) P([s, y + H * 0.55, k * 0.2], [s + (j - 1) * 0.7, at(s).y + 0.6, k * (at(s + (j - 1) * 0.7).w - 0.1)], 0.02, 'rope');
+      if (square) {
+        B(s - 0.9, s + 0.9, -1.3, 1.3, y + H * 0.53, y + H * 0.56, 'wood');
+        const loose = i === (n === 3 ? 1 : 0) && r.next() < 0.6;
+        [[0.36, 1], [0.58, 0.82], [0.78, 0.64], [0.93, 0.46]].forEach(([fy, fw], j) => {
+          const yy = y + H * fy, w = (hw + 1.2) * fw;
+          P([s + 0.25, yy, -w], [s + 0.25, yy, w], 0.09 * fw + 0.03, 'wood');
+          if (j === 0 && loose) parts.push({ k: 'obox', p: [s + 0.6, yy - H * 0.11, 0], u: [0, 0, 1], v: [-0.12, 0.99, 0], hu: w * 0.92, hv: H * 0.11, th: 0.05, m: 'canvas' });
+          else B(s + 0.3, s + 0.65, -w * 0.9, w * 0.9, yy - 0.32, yy - 0.02, 'canvas');
+        });
+      } else {
+        const bl = Math.min(L * (i ? 0.25 : 0.42), 7), gy = y + H * 0.72;
+        P([s, y + 1.3, 0], [s - bl, y + 1.6, 0], 0.07, 'wood'); P([s - 0.2, y + 1.55, 0], [s - bl + 0.3, y + 1.85, 0], 0.17, 'canvas');
+        P([s, gy, 0], [s - bl * 0.8, gy + H * 0.2, 0], 0.06, 'wood');
+      }
+    });
+    // the bowsprit and the stays to it, the stays between the mastheads, a backstay to the stern
+    const by = at(s1 - 0.5).y + 0.3, bl = square ? Math.min(12, L * 0.24) : Math.min(4, L * 0.25), tip = [s1 + bl, by + bl * 0.32, 0];
+    P([s1 - 1.5, by, 0], tip, square ? 0.16 : 0.09, 'wood');
+    P([s1 + bl * 0.2, by + bl * 0.08, 0], [tip[0] - 0.4, tip[1] - 0.1, 0], square ? 0.17 : 0.12, 'canvas');
+    P([tops[0][0], tops[0][1] - 0.3, 0], tip, 0.025, 'rope');
+    for (let i = 1; i < tops.length; i++) P([tops[i][0], tops[i][1] - 0.3, 0], [tops[i - 1][0], tops[i - 1][1] * 0.6, 0], 0.02, 'rope');
+    const last = tops[tops.length - 1];
+    P([last[0], last[1] - 0.3, 0], [s0 + 0.3, at(s0 + 0.3).y + 0.5, 0], 0.02, 'rope');
+    const mt = tops[n === 3 ? 1 : 0];
+    parts.push({ k: 'obox', p: [mt[0] - 0.9, mt[1] - 0.25, 0], u: [1, 0, 0], v: [0, 1, 0], hu: 0.9, hv: 0.18, th: 0.02, m: 'cloth' });
+    if (square) o.lamps.push({ s: s0 + 0.2, y: at(s0 + 0.5).y + 1.6, t: 0, light: 'oil' });
+  }
+
+  // ------------------------------------------------------------ one object, as the Sail town had it
+  function sail(o) {
+    if (o.sailed) return o;
+    const n = Object.assign({}, o, { boxes: o.boxes.slice(), parts: o.parts.slice(), lamps: o.lamps.map(oil), sailed: true });
+    if (!HOMES.has(o.kind)) n.parts = n.parts.filter((q) => q.k !== 'smoke');
+    const m = MASTS[o.kind];
+    if (m) {
+      n.boxes = n.boxes.filter((q) => q.tag !== 'funnel' && q.tag !== 'mast' && q.tag !== 'wheel' && !(o.kind === 'ship' && q.tag === 'house'));
+      n.parts = n.parts.filter((q) => q.tag !== 'mast');
+      n.lamps = n.lamps.filter((q) => q.tag !== 'mast');
+      // (a deckhouse cut down to a low cabin; the Ship's steamer tiers to a galley amidships and her boats)
+      const hs = n.boxes.filter((q) => q.tag === 'house');
+      if (hs.length) { const y0 = Math.min(...hs.map((q) => q.y0)), cap = y0 + 1.75; n.boxes = n.boxes.filter((q) => q.tag !== 'house' || q.y0 < cap - 1e-6).map((q) => (q.tag === 'house' && q.y1 > cap ? Object.assign({}, q, { y1: cap }) : q)); }
+      if (o.kind === 'ship') {
+        const tp = o.roles.find((R) => R.type === 'top' && R.verbs.includes('land'));
+        if (tp) { const c = sn((tp.s0 + tp.s1) * 0.48), y = tp.y; n.boxes.push({ k: 'c', s0: c - 2, s1: c + 1.5, t0: -1.5, t1: 1.5, y0: y, y1: y + 2, m: 'yellow', tag: 'house' }, { k: 'c', s0: c - 2.5, s1: c + 2, t0: -2, t1: 2, y0: y + 2, y1: y + 2.25, m: 'deck', tag: 'house' }); for (const k of [-1, 1]) n.parts.push({ k: 'box', s0: c + 3, s1: c + 7, t0: k * 2.5 - 0.6, t1: k * 2.5 + 0.6, y0: y + 0.3, y1: y + 0.9, m: 'wood' }); }
+      }
+      if (o.kind !== 'lighter' || o.bbox.s1 - o.bbox.s0 >= 7) rig(n, m, o.kind === 'ship' || o.kind === 'coaster');
+    }
+    if (o.kind === 'nave') n.parts = n.parts.map((q) => (q.k === 'box' && q.m === 'iron' ? Object.assign({}, q, { s0: q.s0 - 0.1, s1: q.s1 + 0.1, t0: q.t0 - 0.05, t1: q.t1 + 0.05, m: 'bronze' }) : q));
+    return n;
+  }
+
+  // ------------------------------------------------------------ the Sail yards' own: cranes of timber, a mill, a whim
+  const K = KI.kinds;
+  // a leg of timber from (s0, t0) at y0 to (s1, t1) at y1, in short square lengths (solid, for the silhouette)
+  const leg = (b, a, c, w, m) => { const n = Math.max(2, Math.ceil((c[1] - a[1]) / 1)); for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, s = a[0] + (c[0] - a[0]) * u, t = a[2] + (c[2] - a[2]) * u, y0 = a[1] + ((c[1] - a[1]) * k) / n; b.x(s - w / 2, s + w / 2, t - w / 2, t + w / 2, y0, y0 + (c[1] - a[1]) / n + 0.05, 'beam', 0, m || 'iron'); } b.pole(a, c, w * 0.5, 'wood'); };
+  // masting sheers: two great spars lashed at the head, leaning out over the water from a stone pier, guyed back
+  K.sheerlegs = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(20, 28)), lean = sn(Math.min((P.J || 20) * 0.35, H * 0.3)), W = sn(H * 0.2);
+    b.c(sn(-H * 0.45) - 1, lean + 3, -W - 2, W + 2, 0, 1.5, 'stone');
+    for (const k of [-1, 1]) leg(b, [0, 1.5, k * W], [lean, H, k * 0.4], 0.7);
+    b.x(lean - 0.4, lean + 0.4, -1.2, 1.2, H - 0.6, H + 0.2, 'beam', 0, 'iron');
+    b.pole([lean, H, 0], [sn(-H * 0.45), 1.5, 0], 0.04, 'rope'); b.pole([lean, H, 0], [sn(-H * 0.45), 1.5, -W], 0.03, 'rope'); b.pole([lean, H, 0], [sn(-H * 0.45), 1.5, W], 0.03, 'rope');
+    b.pbox(lean - 0.3, lean + 0.3, -0.3, 0.3, H - 1.6, H - 0.9, 'wood');
+    for (const k of [-0.12, 0.12]) b.pole([lean + k, H - 1.5, 0], [lean + k, 4, 0], 0.025, 'rope');
+    b.pbox(lean - 0.35, lean + 0.35, -0.35, 0.35, 3.4, 4, 'wood');
+    b.pbox(sn(-H * 0.45) + 0.5, sn(-H * 0.45) + 1.5, -0.6, 0.6, 1.5, 2.4, 'wood');
+    b.lamp(lean, H + 0.4, 0, 'oil');
+  };
+  // a treadwheel crane: a stone base, a boarded housing over the great wheel, a slated roof, the jib out over the water
+  K.treadwheel = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(13, 17)), J = sn(Math.min(P.span || P.J || 12, H)), hh = qy(H * 0.55), R = qy(Math.min(3, hh * 0.32));
+    b.c(-3, 3, -3, 3, 0, 2, 'stone');
+    b.c(-2, 2, -2, 2, 2, hh, 'iron');
+    for (let y = 3; y < hh - 1; y += 2.5) for (const t of [-2, 1.5]) b.c(-0.5, 0.5, t, t + XZ, y, y + 1, 'glass');
+    SH.roof(b, -2.5, 2.5, 0, 2.5, hh, 0.75, 'slate');
+    for (const k of [-1, 1]) SH.wheel(b, 0, 2 + R + 0.25, R, XZ, k < 0 ? -3 : 2.5, k < 0 ? -2.5 : 3, 'yellow');
+    b.x(-0.35, 0.35, -0.35, 0.35, hh, H, 'post', 0, 'iron');
+    SH.slant(b, 0.5, J, -0.3, 0.3, (s) => hh + 0.5 + ((H - hh - 0.5) * (s - 0.5)) / (J - 0.5), 0.6, 'wood');
+    b.pole([0, H, 0], [J, H, 0], 0.03, 'rope'); b.pole([J, H - 0.2, 0], [J, 3.5, 0], 0.025, 'rope'); b.pbox(J - 0.3, J + 0.3, -0.3, 0.3, 3, 3.5, 'wood');
+    b.lamp(J - 0.3, H + 0.3, 0, 'oil');
+  };
+  // a harbour crane: a stone tower, the timber wheelhouse on it with a treadwheel either side, a slated roof, and its
+  // jib held out level over the water from a king post, a counterweight of stone behind
+  K.cranetower = (b) => {
+    const r = b.r, P = b.P, H0 = qy((P.H || r.range(18, 24)) * 1.25), J = sn(Math.min(P.J || 18, H0)), base = qy(H0 * 0.7), top = qy(H0 * 0.9), R = qy(Math.min(2.25, (top - base) * 0.42));
+    b.c(-1, 1, -1, 1, 0, base, 'stone');
+    for (let y = 3; y < base - 1.5; y += 3) b.c(-0.5, 0, -1, -0.5, y, y + 1.25, 'glass');
+    b.c(-2.5, 2.5, -2.5, 2.5, base, base + 0.5, 'stone');
+    for (const k of [-1, 1]) { b.pole([0, base * 0.7, k * 0.9], [0, base, k * 2.2], 0.15, 'wood'); b.pole([k * 0.9, base * 0.7, 0], [k * 2.2, base, 0], 0.15, 'wood'); }
+    b.c(-2.5, 2.5, -1.5, 1.5, base + 0.5, top, 'iron');
+    for (const [t0, t1] of [[-2, -1.5], [1.5, 2]]) SH.wheel(b, 0, base + 0.75 + R, R, XZ, t0, t1, 'yellow');
+    const H = SH.roof(b, -3, 3, 0, 2.5, top, 0.25, 'slate');
+    b.pole([0, H - 1, 0], [0, H + 2, 0], 0.2, 'wood');
+    b.x(2, J, -0.35, 0.35, H - 1.2, H - 0.5, 'beam', 0, 'iron'); b.x(-6, -2, -0.35, 0.35, H - 1.2, H - 0.5, 'beam', 0, 'iron');
+    b.c(-6, -4, -1, 1, H - 2.75, H - 1.25, 'stone');
+    b.pole([0, H + 2, 0], [J, H - 0.5, 0], 0.035, 'rope'); b.pole([0, H + 2, 0], [-5.5, H - 0.5, 0], 0.035, 'rope');
+    b.pole([J - 0.4, H - 1.2, 0], [J - 0.4, 3.5, 0], 0.025, 'rope'); b.pbox(J - 0.75, J - 0.05, -0.35, 0.35, 3, 3.5, 'wood');
+    b.lamp(J - 0.4, H - 0.2, 0, 'oil');
+  };
+  // a staithe: a high timber jetty on trestles out over the water, a long shed on its deck over the rails for the
+  // chaldrons, a shoot down off its end into the hold of a ship under it
+  K.staithe = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(13, 16)), L = sn((P.span || r.range(16, 22)) + (P.over || 3)), t0 = -sn(L / 2), t1 = t0 + L;
+    b.c(-4, 4, t0, t1, H - 0.5, H, 'deck');
+    const bay = (L - 0.5) / Math.max(1, Math.round((L - 0.5) / 7));
+    for (let t = t0; t <= t1 - 0.5 + 1e-6; t += bay) {
+      const u = sn(t);
+      for (const s of [-4, 3.5]) b.x(s, s + 0.5, u, u + 0.5, 0, H - 0.5, 'post', 0, 'iron');
+      b.pole([-4, H * 0.45, u + 0.25], [4, H * 0.45, u + 0.25], 0.12, 'wood');
+      if (u + bay <= t1) for (const s of [-4.02, 4.02]) b.pole([s, 0.5, u + 0.25], [s, H * 0.45, u + bay + 0.25], 0.06, 'wood');
+    }
+    for (const s of [-0.8, 0.8]) b.pole([s, H + 0.05, t0], [s, H + 0.05, t1], 0.05, 'iron');
+    b.parts.push({ k: 'obox', p: [0, H - 2.6, t1 + 2.2], u: [0, -0.77, 0.64], v: [1, 0, 0], hu: 3, hv: 0.5, th: 0.15, m: 'wood' });
+    b.c(-1, 1, t0 + 1, t1 - 3, H, H + 1.5, 'iron'); b.c(-1.5, 1.5, t0 + 0.5, t1 - 2.5, H + 1.5, H + 2, 'slate');
+    b.lamp(1.5, H + 1.5, t1 - 0.5, 'oil');
+  };
+  // a guyed derrick: a mast of timber on a stone footing, its boom raised over the work, guys to the four quarters
+  K.derrick = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(14, 20)), J = sn(Math.min(P.J || 14, H * 1.1)), bh = qy(H * 0.45);
+    b.c(-1.5, 1.5, -1.5, 1.5, 0, 1, 'stone');
+    b.x(-0.4, 0.4, -0.4, 0.4, 1, H, 'post', 0, 'iron');
+    SH.slant(b, 0.5, J, -0.3, 0.3, (s) => 2 + ((bh - 2) * (s - 0.5)) / (J - 0.5), 0.55, 'wood');
+    b.pole([0, H, 0], [J, bh, 0], 0.03, 'rope'); b.pole([J, bh - 0.2, 0], [J, 2.5, 0], 0.025, 'rope'); b.pbox(J - 0.3, J + 0.3, -0.3, 0.3, 2, 2.5, 'iron');
+    for (const [s, t] of [[-H * 0.7, 0], [H * 0.2, -H * 0.6], [H * 0.2, H * 0.6], [-H * 0.4, -H * 0.4]]) b.pole([0, H - 0.2, 0], [s, 0, t], 0.025, 'rope');
+    b.x(-1.8, -0.6, -0.6, 0.6, 1, 2.2, 'beam', 0, 'iron');
+    b.pole([-1.2, 1.6, -0.7], [-1.2, 1.6, 0.7], 0.25, 'wood');
+  };
+  // a tower mill: a tapering limewashed tower on a stone plinth, its cap turned to the wind, four sails
+  K.windmill = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(11, 16)), R0 = P.R ? Math.min(P.R, 4) : r.pick([3, 3.5]), R1 = R0 - 1, S = sn(Math.min(H - 1.5, H * 0.75 + 2));
+    SH.round(b, 0, 0, (y) => R0 - ((R0 - R1) * y) / H, 0, H, (y) => (y < 1.25 ? 'stone' : 'lime'));
+    b.c(R0 - 0.5, R0, -0.5, 0.5, 0, 2.25, 'black');
+    for (let y = 4, k = 0; y < H - 2; y += 3.5, k++) { const w = Math.floor((R0 - ((R0 - R1) * y) / H) / XZ + 0.5) * XZ, t = k % 2 ? -w : w - XZ; b.c(0, XZ, t, t + XZ, y, y + 1, 'glass'); }
+    SH.round(b, 0, 0, (y) => Math.max(0.5, R1 + 0.5 - (y - H) * 0.55), H, H + 2.5, 'iron');
+    const fs = R1 + 1, cy = qy(H + 1.25);
+    b.x(fs - 0.2, fs + 0.4, -0.3, 0.3, cy - S, cy + S, 'beam', 0, 'iron');
+    b.x(fs - 0.2, fs + 0.4, -S, S, cy - 0.3, cy + 0.3, 'beam', 0, 'iron');
+    for (const [dy, dt] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const set = dy === 1 || dt === 1, c = [fs + 0.5, cy + dy * S * 0.58, dt * S * 0.58];
+      b.parts.push({ k: 'obox', p: c, u: dy ? [0, 1, 0] : [0, 0, 1], v: dy ? [0, 0, 1] : [0, 1, 0], hu: S * 0.38, hv: 0.85, th: 0.05, m: set ? 'canvas' : 'wood' });
+      for (const w of [-0.85, 0.85]) b.pole([fs + 0.45, cy + dy * S * 0.2 + (dt ? w : 0), dt * S * 0.2 + (dy ? w : 0)], [fs + 0.45, cy + dy * S * 0.96 + (dt ? w : 0), dt * S * 0.96 + (dy ? w : 0)], 0.04, 'wood');
+    }
+    b.pole([-R1 - 0.2, H + 0.6, 0], [-R1 - 3.5, 1, 0], 0.08, 'wood');
+  };
+  // a horse whim: a timber frame over the shaft and its pulley, the whim beside it, a drum under a conical roof, its
+  // sweep out over the ring the horse walks
+  K.whim = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(11, 14)), ws = 2.5, wt = 1.75;
+    for (const k of [-1, 1]) for (const j of [-1, 1]) leg(b, [k * ws, 0, j * wt], [k * 0.75, H, j * 0.6], 0.6);
+    b.x(-1.25, 1.25, -1, 1, H, H + 0.5, 'beam', 0, 'iron');
+    for (const y of [H * 0.4]) b.x(-2, 2, -0.2, 0.2, y, y + 0.4, 'beam', 0, 'iron');
+    SH.wheel(b, 0, qy(H + 2), 1.5, XZ, -0.5, 0.5, 'yellow');
+    const wc = -sn(H * 0.75), wr = 3;
+    b.c(wc - 5.5, wc + 5.5, -5.5, 5.5, 0, 0.25, 'deck');
+    for (const [s, t] of [[-wr, -wr], [wr - 0.5, -wr], [-wr, wr - 0.5], [wr - 0.5, wr - 0.5]]) b.x(wc + s, wc + s + 0.5, t, t + 0.5, 0.25, 4, 'post', 0, 'iron');
+    SH.round(b, wc, 0, 1.25, 0.25, 3, 'yellow');
+    SH.spire(b, wc, 0, wr + 0.5, wr + 0.5, 4, 0.5, 'slate');
+    b.pole([wc, 1.2, 0], [wc + 5.2, 1.2, 0], 0.09, 'wood');
+    b.pole([wc + 1, 2.5, 0], [0, H + 2 + 1.5, 0], 0.025, 'rope'); b.pole([1.5, qy(H + 2), 0], [1.5, 0.5, 0], 0.025, 'rope');
+  };
+
+  // the yards' and the hills' landmarks in Sail: Iron's anchors where the Sail town had them too, the rest its own
+  const ANCHOR = {
+    'container-gantry': { kind: 'staithe', P: { H: 16, span: 18, over: 4 }, fit: { H: [1, 'y'] } },
+    hammerhead: { kind: 'cranetower', P: { H: 24, J: 20 }, fit: { H: [1, 'y'] } },
+    'iron-headframe': { kind: 'derrick', P: { H: 22, J: 18 }, fit: { H: [1, 'y'], J: [0, 's'] } },
+    'steam-crane': { kind: 'derrick', P: { H: 15, J: 14 }, fit: { J: [0, 's'] } },
+    'chute-gantry': { kind: 'derrick', P: { H: 16, J: 16 }, fit: { J: [0, 's'] } },
+    headgear: { kind: 'whim', P: { H: 15 }, fit: { H: [1, 'y'] } },
+    'mill-chimney': { kind: 'windmill', P: { H: 18 }, fit: { H: [1, 'y'] } },
+    drum: { kind: 'windmill', P: { H: 10, R: 3 } },
+    'water-tower': { kind: 'windmill', P: { H: 14, R: 3 }, fit: { H: [1, 'y'] } },
+  };
+  const SWAP = { hammerhead: 'cranetower', gantry: 'staithe', steamcrane: 'derrick', headframe: 'whim', windinghouse: 'windmill', chimney: 'windmill', watertower: 'windmill' };
+  const COUNT = new Set(['bays', 'lifts', 'n']);
+  function build(kind, seed, P, want, prof) { return sail(KI.build(prof === 'mark' && SWAP[kind] ? SWAP[kind] : kind, seed, P, want)); }
+  function anchor(plannerKind, seed, size) {
+    const A = ANCHOR[plannerKind];
+    if (!A) return KI.anchor(plannerKind, seed, size, sail);
+    const P = Object.assign({}, A.P);
+    let o = KI.build(A.kind, seed, P);
+    if (size && A.fit) {
+      const ext = { s: o.bbox.s1 - o.bbox.s0, y: o.bbox.y1 - Math.max(0, o.bbox.y0), t: o.bbox.t1 - o.bbox.t0 };
+      for (const k in A.fit) { const [i, ax] = A.fit[k], f = PA.clamp(size[i] / Math.max(1, ext[ax]), 0.75, 1.35); P[k] = COUNT.has(k) ? Math.max(1, Math.round(A.P[k] * f)) : Math.round(A.P[k] * f * 4) / 4; }
+      o = KI.build(A.kind, seed, P);
+    }
+    o = sail(o);
+    return { kind: A.kind, P, obj: o, sil: KI.silhouette(o) };
+  }
+
+  // ------------------------------------------------------------ a zone kit (Iron's, or a place's own) in Sail
+  // (out of the town, its brick is the hills' own dry stone)
+  const BRICK = PA.cell ? [0, 1, 2, 4, 5, 6].map((t) => PA.cell('brick', t)) : [], DRY = PA.cell ? PA.cell('brick', 3) : 0, stone = (v) => (BRICK.includes(v) ? DRY : v);
+  const wrapped = new WeakMap();
+  function wrap(K0, place) {
+    if (!K0 || K0.greybox) return K0;
+    if (wrapped.has(K0)) return wrapped.get(K0);
+    const objects = {}, st = place === 'line' ? (v) => v : stone, pv = (e) => Object.assign({}, e, e.v !== undefined ? { v: st(e.v) } : {}, e.top !== undefined ? { top: st(e.top) } : {}, e.parts ? { parts: e.parts.map((q) => (q.length > 6 ? q.slice(0, 6).concat([st(q[6])]) : q)) } : {});
+    for (const [k, T] of Object.entries(K0.objects || {})) objects[k] = Object.assign({}, T, { claims: (lane, i, r) => { const c = T.claims(lane, i, r); return c && Object.assign({}, c, { build: (x) => { const o = c.build(x); return Object.assign({}, o, { cells: (o.cells || []).map(pv), paint: (o.paint || []).map(pv), props: (o.props || []).map(calm).filter(Boolean) }); } }); } });
+    const W = { objects, weight: K0.weight, sail: true, dress: (ctx) => { if (K0.dress) K0.dress(Object.assign({}, ctx, { works: WORKS, put: (a, v, sl) => ctx.put(a, st(v), sl), prop: (p) => { const q = calm(p); if (q) ctx.prop(q); } })); } };
+    wrapped.set(K0, W);
+    return W;
+  }
+  // the hills' works in Sail (zones_mid.js WORKS): a dovecote over the fields, a guyed derrick in the quarry worked by
+  // hand, a tower mill for the winding house, a smock mill sawing for the sawmill; boxes from the spot, sails as props
+  const sails = (c, x, y, z, S) => { for (const [dy, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) c.prop({ type: 'bits', x, y, z, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [0, dy * S * 0.58, dz * S * 0.58], u: dy ? [0, 1, 0] : [0, 0, 1], v: dy ? [0, 0, 1] : [0, 1, 0], hu: S * 0.38, hv: 0.8, t: 0.05, m: dy + dz > 0 ? 'canvas' : 'wood' }, { k: 'pole', a: [0.1, 0, 0], b: [0.1, dy * S, dz * S], r: 0.12, m: 'wood' }] }); };
+  const WORKS = {
+    tower(c, h) { const o = [[-2, 0, -2, 2, h - 1.5, 2, 'stone']]; for (let k = 0; k < 4; k++) o.push([-2.5 + k * 0.5, h - 1.5 + k * 0.5, -2.5 + k * 0.5, 2.5 - k * 0.5, h - 1 + k * 0.5, 2.5 - k * 0.5, 'slate']); o.push([-0.5, h * 0.6, -2.5, 0.5, h * 0.6 + 0.5, -2, 'black']); return o; },
+    headgear(c, h, at) { if (at) c.prop({ type: 'bits', x: at[0] + 0.25, y: at[1], z: at[2] + 0.25, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [0, 1, 0], b: [6, h * 0.45, 0.5], r: 0.16, m: 'wood' }, { k: 'pole', a: [0, h, 0], b: [6, h * 0.45, 0.5], r: 0.03, m: 'rope' }, { k: 'pole', a: [6, h * 0.45, 0.5], b: [6, 1.5, 0.5], r: 0.025, m: 'rope' }, ...[[-8, 0], [4, -7], [4, 7]].map(([u, v]) => ({ k: 'pole', a: [0, h - 0.2, 0], b: [u, -5, v], r: 0.025, m: 'rope' }))] }); return [[0, 0, 0, 0.5, h, 0.5, 'iron'], [-1, 0, -1, 1.5, 1, 1.5, 'stone'], [2, 0, 0, 3.5, 1, 1.5, 'stone'], [0.5, 0, 2, 2, 0.75, 3.5, 'stone'], [1, 0.75, 2, 2, 1.5, 3, 'stone']]; },
+    winding(c, h, at) { const H = Math.min(12, h * 0.55), o = []; for (let k = 0; k < 5; k++) { const w = 3 - k * 0.25; o.push([-w, (H * k) / 5, -w, w, (H * (k + 1)) / 5, w, k ? 'lime' : 'stone']); } o.push([-2.5, H, -2.5, 2.5, H + 1, 2.5, 'slate'], [-1.5, H + 1, -1.5, 1.5, H + 2, 1.5, 'slate'], [-3, 0, -0.5, -2.5, 2, 0.5, 'black']); if (at) sails(c, at[0] + 3.2, at[1] + H + 1, at[2], H * 0.75); return o; },
+    mill(c, h, at) { const H = Math.min(13, h * 0.5), o = [[-5, 0, -3, 5, 4, 3, 'iron'], [-5, 4, -3, 5, 4.5, 3, 'slate'], [-5, 4.5, -2.5, 5, 5, 2.5, 'slate'], [6, 0, -1, 8, 1.5, 1, 'stone']]; for (let k = 0; k < 4; k++) o.push([6, 1.5 + (H * k) / 4, -1, 8, 1.5 + (H * (k + 1)) / 4, 1, 'iron']); o.push([6, H + 1.5, -1, 8, H + 2.5, 1, 'slate']); if (at) sails(c, at[0] + 8.5, at[1] + H + 2, at[2], H * 0.7); return o; },
+  };
+  // the moored fleet in Sail: each vessel's fit-out made again from her rigged self (zones_sea.js vessel)
+  const fleet = (f) => f.sail || (f.sail = f.refit ? f.refit(sail) : f);
+  // a mast on a hull of the sea's skin, as a sailing vessel's: of timber, a boom and a gaff, the sail furled on the boom
+  function mast(p) {
+    const m = p.parts && p.parts[0];
+    if (!m || m.k !== 'pole' || m.r !== 0.09 || m.a[1] !== 0 || m.b[0] !== 0 || !p.parts[1]) return p;
+    const h = m.b[1], d = p.parts[1].b, l = Math.hypot(d[0], d[2]) || 1, u = [d[0] / l, d[2] / l], bl = Math.min(l, 5);
+    const pt = (a, y) => [u[0] * a, y, u[1] * a];
+    return Object.assign({}, p, { parts: [{ k: 'pole', a: [0, 0, 0], b: [0, h + 1.5, 0], r: 0.11, m: 'wood' }, { k: 'pole', a: pt(0, 1.4), b: pt(-bl, 1.7), r: 0.07, m: 'wood' }, { k: 'pole', a: pt(-0.2, 1.6), b: pt(-bl + 0.3, 1.9), r: 0.17, m: 'canvas' }, { k: 'pole', a: pt(0, h * 0.75), b: pt(-bl * 0.8, h * 0.95), r: 0.06, m: 'wood' }, { k: 'pole', a: [0, h + 1.3, 0], b: pt(l, 0.2), r: 0.02, m: 'rope' }, { k: 'pole', a: [0, h + 1.3, 0], b: pt(-bl, 1.8), r: 0.015, m: 'rope' }] });
+  }
+  // the sea's zones in Sail, once skinned as the Iron ones are: masts of timber, lamps of oil, the Bell gone up to the chapel
+  function reskin(res) {
+    res.props = res.props.filter((p) => !(res.spec.id === 'guard' && p.parts && p.parts.some((q) => q.m === 'clay'))).map(calm).filter(Boolean).map(mast);
+    return res;
+  }
+
+  const KitSail = Object.assign({}, KI, { build, anchor, sail, rig, wrap, reskin, fleet, calm, oil, ANCHOR_S: ANCHOR, SWAP, plans: true });
+  PA.KitSail = KitSail;
+  const prev = PA.kitOf;
+  PA.kitOf = (era) => (era === 'S' ? KitSail : prev ? prev(era) : KI);
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
 // zones.js — a zone from its place spec (design v4 §7.1-7.2, §7.7): the route derived and embedded (grammar.js) and
 // proven on the greybox by zcheck, the era's objects claimed round it (claim.js) and its dress put through the mask,
 // zcheck again, repaired or rolled again, and the canonical instance where nothing will do; then built into Drafts for
@@ -8370,7 +8672,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const GEN_VERSION = 1, XZ = 0.5, YL = 0.25, SITE = 24, TRIES = 8, REPAIRS = 3, CLAIMS = 3;
   const now = () => (root.performance ? root.performance.now() : Date.now());
   const sn = (v) => Math.round(v / XZ) * XZ, sy = (v) => Math.round(v / YL) * YL;
-  const ERA_SALT = { G: 0x0, I: 0x1e0, R: 0x2a7, S: 0x35b, W: 0x4c1, T: 0x5f3 };
+  const ERA_SALT = { G: 0x0, I: 0x1e0, R: 0x2a7, S: 0x1e0, W: 0x4c1, T: 0x5f3 };
 
   // ------------------------------------------------------------------ eras
   // the greybox: the route alone, on bare stone (the reference instance, the debug look and the fallback's)
@@ -8378,12 +8680,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   function kit(era) {
     if (!kits[era] && era === 'I' && PA.KitIron) kits.I = C.iron(PA.KitIron);
     if (!kits[era] && era === 'R' && PA.KitRuin && kit('I') !== kits.G) kits.R = PA.KitRuin.wrap(kits.I);
+    if (!kits[era] && era === 'S' && PA.KitSail && kit('I') !== kits.G) kits.S = PA.KitSail.wrap(C.iron(PA.KitSail));
     return kits[era] || kits.G;
   }
   // a place's own kit in an era (spec.kit(era) or spec.kits[era]); in Ruin, its Iron kit come down where it has none of its own
   function kitOf(spec, era) {
     const own = (e) => (spec.kit && spec.kit(e)) || (spec.kits && spec.kits[e]);
-    if (era === 'R' && PA.KitRuin) { const k = own('R') || own('I'); if (k) return PA.KitRuin.wrap(k, spec.id); }
+    const W = era === 'R' ? PA.KitRuin : era === 'S' ? PA.KitSail : null;
+    if (W) { const k = own(era) || own('I'); if (k) return W.wrap(k, spec.id); }
     return own(era) || kit(era);
   }
 
@@ -8495,7 +8799,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
       r: S.dress, exits: R.inst.exits, route: R.route, mask,
-      put: (a, v, sl) => cells.put(a, v, 'dress', sl), water: spec.catch === 'water' ? inputs.water || 0 : null,
+      put: (a, v, sl) => cells.put(a, v, 'dress', sl), ghost: [], water: spec.catch === 'water' ? inputs.water || 0 : null,
       prop: (p) => { const cell = [Math.floor(p.x / XZ), Math.floor(p.y / YL), Math.floor(p.z / XZ)]; if (p.decorHigh || !mask.reserved(cell[0], cell[1], cell[2])) props.push(Object.assign({ src: 'dress' }, p)); },
       // (what goes round the mask: only a careless dresser does this)
       raw: (b) => raw.push(Object.assign({ src: 'dress:raw' }, b)),
@@ -8504,7 +8808,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     if (K.ruin) K.ruin(cells, 'dress', PA.hashInt(seed, 0x0b8 + k));
     for (const b of cells.boxes()) dress.boxes.push(b);
     dress.boxes.push(...raw);
-    return { objects: built.objects, layers: [objects, dress], props, paint: built.paint, mask };
+    return { objects: built.objects, layers: [objects, dress], props, paint: built.paint, mask, ghost: ctx.ghost };
   }
   // where a failure points: the place it names, if any
   const at = (f) => { const m = / at (-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?/.exec(f); return m ? (m[3] !== undefined ? [+m[1], +m[3]] : [+m[1], +m[2]]) : null; };
@@ -8567,7 +8871,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         }
       }
       if (!done) done = { inst: R.inst, rep: R.rep, L: { objects: [], props: [], paint: [] } };
-      Object.assign(res, { inst: done.inst, report: done.rep, diff: done.diff || [], objects: done.L.objects, props: done.L.props, paint: done.L.paint });
+      Object.assign(res, { inst: done.inst, report: done.rep, diff: done.diff || [], objects: done.L.objects, props: done.L.props, paint: done.L.paint, ghost: done.L.ghost || [] });
     }
     res.ms = now() - t0;
     return res;
@@ -9698,6 +10002,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // the yard: stone setts on a fill, the hill over it cut back
     B.put([x - 11, y - 6, z - 11, x + 11, y, z + 11], cell('plate', 4));
     B.put([x - 11, y, z - 11, x + 11, y + 8, z + 11], AIR);
+    if (B.sail) return sailFold(B, x, y, z, r);
     // the turntable: a pit a metre and a quarter deep, its deck turned in it
     B.put([x - 4, y - 1.25, z - 4, x + 4, y, z + 4], AIR);
     B.put([x - 3.5, y - 1.25, z - 0.75, x + 3.5, y - 0.75, z + 0.75], cell('iron', 0));
@@ -9716,6 +10021,28 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     B.prop(Object.assign({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2 }, B.ruin ? { light: 'tended' } : {}));
     B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
     void g; void r;
+  }
+
+  // the Fold in Sail: a sheepfold of dry stone where the turntable will be, open on all four sides, sheep in it; a
+  // shepherd's bothy of rubble under slate where the engine shed will stand; a flagstaff and its oil lamp
+  function sailFold(B, x, y, z, r) {
+    const dry = cell('brick', 3);
+    for (const [a, b] of [[-4.5, -1], [1, 4.5]]) { B.put([x + a, y, z - 4.5, x + b, y + 0.75, z - 4], dry); B.put([x + a, y, z + 4, x + b, y + 0.75, z + 4.5], dry); B.put([x - 4.5, y, z + a, x - 4, y + 0.75, z + b], dry); B.put([x + 4, y, z + a, x + 4.5, y + 0.75, z + b], dry); }
+    for (let k = 0; k < 7; k++) {
+      const sx = x + r.range(-3.2, 3.2), sz = z + r.range(-3.2, 3.2), a = r.range(0, 6.283), c = Math.cos(a), s = Math.sin(a);
+      B.prop({ type: 'bits', x: sx, y, z: sz, settle: false, parts: [{ k: 'rock', a: [-0.35, 0.3, -0.35], b: [0.35, 0.8, 0.35], m: 'bone' }, { k: 'rock', a: [c * 0.4 - 0.12, 0.55, s * 0.4 - 0.12], b: [c * 0.4 + 0.12, 0.85, s * 0.4 + 0.12], m: 'char' }, ...[[-0.2, -0.2], [0.2, 0.2], [-0.2, 0.2], [0.2, -0.2]].map(([u, v]) => ({ k: 'pole', a: [u, 0, v], b: [u, 0.35, v], r: 0.04, m: 'char' }))] });
+    }
+    const s0 = x + 5, s1 = x + 11, t0 = z - 9, t1 = z + 3;
+    B.put([s0, y, t0, s1, y + 3.5, t1], dry);
+    B.put([s0, y, z - 3, s0 + 0.5, y + 2.25, z - 1.5], cell('iron', 6));
+    for (let t = t0 + 2; t + 1 < t1; t += 4) B.put([s0, y + 1.25, t, s0 + 0.5, y + 2, t + 0.5], cell('glass', 0));
+    for (let k = 0; k < 6; k++) B.put([s0 - 0.5 + k * 0.5, y + 3.5 + k * 0.5, t0 - 0.5, s1 + 0.5 - k * 0.5, y + 4 + k * 0.5, t1 + 0.5], cell('iron', 4));
+    B.put([s1 - 1.5, y + 3.5, t1 - 2, s1 - 0.5, y + 7.5, t1 - 1], dry);
+    B.prop({ type: 'smoke', x: s1 - 1, y: y + 7.5, z: t1 - 1.5, h: 9, w: 0.3 });
+    B.put([x - 9, y, z + 8, x - 8.5, y + 9, z + 8.5], cell('iron', 0));
+    B.prop({ type: 'bits', x: x - 8.75, y: y + 8.6, z: z + 8.25, settle: false, parts: [{ k: 'sheet', c: [0.8, 0, 0], u: [1, 0, 0], v: [0, 1, 0], hu: 0.75, hv: 0.45, t: 0.02, m: 'cloth' }] });
+    B.prop({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2, light: 'oil' });
+    B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
   }
 
   // a way up a T1 place, dressed as what it is
@@ -9751,7 +10078,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (const t of town.res) if (G.edges.some((e) => e.a === t.place.id && e.b === id)) { const a = end(t, true); if (apart(a, b)) todo.push([a, b, id]); }
       if (f && G.edges.some((e) => e.a === id && e.b === 'fold')) { const a = end(q, true), y = M.foldEdge(f, a.p); if (Math.hypot(a.p[0] - f.x, a.p[2] - f.z) > 13 || Math.abs(a.p[1] - f.y) > 1) todo.push([a, y, 'fold']); }
     }
-    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
+    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
     const ways = yield* M.join(T, W, todo, keep);
     return { ways, pieces: W.pieces({ id: 'hill' }) };
   }
@@ -9781,13 +10108,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   function attach(H, Z) {
     const T = H.T;
     const job = function* () {
-      const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => L.solids.map((q) => q.a));
+      const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
       const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
       B.ruin = T.era === 'R';
+      B.sail = T.era === 'S' && !!PA.KitSail;
       for (const p of ps) {
         const L = LS.find((q) => q.zone === p.id), st = site(T, p, taken.slice()), cv = p.crux[0];
         const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', tries: 320, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
-        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: (L.plan || L).solids.map((q) => q.a), solids: (L.plan || L).solids.map((q) => q.a) } : undefined };
         const q = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
         q.place = p; res.push(q);
         for (const b of q.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);
@@ -10148,7 +10476,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       dress(ctx) {
         const S = site(ctx.route), r = ctx.r, put = (o, at) => { for (const b of o) ctx.put([at[0] + b[0], at[1] + (b[1] === 0 ? -6 : b[1]), at[2] + b[2], at[0] + b[3], at[1] + b[4], at[2] + b[5]].map((v, k) => (k === 1 || k === 4 ? sy(v) : sn(v))), cel(b[6])); };
         for (const x of ctx.exits) PA.Zones.lampPost((o) => ctx.prop(o), x.a[0] + 0.25, x.a[4], x.a[2] + 0.25, { decorHigh: true });
-        const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put(WORKS[kind](ctx, h), at); return at; };
+        const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put((ctx.works || WORKS)[kind](ctx, h, at), at); if (at && ctx.works && ctx.ghost) ctx.ghost.push(...WORKS[kind](ctx, h).map((b) => ({ a: [at[0] + b[0], at[1] + (b[1] === 0 ? -6 : b[1]), at[2] + b[2], at[0] + b[3], at[1] + b[4], at[2] + b[5]].map((v, k) => (k === 1 || k === 4 ? sy(v) : sn(v))), kind: 'solid' }))); return at; };
         if (id === 'gardens') {
           work('tower', r.range(0.6, 0.85), sy(r.range(8, 11)));
           // (hedges and cold frames round the plots, low on the floor)
@@ -10468,7 +10796,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const o = at ? at.o : [sn(n.in.x), sn(n.in.z)], y = at && at.y !== undefined && at.y !== null ? at.y : sy(T.height(o[0], o[1])), to = at ? at.to : [n.out.x, n.out.z];
     const res = yield* Zs.generate(withCrux(PLACES[n.place], n.inputs && n.inputs.crux), { o, d, to, y, base: y - 30 }, { seed: T.seed, era, from: from && from.res, reach });
     const pad = (role, k) => { const a = res.route.parts.find((p) => p.role === role).m.boxes[0].a, c = [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]; return { p: [d[0] ? (k * d[0] > 0 ? a[3] : a[0]) : sn(c[0]), a[4], d[1] ? (k * d[1] > 0 ? a[5] : a[2]) : sn(c[1])], d: [k * d[0], k * d[1]] }; };
-    return { res, d, o, y, to, kind: n.place, in: pad('in', -1), out: pad('out', 1), room: bbox(res.inst.boxes.filter((b) => b.role !== 'floor')) };
+    const room = bbox(res.inst.boxes.filter((b) => b.role !== 'floor'));
+    return { res, d, o, y, to, kind: n.place, in: pad('in', -1), out: pad('out', 1), room, plan: res.ghost && res.ghost.length ? { room: bbox(res.inst.boxes.filter((b) => b.role !== 'floor').concat(res.ghost)), boxes: res.inst.boxes.concat(res.ghost) } : null };
   }
   // the yard edge of a hub ([x, z] middle, half sizes, top y) facing p, the heading out of it
   function edge(c, hw, hd, y, p) { const dx = p[0] - c[0], dz = p[2] - c[1], ax = Math.abs(dx) / hw > Math.abs(dz) / hd, d = ax ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; return { p: [sn(ax ? c[0] + d[0] * hw : c[0]), y, sn(ax ? c[1] : c[1] + d[1] * hd)], d }; }
@@ -10577,7 +10906,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     keep.push(...hw);
     const tall = HI && HI.pick ? [...HI.pick.values()].map((c) => c.room) : [], high = tall.concat(hill ? hill.res.map((q) => bbox(q.inst.boxes)) : [], hw.map((r) => [r[0], 0, r[1], r[2], 0, r[3]]));
     cut = HI && HI.pick ? [...HI.pick.values()].map((c) => (c.decks || []).reduce((B, d) => [Math.min(B[0], d[0] - 3), Math.min(B[1], d[2] - 3), Math.max(B[2], d[3] + 3), Math.max(B[3], d[5] + 3)], [c.room[0], c.room[2], c.room[3], c.room[5]])) : [];
-    keep.push(...cut, ...(T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5])));
+    keep.push(...cut, ...(T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5])));
     const clear = (x, z, d) => { for (let k = 0; k < 80 && cut.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); k++) { x += d[0]; z += d[1]; } return [sn(x), sn(z)]; };
     const exit = (n) => { const d = Math.abs(n.out.x - n.in.x) > Math.abs(n.out.z - n.in.z) ? [-Math.sign(n.out.x - n.in.x), 0] : [0, -Math.sign(n.out.z - n.in.z)], [x, z] = clear(n.out.x, n.out.z, d); return { p: [x, sy(ground(x, z)), z], d }; };
     for (const n of ns) {
@@ -10620,9 +10949,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
       let z = null;
-      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => overlap(z.room, r, 0) > 0 || (zi && overlap(zi.room, r, 0) > 0))) break; }
+      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => overlap((z.plan || z).room, r, 0) > 0 || (zi && overlap(zi.room, r, 0) > 0))) break; }
       zones.set(n.id, z);
-      rooms.push(z.room); keep.push(...prints(z.res.inst.boxes));
+      rooms.push((z.plan || z).room); keep.push(...prints((z.plan || z.res.inst).boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)))));
     }
     // the ways: each way out to its node's exit and on from there, from the Fold's yard and from the Gauge's to each way
@@ -10872,8 +11201,22 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0.1, 0], b: [dx, 0.35, dz], r: 0.11, m: 'wood' }, { k: 'rock', a: [dx * 0.4 - 0.5, 0, dz * 0.4 - 0.5], b: [dx * 0.4 + 0.5, 0.45, dz * 0.4 + 0.5], m: 'stone' }, { k: 'rock', a: [-0.35, 0, -0.35], b: [0.35, 0.3, 0.35], m: 'stone' }] });
     } else D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, p[3] - p[1], 0], r: 0.11, m: 'wood' }].concat(p[4] ? [{ k: 'pole', a: [0, p[3] - p[1] - 0.08, 0], b: [p[4][0], p[3] - p[1] - 0.08, p[4][1]], r: 0.08, m: 'wood' }] : []) });
     for (const a of W.wagons) D(a[0], a[2]).put(a[0], a[3], a[1], a[4], a[2], a[5], kit ? kit.cellOf('rust') : undefined, false);
-    for (const L of W.lamps) D(L.x, L.z).props.push(ruin ? Object.assign({}, L, { light: 'tended', s: L.s * 0.8 }) : L);
-    if (head) {
+    for (const L of W.lamps) D(L.x, L.z).props.push(ruin ? Object.assign({}, L, { light: 'tended', s: L.s * 0.8 }) : T.era === 'S' ? Object.assign({}, L, { light: 'oil' }) : L);
+    if (head && T.era === 'S') {
+      // (in Sail, a horse whim: a timber frame over the shaft and its pulley, the whim where the winding house is to be,
+      // its drum under a slated cone and the sweep the horse walks round)
+      const h = Math.round(Math.min(head.h || 14, 12) * 4) / 4, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(n) : undefined), Dh = D(head.x, head.z), put = (u0, y0, v0, u1, y1, v1, m) => { const a = at(u0, y0, v0), b = at(u1, y1, v1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c(m), false); };
+      for (const [u0, u1] of [[-3, -2.5], [2.5, 3]]) for (const [v0, v1] of [[-1.25, -0.75], [0.75, 1.25]]) put(u0, 0, v0, u1, h, v1, 'iron');
+      put(-3, h, -1.25, 3, h + 0.5, 1.25, 'iron'); put(-3, Math.round(h * 1.8) / 4, -0.25, 3, Math.round(h * 1.8) / 4 + 0.5, 0.25, 'iron');
+      const ring = [], R = 1.4, cy = h + 0.5 + R;
+      for (let k = 0; k < 12; k++) { const a0 = (k / 12) * 6.283, a1 = ((k + 1) / 12) * 6.283; ring.push({ k: 'pole', a: [Math.cos(a0) * R, cy + Math.sin(a0) * R, 0], b: [Math.cos(a1) * R, cy + Math.sin(a1) * R, 0], r: 0.08, m: 'wood' }); }
+      ring.push({ k: 'pole', a: [-0.4, h + 0.5, 0], b: [0, cy, 0], r: 0.06, m: 'wood' }, { k: 'pole', a: [0.4, h + 0.5, 0], b: [0, cy, 0], r: 0.06, m: 'wood' }, { k: 'pole', a: [R, cy, 0], b: [R, 0.5, 0], r: 0.03, m: 'rope' }, { k: 'pole', a: [0, cy + R, 0], b: [0, 2, 7.5], r: 0.03, m: 'rope' });
+      for (const [u0, u1] of [[-3.5, -3], [3, 3.5]]) for (const [v0, v1] of [[5.5, 6], [9, 9.5]]) put(u0, 0, v0, u1, 3.5, v1, 'iron');
+      put(-1, 0, 6.5, 1, 2.5, 8.5, 'yellow');
+      for (let k = 0; k < 5; k++) put(-4 + k * 0.5, 3.5 + k * 0.5, 5 + k * 0.5, 4 - k * 0.5, 4 + k * 0.5, 10 - k * 0.5, 'slate');
+      ring.push({ k: 'pole', a: [0, 1.2, 7.5], b: [5.5, 1.2, 9], r: 0.09, m: 'wood' }, { k: 'pole', a: [0, 1.2, 7.5], b: [-5.5, 1.2, 6], r: 0.09, m: 'wood' });
+      Dh.props.push({ type: 'bits', x: head.x, y: head.y, z: head.z, settle: false, parts: ring }, { type: 'lamp', x: head.x, y: head.y + 3, z: head.z - 1.2, s: 1.6, light: 'tended' });
+    } else if (head) {
       // the headgear: two yellow legs astride the shaft, the sheave deck, the back stay, the winding house behind
       const h = head.h || 14, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(ruin && n === 'yellow' ? 'rust' : n) : undefined), Dh = D(head.x, head.z);
       for (const [u0, u1] of [[-3.5, -2.5], [2.5, 3.5]]) for (const [v0, v1] of [[-1.5, -0.5], [0.5, 1.5]]) { const a = at(u0, 0, v0), b = at(u1, h, v1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
@@ -10949,7 +11292,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
   function legSpec(leg) {
     const s = {
-      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' || era === 'R' ? FLEET : seaKit()), sides: true, shape: fleet, skip: ['Z2', 'Z3', 'Z8'],
+      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' || era === 'R' ? FLEET : era === 'S' && PA.KitSail ? FLEET_S : seaKit()), sides: true, shape: fleet, skip: ['Z2', 'Z3', 'Z8'],
       crux: { type: 'P', options: leg.cruxOpts, count: 1 }, grammar: { turn: 0 }, time: [8, 150], rest: false,
       nodes: (r) => {
         const nodes = chain(r, Math.max(1, leg.n + r.int(-1, 1) - 1)), v = r.pick(leg.cruxOpts), at = r.int(Math.min(1, nodes.length), nodes.length);
@@ -10982,16 +11325,20 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     for (let t = 1.25; t < 30; t += 2.5) for (const u of [uc + t, uc - t]) if (u > 0.5 && u < L - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u - uc) - hw + 0.75) < 0.6)) rungs.push(u);
     const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], rails: true, round: true, sheer: 1.5, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
-    const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
-    for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
-    for (const q of o.boxes) {
-      if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
-      const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
-      if (!A) continue;
-      if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
-      else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
-      else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
-    }
+    const fitOf = (o) => {
+      const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
+      for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
+      for (const q of o.boxes) {
+        if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
+        const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
+        if (!A) continue;
+        if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
+        else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
+        else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
+      }
+      return { hull, fit, keep };
+    };
+    const { hull, fit, keep } = fitOf(o);
     // (the kit's own ladders up her sides, each on the side of the beam it faces, moved onto the hull where it is cut short)
     const ladders = o.roles.filter((R) => R.type === 'ladder' && R.exit).map((R) => {
       const [fx, fz] = Fo.at((R.lo + R.hi) / 2, R.e), fs = Fr.s(fx, fz), sg = fs > (a + b) / 2 ? 1 : -1, sh = sg > 0 && fs > b ? b - fs : 0, mv = (A) => [A[0] + sh * Fr.d[0], A[1], A[2] + sh * Fr.d[1], A[3] + sh * Fr.d[0], A[4], A[5] + sh * Fr.d[1]];
@@ -10999,7 +11346,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const F = PA.Prims.frame(Fr.at(fs + sh, Fr.t(fx, fz)), [sg * Fr.d[0], sg * Fr.d[1]]);
       return { sg, boxes, exit: { kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, -1.3, R.top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: R.top } } };
     });
-    return { kind, a, b, y, hull, fit, keep, ladders, L, span: [dir * -uc, dir * (L - uc)].sort((p, q) => p - q) };
+    return { kind, a, b, y, hull, fit, keep, ladders, L, span: [dir * -uc, dir * (L - uc)].sort((p, q) => p - q), refit: (post) => fitOf(post(o)) };
   }
   function fleet(route, inputs) {
     const water = inputs.water || 0, Fr = PA.Prims.frame(inputs.o, inputs.d), groups = [];
@@ -11031,7 +11378,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
       const p0 = g.parts[0];
       p0.m.boxes.push(...vs.flatMap((v) => v.hull));
-      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), keep: vs.flatMap((v) => v.keep) };
+      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), keep: vs.flatMap((v) => v.keep), refit: (post) => { const fs = vs.map((v) => v.refit(post)); return { cells: fs.flatMap((f) => f.fit.cells), props: fs.flatMap((f) => f.fit.props), keep: fs.flatMap((f) => f.keep) }; } };
       g.vs = vs;
     });
     // ladders up every side that faces water
@@ -11052,6 +11399,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     hulls(route, inputs, ['out'], (p) => p.afloat === undefined);
   }
   const FLEET = { objects: { vessel: { weight: 1, claims: (lane, i) => (lane[i].part.fleet ? { n: 1, size: 3, build: () => lane[i].part.fleet } : null) } }, dress() {} };
+  const FLEET_S = { objects: { vessel: { weight: 1, claims: (lane, i) => (lane[i].part.fleet ? { n: 1, size: 3, build: () => PA.KitSail.fleet(lane[i].part.fleet) } : null) } }, dress() {} };
 
   // ------------------------------------------------------------------ the Guard
   // a hulk moored across the end of the line, its deck a climb up from the approach: up its welded rungs, a kick onto
@@ -11130,7 +11478,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   function solidsOf(o, Fo) {
     const occ = new Map(), mat = { stone: 'soot', oxide: 'plate', brick: 'brick', yellow: 'plate' };
     for (const b of o.boxes) {
-      if (b.k !== 'c' || b.y1 <= 0) continue;
+      if ((b.k !== 'c' && !(o.sailed && b.k === 'x')) || b.y1 <= 0) continue;
       const R = Fo.rect(b.s0, b.s1, b.t0, b.t1);
       for (let x = Math.floor(R.x0); x < Math.ceil(R.x1); x++) for (let z = Math.floor(R.z0); z < Math.ceil(R.z1); z++) for (let y = Math.max(0, Math.floor(Fo.y + b.y0)); y < Math.ceil(Fo.y + b.y1); y++) occ.set(x + ',' + z + ',' + y, mat[b.m] || 'iron');
     }
@@ -11280,7 +11628,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 2.6, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 2.6, uz], 0.06, 'iron'), pole([-ux, 2.6, -uz], [ux, 2.6, uz], 0.06, 'iron'),
         { k: 'rock', a: [-0.32, 1.85, -0.32], b: [0.32, 2.55, 0.32], m: 'clay' }, pole([0, 1.9, 0], [0, 0.9, 0], 0.015, 'rope')] });
     }
-    for (const p of parts) if (p.fleet) props.push(...p.fleet.keep);
+    for (const p of parts) if (p.fleet) props.push(...(p.fleet.sail || p.fleet).keep);
     res.props = (res.props || []).concat(props);
     return res;
   }
@@ -11338,7 +11686,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
     // the order the ways on are made in: the middle one first, those beside it kept clear of it
     get order() { return this.options.slice().sort((p, q) => Math.abs(p.side) - Math.abs(q.side)); }
-    dress(res, spec, inputs) { res.args = [spec, inputs]; for (const q of [res.report, res.greyReport]) if (q) q.G = q.W = null; return this.era === 'I' ? skin(res, res.spec.place) : this.era === 'R' ? PA.KitRuin.reskin(skin(res, res.spec.place)) : res; }
+    dress(res, spec, inputs) { res.args = [spec, inputs]; for (const q of [res.report, res.greyReport]) if (q) q.G = q.W = null; return this.era === 'I' ? skin(res, res.spec.place) : this.era === 'R' ? PA.KitRuin.reskin(skin(res, res.spec.place)) : this.era === 'S' && PA.KitSail ? PA.KitSail.reskin(skin(res, res.spec.place)) : res; }
     dir(sign) { return [sign * this.F.a[0], sign * this.F.a[1]]; }
     across(sign) { return [sign * this.F.b[0], sign * this.F.b[1]]; }
     get pierStart() { const [x, z] = this.F.at(AT.pier + 2, 0); return { x, z, y: 2.5 }; }
@@ -11823,7 +12171,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
     }
     thin(a, kind) { this.D(Math.floor((a[0] + a[3]) / 2 / SITE), Math.floor((a[2] + a[5]) / 2 / SITE)).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: kind || 'rung', thin: true }); }
-    prop(p) { if (this.ruin && !(p = PA.KitRuin.quiet(p))) return; const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
+    prop(p) { if (this.ruin && !(p = PA.KitRuin.quiet(p))) return; if (this.sail && !(p = PA.KitSail.calm(p))) return; const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
     // (in Ruin: a building whose roof and upper storeys come down, patch by patch, and never inside what the routes keep)
     fallen(a) { (this.falls || (this.falls = [])).push(a); }
     keep(res) {
@@ -11926,12 +12274,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   };
   // the ways up: each a zone fitted to its lane, clear of the ways before it and of every landmark
   function* routes(H, ps, lands, out) {
-    const F = H.F, T = H.T, taken = lands.flatMap((L) => L.solids.map((q) => q.a));
+    const F = H.F, T = H.T, taken = lands.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
     for (const p of ps) {
       if (!VERBS[p.place]) continue;
       const L = lands.find((q) => q.zone === p.id), site0 = site(H, p.lane, taken.slice(), Math.sign(p.lane));
       const cv = p.crux[0], spec = fitted({ id: p.place, tier: 0, crux: p.crux, difficulty: 3, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: site0 });
-      const [ox, oz] = F.at(30, p.lane), inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+      const [ox, oz] = F.at(30, p.lane), Ls = L && (L.plan || L).solids, inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: Ls.map((q) => q.a), solids: Ls.map((q) => q.a) } : undefined };
       const res = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
       res.place = p; res.land = L;
       out.push(res);
@@ -11974,7 +12322,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const ip = q.inst.ports.in;
       for (let s = 0; s <= F.s(ip[0], ip[2]); s += 1) { const t = F.t(ip[0], ip[2]), [x, z] = F.at(s, t); mark([x - 1, 0, z - 1, x + 1, 0, z + 1], 0.5); }
     }
-    for (const L of lands) for (const q of L.solids) mark(q.a, 1.5);
+    for (const L of lands) for (const q of (L.plan || L).solids) mark(q.a, 1.5);
     for (const a of keep || []) mark(a, 1);
     for (let c = 0; c < w * d; c++) if (block[c]) S.grid[c] = S.grid[c] || 3;
     const Lt = PA.Growth.lots(S, { mix: { cottage: 1.2, tenement: 1.6, warehouse: 0.7, tower: 0.2, yard: 0.35 } }, PA.hashInt(T.seed, 0x7a2));
@@ -11993,7 +12341,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (const L of lands) {
         const dx = L.x - ex, dz = L.z - ez, DL = Math.hypot(dx, dz), half = Math.atan2(12, DL) + 0.05;
         if (D > DL - 4 || Math.abs(PA.angDiff(Math.atan2(x - ex, z - ez), Math.atan2(dx, dz))) > half) continue;
-        cap = Math.min(cap, eye + ((L.y + (L.top - L.y) * 0.45 - eye) * D) / DL - 0.5);
+        cap = Math.min(cap, eye + ((L.y + ((L.plan || L).top - L.y) * 0.45 - eye) * D) / DL - 0.5);
       }
       return cap;
     };
@@ -12036,7 +12384,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const types = {};
       for (const c of cs) if (tops[c]) types[tops[c].type] = (types[tops[c].type] || 0) + 1;
       const roof = Object.keys(types).sort((a, b) => types[b] - types[a])[0] || 'flat';
-      built.push(building(B, F, L, qy(h), g0, roof, cs.map((c) => tops[c] && tops[c].type), r, w));
+      built.push(building(B, F, L, qy(h), g0, roof, cs.map((c) => tops[c] && tops[c].type), r, w, g1));
     }
     return { S, lots: Lt, stats, built };
   }
@@ -12044,9 +12392,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // a building on a lot: walls of its kind's material, flush glazing in rows a storey apart, a door to the lane, and
   // its roof: flat with a parapet or a tank, or pitched in steps (slab, that slides you off), chimneys smoking
   const MATS = { cottage: [['lime', 0], ['lime', 1], ['brick', 0]], tenement: [['brick', 0], ['brick', 1], ['brick', 2]], warehouse: [['brick', 1], ['plate', 0], ['brick', 3]], tower: [['brick', 0], ['brick', 3]] };
-  function building(B, F, L, top, g0, roof, types, r, gw) {
+  function building(B, F, L, top, g0, roof, types, r, gw, g1) {
     const CELL = 2, s0 = L.z * CELL, s1 = (L.z + L.d) * CELL, t0 = -W + L.x * CELL, t1 = -W + (L.x + L.w) * CELL, inset = 0.5;
     const a0 = s0 + inset, a1 = s1 - inset, b0 = t0 + inset, b1 = t1 - inset, y0 = qd(g0 - 1.5), m = r.pick(MATS[L.kind] || MATS.tenement);
+    // (in Sail, the town no more than three storeys under its slates)
+    if (B.sail && L.kind !== 'cottage') top = Math.min(top, Math.max(qy(g1 + 3), qy(g0 + 9.5)));
     const box = (sa, sb, ta, tb, ya, yb) => F.box ? F.box(sa, sb, ta, tb, ya, yb) : (() => { const R = F.rect(sa, sb, ta, tb); return [R.x0, ya, R.z0, R.x1, yb, R.z1]; })();
     const put = (q, v, sl) => B.put(q, v, sl, !!B.ruin);
     if (B.ruin) B.fallen(box(a0, a1, b0, b1, y0, top));
@@ -12068,7 +12418,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const [x, z] = F.at((a0 + a1) / 2, (b0 + b1) / 2);
       PA.KitRuin.weeds((p) => B.prop(p), x, fl, z, 1.4, h);
     }
-    if (roof === 'pitched') {
+    // (in Sail, most flat roofs slated and pitched instead: the town before tanks and leads)
+    const slated = roof !== 'pitched' && B.sail && L.kind !== 'warehouse' && !types.includes('tank') && (PA.hashInt(Math.round(a0 * 2) * 7919 + Math.round(b0 * 2), 0x5a1) & 3) !== 0, flat = slated ? () => {} : put;
+    if (roof === 'pitched' || slated) {
       const along = a1 - a0 >= b1 - b0, n = Math.floor((along ? b1 - b0 : a1 - a0) / 2 / XZ);
       for (let j = 0; j < n; j++) {
         const y = top + j * YL, d = j * XZ;
@@ -12076,16 +12428,17 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const nrm = along ? [F.b[0], F.b[1]] : [F.a[0], F.a[1]];
         put(q, cell('iron', 4), j < n - 1 ? nrm : null);
       }
-    } else {
+    }
+    if (roof !== 'pitched') {
       // a parapet round a flat roof, or its leads bare
-      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) put(q, cell('brick', 3));
+      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) flat(q, cell('brick', 3));
       if (types.includes('tank') || (L.kind === 'warehouse' && r.chance(0.4))) { const s = sn(a0 + 1 + r.range(0, Math.max(0, a1 - a0 - 4))), t = sn(b0 + 1 + r.range(0, Math.max(0, b1 - b0 - 4))); put(box(s, s + 2, t, t + 2, top + 1, top + 2.5), cell('plate', 1)); for (const [u, v] of [[s, t], [s + 1.5, t], [s, t + 1.5], [s + 1.5, t + 1.5]]) put(box(u, u + 0.5, v, v + 0.5, top, top + 1), cell('iron', 0)); }
-      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); put(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
+      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); flat(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
     }
     // chimneys, smoking
     const nch = L.kind === 'cottage' ? 1 : L.kind === 'warehouse' ? r.int(0, 1) : r.int(1, 2);
     for (let k = 0; k < nch; k++) {
-      const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' ? 1.75 : 1) + r.range(0, 0.75));
+      const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' || slated ? 1.75 : 1) + r.range(0, 0.75));
       put(box(s, s + 1, t, t + 0.5, top, hh - 0.25), cell('brick', r.int(0, 2))); put(box(s, s + 1, t, t + 0.5, hh - 0.25, hh), cell('brick', 3));
       if (r.chance(0.6)) { const [x, z] = F.at(s + 0.5, t + 0.25); B.prop({ type: 'smoke', x, y: hh, z, h: 9, w: 0.3 }); }
     }
@@ -12199,10 +12552,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const gmin = (G, a) => { let g = 1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.min(g, G(x, z)); return g; };
 
   // a landmark built as it is drawn from afar
-  const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
+  const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3], slate: ['iron', 4] };
   function dressLand(B, L) {
     if (L.kit && PA.KitIron) { const k = L.kit, o = (PA.kitOf ? PA.kitOf(L.era) : PA.KitIron).build(k.kind, k.seed, k.P, undefined, 'mark'); for (const q of L.plinths || []) B.put(q, cell('brick', 3)); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
     for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick)));
+    // (in Sail, the Bell in the bell tower's belfry, on its headstock, its rope down)
+    if (L.era === 'S' && L.cls === 'tall-thin') { const H = L.top - L.y, y = L.y + H * 0.68 + 0.5; L.bell = { x: L.x, y: y + 1.2, z: L.z }; B.prop({ type: 'bits', x: L.x, y, z: L.z, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [-1.4, 2.6, 0], b: [1.4, 2.6, 0], r: 0.12, m: 'wood' }, { k: 'rock', a: [-0.55, 1.1, -0.55], b: [0.55, 2.4, 0.55], m: 'bronze' }, { k: 'rock', a: [-0.75, 1.0, -0.75], b: [0.75, 1.3, 0.75], m: 'bronze' }, { k: 'pole', a: [0, 1.4, 0], b: [0, -H * 0.6, 0], r: 0.02, m: 'rope' }] }); }
     return [];
   }
 
@@ -12267,7 +12622,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const cp = ps.find((p) => p.place === 'chapel'), L = cp && LS.find((q) => q.zone === cp.id);
     if (!L) return null;
     const F = H.F, ground = groundOf(H.T), s0 = sn(F.s(L.x, L.z)), t0 = sn(F.t(L.x, L.z)), D = 6, Wd = 9;
-    const taken = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)).concat(L.solids.map((q) => q.a));
+    const taken = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)).concat((L.plan || L).solids.map((q) => q.a));
     // (by the chapel, else beside its lane anywhere between the apron and the cliff)
     const lane = cp.lane, at = [[0, 9], [0, -9], [-8, 0], [-8, 9], [-8, -9], [8, 0], [0, 14], [0, -14], [-12, 0]].map(([ds, dt]) => [s0 + ds, t0 + dt]);
     for (let s = APRON[1] + 6; s < H.cliffAt(lane).s - 8; s += 4) for (const dt of [8, -8, 14, -14, 20, -20]) at.push([s, lane + dt]);
@@ -12302,6 +12657,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const res = [], B = new Build(T, PA.hashInt(T.seed, 0x70e2), 'town'), r = new PA.RNG(PA.hashInt(T.seed, 0x70e3));
       yield* routes(H, ps, LS, res);
       if (T.era === 'R') { B.ruin = true; B.keep(res); }
+      B.sail = T.era === 'S' && !!PA.KitSail;
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
       apron(B, H);
@@ -12716,6 +13072,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       this.dress();
       if (this.era === 'R') this.fall();
+      if (this.era === 'S') this.loose();
       this.check();
       if (!this.problems.length) this.verify();
     }
@@ -12790,6 +13147,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       props.push({ type: 'bits', x: fx, y: hy, z: fz, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [d[0] * 0.9, -0.9, d[1] * 0.9], u: [n[0], 0, n[1]], v: [d[0] * 0.55, -0.83, d[1] * 0.55], hu: 1.6, hv: 1.1, t: 0.15, m: 'dark' }, ...[-1.4, -0.5, 0.6].map((u) => ({ k: 'pole', a: [n[0] * u + d[0] * 1.6, -1.6, n[1] * u + d[1] * 1.6], b: [n[0] * u + d[0] * 2.1, -0.7, n[1] * u + d[1] * 2.1], r: 0.03, m: 'iron' })), { k: 'pole', a: [n[0] * 1.6, 0, n[1] * 1.6], b: [n[0] * 1.4 + d[0] * 1.2, -2.2, n[1] * 1.4 + d[1] * 1.2], r: 0.06, m: 'iron' }] });
       for (let j = 0; j < 7; j++) { const e = DIRS[(k + j) % 4], m = [-e[1], e[0]], o = r.range(-SB + 0.5, SB - 0.5); PA.KitRuin.ivy((p) => props.push(p), X + e[0] * (SB + 0.04) + m[0] * o, Y + qy(r.range(3, 16)), Z + e[1] * (SB + 0.04) + m[1] * o, e, r.range(2.5, 6), r.int(0, 1e6)); }
       for (let j = 0; j < 6; j++) { const e = DIRS[j % 4], m = [-e[1], e[0]], o = r.range(-SB, SB); PA.KitRuin.weeds((p) => props.push(p), X + e[0] * (SB + 0.6) + m[0] * o, Y, Z + e[1] * (SB + 0.6) + m[1] * o, 1.4, r.int(0, 1e6)); }
+      this.props = (this.props || []).concat(props);
+    }
+
+    // in Sail: the yards that drift up the tower with their canvas loosed to dry, hanging under them (to be seen only)
+    loose() {
+      const ys = this.boxes.filter((b) => b.role === 'body' && b.mat === 'yellow' && b.kind === 'beam' && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 3), B = this.bell;
+      const props = ys.filter((b) => !ys.some((q) => q !== b && q.x0 === b.x0 && q.z0 === b.z0 && q.x1 === b.x1 && q.y0 < b.y0) && !(B && Math.hypot((b.x0 + b.x1) / 2 - B.x, (b.z0 + b.z1) / 2 - B.z) < 1 && Math.abs(b.y0 - B.y) < B.m * 2)).map((b) => {
+        const ax = b.x1 - b.x0 > b.z1 - b.z0, L = (ax ? b.x1 - b.x0 : b.z1 - b.z0) / 2, h = Math.min(2.4, L * 0.55);
+        return { type: 'bits', x: (b.x0 + b.x1) / 2, y: b.y0, z: (b.z0 + b.z1) / 2, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [0, -h / 2 - 0.05, 0], u: ax ? [1, 0, 0] : [0, 0, 1], v: [0, 1, 0], hu: L * 0.85, hv: h / 2, t: 0.04, m: 'canvas' }] };
+      });
       this.props = (this.props || []).concat(props);
     }
 
@@ -13091,7 +13458,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.slices = this.tower.slices();
       this.chunks = new Map();
       this.lo = 1e9; this.hi = -1e9;
-      this.place = (T.era === 'R' && PA.PLACES.h_R_tower) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
+      this.place = ((T.era === 'R' || T.era === 'S') && PA.PLACES['h_' + T.era + '_tower']) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
     }
     wanted(x, y, z) {
       const B = this.tower.bounds, out = [];
@@ -13164,7 +13531,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // the Iron colours of what the tower is made of (§10)
   Tower.COLORS = { brick: 0x9b5b46, soot: 0x4a3a33, plate: 0x2d2e31, oxide: 0x7d4535, yellow: 0xb39a55, iron: 0x3b3936, bronze: 0x6f917a, strake: 0x6e3330, glass: 0xe4e8f2, stone: 0x7c7a74, lit: 0xf0c868 };
   Tower.COLORS_R = Object.assign({}, Tower.COLORS, { brick: 0x8e6452, soot: 0x4e4a40, plate: 0x5a3b2c, oxide: 0x8a4a2e, yellow: 0x9a7a4a, iron: 0x4a3a30, bronze: 0x5f8a74, glass: 0x2a3034, stone: 0x86827a });
-  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : Tower.COLORS);
+  Tower.COLORS_S = Object.assign({}, Tower.COLORS, { brick: 0xcfc6b2, soot: 0x8a8476, plate: 0x4e4236, oxide: 0x8a4a32, yellow: 0xb0925e, iron: 0x4a3e32, bronze: 0xa07a3c, strake: 0x6e3a30, glass: 0xffd890, stone: 0xa49e90 });
+  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : era === 'S' ? Tower.COLORS_S : Tower.COLORS);
   Tower.BANDS = BANDS; Tower.SECTIONS = SECTIONS; Tower.CHUNK = CHUNK; Tower.GRIP = GRIP; Tower.PITCH = PITCH; Tower.DIRS = DIRS;
   PA.Tower = Tower;
   PA.TowerStreamer = TowerStreamer;
@@ -13864,7 +14232,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const { clamp, lerp, smoothstep } = PA;
   const TILE = 16, RW = 24, RH = 48, DL = 0.08;
   const D2R = Math.PI / 180;
-  const TONES = { iron: [0.2, 0.19, 0.19], brick: [0.33, 0.2, 0.16], plate: [0.36, 0.25, 0.19], soot: [0.13, 0.12, 0.12] };
+  const TONES = { iron: [0.2, 0.19, 0.19], brick: [0.33, 0.2, 0.16], plate: [0.36, 0.25, 0.19], soot: [0.13, 0.12, 0.12], slate: [0.16, 0.17, 0.18] };
 
   // the shape of each class, in its own frame: u across the view, v along it (toward the fork, negative), y up.
   // [u0, y0, v0, u1, y1, v1, m]
@@ -13900,6 +14268,41 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return out;
     },
   };
+  // the same classes as the Sail town had them: the chapel's bell tower, the chapel, a treadwheel crane
+  const SHAPES_S = {
+    'tall-thin': (r, h) => {
+      const H = h, s = 1.7, b = H * 0.68, e = H * 0.8;
+      // a bell tower: a plinth, the limewashed shaft, the belfry open on its four sides about the Bell, a slated spire
+      const out = [[-2.6, 0, -2.6, 2.6, 2.2, 2.6, 'soot'], [-s, 2.2, -s, s, b, s, 'brick'], [-s - 0.3, b, -s - 0.3, s + 0.3, b + 0.5, s + 0.3, 'soot']];
+      for (const u of [-1, 1]) for (const v of [-1, 1]) out.push([u * s - 0.35, b + 0.5, v * s - 0.35, u * s + 0.35, e, v * s + 0.35, 'soot']);
+      out.push([-s - 0.3, e, -s - 0.3, s + 0.3, e + 0.5, s + 0.3, 'soot']);
+      for (let k = 0, w = s + 0.1; w > 0.3; k++, w -= 0.45) out.push([-w, e + 0.5 + ((H - e - 0.5) * k) / 5, -w, w, e + 0.5 + ((H - e - 0.5) * (k + 1)) / 5, w, 'slate']);
+      out.push([-0.2, H, -0.2, 0.2, H + 2.5, 0.2, 'iron'], [-0.8, H + 1.5, -0.15, 0.8, H + 1.8, 0.15, 'iron']);
+      return out;
+    },
+    chapel: (r, h) => {
+      const L = lerp(13, 16, r.next()), D = 4.5, w = h - 2.2, out = [];
+      // the chapel: rubble walls under a slated roof in courses (its bell hangs in the bell tower)
+      out.push([-L, 0, -D, L, w, -D + 0.8, 'soot'], [-L, 0, D - 0.8, L, w, D, 'soot'], [-L, 0, -D, -L + 0.8, w, D, 'soot'], [L - 0.8, 0, -D, L, w, D, 'soot']);
+      for (let k = 0; k < 4; k++) out.push([-L - 0.4, w + k * 0.55, -D - 0.4 + k * 1.2, L + 0.4, w + (k + 1) * 0.55, D + 0.4 - k * 1.2, 'slate']);
+      return out;
+    },
+    'arm-horizontal': (r, h) => {
+      const J = lerp(15, 19, r.next()), y = h, out = [[-2, 0, -2, 2, 1.4, 2, 'soot'], [-0.7, 1.4, -0.7, 0.7, y, 0.7, 'iron']];
+      // a treadwheel crane of timber: its post on a stone foot, the boarded wheelhouse at its head, the jib out, the fall
+      out.push([-2.6, y - 4.4, -2.2, 1.4, y - 1, 2.2, 'iron'], [-3, y - 1, -2.6, 1.8, y - 0.4, 2.6, 'slate']);
+      out.push([1.4, y - 1, -0.4, J, y, 0.4, 'iron'], [-0.4, y, -0.4, 0.4, y + 3, 0.4, 'iron'], [J - 1.8, y - 7, -0.15, J - 1.5, y - 1, 0.15, 'iron'], [J - 2.3, y - 8, -0.6, J - 1, y - 7, 0.6, 'iron']);
+      return out;
+    },
+  };
+  // (and the hills' own, on Iron's lines: a timber cistern, a whim, a brake tower and a mill stack of stone)
+  Object.assign(SHAPES_S, {
+    tank: (r, h) => { const t = h * 0.62, o = []; for (const u of [-3, 2.4]) for (const v of [-3, 2.4]) o.push([u, 0, v, u + 0.6, t, v + 0.6, 'iron']); o.push([-3.4, t, -3.4, 3.4, t + 0.6, 3.4, 'soot'], [-3.4, t + 0.6, -3.4, 3.4, h, 3.4, 'iron'], [-1, h, -1, 1, h + 0.8, 1, 'slate']); return o; },
+    wheel: (r, h) => { const o = [[-7, 0, -0.8, -5.4, h * 0.5, 0.8, 'iron'], [5.4, 0, -0.8, 7, h * 0.5, 0.8, 'iron'], [-5.8, h * 0.5, -0.8, -3.8, h * 0.8, 0.8, 'iron'], [3.8, h * 0.5, -0.8, 5.8, h * 0.8, 0.8, 'iron'], [-4.6, h * 0.8, -1, 4.6, h * 0.86, 1, 'iron']], c = h * 0.86 + 2.6; o.push([-2.6, c - 2.6, -0.3, -2, c + 2.6, 0.3, 'iron'], [2, c - 2.6, -0.3, 2.6, c + 2.6, 0.3, 'iron'], [-2.6, c + 2, -0.3, 2.6, c + 2.6, 0.3, 'iron'], [-0.3, c - 2, -0.3, 0.3, c + 2, 0.3, 'iron'], [-6, 0, 3, 6, 4, 7, 'soot'], [-5, 4, 3.5, 5, 5.2, 6.5, 'slate'], [-3, 5.2, 4, 3, 6.4, 6, 'slate'], [-5.4, h * 0.25, -0.6, 5.4, h * 0.3, 0.6, 'iron']); return o; },
+    incline: (r, h) => [[-1.3, 0, -1.3, 1.3, h, 1.3, 'soot'], [-1.6, h - 1, -1.6, 1.6, h, 1.6, 'slate'], [-4, 0, -3, 4, 6, 3, 'soot'], [4, h * 0.16, -1, 30, h * 0.2, 1, 'iron'], [10, 0, -0.5, 10.6, h * 0.16, 0.5, 'iron'], [17, 0, -0.5, 17.6, h * 0.16, 0.5, 'iron'], [24, 0, -0.5, 24.6, h * 0.16, 0.5, 'iron']],
+    mill: (r, h) => [[-1, 0, -1, 1, h, 1, 'soot'], [-1.3, h - 2.5, -1.3, 1.3, h - 1.8, 1.3, 'slate'], [-7, 0, -4, 0, 7, 4, 'soot'], [-7, 7, -4, -5, 8.5, 4, 'slate'], [-4.5, 7, -4, -2.5, 8.5, 4, 'slate']],
+  });
+  const GLOW_S = { incline: () => ({ y: 3, u: 4.3, light: 'oil', s: 1.4 }), 'tall-thin': (h) => ({ y: h * 0.8 - 0.4, u: 0, light: 'oil', s: 0.9 }), 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'oil', s: 1.6 }) };
   const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }), tip: (h) => ({ y: h - 2.6, u: 0, light: 'oil', s: 0.9 }) };
   const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null, tip: () => null };
 
@@ -13921,22 +14324,18 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows: A.glows || [], smoke: A.smoke || [], forks: A.forks || [], section: A.section };
     }
     if (A.kinds) return fromKit(A, era);
-    const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), shp = (SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
+    const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), sail = era === 'S', sk = sail && SHAPES_S[A.zone === 'chapel' ? 'chapel' : A.cls] ? (A.zone === 'chapel' ? 'chapel' : A.cls) : null, shp = (SHAPES_S[sk] || SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
     const toW = (u, v) => (ax ? [A.x + v, A.z + u * f] : [A.x + u * f, A.z + v]);
-    const solids = [];
-    let jib = 0;
-    for (const s of shp) {
-      const [p, q] = [toW(s[0], s[2]), toW(s[3], s[5])];
-      const a = [Math.min(p[0], q[0]), A.y + s[1], Math.min(p[1], q[1]), Math.max(p[0], q[0]), A.y + s[4], Math.max(p[1], q[1])];
-      for (const b of split(a)) solids.push({ a: b, m: s[6], tone: 0 });
-      jib = Math.max(jib, s[3]);
-    }
+    const lay = (shp) => { const out = []; for (const s of shp) { const [p, q] = [toW(s[0], s[2]), toW(s[3], s[5])], a = [Math.min(p[0], q[0]), A.y + s[1], Math.min(p[1], q[1]), Math.max(p[0], q[0]), A.y + s[4], Math.max(p[1], q[1])]; for (const b of split(a)) out.push({ a: b, m: s[6], tone: 0 }); } return out; };
+    const solids = lay(shp), jib = Math.max(0, ...shp.map((s) => s[3]));
     const top = Math.max(...solids.map((s) => s.a[4]));
-    const none = () => null, gl = A.glow === false ? null : (GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
+    const none = () => null, gl = A.glow === false ? null : (GLOW_S[sk] || GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false || sk ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
     const glows = [], smoke = [];
     if (gl) { const [x, z] = toW(gl.u === 'jib' ? jib - 0.4 : gl.u, 0); glows.push({ x, y: A.y + gl.y, z, light: A.glow || gl.light, s: gl.s }); }
     if (sm) { const [x, z] = toW(sm.u, 0); smoke.push({ x, y: A.y + sm.y, z }); }
     const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke, forks: A.forks || [], section: A.section };
+    // (an era's own shape stands where Iron's would: the town is laid out round Iron's, the same in every era)
+    if (sk) { const plan = lay((SHAPES[A.cls] || X.shape)(new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), A.h)); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
     return L;
   }
 
@@ -13957,6 +14356,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     L.solids = L.solids.map((q) => Object.assign({}, q, { a: [q.a[0], q.a[1] + dy, q.a[2], q.a[3], q.a[4] + dy, q.a[5]] }));
     L.glows = L.glows.map((g) => Object.assign({}, g, { y: g.y + dy })); L.smoke = (L.smoke || []).map((g) => Object.assign({}, g, { y: g.y + dy }));
     L.top += dy; L.y = y0;
+    if (L.plan) L.plan = { solids: L.plan.solids.map((q) => Object.assign({}, q, { a: [q.a[0], q.a[1] + dy, q.a[2], q.a[3], q.a[4] + dy, q.a[5]] })), top: L.plan.top + dy };
     if (L.kit) L.kit = Object.assign({}, L.kit, { frame: [L.kit.frame[0], L.kit.frame[1], L.kit.frame[2] + dy, L.kit.frame[3]] });
     // (a pier of brick under each foot down to the lowest ground under it; under a long foot, legs six metres apart)
     L.plinths = [];
@@ -14019,19 +14419,23 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const f = A.face || [0, 1], a = [-f[1], f[0]], b = [-a[1], a[0]], sc = (bb.s0 + bb.s1) / 2, tc = (bb.t0 + bb.t1) / 2;
     return { kind: k.kind, seed, P: k.P, frame: [A.x - a[0] * sc - b[0] * tc, A.z - a[1] * sc - b[1] * tc, A.y, a], sil: k.sil, lamps: k.obj.lamps || [] };
   }
-  function fromKit(A, era) {
-    const k = kitOf(A, era), solids = [], glows = [];
-    if (!k) for (const b of split([A.x - A.w / 2, A.y, A.z - A.d / 2, A.x + A.w / 2, A.y + A.h, A.z + A.d / 2])) solids.push({ a: b, m: 'plate', tone: 0 });
-    else {
-      const F = PA.KitIron.frame(...k.frame);
-      for (const q of k.sil.solids) {
-        const p = F.at(q[0], q[2]), r = F.at(q[3], q[5]);
-        for (const b of split([Math.min(p[0], r[0]), F.y + q[1], Math.min(p[1], r[1]), Math.max(p[0], r[0]), F.y + q[4], Math.max(p[1], r[1])])) solids.push({ a: b, m: TONES[q[6]] ? q[6] : 'plate', tone: 0 });
-      }
-      for (const l of k.lamps) { const [x, z] = F.at(l.s, l.t); glows.push({ x, y: F.y + l.y, z, light: ['fire', 'oil', 'arc', 'riding', 'tended'].includes(l.light) ? l.light : 'arc', s: 1 }); }
+  const silSolids = (k) => {
+    const F = PA.KitIron.frame(...k.frame), out = [];
+    for (const q of k.sil.solids) {
+      const p = F.at(q[0], q[2]), r = F.at(q[3], q[5]);
+      for (const b of split([Math.min(p[0], r[0]), F.y + q[1], Math.min(p[1], r[1]), Math.max(p[0], r[0]), F.y + q[4], Math.max(p[1], r[1])])) out.push({ a: b, m: TONES[q[6]] ? q[6] : 'plate', tone: 0 });
     }
+    return out;
+  };
+  function fromKit(A, era) {
+    const k = kitOf(A, era), glows = [], solids = k ? silSolids(k) : split([A.x - A.w / 2, A.y, A.z - A.d / 2, A.x + A.w / 2, A.y + A.h, A.z + A.d / 2]).map((b) => ({ a: b, m: 'plate', tone: 0 }));
+    if (k) { const F = PA.KitIron.frame(...k.frame); for (const l of k.lamps) { const [x, z] = F.at(l.s, l.t); glows.push({ x, y: F.y + l.y, z, light: ['fire', 'oil', 'arc', 'riding', 'tended'].includes(l.light) ? l.light : 'arc', s: 1 }); } }
     const top = Math.max(...solids.map((s) => s.a[4]));
-    return { id: A.id, zone: A.zone, era: era || 'I', cls: A.sil, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke: [], forks: A.forks || [], section: A.section, kit: k ? { kind: k.kind, seed: k.seed, P: k.P, frame: k.frame } : null };
+    const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.sil, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke: [], forks: A.forks || [], section: A.section, kit: k ? { kind: k.kind, seed: k.seed, P: k.P, frame: k.frame } : null };
+    // (an era whose kit plans round Iron's: the Iron object's mass is what the zones about it keep clear of)
+    const ki = k && PA.kitOf && PA.kitOf(era).plans ? kitOf(A, 'I') : null;
+    if (ki) { const plan = silSolids(ki); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
+    return L;
   }
 
   // ------------------------------------------------------------ silhouettes
@@ -15124,7 +15528,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       Q.lamp(q.s0 + 2, -0.4, q.top, 3.2);
       // the Anvil: a flat rock under the crane rail (its two rails along the quay either side of it, flush)
       Q.rock(q.s0 + 3.5, q.s0 + 5.5, 4, 6.5, q.top - 1, q.top + 0.5);
-      for (const rs of [q.s0 + 3.1, q.s0 + 5.9]) { const [ax, az] = F.at(rs, -1), [bx, bz] = F.at(rs, 11); Q.D.props.push({ type: 'bits', x: ax, y: q.top, z: az, settle: false, parts: [{ k: 'pole', a: [0, 0.04, 0], b: [bx - ax, 0.04, bz - az], r: 0.06, m: 'iron' }] }); }
+      if (this.era !== 'S') for (const rs of [q.s0 + 3.1, q.s0 + 5.9]) { const [ax, az] = F.at(rs, -1), [bx, bz] = F.at(rs, 11); Q.D.props.push({ type: 'bits', x: ax, y: q.top, z: az, settle: false, parts: [{ k: 'pole', a: [0, 0.04, 0], b: [bx - ax, 0.04, bz - az], r: 0.06, m: 'iron' }] }); }
       Q.finish({ kind: 'fishquay' });
       // (without the sea's zones, wagons on the quay's rails; with them, the fish market: market())
       if (!S && PA.KitIron) {
@@ -15144,14 +15548,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.era !== 'R') P.D.props.push({ type: 'beacon', x: hx, y: 14.5, z: hz, s: 1.3, h: 20 });
       P.finish({ kind: 'lighthouse' });
       this.lighthouse = { x: hx, z: hz, y: 2, s: ls, t: lt };
-      if (this.sea && (this.era === 'I' || this.era === 'R') && PA.KitIron) this.ironPier(AT, -side);
+      if (this.sea && (this.era === 'I' || this.era === 'R' || this.era === 'S') && PA.KitIron) this.ironPier(AT, -side);
       this.area(AT.pier - 50, q.s0, -80, 80);
       this.area(q.s0, q.s1, q.t0, q.t1);
     }
     // the Iron pier: a concrete deck on a steel frame and piles running back from the head, bollards and fenders along
     // her edges, a crane's rails down her middle; a cargo ship at her berth alongside, her bow at the head
     ironPier(AT, side) {
-      const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), c = K.cellOf, a0 = s1 - 5, w = 14;
+      const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), sail = this.era === 'S', c = sail ? (n) => K.cellOf({ pale: 'deck', rust: 'iron' }[n] || n) : K.cellOf, a0 = s1 - 5, w = 14;
       const deck = (sa, sb, ta, tb) => {
         const fl = Math.min(-4.5, F.span(sa, sb, ta, tb)[0] - 1);
         P.put(sa, sb, ta, tb, y - 0.5, y, c('pale')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
@@ -15163,8 +15567,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (let s = s0 + 1; s < s1 - 0.5; s += 5) for (const t of [-2.5, 2]) P.put(s, s + 0.5, t, t + 0.5, y, y + 0.5, c('black'));
       for (let t = 4; t < w - 0.5; t += 4) P.put(a0, a0 + 0.5, side * t - 0.25, side * t + 0.25, y, y + 0.5, c('black'));
       const V = (ds, dy, dt) => [F.a[0] * ds + F.b[0] * dt, dy, F.a[1] * ds + F.b[1] * dt], [ax, az] = F.at(s0, 0), parts = [];
-      for (const t of [-1, 1]) parts.push({ k: 'pole', a: V(0, 0.04, t), b: V(s1 + 5 - s0, 0.04, t), r: 0.06, m: 'iron' });
-      for (const s of [a0 + 1.5, s1 - 1.5]) parts.push({ k: 'pole', a: V(s - s0, 0.04, side * 2.5), b: V(s - s0, 0.04, side * w), r: 0.06, m: 'iron' });
+      if (!sail) for (const t of [-1, 1]) parts.push({ k: 'pole', a: V(0, 0.04, t), b: V(s1 + 5 - s0, 0.04, t), r: 0.06, m: 'iron' });
+      if (!sail) for (const s of [a0 + 1.5, s1 - 1.5]) parts.push({ k: 'pole', a: V(s - s0, 0.04, side * 2.5), b: V(s - s0, 0.04, side * w), r: 0.06, m: 'iron' });
       for (let ds = 0.5; ds < 5; ds += 2) parts.push({ k: 'pole', a: V(a0 - s0 + ds, -0.75, side * (w + 0.15)), b: V(a0 - s0 + ds, -2.7, side * (w + 0.15)), r: 0.18, m: 'black' });
       P.D.props.push({ type: 'bits', x: ax, y, z: az, settle: false, parts });
       P.finish({ kind: 'pier' });
@@ -15189,7 +15593,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }
       if (this.sea.ship) { yield; for (const R of yield* K.draftsG(this.sea.ship.obj, T, this.sea.ship.F, PA.hashInt(T.seed, 0x5419))) made.push([R, 'ship']); }
       if (this.berth && !(this.sea.ship && Math.sign(this.sea.ship.at.t) === this.berth.side)) { yield; for (const R of yield* K.draftsG(this.berth.obj, T, this.berth.F, PA.hashInt(T.seed, 0xbe48))) made.push([R, 'berth']); }
-      if (this.era === 'I' || this.era === 'R') for (const R of yield* this.market()) made.push([R, 'market']);
+      if (this.era === 'I' || this.era === 'R' || this.era === 'S') for (const R of yield* this.market()) made.push([R, 'market']);
       // the sea floor dredged to four metres and more under everything in the sea's zones
       const F = this.F, cut = new Map();
       let nb = 0;
@@ -15331,7 +15735,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     lands() {
       if (!this.sea || !PA.Land) return { anchors: [], forks: [] };
       const D = this.sea.deckAt(), [ex, ez] = D.c, lh = this.lighthouse;
-      const out = [{ id: 'anchor.line', zone: 'line', cls: 'tall-thin', x: lh.x, z: lh.z, y: 2, h: 13, axis: Math.abs(this.F.a[0]) > 0.5 ? 'z' : 'x', forks: [], glow: 'arc', seed: PA.hashInt(this.T.seed, 0x11) }];
+      const out = [{ id: 'anchor.line', zone: 'line', cls: 'tall-thin', x: lh.x, z: lh.z, y: 2, h: 13, axis: Math.abs(this.F.a[0]) > 0.5 ? 'z' : 'x', forks: [], glow: this.era === 'S' ? 'oil' : 'arc', seed: PA.hashInt(this.T.seed, 0x11) }];
       const fork = { id: 'guard', x: ex, y: D.y + 1.62, z: ez, opts: [] };
       for (const A of this.sea.anchors) {
         const b = A.obj.bbox, [x, z] = A.F.at((b.s0 + b.s1) / 2, (b.t0 + b.t1) / 2);
@@ -17523,7 +17927,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     placeAt(x, y, z) {
       const p = this.stretchAt(x, y, z);
-      const e = this.harbour && this.harbour.era, iron = e === 'I' || e === 'R', h = 'h_' + e + '_';
+      const e = this.harbour && this.harbour.era, iron = e === 'I' || e === 'R' || e === 'S', h = 'h_' + e + '_';
       if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? h + 'shoals' : 'shoals';
       if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? h + 'town' : h + 'harbour';
       return iron && NAME[p] === 'h_hollows' ? h + 'hollows' : NAME[p] || p;
@@ -21779,7 +22183,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // a material cell's colour (linear) and shading kind, by cell value
   let MC = null, MERA = null;
   const matCol = (v) => {
-    if (!MC) { const em = (PA.eraMats && MERA && PA.eraMats(MERA)) || {}; MC = PA.MATS.flatMap((m) => (em[m.id] || m.tones).map((t) => ({ c: LIN(PA.hex(t)), k: m.k }))); }
+    if (!MC) { const em = (PA.eraMats && MERA && PA.eraMats(MERA)) || {}, ek = (m, i) => (PA.eraK && MERA ? PA.eraK(MERA, m.id, i) : null); MC = PA.MATS.flatMap((m) => (em[m.id] || m.tones).map((t, i) => ({ c: LIN(PA.hex(t)), k: ek(m, i) === null ? m.k : ek(m, i) }))); }
     return MC[v - 12] || MC[0];
   };
 
@@ -22764,6 +23168,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           case 'iron': return [0.05, 0.045, 0.04];
           case 'clay': return LIN(PA.hex(0xa0603a));
           case 'bone': return LIN(PA.hex(0xd8ceb2));
+          case 'canvas': return LIN(PA.hex([0xe6dcc4, 0xddd2b8, 0xece4d0][i % 3]));
           case 'rope': return LIN(PA.hex(0x9a8660));
           case 'ash': return [0.11, 0.105, 0.1];
           case 'char': return [0.03, 0.026, 0.022];
@@ -23043,7 +23448,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const unit = (v) => clamp(num(v, 0), 0, 1);
   const R = Math.random, rr = (a, b) => a + (b - a) * R(), pick = (arr) => arr[Math.floor(R() * arr.length)];
   const SURFS = ['rock', 'gravel', 'grass', 'wood', 'stone', 'snow', 'ice'];
-  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn', 'hammer', 'rust'];
+  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn', 'hammer', 'rust', 'creak', 'tools'];
   const BIRDS = ['swift', 'song', 'swallow', 'crow', 'gull'];
   const DEF = { root: 45, scale: [0, 2, 4, 7, 9, 12, 14], tone: 'flute', tempo: 0.7, wind: 0.4, gust: 0.4, echo: 0.3, birds: 'none' };
   const REST = { speed: 0, vy: 0, air: false, wallrun: false, sliding: false, stamina: 1, hanging: false, coil: 0, dead: false, alt: 0, water: 0, fire: 0, music: 0, musicPan: 0, flags: 0, bells: 0, exposed: 0.3, gate: 0 };
@@ -23485,6 +23890,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.due('steam', t, 4, 11, m.hiss)) this.steam();
       if (this.due('rivet', t, 3, 10, m.hammer)) this.rivets();
       if (this.due('groan', t, 4, 12, m.rust)) this.groan();
+      if (this.due('creak', t, 2.5, 8, m.creak)) this.creak();
+      if (this.due('tools', t, 3, 9, m.tools)) this.tools();
       if (this.due('boom', t, 9, 22, m.rumble)) this.boom();
       if (this.due('whistle', t, 6, 16, m.wind * (0.2 + 0.8 * open))) this.whistle();
       if (m.chant > 0.02) this.chant(t);
@@ -23724,6 +24131,31 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       o.start(t); o.stop(t + d + 0.05);
       if (R() < 0.35) { const tc = t + d * rr(0.6, 1.1); this.ping(rr(180, 320), 0.02 * (1 - 0.5 * far), 0.6, rr(-0.8, 0.8), tc, this.g.world, 0.5 + 0.4 * far); this.thump(rr(70, 110), 0.03 * (1 - 0.5 * far), 0.3, 0.6, tc, this.g.world, 0.5); }
       this.busy(t + d + 0.5);
+    }
+
+    // timber working on the swell: a hull's frames or a block in the rigging, a short dry creak rising and falling
+    creak() {
+      const t = this.now(), far = rr(0.3, 1), pan = rr(-0.9, 0.9), v = 1 - 0.5 * far, n = 1 + Math.floor(R() * 3), W = this.g.world;
+      for (let i = 0; i < n; i++) {
+        const ti = t + i * rr(0.5, 1.1), d = rr(0.25, 0.7), f = rr(320, 900), o = this.osc('sawtooth', rr(18, 34)), b = this.filt('bandpass', f, 9), g = this.amp(0), lp = this.filt('lowpass', lerp(5000, 1600, far), 0);
+        o.frequency.setValueAtTime(rr(18, 34), ti); o.frequency.linearRampToValueAtTime(rr(26, 60), ti + d);
+        b.frequency.setValueAtTime(f, ti); b.frequency.linearRampToValueAtTime(f * rr(0.8, 1.3), ti + d);
+        g.gain.setValueAtTime(0, ti); g.gain.linearRampToValueAtTime(0.09 * v, ti + d * 0.3); g.gain.linearRampToValueAtTime(0, ti + d);
+        o.connect(b); b.connect(g); g.connect(lp); this.out(lp, W, pan, 0.4, 0.4 + 0.4 * far);
+        o.start(ti); o.stop(ti + d + 0.05);
+      }
+      this.busy(t + n * 0.8);
+    }
+    // hand tools at work somewhere: a mallet on a chisel, an adze on a keel, a caulking iron, each blow a woody knock
+    tools() {
+      const t = this.now(), far = rr(0.35, 0.95), pan = rr(-0.9, 0.9), v = 1 - 0.6 * far, W = this.g.world, adze = R() < 0.5, n = 3 + Math.floor(R() * 6), gap = adze ? rr(0.7, 1.1) : rr(0.35, 0.55);
+      for (let i = 0; i < n; i++) {
+        const ti = t + i * gap * rr(0.9, 1.12);
+        this.nz({ t: ti, type: 'bandpass', f: adze ? rr(600, 900) : rr(1400, 2200), q: 2, v: 0.05 * v, a: 0.001, d: 0.06, pan, grp: W, rv: 0.4 + 0.4 * far, ec: 0.5 });
+        this.thump(adze ? rr(110, 150) : rr(200, 260), 0.035 * v, 0.08, 0.6, ti, W, 0.3 + 0.4 * far);
+        if (!adze && R() < 0.5) this.ping(rr(2400, 3200), 0.006 * v, 0.12, pan, ti + 0.005, W, 0.4 + 0.4 * far);
+      }
+      this.busy(t + n * gap);
     }
 
     crack() {
