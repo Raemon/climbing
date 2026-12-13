@@ -154,8 +154,10 @@
   function* generate(spec, inputs, opts) {
     opts = opts || {};
     const t0 = now(), seed = opts.seed >>> 0, era = opts.era || 'G', log = [];
-    let R = opts.canonical ? null : yield* findRoute(spec, inputs, seed, opts, log), canonical = false;
-    if (!R) {
+    // (opts.from: the same zone made in another era, whose route this one takes as it is: the route is era-free)
+    const F0 = opts.from;
+    let R = F0 ? { route: F0.route, der: F0.der, grid: F0.grid, inst: F0.greybox, rep: F0.greyReport, k: F0.tries - 1 } : opts.canonical ? null : yield* findRoute(spec, inputs, seed, opts, log), canonical = !!(F0 && F0.canonical);
+    if (!R && !F0) {
       // the canonical instance (v3's skeleton for the place): the greybox of a fixed derivation
       canonical = true;
       const route = spec.canonicalG ? yield* spec.canonicalG(inputs) : spec.canonical(inputs), inst = instance(spec, inputs, route);
@@ -163,6 +165,8 @@
       R = { route, der: route.der, grid: route.grid, inst, rep: yield* Z.checkG(inst), k: -1 };
       yield 'canonical';
     }
+    // (opts.reach: what the era's first claim and dress would build round the route, unchecked: for how far it reaches)
+    if (opts.reach && era !== 'G') { const L = layers(spec, inputs, R, era, seed, 0, opts, []); return { spec, inputs, seed, era, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, inst: instance(spec, inputs, R.route, L.layers), reach: true }; }
     const res = { spec, inputs, seed, era, gen: GEN_VERSION, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, log, repairs: 0, objects: [], props: [], paint: [] };
     if (era === 'G' || kitOf(spec, era).greybox) Object.assign(res, { inst: R.inst, report: R.rep });
     else {

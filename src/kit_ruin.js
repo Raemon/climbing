@@ -15,7 +15,7 @@
   }
   // how much comes down: [share of the ground decayed, deepest as a share of the column, least in metres, moss]
   // (and per place, how hard its works came down and how green it went: the gardens and woods gone wild, the lid bare)
-  const GROW = { gardens: [0.55, 0.45, 0.5, 0.85, 0.8], woods: [0.6, 0.5, 0.5, 0.9, 0.8], rifts: [0.45, 0.4, 0.5, 0.4, 0.4], incline: [0.5, 0.5, 0.75, 0.45, 0.5], chute: [0.5, 0.45, 0.5, 0.5, 0.5], lid: [0.3, 0.3, 0.5, 0.2, 0.2] };
+  const GROW = { gardens: [0.55, 0.45, 0.5, 0.85, 0.8], woods: [0.5, 0.3, 0.5, 0.9, 0.8], rifts: [0.45, 0.4, 0.5, 0.4, 0.4], incline: [0.45, 0.3, 0.75, 0.45, 0.5], chute: [0.5, 0.45, 0.5, 0.5, 0.5], lid: [0.3, 0.3, 0.5, 0.2, 0.2] };
   const PROF = { any: [0.4, 0.4, 0.5, 0.35], hull: [0.5, 0.55, 0.75, 0.2], house: [0.85, 0.55, 1.25, 0.5], mark: [0.55, 0.45, 1.5, 0.3, 12], cells: [0.45, 0.45, 0.5, 0.45], none: [0, 0, 0, 0.2] };
   const KIND = {
     house: ['warehouse', 'tenement', 'cabin', 'shed', 'nave', 'windinghouse', 'crusher', 'cuttingshed'],
