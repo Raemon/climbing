@@ -16,7 +16,7 @@
   // how much comes down: [share of the ground decayed, deepest as a share of the column, least in metres, moss]
   // (and per place, how hard its works came down and how green it went: the gardens and woods gone wild, the lid bare)
   const GROW = { gardens: [0.55, 0.45, 0.5, 0.85, 0.8], woods: [0.6, 0.5, 0.5, 0.9, 0.8], rifts: [0.45, 0.4, 0.5, 0.4, 0.4], incline: [0.5, 0.5, 0.75, 0.45, 0.5], chute: [0.5, 0.45, 0.5, 0.5, 0.5], lid: [0.3, 0.3, 0.5, 0.2, 0.2] };
-  const PROF = { any: [0.4, 0.4, 0.5, 0.35], hull: [0.5, 0.55, 0.75, 0.2], house: [0.85, 0.55, 1.25, 0.5], mark: [0.35, 0.2, 0.5, 0.3, 12], cells: [0.45, 0.45, 0.5, 0.45], none: [0, 0, 0, 0.2] };
+  const PROF = { any: [0.4, 0.4, 0.5, 0.35], hull: [0.5, 0.55, 0.75, 0.2], house: [0.85, 0.55, 1.25, 0.5], mark: [0.55, 0.45, 1.5, 0.3, 12], cells: [0.45, 0.45, 0.5, 0.45], none: [0, 0, 0, 0.2] };
   const KIND = {
     house: ['warehouse', 'tenement', 'cabin', 'shed', 'nave', 'windinghouse', 'crusher', 'cuttingshed'],
     hull: ['lighter', 'coaster', 'hulk', 'ship', 'keelhull', 'halfhull', 'fins', 'floatdock'],
@@ -127,6 +127,27 @@
     }
   }
 
+  // a mast in Ruin: snapped part way up, its top and boom lying across the deck, the rigging gone
+  function broken(p, r) {
+    const m = p.parts && p.parts[0];
+    if (!m || m.k !== 'pole' || m.r !== 0.09 || m.a[1] !== 0 || m.b[0] !== 0) return p;
+    const h = m.b[1], s = h * r.range(0.3, 0.55), a = r.range(0, 6.283), l = h - s, dx = Math.cos(a) * l * 0.95, dz = Math.sin(a) * l * 0.95;
+    return Object.assign({}, p, { parts: [{ k: 'pole', a: [0, 0, 0], b: [0.03, s, 0], r: 0.09, m: 'iron' }, { k: 'pole', a: [Math.cos(a) * 0.3, 0.15, Math.sin(a) * 0.3], b: [dx, -0.2 + r.range(0, 0.6), dz], r: 0.08, m: 'iron' }] });
+  }
+  // hulks gone down beside the line: a bow or a stern standing out of the water, listing, a funnel off one of them
+  function wrecks(prop, route, r) {
+    const tops = route.parts.filter((p) => p.kind === 'move' && p.m.landing.y < 7);
+    for (let n = 0; n < tops.length; n += 3 + r.int(0, 2)) {
+      const p = tops[n], L = p.m.landing, F = p.F || p.m.F, side = r.sign(), off = (L.w || 4) / 2 + r.range(9, 15), [x, z] = F.at((L.s0 + L.s1) / 2, (L.t || 0) + side * off);
+      const d = [F.d[0], 0, F.d[1]], n3 = [-F.d[1] * side, 0, F.d[0] * side], tilt = r.range(0.3, 0.7), len = r.range(5, 9), ht = r.range(2.5, 5);
+      const up = [n3[0] * Math.sin(tilt), Math.cos(tilt), n3[2] * Math.sin(tilt)], m = r.next() < 0.5 ? 'dark' : 'ash';
+      const parts = [{ k: 'sheet', c: [up[0] * ht / 2, up[1] * ht / 2 - 0.6, up[2] * ht / 2], u: d, v: up, hu: len / 2, hv: ht / 2, t: 0.35, m }];
+      parts.push({ k: 'sheet', c: [up[0] * ht * 0.4 + n3[0] * 1.2, up[1] * ht * 0.4 - 0.6, up[2] * ht * 0.4 + n3[2] * 1.2], u: d, v: n3, hu: len / 2 - 0.5, hv: 1.2, t: 0.2, m: 'ash' });
+      if (r.next() < 0.5) { const fx = d[0] * len * 0.2 + up[0] * ht, fz = d[2] * len * 0.2 + up[2] * ht; parts.push({ k: 'pole', a: [fx, up[1] * ht - 0.6, fz], b: [fx + up[0] * 2.5, up[1] * ht + 1.5, fz + up[2] * 2.5], r: 0.6, m: 'dark' }); }
+      prop({ type: 'bits', x, y: 0, z, settle: false, decorHigh: true, parts });
+    }
+  }
+
   // the Guard's shift bell, down: its frame's crossbar gone, the bell on its side at the frame's foot, cracked up its lip
   function bell(props) {
     const P = props.find((p) => p.parts && p.parts.some((q) => q.m === 'clay'));
@@ -162,8 +183,10 @@
       if (b.layer !== 'route' || b.kind === 'thin' || !b.bands) continue;
       for (let y = b.a[1] + r.range(0.5, 2); y < b.a[4] - 0.75; y += r.range(1, 3)) b.bands.push([qy(y), qy(y) + YL, rust]);
     }
-    res.props = res.props.map(quiet).filter(Boolean);
+    for (const b of res.inst.boxes) if (b.layer === 'route' && b.kind !== 'thin' && b.bands && r.next() < 0.55) b.bands.push([b.a[4] - YL, b.a[4], MOSS()]);
+    res.props = res.props.map(quiet).filter(Boolean).map((p) => broken(p, r));
     overgrow((p) => res.props.push(p), res.route, r.int(0, 0x7fffffff));
+    wrecks((p) => res.props.push(p), res.route, r);
     if (res.spec.id === 'guard') bell(res.props);
     return res;
   }

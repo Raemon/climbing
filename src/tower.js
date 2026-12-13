@@ -437,7 +437,7 @@
     // in Ruin: the ordinary tower's shaft come down column by column, its top broken off; the iron rusted, the rest
     // drifting apart as ever (what the way is laid among only: it holds nothing and sheds a body)
     fall() {
-      const salt = PA.hashInt(this.seed, 0x2a7), P = [0.75, 0.7, 1.5, 0], top = this.secs[1].y1;
+      const salt = PA.hashInt(this.seed, 0x2a7), P = [0.75, 0.92, 1.5, 0], top = this.secs[1].y1;
       this.boxes = this.boxes.filter((b) => {
         if (b.role !== 'body' || b.sec > 1 || b.thin) return true;
         const c = PA.KitRuin.cutAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, this.y, top, P, salt);
