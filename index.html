@@ -1789,14 +1789,15 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const yLo = ey - 1.74, yHi = ey - 0.92;
         const bs = w.query(x0, yLo - 0.01, z0, x1, yHi, z1, this._fq || (this._fq = []));
         let bestC = -1, stand = false;
+        const ladder = this.hands.every((h) => h.state === 'grip' && h.hold.L && h.hold.L.box.thin && h.hold.cls === 2 && !h.hold.two);
         for (const b of bs) {
           if (b.y1 < yLo || b.y1 > yHi) continue;
-          // (a hold is one only where a foot goes: not so high the knee is in the chest, nor lower than a leg reaches on its toes)
-          if (b.thin && (b.y1 > ey - 1.0 || b.y1 < ey - 1.6)) continue;
+          const dep = b.thin ? (Math.abs(nx) > 0.5 ? b.x1 - b.x0 : b.z1 - b.z0) : 0, c = !b.thin ? 2 : dep < 0.036 ? 0 : dep < 0.092 ? 1 : 2;
+          // (a hold is one only where a foot goes: not so high the knee is in the chest, nor lower than a leg reaches on its
+          // toes; but with both hands on a ladder's rungs, the feet are on the rungs under them)
+          if (b.thin && (b.y1 > ey - 1.0 || b.y1 < ey - 1.6)) { if (ladder) bestC = Math.max(bestC, c); continue; }
           fb.push(b);
-          let c = 2;
-          if (b.thin) { const dep = Math.abs(nx) > 0.5 ? b.x1 - b.x0 : b.z1 - b.z0; c = dep < 0.036 ? 0 : dep < 0.092 ? 1 : 2; }
-          else if (b.y1 < ey - 1.45) stand = true;
+          if (!b.thin && b.y1 < ey - 1.45) stand = true;
           if (c > bestC) bestC = c;
         }
         if (bestC >= 0) { feet = stand ? 'ground' : 'ledge'; cls = bestC; }
@@ -2809,9 +2810,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // rungs on the far wall, an arm's length apart
       let y = yf + r.range(0.9, 1.3);
       while (y < top - 1.0) {
-        const p = at(depth + 0.82, sx - 0.6), q = at(depth + 0.9, sx + 0.6);
+        const p = at(depth + 0.78, sx - 0.6), q = at(depth + 0.88, sx + 0.6);
         D.bar(p[0], q[0], y - 0.07, y, p[1], q[1], 'rung');
-        y += r.range(0.7, 0.95);
+        y += r.range(0.65, 0.75);
       }
       const m = at(-1.5, 0); D.hint(m[0], yf, m[1], 'crouch', 2.5);
       return true;
@@ -2963,9 +2964,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // rungs up the inside of one wall, and a landing or two to rest on
       let y = yf + r.range(1.0, 1.4);
       while (y < yf + H - 0.8) {
-        const p = c.P(-S + th + 0.6, S - th - 0.12), q = c.P(S - th - 0.6, S - th - 0.18);
+        const p = c.P(-S + th + 0.6, S - th - 0.12), q = c.P(S - th - 0.6, S - th - 0.22);
         D.bar(p[0], q[0], y - 0.07, y, p[1], q[1], 'rung');
-        y += r.range(0.75, 0.95);
+        y += r.range(0.65, 0.75);
       }
       for (let ly = yf + r.range(3.5, 4.5); ly < yf + H - 2; ly += r.range(3, 4.5)) B(-S + th, 0, snapY(ly) - 0.25, snapY(ly), -S + th, 0);
     }
@@ -3144,7 +3145,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         // windows, a landing to rest on, and the rungs
         for (let y = yf + 3.5; y < yf + H - 2; y += r.range(3, 4)) { const sd = r.sign(), w = snap(r.range(-S + 1, S - 1.5)); box(w, w + 0.5, sd * S - 0.6, sd * S + 0.6, y, y + 1, 0); }
         for (let ly = yf + r.range(5, 6); ly < yf + H - 3; ly += r.range(5, 6)) stone(-S + th, 0, -S + th, 0, snapY(ly) - 0.25, snapY(ly));
-        for (let y = yf + r.range(1.0, 1.3); y < yf + H + 0.6; y += r.range(0.75, 0.9)) bar(S - th - 0.12, -0.6, S - th - 0.18, 0.6, y - 0.07, y, 'rung');
+        for (let y = yf + r.range(1.0, 1.3); y < yf + H + 0.6; y += r.range(0.65, 0.75)) bar(S - th - 0.12, -0.6, S - th - 0.22, 0.6, y - 0.07, y, 'rung');
         // the keeper's things by the door: firewood stacked, a water jar
         const wp = at(-S - 0.5, -S + 0.9), wood = new Bits(D, wp[0], yf, wp[1]);
         for (let i = 0; i < 6; i++) wood.pole(at(-S - 0.5, -S + 0.3 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, at(-S - 0.5, -S + 1.4 + (i % 3) * 0.12), 0.12 + Math.floor(i / 3) * 0.2, 0.06, 'wood');
@@ -3654,7 +3655,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 (function (root) {
   'use strict';
   const PA = root.PA;
-  const PITCH = 0.7, HW = 0.28, BASE = -3, HANG = 1.1;
+  const PITCH = 0.7, HW = 0.28, BASE = -3, HANG = 1.1, RUNG = [0.02, 0.12];
 
   // the furthest gap a driven body clears (test/drive.js on built frames, edges 0.05 apart) for a rise of the landing:
   // a standing jump, a hop (a jog, about 4.2 m/s) and a long jump (a full run). A landing just under the take-off is
@@ -3889,7 +3890,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // (a slipway), or a top just over it (a haul-out)
   function ladder(m, s, y1, t) {
     const pts = [], wy = m.water === undefined ? 0 : m.water;
-    for (let y = y1 - PITCH; y >= wy - 0.3 - 1e-6; y -= PITCH) { m.thin(s - 0.07, s, t - 0.3, t + 0.3, y - 0.05, y, 'rung'); pts.unshift([...m.F.at(s - 0.03, t), y]); }
+    for (let y = y1 - PITCH; y >= wy - 0.3 - 1e-6; y -= PITCH) { m.thin(s - RUNG[1], s - RUNG[0], t - 0.3, t + 0.3, y - 0.05, y, 'rung'); pts.unshift([...m.F.at(s - 0.07, t), y]); }
     m.exits.push({ kind: 'ladder', a: m.F.box(s - 0.5, s, t - 0.5, t + 0.5, wy - 1.3, y1) });
     return pts.map(([x, z, y]) => [x, y, z]);
   }
@@ -3995,7 +3996,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
   }
 
-  PA.Prims = { PITCH, HANG, BANDS, VERBS, REACH, reach, OUT, range, weakerOuter, frame, T, sample, Grid, Move, chain, crux };
+  PA.Prims = { PITCH, RUNG, HANG, BANDS, VERBS, REACH, reach, OUT, range, weakerOuter, frame, T, sample, Grid, Move, chain, crux };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // zcheck.js — the instance verifier (design v4 §7.4): a zone's boxes and extras built into a world of their own, and
@@ -5215,7 +5216,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         for (const [s0, t, dir, top] of ts) {
           const F = P.frame(p.F.at(s0, t), [dir * p.F.d[0], dir * p.F.d[1]]);
           if (hulled(...p.F.at(s0 - dir * 0.25, t), top)) continue;
-          for (let y = top - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) { const a = F.box(0, 0.07, -0.3, 0.3, y - 0.05, y); m.boxes.push({ a, kind: 'thin', role: 'rung' }); }
+          for (let y = top - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) { const a = F.box(...P.RUNG, -0.3, 0.3, y - 0.05, y); m.boxes.push({ a, kind: 'thin', role: 'rung' }); }
           m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top } });
         }
       }
@@ -5230,7 +5231,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const m = new P.Move('exit', 'easy', {}, F0, { y: L.y, base: p.m.base }), n = Math.ceil(len / 4), hw = (L.w || 2) / 2;
       for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
         const sc = q2(L.s0 + (len * (i + 0.5)) / n), F = P.frame(F0.at(sc, (L.t || 0) + sd * hw), [sd * F0.n[0], sd * F0.n[1]]);
-        for (let y = L.y - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
+        for (let y = L.y - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) m.boxes.push({ a: F.box(...P.RUNG, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
         m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, L.y), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: L.y } });
       }
       out.push({ kind: 'exit', m: m.done({}, L, {}), lane: p.lane, id: p.id + 'y' });
@@ -6275,12 +6276,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     ladder(axis, e, n, c0, c1, y0, y1, o) {
       o = o || {};
       if (o.exit) y0 = Math.min(y0, -1);
-      const pitch = o.pitch || PITCH, d0 = o.inset ? -0.1 : 0.02, d1 = o.inset ? 0 : 0.12, A = e + n * d0, B = e + n * d1;
-      const put = (a0, a1, y, h) => (axis === 's' ? this.t(A, B, a0, a1, y - h, y) : this.t(a0, a1, A, B, y - h, y));
+      const pitch = o.pitch || PITCH, at = (y) => (o.inset && !(y > o.shut) ? [e - n * 0.1, e] : [e + n * 0.02, e + n * 0.12]), A = at(y0)[0], B = at(y0)[1];
+      const put = (a0, a1, y, h) => { const [p, q] = at(y); return axis === 's' ? this.t(p, q, a0, a1, y - h, y) : this.t(a0, a1, p, q, y - h, y); };
       let y = y1 - pitch, n0 = 0;
       for (; y >= y0 - 1e-6; y -= pitch) { put(c0, c1, y, 0.06); n0++; }
       if (!o.bare) for (const sd of [c0 - 0.05, c1]) this.pole(axis === 's' ? [(A + B) / 2, y + pitch - 0.3, sd + 0.025] : [sd + 0.025, y + pitch - 0.3, (A + B) / 2], axis === 's' ? [(A + B) / 2, y1 - 0.3, sd + 0.025] : [sd + 0.025, y1 - 0.3, (A + B) / 2], 0.025);
-      return this.role('ladder', { axis, e, n, lo: c0, hi: c1, y0: y + pitch - 0.06, y1: y1 - pitch, top: y1, pitch, rungs: n0, verbs: ['F'], exit: !!o.exit });
+      return this.role('ladder', Object.assign({ axis, e, n, lo: c0, hi: c1, y0: y + pitch - 0.06, y1: y1 - pitch, top: y1, pitch, rungs: n0, verbs: ['F'], exit: !!o.exit }, o.top !== undefined ? { top: o.top } : {}));
     }
     // monkey rungs along a run (axis s: the run along s, at t = c), each rung w wide across it
     bars(axis, c, lo, hi, y, o) {
@@ -6395,8 +6396,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   function sideRungs(b, rim, s0, s1, every, over) {
     const out = [], n = Math.max(1, Math.ceil((s1 - s0) / every));
     for (let i = 0; i < n; i++) {
-      const sc = sn(s0 + ((s1 - s0) * (i + 0.5)) / n), q = rim.find((p) => Math.abs(p.s + 0.25 - sc) < 0.3) || rim[Math.floor(rim.length / 2)];
-      for (const n2 of [-1, 1]) out.push(b.ladder('t', n2 * q.w, n2, sc - 0.25, sc + 0.25, -0.45, q.y + (over || 0), { exit: true }));
+      const sc = sn(s0 + ((s1 - s0) * (i + 0.5)) / n) + XZ / 2, q = rim.find((p) => Math.abs(p.s + XZ / 2 - sc) < 0.01) || rim[Math.floor(rim.length / 2)];
+      for (const n2 of [-1, 1]) out.push(b.ladder('t', n2 * q.w, n2, sc - 0.25, sc + 0.25, -0.45, q.y + (typeof over === 'function' ? over(q) : over || 0), { exit: true }));
     }
     return out;
   }
@@ -6694,7 +6695,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     b.pbox(Lg / 2 - 3, Lg / 2 + 3, tc + 0.2, tc + 1.8, sy, sy + 0.4, 'yellow');
     // rungs up the outer face of two legs, between their chords; a tie across each portal to monkey under
     // (P.ladders false: a landmark on a quay, nothing on it in reach from the ground)
-    if (P.ladders !== false) { b.ladder('s', 0, -1, -hs + 0.5, -hs + 1, 1.25, gy, { inset: true }); b.ladder('s', Lg, 1, hs - 1, hs - 0.5, 1.25, gy, { inset: true }); }
+    if (P.ladders !== false) { b.ladder('s', 0, -1, -hs + 0.5, -hs + 1, 1.25, gy, { inset: true, shut: H - 0.5 }); b.ladder('s', Lg, 1, hs - 1, hs - 0.5, 1.25, gy, { inset: true, shut: H - 0.5 }); }
     const ty = P.ladders === false ? qy(H - 2.5) : qy(r.range(Math.max(4.5, H * 0.45), Math.min(H - 2.5, H * 0.6)));
     b.bars('t', 0.75, -hs + 2, hs - 2, ty, { w: 0.8 });
     for (const k of [0.4, 1.1]) b.pole([k, ty + 0.03, -hs + lw], [k, ty + 0.03, hs - lw], 0.035, 'yellow');
@@ -6847,7 +6848,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
     // her plating: a wall to run along each side under the superstructure
     for (const k of [-1, 1]) b.wall('t', k * hw, k, m0, Math.min(m1, fl(L * 0.62)), 0, dY, { over: 'water' });
-    sideRungs(b, H.rim, 2, fcS, 8, 0.5);
+    sideRungs(b, H.rim, 2, fcS, 8, (q) => (q.s < pp ? ph : 0.5));
   };
 
   // the floating dock: a pontoon deck between two wing walls, galleries let into their inner faces, rungs up them,
@@ -6863,8 +6864,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       b.c(0, L, t0, t1, dY, wy, 'oxide');
       b.c(0, L, t0, t1, wy - 0.5, wy, 'black');
       b.top(0, L, t0, t1, wy, { y1: wy + 0.5, verbs: ['top', 'LJ', 'H'] });
-      // capstans on the wing top, a rail along its outer edge
-      for (let s = 3; s < L - 2; s += 10) b.c(s, s + 1, fl((t0 + t1) / 2 - 0.5), fl((t0 + t1) / 2 - 0.5) + 1, wy, wy + 0.5, 'iron');
+      // capstans on the wing top clear of its ladders, a rail along its outer edge
+      const n = Math.ceil(L / 8), lad = Array.from({ length: n }, (_, i) => sn((L * (i + 0.5)) / n));
+      for (let s = 3; s < L - 2; s += 10) if (lad.every((sc) => s > sc + 1 || s + 1 < sc - 1)) b.c(s, s + 1, fl((t0 + t1) / 2 - 0.5), fl((t0 + t1) / 2 - 0.5) + 1, wy, wy + 0.5, 'iron');
       const te = k < 0 ? t0 + 0.1 : t1 - 0.1;
       b.pole([0.3, wy + 1, te], [L - 0.3, wy + 1, te], 0.025, 'iron');
       for (let s = 0.3; s < L; s += 2) b.pole([s, wy, te], [s, wy + 1, te], 0.02, 'iron');
@@ -6878,9 +6880,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         for (let s = 6; s < L - 4; s += 8) b.lamp(s, gy + gh - 0.3, ei + k * 0.3, 'arc');
       }
       // rungs up both faces every 8 m or less: from the deck inside, from the sea outside
-      const n = Math.ceil(L / 8);
-      for (let i = 0; i < n; i++) {
-        const sc = sn((L * (i + 0.5)) / n);
+      for (const sc of lad) {
         b.ladder('t', ei, -k, sc - 0.25, sc + 0.25, dY + 0.25, wy);
         b.ladder('t', k < 0 ? t0 : t1, k, sc - 0.25, sc + 0.25, -0.45, wy, { exit: true });
       }
@@ -7008,7 +7008,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   };
 
   // staging: a scaffold against a face (t = 0, standing out to -t), lifts of boards a catch apart, a hole in each for a
-  // ladder up from the one below, alternating ends
+  // ladder up from the one below, alternating ends, on the boards' edge, its top rung level with them
   K.staging = (b) => {
     const r = b.r, P = b.P, bays = P.bays || r.int(3, 6), bw = 2, n = P.lifts || r.int(2, 4), lh = qy(P.lh || r.range(2, 2.6)), L = bays * bw, d = 1.5;
     for (let i = 0; i <= bays; i++) for (const t of [-0.1, -d]) b.x(i * bw - 0.05, i * bw + 0.05, t - 0.05, t + 0.05, 0, n * lh + 1, 'post', 0);
@@ -7017,7 +7017,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (let i = 0; i < bays; i++) if (i !== hole || k === n + 1) b.x(i * bw + 0.02, (i + 1) * bw - 0.02, -d, -0.1, y - 0.08, y, 'beam');
       const hs = hole * bw;
       if (hole === 0) b.top(bw, L, -d, -0.1, y, { verbs: ['H', 'C'] }); else b.top(0, L - bw, -d, -0.1, y, { verbs: ['H', 'C'] });
-      b.ladder('s', hole === 0 ? hs + 0.6 : hs + bw - 0.6, hole === 0 ? 1 : -1, -d + 0.3, -d + 0.8, y - lh + 0.1, y + 0.9, { bare: true });
+      b.ladder('s', hole === 0 ? hs + bw : hs, hole === 0 ? -1 : 1, -d + 0.3, -d + 0.8, y - lh + 0.1, y + PITCH, { bare: true, top: y });
       for (const t of [-0.1, -d]) b.pole([0, y + 0.9, t], [L, y + 0.9, t], 0.025, 'iron');
       for (let i = 0; i < bays; i++) b.pole([i * bw, y - lh, -d - 0.06], [(i + 1) * bw, y, -d - 0.06], 0.02, 'iron');
     }
@@ -7227,13 +7227,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // chimney stacks a catch over the roof
     const ch = qy(r.range(1.75, 2.25));
     for (const s of [1, L - 2]) { b.c(s, s + 1, -0.5, 0.5, roof, roof + ch, 'brick'); b.top(s, s + 1, -0.5, 0.5, roof + ch, { verbs: ['perch'] }); for (const [axis, e, nn, lo, hi] of [['s', s, -1, -0.5, 0.5], ['s', s + 1, 1, -0.5, 0.5], ['t', -0.5, -1, s, s + 1], ['t', 0.5, 1, s, s + 1]]) b.lip(axis, e, nn, lo, hi, roof + ch, roof); b.parts.push({ k: 'smoke', p: [s + 0.5, roof + ch, 0] }); }
-    // the fire escape on the +t face: landings at each floor, ladders between them beside the landings' ends
-    const f0 = 3, f1 = sn(Math.min(L - 3, f0 + 3.5));
+    // the fire escape on the +t face: landings at each floor, each flight up the end of the landing it tops out on (the
+    // last up the wall to the roof), its foot on the one below, which runs on past that end
+    const f0 = 3, f1 = sn(Math.min(L - 3, f0 + 3.5)), end = (k) => (k % 2 ? f1 : f0);
     for (let k = 1; k <= n; k++) {
-      const y = k * sh;
-      if (k < n) { b.c(f0, f1, hw, hw + 1, y - YL, y, 'iron'); b.top(f0, f1, hw, hw + 1, y, { rest: false, verbs: ['rest', 'F'] }); }
-      const at = k % 2 ? f1 + 0.25 : f0 - 0.75, y0 = (k - 1) * sh + (k === 1 ? 0.5 : 0.1);
-      b.ladder('t', hw, 1, at, at + 0.5, y0, y + (k === n ? 0.5 : 0));
+      const y = k * sh, E = end(k), y0 = (k - 1) * sh + (k === 1 ? 0.5 : 0.1);
+      if (k < n) {
+        const a = end(k + 1) === f0 ? f0 - 1 : f0, z = end(k + 1) === f1 ? f1 + 1 : f1;
+        b.c(a, z, hw, hw + 1, y - YL, y, 'iron'); b.top(a, z, hw, hw + 1, y, { rest: false, verbs: ['rest', 'F'] });
+        b.ladder('s', E, E === f1 ? 1 : -1, hw + 0.25, hw + 0.75, y0, y + PITCH, { bare: true, top: y });
+      } else { const at = E === f1 ? f1 + 0.25 : f0 - 0.75; b.ladder('t', hw, 1, at, at + 0.5, y0, y + 0.5); }
     }
     b.wall('s', 0, -1, -hw, hw, 0, roof, { verbs: ['WR', 'K'] }); b.wall('s', L, 1, -hw, hw, 0, roof, { verbs: ['WR', 'K'] });
   };
@@ -8401,7 +8404,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
     // (out of the swim: rungs up the step where the flooded mouth ends)
     const [lx, lz] = F.at(s0 + 7, lane);
-    for (let y = -0.3; y < 0.5 + PITCH; y += PITCH) { const R = F.rect(s0 + 6.93, s0 + 7, lane - 0.3, lane + 0.3); B.thin([R.x0, qy(y) - 0.05, R.z0, R.x1, qy(y), R.z1], 'rung'); }
+    for (let y = -0.3; y < 0.5 + PITCH; y += PITCH) { const R = F.rect(s0 + 6.88, s0 + 6.98, lane - 0.3, lane + 0.3); B.thin([R.x0, qy(y) - 0.05, R.z0, R.x1, qy(y), R.z1], 'rung'); }
     B.prop({ type: 'lamp', x: lx, y: 2.6, z: lz, s: 1.6 });
     for (let s = s0 + 23; s < s1 - 4; s += 16) { const [x, z] = F.at(s, lane); B.prop({ type: 'lamp', x, y: 2.6, z, s: 1.2 }); }
     // the cave as carved: every open cell air (its pools are dry above the sea; at the sea's level they are the sea)
@@ -8420,7 +8423,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     for (const e of net.edges) {
       if (e.shaft) {
         const sh = e.shaft, nxr = 1, wx = sh.x + (sh.r - 0.05) * nxr;
-        for (let y = sh.y0 + PITCH; y <= sh.y1 + 0.75; y += PITCH) B.thin([wx - 0.07, qy(y) - 0.05, sh.z - 0.3, wx, qy(y), sh.z + 0.3], 'rung');
+        for (let y = sh.y0 + PITCH; y <= sh.y1 + 0.75; y += PITCH) B.thin([wx - 0.1, qy(y) - 0.05, sh.z - 0.3, wx, qy(y), sh.z + 0.3], 'rung');
       }
       if (e.gap) {
         const [a, b] = [e.gap.from, e.gap.to], y = a[1] + 2.0, minx = Math.min(a[0], b[0]) - 0.03, maxx = Math.max(a[0], b[0]) + 0.03, minz = Math.min(a[2], b[2]) - 0.03, maxz = Math.max(a[2], b[2]) + 0.03;
@@ -9514,7 +9517,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const ladder = (Fr, y) => {
       const foot = Fr.box(-0.75, -0.25, -0.25, 0.25, 0, 0), fy = under(foot);
       if (!isFinite(fy) || y - fy < 2.75 || open(foot[0], foot[2]) || open(foot[3], foot[5])) return false;
-      for (let h = y - PITCH; h >= fy + 0.6; h -= PITCH) m.boxes.push({ a: Fr.box(-0.07, 0, -0.3, 0.3, sy(h) - 0.05, sy(h)), kind: 'thin', role: 'rung' });
+      for (let h = y - PITCH; h >= fy + 0.6; h -= PITCH) m.boxes.push({ a: Fr.box(-P.RUNG[1], -P.RUNG[0], -0.3, 0.3, sy(h) - 0.05, sy(h)), kind: 'thin', role: 'rung' });
       m.exits.push({ kind: 'ladder', a: Fr.box(-0.5, 0, -0.5, 0.5, fy, y), mark: 'lamp' });
       return true;
     };
@@ -10352,7 +10355,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // the Iron works on the network's edges
   function works(net, r, vol) {
     const W = { rungs: [], rails: [], bars: [], wagons: [], lamps: [], pools: [], beams: [], posts: [], head: 2 }, open = (x, y, z) => !vol || vol.at(x, y, z) !== C.ROCK;
-    const rung = (x, y, z, ax, k) => W.rungs.push(ax ? [x - 0.3, y - 0.05, z - 0.07 * k, x + 0.3, y, z] : [x - 0.07 * k, y - 0.05, z - 0.3, x, y, z + 0.3]);
+    const rung = (x, y, z, ax, k) => W.rungs.push(ax ? [x - 0.3, y - 0.05, Math.min(z, z - 0.1 * k), x + 0.3, y, Math.max(z, z - 0.1 * k)] : [Math.min(x, x - 0.1 * k), y - 0.05, z - 0.3, Math.max(x, x - 0.1 * k), y, z + 0.3]);
     for (const e of net.edges) {
       // (a ladderway up the wall of each shaft: rungs at PITCH from a reach off its floor to its lip; the entry shaft's
       // also has the cage's two guide rails, bars to hold all the way down)
@@ -10368,7 +10371,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         let ytop = foot;
         for (let y = foot + 1.5; y <= sh.y1 + 1.45; y += PITCH) { rung(x, sy(y), z, ax, k); ytop = sy(y); }
         // (the ladderway's stiles either side of its rungs, timber)
-        for (const s of [-1, 1]) W.beams.push(ax ? [x + s * 0.33 - 0.04, foot + 0.5, z - 0.07 * k - 0.02, x + s * 0.33 + 0.04, ytop + 0.6, z + 0.02] : [x - 0.07 * k - 0.02, foot + 0.5, z + s * 0.33 - 0.04, x + 0.02, ytop + 0.6, z + s * 0.33 + 0.04]);
+        for (const s of [-1, 1]) W.beams.push(ax ? [x + s * 0.33 - 0.04, foot + 0.5, z - 0.1 * k - 0.02, x + s * 0.33 + 0.04, ytop + 0.6, z + 0.02] : [x - 0.1 * k - 0.02, foot + 0.5, z + s * 0.33 - 0.04, x + 0.02, ytop + 0.6, z + s * 0.33 + 0.04]);
         if (e.port) {
           for (const s of [-1, 1]) W.rails.push([sh.x + (ax ? s * 0.6 : -k * 0.6) - 0.03, sh.y0 + 0.5, sh.z + (ax ? -k * 0.6 : s * 0.6) - 0.03, sh.x + (ax ? s * 0.6 : -k * 0.6) + 0.03, sh.y1 + 2, sh.z + (ax ? -k * 0.6 : s * 0.6) + 0.03]);
           // (the cage's guides held to the far wall by buntons every three metres)
@@ -11045,6 +11048,18 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
   const WHY = {}, why = (k, o) => { WHY[k] = (WHY[k] || 0) + 1; return Object.assign({ why: k }, o); };
   const gmax = (G, a) => { let g = -1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.max(g, G(x, z)); return g; };
+  // the face of the way in's first top its ladder goes down: the one over the highest ground (the back first), never the
+  // one the way leaves by; and that ground, at its foot
+  const inFace = (G, pin) => {
+    const a = pin.m.boxes[0].a, d = pin.m.F.d, cx = (a[0] + a[3]) / 2, cz = (a[2] + a[5]) / 2, fs = [[a[0], cz, -1, 0], [a[3], cz, 1, 0], [cx, a[2], 0, -1], [cx, a[5], 0, 1]];
+    let best = null;
+    for (const [x, z, nx, nz] of fs.sort((p, q) => p[2] * d[0] + p[3] * d[1] - (q[2] * d[0] + q[3] * d[1]))) {
+      if (nx * d[0] + nz * d[1] > 0.5) continue;
+      const g = Math.max(...[-0.3, 0.3].map((k) => G(x + nx * 0.6 - nz * k, z + nz * 0.6 + nx * k)));
+      if (!best || g > best.g + 0.25) best = { F: P.frame([x, z], [nx, nz]), g };
+    }
+    return best;
+  };
   // whether the crux is seen from the rest before it (else the way in): its take-off or its landing, a body's height
   // over it, past every other top of the way
   function previewed(rt) {
@@ -11117,7 +11132,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const cs = clip(p.F.box(0, s1 + 1.5, sn(t0 - 1.25), sn(t1 + 1.25), p.m.base, yc));
         for (const a of cs) m.boxes.push({ a, kind: 'solid', role: 'catch' });
         const F = P.frame(p.F.at(0, 0), p.F.d), under = (s, t) => { const [x, z] = p.F.at(s, t); return cs.some((q) => x > q[0] && x < q[3] && z > q[2] && z < q[5]); };
-        if (under(0.5, -0.6) && under(0.5, 0.6)) for (let y = y0 - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
+        if (under(0.5, -0.6) && under(0.5, 0.6)) for (let y = y0 - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
       }
       // (aprons: round every top but the crux's landing, as far under it)
       if ((APRONS || (route.padAprons && p.role !== 'commit' && p.role !== 'out')) && !cruxIds.has(p.id)) for (const b of p.m.boxes) {
@@ -11131,7 +11146,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           const ok = (u, v) => pieces.some((q) => u > q[0] + 0.25 && u < q[3] - 0.25 && v > q[2] + 0.25 && v < q[5] - 0.25);
           if (!ok(fx + nz * 0.6, fz + nx * 0.6) || !ok(fx - nz * 0.6, fz - nx * 0.6)) continue;
           const F = P.frame([x, z], [nx, nz]);
-          for (let y = a[4] - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
+          for (let y = a[4] - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
         }
       }
       if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), of: p, lane: p.lane, id: p.id + 'c' });
@@ -11250,9 +11265,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // (the ladder to the way in, from the lane)
     const pin = route.parts.find((p) => p.role === 'in');
     if (pin) {
-      const a = pin.m.boxes[0].a, g = gmax(G, a), F0 = P.frame(pin.m.F.at(-(pin.len || 5), 0), [-pin.m.F.d[0], -pin.m.F.d[1]]);
-      if (a[4] - g > 0.75) for (let y = a[4] - PITCH; y >= g + 0.3; y -= PITCH) m.boxes.push({ a: F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
-      if (g - a[4] > 0.75) { const F1 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d); for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) m.boxes.push({ a: F1.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' }); }
+      const a = pin.m.boxes[0].a, g = gmax(G, a), f = inFace(G, pin);
+      if (g - a[4] > 0.75) { const F1 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d); for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) m.boxes.push({ a: F1.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' }); }
+      else if (a[4] - f.g > 0.75) for (let y = a[4] - PITCH; y >= f.g + 0.3; y -= PITCH) m.boxes.push({ a: f.F.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
     }
     route.ground = { x0: X0, z0: Z0, nx, nz, C, H, pit, fence };
     return { kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), id: 'ground' };
@@ -11658,11 +11673,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const a = pin.m.boxes[0].a, Fp = P.frame(pin.F ? pin.F.at(0, 0) : [a[0], a[2]], pin.F ? pin.F.d : F.a), g = gmax(ground, a);
       if (g - a[4] > 0.75) {
         const F0 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d);
-        for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) B.thin(F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
-      } else if (a[4] - g > 0.75) {
-        const F0 = P.frame(pin.m.F.at(-(pin.len || 5), 0), [-pin.m.F.d[0], -pin.m.F.d[1]]);
-        for (let y = a[4] - PITCH; y >= g + 0.3; y -= PITCH) B.thin(F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
-        for (const k of [-0.35, 0.3]) B.thin(F0.box(0, 0.07, k, k + 0.05, qy(g), a[4] - 0.5), 'rung');
+        for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) B.thin(F0.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
+      } else if (a[4] - inFace(ground, pin).g > 0.75) {
+        const { F: F0, g: gf } = inFace(ground, pin);
+        for (let y = a[4] - PITCH; y >= gf + 0.3; y -= PITCH) B.thin(F0.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
+        for (const k of [-0.35, 0.3]) B.thin(F0.box(...P.RUNG, k, k + 0.05, qy(gf), a[4] - 0.5), 'rung');
         void Fp;
       }
     }
@@ -16848,7 +16863,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 11;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 12;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
