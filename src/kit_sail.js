@@ -84,7 +84,7 @@
   // masting sheers: two great spars lashed at the head, leaning out over the water from a stone pier, guyed back
   K.sheerlegs = (b) => {
     const r = b.r, P = b.P, H = qy(P.H || r.range(20, 28)), lean = sn(Math.min((P.J || 20) * 0.35, H * 0.3)), W = sn(H * 0.2);
-    b.c(-H * 0.45 - 1, lean + 3, -W - 2, W + 2, 0, 1.5, 'stone');
+    b.c(sn(-H * 0.45) - 1, lean + 3, -W - 2, W + 2, 0, 1.5, 'stone');
     for (const k of [-1, 1]) leg(b, [0, 1.5, k * W], [lean, H, k * 0.4], 0.7);
     b.x(lean - 0.4, lean + 0.4, -1.2, 1.2, H - 0.6, H + 0.2, 'beam', 0, 'iron');
     b.pole([lean, H, 0], [sn(-H * 0.45), 1.5, 0], 0.04, 'rope'); b.pole([lean, H, 0], [sn(-H * 0.45), 1.5, -W], 0.03, 'rope'); b.pole([lean, H, 0], [sn(-H * 0.45), 1.5, W], 0.03, 'rope');
@@ -101,11 +101,46 @@
     b.c(-2, 2, -2, 2, 2, hh, 'iron');
     for (let y = 3; y < hh - 1; y += 2.5) for (const t of [-2, 1.5]) b.c(-0.5, 0.5, t, t + XZ, y, y + 1, 'glass');
     SH.roof(b, -2.5, 2.5, 0, 2.5, hh, 0.75, 'slate');
-    for (const k of [-1, 1]) SH.wheel(b, 0, 2 + R + 0.25, R, XZ, k < 0 ? -2 - 0.75 : 2.25, k < 0 ? -2.25 : 2.75, 'yellow');
+    for (const k of [-1, 1]) SH.wheel(b, 0, 2 + R + 0.25, R, XZ, k < 0 ? -3 : 2.5, k < 0 ? -2.5 : 3, 'yellow');
     b.x(-0.35, 0.35, -0.35, 0.35, hh, H, 'post', 0, 'iron');
     SH.slant(b, 0.5, J, -0.3, 0.3, (s) => hh + 0.5 + ((H - hh - 0.5) * (s - 0.5)) / (J - 0.5), 0.6, 'wood');
     b.pole([0, H, 0], [J, H, 0], 0.03, 'rope'); b.pole([J, H - 0.2, 0], [J, 3.5, 0], 0.025, 'rope'); b.pbox(J - 0.3, J + 0.3, -0.3, 0.3, 3, 3.5, 'wood');
     b.lamp(J - 0.3, H + 0.3, 0, 'oil');
+  };
+  // a harbour crane: a stone tower, the timber wheelhouse on it with a treadwheel either side, a slated roof, and its
+  // jib held out level over the water from a king post, a counterweight of stone behind
+  K.cranetower = (b) => {
+    const r = b.r, P = b.P, H0 = qy((P.H || r.range(18, 24)) * 1.25), J = sn(Math.min(P.J || 18, H0)), base = qy(H0 * 0.7), top = qy(H0 * 0.9), R = qy(Math.min(2.25, (top - base) * 0.42));
+    b.c(-1, 1, -1, 1, 0, base, 'stone');
+    for (let y = 3; y < base - 1.5; y += 3) b.c(-0.5, 0, -1, -0.5, y, y + 1.25, 'glass');
+    b.c(-2.5, 2.5, -2.5, 2.5, base, base + 0.5, 'stone');
+    for (const k of [-1, 1]) { b.pole([0, base * 0.7, k * 0.9], [0, base, k * 2.2], 0.15, 'wood'); b.pole([k * 0.9, base * 0.7, 0], [k * 2.2, base, 0], 0.15, 'wood'); }
+    b.c(-2.5, 2.5, -1.5, 1.5, base + 0.5, top, 'iron');
+    for (const [t0, t1] of [[-2, -1.5], [1.5, 2]]) SH.wheel(b, 0, base + 0.75 + R, R, XZ, t0, t1, 'yellow');
+    const H = SH.roof(b, -3, 3, 0, 2.5, top, 0.25, 'slate');
+    b.pole([0, H - 1, 0], [0, H + 2, 0], 0.2, 'wood');
+    b.x(2, J, -0.35, 0.35, H - 1.2, H - 0.5, 'beam', 0, 'iron'); b.x(-6, -2, -0.35, 0.35, H - 1.2, H - 0.5, 'beam', 0, 'iron');
+    b.c(-6, -4, -1, 1, H - 2.75, H - 1.25, 'stone');
+    b.pole([0, H + 2, 0], [J, H - 0.5, 0], 0.035, 'rope'); b.pole([0, H + 2, 0], [-5.5, H - 0.5, 0], 0.035, 'rope');
+    b.pole([J - 0.4, H - 1.2, 0], [J - 0.4, 3.5, 0], 0.025, 'rope'); b.pbox(J - 0.75, J - 0.05, -0.35, 0.35, 3, 3.5, 'wood');
+    b.lamp(J - 0.4, H - 0.2, 0, 'oil');
+  };
+  // a staithe: a high timber jetty on trestles out over the water, a long shed on its deck over the rails for the
+  // chaldrons, a shoot down off its end into the hold of a ship under it
+  K.staithe = (b) => {
+    const r = b.r, P = b.P, H = qy(P.H || r.range(13, 16)), L = sn((P.span || r.range(16, 22)) + (P.over || 3)), t0 = -sn(L / 2), t1 = t0 + L;
+    b.c(-4, 4, t0, t1, H - 0.5, H, 'deck');
+    const bay = (L - 0.5) / Math.max(1, Math.round((L - 0.5) / 7));
+    for (let t = t0; t <= t1 - 0.5 + 1e-6; t += bay) {
+      const u = sn(t);
+      for (const s of [-4, 3.5]) b.x(s, s + 0.5, u, u + 0.5, 0, H - 0.5, 'post', 0, 'iron');
+      b.pole([-4, H * 0.45, u + 0.25], [4, H * 0.45, u + 0.25], 0.12, 'wood');
+      if (u + bay <= t1) for (const s of [-4.02, 4.02]) b.pole([s, 0.5, u + 0.25], [s, H * 0.45, u + bay + 0.25], 0.06, 'wood');
+    }
+    for (const s of [-0.8, 0.8]) b.pole([s, H + 0.05, t0], [s, H + 0.05, t1], 0.05, 'iron');
+    b.parts.push({ k: 'obox', p: [0, H - 2.6, t1 + 2.2], u: [0, -0.77, 0.64], v: [1, 0, 0], hu: 3, hv: 0.5, th: 0.15, m: 'wood' });
+    b.c(-1, 1, t0 + 1, t1 - 3, H, H + 1.5, 'iron'); b.c(-1.5, 1.5, t0 + 0.5, t1 - 2.5, H + 1.5, H + 2, 'slate');
+    b.lamp(1.5, H + 1.5, t1 - 0.5, 'oil');
   };
   // a guyed derrick: a mast of timber on a stone footing, its boom raised over the work, guys to the four quarters
   K.derrick = (b) => {
@@ -123,7 +158,7 @@
     const r = b.r, P = b.P, H = qy(P.H || r.range(11, 16)), R0 = P.R ? Math.min(P.R, 4) : r.pick([3, 3.5]), R1 = R0 - 1, S = sn(Math.min(H - 1.5, H * 0.75 + 2));
     SH.round(b, 0, 0, (y) => R0 - ((R0 - R1) * y) / H, 0, H, (y) => (y < 1.25 ? 'stone' : 'lime'));
     b.c(R0 - 0.5, R0, -0.5, 0.5, 0, 2.25, 'black');
-    for (let y = 4, k = 0; y < H - 2; y += 3.5, k++) { const t = k % 2 ? -R1 - 0.25 : R1 - 0.25; b.c(-0.25, 0.25, t, t + XZ, y, y + 1, 'glass'); }
+    for (let y = 4, k = 0; y < H - 2; y += 3.5, k++) { const w = Math.floor((R0 - ((R0 - R1) * y) / H) / XZ + 0.5) * XZ, t = k % 2 ? -w : w - XZ; b.c(0, XZ, t, t + XZ, y, y + 1, 'glass'); }
     SH.round(b, 0, 0, (y) => Math.max(0.5, R1 + 0.5 - (y - H) * 0.55), H, H + 2.5, 'iron');
     const fs = R1 + 1, cy = qy(H + 1.25);
     b.x(fs - 0.2, fs + 0.4, -0.3, 0.3, cy - S, cy + S, 'beam', 0, 'iron');
@@ -142,7 +177,7 @@
     for (const k of [-1, 1]) for (const j of [-1, 1]) leg(b, [k * ws, 0, j * wt], [k * 0.75, H, j * 0.6], 0.6);
     b.x(-1.25, 1.25, -1, 1, H, H + 0.5, 'beam', 0, 'iron');
     for (const y of [H * 0.4]) b.x(-2, 2, -0.2, 0.2, y, y + 0.4, 'beam', 0, 'iron');
-    SH.wheel(b, 0, qy(H + 2), 1.5, XZ, -0.25, 0.25, 'yellow');
+    SH.wheel(b, 0, qy(H + 2), 1.5, XZ, -0.5, 0.5, 'yellow');
     const wc = -sn(H * 0.75), wr = 3;
     b.c(wc - 5.5, wc + 5.5, -5.5, 5.5, 0, 0.25, 'deck');
     for (const [s, t] of [[-wr, -wr], [wr - 0.5, -wr], [-wr, wr - 0.5], [wr - 0.5, wr - 0.5]]) b.x(wc + s, wc + s + 0.5, t, t + 0.5, 0.25, 4, 'post', 0, 'iron');
@@ -154,8 +189,8 @@
 
   // the yards' and the hills' landmarks in Sail: Iron's anchors where the Sail town had them too, the rest its own
   const ANCHOR = {
-    'container-gantry': { kind: 'treadwheel', P: { H: 18, span: 14 }, fit: { H: [1, 'y'] } },
-    hammerhead: { kind: 'sheerlegs', P: { H: 28, J: 22 }, fit: { H: [1, 'y'] } },
+    'container-gantry': { kind: 'staithe', P: { H: 16, span: 18, over: 4 }, fit: { H: [1, 'y'] } },
+    hammerhead: { kind: 'cranetower', P: { H: 24, J: 20 }, fit: { H: [1, 'y'] } },
     'iron-headframe': { kind: 'derrick', P: { H: 22, J: 18 }, fit: { H: [1, 'y'], J: [0, 's'] } },
     'steam-crane': { kind: 'derrick', P: { H: 15, J: 14 }, fit: { J: [0, 's'] } },
     'chute-gantry': { kind: 'derrick', P: { H: 16, J: 16 }, fit: { J: [0, 's'] } },
@@ -163,7 +198,7 @@
     'mill-chimney': { kind: 'windmill', P: { H: 18 }, fit: { H: [1, 'y'] } },
     drum: { kind: 'windmill', P: { H: 10, R: 3 } },
   };
-  const SWAP = { hammerhead: 'sheerlegs', gantry: 'treadwheel', steamcrane: 'derrick', headframe: 'whim', windinghouse: 'windmill', chimney: 'windmill' };
+  const SWAP = { hammerhead: 'cranetower', gantry: 'staithe', steamcrane: 'derrick', headframe: 'whim', windinghouse: 'windmill', chimney: 'windmill' };
   const COUNT = new Set(['bays', 'lifts', 'n']);
   function build(kind, seed, P, want, prof) { return sail(KI.build(prof === 'mark' && SWAP[kind] ? SWAP[kind] : kind, seed, P, want)); }
   function anchor(plannerKind, seed, size) {
@@ -181,13 +216,15 @@
   }
 
   // ------------------------------------------------------------ a zone kit (Iron's, or a place's own) in Sail
+  // (out of the town, its brick is the hills' own dry stone)
+  const BRICK = PA.cell ? [0, 1, 2, 4, 5, 6].map((t) => PA.cell('brick', t)) : [], DRY = PA.cell ? PA.cell('brick', 3) : 0, stone = (v) => (BRICK.includes(v) ? DRY : v);
   const wrapped = new WeakMap();
   function wrap(K0, place) {
     if (!K0 || K0.greybox) return K0;
     if (wrapped.has(K0)) return wrapped.get(K0);
-    const objects = {};
-    for (const [k, T] of Object.entries(K0.objects || {})) objects[k] = Object.assign({}, T, { claims: (lane, i, r) => { const c = T.claims(lane, i, r); return c && Object.assign({}, c, { build: (x) => { const o = c.build(x); return Object.assign({}, o, { props: (o.props || []).map(calm).filter(Boolean) }); } }); } });
-    const W = { objects, weight: K0.weight, sail: true, dress: (ctx) => { if (K0.dress) K0.dress(Object.assign({}, ctx, { prop: (p) => { const q = calm(p); if (q) ctx.prop(q); } })); void place; } };
+    const objects = {}, st = place === 'line' ? (v) => v : stone, pv = (e) => Object.assign({}, e, e.v !== undefined ? { v: st(e.v) } : {}, e.top !== undefined ? { top: st(e.top) } : {}, e.parts ? { parts: e.parts.map((q) => (q.length > 6 ? q.slice(0, 6).concat([st(q[6])]) : q)) } : {});
+    for (const [k, T] of Object.entries(K0.objects || {})) objects[k] = Object.assign({}, T, { claims: (lane, i, r) => { const c = T.claims(lane, i, r); return c && Object.assign({}, c, { build: (x) => { const o = c.build(x); return Object.assign({}, o, { cells: (o.cells || []).map(pv), paint: (o.paint || []).map(pv), props: (o.props || []).map(calm).filter(Boolean) }); } }); } });
+    const W = { objects, weight: K0.weight, sail: true, dress: (ctx) => { if (K0.dress) K0.dress(Object.assign({}, ctx, { put: (a, v, sl) => ctx.put(a, st(v), sl), prop: (p) => { const q = calm(p); if (q) ctx.prop(q); } })); } };
     wrapped.set(K0, W);
     return W;
   }

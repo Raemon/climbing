@@ -7,7 +7,7 @@
   const { clamp, lerp, smoothstep } = PA;
   const TILE = 16, RW = 24, RH = 48, DL = 0.08;
   const D2R = Math.PI / 180;
-  const TONES = { iron: [0.2, 0.19, 0.19], brick: [0.33, 0.2, 0.16], plate: [0.36, 0.25, 0.19], soot: [0.13, 0.12, 0.12] };
+  const TONES = { iron: [0.2, 0.19, 0.19], brick: [0.33, 0.2, 0.16], plate: [0.36, 0.25, 0.19], soot: [0.13, 0.12, 0.12], slate: [0.16, 0.17, 0.18] };
 
   // the shape of each class, in its own frame: u across the view, v along it (toward the fork, negative), y up.
   // [u0, y0, v0, u1, y1, v1, m]
@@ -43,6 +43,34 @@
       return out;
     },
   };
+  // the same classes as the Sail town had them: the chapel's bell tower, the chapel, a treadwheel crane
+  const SHAPES_S = {
+    'tall-thin': (r, h) => {
+      const H = h, s = 1.7, b = H * 0.68, e = H * 0.8;
+      // a bell tower: a plinth, the limewashed shaft, the belfry open on its four sides about the Bell, a slated spire
+      const out = [[-2.6, 0, -2.6, 2.6, 2.2, 2.6, 'soot'], [-s, 2.2, -s, s, b, s, 'brick'], [-s - 0.3, b, -s - 0.3, s + 0.3, b + 0.5, s + 0.3, 'soot']];
+      for (const u of [-1, 1]) for (const v of [-1, 1]) out.push([u * s - 0.35, b + 0.5, v * s - 0.35, u * s + 0.35, e, v * s + 0.35, 'soot']);
+      out.push([-s - 0.3, e, -s - 0.3, s + 0.3, e + 0.5, s + 0.3, 'soot']);
+      for (let k = 0, w = s + 0.1; w > 0.3; k++, w -= 0.45) out.push([-w, e + 0.5 + ((H - e - 0.5) * k) / 5, -w, w, e + 0.5 + ((H - e - 0.5) * (k + 1)) / 5, w, 'slate']);
+      out.push([-0.2, H, -0.2, 0.2, H + 2.5, 0.2, 'iron'], [-0.8, H + 1.5, -0.15, 0.8, H + 1.8, 0.15, 'iron']);
+      return out;
+    },
+    chapel: (r, h) => {
+      const L = lerp(13, 16, r.next()), D = 4.5, w = h - 2.2, out = [];
+      // the chapel: rubble walls under a slated roof in courses (its bell hangs in the bell tower)
+      out.push([-L, 0, -D, L, w, -D + 0.8, 'soot'], [-L, 0, D - 0.8, L, w, D, 'soot'], [-L, 0, -D, -L + 0.8, w, D, 'soot'], [L - 0.8, 0, -D, L, w, D, 'soot']);
+      for (let k = 0; k < 4; k++) out.push([-L - 0.4, w + k * 0.55, -D - 0.4 + k * 1.2, L + 0.4, w + (k + 1) * 0.55, D + 0.4 - k * 1.2, 'slate']);
+      return out;
+    },
+    'arm-horizontal': (r, h) => {
+      const J = lerp(15, 19, r.next()), y = h, out = [[-2, 0, -2, 2, 1.4, 2, 'soot'], [-0.7, 1.4, -0.7, 0.7, y, 0.7, 'iron']];
+      // a treadwheel crane of timber: its post on a stone foot, the boarded wheelhouse at its head, the jib out, the fall
+      out.push([-2.6, y - 4.4, -2.2, 1.4, y - 1, 2.2, 'iron'], [-3, y - 1, -2.6, 1.8, y - 0.4, 2.6, 'slate']);
+      out.push([1.4, y - 1, -0.4, J, y, 0.4, 'iron'], [-0.4, y, -0.4, 0.4, y + 3, 0.4, 'iron'], [J - 1.8, y - 7, -0.15, J - 1.5, y - 1, 0.15, 'iron'], [J - 2.3, y - 8, -0.6, J - 1, y - 7, 0.6, 'iron']);
+      return out;
+    },
+  };
+  const GLOW_S = { 'tall-thin': (h) => ({ y: h * 0.8 - 0.4, u: 0, light: 'oil', s: 0.9 }), 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'oil', s: 1.6 }) };
   const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }), tip: (h) => ({ y: h - 2.6, u: 0, light: 'oil', s: 0.9 }) };
   const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null, tip: () => null };
 
@@ -64,7 +92,7 @@
       return { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows: A.glows || [], smoke: A.smoke || [], forks: A.forks || [], section: A.section };
     }
     if (A.kinds) return fromKit(A, era);
-    const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), shp = (SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
+    const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), sail = era === 'S', sk = sail && SHAPES_S[A.zone === 'chapel' ? 'chapel' : A.cls] ? (A.zone === 'chapel' ? 'chapel' : A.cls) : null, shp = (SHAPES_S[sk] || SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
     const toW = (u, v) => (ax ? [A.x + v, A.z + u * f] : [A.x + u * f, A.z + v]);
     const solids = [];
     let jib = 0;
@@ -75,7 +103,7 @@
       jib = Math.max(jib, s[3]);
     }
     const top = Math.max(...solids.map((s) => s.a[4]));
-    const none = () => null, gl = A.glow === false ? null : (GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
+    const none = () => null, gl = A.glow === false ? null : (GLOW_S[sk] || GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false || sk ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
     const glows = [], smoke = [];
     if (gl) { const [x, z] = toW(gl.u === 'jib' ? jib - 0.4 : gl.u, 0); glows.push({ x, y: A.y + gl.y, z, light: A.glow || gl.light, s: gl.s }); }
     if (sm) { const [x, z] = toW(sm.u, 0); smoke.push({ x, y: A.y + sm.y, z }); }

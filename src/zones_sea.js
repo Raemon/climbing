@@ -220,7 +220,7 @@
   function solidsOf(o, Fo) {
     const occ = new Map(), mat = { stone: 'soot', oxide: 'plate', brick: 'brick', yellow: 'plate' };
     for (const b of o.boxes) {
-      if (b.k !== 'c' || b.y1 <= 0) continue;
+      if ((b.k !== 'c' && !(o.sailed && b.k === 'x')) || b.y1 <= 0) continue;
       const R = Fo.rect(b.s0, b.s1, b.t0, b.t1);
       for (let x = Math.floor(R.x0); x < Math.ceil(R.x1); x++) for (let z = Math.floor(R.z0); z < Math.ceil(R.z1); z++) for (let y = Math.max(0, Math.floor(Fo.y + b.y0)); y < Math.ceil(Fo.y + b.y1); y++) occ.set(x + ',' + z + ',' + y, mat[b.m] || 'iron');
     }

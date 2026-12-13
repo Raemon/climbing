@@ -97,6 +97,7 @@
     // the yard: stone setts on a fill, the hill over it cut back
     B.put([x - 11, y - 6, z - 11, x + 11, y, z + 11], cell('plate', 4));
     B.put([x - 11, y, z - 11, x + 11, y + 8, z + 11], AIR);
+    if (B.sail) return sailFold(B, x, y, z, r);
     // the turntable: a pit a metre and a quarter deep, its deck turned in it
     B.put([x - 4, y - 1.25, z - 4, x + 4, y, z + 4], AIR);
     B.put([x - 3.5, y - 1.25, z - 0.75, x + 3.5, y - 0.75, z + 0.75], cell('iron', 0));
@@ -115,6 +116,28 @@
     B.prop(Object.assign({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2 }, B.ruin ? { light: 'tended' } : {}));
     B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
     void g; void r;
+  }
+
+  // the Fold in Sail: a sheepfold of dry stone where the turntable will be, open on all four sides, sheep in it; a
+  // shepherd's bothy of rubble under slate where the engine shed will stand; a flagstaff and its oil lamp
+  function sailFold(B, x, y, z, r) {
+    const dry = cell('brick', 3);
+    for (const [a, b] of [[-4.5, -1], [1, 4.5]]) { B.put([x + a, y, z - 4.5, x + b, y + 0.75, z - 4], dry); B.put([x + a, y, z + 4, x + b, y + 0.75, z + 4.5], dry); B.put([x - 4.5, y, z + a, x - 4, y + 0.75, z + b], dry); B.put([x + 4, y, z + a, x + 4.5, y + 0.75, z + b], dry); }
+    for (let k = 0; k < 7; k++) {
+      const sx = x + r.range(-3.2, 3.2), sz = z + r.range(-3.2, 3.2), a = r.range(0, 6.283), c = Math.cos(a), s = Math.sin(a);
+      B.prop({ type: 'bits', x: sx, y, z: sz, settle: false, parts: [{ k: 'rock', a: [-0.35, 0.3, -0.35], b: [0.35, 0.8, 0.35], m: 'bone' }, { k: 'rock', a: [c * 0.4 - 0.12, 0.55, s * 0.4 - 0.12], b: [c * 0.4 + 0.12, 0.85, s * 0.4 + 0.12], m: 'char' }, ...[[-0.2, -0.2], [0.2, 0.2], [-0.2, 0.2], [0.2, -0.2]].map(([u, v]) => ({ k: 'pole', a: [u, 0, v], b: [u, 0.35, v], r: 0.04, m: 'char' }))] });
+    }
+    const s0 = x + 5, s1 = x + 11, t0 = z - 9, t1 = z + 3;
+    B.put([s0, y, t0, s1, y + 3.5, t1], dry);
+    B.put([s0, y, z - 3, s0 + 0.5, y + 2.25, z - 1.5], cell('iron', 6));
+    for (let t = t0 + 2; t + 1 < t1; t += 4) B.put([s0, y + 1.25, t, s0 + 0.5, y + 2, t + 0.5], cell('glass', 0));
+    for (let k = 0; k < 6; k++) B.put([s0 - 0.5 + k * 0.5, y + 3.5 + k * 0.5, t0 - 0.5, s1 + 0.5 - k * 0.5, y + 4 + k * 0.5, t1 + 0.5], cell('iron', 4));
+    B.put([s1 - 1.5, y + 3.5, t1 - 2, s1 - 0.5, y + 7.5, t1 - 1], dry);
+    B.prop({ type: 'smoke', x: s1 - 1, y: y + 7.5, z: t1 - 1.5, h: 9, w: 0.3 });
+    B.put([x - 9, y, z + 8, x - 8.5, y + 9, z + 8.5], cell('iron', 0));
+    B.prop({ type: 'bits', x: x - 8.75, y: y + 8.6, z: z + 8.25, settle: false, parts: [{ k: 'sheet', c: [0.8, 0, 0], u: [1, 0, 0], v: [0, 1, 0], hu: 0.75, hv: 0.45, t: 0.02, m: 'cloth' }] });
+    B.prop({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2, light: 'oil' });
+    B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
   }
 
   // a way up a T1 place, dressed as what it is

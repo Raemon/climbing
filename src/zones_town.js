@@ -652,7 +652,9 @@
       const [x, z] = F.at((a0 + a1) / 2, (b0 + b1) / 2);
       PA.KitRuin.weeds((p) => B.prop(p), x, fl, z, 1.4, h);
     }
-    if (roof === 'pitched') {
+    // (in Sail, most flat roofs slated and pitched instead: the town before tanks and leads)
+    const slated = roof !== 'pitched' && B.sail && L.kind !== 'warehouse' && !types.includes('tank') && (PA.hashInt(Math.round(a0 * 2) * 7919 + Math.round(b0 * 2), 0x5a1) & 3) !== 0, flat = slated ? () => {} : put;
+    if (roof === 'pitched' || slated) {
       const along = a1 - a0 >= b1 - b0, n = Math.floor((along ? b1 - b0 : a1 - a0) / 2 / XZ);
       for (let j = 0; j < n; j++) {
         const y = top + j * YL, d = j * XZ;
@@ -660,16 +662,17 @@
         const nrm = along ? [F.b[0], F.b[1]] : [F.a[0], F.a[1]];
         put(q, cell('iron', 4), j < n - 1 ? nrm : null);
       }
-    } else {
+    }
+    if (roof !== 'pitched') {
       // a parapet round a flat roof, or its leads bare
-      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) put(q, cell('brick', 3));
+      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) flat(q, cell('brick', 3));
       if (types.includes('tank') || (L.kind === 'warehouse' && r.chance(0.4))) { const s = sn(a0 + 1 + r.range(0, Math.max(0, a1 - a0 - 4))), t = sn(b0 + 1 + r.range(0, Math.max(0, b1 - b0 - 4))); put(box(s, s + 2, t, t + 2, top + 1, top + 2.5), cell('plate', 1)); for (const [u, v] of [[s, t], [s + 1.5, t], [s, t + 1.5], [s + 1.5, t + 1.5]]) put(box(u, u + 0.5, v, v + 0.5, top, top + 1), cell('iron', 0)); }
-      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); put(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
+      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); flat(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
     }
     // chimneys, smoking
     const nch = L.kind === 'cottage' ? 1 : L.kind === 'warehouse' ? r.int(0, 1) : r.int(1, 2);
     for (let k = 0; k < nch; k++) {
-      const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' ? 1.75 : 1) + r.range(0, 0.75));
+      const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' || slated ? 1.75 : 1) + r.range(0, 0.75));
       put(box(s, s + 1, t, t + 0.5, top, hh - 0.25), cell('brick', r.int(0, 2))); put(box(s, s + 1, t, t + 0.5, hh - 0.25, hh), cell('brick', 3));
       if (r.chance(0.6)) { const [x, z] = F.at(s + 0.5, t + 0.25); B.prop({ type: 'smoke', x, y: hh, z, h: 9, w: 0.3 }); }
     }
@@ -783,10 +786,12 @@
   const gmin = (G, a) => { let g = 1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.min(g, G(x, z)); return g; };
 
   // a landmark built as it is drawn from afar
-  const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
+  const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3], slate: ['iron', 4] };
   function dressLand(B, L) {
     if (L.kit && PA.KitIron) { const k = L.kit, o = (PA.kitOf ? PA.kitOf(L.era) : PA.KitIron).build(k.kind, k.seed, k.P, undefined, 'mark'); for (const q of L.plinths || []) B.put(q, cell('brick', 3)); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
     for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick)));
+    // (in Sail, the Bell in the bell tower's belfry, on its headstock, its rope down)
+    if (L.era === 'S' && L.cls === 'tall-thin') { const H = L.top - L.y, y = L.y + H * 0.68 + 0.5; L.bell = { x: L.x, y: y + 1.2, z: L.z }; B.prop({ type: 'bits', x: L.x, y, z: L.z, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [-1.4, 2.6, 0], b: [1.4, 2.6, 0], r: 0.12, m: 'wood' }, { k: 'rock', a: [-0.55, 1.1, -0.55], b: [0.55, 2.4, 0.55], m: 'bronze' }, { k: 'rock', a: [-0.75, 1.0, -0.75], b: [0.75, 1.3, 0.75], m: 'bronze' }, { k: 'pole', a: [0, 1.4, 0], b: [0, -H * 0.6, 0], r: 0.02, m: 'rope' }] }); }
     return [];
   }
 
