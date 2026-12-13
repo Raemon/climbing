@@ -667,6 +667,7 @@
   const foldEdges = (f, p) => [foldEdge(f, p), ...AXES.map((d) => foldEdge(f, [f.x + d[0] * 99, 0, f.z + d[1] * 99]))];
   // the ways' line from a (out of it along a.d) to b (into it along -b.d): two metres straight out of each, and between
   // the shortest way on a two-metre grid, round every footprint in keep ([x0, z0, x1, z1]) where it can be, turning seldom
+  const lineBuf = { D: new Float64Array(0), F: new Int32Array(0), d(n) { if (this.D.length < n) this.D = new Float64Array(n); return this.D; }, f(n) { if (this.F.length < n) this.F = new Int32Array(n); return this.F; } };
   function line(a, b, keep) {
     const run = sn(Math.max(2, Math.abs(b.p[1] - a.p[1]) - Math.abs(b.p[0] - a.p[0]) - Math.abs(b.p[2] - a.p[2]) + 6)), A1 = [a.p[0] + a.d[0] * run, a.p[2] + a.d[1] * run], B1 = [b.p[0] + b.d[0] * 2, b.p[2] + b.d[1] * 2], C = 2, M = 40;
     const X0 = Math.min(A1[0], B1[0]) - M, Z0 = Math.min(A1[1], B1[1]) - M, nx = Math.ceil((Math.max(A1[0], B1[0]) + M - X0) / C), nz = Math.ceil((Math.max(A1[1], B1[1]) + M - Z0) / C);
@@ -676,7 +677,7 @@
     // (and clear straight out of each end, ten metres)
     for (const e of [a, b]) for (let s = 0; s <= Math.max(10, run + 2); s += 1) { const i = Math.round((e.p[0] + e.d[0] * s - X0) / C), k = Math.round((e.p[2] + e.d[1] * s - Z0) / C); if (i >= 0 && i < nx && k >= 0 && k < nz) blocked[k * nx + i] = 0; }
     // (states by cell, heading and cells run since the last turn (to two); a step costs a cell, a turn three)
-    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), QK = [], QV = [];
+    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = lineBuf.d(N).fill(Infinity, 0, N), from = lineBuf.f(N).fill(-1, 0, N), QK = [], QV = [];
     const swap = (a, b) => { const k = QK[a], v = QV[a]; QK[a] = QK[b]; QV[a] = QV[b]; QK[b] = k; QV[b] = v; };
     const push = (s, d) => { let i = QK.length; QK.push(d); QV.push(s); while (i) { const p = (i - 1) >> 1; if (QK[p] <= QK[i]) break; swap(p, i); i = p; } };
     const pop = () => { const top = QV[0], lk = QK.pop(), lv = QV.pop(); if (QK.length) { QK[0] = lk; QV[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < QK.length && QK[l] < QK[m]) m = l; if (r < QK.length && QK[r] < QK[m]) m = r; if (m === i) break; swap(m, i); i = m; } } return top; };
