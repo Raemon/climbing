@@ -4091,11 +4091,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   function world(inst) { const it = worldG(inst); for (;;) { const r = it.next(); if (r.done) return r.value; } }
   function* worldG(inst) {
     const W = new PA.World();
-    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' || !!(b.slab && b.slab[2]) });
+    let n = 0;
+    for (const b of inst.boxes) { if (!(++n & 127)) yield; W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' || !!(b.slab && b.slab[2]) }); }
     for (const e of inst.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, slab: e.slab });
     W.water = inst.water === undefined || inst.water === null ? null : { y: inst.water };
     W.killY = W.water ? W.water.y - 8 : -40;
-    let n = 0;
     for (const b of W.boxes) { if (!(++n & 63)) yield; W.addLedges([b]); }
     return W;
   }
@@ -4209,7 +4209,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (const c of this.cells) {
         if (!(++n & 15)) yield;
         if (c.low) continue;
-        for (const [di, dj] of DIRS) {
+        for (let di8 = 0; di8 < 8; di8++) {
+          const [di, dj] = DIRS[di8];
           if (this.col(c.i + di, c.j + dj).some((d) => d.pid === c.pid && Math.abs(d.y - c.y) <= TU.stepH)) continue; // (not a border along this way)
           const step = Math.hypot(di, dj) * C, seen = new Set();
           let run = 0, top = -1e9; // (the run-up behind; the highest thing passed over so far)
@@ -4222,16 +4223,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
               seen.add(d.pid);
               if (top > Math.max(c.y, d.y) + 0.3) continue;
               const gx = di > 0 ? d.b.x0 - c.b.x1 : di < 0 ? c.b.x0 - d.b.x1 : 0, gz = dj > 0 ? d.b.z0 - c.b.z1 : dj < 0 ? c.b.z0 - d.b.z1 : 0;
-              const gap = Math.hypot(Math.max(0, gx), Math.max(0, gz)), kk = c.pid + ',' + d.pid + ',' + di + ',' + dj, o = best.get(kk);
+              const gap = Math.hypot(Math.max(0, gx), Math.max(0, gz)), kk = (c.pid * 1048576 + d.pid) * 8 + di8, o = best.get(kk);
               const r = { c, d, gap, rise: d.y - c.y, run, di, dj };
               if (!o || gap < o[0].gap - 0.05) best.set(kk, [r]);
               else if (gap < o[0].gap + 0.05 && o.length < 12) o.push(r);
             }
             // (a top far overhead is not in the way, unless what it is the top of stands in the jump's way)
-            const arc = this.W.blocked(x - 0.05, c.y + 0.3, z - 0.05, x + 0.05, c.y + TU.standH + 1.25, z + 0.05);
-            for (const d of col) if (d.y < c.y + TU.standH + 1.25 || arc) top = Math.max(top, d.y);
+            const hi = c.y + TU.standH + 1.25, arc = col.some((d) => d.y >= hi) && this.W.blocked(x - 0.05, c.y + 0.3, z - 0.05, x + 0.05, hi, z + 0.05);
+            for (const d of col) if (d.y < hi || arc) top = Math.max(top, d.y);
             // (a wall in the way, not stood on: nothing past it along here)
-            if (this.W.blocked(x - 0.05, c.y + 0.6, z - 0.05, x + 0.05, c.y + TU.standH + 0.5, z + 0.05) && !col.some((d) => d.y < c.y + 4.3)) break;
+            if (!col.some((d) => d.y < c.y + 4.3) && this.W.blocked(x - 0.05, c.y + 0.6, z - 0.05, x + 0.05, c.y + TU.standH + 0.5, z + 0.05)) break;
           }
         }
       }
@@ -8793,6 +8794,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         let at = null;
         for (let it = 0; it < 3; it++) {
           const S0 = streams(seed, spec, 'G', k), rt0 = Gr.embed(derive(spec, S0.derive, pin), spec, S0.embed, new P.Grid(), eo);
+          yield 'fit';
           at = rt0 && spec.fit(rt0, inputs, eo, it);
           if (at && at.rise !== undefined) { pin = at.rise; at = null; continue; }
           break;
@@ -8800,7 +8802,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (!at) { log.push({ k, stage: 'place' }); yield 'place'; continue; }
         Object.assign(eo, at);
       }
-      const der = derive(spec, S.derive, pin), rt = Gr.embed(der, spec, S.embed, grid, eo);
+      const der = derive(spec, S.derive, pin);
+      yield 'derive';
+      const rt = Gr.embed(der, spec, S.embed, grid, eo);
       yield 'embed';
       if (!rt) { log.push({ k, stage: 'embed' }); continue; }
       const route = parts(spec, rt, S.embed, inputs);
@@ -8971,7 +8975,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const paint = (a) => { for (const p of res.paint) if (p.box && p.box.every((v, k) => Math.abs(v - a[k]) < 0.26)) return p; return null; };
     // (no solid extra in the room over a way in or out)
     const ports = [res.inst.ports.in, ...res.inst.ports.outs];
+    let nb = 0;
     for (const b of res.inst.boxes) {
+      if (!(++nb & 63)) yield;
       const a = b.a, c = D((a[0] + a[3]) / 2, (a[2] + a[5]) / 2), d = !split ? c : { extras: c.extras, put: (x0, x1, y0, y1, z0, z1, ...r) => { for (let i = Math.floor(x0 / SITE); i * SITE < x1 - 1e-6; i++) for (let k = Math.floor(z0 / SITE); k * SITE < z1 - 1e-6; k++) { const u0 = Math.max(x0, i * SITE), u1 = Math.min(x1, (i + 1) * SITE), v0 = Math.max(z0, k * SITE), v1 = Math.min(z1, (k + 1) * SITE); if (u1 - u0 > 1e-6 && v1 - v0 > 1e-6) D((u0 + u1) / 2, (v0 + v1) / 2).put(u0, u1, y0, y1, v0, v1, ...r); } } };
       if (b.kind !== 'thin' && b.extra && ports.some((q) => a[0] < q[0] + 0.5 && a[3] > q[0] - 0.5 && a[2] < q[2] + 0.5 && a[5] > q[2] - 0.5 && a[1] < q[1] + 2.5 && a[4] > q[1] + 0.05)) continue;
       if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin' });
@@ -9888,7 +9894,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       for (const R of Zs.emit(res, Tt, true)) pcs.push(R);
       for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R, R.kind === 'yard-' + n.place ? 1 : 2); }
-      for (const d of res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role)).map((b) => [b.a[0], b.a[4] - 1, b.a[2], b.a[3], b.a[4] + 3, b.a[5]])) for (let x = Math.floor(d[0] / SITE) * SITE; x < d[3]; x += SITE) for (let z = Math.floor(d[2] / SITE) * SITE; z < d[5]; z += SITE) {
+      for (const d of res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role)).map((b) => b.a).concat([res.inst.ports.in, ...res.inst.ports.outs].map((q) => [sn(q[0] - 1.5), q[1], sn(q[2] - 1.5), sn(q[0] + 1.5), q[1], sn(q[2] + 1.5)])).map((a) => [a[0], a[4] - 1, a[2], a[3], a[4] + 3, a[5]])) for (let x = Math.floor(d[0] / SITE) * SITE; x < d[3]; x += SITE) for (let z = Math.floor(d[2] / SITE) * SITE; z < d[5]; z += SITE) {
         const x0 = Math.max(x, d[0]), x1 = Math.min(x + SITE, d[3]), z0 = Math.max(z, d[2]), z1 = Math.min(z + SITE, d[5]);
         if (x1 <= x0 || z1 <= z0) continue;
         const D = new PA.Ruins.Draft(Tt, PA.hashInt(Tt.seed, x * 37 + z), sn((x0 + x1) / 2), sn((z0 + z1) / 2));
@@ -10887,6 +10893,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const foldEdges = (f, p) => [foldEdge(f, p), ...AXES.map((d) => foldEdge(f, [f.x + d[0] * 99, 0, f.z + d[1] * 99]))];
   // the ways' line from a (out of it along a.d) to b (into it along -b.d): two metres straight out of each, and between
   // the shortest way on a two-metre grid, round every footprint in keep ([x0, z0, x1, z1]) where it can be, turning seldom
+  const lineBuf = { D: new Float64Array(0), F: new Int32Array(0), d(n) { if (this.D.length < n) this.D = new Float64Array(n); return this.D; }, f(n) { if (this.F.length < n) this.F = new Int32Array(n); return this.F; } };
   function line(a, b, keep) {
     const run = sn(Math.max(2, Math.abs(b.p[1] - a.p[1]) - Math.abs(b.p[0] - a.p[0]) - Math.abs(b.p[2] - a.p[2]) + 6)), A1 = [a.p[0] + a.d[0] * run, a.p[2] + a.d[1] * run], B1 = [b.p[0] + b.d[0] * 2, b.p[2] + b.d[1] * 2], C = 2, M = 40;
     const X0 = Math.min(A1[0], B1[0]) - M, Z0 = Math.min(A1[1], B1[1]) - M, nx = Math.ceil((Math.max(A1[0], B1[0]) + M - X0) / C), nz = Math.ceil((Math.max(A1[1], B1[1]) + M - Z0) / C);
@@ -10896,7 +10903,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // (and clear straight out of each end, ten metres)
     for (const e of [a, b]) for (let s = 0; s <= Math.max(10, run + 2); s += 1) { const i = Math.round((e.p[0] + e.d[0] * s - X0) / C), k = Math.round((e.p[2] + e.d[1] * s - Z0) / C); if (i >= 0 && i < nx && k >= 0 && k < nz) blocked[k * nx + i] = 0; }
     // (states by cell, heading and cells run since the last turn (to two); a step costs a cell, a turn three)
-    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), QK = [], QV = [];
+    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = lineBuf.d(N).fill(Infinity, 0, N), from = lineBuf.f(N).fill(-1, 0, N), QK = [], QV = [];
     const swap = (a, b) => { const k = QK[a], v = QV[a]; QK[a] = QK[b]; QV[a] = QV[b]; QK[b] = k; QV[b] = v; };
     const push = (s, d) => { let i = QK.length; QK.push(d); QV.push(s); while (i) { const p = (i - 1) >> 1; if (QK[p] <= QK[i]) break; swap(p, i); i = p; } };
     const pop = () => { const top = QV[0], lk = QK.pop(), lv = QV.pop(); if (QK.length) { QK[0] = lk; QV[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < QK.length && QK[l] < QK[m]) m = l; if (r < QK.length && QK[r] < QK[m]) m = r; if (m === i) break; swap(m, i); i = m; } } return top; };
@@ -10945,14 +10952,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const [ax, az] = ps[i], [bx, bz] = ps[i + 1], L = Math.abs(bx - ax) + Math.abs(bz - az), ux = Math.sign(bx - ax), uz = Math.sign(bz - az);
       for (let s = 0; s < L - 1e-6; s += XZ) {
         const x = ax + ux * s, z = az + uz * s, c = [ux ? Math.min(x, x + ux * XZ) : x - 1.5, uz ? Math.min(z, z + uz * XZ) : z - 1.5], e = [ux ? c[0] + XZ : x + 1.5, uz ? c[1] + XZ : z + 1.5];
-        out.push({ c, e, x: x + ux * XZ / 2, z: z + uz * XZ / 2, landing: (i && s < 1.5) || (i + 2 < ps.length && s > L - 2) });
+        out.push({ c, e, x: x + ux * XZ / 2, z: z + uz * XZ / 2, landing: (i && s < 1.5) || (i + 2 < ps.length && s > L - 2), start: !i || (i === 1 && s < 1.5) });
       }
     }
     return out;
   }
   // the way built along a line: treads three metres wide, stepping half a metre toward b's height
   // the heights of a way's treads (ts) from y0 to yb: each half a metre toward the next height marks asks ([tread, y]),
-  // or b's; level on a landing, but not where what is left is only enough for the stair; on another way's tread a step
+  // or b's; level on a landing and, where ways share a's end and there is room, out of it (so they part at its height), but not where what is left is only enough for the stair; on another way's tread a step
   // off (prior), where that leaves the treads to reach the height asked
   function heights(ts, y0, yb, prior, marks) {
     const N = ts.length, ms = [...(marks || [])].sort((p, q) => p[0] - q[0]), out = [];
@@ -10960,15 +10967,15 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     ts.forEach((t, n) => {
       while (mi < ms.length && ms[mi][0] < n) mi++;
       const [gn, gy] = mi < ms.length ? ms[mi] : [N - 1, yb], left = gn - n + 1;
-      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !t.landing)) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
+      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !(t.landing || t.start))) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
       const o = prior && !(mi < ms.length && ms[mi][0] === n) ? prior(t.c, t.e, n ? out[n - 1] : y0) : null;
       if (o !== null && o !== y && Math.abs(gy - o) / 0.5 + 2 <= left - 1) y = o;
       out.push(y);
     });
     return out;
   }
-  function way(ops, a, b, ln, ground, prior, marks) {
-    const ts = treads(ln), hs = heights(ts, a.p[1], b.p[1], prior, marks), run = [];
+  function way(ops, a, b, ln, ground, prior, marks, shared) {
+    const ts = treads(ln).map((t) => (shared ? t : Object.assign(t, { start: false }))), hs = heights(ts, a.p[1], b.p[1], prior, marks), run = [];
     let y = a.p[1];
     ts.forEach((t, n) => {
       const { c, e } = t;
@@ -11057,7 +11064,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return best || ln;
     };
     for (const [a, b0, at] of order) {
-      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0));
+      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0), order.filter((o) => kb(o[0]) === kb(a)).length > 1 && ln.len >= 2 * Math.abs(b.p[1] - a.p[1]) + 10);
       ends.push([kb(a), kb(b0)]);
       if (!into.has(kb(b0))) into.set(kb(b0), []);
       into.get(kb(b0)).push(w);
@@ -11169,7 +11176,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const lane = n.next.filter((b) => zones.has(b) && Math.hypot(G.nodes[b].in.x - n.out.x, G.nodes[b].in.z - n.out.z) <= SHORT);
       if (lane.length === 1 && n.next.filter((b) => zones.has(b)).length === 1) { todo.push([z.out, inOf(lane[0]), lane[0]]); continue; }
       if (Math.abs(z.out.p[0] - ex.p[0]) + Math.abs(z.out.p[2] - ex.p[2]) > 3) todo.push([z.out, ex, n.id]);
-      for (const b of n.next) if (zones.has(b)) hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out);
+      // (straight from the zone's way out where a next zone's way in lies nearer it than the exit, and within two short walks)
+      const far = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]);
+      for (const b of n.next) if (zones.has(b)) { const bi = inOf(b); if (far(z.out.p, bi.p) < far(ex.p, bi.p) && far(z.out.p, bi.p) <= 2 * SHORT) todo.push([z.out, bi, b]); else hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out); }
     }
     const used = [], met = (e) => ((hill && hill.ways) || []).map((w) => w.to).concat(used).some((p) => Math.hypot(p[0] - e.p[0], p[2] - e.p[2]) < 8);
     const blocked = (e) => { let n = 0; for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) n++; } return n; };
@@ -11205,7 +11214,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       if (pts.length) ways.push({ from: [x + d[0] * (2.75 + pts.length * 0.5), gy, z + d[1] * (2.75 + pts.length * 0.5)], to: [x, y, z], pts: pts.concat([[x, y, z]]), end: y, len: pts.length / 2, through: 0, at: b });
     }
-    pieces.push(...g.pieces, ...(yield* O.piecesG({ id: 'mid' })), ...(yield* W.piecesG({ id: 'mid' })));
+    pieces.push(...g.pieces, ...(yield* W.piecesG({ id: 'mid' })), ...(yield* O.piecesG({ id: 'mid' })));
     const areas = [...rooms.map((r) => ({ x0: r[0] - 3, x1: r[3] + 3, z0: r[2] - 3, z1: r[5] + 3 })), { x0: gaugeYard[0], x1: gaugeYard[2], z0: gaugeYard[1], z1: gaugeYard[3] }, ...ways.map((w) => { const xs = w.pts.map((q) => q[0]), zs = w.pts.map((q) => q[2]); return { x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; })];
     return (T.mid = { pieces, zones, gauge: g, ways, areas, ms: Date.now() - t0 });
   }
