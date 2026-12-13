@@ -1773,7 +1773,7 @@
   };
   const COUNT = new Set(['bays', 'lifts', 'n']);
   // the anchor the planner names (plannerKind), built from seed, scaled toward size [w, h, d] if given: { kind, P, obj, sil }
-  function anchor(plannerKind, seed, size) {
+  function anchor(plannerKind, seed, size, post) {
     const A = ANCHOR[plannerKind];
     if (!A) throw new Error('kit_iron: no anchor ' + plannerKind);
     let P = Object.assign({}, A.P), o = build(A.kind, seed, P);
@@ -1785,6 +1785,7 @@
       }
       o = build(A.kind, seed, P);
     }
+    if (post) o = post(o);
     return { kind: A.kind, P, obj: o, sil: silhouette(o) };
   }
 

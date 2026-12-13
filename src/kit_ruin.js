@@ -44,12 +44,23 @@
     o.lamps = o.lamps.filter((L) => L.light === 'tended');
     o.parts = o.parts.filter((q, n) => q.k !== 'smoke' && !(q.m === 'rope' && h01(n, 0, salt) < 0.6));
     o.ruined = prof || profOf(o.kind);
+    // (its cells by column, as the tiles would stand them: [x0, z0, set of k])
+    const cm = new Map();
+    for (const q of o.boxes) {
+      if (q.k !== 'c' && q.k !== 'a') continue;
+      for (let i = Math.round(q.s0 / XZ); i < Math.round(q.s1 / XZ); i++) for (let j = Math.round(q.t0 / XZ); j < Math.round(q.t1 / XZ); j++) {
+        const key = i * 65536 + j;
+        let c = cm.get(key);
+        if (!c) cm.set(key, (c = { i, j, ks: new Set() }));
+        for (let k = Math.round(q.y0 / YL); k < Math.round(q.y1 / YL); k++) if (q.k === 'c') c.ks.add(k); else c.ks.delete(k);
+      }
+    }
     const cols = new Map();
-    for (const b of PA.KitIron.world(o).boxes) {
-      if (b.thin || b.extra) continue;
-      const key = b.x0 + ',' + b.z0;
-      if (!cols.has(key)) cols.set(key, []);
-      cols.get(key).push(b);
+    for (const c of cm.values()) {
+      if (!c.ks.size) continue;
+      const ks = [...c.ks].sort((a, b) => a - b), runs = [];
+      for (let n = 0; n < ks.length;) { let e = n; while (e + 1 < ks.length && ks[e + 1] === ks[e] + 1) e++; runs.push({ x0: c.i * XZ, x1: (c.i + 1) * XZ, z0: c.j * XZ, z1: (c.j + 1) * XZ, y0: ks[n] * YL, y1: (ks[e] + 1) * YL }); n = e + 1; }
+      cols.set(c.i * 65536 + c.j, runs);
     }
     const cuts = [];
     for (const runs of cols.values()) {
@@ -75,17 +86,17 @@
     return o;
   }
   function build(kind, seed, P, want, prof) { return ruin(PA.KitIron.build(kind, seed, P, want), prof); }
-  function anchor(plannerKind, seed, size) { const a = PA.KitIron.anchor(plannerKind, seed, size); a.obj = ruin(a.obj, 'mark'); a.sil = PA.KitIron.silhouette(a.obj); return a; }
+  function anchor(plannerKind, seed, size) { return PA.KitIron.anchor(plannerKind, seed, size, (o) => ruin(o, 'mark')); }
 
   // ------------------------------------------------------------ a layer of cells, come down (claim.js Cells)
   function decay(cells, salt, prof) {
     const P = Array.isArray(prof) ? prof : PROF[prof || 'cells'], cols = new Map();
     for (const [key, e] of cells.c) { const ck = e.i + ',' + e.j; if (!cols.has(ck)) cols.set(ck, []); cols.get(ck).push([key, e]); }
     for (const col of cols.values()) {
-      const e0 = col[0][1], x = (e0.i + 0.5) * XZ, z = (e0.j + 0.5) * XZ;
+      const e0 = col[0][1], x = Math.floor(e0.i * XZ / 2) * 2 + 1, z = Math.floor(e0.j * XZ / 2) * 2 + 1;
       let kt = -1e9, kb = 1e9;
       for (const [, e] of col) { kt = Math.max(kt, e.k); kb = Math.min(kb, e.k); }
-      const cut = cutAt(x, z, kb * YL, (kt + 1) * YL, P, salt);
+      const c0 = cutAt(x, z, kb * YL, (kt + 1) * YL, P, salt), cut = c0 === null ? null : Math.max(kb * YL + YL, Math.floor(c0));
       let top = kt;
       if (cut !== null) { top = -1e9; for (const [key, e] of col) if (e.k * YL >= cut - 1e-6) cells.c.delete(key); else top = Math.max(top, e.k); }
       if (top > -1e9 && mossy(x, z, P, salt)) for (const [, e] of col) if (e.k === top) e.v = MOSS();
@@ -138,14 +149,14 @@
   // water (slab, so nothing stands on it), a stump of funnel on its high side; put through the zone's mask and zcheck
   function wrecks(ctx, r) {
     const tops = ctx.route.parts.filter((p) => p.kind === 'move' && p.m.landing.y < 7), w0 = ctx.water || 0, hull = PA.cell ? PA.cell('plate', 5) : 4, rust = PA.cell ? PA.cell('iron', 3) : 4;
-    for (let n = 1; n < tops.length; n += 3 + r.int(0, 1)) {
+    for (let n = 1; n < tops.length; n += 5 + r.int(0, 1)) {
       const p = tops[n], L = p.m.landing, F = p.F || p.m.F, side = r.sign(), off = sn((L.w || 4) / 2 + r.range(10, 14)), len = sn(r.range(6, 9)), w = 4, s0 = sn((L.s0 + L.s1) / 2 - len / 2), lift = r.range(0.75, 1.25);
       const n2 = [-side * F.n[0], -side * F.n[1]];
-      for (let k = 0; k < w / XZ; k++) {
-        const t0 = (L.t || 0) + side * (off + k * XZ), q = F.at(s0, t0), e = F.at(s0 + len - (k > 4 ? (k - 4) * XZ : 0), t0 + side * XZ), y = qy(w0 + lift + k * 0.5);
+      for (let k = 0; k < w; k++) {
+        const t0 = (L.t || 0) + side * (off + k), q = F.at(s0, t0), e = F.at(s0 + len - (k > 2 ? (k - 2) : 0), t0 + side), y = qy(w0 + lift + k);
         const a = [sn(Math.min(q[0], e[0])), w0 - 4, sn(Math.min(q[1], e[1])), sn(Math.max(q[0], e[0])), y, sn(Math.max(q[1], e[1]))];
         if (a[3] - a[0] < XZ || a[5] - a[2] < XZ) continue;
-        ctx.put(a, k === 0 || k % 3 === 2 ? rust : hull, n2);
+        ctx.put(a, k === 0 || k === 2 ? rust : hull, n2);
       }
       if (r.next() < 0.6) { const q = F.at(s0 + 2, (L.t || 0) + side * (off + w - 1.5)), x = sn(q[0]), z = sn(q[1]); ctx.put([x, qy(w0 + lift + 3), z, x + 1, qy(w0 + lift + 5.5), z + 1], rust, n2); }
     }
@@ -251,7 +262,7 @@
         if (D.put) { const c0 = Object.assign({}, c); c.put = (a, v, sl) => D.put(c0, a, v, sl, st); }
         if (K.dress) K.dress(c);
         if (D.after) D.after(c, st);
-        if (ctx.water !== null && ctx.water !== undefined) wrecks(c, st.r);
+        if (ctx.water !== null && ctx.water !== undefined && Object.keys(K.objects || {}).length) wrecks(c, st.r);
         overgrow(c.prop, ctx.route, ctx.r.int(0, 0x7fffffff), green);
       },
     };
