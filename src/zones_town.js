@@ -620,7 +620,7 @@
       const types = {};
       for (const c of cs) if (tops[c]) types[tops[c].type] = (types[tops[c].type] || 0) + 1;
       const roof = Object.keys(types).sort((a, b) => types[b] - types[a])[0] || 'flat';
-      built.push(building(B, F, L, qy(h), g0, roof, cs.map((c) => tops[c] && tops[c].type), r, w));
+      built.push(building(B, F, L, qy(h), g0, roof, cs.map((c) => tops[c] && tops[c].type), r, w, g1));
     }
     return { S, lots: Lt, stats, built };
   }
@@ -628,9 +628,11 @@
   // a building on a lot: walls of its kind's material, flush glazing in rows a storey apart, a door to the lane, and
   // its roof: flat with a parapet or a tank, or pitched in steps (slab, that slides you off), chimneys smoking
   const MATS = { cottage: [['lime', 0], ['lime', 1], ['brick', 0]], tenement: [['brick', 0], ['brick', 1], ['brick', 2]], warehouse: [['brick', 1], ['plate', 0], ['brick', 3]], tower: [['brick', 0], ['brick', 3]] };
-  function building(B, F, L, top, g0, roof, types, r, gw) {
+  function building(B, F, L, top, g0, roof, types, r, gw, g1) {
     const CELL = 2, s0 = L.z * CELL, s1 = (L.z + L.d) * CELL, t0 = -W + L.x * CELL, t1 = -W + (L.x + L.w) * CELL, inset = 0.5;
     const a0 = s0 + inset, a1 = s1 - inset, b0 = t0 + inset, b1 = t1 - inset, y0 = qd(g0 - 1.5), m = r.pick(MATS[L.kind] || MATS.tenement);
+    // (in Sail, the town no more than three storeys under its slates)
+    if (B.sail && L.kind !== 'cottage') top = Math.min(top, Math.max(qy(g1 + 3), qy(g0 + 9.5)));
     const box = (sa, sb, ta, tb, ya, yb) => F.box ? F.box(sa, sb, ta, tb, ya, yb) : (() => { const R = F.rect(sa, sb, ta, tb); return [R.x0, ya, R.z0, R.x1, yb, R.z1]; })();
     const put = (q, v, sl) => B.put(q, v, sl, !!B.ruin);
     if (B.ruin) B.fallen(box(a0, a1, b0, b1, y0, top));
