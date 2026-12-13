@@ -727,19 +727,30 @@
     return out;
   }
   // the way built along a line: treads three metres wide, stepping half a metre toward b's height
-  function way(ops, a, b, ln, ground, prior) {
-    const ts = treads(ln), N = ts.length, gy = b.p[1], run = [];
+  // the heights of a way's treads (ts) from y0 to yb: each half a metre toward the next height marks asks ([tread, y]),
+  // or b's; level on a landing, but not where what is left is only enough for the stair; on another way's tread a step
+  // off (prior), where that leaves the treads to reach the height asked
+  function heights(ts, y0, yb, prior, marks) {
+    const N = ts.length, ms = [...(marks || [])].sort((p, q) => p[0] - q[0]), out = [];
+    let y = y0, mi = 0;
+    ts.forEach((t, n) => {
+      while (mi < ms.length && ms[mi][0] < n) mi++;
+      const [gn, gy] = mi < ms.length ? ms[mi] : [N - 1, yb], left = gn - n + 1;
+      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !t.landing)) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
+      const o = prior && !(mi < ms.length && ms[mi][0] === n) ? prior(t.c, t.e, n ? out[n - 1] : y0) : null;
+      if (o !== null && o !== y && Math.abs(gy - o) / 0.5 + 2 <= left - 1) y = o;
+      out.push(y);
+    });
+    return out;
+  }
+  function way(ops, a, b, ln, ground, prior, marks) {
+    const ts = treads(ln), hs = heights(ts, a.p[1], b.p[1], prior, marks), run = [];
     let y = a.p[1];
     ts.forEach((t, n) => {
-      const left = N - n, { c, e } = t;
+      const { c, e } = t;
       let g = -1e9;
       for (const [u, v] of [[c[0], c[1]], [e[0], e[1]], [(c[0] + e[0]) / 2, (c[1] + e[1]) / 2]]) g = Math.max(g, ground(u, v));
-      // (level on a landing, but not where what is left of the way is only enough for the stair)
-      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !t.landing)) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
-      // (over another way's tread a step from this one's: on it, so neither buries the other, where that leaves the
-      // treads to reach b's height)
-      const o = prior ? prior(c, e, run.length ? run[run.length - 1][1] : a.p[1]) : null;
-      if (o !== null && o !== y && Math.abs(gy - o) / 0.5 + 2 <= left - 1) y = o;
+      y = hs[n];
       ops.air.push([c[0], y, c[1], e[0], sy(Math.max(g, y) + 2.5), e[1]]);
       // (over the ground by more than three metres, a deck a metre deep, which a way under it can pass)
       ops.fill.push([c[0], y - g > 3 ? y - 1 : sy(Math.min(g, y) - 2), c[1], e[0], y, e[1]]);
@@ -781,11 +792,52 @@
       }
       return null;
     };
+    // (where a way would cross the treads before it neither at their height nor three metres off it: at a height that is,
+    // where it can get there and on to its end)
+    const ends = [], close = (q, p) => Math.max(q[0] - p[0], p[0] - q[2], q[1] - p[2], p[2] - q[3]) < 4, crossed = (c, e, a, b0) => { const ys = []; for (let i = Math.floor(c[0] / 2); i * 2 < e[0]; i++) for (let k = Math.floor(c[1] / 2); k * 2 < e[1]; k++) for (const q of laid.get(i * 65536 + k) || []) if (q[0] < e[0] && c[0] < q[2] && q[1] < e[1] && c[1] < q[3] && (q[5] === undefined ? !close(q, a.p) && !close(q, b0.p) : ends[q[5]][0] !== kb(a) && ends[q[5]][1] !== kb(b0))) ys.push(q[4]); return ys; };
+    const fits = (y, ys) => ys.every((o) => Math.abs(y - o) < 0.01 || Math.abs(y - o) >= 3 - 1e-6);
+    const marksOf = (a, b, ln, b0) => {
+      const ts = treads(ln), N = ts.length, Y = ts.map((t) => crossed(t.c, t.e, a, b0)), marks = new Map(), gave = new Set();
+      for (let it = 0; it < 24; it++) {
+        const hs = heights(ts, a.p[1], b.p[1], prior, marks), n = hs.findIndex((y, k) => !gave.has(k) && !marks.has(k) && Y[k].length && !fits(y, Y[k]));
+        if (n < 0) break;
+        let n0 = -1, y0 = a.p[1];
+        for (const [k, v] of marks) if (k < n && k > n0) { n0 = k; y0 = v; }
+        const lo = Math.max(y0 - 0.5 * (n - n0), b.p[1] - 0.5 * (N - 1 - n)), hi = Math.min(y0 + 0.5 * (n - n0), b.p[1] + 0.5 * (N - 1 - n));
+        const cs = Y[n].flatMap((o) => [o, Math.max(lo, o + 3), Math.min(hi, o - 3)]).map(sy).filter((v) => v >= lo - 1e-6 && v <= hi + 1e-6 && fits(v, Y[n]));
+        if (!cs.length || [...marks.keys()].some((k) => k > n)) { gave.add(n); continue; }
+        marks.set(n, cs.reduce((p, q) => (Math.abs(q - hs[n]) < Math.abs(p - hs[n]) ? q : p)));
+      }
+      return marks;
+    };
+    // (a line shorter than its rise: a switchback from a first, legs ten metres long and four apart, turned the way
+    // that runs into least, then on to b)
+    const inKeep = (x, z) => keep.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
+    const zig = (a, b) => {
+      const ln = line(a, b, keep), dy = Math.abs(b.p[1] - a.p[1]);
+      if (ln.len >= dy + 1) return ln;
+      const n = Math.ceil((dy + 6 - ln.len) / 12) + 1;
+      let best = null;
+      for (const u of AXES) for (const k of [1, -1]) {
+        const v = [-u[1] * k, u[0] * k], ps = [[a.p[0], a.p[2]]];
+        let d = u, hit = 0;
+        for (let i = 0; i < n; i++) {
+          const q = ps[ps.length - 1];
+          for (let m = 1; m <= 10; m++) if (inKeep(q[0] + d[0] * m, q[1] + d[1] * m)) hit++;
+          ps.push([q[0] + d[0] * 10, q[1] + d[1] * 10]);
+          if (i + 1 < n) { const r = ps[ps.length - 1]; ps.push([r[0] + v[0] * 4, r[1] + v[1] * 4]); d = [-d[0], -d[1]]; }
+        }
+        const e = ps[ps.length - 1], legs = ps.slice(0, -2).map((p, i) => { const q = ps[i + 1]; return [Math.min(p[0], q[0]) - 2, Math.min(p[1], q[1]) - 2, Math.max(p[0], q[0]) + 2, Math.max(p[1], q[1]) + 2]; }), l2 = line({ p: [e[0], a.p[1], e[1]], d }, b, keep.concat(legs)), l = { ps: ps.concat(l2.ps.slice(1)), len: n * 10 + (n - 1) * 4 + l2.len, hit: hit + l2.hit };
+        if (l.len >= dy + 1 && (!best || l.hit < best.hit)) best = l;
+      }
+      return best || ln;
+    };
     for (const [a, b0, at] of order) {
-      const n0 = ops.air.length, ln0 = line(a, b0, keep), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior);
+      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0));
+      ends.push([kb(a), kb(b0)]);
       if (!into.has(kb(b0))) into.set(kb(b0), []);
       into.get(kb(b0)).push(w);
-      for (let i = n0; i < ops.air.length; i++) { const q = ops.air[i]; lay([q[0], q[2], q[3], q[5], q[1]]); }
+      for (let i = n0; i < ops.air.length; i++) { const q = ops.air[i]; lay([q[0], q[2], q[3], q[5], q[1], ends.length - 1]); }
       w.at = at; w.cells = ops.air.slice(n0).map((q) => [q[0], q[2], q[3], q[5], q[1]]); out.push(w);
       for (let i = n0; i < ops.air.length; i++) by.push(out.length);
       for (let i = 0; i + 1 < ln.ps.length; i++) { const [p, q] = [ln.ps[i], ln.ps[i + 1]]; if (Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]) > 8) keep.push([Math.min(p[0], q[0]) - 2, Math.min(p[1], q[1]) - 2, Math.max(p[0], q[0]) + 2, Math.max(p[1], q[1]) + 2]); }
@@ -857,7 +909,7 @@
           const ln = line(out, { p: gx, d: [0, 0] }, keep.concat(ps.map((q) => [q[0] + f[0], q[1] + f[1], q[2] + f[0], q[3] + f[1]])));
           const deep = [out.p, [(room[0] + room[3]) / 2, out.p[1], (room[2] + room[5]) / 2]].reduce((c, q) => c + Math.max(0, ground(q[0], q[2]) - q[1] - 8), 0);
           const cost = 4 * deep + 8 * Math.abs(ground(at.o[0] + f[0], at.o[1] + f[1]) - (nf(n) ? fo.y : n.in.y)) + Math.abs(k) + ln.len + 10 * ln.hit + 3 * Math.max(0, Math.abs(gx[1] - out.p[1]) - ln.len + 2) + rooms.reduce((c, r) => c + 200 * overlap(room, r, 3), 0) + yards.concat(high).reduce((c, r) => c + 20 * overlap(room, r, 3), 0) + tall.reduce((c, r) => c + 20 * under(room, r, 3) + 1e4 * under(room, r, 0), 0);
-          cands.push({ cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]] } });
+          cands.push({ cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]], y: z.y } });
           yield 'aim';
         }
         yield 'aim';

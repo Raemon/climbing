@@ -250,7 +250,16 @@
         const R = D.finish();
         if (R) made.push([R, 'footing']);
       }
-      for (const [R, kind] of made) add(R, kind);
+      // (and the room over every way in and out of the sea's zones, kept clear of the rock)
+      for (const res of this.sea.all()) for (const q of [res.inst.ports.in, ...res.inst.ports.outs]) {
+        const D = new Draft(T, PA.hashInt(T.seed, 0x4a1 + nf++), snap(q[0]), snap(q[2]));
+        D.kind = 'headroom';
+        D.put(snap(q[0]) - 1.5, snap(q[0]) + 1.5, qu(q[1]), qu(q[1]) + 2.5, snap(q[2]) - 1.5, snap(q[2]) + 1.5, AIR, false);
+        const R = D.finish();
+        if (R) made.push([R, 'headroom']);
+      }
+      // (the dredging first: what stands in the sea stands over it)
+      for (const [R, kind] of made.filter((m) => m[1] === 'dredge').concat(made.filter((m) => m[1] !== 'dredge'))) add(R, kind);
       this.seaBuilt = true;
     }
     // Fish Quay, the hub the sea's ways on come in to, as a working fish market: along the back of its apron stalls under
@@ -413,7 +422,7 @@
   Ruins.prototype.grow = function (si, sj) {
     const H = this.T.harbour;
     if (!H) return grow.call(this, si, sj);
-    const own = H.at(si, sj), rest = grow.call(this, si, sj).filter((R) => !H.overlaps(R.box, 2) && (R.zone || R.high || !(H.zones && H.zones.covers(R.box))));
+    const own = H.at(si, sj), rest = grow.call(this, si, sj).filter((R) => R.high || (!H.overlaps(R.box, 2) && (R.zone || !(H.zones && H.zones.covers(R.box)))));
     return rest.concat(own);
   };
 

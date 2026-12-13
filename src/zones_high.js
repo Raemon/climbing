@@ -640,8 +640,9 @@
       yield 'foot';
     }
     tower() { return PA.Tower.of(this.T); }
-    // (by layer: the landmarks, lookouts and foot; the yards, which cut those; the zones, which no yard cuts)
-    add(R, layer) { R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], []]); this.sites.get(key)[layer || 0].push(R); }
+    // (by layer: the landmarks, lookouts and foot; the yards, which cut those; the zones, which no yard cuts; the room over
+    // each zone's deck on to its way out, which the next zone's structure does not fill)
+    add(R, layer) { R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer || 0].push(R); }
     landPiece(L) {
       const out = [], D = new PA.Ruins.Draft(this.T, PA.hashStr(L.id), sn(L.x), sn(L.z));
       D.kind = 'landmark';
@@ -726,6 +727,15 @@
       }
       for (const R of Zs.emit(res, Tt, true)) pcs.push(R);
       for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R, R.kind === 'yard-' + n.place ? 1 : 2); }
+      for (const d of res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role)).map((b) => [b.a[0], b.a[4] - 1, b.a[2], b.a[3], b.a[4] + 3, b.a[5]])) for (let x = Math.floor(d[0] / SITE) * SITE; x < d[3]; x += SITE) for (let z = Math.floor(d[2] / SITE) * SITE; z < d[5]; z += SITE) {
+        const x0 = Math.max(x, d[0]), x1 = Math.min(x + SITE, d[3]), z0 = Math.max(z, d[2]), z1 = Math.min(z + SITE, d[5]);
+        if (x1 <= x0 || z1 <= z0) continue;
+        const D = new PA.Ruins.Draft(Tt, PA.hashInt(Tt.seed, x * 37 + z), sn((x0 + x1) / 2), sn((z0 + z1) / 2));
+        D.kind = 'deck-' + n.place;
+        D.put(x0, x1, sy(d[1] + 1), sy(d[1] + 3.5), z0, z1, PA.Ruins.AIR, false);
+        const R = D.finish();
+        if (R) { R.zone = { id: n.place, era: res.era }; this.add(R, 3); }
+      }
       res.pieces = pcs.length;
       // (what only the making needed let go: the reservations and the greybox)
       res.grid = null; res.greybox = null; res.greyReport = null;
