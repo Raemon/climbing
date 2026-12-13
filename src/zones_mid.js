@@ -949,7 +949,9 @@
       const lane = n.next.filter((b) => zones.has(b) && Math.hypot(G.nodes[b].in.x - n.out.x, G.nodes[b].in.z - n.out.z) <= SHORT);
       if (lane.length === 1 && n.next.filter((b) => zones.has(b)).length === 1) { todo.push([z.out, inOf(lane[0]), lane[0]]); continue; }
       if (Math.abs(z.out.p[0] - ex.p[0]) + Math.abs(z.out.p[2] - ex.p[2]) > 3) todo.push([z.out, ex, n.id]);
-      for (const b of n.next) if (zones.has(b)) hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out);
+      // (straight from the zone's way out where a next zone's way in lies nearer it than the exit, and within two short walks)
+      const far = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]);
+      for (const b of n.next) if (zones.has(b)) { const bi = inOf(b); if (far(z.out.p, bi.p) < far(ex.p, bi.p) && far(z.out.p, bi.p) <= 2 * SHORT) todo.push([z.out, bi, b]); else hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out); }
     }
     const used = [], met = (e) => ((hill && hill.ways) || []).map((w) => w.to).concat(used).some((p) => Math.hypot(p[0] - e.p[0], p[2] - e.p[2]) < 8);
     const blocked = (e) => { let n = 0; for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) n++; } return n; };
@@ -985,7 +987,7 @@
       }
       if (pts.length) ways.push({ from: [x + d[0] * (2.75 + pts.length * 0.5), gy, z + d[1] * (2.75 + pts.length * 0.5)], to: [x, y, z], pts: pts.concat([[x, y, z]]), end: y, len: pts.length / 2, through: 0, at: b });
     }
-    pieces.push(...g.pieces, ...(yield* O.piecesG({ id: 'mid' })), ...(yield* W.piecesG({ id: 'mid' })));
+    pieces.push(...g.pieces, ...(yield* W.piecesG({ id: 'mid' })), ...(yield* O.piecesG({ id: 'mid' })));
     const areas = [...rooms.map((r) => ({ x0: r[0] - 3, x1: r[3] + 3, z0: r[2] - 3, z1: r[5] + 3 })), { x0: gaugeYard[0], x1: gaugeYard[2], z0: gaugeYard[1], z1: gaugeYard[3] }, ...ways.map((w) => { const xs = w.pts.map((q) => q[0]), zs = w.pts.map((q) => q[2]); return { x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; })];
     return (T.mid = { pieces, zones, gauge: g, ways, areas, ms: Date.now() - t0 });
   }

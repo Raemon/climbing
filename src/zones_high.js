@@ -727,7 +727,7 @@
       }
       for (const R of Zs.emit(res, Tt, true)) pcs.push(R);
       for (const R of pcs) { R.zone = { id: n.place, era: res.era }; this.add(R, R.kind === 'yard-' + n.place ? 1 : 2); }
-      for (const d of res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role)).map((b) => [b.a[0], b.a[4] - 1, b.a[2], b.a[3], b.a[4] + 3, b.a[5]])) for (let x = Math.floor(d[0] / SITE) * SITE; x < d[3]; x += SITE) for (let z = Math.floor(d[2] / SITE) * SITE; z < d[5]; z += SITE) {
+      for (const d of res.inst.boxes.filter((b) => ['deck', 'out', 'turn'].includes(b.role)).map((b) => b.a).concat([res.inst.ports.in, ...res.inst.ports.outs].map((q) => [sn(q[0] - 1.5), q[1], sn(q[2] - 1.5), sn(q[0] + 1.5), q[1], sn(q[2] + 1.5)])).map((a) => [a[0], a[4] - 1, a[2], a[3], a[4] + 3, a[5]])) for (let x = Math.floor(d[0] / SITE) * SITE; x < d[3]; x += SITE) for (let z = Math.floor(d[2] / SITE) * SITE; z < d[5]; z += SITE) {
         const x0 = Math.max(x, d[0]), x1 = Math.min(x + SITE, d[3]), z0 = Math.max(z, d[2]), z1 = Math.min(z + SITE, d[5]);
         if (x1 <= x0 || z1 <= z0) continue;
         const D = new PA.Ruins.Draft(Tt, PA.hashInt(Tt.seed, x * 37 + z), sn((x0 + x1) / 2), sn((z0 + z1) / 2));
