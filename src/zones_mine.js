@@ -181,7 +181,7 @@
       // its drum under a slated cone and the sweep the horse walks round)
       const h = Math.round(Math.min(head.h || 14, 12) * 4) / 4, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(n) : undefined), Dh = D(head.x, head.z), put = (u0, y0, v0, u1, y1, v1, m) => { const a = at(u0, y0, v0), b = at(u1, y1, v1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c(m), false); };
       for (const [u0, u1] of [[-3, -2.5], [2.5, 3]]) for (const [v0, v1] of [[-1.25, -0.75], [0.75, 1.25]]) put(u0, 0, v0, u1, h, v1, 'iron');
-      put(-3, h, -1.25, 3, h + 0.5, 1.25, 'iron'); put(-3, qy(h * 0.45), -0.25, 3, qy(h * 0.45) + 0.5, 0.25, 'iron');
+      put(-3, h, -1.25, 3, h + 0.5, 1.25, 'iron'); put(-3, Math.round(h * 1.8) / 4, -0.25, 3, Math.round(h * 1.8) / 4 + 0.5, 0.25, 'iron');
       const ring = [], R = 1.4, cy = h + 0.5 + R;
       for (let k = 0; k < 12; k++) { const a0 = (k / 12) * 6.283, a1 = ((k + 1) / 12) * 6.283; ring.push({ k: 'pole', a: [Math.cos(a0) * R, cy + Math.sin(a0) * R, 0], b: [Math.cos(a1) * R, cy + Math.sin(a1) * R, 0], r: 0.08, m: 'wood' }); }
       ring.push({ k: 'pole', a: [-0.4, h + 0.5, 0], b: [0, cy, 0], r: 0.06, m: 'wood' }, { k: 'pole', a: [0.4, h + 0.5, 0], b: [0, cy, 0], r: 0.06, m: 'wood' }, { k: 'pole', a: [R, cy, 0], b: [R, 0.5, 0], r: 0.03, m: 'rope' }, { k: 'pole', a: [0, cy + R, 0], b: [0, 2, 7.5], r: 0.03, m: 'rope' });

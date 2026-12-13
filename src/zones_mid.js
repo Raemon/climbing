@@ -330,7 +330,7 @@
       dress(ctx) {
         const S = site(ctx.route), r = ctx.r, put = (o, at) => { for (const b of o) ctx.put([at[0] + b[0], at[1] + (b[1] === 0 ? -6 : b[1]), at[2] + b[2], at[0] + b[3], at[1] + b[4], at[2] + b[5]].map((v, k) => (k === 1 || k === 4 ? sy(v) : sn(v))), cel(b[6])); };
         for (const x of ctx.exits) PA.Zones.lampPost((o) => ctx.prop(o), x.a[0] + 0.25, x.a[4], x.a[2] + 0.25, { decorHigh: true });
-        const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put((ctx.works || WORKS)[kind](ctx, h, at), at); return at; };
+        const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put((ctx.works || WORKS)[kind](ctx, h, at), at); if (at && ctx.works && ctx.ghost) ctx.ghost.push(...WORKS[kind](ctx, h).map((b) => ({ a: [at[0] + b[0], at[1] + (b[1] === 0 ? -6 : b[1]), at[2] + b[2], at[0] + b[3], at[1] + b[4], at[2] + b[5]].map((v, k) => (k === 1 || k === 4 ? sy(v) : sn(v))), kind: 'solid' }))); return at; };
         if (id === 'gardens') {
           work('tower', r.range(0.6, 0.85), sy(r.range(8, 11)));
           // (hedges and cold frames round the plots, low on the floor)
@@ -650,7 +650,8 @@
     const o = at ? at.o : [sn(n.in.x), sn(n.in.z)], y = at && at.y !== undefined && at.y !== null ? at.y : sy(T.height(o[0], o[1])), to = at ? at.to : [n.out.x, n.out.z];
     const res = yield* Zs.generate(withCrux(PLACES[n.place], n.inputs && n.inputs.crux), { o, d, to, y, base: y - 30 }, { seed: T.seed, era, from: from && from.res, reach });
     const pad = (role, k) => { const a = res.route.parts.find((p) => p.role === role).m.boxes[0].a, c = [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]; return { p: [d[0] ? (k * d[0] > 0 ? a[3] : a[0]) : sn(c[0]), a[4], d[1] ? (k * d[1] > 0 ? a[5] : a[2]) : sn(c[1])], d: [k * d[0], k * d[1]] }; };
-    return { res, d, o, y, to, kind: n.place, in: pad('in', -1), out: pad('out', 1), room: bbox(res.inst.boxes.filter((b) => b.role !== 'floor')) };
+    const room = bbox(res.inst.boxes.filter((b) => b.role !== 'floor'));
+    return { res, d, o, y, to, kind: n.place, in: pad('in', -1), out: pad('out', 1), room, plan: res.ghost && res.ghost.length ? { room: bbox(res.inst.boxes.filter((b) => b.role !== 'floor').concat(res.ghost)), boxes: res.inst.boxes.concat(res.ghost) } : null };
   }
   // the yard edge of a hub ([x, z] middle, half sizes, top y) facing p, the heading out of it
   function edge(c, hw, hd, y, p) { const dx = p[0] - c[0], dz = p[2] - c[1], ax = Math.abs(dx) / hw > Math.abs(dz) / hd, d = ax ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; return { p: [sn(ax ? c[0] + d[0] * hw : c[0]), y, sn(ax ? c[1] : c[1] + d[1] * hd)], d }; }
@@ -759,7 +760,7 @@
     keep.push(...hw);
     const tall = HI && HI.pick ? [...HI.pick.values()].map((c) => c.room) : [], high = tall.concat(hill ? hill.res.map((q) => bbox(q.inst.boxes)) : [], hw.map((r) => [r[0], 0, r[1], r[2], 0, r[3]]));
     cut = HI && HI.pick ? [...HI.pick.values()].map((c) => (c.decks || []).reduce((B, d) => [Math.min(B[0], d[0] - 3), Math.min(B[1], d[2] - 3), Math.max(B[2], d[3] + 3), Math.max(B[3], d[5] + 3)], [c.room[0], c.room[2], c.room[3], c.room[5]])) : [];
-    keep.push(...cut, ...(T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5])));
+    keep.push(...cut, ...(T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5])));
     const clear = (x, z, d) => { for (let k = 0; k < 80 && cut.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]); k++) { x += d[0]; z += d[1]; } return [sn(x), sn(z)]; };
     const exit = (n) => { const d = Math.abs(n.out.x - n.in.x) > Math.abs(n.out.z - n.in.z) ? [-Math.sign(n.out.x - n.in.x), 0] : [0, -Math.sign(n.out.z - n.in.z)], [x, z] = clear(n.out.x, n.out.z, d); return { p: [x, sy(ground(x, z)), z], d }; };
     for (const n of ns) {
@@ -802,9 +803,9 @@
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
       let z = null;
-      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => overlap(z.room, r, 0) > 0 || (zi && overlap(zi.room, r, 0) > 0))) break; }
+      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => overlap((z.plan || z).room, r, 0) > 0 || (zi && overlap(zi.room, r, 0) > 0))) break; }
       zones.set(n.id, z);
-      rooms.push(z.room); keep.push(...prints(z.res.inst.boxes));
+      rooms.push((z.plan || z).room); keep.push(...prints((z.plan || z.res.inst).boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)))));
     }
     // the ways: each way out to its node's exit and on from there, from the Fold's yard and from the Gauge's to each way

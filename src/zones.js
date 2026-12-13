@@ -9,7 +9,7 @@
   const GEN_VERSION = 1, XZ = 0.5, YL = 0.25, SITE = 24, TRIES = 8, REPAIRS = 3, CLAIMS = 3;
   const now = () => (root.performance ? root.performance.now() : Date.now());
   const sn = (v) => Math.round(v / XZ) * XZ, sy = (v) => Math.round(v / YL) * YL;
-  const ERA_SALT = { G: 0x0, I: 0x1e0, R: 0x2a7, S: 0x35b, W: 0x4c1, T: 0x5f3 };
+  const ERA_SALT = { G: 0x0, I: 0x1e0, R: 0x2a7, S: 0x1e0, W: 0x4c1, T: 0x5f3 };
 
   // ------------------------------------------------------------------ eras
   // the greybox: the route alone, on bare stone (the reference instance, the debug look and the fallback's)
@@ -136,7 +136,7 @@
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
       r: S.dress, exits: R.inst.exits, route: R.route, mask,
-      put: (a, v, sl) => cells.put(a, v, 'dress', sl), water: spec.catch === 'water' ? inputs.water || 0 : null,
+      put: (a, v, sl) => cells.put(a, v, 'dress', sl), ghost: [], water: spec.catch === 'water' ? inputs.water || 0 : null,
       prop: (p) => { const cell = [Math.floor(p.x / XZ), Math.floor(p.y / YL), Math.floor(p.z / XZ)]; if (p.decorHigh || !mask.reserved(cell[0], cell[1], cell[2])) props.push(Object.assign({ src: 'dress' }, p)); },
       // (what goes round the mask: only a careless dresser does this)
       raw: (b) => raw.push(Object.assign({ src: 'dress:raw' }, b)),
@@ -145,7 +145,7 @@
     if (K.ruin) K.ruin(cells, 'dress', PA.hashInt(seed, 0x0b8 + k));
     for (const b of cells.boxes()) dress.boxes.push(b);
     dress.boxes.push(...raw);
-    return { objects: built.objects, layers: [objects, dress], props, paint: built.paint, mask };
+    return { objects: built.objects, layers: [objects, dress], props, paint: built.paint, mask, ghost: ctx.ghost };
   }
   // where a failure points: the place it names, if any
   const at = (f) => { const m = / at (-?[\d.]+),(-?[\d.]+)(?:,(-?[\d.]+))?/.exec(f); return m ? (m[3] !== undefined ? [+m[1], +m[3]] : [+m[1], +m[2]]) : null; };
@@ -208,7 +208,7 @@
         }
       }
       if (!done) done = { inst: R.inst, rep: R.rep, L: { objects: [], props: [], paint: [] } };
-      Object.assign(res, { inst: done.inst, report: done.rep, diff: done.diff || [], objects: done.L.objects, props: done.L.props, paint: done.L.paint });
+      Object.assign(res, { inst: done.inst, report: done.rep, diff: done.diff || [], objects: done.L.objects, props: done.L.props, paint: done.L.paint, ghost: done.L.ghost || [] });
     }
     res.ms = now() - t0;
     return res;

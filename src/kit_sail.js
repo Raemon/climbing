@@ -234,9 +234,9 @@
   const sails = (c, x, y, z, S) => { for (const [dy, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) c.prop({ type: 'bits', x, y, z, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [0, dy * S * 0.58, dz * S * 0.58], u: dy ? [0, 1, 0] : [0, 0, 1], v: dy ? [0, 0, 1] : [0, 1, 0], hu: S * 0.38, hv: 0.8, t: 0.05, m: dy + dz > 0 ? 'canvas' : 'wood' }, { k: 'pole', a: [0.1, 0, 0], b: [0.1, dy * S, dz * S], r: 0.12, m: 'wood' }] }); };
   const WORKS = {
     tower(c, h) { const o = [[-2, 0, -2, 2, h - 1.5, 2, 'stone']]; for (let k = 0; k < 4; k++) o.push([-2.5 + k * 0.5, h - 1.5 + k * 0.5, -2.5 + k * 0.5, 2.5 - k * 0.5, h - 1 + k * 0.5, 2.5 - k * 0.5, 'slate']); o.push([-0.5, h * 0.6, -2.5, 0.5, h * 0.6 + 0.5, -2, 'black']); return o; },
-    headgear(c, h, at) { if (at) c.prop({ type: 'bits', x: at[0] + 0.25, y: at[1], z: at[2] + 0.25, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [0, 1, 0], b: [6, h * 0.45, 0.5], r: 0.16, m: 'wood' }, { k: 'pole', a: [0, h, 0], b: [6, h * 0.45, 0.5], r: 0.03, m: 'rope' }, { k: 'pole', a: [6, h * 0.45, 0.5], b: [6, 1.5, 0.5], r: 0.025, m: 'rope' }, ...[[-8, 0], [4, -7], [4, 7]].map(([u, v]) => ({ k: 'pole', a: [0, h - 0.2, 0], b: [u, -5, v], r: 0.025, m: 'rope' }))] }); return [[0, 0, 0, 0.5, h, 0.5, 'iron'], [-1, 0, -1, 1.5, 1, 1.5, 'stone'], [5, 0, 0, 6.5, 1, 1.5, 'stone'], [3, 0, 2, 4.5, 0.75, 3.5, 'stone'], [3.5, 0.75, 2, 4.5, 1.5, 3, 'stone']]; },
+    headgear(c, h, at) { if (at) c.prop({ type: 'bits', x: at[0] + 0.25, y: at[1], z: at[2] + 0.25, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [0, 1, 0], b: [6, h * 0.45, 0.5], r: 0.16, m: 'wood' }, { k: 'pole', a: [0, h, 0], b: [6, h * 0.45, 0.5], r: 0.03, m: 'rope' }, { k: 'pole', a: [6, h * 0.45, 0.5], b: [6, 1.5, 0.5], r: 0.025, m: 'rope' }, ...[[-8, 0], [4, -7], [4, 7]].map(([u, v]) => ({ k: 'pole', a: [0, h - 0.2, 0], b: [u, -5, v], r: 0.025, m: 'rope' }))] }); return [[0, 0, 0, 0.5, h, 0.5, 'iron'], [-1, 0, -1, 1.5, 1, 1.5, 'stone'], [2, 0, 0, 3.5, 1, 1.5, 'stone'], [0.5, 0, 2, 2, 0.75, 3.5, 'stone'], [1, 0.75, 2, 2, 1.5, 3, 'stone']]; },
     winding(c, h, at) { const H = Math.min(12, h * 0.55), o = []; for (let k = 0; k < 5; k++) { const w = 3 - k * 0.25; o.push([-w, (H * k) / 5, -w, w, (H * (k + 1)) / 5, w, k ? 'lime' : 'stone']); } o.push([-2.5, H, -2.5, 2.5, H + 1, 2.5, 'slate'], [-1.5, H + 1, -1.5, 1.5, H + 2, 1.5, 'slate'], [-3, 0, -0.5, -2.5, 2, 0.5, 'black']); if (at) sails(c, at[0] + 3.2, at[1] + H + 1, at[2], H * 0.75); return o; },
-    mill(c, h, at) { const H = Math.min(13, h * 0.5), o = [[-5, 0, -3, 5, 4, 3, 'iron'], [-5.5, 4, -3.5, 5.5, 4.5, 3.5, 'slate'], [-5, 4.5, -2.5, 5, 5, 2.5, 'slate'], [6, 0, -2, 10, 1.5, 2, 'stone']]; for (let k = 0; k < 4; k++) { const w = 2 - k * 0.25; o.push([8 - w, 1.5 + (H * k) / 4, -w, 8 + w, 1.5 + (H * (k + 1)) / 4, w, 'iron']); } o.push([6.5, H + 1.5, -1.5, 9.5, H + 2.5, 1.5, 'slate']); if (at) sails(c, at[0] + 10, at[1] + H + 2, at[2], H * 0.7); return o; },
+    mill(c, h, at) { const H = Math.min(13, h * 0.5), o = [[-5, 0, -3, 5, 4, 3, 'iron'], [-5, 4, -3, 5, 4.5, 3, 'slate'], [-5, 4.5, -2.5, 5, 5, 2.5, 'slate'], [6, 0, -1, 8, 1.5, 1, 'stone']]; for (let k = 0; k < 4; k++) o.push([6, 1.5 + (H * k) / 4, -1, 8, 1.5 + (H * (k + 1)) / 4, 1, 'iron']); o.push([6, H + 1.5, -1, 8, H + 2.5, 1, 'slate']); if (at) sails(c, at[0] + 8.5, at[1] + H + 2, at[2], H * 0.7); return o; },
   };
   // the moored fleet in Sail: each vessel's fit-out made again from her rigged self (zones_sea.js vessel)
   const fleet = (f) => f.sail || (f.sail = f.refit ? f.refit(sail) : f);
@@ -254,7 +254,7 @@
     return res;
   }
 
-  const KitSail = Object.assign({}, KI, { build, anchor, sail, rig, wrap, reskin, fleet, calm, oil, ANCHOR_S: ANCHOR, SWAP });
+  const KitSail = Object.assign({}, KI, { build, anchor, sail, rig, wrap, reskin, fleet, calm, oil, ANCHOR_S: ANCHOR, SWAP, plans: true });
   PA.KitSail = KitSail;
   const prev = PA.kitOf;
   PA.kitOf = (era) => (era === 'S' ? KitSail : prev ? prev(era) : KI);

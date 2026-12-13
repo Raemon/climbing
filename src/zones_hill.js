@@ -173,7 +173,7 @@
       for (const t of town.res) if (G.edges.some((e) => e.a === t.place.id && e.b === id)) { const a = end(t, true); if (apart(a, b)) todo.push([a, b, id]); }
       if (f && G.edges.some((e) => e.a === id && e.b === 'fold')) { const a = end(q, true), y = M.foldEdge(f, a.p); if (Math.hypot(a.p[0] - f.x, a.p[2] - f.z) > 13 || Math.abs(a.p[1] - f.y) > 1) todo.push([a, y, 'fold']); }
     }
-    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
+    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
     const ways = yield* M.join(T, W, todo, keep);
     return { ways, pieces: W.pieces({ id: 'hill' }) };
   }
@@ -203,14 +203,14 @@
   function attach(H, Z) {
     const T = H.T;
     const job = function* () {
-      const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => L.solids.map((q) => q.a));
+      const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
       const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
       B.ruin = T.era === 'R';
       B.sail = T.era === 'S' && !!PA.KitSail;
       for (const p of ps) {
         const L = LS.find((q) => q.zone === p.id), st = site(T, p, taken.slice()), cv = p.crux[0];
         const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', tries: 320, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
-        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: (L.plan || L).solids.map((q) => q.a), solids: (L.plan || L).solids.map((q) => q.a) } : undefined };
         const q = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
         q.place = p; res.push(q);
         for (const b of q.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);

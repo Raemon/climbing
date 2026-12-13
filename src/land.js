@@ -194,19 +194,23 @@
     const f = A.face || [0, 1], a = [-f[1], f[0]], b = [-a[1], a[0]], sc = (bb.s0 + bb.s1) / 2, tc = (bb.t0 + bb.t1) / 2;
     return { kind: k.kind, seed, P: k.P, frame: [A.x - a[0] * sc - b[0] * tc, A.z - a[1] * sc - b[1] * tc, A.y, a], sil: k.sil, lamps: k.obj.lamps || [] };
   }
-  function fromKit(A, era) {
-    const k = kitOf(A, era), solids = [], glows = [];
-    if (!k) for (const b of split([A.x - A.w / 2, A.y, A.z - A.d / 2, A.x + A.w / 2, A.y + A.h, A.z + A.d / 2])) solids.push({ a: b, m: 'plate', tone: 0 });
-    else {
-      const F = PA.KitIron.frame(...k.frame);
-      for (const q of k.sil.solids) {
-        const p = F.at(q[0], q[2]), r = F.at(q[3], q[5]);
-        for (const b of split([Math.min(p[0], r[0]), F.y + q[1], Math.min(p[1], r[1]), Math.max(p[0], r[0]), F.y + q[4], Math.max(p[1], r[1])])) solids.push({ a: b, m: TONES[q[6]] ? q[6] : 'plate', tone: 0 });
-      }
-      for (const l of k.lamps) { const [x, z] = F.at(l.s, l.t); glows.push({ x, y: F.y + l.y, z, light: ['fire', 'oil', 'arc', 'riding', 'tended'].includes(l.light) ? l.light : 'arc', s: 1 }); }
+  const silSolids = (k) => {
+    const F = PA.KitIron.frame(...k.frame), out = [];
+    for (const q of k.sil.solids) {
+      const p = F.at(q[0], q[2]), r = F.at(q[3], q[5]);
+      for (const b of split([Math.min(p[0], r[0]), F.y + q[1], Math.min(p[1], r[1]), Math.max(p[0], r[0]), F.y + q[4], Math.max(p[1], r[1])])) out.push({ a: b, m: TONES[q[6]] ? q[6] : 'plate', tone: 0 });
     }
+    return out;
+  };
+  function fromKit(A, era) {
+    const k = kitOf(A, era), glows = [], solids = k ? silSolids(k) : split([A.x - A.w / 2, A.y, A.z - A.d / 2, A.x + A.w / 2, A.y + A.h, A.z + A.d / 2]).map((b) => ({ a: b, m: 'plate', tone: 0 }));
+    if (k) { const F = PA.KitIron.frame(...k.frame); for (const l of k.lamps) { const [x, z] = F.at(l.s, l.t); glows.push({ x, y: F.y + l.y, z, light: ['fire', 'oil', 'arc', 'riding', 'tended'].includes(l.light) ? l.light : 'arc', s: 1 }); } }
     const top = Math.max(...solids.map((s) => s.a[4]));
-    return { id: A.id, zone: A.zone, era: era || 'I', cls: A.sil, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke: [], forks: A.forks || [], section: A.section, kit: k ? { kind: k.kind, seed: k.seed, P: k.P, frame: k.frame } : null };
+    const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.sil, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke: [], forks: A.forks || [], section: A.section, kit: k ? { kind: k.kind, seed: k.seed, P: k.P, frame: k.frame } : null };
+    // (an era whose kit plans round Iron's: the Iron object's mass is what the zones about it keep clear of)
+    const ki = k && PA.kitOf && PA.kitOf(era).plans ? kitOf(A, 'I') : null;
+    if (ki) { const plan = silSolids(ki); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
+    return L;
   }
 
   // ------------------------------------------------------------ silhouettes
