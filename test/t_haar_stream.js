@@ -47,6 +47,7 @@ for (const seed of SEEDS) {
   if (pre > 5) fail(seed + ': the sea and the start took ' + pre.toFixed(1) + ' s before the climb could start');
   if (miss) fail(seed + ': running the Long Line, ' + miss + ' frames met an unbuilt tile within 12 m');
   if (worst[Math.floor(slices.length / 50)] > 20) fail(seed + ': ' + over + ' slices over 20 ms, the worst ' + worst[0].toFixed(1));
+  if (worst[0] > 250) fail(seed + ': a slice of ' + worst[0].toFixed(0) + ' ms (none may pass 250)');
 }
 
 }
