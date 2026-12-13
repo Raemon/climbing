@@ -850,9 +850,9 @@
     const idx = new Map(), keys = (q, f) => { for (let i = Math.floor(q[0] / 2); i * 2 < q[3]; i++) for (let k = Math.floor(q[2] / 2); k * 2 < q[5]; k++) f(i * 65536 + k); };
     ops.air.forEach((q, n) => keys(q, (key) => { if (!idx.has(key)) idx.set(key, []); idx.get(key).push(n); }));
     const near = (q, f) => { const seen = new Set(); keys(q, (key) => { for (const m of idx.get(key) || []) if (!seen.has(m)) { seen.add(m); const r = ops.air[m]; if (r[0] < q[3] && q[0] < r[3] && r[2] < q[5] && q[2] < r[5]) f(m); } }); };
-    ops.air.forEach((q, n) => near(q, (m) => { if (by[m] !== by[n] && ops.air[m][1] <= q[1] - 3) ops.fill[n][1] = Math.max(ops.fill[n][1], ops.air[m][1] + 2.5); }));
+    ops.air.forEach((q, n) => near(q, (m) => { if (by[m] !== by[n] && ops.air[m][1] <= q[1] - 3) ops.fill[n][1] = Math.max(ops.fill[n][1], Math.min(ops.air[m][1] + 2.5, q[1] - 1)); }));
     const again = [];
-    for (const s of spare || []) { const q = [s[0], s[4], s[1], s[2], s[4], s[3]]; let cut = false; near(q, (m) => { const y = ops.air[m][1]; if (y >= s[4] + 3) ops.fill[m][1] = Math.max(ops.fill[m][1], s[4] + 2.5); else if (y <= s[4] - 3) cut = true; }); if (cut) again.push(s); }
+    for (const s of spare || []) { const q = [s[0], s[4], s[1], s[2], s[4], s[3]]; let cut = false; near(q, (m) => { const y = ops.air[m][1]; if (y >= s[4] + 3) ops.fill[m][1] = Math.max(ops.fill[m][1], Math.min(s[4] + 2.5, y - 1)); else if (y <= s[4] - 3) cut = true; }); if (cut) again.push(s); }
     for (const q of ops.air) for (const r of lids || []) if (r[1] > q[1] + 4 && r[0] < q[3] && q[0] < r[3] && r[2] < q[5] && q[2] < r[5]) q[4] = Math.max(q[1] + 2.5, Math.min(q[4], sy(r[1] - 1.5)));
     for (const q of ops.air) B.put(q, PA.Ruins.AIR);
     for (const q of ops.fill) B.put(q, PA.Ruins.STONE + 3);
@@ -869,7 +869,7 @@
     yield 'gauge';
     let cut = [];
     const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))], ok = es.filter((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])); return ok.length ? roomy({ p }, ok) : es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];
-    const SHORT = 40, keep = [foldYard, gaugeYard, ...(hill ? hill.res.flatMap((q) => prints(q.inst.boxes)) : [])], rooms = [];
+    const SHORT = 40, keep = [foldYard, gaugeYard, ...(hill ? hill.res.flatMap((q) => prints(q.inst.boxes)) : [])], rooms = [], spans = [];
     // (the high tiers' rooms, as their own work chooses them, kept clear too)
     const HI = PA.ZonesHigh && !PA.ZonesHigh.off ? T.high || (T.high = new PA.ZonesHigh.High(T, true)) : null;
     while (HI && !HI.pick) { if (HI.it.next().done) break; yield 'high'; }
@@ -920,19 +920,21 @@
       }
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
-      // (the cheapest whose dress meets no high room, its reach past the draw learnt from those tried; else the cheapest)
+      // (the cheapest whose dress meets no high room nor zone before it, its reach past the draw learnt from those tried; else the cheapest)
       let z = null, first = null, tries = 0;
-      const g = [0, 0, 0, 0, 0, 0], grown = (r) => r.map((v, i) => v + (i < 3 ? -g[i] : g[i]));
+      const bad = (q) => tall.some((r) => under(q, r, 0) > 0) || rooms.concat(spans).some((r) => overlap(q, r, 0) > 0), g = [0, 0, 0, 0, 0, 0], grown = (r) => r.map((v, i) => v + (i < 3 ? -g[i] : g[i]));
       for (const c of cands) {
-        if (first && tall.some((r) => under(grown(c.room), r, 0) > 0)) continue;
+        if (first && bad(grown(c.room))) continue;
         if (++tries > 16) break;
         const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; first = first || z;
-        for (const r of [(z.plan || z).room, z.room].concat(zi ? [zi.room] : [])) for (let i = 0; i < 6; i++) g[i] = Math.max(g[i], i < 3 ? c.room[i] - r[i] : r[i] - c.room[i]);
-        if (!tall.some((r) => under((z.plan || z).room, r, 0) > 0 || under(z.room, r, 0) > 0 || (zi && under(zi.room, r, 0) > 0))) break;
+        const reach = [(z.plan || z).room, z.room, bbox(z.res.inst.boxes)].concat(zi ? [zi.room] : []);
+        for (const r of reach) for (let i = 0; i < 6; i++) g[i] = Math.max(g[i], i < 3 ? c.room[i] - r[i] : r[i] - c.room[i]);
+        if (!reach.some(bad)) break;
         z = null;
       }
       z = z || first;
       zones.set(n.id, z);
+      spans.push(bbox(z.res.inst.boxes));
       rooms.push((z.plan || z).room); keep.push(...prints((z.plan || z.res.inst).boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)), tall)));
     }
