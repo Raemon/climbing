@@ -733,7 +733,7 @@
   }
   // the way built along a line: treads three metres wide, stepping half a metre toward b's height
   // the heights of a way's treads (ts) from y0 to yb: each half a metre toward the next height marks asks ([tread, y]),
-  // or b's; level on a landing and out of a's way out (so ways from one end part at its height), but not where what is left is only enough for the stair; on another way's tread a step
+  // or b's; level on a landing and, where ways share a's end, out of it (so they part at its height), but not where what is left is only enough for the stair; on another way's tread a step
   // off (prior), where that leaves the treads to reach the height asked
   function heights(ts, y0, yb, prior, marks) {
     const N = ts.length, ms = [...(marks || [])].sort((p, q) => p[0] - q[0]), out = [];
@@ -742,14 +742,14 @@
       while (mi < ms.length && ms[mi][0] < n) mi++;
       const [gn, gy] = mi < ms.length ? ms[mi] : [N - 1, yb], left = gn - n + 1;
       if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !(t.landing || t.start))) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
-      const o = prior && !t.start && !(mi < ms.length && ms[mi][0] === n) ? prior(t.c, t.e, n ? out[n - 1] : y0) : null;
+      const o = prior && !(mi < ms.length && ms[mi][0] === n) ? prior(t.c, t.e, n ? out[n - 1] : y0) : null;
       if (o !== null && o !== y && Math.abs(gy - o) / 0.5 + 2 <= left - 1) y = o;
       out.push(y);
     });
     return out;
   }
-  function way(ops, a, b, ln, ground, prior, marks) {
-    const ts = treads(ln), hs = heights(ts, a.p[1], b.p[1], prior, marks), run = [];
+  function way(ops, a, b, ln, ground, prior, marks, shared) {
+    const ts = treads(ln).map((t) => (shared ? t : Object.assign(t, { start: false }))), hs = heights(ts, a.p[1], b.p[1], prior, marks), run = [];
     let y = a.p[1];
     ts.forEach((t, n) => {
       const { c, e } = t;
@@ -838,7 +838,7 @@
       return best || ln;
     };
     for (const [a, b0, at] of order) {
-      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0));
+      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0), order.filter((o) => kb(o[0]) === kb(a)).length > 1);
       ends.push([kb(a), kb(b0)]);
       if (!into.has(kb(b0))) into.set(kb(b0), []);
       into.get(kb(b0)).push(w);
