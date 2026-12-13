@@ -680,7 +680,10 @@
     const swap = (a, b) => { const k = QK[a], v = QV[a]; QK[a] = QK[b]; QV[a] = QV[b]; QK[b] = k; QV[b] = v; };
     const push = (s, d) => { let i = QK.length; QK.push(d); QV.push(s); while (i) { const p = (i - 1) >> 1; if (QK[p] <= QK[i]) break; swap(p, i); i = p; } };
     const pop = () => { const top = QV[0], lk = QK.pop(), lv = QV.pop(); if (QK.length) { QK[0] = lk; QV[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < QK.length && QK[l] < QK[m]) m = l; if (r < QK.length && QK[r] < QK[m]) m = r; if (m === i) break; swap(m, i); i = m; } } return top; };
-    for (let h = 0; h < 4; h++) { const s = (sk * nx + si) * 4 + h; dist[s] = 0; push(s, 0); }
+    // (never back the way it came: a turn about is two turns and a cell across)
+    const back = (g, h) => D[g][0] === -D[h][0] && D[g][1] === -D[h][1];
+    const ha = a.d ? D.findIndex((q) => q[0] === a.d[0] && q[1] === a.d[1]) : -1;
+    for (let h = 0; h < 4; h++) if (!(ha >= 0 && back(h, ha))) { const s = (sk * nx + si) * 4 + h; dist[s] = 0; push(s, 0); }
     let end = -1;
     while (QK.length) {
       const d = QK[0], s = pop();
@@ -688,6 +691,7 @@
       const h = s & 3, c = s >> 2, i = c % nx, k = (c - i) / nx;
       if (i === ti && k === tk) { end = s; break; }
       for (let g = 0; g < 4; g++) {
+        if (back(g, h)) continue;
         const I = i + D[g][0], K = k + D[g][1];
         if (I < 0 || K < 0 || I >= nx || K >= nz) continue;
         const t = (K * nx + I) * 4 + g, v = d + 1 + (g === h ? 0 : 3) + blocked[K * nx + I] * 60;
@@ -810,15 +814,15 @@
       }
       return marks;
     };
-    // (a line shorter than its rise: a switchback from a first, legs ten metres long and four apart, turned the way
-    // that runs into least, then on to b)
+    // (a line shorter than its rise: a switchback from a first, out along a's heading, legs ten metres long and four
+    // apart, turned to the side that runs into least, then on to b)
     const inKeep = (x, z) => keep.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
     const zig = (a, b) => {
       const ln = line(a, b, keep), dy = Math.abs(b.p[1] - a.p[1]);
       if (ln.len >= dy + 1) return ln;
       const n = Math.ceil((dy + 6 - ln.len) / 12) + 1;
       let best = null;
-      for (const u of AXES) for (const k of [1, -1]) {
+      for (const u of a.d && (a.d[0] || a.d[1]) ? [a.d] : AXES) for (const k of [1, -1]) {
         const v = [-u[1] * k, u[0] * k], ps = [[a.p[0], a.p[2]]];
         let d = u, hit = 0;
         for (let i = 0; i < n; i++) {
@@ -909,15 +913,25 @@
           const ln = line(out, { p: gx, d: [0, 0] }, keep.concat(ps.map((q) => [q[0] + f[0], q[1] + f[1], q[2] + f[0], q[3] + f[1]])));
           const deep = [out.p, [(room[0] + room[3]) / 2, out.p[1], (room[2] + room[5]) / 2]].reduce((c, q) => c + Math.max(0, ground(q[0], q[2]) - q[1] - 8), 0);
           const cost = 4 * deep + 8 * Math.abs(ground(at.o[0] + f[0], at.o[1] + f[1]) - (nf(n) ? fo.y : n.in.y)) + Math.abs(k) + ln.len + 10 * ln.hit + 3 * Math.max(0, Math.abs(gx[1] - out.p[1]) - ln.len + 2) + rooms.reduce((c, r) => c + 200 * overlap(room, r, 3), 0) + yards.concat(high).reduce((c, r) => c + 20 * overlap(room, r, 3), 0) + tall.reduce((c, r) => c + 20 * under(room, r, 3) + 1e4 * under(room, r, 0), 0);
-          cands.push({ cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]], y: z.y } });
+          cands.push({ cost, d, at: { o: [at.o[0] + f[0], at.o[1] + f[1]], to: [at.to[0] + f[0], at.to[1] + f[1]], y: z.y }, room });
           yield 'aim';
         }
         yield 'aim';
       }
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
-      let z = null;
-      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => under((z.plan || z).room, r, 0) > 0 || (zi && under(zi.room, r, 0) > 0))) break; }
+      // (the cheapest whose dress meets no high room, its reach past the draw learnt from those tried; else the cheapest)
+      let z = null, first = null, tries = 0;
+      const g = [0, 0, 0, 0, 0, 0], grown = (r) => r.map((v, i) => v + (i < 3 ? -g[i] : g[i]));
+      for (const c of cands) {
+        if (first && tall.some((r) => under(grown(c.room), r, 0) > 0)) continue;
+        if (++tries > 16) break;
+        const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; first = first || z;
+        for (const r of [(z.plan || z).room, z.room].concat(zi ? [zi.room] : [])) for (let i = 0; i < 6; i++) g[i] = Math.max(g[i], i < 3 ? c.room[i] - r[i] : r[i] - c.room[i]);
+        if (!tall.some((r) => under((z.plan || z).room, r, 0) > 0 || under(z.room, r, 0) > 0 || (zi && under(zi.room, r, 0) > 0))) break;
+        z = null;
+      }
+      z = z || first;
       zones.set(n.id, z);
       rooms.push((z.plan || z).room); keep.push(...prints((z.plan || z.res.inst).boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)), tall)));
