@@ -76,12 +76,13 @@
       if (!o.bare) for (const sd of [c0 - 0.05, c1]) this.pole(axis === 's' ? [(A + B) / 2, y + pitch - 0.3, sd + 0.025] : [sd + 0.025, y + pitch - 0.3, (A + B) / 2], axis === 's' ? [(A + B) / 2, y1 - 0.3, sd + 0.025] : [sd + 0.025, y1 - 0.3, (A + B) / 2], 0.025);
       return this.role('ladder', Object.assign({ axis, e, n, lo: c0, hi: c1, y0: y + pitch - 0.06, y1: y1 - pitch, top: y1, pitch, rungs: n0, verbs: ['F'], exit: !!o.exit }, o.top !== undefined ? { top: o.top } : {}));
     }
-    // monkey rungs along a run (axis s: the run along s, at t = c), each rung w wide across it
+    // monkey rungs along a run (axis s: the run along s, at t = c), each rung w wide across it, deep enough to close
+    // the whole hand on (as a ladder's)
     bars(axis, c, lo, hi, y, o) {
       o = o || {};
       const pitch = o.pitch || PITCH, w = o.w || 0.5, out = [];
       for (let a = lo; a <= hi + 1e-6; a += pitch) {
-        if (axis === 's') this.t(a - 0.04, a + 0.04, c - w / 2, c + w / 2, y - 0.06, y); else this.t(c - w / 2, c + w / 2, a - 0.04, a + 0.04, y - 0.06, y);
+        if (axis === 's') this.t(a - 0.05, a + 0.05, c - w / 2, c + w / 2, y - 0.06, y); else this.t(c - w / 2, c + w / 2, a - 0.05, a + 0.05, y - 0.06, y);
         out.push(a);
       }
       return this.role('bar', { axis, c, lo, hi: out[out.length - 1], y, pitch, w, verbs: o.verbs || ['Ba'] });
@@ -432,7 +433,7 @@
     const R = b.role('bar', { axis: 's', c: 0, lo: 0, hi: 0, y, pitch: PITCH, w: 0.3, verbs: ['Ba'], over: 'water', sag });
     for (let a = 0; a <= len + 1e-6; a += PITCH) {
       const u = a / len, yy = y - 4 * sag * u * (1 - u);
-      b.t(a - 0.04, a + 0.04, -0.15, 0.15, yy - 0.06, yy);
+      b.t(a - 0.05, a + 0.05, -0.15, 0.15, yy - 0.06, yy);
       if (prev) b.pole([prev[0], prev[1] - 0.03, 0], [a, yy - 0.03, 0], 0.03, 'iron');
       prev = [a, yy]; R.hi = a;
     }
@@ -958,7 +959,7 @@
     for (const [a, z, c] of [[1, K0 - 0.75, 0], [K0 + 2.25, L - 1, dt]]) {
       if (z - a < 1.5) continue;
       const R = b.role('bar', { axis: 's', c, lo: a, hi: a, y: by(a) + 0.06, y1: by(z) + 0.06, pitch: PITCH, w, verbs: ['Ba'] });
-      for (let s = a; s <= z + 1e-6; s += PITCH) { const y = by(s) + 0.06; b.t(s - 0.04, s + 0.04, c + t0, c + t1, y - 0.06, y); R.hi = s; }
+      for (let s = a; s <= z + 1e-6; s += PITCH) { const y = by(s) + 0.06; b.t(s - 0.05, s + 0.05, c + t0, c + t1, y - 0.06, y); R.hi = s; }
       R.y1 = by(R.hi) + 0.06;
       for (const t of [t0, t1]) b.pole([a - 0.5, by(a - 0.5) + 0.03, c + t], [z + 0.5, by(z + 0.5) + 0.03, c + t], 0.05, 'clay');
       for (let s = a - 0.5; s < z; s += 1.5) for (const t of [t0 - 0.02, t1 + 0.02]) { b.pole([s, by(s), c + t], [s + 0.75, yAt(s + 0.75) - 0.5, c + t], 0.04, 'clay'); b.pole([s + 0.75, yAt(s + 0.75) - 0.5, c + t], [s + 1.5, by(s + 1.5), c + t], 0.04, 'clay'); }

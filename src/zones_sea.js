@@ -181,7 +181,7 @@
   function optSpec(place, side, cruxOpts) {
     const O = OPT[place], opts = (cruxOpts || O.cruxOpts).filter((v) => O.cruxOpts.includes(v));
     const s = {
-      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, tries: 12, keepRest: true, commitSame: true, kit: seaKit, sides: true, hull: true, shape: hulls, high: O.high, low: O.low, lowEnd: O.lowEnd,
+      id: place, place, tier: 'sea', catch: 'water', gen: 'yard', difficulty: 2, tries: 12, keepRest: true, commitSame: true, kit: seaKit, sides: true, hull: true, shape: hulls, high: O.high, low: O.low, lowEnd: O.lowEnd, climbCls: 2,
       crux: { type: 'L', options: opts.length ? opts : O.cruxOpts, count: 1 }, grammar: { turn: 0, sep: 11 }, time: [30, 300], rest: false,
       nodes: (r) => {
         const lowE = (n) => Array.from({ length: n }, () => E(pickW(r, O.W), r.next() < 0.6 ? 'easy' : 'mid'));
