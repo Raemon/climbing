@@ -166,7 +166,7 @@
       if (this.T.warmLand) yield* this.T.warmLand(x0 - m - 7 * SITE, z0 - m - 7 * SITE, x1 + m + 7 * SITE, z1 + m + 7 * SITE);
       for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { yield* this.ledgeWarm(si, sj); yield; }
       if (this.T.courses) for (let si = si0 - 2; si <= si1 + 2; si++) for (let sj = sj0 - 2; sj <= sj1 + 2; sj++) yield* this.warmCourse(si, sj);
-      for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { this.site(si, sj); yield; }
+      for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { if (this.ready) yield* this.ready(si, sj); this.site(si, sj); yield; }
     }
     has(what, si, sj) { return !!this[what] && this[what].has(si + ',' + sj); }
 

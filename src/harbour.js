@@ -419,6 +419,7 @@
 
   // what the ruins of a site are, where there is a town and shoals: those first, and nothing else on them
   const grow = Ruins.prototype.grow;
+  Ruins.prototype.ready = function* (si, sj) { const H = this.T.harbour; if (H && H.zones) yield* H.zones.ready(si, sj); };
   Ruins.prototype.grow = function (si, sj) {
     const H = this.T.harbour;
     if (!H) return grow.call(this, si, sj);
