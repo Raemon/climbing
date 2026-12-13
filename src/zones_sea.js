@@ -268,9 +268,9 @@
       props.push({ type: 'bits', x: ox, y: 0, z: oz, settle: false, parts: bits.map((q) => ({ k: 'pole', a: [q.a[0] - ox, q.a[1], q.a[2] - oz], b: [q.b[0] - ox, q.b[1], q.b[2] - oz], r: q.r, m: q.m })) });
     }
     for (const x of res.inst.exits) {
-      if (x.kind !== 'ladder') continue;
-      const cx = (x.a[0] + x.a[3]) / 2, cz = (x.a[2] + x.a[5]) / 2, top = x.a[4];
-      props.push({ type: 'bits', x: cx, y: top, z: cz, settle: false, parts: [{ k: 'box', a: [-0.18, -1.6, -0.18], b: [0.18, -0.2, 0.18], m: 'bone' }] });
+      if (x.kind !== 'ladder' || !x.face) continue;
+      const f = x.face, q = (n, a) => [f.nx * n - f.nz * a, f.nz * n + f.nx * a], [u0, w0] = q(0, 0.42), [u1, w1] = q(0.2, 0.72), lo = x.a[1] + 1 - f.top;
+      props.push({ type: 'bits', x: f.x, y: f.top, z: f.z, settle: false, parts: [{ k: 'box', a: [Math.min(u0, u1), lo, Math.min(w0, w1)], b: [Math.max(u0, u1), -0.3, Math.max(w0, w1)], m: 'bone' }] });
     }
     // the lamps that mean something: the crux's take-off and the Guard's deck (the crane's cab has its own)
     const post = (x, y, z, h, light, sz) => { props.push({ type: 'bits', x, y, z, settle: false, parts: [pole([0, 0, 0], [0, h, 0], 0.07, 'iron')] }); props.push({ type: 'lamp', x, y: y + h, z, chain: 0.1, s: sz, light }); };
