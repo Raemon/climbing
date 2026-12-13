@@ -38,7 +38,7 @@ const sea = (seed, era, w) => new SZ.Sea(FR, seed, { era, options: w }).finish()
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 13, hashes: {"line.0":"baf90e4a","line.0.geo":"b694e72","guard":"65a5a8eb","guard.geo":"35ed9d5f","crane":"5ec03a4d","crane.geo":"51d40c2a","graving":"38e3c4fe","graving.geo":"21cf71e4"} };
+const GOLDEN = { gen: 14, hashes: {"line.0":"120bea0e","line.0.geo":"60d3e312","guard":"65a5a8eb","guard.geo":"35ed9d5f","crane":"5ec03a4d","crane.geo":"51d40c2a","graving":"38e3c4fe","graving.geo":"21cf71e4"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;
@@ -48,7 +48,16 @@ const GOLDEN = { gen: 13, hashes: {"line.0":"baf90e4a","line.0.geo":"b694e72","g
     // the opening: from the pier head to the Guard's deck, one leg of 55-80 m and 5-10 moves, across kit vessels, most of them fitted out
     { const L = I.legs[0], len = I.deck.s0 - FR.s(I.pierStart.x, I.pierStart.z), n = [L, I.zones.guard].reduce((a, z) => a + z.route.parts.filter((p) => p.kind === 'move').length, 0), vs = L.route.fleet.flat(), fit = L.objects.filter((o) => o.boxes.length).length;
       check(seed + ': the opening is ' + len.toFixed(0) + ' m and ' + n + ' moves to the Guard', I.legs.length === 1 && len >= 55 && len <= 80 && n >= 5 && n <= 10);
-      check(seed + ': the line crosses ' + vs.map((v) => v.kind).join(' ') + ', ' + fit + ' of ' + L.route.fleet.length + ' fitted out', vs.length >= 4 && vs.every((v) => KIT.includes(v.kind)) && fit >= L.route.fleet.length / 2); }
+      check(seed + ': the line crosses ' + vs.map((v) => v.kind).join(' ') + ', ' + fit + ' of ' + L.route.fleet.length + ' fitted out', vs.length >= 4 && vs.every((v) => KIT.includes(v.kind)) && fit >= L.route.fleet.length * 0.8);
+      // (and off the gangway nothing on a vessel is ground: a body dropped onto a deckhouse's roof or her deck slides off it)
+      const W = Zs.world(L), sl = L.inst.boxes.filter((b) => b.slab && b.slab[2] && b.a[4] > 1).sort((p, q) => q.a[4] - p.a[4]), picks = [...sl.filter((b) => b.layer === 'object').slice(0, 2), sl.find((b) => b.layer === 'route')];
+      for (const b of picks.filter(Boolean)) {
+        const x = (b.a[0] + b.a[3]) / 2, z = (b.a[2] + b.a[5]) / 2, pl = new PA.Player(W);
+        pl.reset({ x, y: b.a[4] + 0.3, z, yaw: 0 });
+        run(pl, 4);
+        const on = pl.onGround && Math.abs(pl.pos.y - b.a[4]) < 0.05 && pl.pos.x > b.a[0] && pl.pos.x < b.a[3] && pl.pos.z > b.a[2] && pl.pos.z < b.a[5];
+        check(seed + ': dropped onto a ' + (b.layer === 'route' ? 'deck' : 'superstructure') + ' top at ' + b.a[4] + ' off the gangway, a body slides off it', !on && pl.slabT !== undefined, [pl.mode, +pl.pos.y.toFixed(2)]);
+      } }
     iz.forEach((z, k) => {
       const g = gz[k];
       times.push([z.ms, z.spec.id, seed]);

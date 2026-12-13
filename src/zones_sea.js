@@ -59,14 +59,16 @@
   // ------------------------------------------------------------------ the fleet
   // each run of tops flush at one height: kit vessels rafted abeam, a gangway clear across each where the line crosses;
   // the hull to the deck is the route (every era), the fit-out over it Iron's claim; ladders wherever a side faces water
-  function vessel(kind, a, b, y, hw, Fr, rr, up, bow) {
+  function vessel(kind, a, b, y, hw, Fr, rr, bow) {
     const Bc = Math.ceil(b - a - 1e-6), W = Bc - (kind === 'lighter' ? 1 : 0), gw = 2 * hw + 3;
-    const L = kind === 'lighter' ? Math.max(6, gw + 2) : kind === 'tug' ? Math.min(19.5, q2(Math.max(10, (gw + 6) / 0.63))) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
-    const g0 = kind === 'lighter' ? (L - gw) / 2 : kind === 'tug' ? q2(L * 0.15) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = bow, sc = a + Bc / 2;
+    const L = kind === 'lighter' ? gw + 7 : kind === 'tug' ? Math.min(19.5, q2(Math.max(10, (gw + 6) / 0.53))) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
+    const g0 = kind === 'lighter' ? 1.5 : kind === 'tug' ? q2(L * 0.68 - gw) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = bow, sc = a + Bc / 2;
     const rungs = [];
-    for (let t = 1.25; t < 30; t += 2.5) for (const u of [uc + t, uc - t]) if (u > 0.5 && u < L - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u - uc) - hw + 0.75) < 0.6)) rungs.push(u);
-    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], house: qy(5.75 + up), fc: 0, castle: true, hatches: false, rails: true, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
+    for (let t = hw + 1.25; t < 30; t += 5) for (const u of [uc + t, uc - t]) if (u > 0.5 && u < L - 0.5) rungs.push(u);
+    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], rails: true, round: true, sheer: 1.5, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
+    // (off the gangway her deck and all on it are steel too steep or wet to stand on, and slide a body back onto it)
+    const slick = (A) => { const t = Fr.t((A[0] + A[3]) / 2, (A[2] + A[5]) / 2), sg = t > 0 ? -1 : 1; return Math.abs(t) > hw + 0.25 ? [sg * Fr.n[0], sg * Fr.n[1], 1] : null; };
     const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
     for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
     for (const q of o.boxes) {
@@ -74,8 +76,8 @@
       const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
       if (!A) continue;
       if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
-      else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
-      else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
+      else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push(Object.assign({ a: A, kind: 'solid', role: 'hull', mat: q.m }, slick(A) ? { slab: slick(A) } : {})); }
+      else fit.cells.push({ a: A, v: KI.cellOf(q.m), sl: slick(A) || [0, 0, 1] });
     }
     // (the kit's own ladders up her sides, each on the side of the beam it faces, moved onto the hull where it is cut short)
     const ladders = o.roles.filter((R) => R.type === 'ladder' && R.exit).map((R) => {
@@ -112,7 +114,7 @@
       }
     }
     groups.forEach((g, gi) => {
-      const up = Math.max(0, ...[groups[gi - 1], groups[gi + 1]].filter(Boolean).map((n) => n.y - g.y)), vs = g.plan.map(([k, a, b]) => vessel(k, a, b, g.y, g.hw, Fr, g.rr, up, inputs.bow || 1));
+      const vs = g.plan.map(([k, a, b]) => vessel(k, a, b, g.y, g.hw, Fr, g.rr, inputs.bow || 1));
       for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
       const p0 = g.parts[0];
       p0.m.boxes.push(...vs.flatMap((v) => v.hull));
