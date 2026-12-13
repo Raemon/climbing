@@ -733,7 +733,7 @@
   }
   // the way built along a line: treads three metres wide, stepping half a metre toward b's height
   // the heights of a way's treads (ts) from y0 to yb: each half a metre toward the next height marks asks ([tread, y]),
-  // or b's; level on a landing and, where ways share a's end, out of it (so they part at its height), but not where what is left is only enough for the stair; on another way's tread a step
+  // or b's; level on a landing and, where ways share a's end and there is room, out of it (so they part at its height), but not where what is left is only enough for the stair; on another way's tread a step
   // off (prior), where that leaves the treads to reach the height asked
   function heights(ts, y0, yb, prior, marks) {
     const N = ts.length, ms = [...(marks || [])].sort((p, q) => p[0] - q[0]), out = [];
@@ -838,7 +838,7 @@
       return best || ln;
     };
     for (const [a, b0, at] of order) {
-      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0), order.filter((o) => kb(o[0]) === kb(a)).length > 1);
+      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0), order.filter((o) => kb(o[0]) === kb(a)).length > 1 && ln.len >= 2 * Math.abs(b.p[1] - a.p[1]) + 10);
       ends.push([kb(a), kb(b0)]);
       if (!into.has(kb(b0))) into.set(kb(b0), []);
       into.get(kb(b0)).push(w);
