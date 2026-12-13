@@ -667,6 +667,7 @@
   const foldEdges = (f, p) => [foldEdge(f, p), ...AXES.map((d) => foldEdge(f, [f.x + d[0] * 99, 0, f.z + d[1] * 99]))];
   // the ways' line from a (out of it along a.d) to b (into it along -b.d): two metres straight out of each, and between
   // the shortest way on a two-metre grid, round every footprint in keep ([x0, z0, x1, z1]) where it can be, turning seldom
+  const lineBuf = { D: new Float64Array(0), F: new Int32Array(0), d(n) { if (this.D.length < n) this.D = new Float64Array(n); return this.D; }, f(n) { if (this.F.length < n) this.F = new Int32Array(n); return this.F; } };
   function line(a, b, keep) {
     const run = sn(Math.max(2, Math.abs(b.p[1] - a.p[1]) - Math.abs(b.p[0] - a.p[0]) - Math.abs(b.p[2] - a.p[2]) + 6)), A1 = [a.p[0] + a.d[0] * run, a.p[2] + a.d[1] * run], B1 = [b.p[0] + b.d[0] * 2, b.p[2] + b.d[1] * 2], C = 2, M = 40;
     const X0 = Math.min(A1[0], B1[0]) - M, Z0 = Math.min(A1[1], B1[1]) - M, nx = Math.ceil((Math.max(A1[0], B1[0]) + M - X0) / C), nz = Math.ceil((Math.max(A1[1], B1[1]) + M - Z0) / C);
@@ -676,7 +677,7 @@
     // (and clear straight out of each end, ten metres)
     for (const e of [a, b]) for (let s = 0; s <= Math.max(10, run + 2); s += 1) { const i = Math.round((e.p[0] + e.d[0] * s - X0) / C), k = Math.round((e.p[2] + e.d[1] * s - Z0) / C); if (i >= 0 && i < nx && k >= 0 && k < nz) blocked[k * nx + i] = 0; }
     // (states by cell, heading and cells run since the last turn (to two); a step costs a cell, a turn three)
-    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), QK = [], QV = [];
+    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = lineBuf.d(N).fill(Infinity, 0, N), from = lineBuf.f(N).fill(-1, 0, N), QK = [], QV = [];
     const swap = (a, b) => { const k = QK[a], v = QV[a]; QK[a] = QK[b]; QV[a] = QV[b]; QK[b] = k; QV[b] = v; };
     const push = (s, d) => { let i = QK.length; QK.push(d); QV.push(s); while (i) { const p = (i - 1) >> 1; if (QK[p] <= QK[i]) break; swap(p, i); i = p; } };
     const pop = () => { const top = QV[0], lk = QK.pop(), lv = QV.pop(); if (QK.length) { QK[0] = lk; QV[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < QK.length && QK[l] < QK[m]) m = l; if (r < QK.length && QK[r] < QK[m]) m = r; if (m === i) break; swap(m, i); i = m; } } return top; };
@@ -725,14 +726,14 @@
       const [ax, az] = ps[i], [bx, bz] = ps[i + 1], L = Math.abs(bx - ax) + Math.abs(bz - az), ux = Math.sign(bx - ax), uz = Math.sign(bz - az);
       for (let s = 0; s < L - 1e-6; s += XZ) {
         const x = ax + ux * s, z = az + uz * s, c = [ux ? Math.min(x, x + ux * XZ) : x - 1.5, uz ? Math.min(z, z + uz * XZ) : z - 1.5], e = [ux ? c[0] + XZ : x + 1.5, uz ? c[1] + XZ : z + 1.5];
-        out.push({ c, e, x: x + ux * XZ / 2, z: z + uz * XZ / 2, landing: (i && s < 1.5) || (i + 2 < ps.length && s > L - 2) });
+        out.push({ c, e, x: x + ux * XZ / 2, z: z + uz * XZ / 2, landing: (i && s < 1.5) || (i + 2 < ps.length && s > L - 2), start: !i || (i === 1 && s < 1.5) });
       }
     }
     return out;
   }
   // the way built along a line: treads three metres wide, stepping half a metre toward b's height
   // the heights of a way's treads (ts) from y0 to yb: each half a metre toward the next height marks asks ([tread, y]),
-  // or b's; level on a landing, but not where what is left is only enough for the stair; on another way's tread a step
+  // or b's; level on a landing and, where ways share a's end and there is room, out of it (so they part at its height), but not where what is left is only enough for the stair; on another way's tread a step
   // off (prior), where that leaves the treads to reach the height asked
   function heights(ts, y0, yb, prior, marks) {
     const N = ts.length, ms = [...(marks || [])].sort((p, q) => p[0] - q[0]), out = [];
@@ -740,15 +741,15 @@
     ts.forEach((t, n) => {
       while (mi < ms.length && ms[mi][0] < n) mi++;
       const [gn, gy] = mi < ms.length ? ms[mi] : [N - 1, yb], left = gn - n + 1;
-      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !t.landing)) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
+      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !(t.landing || t.start))) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
       const o = prior && !(mi < ms.length && ms[mi][0] === n) ? prior(t.c, t.e, n ? out[n - 1] : y0) : null;
       if (o !== null && o !== y && Math.abs(gy - o) / 0.5 + 2 <= left - 1) y = o;
       out.push(y);
     });
     return out;
   }
-  function way(ops, a, b, ln, ground, prior, marks) {
-    const ts = treads(ln), hs = heights(ts, a.p[1], b.p[1], prior, marks), run = [];
+  function way(ops, a, b, ln, ground, prior, marks, shared) {
+    const ts = treads(ln).map((t) => (shared ? t : Object.assign(t, { start: false }))), hs = heights(ts, a.p[1], b.p[1], prior, marks), run = [];
     let y = a.p[1];
     ts.forEach((t, n) => {
       const { c, e } = t;
@@ -837,7 +838,7 @@
       return best || ln;
     };
     for (const [a, b0, at] of order) {
-      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0));
+      const n0 = ops.air.length, ln0 = zig(a, b0), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior, marksOf(a, b, ln, b0), order.filter((o) => kb(o[0]) === kb(a)).length > 1 && ln.len >= 2 * Math.abs(b.p[1] - a.p[1]) + 10);
       ends.push([kb(a), kb(b0)]);
       if (!into.has(kb(b0))) into.set(kb(b0), []);
       into.get(kb(b0)).push(w);
@@ -949,7 +950,9 @@
       const lane = n.next.filter((b) => zones.has(b) && Math.hypot(G.nodes[b].in.x - n.out.x, G.nodes[b].in.z - n.out.z) <= SHORT);
       if (lane.length === 1 && n.next.filter((b) => zones.has(b)).length === 1) { todo.push([z.out, inOf(lane[0]), lane[0]]); continue; }
       if (Math.abs(z.out.p[0] - ex.p[0]) + Math.abs(z.out.p[2] - ex.p[2]) > 3) todo.push([z.out, ex, n.id]);
-      for (const b of n.next) if (zones.has(b)) hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out);
+      // (straight from the zone's way out where a next zone's way in lies nearer it than the exit, and within two short walks)
+      const far = (p, q) => Math.hypot(p[0] - q[0], p[2] - q[2]);
+      for (const b of n.next) if (zones.has(b)) { const bi = inOf(b); if (far(z.out.p, bi.p) < far(ex.p, bi.p) && far(z.out.p, bi.p) <= 2 * SHORT) todo.push([z.out, bi, b]); else hop({ p: ex.p, d: ex.d.map((v) => -v) }, b, n.out); }
     }
     const used = [], met = (e) => ((hill && hill.ways) || []).map((w) => w.to).concat(used).some((p) => Math.hypot(p[0] - e.p[0], p[2] - e.p[2]) < 8);
     const blocked = (e) => { let n = 0; for (let s = 1; s <= 10; s++) { const x = e.p[0] + e.d[0] * s, z = e.p[2] + e.d[1] * s; if (keep.slice(2).some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3])) n++; } return n; };
@@ -985,7 +988,7 @@
       }
       if (pts.length) ways.push({ from: [x + d[0] * (2.75 + pts.length * 0.5), gy, z + d[1] * (2.75 + pts.length * 0.5)], to: [x, y, z], pts: pts.concat([[x, y, z]]), end: y, len: pts.length / 2, through: 0, at: b });
     }
-    pieces.push(...g.pieces, ...(yield* O.piecesG({ id: 'mid' })), ...(yield* W.piecesG({ id: 'mid' })));
+    pieces.push(...g.pieces, ...(yield* W.piecesG({ id: 'mid' })), ...(yield* O.piecesG({ id: 'mid' })));
     const areas = [...rooms.map((r) => ({ x0: r[0] - 3, x1: r[3] + 3, z0: r[2] - 3, z1: r[5] + 3 })), { x0: gaugeYard[0], x1: gaugeYard[2], z0: gaugeYard[1], z1: gaugeYard[3] }, ...ways.map((w) => { const xs = w.pts.map((q) => q[0]), zs = w.pts.map((q) => q[2]); return { x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; })];
     return (T.mid = { pieces, zones, gauge: g, ways, areas, ms: Date.now() - t0 });
   }

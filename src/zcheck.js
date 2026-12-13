@@ -23,11 +23,11 @@
   function world(inst) { const it = worldG(inst); for (;;) { const r = it.next(); if (r.done) return r.value; } }
   function* worldG(inst) {
     const W = new PA.World();
-    for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' || !!(b.slab && b.slab[2]) });
+    let n = 0;
+    for (const b of inst.boxes) { if (!(++n & 127)) yield; W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' || !!(b.slab && b.slab[2]) }); }
     for (const e of inst.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, slab: e.slab });
     W.water = inst.water === undefined || inst.water === null ? null : { y: inst.water };
     W.killY = W.water ? W.water.y - 8 : -40;
-    let n = 0;
     for (const b of W.boxes) { if (!(++n & 63)) yield; W.addLedges([b]); }
     return W;
   }
@@ -141,7 +141,8 @@
       for (const c of this.cells) {
         if (!(++n & 15)) yield;
         if (c.low) continue;
-        for (const [di, dj] of DIRS) {
+        for (let di8 = 0; di8 < 8; di8++) {
+          const [di, dj] = DIRS[di8];
           if (this.col(c.i + di, c.j + dj).some((d) => d.pid === c.pid && Math.abs(d.y - c.y) <= TU.stepH)) continue; // (not a border along this way)
           const step = Math.hypot(di, dj) * C, seen = new Set();
           let run = 0, top = -1e9; // (the run-up behind; the highest thing passed over so far)
@@ -154,16 +155,16 @@
               seen.add(d.pid);
               if (top > Math.max(c.y, d.y) + 0.3) continue;
               const gx = di > 0 ? d.b.x0 - c.b.x1 : di < 0 ? c.b.x0 - d.b.x1 : 0, gz = dj > 0 ? d.b.z0 - c.b.z1 : dj < 0 ? c.b.z0 - d.b.z1 : 0;
-              const gap = Math.hypot(Math.max(0, gx), Math.max(0, gz)), kk = c.pid + ',' + d.pid + ',' + di + ',' + dj, o = best.get(kk);
+              const gap = Math.hypot(Math.max(0, gx), Math.max(0, gz)), kk = (c.pid * 1048576 + d.pid) * 8 + di8, o = best.get(kk);
               const r = { c, d, gap, rise: d.y - c.y, run, di, dj };
               if (!o || gap < o[0].gap - 0.05) best.set(kk, [r]);
               else if (gap < o[0].gap + 0.05 && o.length < 12) o.push(r);
             }
             // (a top far overhead is not in the way, unless what it is the top of stands in the jump's way)
-            const arc = this.W.blocked(x - 0.05, c.y + 0.3, z - 0.05, x + 0.05, c.y + TU.standH + 1.25, z + 0.05);
-            for (const d of col) if (d.y < c.y + TU.standH + 1.25 || arc) top = Math.max(top, d.y);
+            const hi = c.y + TU.standH + 1.25, arc = col.some((d) => d.y >= hi) && this.W.blocked(x - 0.05, c.y + 0.3, z - 0.05, x + 0.05, hi, z + 0.05);
+            for (const d of col) if (d.y < hi || arc) top = Math.max(top, d.y);
             // (a wall in the way, not stood on: nothing past it along here)
-            if (this.W.blocked(x - 0.05, c.y + 0.6, z - 0.05, x + 0.05, c.y + TU.standH + 0.5, z + 0.05) && !col.some((d) => d.y < c.y + 4.3)) break;
+            if (!col.some((d) => d.y < c.y + 4.3) && this.W.blocked(x - 0.05, c.y + 0.6, z - 0.05, x + 0.05, c.y + TU.standH + 0.5, z + 0.05)) break;
           }
         }
       }

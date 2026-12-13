@@ -20,6 +20,8 @@ const SEGS = FULL ? [0, 1, 2, 3] : [2, 3];
 let fails = 0;
 const check = (name, ok, got) => { if (!ok) fails++; if (!ok || process.env.VERBOSE) console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); };
 const now = () => performance.now(), flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), P3 = (p) => [p[0], p[1], p[2]];
+const frame = () => new Promise(setImmediate);
+(async () => {
 for (const seed of SEEDS) {
   const t0 = Date.now(), R = new PA.Region(seed, 'haar'), T = R.T, G = T.graph, H = T.harbour, slices = [];
   const job = R.zones.jobs.find((j) => j.key === 'mid');
@@ -28,9 +30,9 @@ for (const seed of SEEDS) {
   const start = job.start;
   job.start = () => { const it = start(); return { next: () => { const a = now(), s = it.next(); slices.push(now() - a); return s; } }; };
   R.begin(false, true);
-  while (!R.settled) { R.update(R.spawn.x, R.spawn.z, 60); R.settle(); R.log.length = 0; }
+  while (!R.settled) { R.update(R.spawn.x, R.spawn.z, 60); R.settle(); R.log.length = 0; await frame(); }
   let f = 0;
-  for (; f < 60 * 300 && R.zones.busy(); f++) { R.update(R.spawn.x, R.spawn.z, 5); R.log.length = 0; }
+  for (; f < 60 * 300 && R.zones.busy(); f++) { R.update(R.spawn.x, R.spawn.z, 5); R.log.length = 0; await frame(); }
   const M = T.mid, worst = slices.slice().sort((a, b) => b - a), over = slices.filter((d) => d > 20).length;
   check(seed + ': the mid tiers made ' + (f / 60).toFixed(0) + ' s into the run (' + slices.length + ' slices, ' + over + ' over 20 ms, the worst ' + worst[0].toFixed(0) + ')', !!M && f / 60 <= 120 && worst[Math.floor(slices.length / 50)] <= 20);
   if (!M) continue;
@@ -113,9 +115,10 @@ for (const seed of SEEDS) {
     const nx = route[i + 1], hn = nx && hubs[nx], w = nx && chain(e ? e.out : null, h && [h[0].x, 0, h[0].z], h, ends.has(nx) ? ends.get(nx).in : null, hn && [hn[0].x, 0, hn[0].z], hn);
     for (const q of w || []) for (let k = 0; k < q.pts.length; k += 8) pts.push([q.pts[k][0], q.pts[k][2]]);
   }
-  const { miss, ts } = runUp(R, pts), tw = ts.slice().sort((a, b) => b - a);
+  const { miss, ts } = await runUp(R, pts), tw = ts.slice().sort((a, b) => b - a);
   check(seed + ': run up the route, ' + miss + ' frames short of a tile within 12 m (' + ts.length + ' tile slices, the worst ' + (tw[0] || 0).toFixed(0) + ' ms)', !miss);
   console.log('  ' + seed + ': ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s');
 }
 console.log(fails ? fails + ' FAILED' : 'all ok');
 process.exit(fails ? 1 : 0);
+})();
