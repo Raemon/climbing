@@ -56,7 +56,7 @@
     return {
       boxes, extras: [], water, moves, crux, lethal: spec.crux.type === 'L' ? spec.crux.count || 1 : 0, tags: forced,
       ports: { in: io(route.ports.in), outs: route.ports.outs.map(io) }, exits: route.parts.flatMap((p) => p.m.exits.map((x) => Object.assign({ mark: 'fender' }, x))),
-      spec: { time: spec.time, rest: spec.rest }, anchor: inputs.anchor, taught: inputs.taught || spec.taught,
+      spec: { time: spec.time, rest: spec.rest, skip: spec.skip }, anchor: inputs.anchor, taught: inputs.taught || spec.taught,
     };
   }
   // the parts of a route with what catches its misses: over the sea, its ladders and pontoon

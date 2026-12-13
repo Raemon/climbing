@@ -176,7 +176,7 @@
       const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), c = K.cellOf, a0 = s1 - 5, w = 14;
       const deck = (sa, sb, ta, tb) => {
         const fl = Math.min(-4.5, F.span(sa, sb, ta, tb)[0] - 1);
-        P.put(sa, sb, ta, tb, y - 0.5, y, c('stone')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
+        P.put(sa, sb, ta, tb, y - 0.5, y, c('pale')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
         for (let s = sa; s < sb; s += 3) for (const t of [ta, tb - 0.5]) P.put(s, s + 0.5, t, t + 0.5, fl, y - 1, c('rust'));
         for (let t = ta; t < tb; t += 3) for (const s of [sa, sb - 0.5]) P.put(s, s + 0.5, t, t + 0.5, fl, y - 1, c('rust'));
       };
@@ -192,6 +192,9 @@
       P.finish({ kind: 'pier' });
       const o = K.build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
       this.berth = { obj: o, F: K.frame(ox, oz, 0, [F.a[0], F.a[1]]), side };
+      // (the run starts back along the pier, the fleet ahead and the ship at her berth in view)
+      const [sx, sz] = F.at(s1 - 9, 0);
+      this.start = { x: sx, z: sz, y };
     }
     // the sea's zones made (a slice at a time) and their pieces handed to the sites they stand in, once any rectangle
     // near them is wanted
