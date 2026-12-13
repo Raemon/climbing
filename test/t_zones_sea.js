@@ -38,7 +38,7 @@ const sea = (seed, era, w) => new SZ.Sea(FR, seed, { era, options: w }).finish()
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 16, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","guard":"65a5a8eb","guard.geo":"35ed9d5f","crane":"5ec03a4d","crane.geo":"51d40c2a","graving":"38e3c4fe","graving.geo":"21cf71e4"} };
+const GOLDEN = { gen: 17, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","guard":"65a5a8eb","guard.geo":"35ed9d5f","crane":"9e9eca55","crane.geo":"6360459a","graving":"27621e2a","graving.geo":"ce26c8a8"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;

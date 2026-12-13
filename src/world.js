@@ -297,6 +297,8 @@
           else {
             cls = inside(iv[2], mid) ? 0 : inside(iv[3], mid) ? 1 : 2;
             if (own < 0.036) cls = 0; else if (own < 0.092) cls = Math.min(cls, 1);
+            // (a bar is held round, the whole hand closed on it, however thin)
+            if (b.thin && b.kind === 'bar') cls = 2;
           }
           if (cls !== segCls) { flush(p); segLo = p; segCls = cls; }
         }

@@ -381,7 +381,9 @@
       if (n.k === 'climb') {
         const cv = spec.climb && spec.climb !== true ? spec.climb : 'F', h = q4((spec.high === undefined ? 14.5 : spec.high) + (opts.water || 0) - t.y), d = ['easy', 'mid', 'hard'].map((b) => dom(cv, b).find((x) => Math.abs(x.p.h - h) < 1e-6)).find(Boolean);
         // (long enough, with the commit patch, that the pontoon under the crux is more than a swim from the low tops)
-        return d && t.move(cv, d, Math.max(6, RUN(next.v) + 0.5), 4, { band: d.p.band, climb: true });
+        // (a zone may ask for its climb's holds at one size, whatever its height: spec.climbCls)
+        const dc = d && cv === 'F' && spec.climbCls !== undefined ? Object.assign({}, d, { p: Object.assign({}, d.p, { cls: spec.climbCls }) }) : d;
+        return dc && t.move(cv, dc, Math.max(6, RUN(next.v) + 0.5), 4, { band: d.p.band, climb: true });
       }
       if (n.k === 'rest') return t.pad(q2(r.range(4.5, 6)), r.int(5, 6), 'rest');
       // (wider or narrower than the top before by a metre a side, so the two tops' sides are not one ledge to hang along)
