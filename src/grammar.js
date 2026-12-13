@@ -492,7 +492,7 @@
         for (const [s0, t, dir, top] of ts) {
           const F = P.frame(p.F.at(s0, t), [dir * p.F.d[0], dir * p.F.d[1]]);
           if (hulled(...p.F.at(s0 - dir * 0.25, t), top)) continue;
-          for (let y = top - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) { const a = F.box(0, 0.07, -0.3, 0.3, y - 0.05, y); m.boxes.push({ a, kind: 'thin', role: 'rung' }); }
+          for (let y = top - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) { const a = F.box(...P.RUNG, -0.3, 0.3, y - 0.05, y); m.boxes.push({ a, kind: 'thin', role: 'rung' }); }
           m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top } });
         }
       }
@@ -507,7 +507,7 @@
       const m = new P.Move('exit', 'easy', {}, F0, { y: L.y, base: p.m.base }), n = Math.ceil(len / 4), hw = (L.w || 2) / 2;
       for (let i = 0; i < n; i++) for (const sd of [-1, 1]) {
         const sc = q2(L.s0 + (len * (i + 0.5)) / n), F = P.frame(F0.at(sc, (L.t || 0) + sd * hw), [sd * F0.n[0], sd * F0.n[1]]);
-        for (let y = L.y - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
+        for (let y = L.y - P.PITCH; y >= water - 0.3 - 1e-6; y -= P.PITCH) m.boxes.push({ a: F.box(...P.RUNG, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
         m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, L.y), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: L.y } });
       }
       out.push({ kind: 'exit', m: m.done({}, L, {}), lane: p.lane, id: p.id + 'y' });

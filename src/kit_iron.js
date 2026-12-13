@@ -69,12 +69,12 @@
     ladder(axis, e, n, c0, c1, y0, y1, o) {
       o = o || {};
       if (o.exit) y0 = Math.min(y0, -1);
-      const pitch = o.pitch || PITCH, d0 = o.inset ? -0.1 : 0.02, d1 = o.inset ? 0 : 0.12, A = e + n * d0, B = e + n * d1;
-      const put = (a0, a1, y, h) => (axis === 's' ? this.t(A, B, a0, a1, y - h, y) : this.t(a0, a1, A, B, y - h, y));
+      const pitch = o.pitch || PITCH, at = (y) => (o.inset && !(y > o.shut) ? [e - n * 0.1, e] : [e + n * 0.02, e + n * 0.12]), A = at(y0)[0], B = at(y0)[1];
+      const put = (a0, a1, y, h) => { const [p, q] = at(y); return axis === 's' ? this.t(p, q, a0, a1, y - h, y) : this.t(a0, a1, p, q, y - h, y); };
       let y = y1 - pitch, n0 = 0;
       for (; y >= y0 - 1e-6; y -= pitch) { put(c0, c1, y, 0.06); n0++; }
       if (!o.bare) for (const sd of [c0 - 0.05, c1]) this.pole(axis === 's' ? [(A + B) / 2, y + pitch - 0.3, sd + 0.025] : [sd + 0.025, y + pitch - 0.3, (A + B) / 2], axis === 's' ? [(A + B) / 2, y1 - 0.3, sd + 0.025] : [sd + 0.025, y1 - 0.3, (A + B) / 2], 0.025);
-      return this.role('ladder', { axis, e, n, lo: c0, hi: c1, y0: y + pitch - 0.06, y1: y1 - pitch, top: y1, pitch, rungs: n0, verbs: ['F'], exit: !!o.exit });
+      return this.role('ladder', Object.assign({ axis, e, n, lo: c0, hi: c1, y0: y + pitch - 0.06, y1: y1 - pitch, top: y1, pitch, rungs: n0, verbs: ['F'], exit: !!o.exit }, o.top !== undefined ? { top: o.top } : {}));
     }
     // monkey rungs along a run (axis s: the run along s, at t = c), each rung w wide across it
     bars(axis, c, lo, hi, y, o) {
@@ -197,10 +197,10 @@
   // welded rungs up a hull's side out of the sea (exits), every 8 m or less along it
   // (or at the stations b.P.rungs asks for, up to the deck)
   function sideRungs(b, rim, s0, s1, every, over) {
-    const out = [], n = Math.max(1, Math.ceil((s1 - s0) / every)), at = b.P.rungs || Array.from({ length: n }, (_, i) => sn(s0 + ((s1 - s0) * (i + 0.5)) / n));
+    const out = [], n = Math.max(1, Math.ceil((s1 - s0) / every)), at = b.P.rungs || Array.from({ length: n }, (_, i) => sn(s0 + ((s1 - s0) * (i + 0.5)) / n) + XZ / 2);
     for (const sc of at) {
-      const q = rim.find((p) => Math.abs(p.s + 0.25 - sc) < 0.3) || rim[Math.floor(rim.length / 2)];
-      for (const n2 of [-1, 1]) out.push(b.ladder('t', n2 * q.w, n2, sc - 0.25, sc + 0.25, -0.45, q.y + (b.P.rungs ? 0 : over || 0), { exit: true }));
+      const q = rim.find((p) => Math.abs(p.s + XZ / 2 - sc) < 0.01) || rim[Math.floor(rim.length / 2)];
+      for (const n2 of [-1, 1]) out.push(b.ladder('t', n2 * q.w, n2, sc - 0.25, sc + 0.25, -0.45, q.y + (b.P.rungs ? 0 : typeof over === 'function' ? over(q) : over || 0), { exit: true }));
     }
     return out;
   }
@@ -524,7 +524,7 @@
     b.pbox(Lg / 2 - 3, Lg / 2 + 3, tc + 0.2, tc + 1.8, sy, sy + 0.4, 'yellow');
     // rungs up the outer face of two legs, between their chords; a tie across each portal to monkey under
     // (P.ladders false: a landmark on a quay, nothing on it in reach from the ground)
-    if (P.ladders !== false) { b.ladder('s', 0, -1, -hs + 0.5, -hs + 1, 1.25, gy, { inset: true }); b.ladder('s', Lg, 1, hs - 1, hs - 0.5, 1.25, gy, { inset: true }); }
+    if (P.ladders !== false) { b.ladder('s', 0, -1, -hs + 0.5, -hs + 1, 1.25, gy, { inset: true, shut: H - 0.5 }); b.ladder('s', Lg, 1, hs - 1, hs - 0.5, 1.25, gy, { inset: true, shut: H - 0.5 }); }
     const ty = P.ladders === false ? qy(H - 2.5) : qy(r.range(Math.max(4.5, H * 0.45), Math.min(H - 2.5, H * 0.6)));
     b.bars('t', 0.75, -hs + 2, hs - 2, ty, { w: 0.8 });
     for (const k of [0.4, 1.1]) b.pole([k, ty + 0.03, -hs + lw], [k, ty + 0.03, hs - lw], 0.035, 'yellow');
@@ -677,7 +677,7 @@
     }
     // her plating: a wall to run along each side under the superstructure
     for (const k of [-1, 1]) b.wall('t', k * hw, k, m0, Math.min(m1, fl(L * 0.62)), 0, dY, { over: 'water' });
-    sideRungs(b, H.rim, 2, fcS, 8, 0.5);
+    sideRungs(b, H.rim, 2, fcS, 8, (q) => (q.s < pp ? ph : 0.5));
   };
 
   // the floating dock: a pontoon deck between two wing walls, galleries let into their inner faces, rungs up them,
@@ -693,8 +693,9 @@
       b.c(0, L, t0, t1, dY, wy, 'oxide');
       b.c(0, L, t0, t1, wy - 0.5, wy, 'black');
       b.top(0, L, t0, t1, wy, { y1: wy + 0.5, verbs: ['top', 'LJ', 'H'] });
-      // capstans on the wing top, a rail along its outer edge
-      for (let s = 3; s < L - 2; s += 10) b.c(s, s + 1, fl((t0 + t1) / 2 - 0.5), fl((t0 + t1) / 2 - 0.5) + 1, wy, wy + 0.5, 'iron');
+      // capstans on the wing top clear of its ladders, a rail along its outer edge
+      const n = Math.ceil(L / 8), lad = Array.from({ length: n }, (_, i) => sn((L * (i + 0.5)) / n));
+      for (let s = 3; s < L - 2; s += 10) if (lad.every((sc) => s > sc + 1 || s + 1 < sc - 1)) b.c(s, s + 1, fl((t0 + t1) / 2 - 0.5), fl((t0 + t1) / 2 - 0.5) + 1, wy, wy + 0.5, 'iron');
       const te = k < 0 ? t0 + 0.1 : t1 - 0.1;
       b.pole([0.3, wy + 1, te], [L - 0.3, wy + 1, te], 0.025, 'iron');
       for (let s = 0.3; s < L; s += 2) b.pole([s, wy, te], [s, wy + 1, te], 0.02, 'iron');
@@ -708,9 +709,7 @@
         for (let s = 6; s < L - 4; s += 8) b.lamp(s, gy + gh - 0.3, ei + k * 0.3, 'arc');
       }
       // rungs up both faces every 8 m or less: from the deck inside, from the sea outside
-      const n = Math.ceil(L / 8);
-      for (let i = 0; i < n; i++) {
-        const sc = sn((L * (i + 0.5)) / n);
+      for (const sc of lad) {
         b.ladder('t', ei, -k, sc - 0.25, sc + 0.25, dY + 0.25, wy);
         b.ladder('t', k < 0 ? t0 : t1, k, sc - 0.25, sc + 0.25, -0.45, wy, { exit: true });
       }
@@ -838,7 +837,7 @@
   };
 
   // staging: a scaffold against a face (t = 0, standing out to -t), lifts of boards a catch apart, a hole in each for a
-  // ladder up from the one below, alternating ends
+  // ladder up from the one below, alternating ends, on the boards' edge, its top rung level with them
   K.staging = (b) => {
     const r = b.r, P = b.P, bays = P.bays || r.int(3, 6), bw = 2, n = P.lifts || r.int(2, 4), lh = qy(P.lh || r.range(2, 2.6)), L = bays * bw, d = 1.5;
     for (let i = 0; i <= bays; i++) for (const t of [-0.1, -d]) b.x(i * bw - 0.05, i * bw + 0.05, t - 0.05, t + 0.05, 0, n * lh + 1, 'post', 0);
@@ -847,7 +846,7 @@
       for (let i = 0; i < bays; i++) if (i !== hole || k === n + 1) b.x(i * bw + 0.02, (i + 1) * bw - 0.02, -d, -0.1, y - 0.08, y, 'beam');
       const hs = hole * bw;
       if (hole === 0) b.top(bw, L, -d, -0.1, y, { verbs: ['H', 'C'] }); else b.top(0, L - bw, -d, -0.1, y, { verbs: ['H', 'C'] });
-      b.ladder('s', hole === 0 ? hs + 0.6 : hs + bw - 0.6, hole === 0 ? 1 : -1, -d + 0.3, -d + 0.8, y - lh + 0.1, y + 0.9, { bare: true });
+      b.ladder('s', hole === 0 ? hs + bw : hs, hole === 0 ? -1 : 1, -d + 0.3, -d + 0.8, y - lh + 0.1, y + PITCH, { bare: true, top: y });
       for (const t of [-0.1, -d]) b.pole([0, y + 0.9, t], [L, y + 0.9, t], 0.025, 'iron');
       for (let i = 0; i < bays; i++) b.pole([i * bw, y - lh, -d - 0.06], [(i + 1) * bw, y, -d - 0.06], 0.02, 'iron');
     }
@@ -1057,13 +1056,16 @@
     // chimney stacks a catch over the roof
     const ch = qy(r.range(1.75, 2.25));
     for (const s of [1, L - 2]) { b.c(s, s + 1, -0.5, 0.5, roof, roof + ch, 'brick'); b.top(s, s + 1, -0.5, 0.5, roof + ch, { verbs: ['perch'] }); for (const [axis, e, nn, lo, hi] of [['s', s, -1, -0.5, 0.5], ['s', s + 1, 1, -0.5, 0.5], ['t', -0.5, -1, s, s + 1], ['t', 0.5, 1, s, s + 1]]) b.lip(axis, e, nn, lo, hi, roof + ch, roof); b.parts.push({ k: 'smoke', p: [s + 0.5, roof + ch, 0] }); }
-    // the fire escape on the +t face: landings at each floor, ladders between them beside the landings' ends
-    const f0 = 3, f1 = sn(Math.min(L - 3, f0 + 3.5));
+    // the fire escape on the +t face: landings at each floor, each flight up the end of the landing it tops out on (the
+    // last up the wall to the roof), its foot on the one below, which runs on past that end
+    const f0 = 3, f1 = sn(Math.min(L - 3, f0 + 3.5)), end = (k) => (k % 2 ? f1 : f0);
     for (let k = 1; k <= n; k++) {
-      const y = k * sh;
-      if (k < n) { b.c(f0, f1, hw, hw + 1, y - YL, y, 'iron'); b.top(f0, f1, hw, hw + 1, y, { rest: false, verbs: ['rest', 'F'] }); }
-      const at = k % 2 ? f1 + 0.25 : f0 - 0.75, y0 = (k - 1) * sh + (k === 1 ? 0.5 : 0.1);
-      b.ladder('t', hw, 1, at, at + 0.5, y0, y + (k === n ? 0.5 : 0));
+      const y = k * sh, E = end(k), y0 = (k - 1) * sh + (k === 1 ? 0.5 : 0.1);
+      if (k < n) {
+        const a = end(k + 1) === f0 ? f0 - 1 : f0, z = end(k + 1) === f1 ? f1 + 1 : f1;
+        b.c(a, z, hw, hw + 1, y - YL, y, 'iron'); b.top(a, z, hw, hw + 1, y, { rest: false, verbs: ['rest', 'F'] });
+        b.ladder('s', E, E === f1 ? 1 : -1, hw + 0.25, hw + 0.75, y0, y + PITCH, { bare: true, top: y });
+      } else { const at = E === f1 ? f1 + 0.25 : f0 - 0.75; b.ladder('t', hw, 1, at, at + 0.5, y0, y + 0.5); }
     }
     b.wall('s', 0, -1, -hw, hw, 0, roof, { verbs: ['WR', 'K'] }); b.wall('s', L, 1, -hw, hw, 0, roof, { verbs: ['WR', 'K'] });
   };
