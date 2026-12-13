@@ -102,6 +102,7 @@
         let at = null;
         for (let it = 0; it < 3; it++) {
           const S0 = streams(seed, spec, 'G', k), rt0 = Gr.embed(derive(spec, S0.derive, pin), spec, S0.embed, new P.Grid(), eo);
+          yield 'fit';
           at = rt0 && spec.fit(rt0, inputs, eo, it);
           if (at && at.rise !== undefined) { pin = at.rise; at = null; continue; }
           break;
@@ -109,7 +110,9 @@
         if (!at) { log.push({ k, stage: 'place' }); yield 'place'; continue; }
         Object.assign(eo, at);
       }
-      const der = derive(spec, S.derive, pin), rt = Gr.embed(der, spec, S.embed, grid, eo);
+      const der = derive(spec, S.derive, pin);
+      yield 'derive';
+      const rt = Gr.embed(der, spec, S.embed, grid, eo);
       yield 'embed';
       if (!rt) { log.push({ k, stage: 'embed' }); continue; }
       const route = parts(spec, rt, S.embed, inputs);
@@ -280,7 +283,9 @@
     const paint = (a) => { for (const p of res.paint) if (p.box && p.box.every((v, k) => Math.abs(v - a[k]) < 0.26)) return p; return null; };
     // (no solid extra in the room over a way in or out)
     const ports = [res.inst.ports.in, ...res.inst.ports.outs];
+    let nb = 0;
     for (const b of res.inst.boxes) {
+      if (!(++nb & 63)) yield;
       const a = b.a, c = D((a[0] + a[3]) / 2, (a[2] + a[5]) / 2), d = !split ? c : { extras: c.extras, put: (x0, x1, y0, y1, z0, z1, ...r) => { for (let i = Math.floor(x0 / SITE); i * SITE < x1 - 1e-6; i++) for (let k = Math.floor(z0 / SITE); k * SITE < z1 - 1e-6; k++) { const u0 = Math.max(x0, i * SITE), u1 = Math.min(x1, (i + 1) * SITE), v0 = Math.max(z0, k * SITE), v1 = Math.min(z1, (k + 1) * SITE); if (u1 - u0 > 1e-6 && v1 - v0 > 1e-6) D((u0 + u1) / 2, (v0 + v1) / 2).put(u0, u1, y0, y1, v0, v1, ...r); } } };
       if (b.kind !== 'thin' && b.extra && ports.some((q) => a[0] < q[0] + 0.5 && a[3] > q[0] - 0.5 && a[2] < q[2] + 0.5 && a[5] > q[2] - 0.5 && a[1] < q[1] + 2.5 && a[4] > q[1] + 0.05)) continue;
       if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin' });

@@ -15,6 +15,8 @@ const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };
 const now = () => performance.now();
+const frame = () => new Promise(setImmediate);
+(async () => {
 for (const seed of SEEDS) {
   const R = new PA.Region(seed, 'haar'), T = R.T, slices = [];
   const job = R.zones && R.zones.jobs.find((j) => j.key === 'high');
@@ -22,10 +24,10 @@ for (const seed of SEEDS) {
   const start = job.start;
   job.start = () => { const it = start(); return { next: () => { const a = now(), s = it.next(); slices.push(now() - a); return s; } }; };
   R.begin(false, true);
-  while (!R.settled) { R.update(R.spawn.x, R.spawn.z, 60); R.settle(); R.log.length = 0; }
+  while (!R.settled) { R.update(R.spawn.x, R.spawn.z, 60); R.settle(); R.log.length = 0; await frame(); }
   // (the run: standing about the start, 5 ms a frame, until the high work is done)
   let f = 0;
-  for (; f < 60 * 120 && !R.zones.done.has('high') && R.zones.busy(); f++) { R.update(R.spawn.x, R.spawn.z, 5); R.log.length = 0; }
+  for (; f < 60 * 120 && !R.zones.done.has('high') && R.zones.busy(); f++) { R.update(R.spawn.x, R.spawn.z, 5); R.log.length = 0; await frame(); }
   const H = T.high, secs = f / 60;
   if (!H || H.zones.size < H.nodes.length) fail(seed + ': the high work not done in ' + secs.toFixed(0) + ' s of play');
   else if (secs > 60) fail(seed + ': the high work took ' + secs.toFixed(0) + ' s of play');
@@ -34,7 +36,7 @@ for (const seed of SEEDS) {
   if (worst[0] > 250) fail(seed + ': a high slice of ' + worst[0].toFixed(0) + ' ms (none may pass 250)');
   // (then through the fourth tier, every zone way in to way out, at full speed: TIERS=sea,0,1,2,3,4,5,6 for the whole island)
   const ORD = process.env.TIERS ? process.env.TIERS.split(',').map((t) => (t === 'sea' ? t : +t)) : [4], zs = Object.values(T.graph.nodes).filter((n) => n.kind === 'zone' && n.in && n.out && ORD.includes(n.tier)).sort((a, b) => ORD.indexOf(a.tier) - ORD.indexOf(b.tier));
-  const pts = zs.flatMap((n) => [[n.in.x, n.in.z], [n.out.x, n.out.z]]), { miss, ts } = runUp(R, pts);
+  const pts = zs.flatMap((n) => [[n.in.x, n.in.z], [n.out.x, n.out.z]]), { miss, ts } = await runUp(R, pts);
   const tw = ts.slice().sort((a, b) => b - a), tover = ts.filter((d) => d > 20).length;
   console.log('seed ' + seed + ': the high work done ' + secs.toFixed(1) + ' s into the run, ' + slices.length + ' slices, the worst ' + worst.slice(0, 3).map((d) => d.toFixed(1)).join(', ') + ' ms (' + over + ' over 20); the run up ' + zs.length + ' zones: ' + miss + ' frames short of a tile within 12 m, ' + ts.length + ' tile slices, the worst ' + tw.slice(0, 3).map((d) => d.toFixed(1)).join(', ') + ' ms (' + tover + ' over 20)');
   if (miss) fail(seed + ': running up the island, ' + miss + ' frames met an unbuilt tile within 12 m');
@@ -43,3 +45,4 @@ for (const seed of SEEDS) {
 }
 console.log(fails ? fails + ' FAILED' : 'all ok');
 process.exit(fails ? 1 : 0);
+})();

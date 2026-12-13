@@ -14,6 +14,8 @@ const PA = globalThis.PA, TU = PA.TUNE;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013, 7];
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };
+const frame = () => new Promise(setImmediate);
+(async () => {
 for (const seed of SEEDS) {
 // ------------------------------------------------------------ streaming along the Long Line (the first seed)
 // A region begun as the game begins it (nothing built), the start's ground grown at 60 ms a frame; then a body run
@@ -24,7 +26,7 @@ for (const seed of SEEDS) {
   Ts.tile = function* (tx, tz) { const it = tile(tx, tz); for (;;) { const a = now(), r = it.next(); slices.push(now() - a); if (r.done) return r.value; yield; } };
   const ta = wall();
   Rs.begin(false, true);
-  while (!Rs.settled) { Rs.update(Rs.spawn.x, Rs.spawn.z, 60); Rs.settle(); }
+  while (!Rs.settled) { Rs.update(Rs.spawn.x, Rs.spawn.z, 60); Rs.settle(); await frame(); }
   const pre = (wall() - ta) / 1000, npre = slices.length;
   const pts = [];
   for (const z of [...Hs.sea.legs, Hs.sea.zones.guard]) for (const p of z.route.parts) if (p.kind !== 'exit' && p.lane === 0) { const L = p.m.landing, Fp = p.F || p.m.F; pts.push(Fp.at((L.s0 + L.s1) / 2, L.t || 0)); }
@@ -40,6 +42,7 @@ for (const seed of SEEDS) {
     for (let k = i, px = x, pz = z, s = 0; s < 60 && k < pts.length - 1; s += 4) { const [qx, qz] = pts[k + 1], dd = Math.hypot(qx - px, qz - pz); ahead.push([px, pz]); if (dd < 4) { px = qx; pz = qz; k++; } else { px += ((qx - px) / dd) * 4; pz += ((qz - pz) / dd) * 4; } }
     Rs.lookAhead(ahead);
     Rs.update(x, z, Rs.budget(x, z, 5));
+    await frame();
     for (const [ax, az] of ahead) { if (Math.hypot(ax - x, az - z) > 12) break; if (!Rs.tiles.has(Math.floor(ax / TL) + ',' + Math.floor(az / TL))) { miss++; break; } }
   }
   const worst = slices.slice().sort((a, b) => b - a), over = slices.filter((d) => d > 20).length;
@@ -53,3 +56,4 @@ for (const seed of SEEDS) {
 }
 console.log(fails ? fails + ' FAILED' : 'all ok');
 process.exit(fails ? 1 : 0);
+})();
