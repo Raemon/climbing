@@ -675,32 +675,32 @@
     const cl = (v, n) => Math.max(0, Math.min(n - 1, v)), si = cl(Math.round((A1[0] - X0) / C), nx), sk = cl(Math.round((A1[1] - Z0) / C), nz), ti = cl(Math.round((B1[0] - X0) / C), nx), tk = cl(Math.round((B1[1] - Z0) / C), nz);
     // (and clear straight out of each end, ten metres)
     for (const e of [a, b]) for (let s = 0; s <= Math.max(10, run + 2); s += 1) { const i = Math.round((e.p[0] + e.d[0] * s - X0) / C), k = Math.round((e.p[2] + e.d[1] * s - Z0) / C); if (i >= 0 && i < nx && k >= 0 && k < nz) blocked[k * nx + i] = 0; }
-    // (states by cell and heading; a step costs a cell, a turn three)
-    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 4, dist = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), QK = [], QV = [];
+    // (states by cell, heading and cells run since the last turn (to two); a step costs a cell, a turn three)
+    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), QK = [], QV = [];
     const swap = (a, b) => { const k = QK[a], v = QV[a]; QK[a] = QK[b]; QV[a] = QV[b]; QK[b] = k; QV[b] = v; };
     const push = (s, d) => { let i = QK.length; QK.push(d); QV.push(s); while (i) { const p = (i - 1) >> 1; if (QK[p] <= QK[i]) break; swap(p, i); i = p; } };
     const pop = () => { const top = QV[0], lk = QK.pop(), lv = QV.pop(); if (QK.length) { QK[0] = lk; QV[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < QK.length && QK[l] < QK[m]) m = l; if (r < QK.length && QK[r] < QK[m]) m = r; if (m === i) break; swap(m, i); i = m; } } return top; };
-    // (never back the way it came: a turn about is two turns and a cell across)
+    // (never back the way it came, nor turn again within two cells of a turn: a turn about is two cells across, clear of a way's width)
     const back = (g, h) => D[g][0] === -D[h][0] && D[g][1] === -D[h][1];
     const ha = a.d ? D.findIndex((q) => q[0] === a.d[0] && q[1] === a.d[1]) : -1;
-    for (let h = 0; h < 4; h++) if (!(ha >= 0 && back(h, ha))) { const s = (sk * nx + si) * 4 + h; dist[s] = 0; push(s, 0); }
+    for (let h = 0; h < 4; h++) if (!(ha >= 0 && back(h, ha))) { const s = ((sk * nx + si) * 4 + h) * 3 + (ha < 0 || h === ha ? 2 : 0); dist[s] = 0; push(s, 0); }
     let end = -1;
     while (QK.length) {
       const d = QK[0], s = pop();
       if (d > dist[s]) continue;
-      const h = s & 3, c = s >> 2, i = c % nx, k = (c - i) / nx;
+      const r = s % 3, h = ((s - r) / 3) & 3, c = ((s - r) / 3) >> 2, i = c % nx, k = (c - i) / nx;
       if (i === ti && k === tk) { end = s; break; }
       for (let g = 0; g < 4; g++) {
-        if (back(g, h)) continue;
+        if (back(g, h) || (g !== h && r < 2)) continue;
         const I = i + D[g][0], K = k + D[g][1];
         if (I < 0 || K < 0 || I >= nx || K >= nz) continue;
-        const t = (K * nx + I) * 4 + g, v = d + 1 + (g === h ? 0 : 3) + blocked[K * nx + I] * 60;
+        const t = ((K * nx + I) * 4 + g) * 3 + (g === h ? Math.min(2, r + 1) : 0), v = d + 1 + (g === h ? 0 : 3) + blocked[K * nx + I] * 60;
         if (v < dist[t]) { dist[t] = v; from[t] = s; push(t, v); }
       }
     }
     const cells = [];
     let hit = 0;
-    for (let s = end; s >= 0; s = from[s]) { const c = s >> 2, i = c % nx; hit += blocked[c] * C; cells.push([sn(X0 + i * C), sn(Z0 + ((c - i) / nx) * C)]); }
+    for (let s = end; s >= 0; s = from[s]) { const c = Math.floor(s / 12), i = c % nx; hit += blocked[c] * C; cells.push([sn(X0 + i * C), sn(Z0 + ((c - i) / nx) * C)]); }
     cells.reverse();
     cells[0] = [sn(A1[0]), sn(A1[1])]; cells[cells.length - 1] = [sn(B1[0]), sn(B1[1])];
     // (the cells as axis-aligned legs: a step off the grid at either end made square)
