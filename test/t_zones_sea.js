@@ -21,7 +21,7 @@
 const path = require('path');
 const { PA, run } = require('./harness');
 const D = require('./drive');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'kit_ruin', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const Zs = PA.Zones, SZ = PA.SeaZones, KIT = PA.KitIron.ORDER;
 const N = +process.argv[2] || 10, VERBOSE = !!process.env.VERBOSE, FULL = !!process.env.FULL, SEA = FULL ? 200 : +process.env.SEA || 3;
 let fails = 0;

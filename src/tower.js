@@ -389,6 +389,7 @@
       }
       this.dress();
       if (this.era === 'R') this.fall();
+      if (this.era === 'S') this.loose();
       this.check();
       if (!this.problems.length) this.verify();
     }
@@ -463,6 +464,16 @@
       props.push({ type: 'bits', x: fx, y: hy, z: fz, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [d[0] * 0.9, -0.9, d[1] * 0.9], u: [n[0], 0, n[1]], v: [d[0] * 0.55, -0.83, d[1] * 0.55], hu: 1.6, hv: 1.1, t: 0.15, m: 'dark' }, ...[-1.4, -0.5, 0.6].map((u) => ({ k: 'pole', a: [n[0] * u + d[0] * 1.6, -1.6, n[1] * u + d[1] * 1.6], b: [n[0] * u + d[0] * 2.1, -0.7, n[1] * u + d[1] * 2.1], r: 0.03, m: 'iron' })), { k: 'pole', a: [n[0] * 1.6, 0, n[1] * 1.6], b: [n[0] * 1.4 + d[0] * 1.2, -2.2, n[1] * 1.4 + d[1] * 1.2], r: 0.06, m: 'iron' }] });
       for (let j = 0; j < 7; j++) { const e = DIRS[(k + j) % 4], m = [-e[1], e[0]], o = r.range(-SB + 0.5, SB - 0.5); PA.KitRuin.ivy((p) => props.push(p), X + e[0] * (SB + 0.04) + m[0] * o, Y + qy(r.range(3, 16)), Z + e[1] * (SB + 0.04) + m[1] * o, e, r.range(2.5, 6), r.int(0, 1e6)); }
       for (let j = 0; j < 6; j++) { const e = DIRS[j % 4], m = [-e[1], e[0]], o = r.range(-SB, SB); PA.KitRuin.weeds((p) => props.push(p), X + e[0] * (SB + 0.6) + m[0] * o, Y, Z + e[1] * (SB + 0.6) + m[1] * o, 1.4, r.int(0, 1e6)); }
+      this.props = (this.props || []).concat(props);
+    }
+
+    // in Sail: the yards that drift up the tower with their canvas loosed to dry, hanging under them (to be seen only)
+    loose() {
+      const ys = this.boxes.filter((b) => b.role === 'body' && b.mat === 'yellow' && b.kind === 'beam' && Math.max(b.x1 - b.x0, b.z1 - b.z0) > 3), B = this.bell;
+      const props = ys.filter((b) => !ys.some((q) => q !== b && q.x0 === b.x0 && q.z0 === b.z0 && q.x1 === b.x1 && q.y0 < b.y0) && !(B && Math.hypot((b.x0 + b.x1) / 2 - B.x, (b.z0 + b.z1) / 2 - B.z) < 1 && Math.abs(b.y0 - B.y) < B.m * 2)).map((b) => {
+        const ax = b.x1 - b.x0 > b.z1 - b.z0, L = (ax ? b.x1 - b.x0 : b.z1 - b.z0) / 2, h = Math.min(2.4, L * 0.55);
+        return { type: 'bits', x: (b.x0 + b.x1) / 2, y: b.y0, z: (b.z0 + b.z1) / 2, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [0, -h / 2 - 0.05, 0], u: ax ? [1, 0, 0] : [0, 0, 1], v: [0, 1, 0], hu: L * 0.85, hv: h / 2, t: 0.04, m: 'canvas' }] };
+      });
       this.props = (this.props || []).concat(props);
     }
 
@@ -764,7 +775,7 @@
       this.slices = this.tower.slices();
       this.chunks = new Map();
       this.lo = 1e9; this.hi = -1e9;
-      this.place = (T.era === 'R' && PA.PLACES.h_R_tower) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
+      this.place = ((T.era === 'R' || T.era === 'S') && PA.PLACES['h_' + T.era + '_tower']) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
     }
     wanted(x, y, z) {
       const B = this.tower.bounds, out = [];
@@ -837,7 +848,8 @@
   // the Iron colours of what the tower is made of (§10)
   Tower.COLORS = { brick: 0x9b5b46, soot: 0x4a3a33, plate: 0x2d2e31, oxide: 0x7d4535, yellow: 0xb39a55, iron: 0x3b3936, bronze: 0x6f917a, strake: 0x6e3330, glass: 0xe4e8f2, stone: 0x7c7a74, lit: 0xf0c868 };
   Tower.COLORS_R = Object.assign({}, Tower.COLORS, { brick: 0x8e6452, soot: 0x4e4a40, plate: 0x5a3b2c, oxide: 0x8a4a2e, yellow: 0x9a7a4a, iron: 0x4a3a30, bronze: 0x5f8a74, glass: 0x2a3034, stone: 0x86827a });
-  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : Tower.COLORS);
+  Tower.COLORS_S = Object.assign({}, Tower.COLORS, { brick: 0xcfc6b2, soot: 0x8a8476, plate: 0x4e4236, oxide: 0x8a4a32, yellow: 0xb0925e, iron: 0x4a3e32, bronze: 0xa07a3c, strake: 0x6e3a30, glass: 0xffd890, stone: 0xa49e90 });
+  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : era === 'S' ? Tower.COLORS_S : Tower.COLORS);
   Tower.BANDS = BANDS; Tower.SECTIONS = SECTIONS; Tower.CHUNK = CHUNK; Tower.GRIP = GRIP; Tower.PITCH = PITCH; Tower.DIRS = DIRS;
   PA.Tower = Tower;
   PA.TowerStreamer = TowerStreamer;

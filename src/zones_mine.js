@@ -175,8 +175,22 @@
       D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0.1, 0], b: [dx, 0.35, dz], r: 0.11, m: 'wood' }, { k: 'rock', a: [dx * 0.4 - 0.5, 0, dz * 0.4 - 0.5], b: [dx * 0.4 + 0.5, 0.45, dz * 0.4 + 0.5], m: 'stone' }, { k: 'rock', a: [-0.35, 0, -0.35], b: [0.35, 0.3, 0.35], m: 'stone' }] });
     } else D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, p[3] - p[1], 0], r: 0.11, m: 'wood' }].concat(p[4] ? [{ k: 'pole', a: [0, p[3] - p[1] - 0.08, 0], b: [p[4][0], p[3] - p[1] - 0.08, p[4][1]], r: 0.08, m: 'wood' }] : []) });
     for (const a of W.wagons) D(a[0], a[2]).put(a[0], a[3], a[1], a[4], a[2], a[5], kit ? kit.cellOf('rust') : undefined, false);
-    for (const L of W.lamps) D(L.x, L.z).props.push(ruin ? Object.assign({}, L, { light: 'tended', s: L.s * 0.8 }) : L);
-    if (head) {
+    for (const L of W.lamps) D(L.x, L.z).props.push(ruin ? Object.assign({}, L, { light: 'tended', s: L.s * 0.8 }) : T.era === 'S' ? Object.assign({}, L, { light: 'oil' }) : L);
+    if (head && T.era === 'S') {
+      // (in Sail, a horse whim: a timber frame over the shaft and its pulley, the whim where the winding house is to be,
+      // its drum under a slated cone and the sweep the horse walks round)
+      const h = Math.round(Math.min(head.h || 14, 12) * 4) / 4, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(n) : undefined), Dh = D(head.x, head.z), put = (u0, y0, v0, u1, y1, v1, m) => { const a = at(u0, y0, v0), b = at(u1, y1, v1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c(m), false); };
+      for (const [u0, u1] of [[-3, -2.5], [2.5, 3]]) for (const [v0, v1] of [[-1.25, -0.75], [0.75, 1.25]]) put(u0, 0, v0, u1, h, v1, 'iron');
+      put(-3, h, -1.25, 3, h + 0.5, 1.25, 'iron'); put(-3, Math.round(h * 1.8) / 4, -0.25, 3, Math.round(h * 1.8) / 4 + 0.5, 0.25, 'iron');
+      const ring = [], R = 1.4, cy = h + 0.5 + R;
+      for (let k = 0; k < 12; k++) { const a0 = (k / 12) * 6.283, a1 = ((k + 1) / 12) * 6.283; ring.push({ k: 'pole', a: [Math.cos(a0) * R, cy + Math.sin(a0) * R, 0], b: [Math.cos(a1) * R, cy + Math.sin(a1) * R, 0], r: 0.08, m: 'wood' }); }
+      ring.push({ k: 'pole', a: [-0.4, h + 0.5, 0], b: [0, cy, 0], r: 0.06, m: 'wood' }, { k: 'pole', a: [0.4, h + 0.5, 0], b: [0, cy, 0], r: 0.06, m: 'wood' }, { k: 'pole', a: [R, cy, 0], b: [R, 0.5, 0], r: 0.03, m: 'rope' }, { k: 'pole', a: [0, cy + R, 0], b: [0, 2, 7.5], r: 0.03, m: 'rope' });
+      for (const [u0, u1] of [[-3.5, -3], [3, 3.5]]) for (const [v0, v1] of [[5.5, 6], [9, 9.5]]) put(u0, 0, v0, u1, 3.5, v1, 'iron');
+      put(-1, 0, 6.5, 1, 2.5, 8.5, 'yellow');
+      for (let k = 0; k < 5; k++) put(-4 + k * 0.5, 3.5 + k * 0.5, 5 + k * 0.5, 4 - k * 0.5, 4 + k * 0.5, 10 - k * 0.5, 'slate');
+      ring.push({ k: 'pole', a: [0, 1.2, 7.5], b: [5.5, 1.2, 9], r: 0.09, m: 'wood' }, { k: 'pole', a: [0, 1.2, 7.5], b: [-5.5, 1.2, 6], r: 0.09, m: 'wood' });
+      Dh.props.push({ type: 'bits', x: head.x, y: head.y, z: head.z, settle: false, parts: ring }, { type: 'lamp', x: head.x, y: head.y + 3, z: head.z - 1.2, s: 1.6, light: 'tended' });
+    } else if (head) {
       // the headgear: two yellow legs astride the shaft, the sheave deck, the back stay, the winding house behind
       const h = head.h || 14, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(ruin && n === 'yellow' ? 'rust' : n) : undefined), Dh = D(head.x, head.z);
       for (const [u0, u1] of [[-3.5, -2.5], [2.5, 3.5]]) for (const [v0, v1] of [[-1.5, -0.5], [0.5, 1.5]]) { const a = at(u0, 0, v0), b = at(u1, h, v1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }

@@ -407,7 +407,7 @@
       }
     }
     thin(a, kind) { this.D(Math.floor((a[0] + a[3]) / 2 / SITE), Math.floor((a[2] + a[5]) / 2 / SITE)).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: kind || 'rung', thin: true }); }
-    prop(p) { if (this.ruin && !(p = PA.KitRuin.quiet(p))) return; const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
+    prop(p) { if (this.ruin && !(p = PA.KitRuin.quiet(p))) return; if (this.sail && !(p = PA.KitSail.calm(p))) return; const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
     // (in Ruin: a building whose roof and upper storeys come down, patch by patch, and never inside what the routes keep)
     fallen(a) { (this.falls || (this.falls = [])).push(a); }
     keep(res) {
@@ -510,12 +510,12 @@
   };
   // the ways up: each a zone fitted to its lane, clear of the ways before it and of every landmark
   function* routes(H, ps, lands, out) {
-    const F = H.F, T = H.T, taken = lands.flatMap((L) => L.solids.map((q) => q.a));
+    const F = H.F, T = H.T, taken = lands.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
     for (const p of ps) {
       if (!VERBS[p.place]) continue;
       const L = lands.find((q) => q.zone === p.id), site0 = site(H, p.lane, taken.slice(), Math.sign(p.lane));
       const cv = p.crux[0], spec = fitted({ id: p.place, tier: 0, crux: p.crux, difficulty: 3, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: site0 });
-      const [ox, oz] = F.at(30, p.lane), inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+      const [ox, oz] = F.at(30, p.lane), Ls = L && (L.plan || L).solids, inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: Ls.map((q) => q.a), solids: Ls.map((q) => q.a) } : undefined };
       const res = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
       res.place = p; res.land = L;
       out.push(res);
@@ -558,7 +558,7 @@
       const ip = q.inst.ports.in;
       for (let s = 0; s <= F.s(ip[0], ip[2]); s += 1) { const t = F.t(ip[0], ip[2]), [x, z] = F.at(s, t); mark([x - 1, 0, z - 1, x + 1, 0, z + 1], 0.5); }
     }
-    for (const L of lands) for (const q of L.solids) mark(q.a, 1.5);
+    for (const L of lands) for (const q of (L.plan || L).solids) mark(q.a, 1.5);
     for (const a of keep || []) mark(a, 1);
     for (let c = 0; c < w * d; c++) if (block[c]) S.grid[c] = S.grid[c] || 3;
     const Lt = PA.Growth.lots(S, { mix: { cottage: 1.2, tenement: 1.6, warehouse: 0.7, tower: 0.2, yard: 0.35 } }, PA.hashInt(T.seed, 0x7a2));
@@ -577,7 +577,7 @@
       for (const L of lands) {
         const dx = L.x - ex, dz = L.z - ez, DL = Math.hypot(dx, dz), half = Math.atan2(12, DL) + 0.05;
         if (D > DL - 4 || Math.abs(PA.angDiff(Math.atan2(x - ex, z - ez), Math.atan2(dx, dz))) > half) continue;
-        cap = Math.min(cap, eye + ((L.y + (L.top - L.y) * 0.45 - eye) * D) / DL - 0.5);
+        cap = Math.min(cap, eye + ((L.y + ((L.plan || L).top - L.y) * 0.45 - eye) * D) / DL - 0.5);
       }
       return cap;
     };
@@ -620,7 +620,7 @@
       const types = {};
       for (const c of cs) if (tops[c]) types[tops[c].type] = (types[tops[c].type] || 0) + 1;
       const roof = Object.keys(types).sort((a, b) => types[b] - types[a])[0] || 'flat';
-      built.push(building(B, F, L, qy(h), g0, roof, cs.map((c) => tops[c] && tops[c].type), r, w));
+      built.push(building(B, F, L, qy(h), g0, roof, cs.map((c) => tops[c] && tops[c].type), r, w, g1));
     }
     return { S, lots: Lt, stats, built };
   }
@@ -628,9 +628,11 @@
   // a building on a lot: walls of its kind's material, flush glazing in rows a storey apart, a door to the lane, and
   // its roof: flat with a parapet or a tank, or pitched in steps (slab, that slides you off), chimneys smoking
   const MATS = { cottage: [['lime', 0], ['lime', 1], ['brick', 0]], tenement: [['brick', 0], ['brick', 1], ['brick', 2]], warehouse: [['brick', 1], ['plate', 0], ['brick', 3]], tower: [['brick', 0], ['brick', 3]] };
-  function building(B, F, L, top, g0, roof, types, r, gw) {
+  function building(B, F, L, top, g0, roof, types, r, gw, g1) {
     const CELL = 2, s0 = L.z * CELL, s1 = (L.z + L.d) * CELL, t0 = -W + L.x * CELL, t1 = -W + (L.x + L.w) * CELL, inset = 0.5;
     const a0 = s0 + inset, a1 = s1 - inset, b0 = t0 + inset, b1 = t1 - inset, y0 = qd(g0 - 1.5), m = r.pick(MATS[L.kind] || MATS.tenement);
+    // (in Sail, the town no more than three storeys under its slates)
+    if (B.sail && L.kind !== 'cottage') top = Math.min(top, Math.max(qy(g1 + 3), qy(g0 + 9.5)));
     const box = (sa, sb, ta, tb, ya, yb) => F.box ? F.box(sa, sb, ta, tb, ya, yb) : (() => { const R = F.rect(sa, sb, ta, tb); return [R.x0, ya, R.z0, R.x1, yb, R.z1]; })();
     const put = (q, v, sl) => B.put(q, v, sl, !!B.ruin);
     if (B.ruin) B.fallen(box(a0, a1, b0, b1, y0, top));
@@ -652,7 +654,9 @@
       const [x, z] = F.at((a0 + a1) / 2, (b0 + b1) / 2);
       PA.KitRuin.weeds((p) => B.prop(p), x, fl, z, 1.4, h);
     }
-    if (roof === 'pitched') {
+    // (in Sail, most flat roofs slated and pitched instead: the town before tanks and leads)
+    const slated = roof !== 'pitched' && B.sail && L.kind !== 'warehouse' && !types.includes('tank') && (PA.hashInt(Math.round(a0 * 2) * 7919 + Math.round(b0 * 2), 0x5a1) & 3) !== 0, flat = slated ? () => {} : put;
+    if (roof === 'pitched' || slated) {
       const along = a1 - a0 >= b1 - b0, n = Math.floor((along ? b1 - b0 : a1 - a0) / 2 / XZ);
       for (let j = 0; j < n; j++) {
         const y = top + j * YL, d = j * XZ;
@@ -660,16 +664,17 @@
         const nrm = along ? [F.b[0], F.b[1]] : [F.a[0], F.a[1]];
         put(q, cell('iron', 4), j < n - 1 ? nrm : null);
       }
-    } else {
+    }
+    if (roof !== 'pitched') {
       // a parapet round a flat roof, or its leads bare
-      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) put(q, cell('brick', 3));
+      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) flat(q, cell('brick', 3));
       if (types.includes('tank') || (L.kind === 'warehouse' && r.chance(0.4))) { const s = sn(a0 + 1 + r.range(0, Math.max(0, a1 - a0 - 4))), t = sn(b0 + 1 + r.range(0, Math.max(0, b1 - b0 - 4))); put(box(s, s + 2, t, t + 2, top + 1, top + 2.5), cell('plate', 1)); for (const [u, v] of [[s, t], [s + 1.5, t], [s, t + 1.5], [s + 1.5, t + 1.5]]) put(box(u, u + 0.5, v, v + 0.5, top, top + 1), cell('iron', 0)); }
-      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); put(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
+      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); flat(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
     }
     // chimneys, smoking
     const nch = L.kind === 'cottage' ? 1 : L.kind === 'warehouse' ? r.int(0, 1) : r.int(1, 2);
     for (let k = 0; k < nch; k++) {
-      const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' ? 1.75 : 1) + r.range(0, 0.75));
+      const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' || slated ? 1.75 : 1) + r.range(0, 0.75));
       put(box(s, s + 1, t, t + 0.5, top, hh - 0.25), cell('brick', r.int(0, 2))); put(box(s, s + 1, t, t + 0.5, hh - 0.25, hh), cell('brick', 3));
       if (r.chance(0.6)) { const [x, z] = F.at(s + 0.5, t + 0.25); B.prop({ type: 'smoke', x, y: hh, z, h: 9, w: 0.3 }); }
     }
@@ -783,10 +788,12 @@
   const gmin = (G, a) => { let g = 1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.min(g, G(x, z)); return g; };
 
   // a landmark built as it is drawn from afar
-  const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
+  const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3], slate: ['iron', 4] };
   function dressLand(B, L) {
     if (L.kit && PA.KitIron) { const k = L.kit, o = (PA.kitOf ? PA.kitOf(L.era) : PA.KitIron).build(k.kind, k.seed, k.P, undefined, 'mark'); for (const q of L.plinths || []) B.put(q, cell('brick', 3)); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
     for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick)));
+    // (in Sail, the Bell in the bell tower's belfry, on its headstock, its rope down)
+    if (L.era === 'S' && L.cls === 'tall-thin') { const H = L.top - L.y, y = L.y + H * 0.68 + 0.5; L.bell = { x: L.x, y: y + 1.2, z: L.z }; B.prop({ type: 'bits', x: L.x, y, z: L.z, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [-1.4, 2.6, 0], b: [1.4, 2.6, 0], r: 0.12, m: 'wood' }, { k: 'rock', a: [-0.55, 1.1, -0.55], b: [0.55, 2.4, 0.55], m: 'bronze' }, { k: 'rock', a: [-0.75, 1.0, -0.75], b: [0.75, 1.3, 0.75], m: 'bronze' }, { k: 'pole', a: [0, 1.4, 0], b: [0, -H * 0.6, 0], r: 0.02, m: 'rope' }] }); }
     return [];
   }
 
@@ -851,7 +858,7 @@
     const cp = ps.find((p) => p.place === 'chapel'), L = cp && LS.find((q) => q.zone === cp.id);
     if (!L) return null;
     const F = H.F, ground = groundOf(H.T), s0 = sn(F.s(L.x, L.z)), t0 = sn(F.t(L.x, L.z)), D = 6, Wd = 9;
-    const taken = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)).concat(L.solids.map((q) => q.a));
+    const taken = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)).concat((L.plan || L).solids.map((q) => q.a));
     // (by the chapel, else beside its lane anywhere between the apron and the cliff)
     const lane = cp.lane, at = [[0, 9], [0, -9], [-8, 0], [-8, 9], [-8, -9], [8, 0], [0, 14], [0, -14], [-12, 0]].map(([ds, dt]) => [s0 + ds, t0 + dt]);
     for (let s = APRON[1] + 6; s < H.cliffAt(lane).s - 8; s += 4) for (const dt of [8, -8, 14, -14, 20, -20]) at.push([s, lane + dt]);
@@ -886,6 +893,7 @@
       const res = [], B = new Build(T, PA.hashInt(T.seed, 0x70e2), 'town'), r = new PA.RNG(PA.hashInt(T.seed, 0x70e3));
       yield* routes(H, ps, LS, res);
       if (T.era === 'R') { B.ruin = true; B.keep(res); }
+      B.sail = T.era === 'S' && !!PA.KitSail;
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
       apron(B, H);

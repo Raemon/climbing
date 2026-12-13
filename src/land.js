@@ -7,7 +7,7 @@
   const { clamp, lerp, smoothstep } = PA;
   const TILE = 16, RW = 24, RH = 48, DL = 0.08;
   const D2R = Math.PI / 180;
-  const TONES = { iron: [0.2, 0.19, 0.19], brick: [0.33, 0.2, 0.16], plate: [0.36, 0.25, 0.19], soot: [0.13, 0.12, 0.12] };
+  const TONES = { iron: [0.2, 0.19, 0.19], brick: [0.33, 0.2, 0.16], plate: [0.36, 0.25, 0.19], soot: [0.13, 0.12, 0.12], slate: [0.16, 0.17, 0.18] };
 
   // the shape of each class, in its own frame: u across the view, v along it (toward the fork, negative), y up.
   // [u0, y0, v0, u1, y1, v1, m]
@@ -43,6 +43,41 @@
       return out;
     },
   };
+  // the same classes as the Sail town had them: the chapel's bell tower, the chapel, a treadwheel crane
+  const SHAPES_S = {
+    'tall-thin': (r, h) => {
+      const H = h, s = 1.7, b = H * 0.68, e = H * 0.8;
+      // a bell tower: a plinth, the limewashed shaft, the belfry open on its four sides about the Bell, a slated spire
+      const out = [[-2.6, 0, -2.6, 2.6, 2.2, 2.6, 'soot'], [-s, 2.2, -s, s, b, s, 'brick'], [-s - 0.3, b, -s - 0.3, s + 0.3, b + 0.5, s + 0.3, 'soot']];
+      for (const u of [-1, 1]) for (const v of [-1, 1]) out.push([u * s - 0.35, b + 0.5, v * s - 0.35, u * s + 0.35, e, v * s + 0.35, 'soot']);
+      out.push([-s - 0.3, e, -s - 0.3, s + 0.3, e + 0.5, s + 0.3, 'soot']);
+      for (let k = 0, w = s + 0.1; w > 0.3; k++, w -= 0.45) out.push([-w, e + 0.5 + ((H - e - 0.5) * k) / 5, -w, w, e + 0.5 + ((H - e - 0.5) * (k + 1)) / 5, w, 'slate']);
+      out.push([-0.2, H, -0.2, 0.2, H + 2.5, 0.2, 'iron'], [-0.8, H + 1.5, -0.15, 0.8, H + 1.8, 0.15, 'iron']);
+      return out;
+    },
+    chapel: (r, h) => {
+      const L = lerp(13, 16, r.next()), D = 4.5, w = h - 2.2, out = [];
+      // the chapel: rubble walls under a slated roof in courses (its bell hangs in the bell tower)
+      out.push([-L, 0, -D, L, w, -D + 0.8, 'soot'], [-L, 0, D - 0.8, L, w, D, 'soot'], [-L, 0, -D, -L + 0.8, w, D, 'soot'], [L - 0.8, 0, -D, L, w, D, 'soot']);
+      for (let k = 0; k < 4; k++) out.push([-L - 0.4, w + k * 0.55, -D - 0.4 + k * 1.2, L + 0.4, w + (k + 1) * 0.55, D + 0.4 - k * 1.2, 'slate']);
+      return out;
+    },
+    'arm-horizontal': (r, h) => {
+      const J = lerp(15, 19, r.next()), y = h, out = [[-2, 0, -2, 2, 1.4, 2, 'soot'], [-0.7, 1.4, -0.7, 0.7, y, 0.7, 'iron']];
+      // a treadwheel crane of timber: its post on a stone foot, the boarded wheelhouse at its head, the jib out, the fall
+      out.push([-2.6, y - 4.4, -2.2, 1.4, y - 1, 2.2, 'iron'], [-3, y - 1, -2.6, 1.8, y - 0.4, 2.6, 'slate']);
+      out.push([1.4, y - 1, -0.4, J, y, 0.4, 'iron'], [-0.4, y, -0.4, 0.4, y + 3, 0.4, 'iron'], [J - 1.8, y - 7, -0.15, J - 1.5, y - 1, 0.15, 'iron'], [J - 2.3, y - 8, -0.6, J - 1, y - 7, 0.6, 'iron']);
+      return out;
+    },
+  };
+  // (and the hills' own, on Iron's lines: a timber cistern, a whim, a brake tower and a mill stack of stone)
+  Object.assign(SHAPES_S, {
+    tank: (r, h) => { const t = h * 0.62, o = []; for (const u of [-3, 2.4]) for (const v of [-3, 2.4]) o.push([u, 0, v, u + 0.6, t, v + 0.6, 'iron']); o.push([-3.4, t, -3.4, 3.4, t + 0.6, 3.4, 'soot'], [-3.4, t + 0.6, -3.4, 3.4, h, 3.4, 'iron'], [-1, h, -1, 1, h + 0.8, 1, 'slate']); return o; },
+    wheel: (r, h) => { const o = [[-7, 0, -0.8, -5.4, h * 0.5, 0.8, 'iron'], [5.4, 0, -0.8, 7, h * 0.5, 0.8, 'iron'], [-5.8, h * 0.5, -0.8, -3.8, h * 0.8, 0.8, 'iron'], [3.8, h * 0.5, -0.8, 5.8, h * 0.8, 0.8, 'iron'], [-4.6, h * 0.8, -1, 4.6, h * 0.86, 1, 'iron']], c = h * 0.86 + 2.6; o.push([-2.6, c - 2.6, -0.3, -2, c + 2.6, 0.3, 'iron'], [2, c - 2.6, -0.3, 2.6, c + 2.6, 0.3, 'iron'], [-2.6, c + 2, -0.3, 2.6, c + 2.6, 0.3, 'iron'], [-0.3, c - 2, -0.3, 0.3, c + 2, 0.3, 'iron'], [-6, 0, 3, 6, 4, 7, 'soot'], [-5, 4, 3.5, 5, 5.2, 6.5, 'slate'], [-3, 5.2, 4, 3, 6.4, 6, 'slate'], [-5.4, h * 0.25, -0.6, 5.4, h * 0.3, 0.6, 'iron']); return o; },
+    incline: (r, h) => [[-1.3, 0, -1.3, 1.3, h, 1.3, 'soot'], [-1.6, h - 1, -1.6, 1.6, h, 1.6, 'slate'], [-4, 0, -3, 4, 6, 3, 'soot'], [4, h * 0.16, -1, 30, h * 0.2, 1, 'iron'], [10, 0, -0.5, 10.6, h * 0.16, 0.5, 'iron'], [17, 0, -0.5, 17.6, h * 0.16, 0.5, 'iron'], [24, 0, -0.5, 24.6, h * 0.16, 0.5, 'iron']],
+    mill: (r, h) => [[-1, 0, -1, 1, h, 1, 'soot'], [-1.3, h - 2.5, -1.3, 1.3, h - 1.8, 1.3, 'slate'], [-7, 0, -4, 0, 7, 4, 'soot'], [-7, 7, -4, -5, 8.5, 4, 'slate'], [-4.5, 7, -4, -2.5, 8.5, 4, 'slate']],
+  });
+  const GLOW_S = { incline: () => ({ y: 3, u: 4.3, light: 'oil', s: 1.4 }), 'tall-thin': (h) => ({ y: h * 0.8 - 0.4, u: 0, light: 'oil', s: 0.9 }), 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'oil', s: 1.6 }) };
   const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }), tip: (h) => ({ y: h - 2.6, u: 0, light: 'oil', s: 0.9 }) };
   const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null, tip: () => null };
 
@@ -64,22 +99,18 @@
       return { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows: A.glows || [], smoke: A.smoke || [], forks: A.forks || [], section: A.section };
     }
     if (A.kinds) return fromKit(A, era);
-    const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), shp = (SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
+    const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), sail = era === 'S', sk = sail && SHAPES_S[A.zone === 'chapel' ? 'chapel' : A.cls] ? (A.zone === 'chapel' ? 'chapel' : A.cls) : null, shp = (SHAPES_S[sk] || SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
     const toW = (u, v) => (ax ? [A.x + v, A.z + u * f] : [A.x + u * f, A.z + v]);
-    const solids = [];
-    let jib = 0;
-    for (const s of shp) {
-      const [p, q] = [toW(s[0], s[2]), toW(s[3], s[5])];
-      const a = [Math.min(p[0], q[0]), A.y + s[1], Math.min(p[1], q[1]), Math.max(p[0], q[0]), A.y + s[4], Math.max(p[1], q[1])];
-      for (const b of split(a)) solids.push({ a: b, m: s[6], tone: 0 });
-      jib = Math.max(jib, s[3]);
-    }
+    const lay = (shp) => { const out = []; for (const s of shp) { const [p, q] = [toW(s[0], s[2]), toW(s[3], s[5])], a = [Math.min(p[0], q[0]), A.y + s[1], Math.min(p[1], q[1]), Math.max(p[0], q[0]), A.y + s[4], Math.max(p[1], q[1])]; for (const b of split(a)) out.push({ a: b, m: s[6], tone: 0 }); } return out; };
+    const solids = lay(shp), jib = Math.max(0, ...shp.map((s) => s[3]));
     const top = Math.max(...solids.map((s) => s.a[4]));
-    const none = () => null, gl = A.glow === false ? null : (GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
+    const none = () => null, gl = A.glow === false ? null : (GLOW_S[sk] || GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false || sk ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
     const glows = [], smoke = [];
     if (gl) { const [x, z] = toW(gl.u === 'jib' ? jib - 0.4 : gl.u, 0); glows.push({ x, y: A.y + gl.y, z, light: A.glow || gl.light, s: gl.s }); }
     if (sm) { const [x, z] = toW(sm.u, 0); smoke.push({ x, y: A.y + sm.y, z }); }
     const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke, forks: A.forks || [], section: A.section };
+    // (an era's own shape stands where Iron's would: the town is laid out round Iron's, the same in every era)
+    if (sk) { const plan = lay((SHAPES[A.cls] || X.shape)(new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), A.h)); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
     return L;
   }
 
@@ -100,6 +131,7 @@
     L.solids = L.solids.map((q) => Object.assign({}, q, { a: [q.a[0], q.a[1] + dy, q.a[2], q.a[3], q.a[4] + dy, q.a[5]] }));
     L.glows = L.glows.map((g) => Object.assign({}, g, { y: g.y + dy })); L.smoke = (L.smoke || []).map((g) => Object.assign({}, g, { y: g.y + dy }));
     L.top += dy; L.y = y0;
+    if (L.plan) L.plan = { solids: L.plan.solids.map((q) => Object.assign({}, q, { a: [q.a[0], q.a[1] + dy, q.a[2], q.a[3], q.a[4] + dy, q.a[5]] })), top: L.plan.top + dy };
     if (L.kit) L.kit = Object.assign({}, L.kit, { frame: [L.kit.frame[0], L.kit.frame[1], L.kit.frame[2] + dy, L.kit.frame[3]] });
     // (a pier of brick under each foot down to the lowest ground under it; under a long foot, legs six metres apart)
     L.plinths = [];
@@ -162,19 +194,23 @@
     const f = A.face || [0, 1], a = [-f[1], f[0]], b = [-a[1], a[0]], sc = (bb.s0 + bb.s1) / 2, tc = (bb.t0 + bb.t1) / 2;
     return { kind: k.kind, seed, P: k.P, frame: [A.x - a[0] * sc - b[0] * tc, A.z - a[1] * sc - b[1] * tc, A.y, a], sil: k.sil, lamps: k.obj.lamps || [] };
   }
-  function fromKit(A, era) {
-    const k = kitOf(A, era), solids = [], glows = [];
-    if (!k) for (const b of split([A.x - A.w / 2, A.y, A.z - A.d / 2, A.x + A.w / 2, A.y + A.h, A.z + A.d / 2])) solids.push({ a: b, m: 'plate', tone: 0 });
-    else {
-      const F = PA.KitIron.frame(...k.frame);
-      for (const q of k.sil.solids) {
-        const p = F.at(q[0], q[2]), r = F.at(q[3], q[5]);
-        for (const b of split([Math.min(p[0], r[0]), F.y + q[1], Math.min(p[1], r[1]), Math.max(p[0], r[0]), F.y + q[4], Math.max(p[1], r[1])])) solids.push({ a: b, m: TONES[q[6]] ? q[6] : 'plate', tone: 0 });
-      }
-      for (const l of k.lamps) { const [x, z] = F.at(l.s, l.t); glows.push({ x, y: F.y + l.y, z, light: ['fire', 'oil', 'arc', 'riding', 'tended'].includes(l.light) ? l.light : 'arc', s: 1 }); }
+  const silSolids = (k) => {
+    const F = PA.KitIron.frame(...k.frame), out = [];
+    for (const q of k.sil.solids) {
+      const p = F.at(q[0], q[2]), r = F.at(q[3], q[5]);
+      for (const b of split([Math.min(p[0], r[0]), F.y + q[1], Math.min(p[1], r[1]), Math.max(p[0], r[0]), F.y + q[4], Math.max(p[1], r[1])])) out.push({ a: b, m: TONES[q[6]] ? q[6] : 'plate', tone: 0 });
     }
+    return out;
+  };
+  function fromKit(A, era) {
+    const k = kitOf(A, era), glows = [], solids = k ? silSolids(k) : split([A.x - A.w / 2, A.y, A.z - A.d / 2, A.x + A.w / 2, A.y + A.h, A.z + A.d / 2]).map((b) => ({ a: b, m: 'plate', tone: 0 }));
+    if (k) { const F = PA.KitIron.frame(...k.frame); for (const l of k.lamps) { const [x, z] = F.at(l.s, l.t); glows.push({ x, y: F.y + l.y, z, light: ['fire', 'oil', 'arc', 'riding', 'tended'].includes(l.light) ? l.light : 'arc', s: 1 }); } }
     const top = Math.max(...solids.map((s) => s.a[4]));
-    return { id: A.id, zone: A.zone, era: era || 'I', cls: A.sil, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke: [], forks: A.forks || [], section: A.section, kit: k ? { kind: k.kind, seed: k.seed, P: k.P, frame: k.frame } : null };
+    const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.sil, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke: [], forks: A.forks || [], section: A.section, kit: k ? { kind: k.kind, seed: k.seed, P: k.P, frame: k.frame } : null };
+    // (an era whose kit plans round Iron's: the Iron object's mass is what the zones about it keep clear of)
+    const ki = k && PA.kitOf && PA.kitOf(era).plans ? kitOf(A, 'I') : null;
+    if (ki) { const plan = silSolids(ki); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
+    return L;
   }
 
   // ------------------------------------------------------------ silhouettes

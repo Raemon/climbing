@@ -113,7 +113,7 @@
 
     placeAt(x, y, z) {
       const p = this.stretchAt(x, y, z);
-      const e = this.harbour && this.harbour.era, iron = e === 'I' || e === 'R', h = 'h_' + e + '_';
+      const e = this.harbour && this.harbour.era, iron = e === 'I' || e === 'R' || e === 'S', h = 'h_' + e + '_';
       if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? h + 'shoals' : 'shoals';
       if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? h + 'town' : h + 'harbour';
       return iron && NAME[p] === 'h_hollows' ? h + 'hollows' : NAME[p] || p;

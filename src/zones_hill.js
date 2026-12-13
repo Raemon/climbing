@@ -97,6 +97,7 @@
     // the yard: stone setts on a fill, the hill over it cut back
     B.put([x - 11, y - 6, z - 11, x + 11, y, z + 11], cell('plate', 4));
     B.put([x - 11, y, z - 11, x + 11, y + 8, z + 11], AIR);
+    if (B.sail) return sailFold(B, x, y, z, r);
     // the turntable: a pit a metre and a quarter deep, its deck turned in it
     B.put([x - 4, y - 1.25, z - 4, x + 4, y, z + 4], AIR);
     B.put([x - 3.5, y - 1.25, z - 0.75, x + 3.5, y - 0.75, z + 0.75], cell('iron', 0));
@@ -115,6 +116,28 @@
     B.prop(Object.assign({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2 }, B.ruin ? { light: 'tended' } : {}));
     B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
     void g; void r;
+  }
+
+  // the Fold in Sail: a sheepfold of dry stone where the turntable will be, open on all four sides, sheep in it; a
+  // shepherd's bothy of rubble under slate where the engine shed will stand; a flagstaff and its oil lamp
+  function sailFold(B, x, y, z, r) {
+    const dry = cell('brick', 3);
+    for (const [a, b] of [[-4.5, -1], [1, 4.5]]) { B.put([x + a, y, z - 4.5, x + b, y + 0.75, z - 4], dry); B.put([x + a, y, z + 4, x + b, y + 0.75, z + 4.5], dry); B.put([x - 4.5, y, z + a, x - 4, y + 0.75, z + b], dry); B.put([x + 4, y, z + a, x + 4.5, y + 0.75, z + b], dry); }
+    for (let k = 0; k < 7; k++) {
+      const sx = x + r.range(-3.2, 3.2), sz = z + r.range(-3.2, 3.2), a = r.range(0, 6.283), c = Math.cos(a), s = Math.sin(a);
+      B.prop({ type: 'bits', x: sx, y, z: sz, settle: false, parts: [{ k: 'rock', a: [-0.35, 0.3, -0.35], b: [0.35, 0.8, 0.35], m: 'bone' }, { k: 'rock', a: [c * 0.4 - 0.12, 0.55, s * 0.4 - 0.12], b: [c * 0.4 + 0.12, 0.85, s * 0.4 + 0.12], m: 'char' }, ...[[-0.2, -0.2], [0.2, 0.2], [-0.2, 0.2], [0.2, -0.2]].map(([u, v]) => ({ k: 'pole', a: [u, 0, v], b: [u, 0.35, v], r: 0.04, m: 'char' }))] });
+    }
+    const s0 = x + 5, s1 = x + 11, t0 = z - 9, t1 = z + 3;
+    B.put([s0, y, t0, s1, y + 3.5, t1], dry);
+    B.put([s0, y, z - 3, s0 + 0.5, y + 2.25, z - 1.5], cell('iron', 6));
+    for (let t = t0 + 2; t + 1 < t1; t += 4) B.put([s0, y + 1.25, t, s0 + 0.5, y + 2, t + 0.5], cell('glass', 0));
+    for (let k = 0; k < 6; k++) B.put([s0 - 0.5 + k * 0.5, y + 3.5 + k * 0.5, t0 - 0.5, s1 + 0.5 - k * 0.5, y + 4 + k * 0.5, t1 + 0.5], cell('iron', 4));
+    B.put([s1 - 1.5, y + 3.5, t1 - 2, s1 - 0.5, y + 7.5, t1 - 1], dry);
+    B.prop({ type: 'smoke', x: s1 - 1, y: y + 7.5, z: t1 - 1.5, h: 9, w: 0.3 });
+    B.put([x - 9, y, z + 8, x - 8.5, y + 9, z + 8.5], cell('iron', 0));
+    B.prop({ type: 'bits', x: x - 8.75, y: y + 8.6, z: z + 8.25, settle: false, parts: [{ k: 'sheet', c: [0.8, 0, 0], u: [1, 0, 0], v: [0, 1, 0], hu: 0.75, hv: 0.45, t: 0.02, m: 'cloth' }] });
+    B.prop({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2, light: 'oil' });
+    B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
   }
 
   // a way up a T1 place, dressed as what it is
@@ -150,7 +173,7 @@
       for (const t of town.res) if (G.edges.some((e) => e.a === t.place.id && e.b === id)) { const a = end(t, true); if (apart(a, b)) todo.push([a, b, id]); }
       if (f && G.edges.some((e) => e.a === id && e.b === 'fold')) { const a = end(q, true), y = M.foldEdge(f, a.p); if (Math.hypot(a.p[0] - f.x, a.p[2] - f.z) > 13 || Math.abs(a.p[1] - f.y) > 1) todo.push([a, y, 'fold']); }
     }
-    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => (L.solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
+    const keep = town.res.concat(res).flatMap((q) => M.prints(q.inst.boxes)).concat(f ? [[f.x - 11, f.z - 11, f.x + 11, f.z + 11]] : [], (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => [q.a[0] - 1.5, q.a[2] - 1.5, q.a[3] + 1.5, q.a[5] + 1.5]))), W = new (ZT().Build)(T, PA.hashInt(T.seed, 0x713), 'hill');
     const ways = yield* M.join(T, W, todo, keep);
     return { ways, pieces: W.pieces({ id: 'hill' }) };
   }
@@ -180,13 +203,14 @@
   function attach(H, Z) {
     const T = H.T;
     const job = function* () {
-      const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => L.solids.map((q) => q.a));
+      const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
       const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
       B.ruin = T.era === 'R';
+      B.sail = T.era === 'S' && !!PA.KitSail;
       for (const p of ps) {
         const L = LS.find((q) => q.zone === p.id), st = site(T, p, taken.slice()), cv = p.crux[0];
         const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', tries: 320, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
-        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+        const [ox, oz] = p.F.at(0, 0), inputs = { o: [ox, oz], d: p.F.a, y: T.lips[0] + 4, base: T.lips[0] - 24, anchor: L ? { boxes: (L.plan || L).solids.map((q) => q.a), solids: (L.plan || L).solids.map((q) => q.a) } : undefined };
         const q = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
         q.place = p; res.push(q);
         for (const b of q.inst.boxes) if (b.kind !== 'thin') taken.push(b.a);

@@ -6,7 +6,7 @@
 // usage: node test/t_ruin.js     GOLD=1 prints the Iron hashes
 const path = require('path');
 require('./harness');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, Zs = PA.Zones, M = PA.ZonesMid, ZH = PA.ZonesHigh, HG = PA.HaarGraph;
 let fails = 0;
 const t0 = Date.now();
@@ -17,7 +17,7 @@ const pc = (P) => JSON.stringify([P.kind, P.bb, P.occ ? Array.from(P.occ) : null
 // ------------------------------------------------------------ the roll
 const rolled = {};
 for (let s = 0; s < 2000; s++) { const e = PA.eraOf(s * 7919 + 3); rolled[e] = (rolled[e] || 0) + 1; check('roll: seed ' + s + ' rolls the same era twice', PA.eraOf(s * 7919 + 3) === e); }
-check('roll: Iron and Ruin both rolled, near evenly ' + JSON.stringify(rolled), Object.keys(rolled).sort().join() === 'I,R' && Math.abs(rolled.I - rolled.R) < 200);
+check('roll: every built era rolled, near evenly ' + JSON.stringify(rolled), Object.keys(rolled).sort().join() === PA.ERAS_BUILT.slice().sort().join() && Math.max(...Object.values(rolled)) - Math.min(...Object.values(rolled)) < 200);
 check('roll: the title reads The Haar · Ruin', 'The Haar · ' + PA.era('R').name === 'The Haar · Ruin');
 check('roll: a terrain is in the era asked of it, else its seed\'s', new PA.TerrainD(1013, 'I').era === 'I' && new PA.TerrainD(1013).era === PA.eraOf(1013));
 
