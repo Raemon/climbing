@@ -12,13 +12,13 @@
   const shuffleArr = (r, a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pickW = (r, W) => { let s = 0; for (const k in W) s += W[k]; let u = r.next() * s; for (const k in W) if ((u -= W[k]) < 0) return k; return Object.keys(W)[0]; };
   // where things stand along the frame: the pier head's back, the Guard's approach, the quay's face; the quay's top
-  const AT = { pier: -252, guard: -124, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
+  const AT = { pier: -186, guard: -124, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
 
   // ------------------------------------------------------------------ the Long Line
-  // legs of four to seven moves between moored hulls, straight in along the line; one leg parts into the hatch line
-  // (long jumps over hatch covers) and the chain line (a monkey along a mooring chain, then a hop); one holds the
-  // punishing crux, a hard move with a patch before it; the last ends on the Guard's approach
-  const LINE_W = { H: 0.3, LJ: 0.3, V: 0.15, C: 0.1, Hd: 0.1 }, DY = { H: 0, LJ: -0.9, V: 1, C: 2.1, Ba: 0 };
+  // one leg from the pier head to the Guard's approach, straight in across a fleet moored abeam: lighters, tugs and
+  // coasters, each hop's landing a vessel's deck, its beam drawn first; the punishing crux a hard move off a patch
+  const LINE_W = { H: 0.3, LJ: 0.3, V: 0.15, C: 0.1, Hd: 0.1 }, DY = { H: 0, LJ: -0.9, V: 1, C: 2.1, Ba: 0 }, RUN = { H: 1, LJ: 4, Ba: 1.5 };
+  const BEAM = { lighter: [3, 4.5], tug: [4, 5.5], coaster: [4, 7.5] };
   function chain(r, n, est) {
     const out = [];
     let prev = null;
@@ -34,31 +34,116 @@
   }
   function legSpec(leg) {
     const s = {
-      id: 'line.' + leg.i, place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: seaKit, sides: true, hull: true, shape: (rt, inp) => hulls(rt, inp, leg.i ? ['in', 'out'] : ['out']),
-      crux: leg.crux ? { type: 'P', options: leg.cruxOpts, count: 1 } : { type: 'P', options: [], count: 0 },
-      grammar: { turn: 0, sep: 12 }, time: [8, 150], rest: false,
+      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' ? FLEET : seaKit()), shape: fleet,
+      crux: { type: 'P', options: leg.cruxOpts, count: 1 }, grammar: { turn: 0 }, time: [8, 150], rest: false,
       nodes: (r) => {
-        const n = leg.n ? Math.max(1, leg.n + r.int(-1, 1) - (leg.split ? 2 : 0) - (leg.crux ? 1 : 0)) : leg.split ? r.int(2, 4) : leg.crux ? r.int(3, 5) : r.int(4, 6), nodes = chain(r, n);
-        if (leg.split) {
-          const at = r.int(Math.min(1, nodes.length), nodes.length), hatch = Array.from({ length: r.int(2, 3) }, () => E('LJ', 'mid')), lines = [E('Ba', 'easy'), E('H', 'mid')];
-          nodes.splice(at, 0, { k: 'split', arms: r.next() < 0.5 ? [hatch, lines] : [lines, hatch] });
-        }
-        if (leg.crux) {
-          const v = r.pick(leg.cruxOpts), at = r.int(Math.min(1, nodes.length), nodes.length);
-          nodes.splice(at, 0, { k: 'commit' }, { k: 'crux', v, band: r.next() < 0.5 ? 'mid' : 'hard' });
-          if (v === 'Ba') nodes.splice(at + 2, 0, E('H'));
-        }
-        if (leg.n) nodes.push({ k: 'fill', min: 14 });
+        const nodes = chain(r, Math.max(1, leg.n + r.int(-1, 1) - 1)), v = r.pick(leg.cruxOpts), at = r.int(Math.min(1, nodes.length), nodes.length);
+        nodes.splice(at, 0, { k: 'commit' }, { k: 'crux', v, band: r.next() < 0.5 ? 'mid' : 'hard' });
+        if (v === 'Ba') nodes.splice(at + 2, 0, E('H'));
+        nodes.forEach((n, k) => {
+          const nx = nodes[k + 1], need = nx && (nx.k === 'e' || nx.k === 'crux') ? RUN[nx.v] || 2 : 0, B = BEAM[r.pick(['lighter', 'tug', 'coaster', 'coaster'])], b = r.int(Math.ceil(B[0]), Math.floor(B[1]));
+          if ((n.k === 'e' || n.k === 'crux') && (n.v === 'H' || n.v === 'LJ') && b >= need + 0.5) n.len = b;
+        });
+        nodes.push({ k: 'fill', min: 14 });
         return nodes;
       },
     };
     s.canonical = (inputs) => {
-      const n = leg.n || 5, lists = [];
-      for (const base of [['H', 'C', 'LJ', 'H', 'V', 'LJ'], ['LJ', 'H', 'V', 'H', 'LJ', 'H'], ['H', 'LJ', 'H', 'H']]) for (const m of [n, n - 1, n + 1, n - 2, n + 2, n - 3, n + 3, n + 4]) if (m >= 1) lists.push(Array.from({ length: m }, (_, k) => E(base[k % base.length])).concat(leg.crux ? [{ k: 'commit' }, { k: 'crux', v: 'LJ', band: 'mid' }, E('H')] : [], leg.n ? [{ k: 'fill', min: 14 }] : []));
+      const lists = [];
+      for (const base of [['H', 'LJ', 'H'], ['LJ', 'H', 'V', 'H'], ['H', 'C', 'LJ']]) for (const m of [leg.n, leg.n - 1, leg.n + 1, leg.n - 2, leg.n + 2]) if (m >= 1) lists.push(Array.from({ length: m }, (_, k) => E(base[k % base.length])).concat([{ k: 'commit' }, { k: 'crux', v: 'LJ', band: 'mid' }, E('H'), { k: 'fill', min: 14 }]));
       return fixedAny(s, inputs, lists);
     };
     return s;
   }
+
+  // ------------------------------------------------------------------ the fleet
+  // each run of tops flush at one height: kit vessels rafted abeam, a gangway clear across each where the line crosses;
+  // the hull to the deck is the route (every era), the fit-out over it Iron's claim; ladders wherever a side faces water
+  function vessel(kind, a, b, y, hw, Fr, rr, up) {
+    const Bc = Math.ceil(b - a - 1e-6), W = Bc - (kind === 'lighter' ? 1 : 0), gw = 2 * hw + 3;
+    const L = kind === 'lighter' ? Math.max(6, gw + 2) : kind === 'tug' ? q2(Math.max(10, (gw + 6) / 0.7)) : Math.min(22, q2(Math.max(14, (gw + 6.5) / 0.7)));
+    const g0 = kind === 'lighter' ? (L - gw) / 2 : kind === 'tug' ? q2(L * 0.15) : q2(L * 0.1 + 6), uc = g0 + gw / 2, dir = rr.sign(), sc = a + Bc / 2;
+    const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], house: qy(5.75 + up), fc: 0, castle: true, hatches: false }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
+    const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
+    const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 0.6, keep = [];
+    for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
+    for (const q of o.boxes) {
+      if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
+      const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
+      if (!A) continue;
+      if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
+      else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
+      else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
+    }
+    const [m0, m1] = [dir * -uc, dir * (L - uc)].sort((p, q) => p - q), at = [];
+    for (let t = 1.25; t < 30; t += 2.5) for (const u of [t, -t]) if (u > m0 + 0.5 && u < m1 - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u) - hw + 0.75) < 0.6)) at.push(u);
+    return { kind, a, b, y, hull, fit, keep, at, L, span: [dir * -uc, dir * (L - uc)].sort((p, q) => p - q) };
+  }
+  function fleet(route, inputs) {
+    const water = inputs.water || 0, Fr = PA.Prims.frame(inputs.o, inputs.d), groups = [];
+    const sOf = (p) => { const bs = p.m.boxes.filter((x) => x.kind !== 'thin'); return bs.length ? [Math.min(...bs.map((x) => Math.min(Fr.s(x.a[0], x.a[2]), Fr.s(x.a[3], x.a[5])))), Math.max(...bs.map((x) => Math.max(Fr.s(x.a[0], x.a[2]), Fr.s(x.a[3], x.a[5]))))] : null; };
+    let pier = null, out = null;
+    for (const p of route.parts) {
+      if (p.kind === 'exit') continue;
+      const S = sOf(p), y = p.m.landing.y, hw = (p.m.landing.w || 2) / 2;
+      if (!S) continue;
+      if (p.role === 'in') { pier = S.concat([y, hw]); continue; }
+      if (p.role === 'out') { out = S; continue; }
+      const g = groups[groups.length - 1];
+      if (p.kind === 'pad' && g && Math.abs(g.y - y) < 1e-6 && Math.abs(g.b - S[0]) < 1e-6) { g.b = S[1]; g.hw = Math.max(g.hw, hw); g.parts.push(p); continue; }
+      groups.push({ a: S[0], b: S[1], y, hw, parts: [p] });
+    }
+    const kinds = (y) => (y > 3.25 ? ['coaster'] : y < 2.75 ? ['lighter', 'tug'] : ['lighter', 'tug', 'coaster']);
+    for (const g of groups) {
+      g.rr = new PA.RNG(PA.hashInt(Math.round(g.a * 2) * 7919 + Math.round(g.y * 4), 0xf1ee7)); g.plan = [];
+      const ks = kinds(g.y);
+      for (let a = g.a; a < g.b - 1e-6;) {
+        const rem = g.b - a, fits = ks.filter((k) => rem >= BEAM[k][0] - 1e-6 && rem <= BEAM[k][1] + 1e-6), k = fits.length ? g.rr.pick(fits) : rem < BEAM[ks[0]][0] ? ks[0] : g.rr.pick(ks);
+        const b = fits.length || rem < BEAM[k][0] ? g.b : a + Math.min(Math.floor(BEAM[k][1]), Math.max(Math.ceil(BEAM[k][0]), rem - 3));
+        g.plan.push([k, a, b]);
+        a = b;
+      }
+    }
+    groups.forEach((g, gi) => {
+      const up = Math.max(0, ...[groups[gi - 1], groups[gi + 1]].filter(Boolean).map((n) => n.y - g.y)), vs = g.plan.map(([k, a, b]) => vessel(k, a, b, g.y, g.hw, Fr, g.rr, up));
+      for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
+      const p0 = g.parts[0];
+      p0.m.boxes.push(...vs.flatMap((v) => v.hull));
+      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), keep: vs.flatMap((v) => v.keep) };
+      g.vs = vs;
+    });
+    // ladders up every side that faces water
+    const ends = [pier && pier[1], ...groups.flatMap((g) => g.vs.flatMap((v) => [v.a, v.b])), out && out[0]];
+    groups.forEach((g, gi) => g.vs.forEach((v, vi) => {
+      const m = new PA.Prims.Move('exit', 'easy', {}, Fr, { y: v.y, base: water - 4 }), lo = ends.indexOf(v.a) !== ends.lastIndexOf(v.a), hi = ends.indexOf(v.b) !== ends.lastIndexOf(v.b);
+      for (const [sg, touch] of [[-1, lo], [1, hi]]) if (!touch) for (const t of v.at) {
+        const on = v.hull.filter((q) => { const ts = [Fr.t(q.a[0], q.a[2]), Fr.t(q.a[3], q.a[5])]; return Math.min(...ts) < t && Math.max(...ts) > t && q.a[4] > v.y - 0.3; });
+        if (!on.length) continue;
+        const ss = on.flatMap((q) => [Fr.s(q.a[0], q.a[2]), Fr.s(q.a[3], q.a[5])]), s = sg < 0 ? Math.min(...ss) : Math.max(...ss), top = Math.max(...on.map((q) => q.a[4]));
+        const F = PA.Prims.frame(Fr.at(s, t), [sg * Fr.d[0], sg * Fr.d[1]]);
+        for (let y = top - PA.Prims.PITCH; y >= water - 0.3 - 1e-6; y -= PA.Prims.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
+        m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top } });
+      }
+      if (m.boxes.length) route.parts.push({ kind: 'exit', m: m.done({}, { s0: v.a, s1: v.b, y: v.y, w: 2 }, {}), lane: 0, id: 'f' + gi + '.' + vi });
+    }));
+    if (pier) {
+      const m = new PA.Prims.Move('exit', 'easy', {}, Fr, { y: pier[2], base: water - 4 });
+      for (const sv of [pier[0] + 1.25, pier[1] - 1.25]) for (const sg of [-1, 1]) {
+        const F = PA.Prims.frame(Fr.at(sv, sg * pier[3]), [sg * Fr.n[0], sg * Fr.n[1]]);
+        for (let y = pier[2] - PA.Prims.PITCH; y >= water - 0.3 - 1e-6; y -= PA.Prims.PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, y - 0.05, y), kind: 'thin', role: 'rung' });
+        m.exits.push({ kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, water - 1.3, pier[2]), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: pier[2] } });
+      }
+      route.parts.push({ kind: 'exit', m: m.done({}, { s0: pier[0], s1: pier[1], y: pier[2], w: 2 * pier[3] }, {}), lane: 0, id: 'pier' });
+    }
+    // (the crux: any move across its gap)
+    for (const c of route.crux) {
+      const B = groups.findIndex((g) => g.parts.includes(c)), A = groups[B - 1], G = groups[B];
+      if (A && G) c.danger = [Fr.box(A.a, G.b, -20, 20, water - 1, Math.max(A.y, G.y) + 12)];
+    }
+    route.fleet = groups.map((g) => g.vs.map((v) => ({ kind: v.kind, a: v.a, b: v.b, y: v.y, L: v.L, span: v.span })));
+    hulls(route, inputs, ['out'], (p) => p.afloat === undefined);
+  }
+  const FLEET = { objects: { vessel: { weight: 1, claims: (lane, i) => (lane[i].part.fleet ? { n: 1, size: 3, build: () => lane[i].part.fleet } : null) } }, dress() {} };
 
   // ------------------------------------------------------------------ the Guard
   // a hulk moored across the end of the line, its deck a climb up from the approach: up its welded rungs, a kick onto
@@ -164,7 +249,7 @@
   // back to the keel (the bow sharper than the stern), wherever an end stands free (no other top against it, no rung
   // or hold on it); its sides stay plumb for the ladders up them. Each layer no longer than the one over it: nothing
   // a raked end makes is a top.
-  function hulls(route, inputs, pads) {
+  function hulls(route, inputs, pads, only) {
     const water = inputs.water || 0, solid = [], thin = [];
     for (const p of route.parts) for (const b of p.m.boxes) (b.kind === 'thin' ? thin : solid).push(b.a);
     const free = (a, ax, e) => {
@@ -172,7 +257,7 @@
       return !solid.some((q) => q !== a && Math.abs((e > 0 ? q[ax] : q[ax + 3]) - f) < 1e-6 && near(q)) && !thin.some((q) => Math.abs((e > 0 ? q[ax] : q[ax + 3]) - f) < 0.2 && near(q));
     };
     for (const p of route.parts) {
-      if (p.kind === 'exit' || !(p.kind === 'move' ? Gr().isGap(p.v) : p.role === 'rest' || (pads || []).includes(p.role)) || p.m.landing.y - water > 10) continue;
+      if (p.kind === 'exit' || (only && !only(p)) || !(p.kind === 'move' ? Gr().isGap(p.v) : p.role === 'rest' || (pads || []).includes(p.role)) || p.m.landing.y - water > 10) continue;
       const Fp = p.F || p.m.F, ax = Math.abs(Fp.d[0]) > 0.5 ? 0 : 2, sg = ax === 0 ? Math.sign(Fp.d[0]) : Math.sign(Fp.d[1]), out = [];
       for (const b of p.m.boxes) {
         const a = b.a, len = a[ax + 3] - a[ax], h = PA.hashInt(Math.round(a[0] * 2) * 7919 + Math.round(a[2] * 2), 0xb0);
@@ -220,6 +305,7 @@
     }
     const climbAt = parts.findIndex((p) => p.climb), high = (p) => climbAt >= 0 && parts.indexOf(p) >= climbAt && p.kind !== 'exit' && p.m.landing.y > 9;
     const what = (p) => {
+      if (place === 'line' && p.role === 'in') return 'pier';
       if (high(p)) return place === 'graving' ? (p.crux && p.v === 'Ro' ? 'floor' : 'wing') : place === 'spit' ? 'wreck' : p.climb ? 'tower' : 'jib';
       if (place === 'graving' && p.v === 'Ro' && p.crux) return 'floor';
       if (place === 'container' && p.kind === 'move' && Gr().isFace(p.v)) return 'box';
@@ -232,9 +318,11 @@
     for (const b of res.inst.boxes) {
       if (b.layer !== 'route' || b.kind === 'thin') continue;
       const p = byId.get(b.src);
+      if (b.mat) { b.v = C(b.mat); continue; }
       if (!p || p.kind === 'exit') { if (p && p.kind === 'exit') { b.v = C('oxide'); b.bands = [[b.a[4] - 0.25, b.a[4], C('pale')]]; } continue; }
       const y = b.a[4], k = what(p), hull = (vessel.get(p.id) || { hull: 'black' }).hull;
-      if (k === 'hull') { b.v = C(hull); b.bands = [[-9, 0, C('rust')], [0, 0.5, C('oxblood')], [y - 0.75, y - 0.5, C(hull === 'black' ? 'oxide' : 'black')], [y - 0.25, y, C('deck')]]; }
+      if (k === 'pier') { b.v = C('stone'); b.bands = [[-9, 0.5, C('soot')], [y - 0.25, y, C('pale')]]; }
+      else if (k === 'hull') { b.v = C(hull); b.bands = [[-9, 0, C('rust')], [0, 0.5, C('oxblood')], [y - 0.75, y - 0.5, C(hull === 'black' ? 'oxide' : 'black')], [y - 0.25, y, C('deck')]]; }
       else if (k === 'pontoon') { b.v = C('oxide'); b.bands = [[-9, 0, C('rust')], [y - 0.25, y, C('deck')]]; }
       else if (k === 'hatch') { b.v = C(hull); b.bands = [[-9, 0, C('rust')], [0, 0.5, C('oxblood')], [y - 1.25, y - 0.25, C('oxide')], [y - 0.25, y, C('deck')]]; }
       else if (k === 'house') { b.v = C(hull); b.bands = [[-9, 0, C('rust')], [0, 0.5, C('oxblood')], [y - 2.5, y, C('pale')], [y - 1.5, y - 1, C('glass')], [y - 0.25, y, C('deck')]]; }
@@ -248,6 +336,7 @@
     // the props: a mast on most hulls (its head out of reach), mooring lines off the ends, a lamp at every way out
     const props = [], pole = (a, q, rad, m) => ({ k: 'pole', a, b: q, r: rad, m });
     for (const v of new Set(vessel.values())) {
+      if (v.parts.some((q) => q.afloat !== undefined || q.role === 'in')) continue;
       const p = v.parts.find((q) => q.kind === 'move' || q.role === 'rest' || q.role === 'in') || v.parts[0], L = p.m.landing, F = p.F || p.m.F, y = L.y;
       if (y > 7 || (L.s1 - L.s0) < 4) continue;
       const side = r.sign(), t = side * ((L.w || 2) / 2 - 0.35), [x, z] = F.at(L.s1 - 1, (L.t || 0) + t);
@@ -268,7 +357,7 @@
       props.push({ type: 'bits', x: ox, y: 0, z: oz, settle: false, parts: bits.map((q) => ({ k: 'pole', a: [q.a[0] - ox, q.a[1], q.a[2] - oz], b: [q.b[0] - ox, q.b[1], q.b[2] - oz], r: q.r, m: q.m })) });
     }
     for (const x of res.inst.exits) {
-      if (x.kind !== 'ladder') continue;
+      if (x.kind !== 'ladder' || (place === 'line' && x.face && parts.some((p) => p.afloat !== undefined))) continue;
       const cx = (x.a[0] + x.a[3]) / 2, cz = (x.a[2] + x.a[5]) / 2, top = x.a[4];
       props.push({ type: 'bits', x: cx, y: top, z: cz, settle: false, parts: [{ k: 'box', a: [-0.18, -1.6, -0.18], b: [0.18, -0.2, 0.18], m: 'bone' }] });
     }
@@ -283,6 +372,7 @@
       props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 2.6, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 2.6, uz], 0.06, 'iron'), pole([-ux, 2.6, -uz], [ux, 2.6, uz], 0.06, 'iron'),
         { k: 'rock', a: [-0.32, 1.85, -0.32], b: [0.32, 2.55, 0.32], m: 'clay' }, pole([0, 1.9, 0], [0, 0.9, 0], 0.015, 'rope')] });
     }
+    for (const p of parts) if (p.fleet) props.push(...p.fleet.keep);
     res.props = (res.props || []).concat(props);
     return res;
   }
@@ -297,8 +387,6 @@
       const r = new PA.RNG(PA.hashInt(seed, 0x5ea)), m = opts.mirror || (r.next() < 0.5 ? 1 : -1);
       this.m = m; this.opts = opts;
       this.legs = []; this.zones = {}; this.done = false; this.it = null;
-      // the crux and the split in legs of their own (the crux never the first)
-      this.cruxLeg = 9; this.splitLeg = r.pick([0, 9]);
     }
     // the ways on from the Guard and their cruxes: opts.options, or the planner's draw (opts.plan(): its graph, read when
     // first wanted), or Crane Basin and the Graving Docks; side: -1, 0 or 1 across the frame
@@ -375,22 +463,13 @@
     }
 
     *line() {
-      const F = this.F, q = F.s.bind(F);
-      let o = F.at(AT.pier, 0), y = 2.5, inPad = [5, 5];
-      for (let i = 0; ; i++) {
-        const left = AT.guard - q(...o), last = left < 95 || i >= 4;
-        const leg = { i, crux: i === this.cruxLeg || (last && this.cruxLeg > i), split: i === this.splitLeg || (last && this.splitLeg > i), cruxOpts: this.lineCrux, n: last ? Math.max(1, Math.round((left - inPad[0] - 14) / 11)) : 0 };
-        if (leg.crux) this.cruxLeg = i;
-        if (leg.split) this.splitLeg = i;
-        const outPad = last ? (tu) => { const len = q2(AT.guard - q(...tu.o)); return len >= 4.5 && len <= 20 ? [len, 5] : null; } : (tu, r) => (q(...tu.o) < AT.guard - 60 ? [q2(r.range(5, 7)), 5] : null);
-        const inputs = { o, d: this.dir(1), y, water: AT.water, embed: { yRange: [1.5, 5], yEnd: last ? [AT.approach - 0.25, AT.approach + 0.25] : [2, 4.5], inPad, outPad, fillTo: (tu) => AT.guard - q(...tu.o) } };
-        const spec = legSpec(leg), res = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
-        this.legs.push(res);
-        const op = res.route.parts.find((p) => p.role === 'out');
-        o = F.at(q(...op.m.F.o) - op.len, 0); y = op.m.y0; inPad = [op.len, op.w];
-        if (last) break;
-      }
-      this.approach = { o, y, len: inPad[0] };
+      const F = this.F, q = F.s.bind(F), o = F.at(AT.pier, 0), leg = { cruxOpts: this.lineCrux, n: Math.max(1, Math.round((AT.guard - AT.pier - 5 - 14) / 11)) };
+      const outPad = (tu) => { const len = q2(AT.guard - q(...tu.o)); return len >= 4.5 && len <= 20 ? [len, 5] : null; };
+      const inputs = { o, d: this.dir(1), y: 2.5, water: AT.water, embed: { yRange: [1.5, 5], yEnd: [AT.approach, AT.approach], inPad: [5, 5], outPad, fillTo: (tu) => AT.guard - q(...tu.o) } };
+      const spec = legSpec(leg), res = this.dress(yield* Zs.generate(spec, inputs, { seed: this.seed, era: this.era }), spec, inputs);
+      this.legs.push(res);
+      const op = res.route.parts.find((p) => p.role === 'out');
+      this.approach = { o: F.at(q(...op.m.F.o) - op.len, 0), y: op.m.y0, len: op.len };
     }
     guardArgs() { const inputs = { o: this.F.at(AT.guard - 6, 0), d: this.dir(1), y: AT.approach, water: AT.water, embed: { yRange: [1.5, 9], yEnd: [6, 8.5], inPad: [6, 5], outPad: () => [8, 8] } }; return [guardSpec(), inputs]; }
     *guard() {

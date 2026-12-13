@@ -48,7 +48,7 @@
     // cells (snapped to the grid), air (cut out of cells drawn before), thin boxes, solid boxes of their own
     grid(...v) { for (let i = 0; i < v.length; i++) if (Math.abs(v[i] - (i < 4 ? sn(v[i]) : qy(v[i]))) > 1e-6) { this.offgrid = (this.offgrid || 0) + 1; return; } }
     // (slab: [ns, nt], tops to be held, never stood on, sliding that way)
-    c(s0, s1, t0, t1, y0, y1, m, slab) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push(Object.assign({ k: 'c', s0, s1, t0, t1, y0, y1, m: m || 'plate' }, slab ? { slab } : {})); }
+    c(s0, s1, t0, t1, y0, y1, m, slab) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push(Object.assign({ k: 'c', s0, s1, t0, t1, y0, y1, m: m || 'plate' }, slab ? { slab } : {}, this.tag ? { tag: this.tag } : {})); }
     a(s0, s1, t0, t1, y0, y1) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push({ k: 'a', s0, s1, t0, t1, y0, y1 }); }
     t(s0, s1, t0, t1, y0, y1, kind) { this.boxes.push({ k: 't', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'rung' }); }
     x(s0, s1, t0, t1, y0, y1, kind, sides, m) { this.boxes.push(Object.assign({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }, m ? { m } : {})); }
@@ -112,7 +112,7 @@
       const u = (s - s0) / L;
       return qy(o.deck + (o.sheer || 0) * Math.pow(Math.max(0, (u - 0.6) / 0.4), 2) + (o.sheerA || 0) * Math.pow(Math.max(0, (0.25 - u) / 0.25), 2));
     };
-    const hb = Math.min(2.5, (o.deck - keel) * 0.45);
+    const hb = Math.min(2.5, (o.deck - keel) * 0.45), gang = (s) => o.gang && s + XZ > o.gang[0] && s < o.gang[1];
     const exact = (sc, y, dk) => {
       const xb = (sc - (s0 + L - bow)) / Math.max(0.5, bow - (o.rake || 0) * (dk - y)), xs = (s0 + stern - sc) / Math.max(0.5, stern - (o.rakeA || 0) * (dk - y));
       const fb = xb > 0 ? Math.max(0, 1 - Math.pow(xb, o.bowP || 2)) : 1, fs = xs > 0 ? Math.sqrt(Math.max(0, 1 - xs * xs)) : 1;
@@ -125,7 +125,7 @@
       const sc = s + XZ / 2, dk = deckAt(sc);
       if (o.cut !== undefined && s >= o.cut - 1e-6) { rim.push({ s, w: exact(sc, dk - YL / 2, dk), y: dk }); continue; }
       let run = null;
-      const flush = () => { if (run) b.c(s, s + XZ, -run.w, run.w, run.y0, run.y1, run.m); run = null; };
+      const flush = () => { if (run) { b.tag = 'hull'; b.c(s, s + XZ, -run.w, run.w, run.y0, run.y1, run.m); b.tag = null; } run = null; };
       for (let y = keel; y < dk - 1e-6; y += YL) {
         const w = half(sc, y + YL / 2, dk), m = o.boot && y < o.boot[1] - 1e-6 ? o.boot[0] : o.m;
         if (w < XZ) { flush(); continue; }
@@ -135,7 +135,7 @@
       flush();
       const w = half(sc, dk - YL / 2, dk);
       rim.push({ s, w, y: dk });
-      if (o.bulwark && w >= 1) b.c(s, s + XZ, -w, -w + XZ, dk, dk + o.bulwark, o.bulm || o.m), b.c(s, s + XZ, w - XZ, w, dk, dk + o.bulwark, o.bulm || o.m);
+      if (o.bulwark && w >= 1 && !gang(s)) { b.tag = 'bulwark'; b.c(s, s + XZ, -w, -w + XZ, dk, dk + o.bulwark, o.bulm || o.m); b.c(s, s + XZ, w - XZ, w, dk, dk + o.bulwark, o.bulm || o.m); b.tag = null; }
     }
     return { deckAt, half: (sc, y) => half(sc, y, deckAt(sc)), exact: (sc, y) => exact(sc, y, deckAt(sc)), bilge: keel + hb, rim, top: Math.max(...rim.map((q) => q.y)) };
   }
@@ -164,6 +164,15 @@
     const base = o.base === undefined ? y0 : o.base;
     for (const [axis, e, n, lo, hi] of [['s', s1, 1, t0, t1], ['s', s0, -1, t0, t1], ['t', t0, -1, s0, s1], ['t', t1, 1, s0, s1]]) if (!(o.skip || []).includes(axis + n)) b.lip(axis, e, n, lo, hi, y1, base);
     return tp;
+  }
+  // a castle: a house across the whole beam, its sides the hull's (in plan), its roof flat over the highest deck under it
+  function castle(b, H, s0, s1, h, m) {
+    const rim = H.rim.filter((q) => q.s >= s0 - 1e-6 && q.s < s1 - 1e-6 && q.w >= XZ), y1 = qy(Math.max(...rim.map((q) => q.y)) + h), w = Math.max(...rim.map((q) => q.w));
+    for (const q of rim) b.c(q.s, q.s + XZ, -q.w, q.w, q.y, y1, m || 'pale');
+    glaze(b, 's', s1, 1, -w + 1, w - 1, y1 - h + 1.25, y1 - 0.75, { ds: 1.5, dy: 2.5 });
+    b.top(s0, s1, -w, w, y1, { verbs: ['H', 'LJ', 'rest'] });
+    b.lip('s', s1, 1, -w + 0.5, w - 0.5, y1, H.deckAt(s1 + 0.25));
+    return y1;
   }
   // a funnel: an oval of cells, its top a perch, a dark band at the head
   function funnel(b, sc, tc, y0, h, len, wd, m) {
@@ -263,12 +272,14 @@
   K.lighter = (b) => {
     const r = b.r, P = b.P, L = P.L || sn(r.range(6, 10)), W = P.W || r.pick([3, 4]), deck = qy(P.deck !== undefined ? P.deck : r.range(1.5, 3)), hw = W / 2;
     b.wet();
-    const H = hull(b, { L, hw, deck: deck - YL, keel: -1.25, bow: 0.75, stern: 0.75, rake: 0.8, rakeA: 0.8, m: r.pick(['plate', 'black']), boot: ['oxide', 0.5] });
+    const H = hull(b, { L, hw, deck: deck - YL, keel: -1.25, bow: 0.75, stern: 0.75, rake: 0.8, rakeA: 0.8, m: r.pick(['plate', 'black']), boot: ['oxide', 0.5] }), G = P.gang, clear = (a, z) => !G || z <= G[0] || a >= G[1];
     // a rubbing band round the deck edge, the deck's own top layer standing out over the side
+    b.tag = 'hull';
     for (const q of H.rim) { b.c(q.s, q.s + XZ, -q.w, q.w, deck - YL, deck, 'oxide'); b.c(q.s, q.s + XZ, -q.w - XZ, -q.w, deck - YL, deck, 'black'); b.c(q.s, q.s + XZ, q.w, q.w + XZ, deck - YL, deck, 'black'); }
-    for (const s of [0.5, L - 1]) for (const t of [-hw + 0.5, hw - 1]) b.c(s, s + XZ, t, t + XZ, deck, deck + 0.5, 'black');
+    b.tag = null;
+    for (const s of [0.5, L - 1]) if (clear(s, s + XZ)) for (const t of [-hw + 0.5, hw - 1]) b.c(s, s + XZ, t, t + XZ, deck, deck + 0.5, 'black');
     // a hold amidships, its coaming a kerb high, boarded over
-    if (W >= 4) { b.c(1.5, L - 1.5, -hw + 0.5, hw - 0.5, deck, deck + 0.5, 'oxide'); b.c(2, L - 2, -hw + 1, hw - 1, deck + 0.25, deck + 0.5, 'deck'); }
+    if (W >= 4 && clear(1.5, L - 1.5)) { b.c(1.5, L - 1.5, -hw + 0.5, hw - 0.5, deck, deck + 0.5, 'oxide'); b.c(2, L - 2, -hw + 1, hw - 1, deck + 0.25, deck + 0.5, 'deck'); }
     b.top(0, L, -hw - XZ, hw + XZ, deck, { y1: deck + 0.5, rest: L >= 4 && W >= 4, verbs: L >= 4 && W >= 4 ? ['H', 'LJ', 'rest'] : ['H', 'LJ'] });
     for (const q of [[0, -1], [L, 1]]) b.lip('s', q[0], q[1], -hw, hw, deck, null, { verbs: ['C'] });
     const n = Math.max(1, Math.ceil(L / 8));
@@ -277,14 +288,38 @@
     b.pole([L - 0.75, deck + 0.4, hw - 0.75], [L + 2.5, 0, hw + 1.5], 0.03, 'rope');
   };
 
+  // a tug: short and deep, her deckhouse and wheelhouse forward of amidships (or wherever a gangway across her leaves
+  // room), a fat funnel, a towing hook aft, tyres hung down her sides
+  K.tug = (b) => {
+    const r = b.r, P = b.P, L = P.L || sn(r.range(9, 13)), W = P.W || r.pick([4, 5]), deck = qy(P.deck !== undefined ? P.deck : r.range(1.5, 2.75)), hw = W / 2, G = P.gang, clear = (a, z) => !G || z <= G[0] || a >= G[1];
+    b.wet();
+    const H = hull(b, { L, hw, deck, keel: -2, bow: L * 0.3, stern: L * 0.15, rake: 0.7, rakeA: 0.5, sheer: 0.75, sheerA: 0.25, m: P.m || 'black', boot: ['oxblood', 0.75], bulwark: 0.5, gang: G });
+    b.top(0, L, -hw, hw, H.deckAt(L * 0.5), { y1: H.top + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
+    const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * 0.15) && a + hl <= sn(L * (G ? 0.85 : 0.72)) && clear(a - 1, a + hl + 1));
+    if (at !== undefined && hw >= 2) {
+      const dY = H.deckAt(at + hl / 2), h = qy(P.house || r.range(2.25, 2.5));
+      const whY = P.castle ? castle(b, H, at, at + hl, h) : (house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY }), qy(dY + h));
+      house(b, at + hl - 2, at + hl - 0.5, -1, 1, whY, 2, { m: 'pale', door: false });
+      if (hl - 2 >= 1.5) funnel(b, sn(at + (hl - 2) / 2), 0, whY, qy(r.range(1.75, 2.25)), Math.min(2, hl - 2), 1.5, P.fm || r.pick(['oxblood', 'black', 'yellow']));
+      mast(b, at + hl - 1.5, 0, whY + 2, 3, [[L, 0.25, H.top], [0.5, 0.25, H.top]]);
+      b.lamp(at + hl - 1.25, whY + 5.2, 0.25, 'riding');
+    }
+    // the towing hook on its arch aft, tyres down her sides
+    const ty = H.deckAt(L * 0.12);
+    b.pole([L * 0.12, ty, -hw + 0.4], [L * 0.12, ty + 1.6, 0], 0.07, 'iron'); b.pole([L * 0.12, ty, hw - 0.4], [L * 0.12, ty + 1.6, 0], 0.07, 'iron'); b.pole([L * 0.12, ty + 1.6, 0], [L * 0.12 + 0.3, ty + 1.1, 0], 0.05, 'iron');
+    for (let s = 1.5; s < L - 2; s += 2) if (clear(s - 0.5, s + 0.5)) for (const k of [-1, 1]) b.pole([s, ty - 0.2, k * (hw + 0.15)], [s, ty - 0.75, k * (hw + 0.15)], 0.22, 'black');
+    sideRungs(b, H.rim, sn(L * 0.2), sn(L * 0.75), 8, 0.5);
+  };
+
   // a coaster: a little steamer, well deck between a forecastle and a deckhouse aft, hatch coamings to vault, a derrick
   // swung out over the side to monkey along, a tall thin funnel
   K.coaster = (b) => {
     const r = b.r, P = b.P, L = P.L || sn(r.range(14, 24)), W = P.W || r.pick([5, 6, 7]), deck = qy(P.deck !== undefined ? P.deck : r.range(3, 5)), hw = W / 2;
     b.wet();
-    const H = hull(b, { L, hw, deck, keel: -2.25, bow: L * 0.22, stern: L * 0.1, rake: 0.8, rakeA: 0.6, sheer: 0.5, sheerA: 0.25, m: P.m || r.pick(['black', 'plate']), boot: ['oxblood', 0.75], bulwark: 0.5 });
+    const G = P.gang, clear = (a, z) => !G || z <= G[0] || a >= G[1];
+    const H = hull(b, { L, hw, deck, keel: -2.25, bow: L * 0.22, stern: L * 0.1, rake: 0.8, rakeA: 0.6, sheer: 0.5, sheerA: 0.25, m: P.m || r.pick(['black', 'plate']), boot: ['oxblood', 0.75], bulwark: 0.5, gang: G });
     // the forecastle: the bow raised a catch above the well deck
-    const fc = qy(r.range(1.75, 2.25)), fcS = sn(L * r.range(0.8, 0.84));
+    const fc = qy(P.fc !== undefined ? P.fc : r.range(1.75, 2.25)), fcS = sn(L * r.range(0.8, 0.84));
     for (const q of H.rim) if (q.s >= fcS && q.w >= XZ) b.c(q.s, q.s + XZ, -q.w, q.w, q.y, q.y + fc, P.m || 'black');
     const fcY = H.deckAt(fcS + 0.25) + fc;
     b.top(fcS, L, -hw, hw, fcY, { y1: H.top + fc });
@@ -293,8 +328,7 @@
     b.top(0, fcS, -hw, hw, H.deckAt(L * 0.5), { y1: Math.max(...H.rim.filter((q) => q.s < fcS).map((q) => q.y)) + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
     // the deckhouse aft, the wheelhouse on it set back from its front, the funnel behind
     const dh = qy(P.house || r.range(2.5, 3.75)), dh0 = sn(L * 0.1), dh1 = sn(dh0 + r.range(4, 5.5)), dY = H.deckAt(dh1 + 0.25);
-    house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY });
-    const whY = qy(dY + dh), wh = qy(r.range(2, 2.25));
+    const whY = P.castle ? castle(b, H, 0, dh1, dh) : (house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY }), qy(dY + dh)), wh = qy(r.range(2, 2.25));
     house(b, dh1 - 2, dh1 - 0.5, -1, 1, whY, wh, { m: 'pale', door: false });
     funnel(b, dh0 + 1, 0, whY, qy(r.range(4.5, 5.5)), 1, 1, P.fm || r.pick(['oxblood', 'black', 'yellow']));
     // hatches in the well deck: coamings to vault
@@ -303,13 +337,14 @@
     for (let i = 0; i < nh; i++) {
       const a = sn(well0 + ((well1 - well0) * i) / nh + 1), z = sn(well0 + ((well1 - well0) * (i + 1)) / nh);
       if (z - a < 2) continue;
+      if (mastS === null && clear(a - 1.5, a)) mastS = a - 1;
+      if (!clear(a, z) || P.hatches === false) continue;
       const y = H.deckAt((a + z) / 2);
       b.c(a, z, -hw + 1.5, hw - 1.5, y, y + hc, 'oxide');
       b.c(a + 0.5, z - 0.5, -hw + 1.5, hw - 1.5, y + hc - YL, y + hc, 'deck');
       b.top(a, z, -hw + 1.5, hw - 1.5, y + hc, { verbs: ['H', 'LJ', 'V'] });
       for (const [e, n] of [[a, -1], [z, 1]]) b.lip('s', e, n, -hw + 1.5, hw - 1.5, y + hc, y);
       b.lip('t', -hw + 1.5, -1, a, z, y + hc, y); b.lip('t', hw - 1.5, 1, a, z, y + hc, y);
-      if (mastS === null) mastS = a - 1;
     }
     // the foremast before the hatch, its derrick swung out over one side: rungs to monkey along
     if (mastS !== null) {
@@ -1472,7 +1507,7 @@
 
   // ------------------------------------------------------------ building, and putting it in the world
   const RANGES = {
-    lighter: { L: [6, 10], W: [3, 4], deck: [1.5, 3] }, coaster: { L: [14, 24], W: [5, 7], deck: [3, 5] }, hulk: { L: [16, 24], ridge: [3.5, 5] },
+    lighter: { L: [6, 10], W: [3, 4], deck: [1.5, 3] }, tug: { L: [9, 13], W: [4, 5], deck: [1.5, 2.75] }, coaster: { L: [14, 24], W: [5, 7], deck: [3, 5] }, hulk: { L: [16, 24], ridge: [3.5, 5] },
     pontoon: { L: [4, 12], W: [3, 6], top: [0.5, 0.75] }, buoy: { top: [0.75, 1.25] }, ship: { L: [24, 30], deck: [5, 7] }, floatdock: { L: [30, 50], W: [14, 20], wh: [9, 12] },
     graving: { L: [30, 50], W: [10, 14], D: [8, 9] }, caisson: { W: [12, 14] }, keelhull: { L: [18, 30], deck: [6, 9], kb: [1, 1.25] }, gantry: { span: [8, 20], H: [8, 16] },
     hammerhead: { H: [9, 24], J: [12, 30] }, halfhull: { L: [8, 16], h: [4, 12] }, toppled: { L: [12, 24], y0: [3, 6] }, shed: { L: [8, 12], gap: [1, 1.25] },
@@ -1483,7 +1518,7 @@
     crusher: { L: [10, 12], D: [9, 11], H: [11, 13] }, windinghouse: { R: [3.5, 4], eave: [5, 6] }, braketower: { H: [15, 18], hh: [5, 6] },
   };
   // sea objects first, then the yards' and the town's
-  const ORDER = ['lighter', 'coaster', 'hulk', 'pontoon', 'buoy', 'chain', 'containers', 'gantry', 'hammerhead', 'ship', 'floatdock', 'graving', 'caisson', 'keelhull', 'staging',
+  const ORDER = ['lighter', 'tug', 'coaster', 'hulk', 'pontoon', 'buoy', 'chain', 'containers', 'gantry', 'hammerhead', 'ship', 'floatdock', 'graving', 'caisson', 'keelhull', 'staging',
     'halfhull', 'fins', 'toppled', 'shed', 'wagon', 'warehouse', 'tenement', 'cabin', 'mast', 'fender', 'bollard', 'gangway', 'slipway', 'plates', 'crates', 'piles',
     'lighthouse', 'clocktower', 'nave', 'headframe', 'portal', 'tipgantry', 'steamcrane', 'pylon', 'watertower', 'chimney', 'flume', 'trestle', 'crusher', 'windinghouse', 'braketower'];
 
@@ -1783,6 +1818,6 @@
     H.kit = placed;
   }
 
-  const KitIron = { build, frame, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
+  const KitIron = { build, frame, bits, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
   PA.KitIron = KitIron;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
