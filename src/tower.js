@@ -767,9 +767,9 @@
   // the tower as it is streamed: the slices within ±30 m of the climber's height stand in the world
   class TowerStreamer {
     constructor(region) {
-      const T = region.T, S = T.summit;
+      const T = region.T;
       this.R = region;
-      this.tower = new Tower(PA.hashInt(region.seed, 0x7077), { x: S.x, y: S.y, z: S.z }, (x, z) => T.height(x, z), T.era);
+      this.tower = Tower.of(T);
       this.gate = this.tower.gate; this.foot = this.tower.foot;
       this.lid = T.cloud ? T.cloud.hi : -1e9;
       this.slices = this.tower.slices();
@@ -851,6 +851,8 @@
   Tower.COLORS_S = Object.assign({}, Tower.COLORS, { brick: 0xcfc6b2, soot: 0x8a8476, plate: 0x4e4236, oxide: 0x8a4a32, yellow: 0xb0925e, iron: 0x4a3e32, bronze: 0xa07a3c, strake: 0x6e3a30, glass: 0xffd890, stone: 0xa49e90 });
   Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : era === 'S' ? Tower.COLORS_S : Tower.COLORS);
   Tower.BANDS = BANDS; Tower.SECTIONS = SECTIONS; Tower.CHUNK = CHUNK; Tower.GRIP = GRIP; Tower.PITCH = PITCH; Tower.DIRS = DIRS;
+  // the tower of a terrain, grown once (the high zones' foot and the streamer share it)
+  Tower.of = (T) => T._tower || (T._tower = new Tower(PA.hashInt(T.seed, 0x7077), T.towerAt || T.summit, (x, z) => T.height(x, z), T.era));
   PA.Tower = Tower;
   PA.TowerStreamer = TowerStreamer;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

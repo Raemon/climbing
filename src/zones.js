@@ -83,8 +83,8 @@
   // what a route keeps clear of: its anchor's solids, and inputs.keep (the boxes of the zones beside it, as made)
   function* keepG(grid, inputs) {
     let n = 0;
-    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); if (!(++n & 7)) yield; }
-    for (const a of inputs.keep || []) { grid.reserve('keep', a, 'ko'); if (!(++n & 7)) yield; }
+    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); if (!(++n & 1)) yield; }
+    for (const a of inputs.keep || []) { grid.reserve('keep', a, 'ko'); if (!(++n & 1)) yield; }
   }
   const keep = (grid, inputs) => { const it = keepG(grid, inputs); while (!it.next().done); };
 
@@ -112,7 +112,9 @@
       const der = derive(spec, S.derive, pin), rt = Gr.embed(der, spec, S.embed, grid, eo);
       yield 'embed';
       if (!rt) { log.push({ k, stage: 'embed' }); continue; }
-      const route = parts(spec, rt, S.embed, inputs), inst = instance(spec, inputs, route);
+      const route = parts(spec, rt, S.embed, inputs);
+      yield 'parts';
+      const inst = instance(spec, inputs, route);
       if (opts.mutate) opts.mutate(inst, 'route', k);
       const rep = yield* Z.checkG(inst);
       yield 'zcheck';
@@ -125,9 +127,10 @@
   // ------------------------------------------------------------------ the era's layers
   // objects claimed round the route and the dress, each through the mask (cells the route reserves or fills are left
   // as they were); props in a no-new-hold volume only where they are high (decorHigh) or collidable
-  function layers(spec, inputs, R, era, seed, k, opts, drop) {
+  function* layersG(spec, inputs, R, era, seed, k, opts, drop) {
     const K = kitOf(spec, era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
     const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k), K.ruin);
+    yield 'objects';
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
       for (const b of o.boxes) objects.boxes.push(Object.assign(b, { src: o.id }));
@@ -142,6 +145,7 @@
       raw: (b) => raw.push(Object.assign({ src: 'dress:raw' }, b)),
     };
     if (!(drop || []).includes('dress')) (opts.dresser || K.dress || (() => {}))(ctx);
+    yield 'dress';
     if (K.ruin) K.ruin(cells, 'dress', PA.hashInt(seed, 0x0b8 + k));
     for (const b of cells.boxes()) dress.boxes.push(b);
     dress.boxes.push(...raw);
@@ -168,7 +172,7 @@
       yield 'canonical';
     }
     // (opts.reach: what the era's first claim and dress would build round the route, unchecked: for how far it reaches)
-    if (opts.reach && era !== 'G') { const L = layers(spec, inputs, R, era, seed, 0, opts, []); return { spec, inputs, seed, era, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, inst: instance(spec, inputs, R.route, L.layers), reach: true }; }
+    if (opts.reach && era !== 'G') { const L = yield* layersG(spec, inputs, R, era, seed, 0, opts, []); return { spec, inputs, seed, era, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, inst: instance(spec, inputs, R.route, L.layers), reach: true }; }
     const res = { spec, inputs, seed, era, gen: GEN_VERSION, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, log, repairs: 0, objects: [], props: [], paint: [] };
     if (era === 'G' || kitOf(spec, era).greybox) Object.assign(res, { inst: R.inst, report: R.rep });
     else {
@@ -179,7 +183,7 @@
       for (let k = 0; k < (opts.strict ? 1 : CLAIMS) && !done; k++) {
         const drop = [];
         for (let pass = 0; pass <= (opts.strict ? 0 : REPAIRS); pass++) {
-          let L = layers(spec, inputs, R, era, seed, k, opts, drop);
+          let L = yield* layersG(spec, inputs, R, era, seed, k, opts, drop);
           yield 'claim';
           // (layers that hold nothing change nothing: the greybox's proof stands)
           if (!opts.mutate && !opts.strict && L.layers.every((x) => !x.boxes.length)) { done = { inst: R.inst, rep: R.rep, L, diff: [] }; break; }
@@ -187,7 +191,7 @@
           if (d.length && !opts.strict) {
             const bad = [...new Set(d.map((x) => (x.src && x.src.startsWith('dress') ? 'dress' : x.src)).filter(Boolean))];
             drop.push(...(bad.length ? bad : L.objects.map((o) => o.id).concat(['dress'])));
-            L = layers(spec, inputs, R, era, seed, k, opts, drop);
+            L = yield* layersG(spec, inputs, R, era, seed, k, opts, drop);
             yield 'claim';
             inst = instance(spec, inputs, R.route, L.layers); d = yield* diffG(R.inst, inst, R.grid);
             res.repairs++;
@@ -222,9 +226,9 @@
   // the object or layer nearest it.
   function diff(G, I, grid) { const it = diffG(G, I, grid); for (;;) { const r = it.next(); if (r.done) return r.value; } }
   function* diffG(G, I, grid) {
-    const WG = Z.world(G);
+    const WG = yield* Z.worldG(G);
     yield 'diff';
-    const WI = Z.world(I), out = [], q = [];
+    const WI = yield* Z.worldG(I), out = [], q = [];
     yield 'diff';
     let nn = 0;
     const cls = (W, x, y, z) => { const bs = W.query(x - 0.01, y - 0.01, z - 0.01, x + 0.01, y + 0.01, z + 0.01, q); return bs.some((b) => b.thin) ? 'thin' : bs.some((b) => b.slab) ? 'slab' : bs.length ? 'solid' : ''; };
@@ -264,7 +268,7 @@
   // into Drafts (ruins.js), one per 24 m site its boxes' centres fall in: the route's solids in stone (the greybox) or
   // the material the object that took them paints them, the objects' and the dress's cells as they are, thin boxes as
   // extras, props as props
-  function emit(res, T) { const it = emitG(res, T); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  function emit(res, T, split) { const it = emitG(res, T, split); for (;;) { const r = it.next(); if (r.done) return r.value; } }
   // the same, a slice at a time (a site's piece finished in each)
   // (split: each solid cut on the sites' seams, so no piece reaches into another site)
   function* emitG(res, T, split) {

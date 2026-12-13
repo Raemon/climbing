@@ -63,7 +63,7 @@ for (const seed of FULL ? [1013, 2026, 7, 1, 2, 3, 4, 5, 6, 8, 9, 10] : [1013]) 
     if (!(sep && sh && vis) || VERBOSE) console.log('   ', seed, fk.id, fk.y.toFixed(0), c.opts.map((o) => o.cls + ' vis ' + o.vis.toFixed(2) + ' trans ' + o.trans.toFixed(2) + ' contrast ' + o.contrast.toFixed(2) + ' ' + o.dist.toFixed(0) + ' m').join(' | '), c.pairs.map((p) => 'iou ' + p.iou.toFixed(2) + ' axes ' + p.axes + ' sep ' + p.sep.toFixed(0)).join(' | '));
   }
   const H = new ZH.High(T), TW = H.tower(), f = H.foot;
-  const looks = [...H.sites.values()].flat().filter((R) => R.kind === 'lookout');
+  const looks = [...H.sites.values()].flat(2).filter((R) => R.kind === 'lookout');
   check(seed + ': every high fork seen from a lookout ' + ZH.LOOK + ' m up that stands there (' + looks.length + ')', forks.every((fk) => looks.some((R) => fk.x > R.box.x0 && fk.x < R.box.x1 && fk.z > R.box.z0 && fk.z < R.box.z1)));
   check(seed + ': the Tower Foot over the cloud (' + f.y.toFixed(0) + ' over ' + T.cloud.hi.toFixed(0) + ') in clear air', f.y > T.cloud.hi + 20 && Land.fogT(F, { x: f.x, y: f.y + 1.6, z: f.z }, { x: TW.x, y: TW.top, z: TW.z }, true).haar === 0);
   const ft = TW.foot, ap = f.pieces[0].box;
@@ -100,7 +100,7 @@ if (FULL) for (const seed of [1013, 2026, 7]) {
     const a = boxes[i], b = boxes[j], joint = Math.hypot(a.n.out.x - b.n.in.x, a.n.out.z - b.n.in.z) < 15;
     if ((i < j && ZH.meets(a.room, b.room)) || (i !== j && !joint && a.decks.some((d) => ZH.meets(d, b.room)))) hit.push(a.id + '/' + b.id);
   }
-  const sites = [...H.sites.values()].reduce((a, s) => a + s.length, 0);
+  const sites = [...H.sites.values()].reduce((a, s) => a + s.flat().length, 0);
   check(seed + ': stitched: ' + built + ' high zones built and placed, ' + stub + ' stubbed by canonical instances, ' + walk + ' joined on foot; ' + sites + ' pieces', built === Object.values(G.nodes).filter((n) => n.place && ZH.PLACES[n.place]).length && built >= 5 && !off.length, off);
   check(seed + ': stitched: no two high zones\' rooms (route, yard, floor to over the top) meet, nor a deck on to a way out another\'s room but at the way in it leads to', !hit.length, hit);
   check(seed + ': stitched: compact, each high zone\'s room under 80 m a side', boxes.every((b) => b.room[3] - b.room[0] < 80 && b.room[5] - b.room[2] < 80), boxes.map((b) => b.id + ' ' + (b.room[3] - b.room[0]).toFixed(0) + 'x' + (b.room[5] - b.room[2]).toFixed(0)));

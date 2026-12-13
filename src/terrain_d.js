@@ -16,7 +16,7 @@
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 15;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 16;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
@@ -36,6 +36,8 @@
       if (PA.ZonesMid && this.graph) PA.ZonesMid.attach(this);
     }
 
+    // where the tower stands: on the summit, raised on its plinth to the top lip where the summit falls short of it
+    get towerAt() { const S = this.summit; return { x: S.x, y: Math.max(S.y, this.lips[this.lips.length - 1]), z: S.z }; }
     // the run's era: rolled from the seed, or as asked
     get era() { return this._era || (this._era = TerrainD.ERA || (PA.eraOf ? PA.eraOf(this.seed) : 'I')); }
 

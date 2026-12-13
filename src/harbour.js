@@ -205,7 +205,7 @@
       this.seaBuilding = true;
       const T = this.T, K = PA.KitIron, add = (R, kind) => { R.harbour = { kind }; this.pieces.push(R); this.index(R); };
       const made = [];
-      for (const res of this.sea.all()) for (const R of yield* PA.Zones.emitG(res, T)) made.push([R, 'zone']);
+      for (const res of this.sea.all()) for (const R of yield* PA.Zones.emitG(res, T, true)) made.push([R, 'zone']);
       // (each zone's reservation grid let go once it is built: nothing reads it after, and it is most of what the sea holds)
       for (const res of this.sea.all()) res.grid = null;
       for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }

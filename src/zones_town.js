@@ -422,9 +422,10 @@
         return false;
       };
     }
-    pieces(info) {
+    pieces(info) { const it = this.piecesG(info); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+    *piecesG(info) {
       const out = [], fall = this.ruin && this.falls ? this.fall() : null;
-      for (const d of this.sites.values()) { if (fall) { d.fall = fall; d.mask = this.kept || null; } const R = d.finish(); if (R) { R.zone = info; R.harbour = { kind: this.kind }; out.push(R); } } return out; }
+      for (const d of this.sites.values()) { yield 'pieces'; if (fall) { d.fall = fall; d.mask = this.kept || null; } const R = d.finish(); if (R) { R.zone = info; R.harbour = { kind: this.kind }; out.push(R); } } return out; }
   }
 
   // Jobs that build what stands in a rectangle, run the first time a site there is wanted (or a slice at a time before,
@@ -438,6 +439,7 @@
       const s = j.it.next();
       if (s.done) {
         j.done = true; j.value = s.value || { pieces: [] };
+        for (const R of j.value.pieces) R.lazy = true;
         for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (!this.bySite.has(key)) this.bySite.set(key, []); this.bySite.get(key).push(R); }
       }
       return j.done;
@@ -768,21 +770,24 @@
     if (!po) return 0;
     const a = po.m.boxes[0].a, d = po.m.F ? po.m.F.d : F.a, o = po.m.F ? po.m.F.at(0, 0) : [a[3], a[5]], w = 1.5;
     // (straight on; where the hill behind is too steep for it, along the lip either way)
-    const walk = (Fo, build) => {
+    const cells = [], walk = (Fo, build) => {
       let y = a[4], n = 0;
       for (let s0 = 0; n < 120; s0 += XZ, n++) {
         const [x, z] = Fo.at(s0 + 0.25, 0), g = qd(ground(x, z));
-        if (Math.abs(g - y) < 0.55) return { n, at: { x, z, y, g } };
+        if (!build && (B.avoid || []).some((r) => { const b = Fo.box(s0, s0 + XZ, -w, w, 0, 0); return b[0] < r[3] && r[0] < b[3] && b[2] < r[5] && r[2] < b[5]; })) return { n };
+        if (Math.abs(g - y) < 0.55) { if (build) { const box = Fo.box(s0, s0 + XZ, -w, w, 0, 0); cells.push([box[0], box[2], box[3], box[5], qd(g)]); } return { n, at: { x, z, y, g } }; }
         y = qy(y + Math.sign(g - y) * Math.min(0.5, Math.abs(g - y) - 0.25));
         if (!build) continue;
         const box = Fo.box(s0, s0 + XZ, -w, w, -10, 0);
         B.put([box[0], qd(Math.min(g, y) - 2), box[2], box[3], y, box[5]], cell('plate', 4));
         B.put([box[0], y, box[2], box[3], qy(Math.max(g, y) + 2.5), box[5]], AIR);
+        cells.push([box[0], box[2], box[3], box[5], y]);
       }
       return { n };
     };
     const Fs = [P.frame(o, d), P.frame(o, [-d[1], d[0]]), P.frame(o, [d[1], -d[0]])], Fo = Fs.find((f) => walk(f, false).at) || Fs[0], got = walk(Fo, true);
     if (got.at) q.walkOff = got.at;
+    q.stairCells = cells;
     return got.n;
   }
   const gmin = (G, a) => { let g = 1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.min(g, G(x, z)); return g; };
@@ -903,10 +908,11 @@
       yield 'cave';
       const sp = ps.find((p) => p.place === 'scree'), scr = sp ? scree(B, H, Math.max(-W - 30, Math.min(W + 30, sp.lane)), r) : null;
       const fab = yield* fabric(H, B, res, LS, r, yard ? [yard.a] : []);
+      B.avoid = (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => q.a).concat(L.plinths || []));
       for (const q of res) dressRoute(B, H, q);
       if (B.ruin) res.forEach((q, n) => PA.KitRuin.overgrow((p) => B.prop(p), q.route, PA.hashInt(T.seed, 0x70e4 + n)));
       const kits = LS.flatMap((L) => dressLand(B, L));
-      const pieces = B.pieces({ id: 'town' }).concat(kits);
+      const pieces = (yield* B.piecesG({ id: 'town' })).concat(kits);
       return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, graves: yard, ms: Date.now() - t0 };
     });
     T.zoneJobs = (T.zoneJobs || []).concat(Z.jobs);

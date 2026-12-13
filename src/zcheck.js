@@ -20,13 +20,15 @@
   const atLeast = (v) => [v, ...(ABOVE[v] || [])];
 
   // ------------------------------------------------------------------ the world
-  function world(inst) {
+  function world(inst) { const it = worldG(inst); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+  function* worldG(inst) {
     const W = new PA.World();
     for (const b of inst.boxes) W.add(...b.a, b.kind === 'thin' ? { thin: true, kind: b.role === 'bar' ? 'bar' : 'rung' } : { kind: b.role || 'wall', slab: b.slab || (b.role === 'slab' ? [0, 0] : undefined), noLedge: !!b.noLedge || b.role === 'catch' || !!(b.slab && b.slab[2]) });
     for (const e of inst.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, slab: e.slab });
     W.water = inst.water === undefined || inst.water === null ? null : { y: inst.water };
     W.killY = W.water ? W.water.y - 8 : -40;
-    W.addLedges(W.boxes);
+    let n = 0;
+    for (const b of W.boxes) { if (!(++n & 63)) yield; W.addLedges([b]); }
     return W;
   }
   const bounds = (inst, pad) => {
@@ -77,9 +79,15 @@
     *union() {
       yield;
       const par = this.cells.map((c, k) => k), find = (k) => { while (par[k] !== k) k = par[k] = par[par[k]]; return k; };
-      for (const c of this.cells) for (const [di, dj] of [[1, 0], [0, 1]]) for (const d of this.col(c.i + di, c.j + dj)) if (d.low === c.low && Math.abs(d.y - c.y) <= TU.stepH) par[find(c.id)] = find(d.id);
+      let n = 0;
+      for (const c of this.cells) {
+        if (!(++n & 4095)) yield;
+        for (const d of this.col(c.i + 1, c.j)) if (d.low === c.low && Math.abs(d.y - c.y) <= TU.stepH) par[find(c.id)] = find(d.id);
+        for (const d of this.col(c.i, c.j + 1)) if (d.low === c.low && Math.abs(d.y - c.y) <= TU.stepH) par[find(c.id)] = find(d.id);
+      }
       const ids = new Map();
       for (const c of this.cells) {
+        if (!(++n & 4095)) yield;
         const r = find(c.id);
         if (!ids.has(r)) { ids.set(r, this.patches.length); this.patches.push({ id: this.patches.length, cells: [], low: c.low, y0: 1e9, y1: -1e9, x: 0, z: 0, node: this.patches.length }); }
         const p = this.patches[ids.get(r)];
@@ -87,7 +95,7 @@
       }
       for (const p of this.patches) { p.x /= p.cells.length; p.z /= p.cells.length; p.y = p.cells.reduce((a, c) => a + c.y, 0) / p.cells.length; }
       // (the crouched way between a patch and a low one beside it)
-      for (const c of this.cells) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const d of this.col(c.i + di, c.j + dj)) if (d.low !== c.low && Math.abs(d.y - c.y) <= TU.stepH) this.edge(c.pid, d.pid, ['Cr'], ['Cr'], { from: c, to: d, kind: 'crawl' });
+      for (const c of this.cells) { if (!(++n & 4095)) yield; for (const [di, dj] of NB4) for (const d of this.col(c.i + di, c.j + dj)) if (d.low !== c.low && Math.abs(d.y - c.y) <= TU.stepH) this.edge(c.pid, d.pid, ['Cr'], ['Cr'], { from: c, to: d, kind: 'crawl' }); }
     }
     edge(a, b, inner, outer, info) {
       if (a === b || (!inner.length && !outer.length)) return;
@@ -427,19 +435,26 @@
       return best ? best.pid : -1;
     }
     // seconds along the edges from src (inner, leaving out skip): walking over patches and each move's cost
-    times(src, skip) {
+    times(src, skip) { return drain(this.timesG(src, skip)); }
+    *timesG(src, skip) {
       const adj = this.adj(), d = new Float64Array(this.n).fill(Infinity), q = new Heap();
       for (const s of src) { d[s] = 0; q.push(0, s); }
       const pos = (u) => (u < this.patches.length ? this.patches[u] : this.holds[u - this.patches.length]);
+      let n = 0;
       while (q.size) {
+        if (!(++n & 2047)) yield;
         const [g, u] = q.pop();
         if (g > d[u]) continue;
         for (const e of adj[u]) {
           if (!e.inner.length || (skip && skip(e))) continue;
-          const v = cheapest(e.inner), a = pos(e.a), b = pos(e.b), f = e.from || a, t = e.to || b;
-          let c = COST[v] + (Math.hypot(f.x - a.x, f.z - a.z) + Math.hypot(t.x - b.x, t.z - b.z)) / TU.walkSpeed;
-          if (v === 'F' || v === 'Sb' || v === 'Ba') c += COST[v] * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-          if (v === 'Sw') c += COST.Sw * (e.swim || 0) + 3;
+          let c = e.cost;
+          if (c === undefined) {
+            const v = cheapest(e.inner), a = pos(e.a), b = pos(e.b), f = e.from || a, t = e.to || b;
+            c = COST[v] + (Math.hypot(f.x - a.x, f.z - a.z) + Math.hypot(t.x - b.x, t.z - b.z)) / TU.walkSpeed;
+            if (v === 'F' || v === 'Sb' || v === 'Ba') c += COST[v] * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+            if (v === 'Sw') c += COST.Sw * (e.swim || 0) + 3;
+            e.cost = c;
+          }
           if (d[u] + c < d[e.b]) { d[e.b] = d[u] + c; q.push(d[e.b], e.b); }
         }
       }
@@ -467,8 +482,8 @@
       return top;
     }
   }
-  const EMPTY = [], OFFS = [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]];
-  const cheapest = (vs) => vs.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
+  const NB4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], EMPTY = [], OFFS = [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]];
+  const RANK = new Map(ORDER.map((v, k) => [v, k])), cheapest = (vs) => { let b = vs[0], rb = RANK.has(b) ? RANK.get(b) : -1; for (const v of vs) { const r = RANK.has(v) ? RANK.get(v) : -1; if (r < rb) { b = v; rb = r; } } return b; };
 
   // ------------------------------------------------------------------ the checks
   // a square of side m (metres) of one patch's cells, within r of (x, z) (r: anywhere)
@@ -521,7 +536,7 @@
   // the same, a slice at a time (it yields every few milliseconds' work)
   function* checkG(inst, opts) {
     opts = opts || {};
-    const t0 = Date.now(), W = world(inst);
+    const t0 = Date.now(), W = yield* worldG(inst);
     yield;
     const G = new Graph(W, inst, true), fails = [], fail = (z, m) => fails.push(z + ' ' + m);
     yield* G.build();
@@ -551,7 +566,7 @@
     // Z4 lethality: every forward edge's misses (a way through goes on from in, and on to an out): falls from the
     // short end, the middle and the long end of a jump and off either side of its middle; off a hand move, straight down
     const isCrux = (inst.crux || []).map((cr) => cruxEdges(G, cr)), cruxOf = (e) => isCrux.some((f) => f(e));
-    const tin = G.times([pin]), rev = reverse(G, pouts), fwd = (e) => e.inner.length && inner[e.a] && rev[e.b] && tin[e.b] > tin[e.a];
+    const tin = yield* G.timesG([pin]), rev = reverse(G, pouts), fwd = (e) => e.inner.length && inner[e.a] && rev[e.b] && tin[e.b] > tin[e.a];
     yield;
     for (const e of G.edges) {
       if (!(++nn & 255)) yield;
@@ -587,6 +602,7 @@
       const seen = new Set([pin + ':0:0']), st = [[pin, 0, 0]];
       let lo = Infinity, hi = -1;
       while (st.length) {
+        if (!(++nn & 4095)) yield;
         const [u, n, c] = st.pop(), t = Math.min(cap, n + bits(c));
         if (pouts.includes(u)) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
         for (const e of adj[u]) {
@@ -600,7 +616,7 @@
       const deadly = new Set(G.edges.filter(lethalSet).flatMap((e) => [e.a + ',' + e.b, e.b + ',' + e.a]));
       for (const e of G.edges.filter(lethalSet)) {
         yield;
-        const d = G.times([e.b], (x) => deadly.has(x.a + ',' + x.b));
+        const d = yield* G.timesG([e.b], (x) => deadly.has(x.a + ',' + x.b));
         const ce = cid(e);
         if (G.edges.some((o) => o.lethal && o.a !== e.a && d[o.a] < 45 && (ce < 0 || cid(o) !== ce))) { fail('Z4', 'two lethal edges less than 45 s apart'); break; }
       }
@@ -617,7 +633,9 @@
         if (u.water) { const s = G.nearWater((e.from.x + e.to.x) / 2, (e.from.z + e.to.z) / 2); if (s) { const d = G.swim([s], 6); for (const [kk] of d) for (const x of G.exitsAt(G.wcells.get(kk))) land.push(x.node); } }
         if (!land.length) continue;
         yield;
-        const lk = land.slice().sort((x, y) => x - y).join(','), d = memo.get(lk) || memo.set(lk, G.times(land, lethalSet)).get(lk), lim = cruxOf(e) ? Infinity : 60;
+        const lk = land.slice().sort((x, y) => x - y).join(',');
+        if (!memo.has(lk)) memo.set(lk, yield* G.timesG(land, lethalSet));
+        const d = memo.get(lk), lim = cruxOf(e) ? Infinity : 60;
         if (!G.patches.some((p) => d[p.id] <= lim && tin[p.id] <= tin[e.a] + 1e-6)) { fail('Z5', 'a miss off the ' + cheapest(e.inner) + ' at ' + e.from.x.toFixed(1) + ',' + e.from.z.toFixed(1) + ' has no way back'); break; }
       }
       const back = reverse(G, ends);
@@ -718,5 +736,5 @@
     return seen;
   }
 
-  PA.ZCheck = { world, Graph, check, checkG, ORDER, SIGNATURE, cheapest, atLeast };
+  PA.ZCheck = { world, worldG, Graph, check, checkG, ORDER, SIGNATURE, cheapest, atLeast };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
