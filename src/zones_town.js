@@ -94,6 +94,18 @@
   }
   const WHY = {}, why = (k, o) => { WHY[k] = (WHY[k] || 0) + 1; return Object.assign({ why: k }, o); };
   const gmax = (G, a) => { let g = -1e9; for (const [x, z] of [[a[0] + 0.25, a[2] + 0.25], [a[3] - 0.25, a[2] + 0.25], [a[0] + 0.25, a[5] - 0.25], [a[3] - 0.25, a[5] - 0.25], [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]]) g = Math.max(g, G(x, z)); return g; };
+  // the face of the way in's first top its ladder goes down: the one over the highest ground (the back first), never the
+  // one the way leaves by; and that ground, at its foot
+  const inFace = (G, pin) => {
+    const a = pin.m.boxes[0].a, d = pin.m.F.d, cx = (a[0] + a[3]) / 2, cz = (a[2] + a[5]) / 2, fs = [[a[0], cz, -1, 0], [a[3], cz, 1, 0], [cx, a[2], 0, -1], [cx, a[5], 0, 1]];
+    let best = null;
+    for (const [x, z, nx, nz] of fs.sort((p, q) => p[2] * d[0] + p[3] * d[1] - (q[2] * d[0] + q[3] * d[1]))) {
+      if (nx * d[0] + nz * d[1] > 0.5) continue;
+      const g = Math.max(...[-0.3, 0.3].map((k) => G(x + nx * 0.6 - nz * k, z + nz * 0.6 + nx * k)));
+      if (!best || g > best.g + 0.25) best = { F: P.frame([x, z], [nx, nz]), g };
+    }
+    return best;
+  };
   // whether the crux is seen from the rest before it (else the way in): its take-off or its landing, a body's height
   // over it, past every other top of the way
   function previewed(rt) {
@@ -166,7 +178,7 @@
         const cs = clip(p.F.box(0, s1 + 1.5, sn(t0 - 1.25), sn(t1 + 1.25), p.m.base, yc));
         for (const a of cs) m.boxes.push({ a, kind: 'solid', role: 'catch' });
         const F = P.frame(p.F.at(0, 0), p.F.d), under = (s, t) => { const [x, z] = p.F.at(s, t); return cs.some((q) => x > q[0] && x < q[3] && z > q[2] && z < q[5]); };
-        if (under(0.5, -0.6) && under(0.5, 0.6)) for (let y = y0 - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
+        if (under(0.5, -0.6) && under(0.5, 0.6)) for (let y = y0 - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
       }
       // (aprons: round every top but the crux's landing, as far under it)
       if ((APRONS || (route.padAprons && p.role !== 'commit' && p.role !== 'out')) && !cruxIds.has(p.id)) for (const b of p.m.boxes) {
@@ -180,7 +192,7 @@
           const ok = (u, v) => pieces.some((q) => u > q[0] + 0.25 && u < q[3] - 0.25 && v > q[2] + 0.25 && v < q[5] - 0.25);
           if (!ok(fx + nz * 0.6, fz + nx * 0.6) || !ok(fx - nz * 0.6, fz - nx * 0.6)) continue;
           const F = P.frame([x, z], [nx, nz]);
-          for (let y = a[4] - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
+          for (let y = a[4] - PITCH; y >= yc + 0.5 - 1e-6; y -= PITCH) m.boxes.push({ a: F.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
         }
       }
       if (m.boxes.length) out.push({ kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), of: p, lane: p.lane, id: p.id + 'c' });
@@ -299,9 +311,9 @@
     // (the ladder to the way in, from the lane)
     const pin = route.parts.find((p) => p.role === 'in');
     if (pin) {
-      const a = pin.m.boxes[0].a, g = gmax(G, a), F0 = P.frame(pin.m.F.at(-(pin.len || 5), 0), [-pin.m.F.d[0], -pin.m.F.d[1]]);
-      if (a[4] - g > 0.75) for (let y = a[4] - PITCH; y >= g + 0.3; y -= PITCH) m.boxes.push({ a: F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
-      if (g - a[4] > 0.75) { const F1 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d); for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) m.boxes.push({ a: F1.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' }); }
+      const a = pin.m.boxes[0].a, g = gmax(G, a), f = inFace(G, pin);
+      if (g - a[4] > 0.75) { const F1 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d); for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) m.boxes.push({ a: F1.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' }); }
+      else if (a[4] - f.g > 0.75) for (let y = a[4] - PITCH; y >= f.g + 0.3; y -= PITCH) m.boxes.push({ a: f.F.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), kind: 'thin', role: 'rung' });
     }
     route.ground = { x0: X0, z0: Z0, nx, nz, C, H, pit, fence };
     return { kind: 'exit', m: m.done({}, { s0: 0, s1: 1, y: 0, w: 1 }, {}), id: 'ground' };
@@ -707,11 +719,11 @@
       const a = pin.m.boxes[0].a, Fp = P.frame(pin.F ? pin.F.at(0, 0) : [a[0], a[2]], pin.F ? pin.F.d : F.a), g = gmax(ground, a);
       if (g - a[4] > 0.75) {
         const F0 = P.frame(pin.m.F.at(-(pin.len || 5) - 0.5, 0), pin.m.F.d);
-        for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) B.thin(F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
-      } else if (a[4] - g > 0.75) {
-        const F0 = P.frame(pin.m.F.at(-(pin.len || 5), 0), [-pin.m.F.d[0], -pin.m.F.d[1]]);
-        for (let y = a[4] - PITCH; y >= g + 0.3; y -= PITCH) B.thin(F0.box(0, 0.07, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
-        for (const k of [-0.35, 0.3]) B.thin(F0.box(0, 0.07, k, k + 0.05, qy(g), a[4] - 0.5), 'rung');
+        for (let y = a[4] + PITCH; y <= g + 0.75; y += PITCH) B.thin(F0.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
+      } else if (a[4] - inFace(ground, pin).g > 0.75) {
+        const { F: F0, g: gf } = inFace(ground, pin);
+        for (let y = a[4] - PITCH; y >= gf + 0.3; y -= PITCH) B.thin(F0.box(...P.RUNG, -0.3, 0.3, qy(y) - 0.05, qy(y)), 'rung');
+        for (const k of [-0.35, 0.3]) B.thin(F0.box(...P.RUNG, k, k + 0.05, qy(gf), a[4] - 0.5), 'rung');
         void Fp;
       }
     }
