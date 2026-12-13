@@ -726,14 +726,14 @@
       const [ax, az] = ps[i], [bx, bz] = ps[i + 1], L = Math.abs(bx - ax) + Math.abs(bz - az), ux = Math.sign(bx - ax), uz = Math.sign(bz - az);
       for (let s = 0; s < L - 1e-6; s += XZ) {
         const x = ax + ux * s, z = az + uz * s, c = [ux ? Math.min(x, x + ux * XZ) : x - 1.5, uz ? Math.min(z, z + uz * XZ) : z - 1.5], e = [ux ? c[0] + XZ : x + 1.5, uz ? c[1] + XZ : z + 1.5];
-        out.push({ c, e, x: x + ux * XZ / 2, z: z + uz * XZ / 2, landing: (i && s < 1.5) || (i + 2 < ps.length && s > L - 2) });
+        out.push({ c, e, x: x + ux * XZ / 2, z: z + uz * XZ / 2, landing: (i && s < 1.5) || (i + 2 < ps.length && s > L - 2), start: !i || (i === 1 && s < 1.5) });
       }
     }
     return out;
   }
   // the way built along a line: treads three metres wide, stepping half a metre toward b's height
   // the heights of a way's treads (ts) from y0 to yb: each half a metre toward the next height marks asks ([tread, y]),
-  // or b's; level on a landing, but not where what is left is only enough for the stair; on another way's tread a step
+  // or b's; level on a landing and out of a's way out (so ways from one end part at its height), but not where what is left is only enough for the stair; on another way's tread a step
   // off (prior), where that leaves the treads to reach the height asked
   function heights(ts, y0, yb, prior, marks) {
     const N = ts.length, ms = [...(marks || [])].sort((p, q) => p[0] - q[0]), out = [];
@@ -741,8 +741,8 @@
     ts.forEach((t, n) => {
       while (mi < ms.length && ms[mi][0] < n) mi++;
       const [gn, gy] = mi < ms.length ? ms[mi] : [N - 1, yb], left = gn - n + 1;
-      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !t.landing)) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
-      const o = prior && !(mi < ms.length && ms[mi][0] === n) ? prior(t.c, t.e, n ? out[n - 1] : y0) : null;
+      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !(t.landing || t.start))) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
+      const o = prior && !t.start && !(mi < ms.length && ms[mi][0] === n) ? prior(t.c, t.e, n ? out[n - 1] : y0) : null;
       if (o !== null && o !== y && Math.abs(gy - o) / 0.5 + 2 <= left - 1) y = o;
       out.push(y);
     });
