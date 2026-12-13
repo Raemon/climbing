@@ -235,6 +235,16 @@
       }
       B.avoid = (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => q.a).concat(L.plinths || []));
       for (const q of res) { dress(B, q, LOOK[q.place.place], g); q.story = story(B, q, g); }
+      // (a town place whose stair out comes out under a place's boxes: another stair out of it, round them)
+      const town = H.zones.get('town'), boxes = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a));
+      for (const q of (town && town.res) || []) {
+        const w = q.walkOff;
+        if (!w || !boxes.some((a) => w.x > a[0] - 1.5 && w.x < a[3] + 1.5 && w.z > a[2] - 1.5 && w.z < a[5] + 1.5 && a[4] > w.y + 0.5 && a[1] < w.y + 2.5)) continue;
+        const was = B.avoid;
+        B.avoid = was.concat(boxes.map((a) => [a[0] - 1.5, a[1], a[2] - 1.5, a[3] + 1.5, a[4], a[5] + 1.5]));
+        ZT().stairOut(B, q, ground, H.F);
+        B.avoid = was;
+      }
       if (B.ruin) { B.keep(res); res.forEach((q, n) => PA.KitRuin.overgrow((p) => B.prop(p), q.route, PA.hashInt(T.seed, 0x714 + n))); }
       const kits = LS.flatMap((L) => ZT().dressLand(B, L)), ways = yield* seams(H, T, res, f);
       return { pieces: (yield* B.piecesG({ id: 'hill' })).concat(kits, ways.pieces), res, fold: f, ways: ways.ways, ms: Date.now() - t0 };
