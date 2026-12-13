@@ -13,7 +13,7 @@
 // usage: node test/t_zones_high.js [seeds]   FULL=1 for 200 seeds and the stitched build   VERBOSE=1
 const path = require('path');
 const { PA } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'kit_ruin', 'zones', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const ZH = PA.ZonesHigh, Zs = PA.Zones, HG = PA.HaarGraph, Land = PA.Land, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
 const N = +process.argv[2] || (FULL ? 3 : 1), FB = FULL ? 200 : 4;
 let fails = 0;

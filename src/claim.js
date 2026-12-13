@@ -122,11 +122,12 @@
   }
   // the objects built, each through the mask: { boxes (solid, by cell), thin, props, paint, objects: [{ id, kind,
   // boxes, clipped }] }
-  function build(picks, mask, seed) {
+  function build(picks, mask, seed, ruin) {
     const objects = [], thin = [], props = [], paint = [];
     picks.forEach((pk, n) => {
       const id = pk.id || 'o' + n + ':' + pk.kind, b = pk.build({ seed: PA.hashInt(seed, n), mask }), cells = new Cells(mask);
       for (const c of b.cells || []) cells.put(c.a, c.v, id, c.sl);
+      if (ruin) ruin(cells, id, seed);
       const keep = (b.thin || []).filter((t) => !mask.box(t.a));
       for (const t of keep) thin.push(Object.assign({ src: id }, t));
       for (const p of b.props || []) props.push(Object.assign({ src: id }, p));

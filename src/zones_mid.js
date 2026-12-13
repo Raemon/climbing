@@ -466,7 +466,9 @@
     const inst = { boxes: boxes.concat(col.map((b) => ({ a: b.slice(0, 6), kind: 'solid', role: 'gauge', v: cel(b[6]) }))), extras: [], water: null, moves: [], crux: [], lethal: 0, tags: [], ports: { in: [o[0] - W - 4, y - 2, o[1]], outs }, exits: [], spec: { rest: { min: [6, 6] } } };
     const report = PA.ZCheck.check(inst, { only: ['Z1', 'Z4', 'Z5'] });
     const props = [{ type: 'lamp', x: o[0] - 2.5, y: y + 2.4, z: o[1] + 2.5, s: 1.6, light: 'tended' }, { type: 'bits', x: o[0] - 2.5, y, z: o[1] + 2.5, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.4, 0], r: 0.06, m: 'iron' }], settle: false }];
-    return { id: 'gauge', inst, report, props, h, W, D, o, y };
+    const G = { id: 'gauge', inst, report, props, h, W, D, o, y };
+    if (opts.era === 'R' && PA.KitRuin) { PA.KitRuin.crack(G); G.report = PA.ZCheck.check(inst, { only: ['Z1', 'Z4', 'Z5'] }); }
+    return G;
   }
 
   // ------------------------------------------------------------------ far landmarks
@@ -604,7 +606,7 @@
     const G = T.graph, n = opts.node ? G.nodes[opts.node] : Object.values(G.nodes).find((q) => q.place === id);
     if (!n) return null;
     const sp = withCrux(PLACES[id], n.inputs && n.inputs.crux), ground = (x, z) => T.height(x, z);
-    const make = (path) => { const f = path ? frameOf(T, n) : frameAlong(T, n); return Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30, embed: { ground, top: path ? Math.max(...n.path.map((q) => T.height(q[0], q[1]))) : T.height(n.out.x, n.out.z), path: path && n.path, outPad: (tu, r) => (path && Gr.plan(tu.o, tu.d, tu.w, [n.out.x, n.out.z]) ? Gr.walk(tu, [n.out.x, n.out.z]) : [sn(r.range(4.5, 6)), 4.5]) } }, { seed: T.seed, era: opts.era || 'I' }); };
+    const make = (path) => { const f = path ? frameOf(T, n) : frameAlong(T, n); return Zs.make(sp, { o: f.o, d: f.d, to: [n.out.x, n.out.z], y: f.y, base: f.y - 30, embed: { ground, top: path ? Math.max(...n.path.map((q) => T.height(q[0], q[1]))) : T.height(n.out.x, n.out.z), path: path && n.path, outPad: (tu, r) => (path && Gr.plan(tu.o, tu.d, tu.w, [n.out.x, n.out.z]) ? Gr.walk(tu, [n.out.x, n.out.z]) : [sn(r.range(4.5, 6)), 4.5]) } }, { seed: T.seed, era: opts.era || T.era || 'I' }); };
     // (along its planned path; where that falls back or cuts deeper than 8 m, along the slope too, the better of the two)
     const deep = (res) => Math.max(...res.route.parts.filter((p) => p.kind === 'move' || p.kind === 'pad').flatMap((p) => p.m.boxes.filter((b) => b.kind === 'solid' && b.role !== 'wall').map((b) => ground((b.a[0] + b.a[3]) / 2, (b.a[2] + b.a[5]) / 2) - b.a[4])));
     const score = (res) => { const o = res.inst.ports.outs[0], d = deep(res); return (res.canonical ? 1e4 : 0) + (d > 8 ? 1e3 : 0) + (Math.hypot(o[0] - n.out.x, o[2] - n.out.z) > 3 ? 100 : 0) + d; };
@@ -615,7 +617,7 @@
   }
   function placeGauge(T, H) {
     const g = T.graph.nodes.gauge.at, y = sy(T.height(g.x, g.z));
-    H = H || gauge(T.seed, { o: [sn(g.x), sn(g.z)], y });
+    H = H || gauge(T.seed, { o: [sn(g.x), sn(g.z)], y, era: T.era });
     const S = drafts(T, PA.hashInt(T.seed, 0x6a));
     S.box(H.o[0] - H.W - 3, H.o[0] + H.W + 3, y, y + 12, H.o[1] - H.D - 3, H.o[1] + H.D + 3, (D, x0, x1, z0, z1) => D.open(x0, x1, y, y + 12, z0, z1));
     const pcs = S.done(), Z = drafts(T, PA.hashInt(T.seed, 0x6b));
@@ -644,9 +646,9 @@
   const overlap = (a, b, m) => Math.max(0, Math.min(a[3], b[3]) + m - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[5], b[5]) + m - Math.max(a[2], b[2]));
   function bbox(bs) { const B = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const b of bs) for (let k = 0; k < 3; k++) { B[k] = Math.min(B[k], b.a[k]); B[k + 3] = Math.max(B[k + 3], b.a[k + 3]); } return B; }
   // a place's zone from its way in along d: its way in and out where the ways meet it ([x, y, z], the heading there)
-  function* aimG(T, n, d, era, at) {
+  function* aimG(T, n, d, era, at, from, reach) {
     const o = at ? at.o : [sn(n.in.x), sn(n.in.z)], y = at && at.y !== undefined && at.y !== null ? at.y : sy(T.height(o[0], o[1])), to = at ? at.to : [n.out.x, n.out.z];
-    const res = yield* Zs.generate(withCrux(PLACES[n.place], n.inputs && n.inputs.crux), { o, d, to, y, base: y - 30 }, { seed: T.seed, era });
+    const res = yield* Zs.generate(withCrux(PLACES[n.place], n.inputs && n.inputs.crux), { o, d, to, y, base: y - 30 }, { seed: T.seed, era, from: from && from.res, reach });
     const pad = (role, k) => { const a = res.route.parts.find((p) => p.role === role).m.boxes[0].a, c = [(a[0] + a[3]) / 2, (a[2] + a[5]) / 2]; return { p: [d[0] ? (k * d[0] > 0 ? a[3] : a[0]) : sn(c[0]), a[4], d[1] ? (k * d[1] > 0 ? a[5] : a[2]) : sn(c[1])], d: [k * d[0], k * d[1]] }; };
     return { res, d, o, y, to, kind: n.place, in: pad('in', -1), out: pad('out', 1), room: bbox(res.inst.boxes.filter((b) => b.role !== 'floor')) };
   }
@@ -744,7 +746,7 @@
     const t0 = Date.now(), G = T.graph, ns = mids(G), ground = height, zones = new Map(), pieces = [], ways = [], H = T.harbour;
     const fo = T.fold || G.nodes.fold.at, ga = G.nodes.gauge.at, gy = sy(T.height(ga.x, ga.z));
     yield 'gauge';
-    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.iter(hj) : null;
+    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy, era: T.era }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.iter(hj) : null;
     yield 'gauge';
     let cut = [];
     const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))]; return es.find((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])) || es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];
@@ -800,7 +802,7 @@
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
       let z = null;
-      for (const c of cands.slice(0, 6)) { z = yield* aimG(T, node, c.d, 'I', c.at); z.cost = c.cost; if (!tall.some((r) => overlap(z.room, r, 0) > 0)) break; }
+      for (const c of cands.slice(0, 6)) { const zi = T.era && T.era !== 'I' ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; if (!tall.some((r) => overlap(z.room, r, 0) > 0 || (zi && overlap(zi.room, r, 0) > 0))) break; }
       zones.set(n.id, z);
       rooms.push(z.room); keep.push(...prints(z.res.inst.boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)))));

@@ -103,14 +103,16 @@
     B.put([x - 0.5, y - 1.25, z - 0.5, x + 0.5, y - 0.5, z + 0.5], cell('iron', 3));
     // the engine shed: brick, glazed, a dark doorway on the yard, a sawtooth roof
     const s0 = x + 5, s1 = x + 11, t0 = z - 9, t1 = z + 3;
-    B.put([s0, y, t0, s1, y + 6, t1], cell('brick', 1));
-    B.put([s0, y, z - 3, s0 + 0.5, y + 4.5, z + 0], cell('plate', 5));
-    for (let t = t0 + 1; t + 1 < t1; t += 2) B.put([s1 - 0.5, y + 2, t, s1, y + 3.5, t + 1], cell('glass', 0));
-    for (let t = t0; t < t1; t += 3) for (let k = 0; k < 4; k++) B.put([s0, y + 6 + k * 0.25, t + k * 0.5, s1, y + 6.25 + k * 0.25, t + 3], cell('iron', 4));
+    const R = !!B.ruin;
+    if (R) B.fallen([s0, y, t0, s1, y + 6, t1]);
+    B.put([s0, y, t0, s1, y + 6, t1], cell('brick', 1), undefined, R);
+    B.put([s0, y, z - 3, s0 + 0.5, y + 4.5, z + 0], cell('plate', 5), undefined, R);
+    for (let t = t0 + 1; t + 1 < t1; t += 2) B.put([s1 - 0.5, y + 2, t, s1, y + 3.5, t + 1], cell('glass', 0), undefined, R);
+    for (let t = t0; t < t1; t += 3) for (let k = 0; k < 4; k++) B.put([s0, y + 6 + k * 0.25, t + k * 0.5, s1, y + 6.25 + k * 0.25, t + 3], cell('iron', 4), undefined, R);
     // the weather vane: an iron mast and its arms
     B.put([x - 9, y, z + 8, x - 8.5, y + 9, z + 8.5], cell('iron', 0));
     B.put([x - 10, y + 8.5, z + 8, x - 7.5, y + 8.75, z + 8.5], cell('iron', 0));
-    B.prop({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2 });
+    B.prop(Object.assign({ type: 'lamp', x: x - 8.75, y: y + 9.5, z: z + 8.25, s: 2.2 }, B.ruin ? { light: 'tended' } : {}));
     B.prop({ type: 'beacon', x, y: y + 0.5, z, s: 1.0, h: 12 });
     void g; void r;
   }
@@ -180,6 +182,7 @@
     const job = function* () {
       const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => L.solids.map((q) => q.a));
       const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
+      B.ruin = T.era === 'R';
       for (const p of ps) {
         const L = LS.find((q) => q.zone === p.id), st = site(T, p, taken.slice()), cv = p.crux[0];
         const spec = ZT().fitted({ id: p.place, tier: 1, crux: p.crux, difficulty: 3, gen: 'hill', tries: 320, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: st });
@@ -191,6 +194,7 @@
         q.story = story(B, q, ground);
       }
       const f = T.fold;
+      if (B.ruin) { B.keep(res); res.forEach((q, n) => PA.KitRuin.overgrow((p) => B.prop(p), q.route, PA.hashInt(T.seed, 0x714 + n))); }
       if (f) buildFold(B, T, f, r);
       const kits = LS.flatMap((L) => ZT().dressLand(B, L)), ways = yield* seams(H, T, res, f);
       return { pieces: B.pieces({ id: 'hill' }).concat(kits, ways.pieces), res, fold: f, ways: ways.ways, ms: Date.now() - t0 };

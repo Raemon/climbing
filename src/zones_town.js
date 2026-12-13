@@ -399,16 +399,32 @@
       if (!this.sites.has(key)) { const d = new PA.Ruins.Draft(this.T, PA.hashInt(this.seed, si * 7919 + sj), si * SITE + SITE / 2, sj * SITE + SITE / 2); d.kind = this.kind; this.sites.set(key, d); }
       return this.sites.get(key);
     }
-    put(a, v, slab) {
+    put(a, v, slab, ruin) {
       if (a[3] - a[0] < 1e-6 || a[4] - a[1] < 1e-6 || a[5] - a[2] < 1e-6) return;
       for (let si = Math.floor(a[0] / SITE); si * SITE < a[3] - 1e-6; si++) for (let sj = Math.floor(a[2] / SITE); sj * SITE < a[5] - 1e-6; sj++) {
         const x0 = Math.max(a[0], si * SITE), x1 = Math.min(a[3], (si + 1) * SITE), z0 = Math.max(a[2], sj * SITE), z1 = Math.min(a[5], (sj + 1) * SITE);
-        if (x1 - x0 > 1e-6 && z1 - z0 > 1e-6) this.D(si, sj).put(x0, x1, a[1], a[4], z0, z1, v, false, slab);
+        if (x1 - x0 > 1e-6 && z1 - z0 > 1e-6) this.D(si, sj).put(x0, x1, a[1], a[4], z0, z1, v, !!ruin, slab);
       }
     }
     thin(a, kind) { this.D(Math.floor((a[0] + a[3]) / 2 / SITE), Math.floor((a[2] + a[5]) / 2 / SITE)).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: kind || 'rung', thin: true }); }
-    prop(p) { const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
-    pieces(info) { const out = []; for (const d of this.sites.values()) { const R = d.finish(); if (R) { R.zone = info; R.harbour = { kind: this.kind }; out.push(R); } } return out; }
+    prop(p) { if (this.ruin && !(p = PA.KitRuin.quiet(p))) return; const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
+    // (in Ruin: a building whose roof and upper storeys come down, patch by patch, and never inside what the routes keep)
+    fallen(a) { (this.falls || (this.falls = [])).push(a); }
+    keep(res) {
+      const ms = res.filter((q) => q.grid).map((q) => new PA.Claim.Mask(q.grid, q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)));
+      this.kept = (i, k, j) => ms.some((m) => m.hit(i, k, j));
+    }
+    fall() {
+      const idx = new Map(), salt = PA.hashInt(this.seed, 0x2a7), P = PA.KitRuin.PROF.house;
+      for (const a of this.falls || []) for (let u = Math.floor(a[0] / 4); u <= Math.floor(a[3] / 4); u++) for (let v = Math.floor(a[2] / 4); v <= Math.floor(a[5] / 4); v++) { const key = u + ',' + v; if (!idx.has(key)) idx.set(key, []); idx.get(key).push(a); }
+      return (x, y, z) => {
+        for (const a of idx.get(Math.floor(x / 4) + ',' + Math.floor(z / 4)) || []) if (x > a[0] && x < a[3] && z > a[2] && z < a[5]) { const c = PA.KitRuin.cutAt(x, z, a[1], a[4] + 3, P, salt); return c !== null && y > c; }
+        return false;
+      };
+    }
+    pieces(info) {
+      const out = [], fall = this.ruin && this.falls ? this.fall() : null;
+      for (const d of this.sites.values()) { if (fall) { d.fall = fall; d.mask = this.kept || null; } const R = d.finish(); if (R) { R.zone = info; R.harbour = { kind: this.kind }; out.push(R); } } return out; }
   }
 
   // Jobs that build what stands in a rectangle, run the first time a site there is wanted (or a slice at a time before,
@@ -616,35 +632,45 @@
     const CELL = 2, s0 = L.z * CELL, s1 = (L.z + L.d) * CELL, t0 = -W + L.x * CELL, t1 = -W + (L.x + L.w) * CELL, inset = 0.5;
     const a0 = s0 + inset, a1 = s1 - inset, b0 = t0 + inset, b1 = t1 - inset, y0 = qd(g0 - 1.5), m = r.pick(MATS[L.kind] || MATS.tenement);
     const box = (sa, sb, ta, tb, ya, yb) => F.box ? F.box(sa, sb, ta, tb, ya, yb) : (() => { const R = F.rect(sa, sb, ta, tb); return [R.x0, ya, R.z0, R.x1, yb, R.z1]; })();
-    B.put(box(a0, a1, b0, b1, y0, top), cell(m[0], m[1]));
+    const put = (q, v, sl) => B.put(q, v, sl, !!B.ruin);
+    if (B.ruin) B.fallen(box(a0, a1, b0, b1, y0, top));
+    put(box(a0, a1, b0, b1, y0, top), cell(m[0], m[1]));
     // glazing: rows a storey apart on the long faces, flush
     const storey = L.kind === 'warehouse' ? 4 : 3;
     for (let y = qd(g0 + 1.25); y + 1.5 < top - 0.5; y += storey) {
-      for (let s = a0 + 1; s + 1 <= a1 - 0.5; s += 2) { B.put(box(s, s + 1, b0, b0 + 0.5, y, y + 1.5), cell('glass', 0)); B.put(box(s, s + 1, b1 - 0.5, b1, y, y + 1.5), cell('glass', 0)); }
-      for (let t = b0 + 1; t + 1 <= b1 - 0.5; t += 2) { B.put(box(a0, a0 + 0.5, t, t + 1, y, y + 1.5), cell('glass', 0)); }
+      for (let s = a0 + 1; s + 1 <= a1 - 0.5; s += 2) { put(box(s, s + 1, b0, b0 + 0.5, y, y + 1.5), cell('glass', 0)); put(box(s, s + 1, b1 - 0.5, b1, y, y + 1.5), cell('glass', 0)); }
+      for (let t = b0 + 1; t + 1 <= b1 - 0.5; t += 2) { put(box(a0, a0 + 0.5, t, t + 1, y, y + 1.5), cell('glass', 0)); }
     }
     // a door on the face to the sea, dark
     const dt = sn((b0 + b1) / 2 - 0.5);
-    B.put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), cell('plate', 5));
+    put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), cell('plate', 5));
+    // (in Ruin, a shell: the floors gone, into the cellar in some, the door open, fireweed inside)
+    if (B.ruin && a1 - a0 >= 3 && b1 - b0 >= 3) {
+      const h = PA.hashInt(Math.round(a0 * 2) * 7919 + Math.round(b0 * 2), B.seed), fl = qd(Math.max(0.75, g0 - (h & 1 ? 2.25 : 0)));
+      put(box(a0 + 0.5, a1 - 0.5, b0 + 0.5, b1 - 0.5, fl, top + 3), AIR);
+      put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), AIR);
+      const [x, z] = F.at((a0 + a1) / 2, (b0 + b1) / 2);
+      PA.KitRuin.weeds((p) => B.prop(p), x, fl, z, 1.4, h);
+    }
     if (roof === 'pitched') {
       const along = a1 - a0 >= b1 - b0, n = Math.floor((along ? b1 - b0 : a1 - a0) / 2 / XZ);
       for (let j = 0; j < n; j++) {
         const y = top + j * YL, d = j * XZ;
         const q = along ? box(a0, a1, b0 + d, b1 - d, y, y + YL) : box(a0 + d, a1 - d, b0, b1, y, y + YL);
         const nrm = along ? [F.b[0], F.b[1]] : [F.a[0], F.a[1]];
-        B.put(q, cell('iron', 4), j < n - 1 ? nrm : null);
+        put(q, cell('iron', 4), j < n - 1 ? nrm : null);
       }
     } else {
       // a parapet round a flat roof, or its leads bare
-      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) B.put(q, cell('brick', 3));
-      if (types.includes('tank') || (L.kind === 'warehouse' && r.chance(0.4))) { const s = sn(a0 + 1 + r.range(0, Math.max(0, a1 - a0 - 4))), t = sn(b0 + 1 + r.range(0, Math.max(0, b1 - b0 - 4))); B.put(box(s, s + 2, t, t + 2, top + 1, top + 2.5), cell('plate', 1)); for (const [u, v] of [[s, t], [s + 1.5, t], [s, t + 1.5], [s + 1.5, t + 1.5]]) B.put(box(u, u + 0.5, v, v + 0.5, top, top + 1), cell('iron', 0)); }
-      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); B.put(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
+      if (roof === 'parapet' || (L.kind !== 'cottage' && r.chance(0.5))) for (const q of [box(a0, a1, b0, b0 + 0.5, top, top + 0.5), box(a0, a1, b1 - 0.5, b1, top, top + 0.5), box(a0, a0 + 0.5, b0, b1, top, top + 0.5), box(a1 - 0.5, a1, b0, b1, top, top + 0.5)]) put(q, cell('brick', 3));
+      if (types.includes('tank') || (L.kind === 'warehouse' && r.chance(0.4))) { const s = sn(a0 + 1 + r.range(0, Math.max(0, a1 - a0 - 4))), t = sn(b0 + 1 + r.range(0, Math.max(0, b1 - b0 - 4))); put(box(s, s + 2, t, t + 2, top + 1, top + 2.5), cell('plate', 1)); for (const [u, v] of [[s, t], [s + 1.5, t], [s, t + 1.5], [s + 1.5, t + 1.5]]) put(box(u, u + 0.5, v, v + 0.5, top, top + 1), cell('iron', 0)); }
+      if (types.includes('skylight')) { const s = sn((a0 + a1) / 2 - 1), t = sn((b0 + b1) / 2 - 0.5); put(box(s, s + 2, t, t + 1, top - 0.25, top), cell('glass', 0)); }
     }
     // chimneys, smoking
     const nch = L.kind === 'cottage' ? 1 : L.kind === 'warehouse' ? r.int(0, 1) : r.int(1, 2);
     for (let k = 0; k < nch; k++) {
       const s = sn(a0 + 0.5 + r.range(0, Math.max(0, a1 - a0 - 1.5))), t = r.chance(0.5) ? b0 + 0.5 : sn(b1 - 1), hh = qy(top + (roof === 'pitched' ? 1.75 : 1) + r.range(0, 0.75));
-      B.put(box(s, s + 1, t, t + 0.5, top, hh - 0.25), cell('brick', r.int(0, 2))); B.put(box(s, s + 1, t, t + 0.5, hh - 0.25, hh), cell('brick', 3));
+      put(box(s, s + 1, t, t + 0.5, top, hh - 0.25), cell('brick', r.int(0, 2))); put(box(s, s + 1, t, t + 0.5, hh - 0.25, hh), cell('brick', 3));
       if (r.chance(0.6)) { const [x, z] = F.at(s + 0.5, t + 0.25); B.prop({ type: 'smoke', x, y: hh, z, h: 9, w: 0.3 }); }
     }
     return { lot: L, top, g0 };
@@ -759,7 +785,7 @@
   // a landmark built as it is drawn from afar
   const LM = { iron: ['iron', 0], brick: ['brick', 0], plate: ['plate', 0], soot: ['brick', 3] };
   function dressLand(B, L) {
-    if (L.kit && PA.KitIron) { const k = L.kit, o = PA.KitIron.build(k.kind, k.seed, k.P); for (const q of L.plinths || []) B.put(q, cell('brick', 3)); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
+    if (L.kit && PA.KitIron) { const k = L.kit, o = (PA.kitOf ? PA.kitOf(L.era) : PA.KitIron).build(k.kind, k.seed, k.P, undefined, 'mark'); for (const q of L.plinths || []) B.put(q, cell('brick', 3)); return PA.KitIron.drafts(o, B.T, PA.KitIron.frame(...k.frame), PA.hashInt(k.seed, 0x1a)); }
     for (const q of L.solids) B.put(q.a, cell(...(LM[q.m] || LM.brick)));
     return [];
   }
@@ -859,6 +885,7 @@
       const t0 = Date.now(), ps = places(H), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone));
       const res = [], B = new Build(T, PA.hashInt(T.seed, 0x70e2), 'town'), r = new PA.RNG(PA.hashInt(T.seed, 0x70e3));
       yield* routes(H, ps, LS, res);
+      if (T.era === 'R') { B.ruin = true; B.keep(res); }
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
       apron(B, H);
@@ -869,6 +896,7 @@
       const sp = ps.find((p) => p.place === 'scree'), scr = sp ? scree(B, H, Math.max(-W - 30, Math.min(W + 30, sp.lane)), r) : null;
       const fab = yield* fabric(H, B, res, LS, r, yard ? [yard.a] : []);
       for (const q of res) dressRoute(B, H, q);
+      if (B.ruin) res.forEach((q, n) => PA.KitRuin.overgrow((p) => B.prop(p), q.route, PA.hashInt(T.seed, 0x70e4 + n)));
       const kits = LS.flatMap((L) => dressLand(B, L));
       const pieces = B.pieces({ id: 'town' }).concat(kits);
       return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, graves: yard, ms: Date.now() - t0 };

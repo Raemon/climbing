@@ -16,7 +16,14 @@
   const kits = { G: { objects: {}, greybox: true } };
   function kit(era) {
     if (!kits[era] && era === 'I' && PA.KitIron) kits.I = C.iron(PA.KitIron);
+    if (!kits[era] && era === 'R' && PA.KitRuin && kit('I') !== kits.G) kits.R = PA.KitRuin.wrap(kits.I);
     return kits[era] || kits.G;
+  }
+  // a place's own kit in an era (spec.kit(era) or spec.kits[era]); in Ruin, its Iron kit come down where it has none of its own
+  function kitOf(spec, era) {
+    const own = (e) => (spec.kit && spec.kit(e)) || (spec.kits && spec.kits[e]);
+    if (era === 'R' && PA.KitRuin) { const k = own('R') || own('I'); if (k) return PA.KitRuin.wrap(k, spec.id); }
+    return own(era) || kit(era);
   }
 
   // ------------------------------------------------------------------ streams
@@ -117,8 +124,8 @@
   // objects claimed round the route and the dress, each through the mask (cells the route reserves or fills are left
   // as they were); props in a no-new-hold volume only where they are high (decorHigh) or collidable
   function layers(spec, inputs, R, era, seed, k, opts, drop) {
-    const K = (spec.kit && spec.kit(era)) || (spec.kits && spec.kits[era]) || kit(era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
-    const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k));
+    const K = kitOf(spec, era), S = streams(seed, spec, era, k), routeSolids = R.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a), mask = new C.Mask(R.grid, routeSolids);
+    const picks = K.greybox ? [] : C.claim(R.route, K, S.claim).map((p, n) => Object.assign(p, { id: 'o' + n + ':' + p.kind })), built = C.build(picks.filter((p) => !(drop || []).includes(p.id)), mask, PA.hashInt(seed, 0x0b7 + k), K.ruin);
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
       for (const b of o.boxes) objects.boxes.push(Object.assign(b, { src: o.id }));
@@ -127,12 +134,13 @@
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
       r: S.dress, exits: R.inst.exits, route: R.route, mask,
-      put: (a, v) => cells.put(a, v, 'dress'),
+      put: (a, v, sl) => cells.put(a, v, 'dress', sl), water: spec.catch === 'water' ? inputs.water || 0 : null,
       prop: (p) => { const cell = [Math.floor(p.x / XZ), Math.floor(p.y / YL), Math.floor(p.z / XZ)]; if (p.decorHigh || !mask.reserved(cell[0], cell[1], cell[2])) props.push(Object.assign({ src: 'dress' }, p)); },
       // (what goes round the mask: only a careless dresser does this)
       raw: (b) => raw.push(Object.assign({ src: 'dress:raw' }, b)),
     };
     if (!(drop || []).includes('dress')) (opts.dresser || K.dress || (() => {}))(ctx);
+    if (K.ruin) K.ruin(cells, 'dress', PA.hashInt(seed, 0x0b8 + k));
     for (const b of cells.boxes()) dress.boxes.push(b);
     dress.boxes.push(...raw);
     return { objects: built.objects, layers: [objects, dress], props, paint: built.paint, mask };
@@ -146,8 +154,10 @@
   function* generate(spec, inputs, opts) {
     opts = opts || {};
     const t0 = now(), seed = opts.seed >>> 0, era = opts.era || 'G', log = [];
-    let R = opts.canonical ? null : yield* findRoute(spec, inputs, seed, opts, log), canonical = false;
-    if (!R) {
+    // (opts.from: the same zone made in another era, whose route this one takes as it is: the route is era-free)
+    const F0 = opts.from;
+    let R = F0 ? { route: F0.route, der: F0.der, grid: F0.grid, inst: F0.greybox, rep: F0.greyReport, k: F0.tries - 1 } : opts.canonical ? null : yield* findRoute(spec, inputs, seed, opts, log), canonical = !!(F0 && F0.canonical);
+    if (!R && !F0) {
       // the canonical instance (v3's skeleton for the place): the greybox of a fixed derivation
       canonical = true;
       const route = spec.canonicalG ? yield* spec.canonicalG(inputs) : spec.canonical(inputs), inst = instance(spec, inputs, route);
@@ -155,8 +165,10 @@
       R = { route, der: route.der, grid: route.grid, inst, rep: yield* Z.checkG(inst), k: -1 };
       yield 'canonical';
     }
+    // (opts.reach: what the era's first claim and dress would build round the route, unchecked: for how far it reaches)
+    if (opts.reach && era !== 'G') { const L = layers(spec, inputs, R, era, seed, 0, opts, []); return { spec, inputs, seed, era, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, inst: instance(spec, inputs, R.route, L.layers), reach: true }; }
     const res = { spec, inputs, seed, era, gen: GEN_VERSION, route: R.route, der: R.der, grid: R.grid, greybox: R.inst, greyReport: R.rep, canonical, tries: R.k + 1, log, repairs: 0, objects: [], props: [], paint: [] };
-    if (era === 'G' || kit(era).greybox) Object.assign(res, { inst: R.inst, report: R.rep });
+    if (era === 'G' || kitOf(spec, era).greybox) Object.assign(res, { inst: R.inst, report: R.rep });
     else {
       // the era: claim and dress; whatever the greybox diff names is taken out at once (it changed what the route
       // holds); then zcheck, and repair: drop the objects its failures point at, then the dress, then every object,
@@ -270,6 +282,8 @@
         if (p && p.top) d.put(a[0], a[3], Math.max(a[1], a[4] - 0.5), a[4], a[2], a[5], p.top, false, sl);
         // (bands of other materials up its sides: a boot-top at the water, a rubbing band, windows)
         for (const [y0, y1, v] of b.bands || []) if (Math.min(a[4], y1) > Math.max(a[1], y0)) d.put(a[0], a[3], Math.max(a[1], y0), Math.min(a[4], y1), a[2], a[5], v, false, sl);
+        // (in Ruin, moss over half the route's tops: their colour only)
+        if (res.era === 'R' && b.layer === 'route' && !b.bands && PA.cell && (PA.hashInt(Math.round(a[0] * 2) * 7919 + Math.round(a[2] * 2), Math.round(a[4] * 4)) & 3) < 2) d.put(a[0], a[3], a[4] - 0.25, a[4], a[2], a[5], PA.cell('turf', (Math.round(a[0]) & 1) * 3 + 1), false, sl);
         // (and its four upright edges in another: the chords of a lattice)
         if (b.edges) for (const [x0, z0] of [[a[0], a[2]], [a[3] - 0.5, a[2]], [a[0], a[5] - 0.5], [a[3] - 0.5, a[5] - 0.5]]) d.put(x0, x0 + 0.5, Math.max(a[1], b.edges[0]), a[4], z0, z0 + 0.5, b.edges[1], false, sl);
         // (and the parts of it the object paints in its own materials, course by course)
@@ -343,5 +357,5 @@
     prop({ type: 'bits', x, y, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.5, 0], r: 0.06, m: 'iron' }] });
     prop({ type: 'lamp', x, y: y + 2.5, z, chain: 0.1, s: (o && o.s) || 1.3, light: (o && o.light) || 'arc', decorHigh: !!(o && o.decorHigh) });
   }
-  PA.Zones = { bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
+  PA.Zones = { kitOf, bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

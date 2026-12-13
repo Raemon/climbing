@@ -18,11 +18,11 @@ const t0 = Date.now();
 
 // ------------------------------------------------------------ eras
 if (PA.ERAS.map((e) => e.id).join() !== 'W,T,S,I,R') fail('the eras are ' + PA.ERAS.map((e) => e.id));
-if (PA.ERAS.filter((e) => e.built).map((e) => e.id).join() !== 'I') fail('built eras: ' + PA.ERAS.filter((e) => e.built).map((e) => e.id));
+if (PA.ERAS.filter((e) => e.built).map((e) => e.id).join() !== 'I,R') fail('built eras: ' + PA.ERAS.filter((e) => e.built).map((e) => e.id));
 if (PA.ERA_G.id !== 'G' || PA.ERA_G.built) fail('the greybox era is rollable');
 const rolled = {};
 for (let s = 0; s < 2000; s++) { const e = PA.eraOf(s * 7919 + 3); rolled[e] = (rolled[e] || 0) + 1; }
-if (Object.keys(rolled).join() !== 'I') fail('eraOf rolls ' + JSON.stringify(rolled));
+if (Object.keys(rolled).sort().join() !== 'I,R' || Math.abs(rolled.I - rolled.R) > 200) fail('eraOf rolls ' + JSON.stringify(rolled));
 if (PA.eraColor('I', 'plate', 2).map((v) => Math.round(v * 255)).join() !== '179,154,85') fail('the Iron palette: crane yellow is ' + PA.eraColor('I', 'plate', 2));
 
 if (HG.VERBS.slice().sort().join() !== PA.Prims.VERBS.slice().sort().join()) fail('the graph\'s verbs are not the bands\' (' + HG.VERBS + ' / ' + PA.Prims.VERBS + ')');
@@ -111,7 +111,7 @@ for (const seed of RAND) {
 if (randFall >= Math.max(1, RAND.length * 0.02)) fail(randFall + ' of ' + RAND.length + ' random islands fall back');
 
 // ------------------------------------------------------------ the cruxes the zones build: the graph's, on the islands
-for (const f of ['zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'zones', 'zones_sea', 'zones_town']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'zones', 'zones_sea', 'zones_town']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const SZ = PA.SeaZones, ZT = PA.ZonesTown;
 const built = (place, v) => (HG.POOL[place].tier === 'sea' ? (SZ.OPT[place].cruxOpts.includes(v) ? v : null) : ZT.buildable([v], HG.POOL[place].tier === 1)[0]);
 const builder = (place) => (HG.POOL[place].tier === 'sea' ? !!SZ.OPT[place] : HG.POOL[place].tier === 0 ? !!ZT.VERBS[place] : HG.POOL[place].tier === 1);

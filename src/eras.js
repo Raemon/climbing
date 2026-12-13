@@ -11,6 +11,19 @@
     plate: ['#2d2e31', '#7d4535', '#b39a55'], iron: ['#3b3936', null, null], brick: ['#9b5b46', '#4a3a33', null],
     bronze: ['#6f917a', null, null], strake: [null, null, '#6e3330'], light: ['#e4e8f2', '#c4554a', '#ffc46e'],
   };
+  const RUIN = {
+    rock: ['#5c6264', '#48504c', null], grass: ['#5e7a40', '#8a5a7a', null], wood: ['#5a4a3c', null, null], stone: ['#86827a', null, null],
+    plate: ['#5a3b2c', '#8a4a2e', '#9a7a4a'], iron: ['#4a3a30', null, null], brick: ['#8e6452', '#4e4a40', null],
+    bronze: ['#5f8a74', null, null], strake: [null, null, '#6a3a30'], light: ['#ffd9a0', null, '#ffc46e'],
+    mats: {
+      plate: [0x5a3b2c, 0x8a4a2e, 0x9a7a4a, 0x6a3a30, 0x7a7466, 0x3a2a22, 0x5a5a52, 0x5e6048],
+      iron: [0x4a3a30, 0x3e3028, 0x5a4232, 0x6a4a34, 0x48403a, 0x54443a, 0x342a24, 0x5e5044],
+      brick: [0x8e6452, 0x7e5a4a, 0x9a7660, 0x4e4a40, 0x725a48, 0x6a4a40, 0x86685a, 0x5a4a40],
+      glass: [0x1e2226, 0x181c1e, 0x262c30, 0x20262a, 0x1a1e20, 0x2a3034, 0x141618, 0x22282a],
+      lime: [0xb8b2a2, 0xaea896, 0xc2bcac, 0xa49e8a, 0xb0a88e, 0x9e9888, 0xc4bca8, 0xaaa496],
+      turf: [0x4f6a38, 0x5e7a40, 0x46602e, 0x587040, 0x3e5630, 0x6a8048, 0x526a3a, 0x7a4a6a],
+    },
+  };
   const GREY = {
     rock: ['#6a6a6a', '#5a5a5a', null], grass: ['#7a7a7a', null, null], wood: ['#8a8a8a', null, null], stone: ['#9a9a9a', null, null],
     plate: ['#8a8a8a', null, null], iron: ['#707070', null, null], brick: ['#9a9a9a', null, null],
@@ -22,9 +35,9 @@
     { id: 'T', name: 'Timber', moment: 'the first settlers', light: 'evening', fog: 1, glow: ['fire', 'tended'] },
     { id: 'S', name: 'Sail', moment: 'the stone town at its height', light: 'morning', fog: 1, glow: ['oil', 'tended'] },
     { id: 'I', name: 'Iron', moment: "the shipyard's industrial prime", light: 'noon', fog: 1.1, glow: ['arc', 'riding', 'tended'], palette: IRON },
-    { id: 'R', name: 'Ruin', moment: 'after the launch', light: 'afternoon', fog: 0.95, glow: ['tended'] },
+    { id: 'R', name: 'Ruin', moment: 'after the launch', light: 'afternoon', fog: 0.95, glow: ['tended'], palette: RUIN },
   ];
-  const BUILT = ['I'];
+  const BUILT = ['I', 'R'];
   for (const e of ERAS) e.built = BUILT.includes(e.id);
   const G = { id: 'G', name: 'Greybox', moment: 'the route alone', light: 'noon', fog: 1, glow: ['tended'], palette: GREY, built: false };
   const BY = {};
@@ -40,5 +53,7 @@
     return [((v >> 16) & 255) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255];
   };
 
-  Object.assign(PA, { ERAS, ERA_G: G, ERAS_BUILT: BUILT, eraOf, era, eraColor });
+  // the tones an era gives the materials (ruins.js MATS), where it changes them
+  const eraMats = (id) => (era(id).palette || IRON).mats || null;
+  Object.assign(PA, { ERAS, ERA_G: G, ERAS_BUILT: BUILT, eraOf, era, eraColor, eraMats });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

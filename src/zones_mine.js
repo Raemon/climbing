@@ -168,22 +168,29 @@
     for (const a of W.rungs) D(a[0], a[2]).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: 'rung', thin: true });
     for (const a of W.rails.concat(W.bars)) D(a[0], a[2]).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: 'bar', thin: true });
     for (const a of W.beams) D(a[0], a[2]).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: 'beam', thin: true });
-    for (const p of W.posts) D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, p[3] - p[1], 0], r: 0.11, m: 'wood' }].concat(p[4] ? [{ k: 'pole', a: [0, p[3] - p[1] - 0.08, 0], b: [p[4][0], p[3] - p[1] - 0.08, p[4][1]], r: 0.08, m: 'wood' }] : []) });
+    const ruin = T.era === 'R';
+    for (const p of W.posts) if (ruin && PA.hashInt(Math.round(p[0] * 2), Math.round(p[2] * 2)) % 3 === 0) {
+      // (in Ruin, a set come down: its post lying across the floor on the rock that fell with it)
+      const h = p[3] - p[1], a = (PA.hashInt(Math.round(p[2] * 2), 0x2a7) % 628) / 100, dx = Math.cos(a) * h * 0.8, dz = Math.sin(a) * h * 0.8;
+      D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0.1, 0], b: [dx, 0.35, dz], r: 0.11, m: 'wood' }, { k: 'rock', a: [dx * 0.4 - 0.5, 0, dz * 0.4 - 0.5], b: [dx * 0.4 + 0.5, 0.45, dz * 0.4 + 0.5], m: 'stone' }, { k: 'rock', a: [-0.35, 0, -0.35], b: [0.35, 0.3, 0.35], m: 'stone' }] });
+    } else D(p[0], p[2]).props.push({ type: 'bits', x: p[0], y: p[1], z: p[2], settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, p[3] - p[1], 0], r: 0.11, m: 'wood' }].concat(p[4] ? [{ k: 'pole', a: [0, p[3] - p[1] - 0.08, 0], b: [p[4][0], p[3] - p[1] - 0.08, p[4][1]], r: 0.08, m: 'wood' }] : []) });
     for (const a of W.wagons) D(a[0], a[2]).put(a[0], a[3], a[1], a[4], a[2], a[5], kit ? kit.cellOf('rust') : undefined, false);
-    for (const L of W.lamps) D(L.x, L.z).props.push(L);
+    for (const L of W.lamps) D(L.x, L.z).props.push(ruin ? Object.assign({}, L, { light: 'tended', s: L.s * 0.8 }) : L);
     if (head) {
       // the headgear: two yellow legs astride the shaft, the sheave deck, the back stay, the winding house behind
-      const h = head.h || 14, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(n) : undefined), Dh = D(head.x, head.z);
+      const h = head.h || 14, at = (u, y, v) => [head.x + u, head.y + y, head.z + v], c = (n) => (kit ? kit.cellOf(ruin && n === 'yellow' ? 'rust' : n) : undefined), Dh = D(head.x, head.z);
       for (const [u0, u1] of [[-3.5, -2.5], [2.5, 3.5]]) for (const [v0, v1] of [[-1.5, -0.5], [0.5, 1.5]]) { const a = at(u0, 0, v0), b = at(u1, h, v1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
       for (const y of [h * 0.33, h * 0.66]) { const a = at(-3.5, y, -1.5), b = at(3.5, y + 0.5, 1.5); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
       // (the sheave wheel over the deck: a ring of iron)
-      for (const [u0, u1, y0, y1] of [[-2.5, -2, h + 0.75, h + 5.75], [2, 2.5, h + 0.75, h + 5.75], [-2.5, 2.5, h + 5.25, h + 5.75], [-0.25, 0.25, h + 0.75, h + 5.25]]) { const a = at(u0, y0, -0.25), b = at(u1, y1, 0.25); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('black'), false); }
+      // (in Ruin the sheave wheel has come off, and lies at the headgear's foot)
+      if (ruin) PA.KitRuin.wheel((p) => Dh.props.push(p), head.x + 4.5, head.y, head.z - 3, 2.4, res.seed);
+      for (const [u0, u1, y0, y1] of ruin ? [] : [[-2.5, -2, h + 0.75, h + 5.75], [2, 2.5, h + 0.75, h + 5.75], [-2.5, 2.5, h + 5.25, h + 5.75], [-0.25, 0.25, h + 0.75, h + 5.25]]) { const a = at(u0, y0, -0.25), b = at(u1, y1, 0.25); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('black'), false); }
       { const a = at(-3, h, -1), b = at(3, h + 0.75, 1); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
       { const a = at(-0.5, 0, 3), b = at(0.5, h * 0.6, 3.5); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('yellow'), false); }
       { const a = at(-4, 0, 5), b = at(4, 6, 10); Dh.put(a[0], b[0], a[1], b[1], a[2], b[2], c('brick'), false); }
-      Dh.props.push({ type: 'smoke', x: head.x + 3, y: head.y + 8, z: head.z + 8, h: 24, w: 0.7 }, { type: 'lamp', x: head.x, y: head.y + 3, z: head.z - 1.2, s: 1.6, light: 'tended' });
+      Dh.props.push(...(ruin ? [] : [{ type: 'smoke', x: head.x + 3, y: head.y + 8, z: head.z + 8, h: 24, w: 0.7 }]), { type: 'lamp', x: head.x, y: head.y + 3, z: head.z - 1.2, s: 1.6, light: 'tended' });
     }
-    return [...sites.values()].map((s) => { const R = s.finish(); if (R) R.zone = { id: 'mine', era: 'I' }; return R; }).filter(Boolean);
+    return [...sites.values()].map((s) => { const R = s.finish(); if (R) R.zone = { id: 'mine', era: T.era || 'I' }; return R; }).filter(Boolean);
   }
 
   // The Mine where the planner put it: the shaft's head at its zone's way in, the adit on the first riser ahead along the

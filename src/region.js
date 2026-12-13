@@ -17,7 +17,7 @@
     constructor(seed, kind, opts) {
       this.seed = seed >>> 0;
       this.kind = WORLDS[kind] ? kind : 'haar';
-      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed);
+      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era);
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come

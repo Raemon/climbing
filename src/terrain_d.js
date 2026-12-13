@@ -16,14 +16,16 @@
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 14;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 15;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
 
   class TerrainD extends TerrainC {
-    constructor(seed) {
+    constructor(seed, era) {
+      TerrainD.ERA = era || null;
       super(seed);
+      TerrainD.ERA = null;
       // the cloud: a lid twelve metres deep up to the lip of the stretch cliff nearest 0.58 of the top
       const lips = this.zoneBand.map((i) => this.B0[i + 1]), c = lips.reduce((b, l) => (Math.abs(l - 0.58 * this.top) < Math.abs(b - 0.58 * this.top) ? l : b));
       this.lips = lips; this.lid = c;
@@ -33,6 +35,9 @@
       this.landmarks = this.lands();
       if (PA.ZonesMid && this.graph) PA.ZonesMid.attach(this);
     }
+
+    // the run's era: rolled from the seed, or as asked
+    get era() { return this._era || (this._era = TerrainD.ERA || (PA.eraOf ? PA.eraOf(this.seed) : 'I')); }
 
     // The Fells' massif, lifted above the town so its top stands about SUMMIT high: heights over HL are stretched by one
     // factor for the seed (blended in over HW), so the shore and the town's ground lie as they did.
@@ -108,10 +113,10 @@
 
     placeAt(x, y, z) {
       const p = this.stretchAt(x, y, z);
-      const iron = this.harbour && this.harbour.era === 'I';
-      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? 'h_I_shoals' : 'shoals';
-      if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? 'h_I_town' : 'h_I_harbour';
-      return iron && NAME[p] === 'h_hollows' ? 'h_I_hollows' : NAME[p] || p;
+      const e = this.harbour && this.harbour.era, iron = e === 'I' || e === 'R', h = 'h_' + e + '_';
+      if (p === 'cistern' && this.harbour && this.harbour.offshore(x, z)) return iron ? h + 'shoals' : 'shoals';
+      if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? h + 'town' : h + 'harbour';
+      return iron && NAME[p] === 'h_hollows' ? h + 'hollows' : NAME[p] || p;
     }
     // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
     stretchAt(x, y, z) {

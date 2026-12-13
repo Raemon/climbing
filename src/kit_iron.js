@@ -30,7 +30,7 @@
     rust: { m: 'iron', tone: 3, fb: 7 }, pale: { m: 'lime', tone: 0, fb: 4 },
     box1: { m: 'plate', tone: 6, fb: 2 }, box2: { m: 'plate', tone: 7, fb: 5 }, box3: { m: 'plate', tone: 1, fb: 3 }, box4: { m: 'plate', tone: 3, fb: 6 },
     iron: { m: 'iron', tone: 0, fb: 3 }, brick: { m: 'brick', tone: 0, fb: 5 }, soot: { m: 'brick', tone: 3, fb: 7 },
-    glass: { m: 'glass', tone: 0, fb: 3 }, stone: { m: 'stone', tone: 0, fb: 0 }, lime: { m: 'lime', tone: 1, fb: 4 }, slate: { m: 'iron', tone: 4, fb: 7 },
+    glass: { m: 'glass', tone: 0, fb: 3 }, stone: { m: 'stone', tone: 0, fb: 0 }, lime: { m: 'lime', tone: 1, fb: 4 }, slate: { m: 'iron', tone: 4, fb: 7 }, moss: { m: 'turf', tone: 4, fb: 1 },
   };
   const cellOf = (name) => {
     const M = MAT[name] || MAT.plate;
@@ -1773,7 +1773,7 @@
   };
   const COUNT = new Set(['bays', 'lifts', 'n']);
   // the anchor the planner names (plannerKind), built from seed, scaled toward size [w, h, d] if given: { kind, P, obj, sil }
-  function anchor(plannerKind, seed, size) {
+  function anchor(plannerKind, seed, size, post) {
     const A = ANCHOR[plannerKind];
     if (!A) throw new Error('kit_iron: no anchor ' + plannerKind);
     let P = Object.assign({}, A.P), o = build(A.kind, seed, P);
@@ -1785,6 +1785,7 @@
       }
       o = build(A.kind, seed, P);
     }
+    if (post) o = post(o);
     return { kind: A.kind, P, obj: o, sil: silhouette(o) };
   }
 

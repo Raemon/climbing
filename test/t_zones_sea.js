@@ -21,7 +21,7 @@
 const path = require('path');
 const { PA, run } = require('./harness');
 const D = require('./drive');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'kit_iron', 'kit_ruin', 'zones', 'zones_sea', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const Zs = PA.Zones, SZ = PA.SeaZones, KIT = PA.KitIron.ORDER;
 const N = +process.argv[2] || 10, VERBOSE = !!process.env.VERBOSE, FULL = !!process.env.FULL, SEA = FULL ? 200 : +process.env.SEA || 3;
 let fails = 0;
@@ -38,7 +38,7 @@ const sea = (seed, era, w) => new SZ.Sea(FR, seed, { era, options: w }).finish()
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 14, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","guard":"65a5a8eb","guard.geo":"35ed9d5f","crane":"5ec03a4d","crane.geo":"51d40c2a","graving":"38e3c4fe","graving.geo":"21cf71e4"} };
+const GOLDEN = { gen: 15, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","guard":"65a5a8eb","guard.geo":"35ed9d5f","crane":"5ec03a4d","crane.geo":"51d40c2a","graving":"38e3c4fe","graving.geo":"21cf71e4"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;

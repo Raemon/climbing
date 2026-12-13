@@ -3,7 +3,7 @@
 // usage: SEED=1013 [ONLY=lid,f5] node test/probe.js test/p_tower.js
 module.exports = async (page, shot) => {
   const seed = +process.env.SEED || 1013;
-  await page.evaluate((seed) => { PA.debug.run(seed); PA.debug.settle(); PA.debug.step(5); }, seed);
+  await page.evaluate(([seed, era]) => { PA.debug.run(seed, undefined, era); PA.debug.settle(); PA.debug.step(5); }, [seed, process.env.ERA]);
   const at = async (name, fn, arg) => {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(name)) return;
     const info = await page.evaluate(fn, arg);

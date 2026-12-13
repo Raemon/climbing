@@ -3,7 +3,7 @@
 // usage: SEED=1013 [ONLY=tree,foot] node test/probe.js test/p_high.js
 module.exports = async (page, shot) => {
   const seed = +process.env.SEED || 1013, only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  await page.evaluate((seed) => { PA.debug.run(seed); PA.debug.settle(); PA.debug.step(5); }, seed);
+  await page.evaluate(([seed, era]) => { PA.debug.run(seed, undefined, era); PA.debug.settle(); PA.debug.step(5); }, [seed, process.env.ERA]);
   const ids = await page.evaluate(() => { const T = PA.game.region.T, H = T.high || (T.high = new PA.ZonesHigh.High(T)); return H.nodes.map((n) => n.id); });
   const at = async (name, fn, arg) => {
     if (only && !only.includes(name) && !only.includes(name.split('_')[0])) return;

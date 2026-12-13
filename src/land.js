@@ -156,7 +156,7 @@
   // builds that object there (PA.KitIron.build(kind, seed, P) in PA.KitIron.frame(...frame)) and it is the landmark.
   // Its broad side faces the anchor's fork; it stands centred on the anchor. Null in the greybox era or with no kit.
   function kitOf(A, era) {
-    const K = PA.KitIron, kind = A.kinds[era || 'I'] || A.kinds.I;
+    const K = PA.kitOf ? PA.kitOf(era) : PA.KitIron, kind = A.kinds[era || 'I'] || A.kinds.I;
     if (!K || !K.anchor || (era || 'I') === 'G' || kind === 'block') return null;
     const seed = A.seed >>> 0 || PA.hashStr(String(A.id)), k = K.anchor(kind, seed, [A.w, A.h, A.d]), bb = k.sil.bbox;
     const f = A.face || [0, 1], a = [-f[1], f[0]], b = [-a[1], a[0]], sc = (bb.s0 + bb.s1) / 2, tc = (bb.t0 + bb.t1) / 2;

@@ -28,8 +28,8 @@
 
   class Tower {
     // at: the summit (x, z, and the height of the ground there); ground(x, z): the hill, for the steps up to the foot
-    constructor(seed, at, ground) {
-      this.seed = seed >>> 0; this.x = at.x; this.z = at.z; this.y = qy(at.y); this.ground = ground || (() => this.y - 20);
+    constructor(seed, at, ground, era) {
+      this.era = era || 'I'; this.seed = seed >>> 0; this.x = at.x; this.z = at.z; this.y = qy(at.y); this.ground = ground || (() => this.y - 20);
       for (this.attempt = 0; this.attempt < 24; this.attempt++) { this.grow(); if (!this.problems.length) break; }
     }
 
@@ -388,6 +388,7 @@
         for (const id of [e.a, e.b]) { const b = this.nodes[id].box; b.sides = (b.sides === undefined ? 15 : b.sides) & keep; }
       }
       this.dress();
+      if (this.era === 'R') this.fall();
       this.check();
       if (!this.problems.length) this.verify();
     }
@@ -431,6 +432,38 @@
         this.edges.push({ id: this.edges.length, v: 'miss', p: ny - A.y1, a: e.a, b: id, sec: e.sec, k: e.k, lat: l });
         e.net = id;
       }
+    }
+
+    // in Ruin: the ordinary tower's shaft come down column by column, its top broken off; the iron rusted, the rest
+    // drifting apart as ever (what the way is laid among only: it holds nothing and sheds a body)
+    fall() {
+      const salt = PA.hashInt(this.seed, 0x2a7), P = [0.75, 0.92, 1.5, 0], top = this.secs[1].y1;
+      this.boxes = this.boxes.filter((b) => {
+        if (b.role !== 'body' || b.sec > 1 || b.thin) return true;
+        const c = PA.KitRuin.cutAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, this.y, top, P, salt);
+        if (c === null || b.y1 <= c) return true;
+        if (b.y0 >= c - 0.25) return false;
+        b.y1 = c;
+        return true;
+      });
+      // (and below, its face gone to holes: the windows empty, courses fallen out, soot up it; a balcony hanging off it, ivy)
+      const X = this.x, Z = this.z, Y = this.y, out = (b) => Math.max(Math.abs(b.x0 - X), Math.abs(b.x1 - X), Math.abs(b.z0 - Z), Math.abs(b.z1 - Z));
+      const ash = this.boxes.filter((b) => b.role === 'body' && b.sec < 2 && b.kind === 'ashlar'), SB = Math.max(...ash.map(out)), edge = ash.filter((b) => out(b) > SB - 0.05);
+      const r = new PA.RNG(salt), cut = (b, y0, y1) => { const i = this.boxes.indexOf(b); if (i < 0) return; const lo = Object.assign({}, b, { y1: y0 }), hi = Object.assign({}, b, { y0: y1 }); this.boxes.splice(i, 1, ...[lo, hi].filter((q) => q.y1 - q.y0 >= 0.25)); };
+      for (const w of this.boxes.filter((b) => b.role === 'body' && b.sec < 2 && b.kind === 'plate' && b.mat === 'plate' && b.y1 - b.y0 > 2)) {
+        this.boxes.splice(this.boxes.indexOf(w), 1);
+        for (const b of edge.filter((q) => q.x0 < w.x1 && q.x1 > w.x0 && q.z0 < w.z1 && q.z1 > w.z0 && q.y0 < w.y1 && q.y1 > w.y0)) cut(b, Math.max(b.y0, w.y0), Math.min(b.y1, w.y1));
+      }
+      for (const b of edge) {
+        if (!this.boxes.includes(b)) continue;
+        if (r.next() < 0.3) b.mat = 'soot';
+        if (r.next() < 0.18 && b.y1 - b.y0 > 1.5) { const y = qy(r.range(b.y0 + 0.5, b.y1 - 1)); cut(b, y, y + 0.5); }
+      }
+      const props = [], k = r.int(0, 3), d = DIRS[k], n = [-d[1], d[0]], hy = Y + qy(r.range(9, 14)), fx = X + d[0] * (SB + 0.05), fz = Z + d[1] * (SB + 0.05);
+      props.push({ type: 'bits', x: fx, y: hy, z: fz, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [d[0] * 0.9, -0.9, d[1] * 0.9], u: [n[0], 0, n[1]], v: [d[0] * 0.55, -0.83, d[1] * 0.55], hu: 1.6, hv: 1.1, t: 0.15, m: 'dark' }, ...[-1.4, -0.5, 0.6].map((u) => ({ k: 'pole', a: [n[0] * u + d[0] * 1.6, -1.6, n[1] * u + d[1] * 1.6], b: [n[0] * u + d[0] * 2.1, -0.7, n[1] * u + d[1] * 2.1], r: 0.03, m: 'iron' })), { k: 'pole', a: [n[0] * 1.6, 0, n[1] * 1.6], b: [n[0] * 1.4 + d[0] * 1.2, -2.2, n[1] * 1.4 + d[1] * 1.2], r: 0.06, m: 'iron' }] });
+      for (let j = 0; j < 7; j++) { const e = DIRS[(k + j) % 4], m = [-e[1], e[0]], o = r.range(-SB + 0.5, SB - 0.5); PA.KitRuin.ivy((p) => props.push(p), X + e[0] * (SB + 0.04) + m[0] * o, Y + qy(r.range(3, 16)), Z + e[1] * (SB + 0.04) + m[1] * o, e, r.range(2.5, 6), r.int(0, 1e6)); }
+      for (let j = 0; j < 6; j++) { const e = DIRS[j % 4], m = [-e[1], e[0]], o = r.range(-SB, SB); PA.KitRuin.weeds((p) => props.push(p), X + e[0] * (SB + 0.6) + m[0] * o, Y, Z + e[1] * (SB + 0.6) + m[1] * o, 1.4, r.int(0, 1e6)); }
+      this.props = (this.props || []).concat(props);
     }
 
     // ------------------------------------------------------------------ what the way is laid on and among
@@ -725,13 +758,13 @@
     constructor(region) {
       const T = region.T, S = T.summit;
       this.R = region;
-      this.tower = new Tower(PA.hashInt(region.seed, 0x7077), { x: S.x, y: S.y, z: S.z }, (x, z) => T.height(x, z));
+      this.tower = new Tower(PA.hashInt(region.seed, 0x7077), { x: S.x, y: S.y, z: S.z }, (x, z) => T.height(x, z), T.era);
       this.gate = this.tower.gate; this.foot = this.tower.foot;
       this.lid = T.cloud ? T.cloud.hi : -1e9;
       this.slices = this.tower.slices();
       this.chunks = new Map();
       this.lo = 1e9; this.hi = -1e9;
-      this.place = PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
+      this.place = (T.era === 'R' && PA.PLACES.h_R_tower) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
     }
     wanted(x, y, z) {
       const B = this.tower.bounds, out = [];
@@ -803,6 +836,8 @@
 
   // the Iron colours of what the tower is made of (§10)
   Tower.COLORS = { brick: 0x9b5b46, soot: 0x4a3a33, plate: 0x2d2e31, oxide: 0x7d4535, yellow: 0xb39a55, iron: 0x3b3936, bronze: 0x6f917a, strake: 0x6e3330, glass: 0xe4e8f2, stone: 0x7c7a74, lit: 0xf0c868 };
+  Tower.COLORS_R = Object.assign({}, Tower.COLORS, { brick: 0x8e6452, soot: 0x4e4a40, plate: 0x5a3b2c, oxide: 0x8a4a2e, yellow: 0x9a7a4a, iron: 0x4a3a30, bronze: 0x5f8a74, glass: 0x2a3034, stone: 0x86827a });
+  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : Tower.COLORS);
   Tower.BANDS = BANDS; Tower.SECTIONS = SECTIONS; Tower.CHUNK = CHUNK; Tower.GRIP = GRIP; Tower.PITCH = PITCH; Tower.DIRS = DIRS;
   PA.Tower = Tower;
   PA.TowerStreamer = TowerStreamer;

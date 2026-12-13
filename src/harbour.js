@@ -122,7 +122,7 @@
     // leg's way in; Fish Quay the apron along the quay's face, under its tended lamp.
     sea() {
       const F = this.F, T = this.T, S = PA.SeaZones, AT = S ? S.AT : { pier: -118, guard: -60, quay: -4, quayTop: 2.25 }, path = this.path;
-      this.era = T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
+      this.era = T.era || T.eraOverride || (PA.eraOf ? PA.eraOf(T.seed) : 'I');
       this.sea = S ? new S.Sea(F, T.seed, { era: this.era, plan: () => T.graph, bow: () => (this.berth ? -this.berth.side : 1) }) : null;
       const [sx, sz] = F.at(AT.pier + 2.5, 0);
       this.start = { x: sx, z: sz, y: 2.5 };
@@ -163,10 +163,10 @@
       for (let y = 2; y < 15; y += 0.25) { const w = 2 - (y - 2) * 0.04; P.stone(snap(ls - w), snap(ls + w), snap(lt - w), snap(lt + w), y, y + 0.25); }
       P.air(ls - 1, ls + 1, lt - 1, lt + 1, 14, 15);
       const [hx, hz] = F.at(ls, lt);
-      P.D.props.push({ type: 'beacon', x: hx, y: 14.5, z: hz, s: 1.3, h: 20 });
+      if (this.era !== 'R') P.D.props.push({ type: 'beacon', x: hx, y: 14.5, z: hz, s: 1.3, h: 20 });
       P.finish({ kind: 'lighthouse' });
       this.lighthouse = { x: hx, z: hz, y: 2, s: ls, t: lt };
-      if (this.sea && this.era === 'I' && PA.KitIron) this.ironPier(AT, -side);
+      if (this.sea && (this.era === 'I' || this.era === 'R') && PA.KitIron) this.ironPier(AT, -side);
       this.area(AT.pier - 50, q.s0, -80, 80);
       this.area(q.s0, q.s1, q.t0, q.t1);
     }
@@ -190,7 +190,7 @@
       for (let ds = 0.5; ds < 5; ds += 2) parts.push({ k: 'pole', a: V(a0 - s0 + ds, -0.75, side * (w + 0.15)), b: V(a0 - s0 + ds, -2.7, side * (w + 0.15)), r: 0.18, m: 'black' });
       P.D.props.push({ type: 'bits', x: ax, y, z: az, settle: false, parts });
       P.finish({ kind: 'pier' });
-      const o = K.build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
+      const o = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
       this.berth = { obj: o, F: K.frame(ox, oz, 0, [F.a[0], F.a[1]]), side };
       // (the run starts back along the pier, the fleet ahead and the ship at her berth in view)
       const [sx, sz] = F.at(s1 - 9, 0);
@@ -211,7 +211,7 @@
       for (const A of this.sea.anchors) { yield; for (const R of yield* K.draftsG(A.obj, T, A.F, PA.hashInt(T.seed, PA.hashStr(A.place)))) made.push([R, 'anchor-' + A.kind]); }
       if (this.sea.ship) { yield; for (const R of yield* K.draftsG(this.sea.ship.obj, T, this.sea.ship.F, PA.hashInt(T.seed, 0x5419))) made.push([R, 'ship']); }
       if (this.berth && !(this.sea.ship && Math.sign(this.sea.ship.at.t) === this.berth.side)) { yield; for (const R of yield* K.draftsG(this.berth.obj, T, this.berth.F, PA.hashInt(T.seed, 0xbe48))) made.push([R, 'berth']); }
-      if (this.era === 'I') for (const R of yield* this.market()) made.push([R, 'market']);
+      if (this.era === 'I' || this.era === 'R') for (const R of yield* this.market()) made.push([R, 'market']);
       // the sea floor dredged to four metres and more under everything in the sea's zones
       const F = this.F, cut = new Map();
       let nb = 0;
@@ -259,7 +259,7 @@
     // way in (the width of its pad and more), the lamp, the way up into the town, the rail wagons and a landmark on the
     // quay kept clear, the apron's full depth.
     *market() {
-      const F = this.F, K = PA.KitIron, T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [], y = AT.quayTop;
+      const F = this.F, K = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron), T = this.T, AT = PA.SeaZones.AT, r = new PA.RNG(PA.hashInt(T.seed, 0xf15)), out = [], y = AT.quayTop, ruin = this.era === 'R';
       const busy = this.sea.all().filter((z) => z.spec.gen === 'yard').map((z) => [F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]), 5]);
       busy.push([0, 3.5], [5, 7]);
       if (this.houses && this.houses.length) { const h = this.houses.reduce((p, q) => (q.s0 < p.s0 ? q : p)); busy.push([(h.t0 + h.t1) / 2, (h.t1 - h.t0) / 2 + 2]); }
@@ -274,6 +274,15 @@
       const bits = (P, s, t, parts) => { const [x, z] = F.at(s, t); P.D.props.push({ type: 'bits', x, y, z, settle: false, parts: parts.map((q) => Object.assign({}, q, q.a ? { a: V(...q.a), b: V(...q.b) } : {}, q.c ? { c: V(...q.c), u: V(...q.u), v: V(...q.v) } : {})) }); };
       const pole = (a, b, rad, m) => ({ k: 'pole', a, b, r: rad, m });
       const back = AT.quay + 8, front = AT.quay;
+      // (in Ruin, a crane come down off the quay's edge, its cab on the apron and its jib out across the water to the
+      // scrap it fell on, well clear of every way in)
+      if (ruin) for (const t of [-34, 34, -26, 26, -18, 18]) if (free(t - 7, t + 7)) {
+        const o = K.build('toppled', PA.hashInt(T.seed, 0xf1a), { L: 12, y0: 3, y1: 2.5, kink: 1 }), [x, z] = F.at(front + 3, t);
+        o.sea = true;
+        for (const R of yield* K.draftsG(o, T, K.frame(x, z, y, [-F.a[0], -F.a[1]]), PA.hashInt(T.seed, 0xf1b))) out.push(R);
+        busy.push([t, 3.5]);
+        break;
+      }
       let weigh = false, n = 0;
       const row = function* (H, sBack, deep, kinds) {
         for (let t = -44; t < 44; ) {
@@ -292,7 +301,7 @@
             for (let u = tc - w / 2 + 0.75; u < tc + w / 2 - 0.9; u += 0.75) P.wood(s1 - 1.65, s1 - 0.85, u, u + 0.6, y + 0.9, y + 1.1, 'beam');
             const hw = w / 2 - 0.25;
             bits(P, s1 - 1.25, tc, [pole([-1, 0, -hw], [-1, 2.3, -hw], 0.05, 'wood'), pole([-1, 0, hw], [-1, 2.3, hw], 0.05, 'wood'), pole([1, 0, -hw], [1, 2.8, -hw], 0.05, 'wood'), pole([1, 0, hw], [1, 2.8, hw], 0.05, 'wood'),
-              { k: 'sheet', c: [0, 2.55, 0], u: [0, 0, 1], v: [-0.97, -0.24, 0], hu: hw + 0.15, hv: 1.15, t: 0.03, m: 'cloth' }, ...Array.from({ length: Math.floor(w) }, (_, k) => ({ k: 'box', a: [-0.4, 1.1, -hw + 0.3 + k * 0.9], b: [0.3, 1.16, -hw + 0.8 + k * 0.9], m: 'bone' }))]);
+              { k: 'sheet', c: ruin ? [0.5, 1.9, 0] : [0, 2.55, 0], u: [0, 0, 1], v: ruin ? [-0.45, -0.89, 0] : [-0.97, -0.24, 0], hu: hw + 0.15, hv: ruin ? 0.7 : 1.15, t: 0.03, m: ruin ? 'cloth2' : 'cloth' }, ...Array.from({ length: ruin ? 0 : Math.floor(w) }, (_, k) => ({ k: 'box', a: [-0.4, 1.1, -hw + 0.3 + k * 0.9], b: [0.3, 1.16, -hw + 0.8 + k * 0.9], m: 'bone' }))]);
           } else if (kind === 'nets') {
             const hw = w / 2 - 0.3;
             bits(P, s1 - deep / 2, tc, [pole([0, 0, -hw], [0, 2.6, -hw], 0.06, 'wood'), pole([0, 0, hw], [0, 2.6, hw], 0.06, 'wood'), pole([0, 2.5, -hw], [0, 2.5, hw], 0.02, 'rope'),
@@ -306,6 +315,7 @@
             // the catch landed: fish boxes in stacks of one to three
             for (let u = tc - w / 2 + 0.5; u < tc + w / 2 - 0.9; u += 1) for (let sb = s0 + 0.5; sb < s1 - 0.9; sb += 1) { const h = 0.35 * r.int(1, 3); P.wood(sb, sb + 0.8, u, u + 0.8, y, y + h, 'beam'); }
           }
+          if (ruin) { const [x, z] = F.at(s0 + r.range(0.5, deep - 0.5), tc + r.range(-w / 2, w / 2)); K.weeds((p) => P.D.props.push(p), x, y, z, 1.2, PA.hashInt(T.seed, 0xf1c + n)); }
           const R = P.D.finish();
           if (R) { R.harbour = { kind: 'market' }; out.push(R); }
           t += w + r.pick([1, 1.5, 2]);

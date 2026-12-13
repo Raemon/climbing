@@ -8,7 +8,7 @@
   const unit = (v) => clamp(num(v, 0), 0, 1);
   const R = Math.random, rr = (a, b) => a + (b - a) * R(), pick = (arr) => arr[Math.floor(R() * arr.length)];
   const SURFS = ['rock', 'gravel', 'grass', 'wood', 'stone', 'snow', 'ice'];
-  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn', 'hammer'];
+  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn', 'hammer', 'rust'];
   const BIRDS = ['swift', 'song', 'swallow', 'crow', 'gull'];
   const DEF = { root: 45, scale: [0, 2, 4, 7, 9, 12, 14], tone: 'flute', tempo: 0.7, wind: 0.4, gust: 0.4, echo: 0.3, birds: 'none' };
   const REST = { speed: 0, vy: 0, air: false, wallrun: false, sliding: false, stamina: 1, hanging: false, coil: 0, dead: false, alt: 0, water: 0, fire: 0, music: 0, musicPan: 0, flags: 0, bells: 0, exposed: 0.3, gate: 0 };
@@ -449,6 +449,7 @@
       if (this.due('crack', t, 12, 30, m.ice)) this.crack();
       if (this.due('steam', t, 4, 11, m.hiss)) this.steam();
       if (this.due('rivet', t, 3, 10, m.hammer)) this.rivets();
+      if (this.due('groan', t, 4, 12, m.rust)) this.groan();
       if (this.due('boom', t, 9, 22, m.rumble)) this.boom();
       if (this.due('whistle', t, 6, 16, m.wind * (0.2 + 0.8 * open))) this.whistle();
       if (m.chant > 0.02) this.chant(t);
@@ -674,6 +675,20 @@
       env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(v, t + d * 0.25); env.gain.setValueAtTime(v, t + d * 0.7); env.gain.linearRampToValueAtTime(0, t + d);
       env.connect(lp); this.out(lp, this.g.world, rr(-0.9, 0.9), 0.4, 0.4 + 0.4 * far);
       o.start(t); o.stop(t + d + 0.05); this.busy(t + d + 0.5);
+    }
+
+    // rusted iron working in the wind: a long low groan off some hulk or fallen jib, now and then a loose plate's clank
+    groan() {
+      const t = this.now(), d = rr(1.5, 3.5), far = rr(0.4, 1), f = rr(7, 16), fc = rr(240, 650), o = this.osc('sawtooth', f), env = this.amp(0), lp = this.filt('lowpass', lerp(2600, 900, far), 0);
+      o.frequency.setValueAtTime(f, t);
+      for (let k = 1; k <= 4; k++) o.frequency.linearRampToValueAtTime(f * rr(0.7, 1.4), t + (d * k) / 4);
+      [[fc, 7, 1], [fc * 1.7, 4, 0.4]].forEach(([fr, q, l]) => { const b = this.filt('bandpass', fr, q), g = this.amp(l); o.connect(b); b.connect(g); g.connect(env); });
+      const v = 0.2 * (1 - 0.5 * far);
+      env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(v, t + d * 0.4); env.gain.linearRampToValueAtTime(0, t + d);
+      env.connect(lp); this.out(lp, this.g.world, rr(-0.9, 0.9), 0.5, 0.5 + 0.4 * far);
+      o.start(t); o.stop(t + d + 0.05);
+      if (R() < 0.35) { const tc = t + d * rr(0.6, 1.1); this.ping(rr(180, 320), 0.02 * (1 - 0.5 * far), 0.6, rr(-0.8, 0.8), tc, this.g.world, 0.5 + 0.4 * far); this.thump(rr(70, 110), 0.03 * (1 - 0.5 * far), 0.3, 0.6, tc, this.g.world, 0.5); }
+      this.busy(t + d + 0.5);
     }
 
     crack() {
