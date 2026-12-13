@@ -245,6 +245,19 @@
   PLACES.h_R_town = Object.assign({}, PLACES.h_R_harbour, { name: 'Saltgrave, Empty', audio: Object.assign({}, PLACES.h_R_harbour.audio, { sea: 0.25, wind: 0.45, gust: 0.35, birds: 'crow', insects: 0.3, rust: 0.3, echo: 0.65 }) });
   PLACES.h_R_hollows = Object.assign(ruin(PLACES.h_hollows, { fog: 0.0285, sunDir: [0.62, 0.3, -0.72], sun: hex(0xf0d2a4), sunI: 1.0 }, { sea: 0.1, wind: 0.55, gust: 0.45, birds: 'song', insects: 0.45, rust: 0.25, echo: 0.6 }), { name: PLACES.h_hollows.name });
   PLACES.h_R_tower = Object.assign({}, PLACES.h_tower, { name: 'The Broken Tower', look: Object.assign({}, PLACES.h_tower.look, { sun: hex(0xf6d8a8), sunDir: [0.6, 0.22, -0.77], horizon: hex(0xe8d6c4) }), audio: Object.assign({}, PLACES.h_tower.audio, { rust: 0.35 }) });
+  // the Haar in Sail: a clear morning haar, the sun low and pale through it, the town limewashed; rigging creaking in
+  // the swell, gulls, the chapel's bell, mallets and adzes on the slips; in the hills, sheep, the mill's sails, picks
+  const sail = (P, o, au) => Object.assign(iron(P, Object.assign({ motes: 'mist', moteCol: hex(0xf0ece2), grade: [1.0, 1.0, 1.01], grass: hex(0x74864e) }, o)), { audio: Object.assign({}, P.audio, { horn: 0, hiss: 0, hammer: 0, rumble: 0, rust: 0 }, au) });
+  const morn = { zenith: hex(0x6a7a88), horizon: hex(0xc4c6c0), abyss: hex(0x2e383c), sun: hex(0xf2e6c8), sunDir: [-0.55, 0.32, -0.77], sunI: 0.85, amb: hex(0x949ca2), ambI: 1.2, ground: hex(0x2e383c), wall: hex(0x585e5c), far: hex(0x667074) };
+  Object.assign(PLACES, {
+    h_S_shoals: sail(PLACES.shoals, Object.assign({}, morn, { fog: 0.0336, fogFall: 0.01, plat: hex(0x9e988a) }), { sea: 0.9, wind: 0.45, gust: 0.4, birds: 'gull', creak: 0.8, bells: 0.15, tools: 0.2, echo: 0.4 }),
+    h_S_harbour: sail(PLACES.harbour, Object.assign({}, morn, { fog: 0.03, fogFall: 0.012, plat: hex(0xb0a894) }), { sea: 0.6, wind: 0.35, gust: 0.3, birds: 'gull', creak: 0.6, bells: 0.3, tools: 0.6, echo: 0.45 }),
+  });
+  PLACES.h_S_shoals.name = 'The Roads'; PLACES.h_S_harbour.name = 'Saltgrave Harbour';
+  PLACES.h_S_shoals.low = { n: 0, to: 'h_S_harbour' };
+  PLACES.h_S_town = Object.assign({}, PLACES.h_S_harbour, { name: 'Saltgrave', audio: Object.assign({}, PLACES.h_S_harbour.audio, { sea: 0.3, creak: 0.2, bells: 0.45, tools: 0.45, birds: 'gull', wind: 0.3, gust: 0.25, echo: 0.6 }) });
+  PLACES.h_S_hollows = Object.assign(sail(PLACES.h_hollows, { fog: 0.03, sunDir: [-0.55, 0.36, -0.75], sun: hex(0xf2e6c8), sunI: 0.95 }, { sea: 0.12, wind: 0.55, gust: 0.4, birds: 'song', insects: 0.3, creak: 0.15, tools: 0.35, bells: 0.08, echo: 0.6 }), { name: PLACES.h_hollows.name });
+  PLACES.h_S_tower = Object.assign({}, PLACES.h_tower, { name: 'The Signal Tower', look: Object.assign({}, PLACES.h_tower.look, { sun: hex(0xf4ead0), sunDir: [-0.55, 0.3, -0.78], horizon: hex(0xe4e2da) }), audio: Object.assign({}, PLACES.h_tower.audio, { creak: 0.2 }) });
   for (const k in PLACES) PLACES[k].id = k;
 
   // lamp colours by way on

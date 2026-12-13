@@ -407,7 +407,7 @@
       }
     }
     thin(a, kind) { this.D(Math.floor((a[0] + a[3]) / 2 / SITE), Math.floor((a[2] + a[5]) / 2 / SITE)).extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: kind || 'rung', thin: true }); }
-    prop(p) { if (this.ruin && !(p = PA.KitRuin.quiet(p))) return; const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
+    prop(p) { if (this.ruin && !(p = PA.KitRuin.quiet(p))) return; if (this.sail && !(p = PA.KitSail.calm(p))) return; const x = p.x === undefined ? p.ax : p.x, z = p.z === undefined ? p.az : p.z; this.D(Math.floor(x / SITE), Math.floor(z / SITE)).props.push(p); }
     // (in Ruin: a building whose roof and upper storeys come down, patch by patch, and never inside what the routes keep)
     fallen(a) { (this.falls || (this.falls = [])).push(a); }
     keep(res) {
@@ -886,6 +886,7 @@
       const res = [], B = new Build(T, PA.hashInt(T.seed, 0x70e2), 'town'), r = new PA.RNG(PA.hashInt(T.seed, 0x70e3));
       yield* routes(H, ps, LS, res);
       if (T.era === 'R') { B.ruin = true; B.keep(res); }
+      B.sail = T.era === 'S' && !!PA.KitSail;
       // (cuts and pits first, then the town, then the ways and the landmarks over it)
       for (const q of res) cutRoute(B, H, q);
       apron(B, H);

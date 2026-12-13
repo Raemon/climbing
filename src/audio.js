@@ -8,7 +8,7 @@
   const unit = (v) => clamp(num(v, 0), 0, 1);
   const R = Math.random, rr = (a, b) => a + (b - a) * R(), pick = (arr) => arr[Math.floor(R() * arr.length)];
   const SURFS = ['rock', 'gravel', 'grass', 'wood', 'stone', 'snow', 'ice'];
-  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn', 'hammer', 'rust'];
+  const BEDS = ['wind', 'gust', 'water', 'insects', 'bells', 'chant', 'rumble', 'ice', 'echo', 'hiss', 'sea', 'horn', 'hammer', 'rust', 'creak', 'tools'];
   const BIRDS = ['swift', 'song', 'swallow', 'crow', 'gull'];
   const DEF = { root: 45, scale: [0, 2, 4, 7, 9, 12, 14], tone: 'flute', tempo: 0.7, wind: 0.4, gust: 0.4, echo: 0.3, birds: 'none' };
   const REST = { speed: 0, vy: 0, air: false, wallrun: false, sliding: false, stamina: 1, hanging: false, coil: 0, dead: false, alt: 0, water: 0, fire: 0, music: 0, musicPan: 0, flags: 0, bells: 0, exposed: 0.3, gate: 0 };
@@ -450,6 +450,8 @@
       if (this.due('steam', t, 4, 11, m.hiss)) this.steam();
       if (this.due('rivet', t, 3, 10, m.hammer)) this.rivets();
       if (this.due('groan', t, 4, 12, m.rust)) this.groan();
+      if (this.due('creak', t, 2.5, 8, m.creak)) this.creak();
+      if (this.due('tools', t, 3, 9, m.tools)) this.tools();
       if (this.due('boom', t, 9, 22, m.rumble)) this.boom();
       if (this.due('whistle', t, 6, 16, m.wind * (0.2 + 0.8 * open))) this.whistle();
       if (m.chant > 0.02) this.chant(t);
@@ -689,6 +691,31 @@
       o.start(t); o.stop(t + d + 0.05);
       if (R() < 0.35) { const tc = t + d * rr(0.6, 1.1); this.ping(rr(180, 320), 0.02 * (1 - 0.5 * far), 0.6, rr(-0.8, 0.8), tc, this.g.world, 0.5 + 0.4 * far); this.thump(rr(70, 110), 0.03 * (1 - 0.5 * far), 0.3, 0.6, tc, this.g.world, 0.5); }
       this.busy(t + d + 0.5);
+    }
+
+    // timber working on the swell: a hull's frames or a block in the rigging, a short dry creak rising and falling
+    creak() {
+      const t = this.now(), far = rr(0.3, 1), pan = rr(-0.9, 0.9), v = 1 - 0.5 * far, n = 1 + Math.floor(R() * 3), W = this.g.world;
+      for (let i = 0; i < n; i++) {
+        const ti = t + i * rr(0.5, 1.1), d = rr(0.25, 0.7), f = rr(320, 900), o = this.osc('sawtooth', rr(18, 34)), b = this.filt('bandpass', f, 9), g = this.amp(0), lp = this.filt('lowpass', lerp(5000, 1600, far), 0);
+        o.frequency.setValueAtTime(rr(18, 34), ti); o.frequency.linearRampToValueAtTime(rr(26, 60), ti + d);
+        b.frequency.setValueAtTime(f, ti); b.frequency.linearRampToValueAtTime(f * rr(0.8, 1.3), ti + d);
+        g.gain.setValueAtTime(0, ti); g.gain.linearRampToValueAtTime(0.09 * v, ti + d * 0.3); g.gain.linearRampToValueAtTime(0, ti + d);
+        o.connect(b); b.connect(g); g.connect(lp); this.out(lp, W, pan, 0.4, 0.4 + 0.4 * far);
+        o.start(ti); o.stop(ti + d + 0.05);
+      }
+      this.busy(t + n * 0.8);
+    }
+    // hand tools at work somewhere: a mallet on a chisel, an adze on a keel, a caulking iron, each blow a woody knock
+    tools() {
+      const t = this.now(), far = rr(0.35, 0.95), pan = rr(-0.9, 0.9), v = 1 - 0.6 * far, W = this.g.world, adze = R() < 0.5, n = 3 + Math.floor(R() * 6), gap = adze ? rr(0.7, 1.1) : rr(0.35, 0.55);
+      for (let i = 0; i < n; i++) {
+        const ti = t + i * gap * rr(0.9, 1.12);
+        this.nz({ t: ti, type: 'bandpass', f: adze ? rr(600, 900) : rr(1400, 2200), q: 2, v: 0.05 * v, a: 0.001, d: 0.06, pan, grp: W, rv: 0.4 + 0.4 * far, ec: 0.5 });
+        this.thump(adze ? rr(110, 150) : rr(200, 260), 0.035 * v, 0.08, 0.6, ti, W, 0.3 + 0.4 * far);
+        if (!adze && R() < 0.5) this.ping(rr(2400, 3200), 0.006 * v, 0.12, pan, ti + 0.005, W, 0.4 + 0.4 * far);
+      }
+      this.busy(t + n * gap);
     }
 
     crack() {

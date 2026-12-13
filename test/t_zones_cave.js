@@ -6,7 +6,7 @@
 // usage: node test/t_zones_cave.js   FULL=1
 const path = require('path');
 require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'zones', 'zones_town', 'zones_cave', 'zones_hill', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_town', 'zones_cave', 'zones_hill', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, HG = PA.HaarGraph, FULL = !!process.env.FULL;
 const ISLANDS = FULL ? Array.from({ length: 50 }, (_, i) => i + 1) : [1013, 7, 1], DRAWS = FULL ? 1 : 6;
 let fails = 0;

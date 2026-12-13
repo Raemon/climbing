@@ -764,7 +764,7 @@
       this.slices = this.tower.slices();
       this.chunks = new Map();
       this.lo = 1e9; this.hi = -1e9;
-      this.place = (T.era === 'R' && PA.PLACES.h_R_tower) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
+      this.place = ((T.era === 'R' || T.era === 'S') && PA.PLACES['h_' + T.era + '_tower']) || PA.PLACES.h_tower || PA.PLACES[T.summitPlace || 'summit'];
     }
     wanted(x, y, z) {
       const B = this.tower.bounds, out = [];
@@ -837,7 +837,8 @@
   // the Iron colours of what the tower is made of (§10)
   Tower.COLORS = { brick: 0x9b5b46, soot: 0x4a3a33, plate: 0x2d2e31, oxide: 0x7d4535, yellow: 0xb39a55, iron: 0x3b3936, bronze: 0x6f917a, strake: 0x6e3330, glass: 0xe4e8f2, stone: 0x7c7a74, lit: 0xf0c868 };
   Tower.COLORS_R = Object.assign({}, Tower.COLORS, { brick: 0x8e6452, soot: 0x4e4a40, plate: 0x5a3b2c, oxide: 0x8a4a2e, yellow: 0x9a7a4a, iron: 0x4a3a30, bronze: 0x5f8a74, glass: 0x2a3034, stone: 0x86827a });
-  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : Tower.COLORS);
+  Tower.COLORS_S = Object.assign({}, Tower.COLORS, { brick: 0xcfc6b2, soot: 0x8a8476, plate: 0x4e4236, oxide: 0x8a4a32, yellow: 0xb0925e, iron: 0x4a3e32, bronze: 0xa07a3c, strake: 0x6e3a30, glass: 0xffd890, stone: 0xa49e90 });
+  Tower.colors = (era) => (era === 'R' ? Tower.COLORS_R : era === 'S' ? Tower.COLORS_S : Tower.COLORS);
   Tower.BANDS = BANDS; Tower.SECTIONS = SECTIONS; Tower.CHUNK = CHUNK; Tower.GRIP = GRIP; Tower.PITCH = PITCH; Tower.DIRS = DIRS;
   PA.Tower = Tower;
   PA.TowerStreamer = TowerStreamer;

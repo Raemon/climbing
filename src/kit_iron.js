@@ -51,11 +51,11 @@
     c(s0, s1, t0, t1, y0, y1, m, slab) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push(Object.assign({ k: 'c', s0, s1, t0, t1, y0, y1, m: m || 'plate' }, slab ? { slab } : {}, this.tag ? { tag: this.tag } : {})); }
     a(s0, s1, t0, t1, y0, y1) { this.grid(s0, s1, t0, t1, y0, y1); s0 = sn(s0); s1 = sn(s1); t0 = sn(t0); t1 = sn(t1); y0 = qy(y0); y1 = qy(y1); if (s1 > s0 && t1 > t0 && y1 > y0) this.boxes.push({ k: 'a', s0, s1, t0, t1, y0, y1 }); }
     t(s0, s1, t0, t1, y0, y1, kind) { this.boxes.push({ k: 't', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'rung' }); }
-    x(s0, s1, t0, t1, y0, y1, kind, sides, m) { this.boxes.push(Object.assign({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }, m ? { m } : {})); }
+    x(s0, s1, t0, t1, y0, y1, kind, sides, m) { this.boxes.push(Object.assign({ k: 'x', s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1), y0, y1, kind: kind || 'beam', sides }, m ? { m } : {}, this.tag ? { tag: this.tag } : {})); }
     // to be seen only: p, q as [s, y, t]
-    pole(p, q, r, m) { this.parts.push({ k: 'pole', p, q, r: r || 0.04, m: m || 'iron' }); }
+    pole(p, q, r, m) { this.parts.push(Object.assign({ k: 'pole', p, q, r: r || 0.04, m: m || 'iron' }, this.tag ? { tag: this.tag } : {})); }
     pbox(s0, s1, t0, t1, y0, y1, m) { this.parts.push({ k: 'box', s0, s1, t0, t1, y0, y1, m: m || 'iron' }); }
-    lamp(s, y, t, light) { this.lamps.push({ s, y, t, light: light || 'arc' }); }
+    lamp(s, y, t, light) { this.lamps.push(Object.assign({ s, y, t, light: light || 'arc' }, this.tag ? { tag: this.tag } : {})); }
     // the roles
     role(type, o) { const R = Object.assign({ type }, o); this.roles.push(R); return R; }
     top(s0, s1, t0, t1, y, o) { return this.role('top', Object.assign({ s0, s1, t0, t1, y, y1: y, verbs: ['H', 'LJ'] }, o)); }
@@ -151,7 +151,8 @@
   // a box of a deckhouse or cabin: its roof a top and its faces lips from the deck it stands on
   function house(b, s0, s1, t0, t1, y0, h, o) {
     o = o || {};
-    const m = o.m || 'pale', y1 = qy(y0 + h);
+    const m = o.m || 'pale', y1 = qy(y0 + h), tg = b.tag;
+    b.tag = o.tag || 'house';
     b.c(s0, s1, t0, t1, y0, y1, m);
     if (o.windows !== false) {
       const wy = y0 + 1.25;
@@ -160,6 +161,7 @@
       glaze(b, 't', t1, 1, s0 + 0.5, s1 - 1, wy, Math.min(wy + 0.5, y1 - 0.5), { ds: 1.5 });
       if (o.door !== false) b.c(s0 + 0.5, s0 + 1.5, t1 - XZ, t1, y0, y0 + 2, 'black');
     }
+    b.tag = tg;
     const tp = b.top(s0, s1, t0, t1, y1, { rest: s1 - s0 >= 3.9 && t1 - t0 >= 3.9, verbs: ['H', 'LJ', 'rest'] });
     const base = o.base === undefined ? y0 : o.base;
     for (const [axis, e, n, lo, hi] of [['s', s1, 1, t0, t1], ['s', s0, -1, t0, t1], ['t', t0, -1, s0, s1], ['t', t1, 1, s0, s1]]) if (!(o.skip || []).includes(axis + n)) b.lip(axis, e, n, lo, hi, y1, base);
@@ -174,22 +176,27 @@
   }
   // a funnel: an oval of cells, its top a perch, a dark band at the head
   function funnel(b, sc, tc, y0, h, len, wd, m) {
-    const y1 = qy(y0 + h), hs = fl(len / 2), ht = fl(wd / 2);
+    const y1 = qy(y0 + h), hs = fl(len / 2), ht = fl(wd / 2), tg = b.tag;
+    b.tag = 'funnel';
     for (let s = -hs; s < hs - 1e-6; s += XZ) {
       const u = (s + XZ / 2) / hs, w = Math.max(XZ, fl(ht * Math.sqrt(Math.max(0, 1 - u * u)) + 0.25));
       b.c(sc + s, sc + s + XZ, tc - w, tc + w, y0, y1 - 0.75, m || 'oxblood');
       b.c(sc + s, sc + s + XZ, tc - w, tc + w, y1 - 0.75, y1, 'black');
     }
+    b.tag = tg;
     b.top(sc - hs, sc + hs, tc - ht - 0.5, tc + ht + 0.5, y1, { verbs: ['perch'] });
     if (len >= 3) for (const k of [-1, 1]) b.wall('t', tc + k * ht, k, sc - hs * 0.5, sc + hs * 0.5, y0, y1, { verbs: ['WR'] });
     return y1;
   }
   // a mast: a column of cells up from a deck, its head out of reach, with a crosstree and stays to be seen
   function mast(b, s, t, y0, h, stays) {
+    const tg = b.tag;
+    b.tag = 'mast';
     b.x(s + 0.05, s + 0.45, t + 0.05, t + 0.45, y0, y0 + h, 'post', 0);
     const top = y0 + h, cs = s + 0.25, ct = t + 0.25;
     b.pole([cs, top - 1.5, ct - 1.25], [cs, top - 1.5, ct + 1.25], 0.05, 'iron');
     for (const [ps, pt, py] of stays || []) b.pole([cs, top - 0.2, ct], [ps, py, pt], 0.02, 'rope');
+    b.tag = tg;
     return top;
   }
   // welded rungs up a hull's side out of the sea (exits), every 8 m or less along it
@@ -304,10 +311,10 @@
       const dY = H.deckAt(at + hl / 2), h = qy(P.house || r.range(2.25, 2.5));
       house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY });
       const whY = qy(dY + h);
-      house(b, at + hl - 2, at + hl - 0.5, -1, 1, whY, 2, { m: 'pale', door: false });
+      house(b, at + hl - 2, at + hl - 0.5, -1, 1, whY, 2, { m: 'pale', door: false, tag: 'wheel' });
       if (hl - 2 >= 1.5) funnel(b, sn(at + (hl - 2) / 2), 0, whY, qy(r.range(1.75, 2.25)), Math.min(2, hl - 2), 1.5, P.fm || r.pick(['oxblood', 'black', 'yellow']));
       mast(b, at + hl - 1.5, 0, whY + 2, 3, [[L, 0.25, H.top], [0.5, 0.25, H.top]]);
-      b.lamp(at + hl - 1.25, whY + 5.2, 0.25, 'riding');
+      b.tag = 'mast'; b.lamp(at + hl - 1.25, whY + 5.2, 0.25, 'riding'); b.tag = null;
     }
     // the towing hook on its arch aft, tyres down her sides
     const ty = H.deckAt(L * 0.12);
@@ -336,7 +343,7 @@
     if (P.rails) rails(b, H, G, 0, 0.6);
     house(b, dh0, dh1, -hw + 1, hw - 1, dY, dh, { m: 'pale', base: dY });
     const whY = qy(dY + dh), wh = qy(r.range(2, 2.25));
-    house(b, dh1 - 2, dh1 - 0.5, -1, 1, whY, wh, { m: 'pale', door: false });
+    house(b, dh1 - 2, dh1 - 0.5, -1, 1, whY, wh, { m: 'pale', door: false, tag: 'wheel' });
     funnel(b, dh0 + 1, 0, whY, qy(r.range(4.5, 5.5)), 1, 1, P.fm || r.pick(['oxblood', 'black', 'yellow']));
     // hatches in the well deck: coamings to vault
     const well0 = dh1 + 1, well1 = fcS - 1, nh = well1 - well0 > 10 ? 2 : 1, hc = qy(r.range(0.75, 1.25));
@@ -638,6 +645,7 @@
     const tiers = [[m0, m1, -hw + 1, hw - 1], [m0 + 1, m1 - 1, -hw + 1.5, hw - 1.5], [m1 - 4.5, m1 - 1.5, -hw + 1.5, hw - 1.5]];
     let y = dY;
     const ys = [];
+    b.tag = 'house';
     tiers.forEach(([a, z, t0, t1], k) => {
       const base = y, h = 2.5;
       b.c(a, z, t0, t1, y, y + h, 'pale');
@@ -660,13 +668,16 @@
     b.top(bz - 1.5, bz, -hw, hw, by, { verbs: ['H', 'LJ'] });
     // the funnel aft of the bridge, the masts, derricks stowed
     const fa = m0 + 1.5, fz = m1 - 5, flen = Math.min(5, fz - fa);
+    b.tag = null;
     funnel(b, sn((fa + fz) / 2), 0, ys[1], qy(r.range(3, 4)), flen, 2.5, 'oxblood');
     // a mast at each end of the superstructure, its derricks over the hatches; hatches down the decks fore and aft,
     // their coamings to vault
     for (const [ms, h, dir] of [[m1 + 0.5, 10, 1], [m0 - 1.5, 9, -1]]) {
       const my = H.deckAt(ms + 0.25), top = mast(b, ms, 0, my, h, [[dir > 0 ? L : 0.5, 0.25, H.top + 1], [ms, -hw + 0.5, my + 0.5], [ms, hw - 0.5, my + 0.5]]);
+      b.tag = 'mast';
       for (const k of [-1, 1]) b.pole([ms + 0.25, my + 1, 0.25], [ms + dir * 5, my + 3.5, 0.25 + k * 0.6], 0.06, 'yellow');
       b.lamp(ms + 0.25, top + 0.2, 0.25, 'riding');
+      b.tag = null;
     }
     const hatches = [];
     for (const [a0, z0] of [[m1 + 1.5, fcS - 1], [pp + 1, m0 - 2]]) {
@@ -1828,6 +1839,6 @@
     H.kit = placed;
   }
 
-  const KitIron = { build, frame, bits, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
+  const KitIron = { build, frame, bits, drafts, draftsG, world, instance, silhouette, anchor, ANCHOR, show, cellOf, MAT, BAND, PITCH, lipVerbs, ORDER, RANGES, kinds: K, shapes: { hull, glaze, house, round, wheel, spire, roof, slant, brace, girts }, showing: !!(root.location && /[?&]kit\b/.test(root.location.search || '')) };
   PA.KitIron = KitIron;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

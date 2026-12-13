@@ -34,7 +34,7 @@
   }
   function legSpec(leg) {
     const s = {
-      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' || era === 'R' ? FLEET : seaKit()), sides: true, shape: fleet, skip: ['Z2', 'Z3', 'Z8'],
+      id: 'line.0', place: 'line', tier: 'sea', catch: 'water', gen: 'line', difficulty: 1, keepRest: true, kit: (era) => (era === 'I' || era === 'R' ? FLEET : era === 'S' && PA.KitSail ? FLEET_S : seaKit()), sides: true, shape: fleet, skip: ['Z2', 'Z3', 'Z8'],
       crux: { type: 'P', options: leg.cruxOpts, count: 1 }, grammar: { turn: 0 }, time: [8, 150], rest: false,
       nodes: (r) => {
         const nodes = chain(r, Math.max(1, leg.n + r.int(-1, 1) - 1)), v = r.pick(leg.cruxOpts), at = r.int(Math.min(1, nodes.length), nodes.length);
@@ -67,16 +67,20 @@
     for (let t = 1.25; t < 30; t += 2.5) for (const u of [uc + t, uc - t]) if (u > 0.5 && u < L - 0.5 && !(hw >= 2 && Math.abs(Math.abs(u - uc) - hw + 0.75) < 0.6)) rungs.push(u);
     const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], rails: true, round: true, sheer: 1.5, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
-    const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
-    for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
-    for (const q of o.boxes) {
-      if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
-      const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
-      if (!A) continue;
-      if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
-      else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
-      else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
-    }
+    const fitOf = (o) => {
+      const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
+      for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
+      for (const q of o.boxes) {
+        if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
+        const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
+        if (!A) continue;
+        if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
+        else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
+        else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
+      }
+      return { hull, fit, keep };
+    };
+    const { hull, fit, keep } = fitOf(o);
     // (the kit's own ladders up her sides, each on the side of the beam it faces, moved onto the hull where it is cut short)
     const ladders = o.roles.filter((R) => R.type === 'ladder' && R.exit).map((R) => {
       const [fx, fz] = Fo.at((R.lo + R.hi) / 2, R.e), fs = Fr.s(fx, fz), sg = fs > (a + b) / 2 ? 1 : -1, sh = sg > 0 && fs > b ? b - fs : 0, mv = (A) => [A[0] + sh * Fr.d[0], A[1], A[2] + sh * Fr.d[1], A[3] + sh * Fr.d[0], A[4], A[5] + sh * Fr.d[1]];
@@ -84,7 +88,7 @@
       const F = PA.Prims.frame(Fr.at(fs + sh, Fr.t(fx, fz)), [sg * Fr.d[0], sg * Fr.d[1]]);
       return { sg, boxes, exit: { kind: 'ladder', a: F.box(0, 0.5, -0.5, 0.5, -1.3, R.top), mark: 'fender', face: { x: F.o[0], z: F.o[1], nx: F.d[0], nz: F.d[1], top: R.top } } };
     });
-    return { kind, a, b, y, hull, fit, keep, ladders, L, span: [dir * -uc, dir * (L - uc)].sort((p, q) => p - q) };
+    return { kind, a, b, y, hull, fit, keep, ladders, L, span: [dir * -uc, dir * (L - uc)].sort((p, q) => p - q), refit: (post) => fitOf(post(o)) };
   }
   function fleet(route, inputs) {
     const water = inputs.water || 0, Fr = PA.Prims.frame(inputs.o, inputs.d), groups = [];
@@ -116,7 +120,7 @@
       for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
       const p0 = g.parts[0];
       p0.m.boxes.push(...vs.flatMap((v) => v.hull));
-      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), keep: vs.flatMap((v) => v.keep) };
+      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), keep: vs.flatMap((v) => v.keep), refit: (post) => { const fs = vs.map((v) => v.refit(post)); return { cells: fs.flatMap((f) => f.fit.cells), props: fs.flatMap((f) => f.fit.props), keep: fs.flatMap((f) => f.keep) }; } };
       g.vs = vs;
     });
     // ladders up every side that faces water
@@ -137,6 +141,7 @@
     hulls(route, inputs, ['out'], (p) => p.afloat === undefined);
   }
   const FLEET = { objects: { vessel: { weight: 1, claims: (lane, i) => (lane[i].part.fleet ? { n: 1, size: 3, build: () => lane[i].part.fleet } : null) } }, dress() {} };
+  const FLEET_S = { objects: { vessel: { weight: 1, claims: (lane, i) => (lane[i].part.fleet ? { n: 1, size: 3, build: () => PA.KitSail.fleet(lane[i].part.fleet) } : null) } }, dress() {} };
 
   // ------------------------------------------------------------------ the Guard
   // a hulk moored across the end of the line, its deck a climb up from the approach: up its welded rungs, a kick onto
@@ -365,7 +370,7 @@
       props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 2.6, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 2.6, uz], 0.06, 'iron'), pole([-ux, 2.6, -uz], [ux, 2.6, uz], 0.06, 'iron'),
         { k: 'rock', a: [-0.32, 1.85, -0.32], b: [0.32, 2.55, 0.32], m: 'clay' }, pole([0, 1.9, 0], [0, 0.9, 0], 0.015, 'rope')] });
     }
-    for (const p of parts) if (p.fleet) props.push(...p.fleet.keep);
+    for (const p of parts) if (p.fleet) props.push(...(p.fleet.sail || p.fleet).keep);
     res.props = (res.props || []).concat(props);
     return res;
   }
@@ -423,7 +428,7 @@
     }
     // the order the ways on are made in: the middle one first, those beside it kept clear of it
     get order() { return this.options.slice().sort((p, q) => Math.abs(p.side) - Math.abs(q.side)); }
-    dress(res, spec, inputs) { res.args = [spec, inputs]; for (const q of [res.report, res.greyReport]) if (q) q.G = q.W = null; return this.era === 'I' ? skin(res, res.spec.place) : this.era === 'R' ? PA.KitRuin.reskin(skin(res, res.spec.place)) : res; }
+    dress(res, spec, inputs) { res.args = [spec, inputs]; for (const q of [res.report, res.greyReport]) if (q) q.G = q.W = null; return this.era === 'I' ? skin(res, res.spec.place) : this.era === 'R' ? PA.KitRuin.reskin(skin(res, res.spec.place)) : this.era === 'S' && PA.KitSail ? PA.KitSail.reskin(skin(res, res.spec.place)) : res; }
     dir(sign) { return [sign * this.F.a[0], sign * this.F.a[1]]; }
     across(sign) { return [sign * this.F.b[0], sign * this.F.b[1]]; }
     get pierStart() { const [x, z] = this.F.at(AT.pier + 2, 0); return { x, z, y: 2.5 }; }

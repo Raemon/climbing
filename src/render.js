@@ -173,7 +173,7 @@
   // a material cell's colour (linear) and shading kind, by cell value
   let MC = null, MERA = null;
   const matCol = (v) => {
-    if (!MC) { const em = (PA.eraMats && MERA && PA.eraMats(MERA)) || {}; MC = PA.MATS.flatMap((m) => (em[m.id] || m.tones).map((t) => ({ c: LIN(PA.hex(t)), k: m.k }))); }
+    if (!MC) { const em = (PA.eraMats && MERA && PA.eraMats(MERA)) || {}, ek = (m, i) => (PA.eraK && MERA ? PA.eraK(MERA, m.id, i) : null); MC = PA.MATS.flatMap((m) => (em[m.id] || m.tones).map((t, i) => ({ c: LIN(PA.hex(t)), k: ek(m, i) === null ? m.k : ek(m, i) }))); }
     return MC[v - 12] || MC[0];
   };
 
@@ -1158,6 +1158,7 @@
           case 'iron': return [0.05, 0.045, 0.04];
           case 'clay': return LIN(PA.hex(0xa0603a));
           case 'bone': return LIN(PA.hex(0xd8ceb2));
+          case 'canvas': return LIN(PA.hex([0xe6dcc4, 0xddd2b8, 0xece4d0][i % 3]));
           case 'rope': return LIN(PA.hex(0x9a8660));
           case 'ash': return [0.11, 0.105, 0.1];
           case 'char': return [0.03, 0.026, 0.022];

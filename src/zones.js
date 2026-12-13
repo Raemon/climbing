@@ -17,12 +17,14 @@
   function kit(era) {
     if (!kits[era] && era === 'I' && PA.KitIron) kits.I = C.iron(PA.KitIron);
     if (!kits[era] && era === 'R' && PA.KitRuin && kit('I') !== kits.G) kits.R = PA.KitRuin.wrap(kits.I);
+    if (!kits[era] && era === 'S' && PA.KitSail && kit('I') !== kits.G) kits.S = PA.KitSail.wrap(C.iron(PA.KitSail));
     return kits[era] || kits.G;
   }
   // a place's own kit in an era (spec.kit(era) or spec.kits[era]); in Ruin, its Iron kit come down where it has none of its own
   function kitOf(spec, era) {
     const own = (e) => (spec.kit && spec.kit(e)) || (spec.kits && spec.kits[e]);
-    if (era === 'R' && PA.KitRuin) { const k = own('R') || own('I'); if (k) return PA.KitRuin.wrap(k, spec.id); }
+    const W = era === 'R' ? PA.KitRuin : era === 'S' ? PA.KitSail : null;
+    if (W) { const k = own(era) || own('I'); if (k) return W.wrap(k, spec.id); }
     return own(era) || kit(era);
   }
 
