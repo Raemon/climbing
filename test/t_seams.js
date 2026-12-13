@@ -28,7 +28,14 @@ for (const seed of SEEDS) {
     for (const R of by.get(Math.floor(x / SITE) + ',' + Math.floor(z / SITE)) || []) { const b = R.bb; if (i < b.i0 || i > b.i1 || j < b.j0 || j > b.j1 || k < b.k0 || k > b.k1) continue; const o = R.occ[((k - b.k0) * (b.j1 - b.j0 + 1) + j - b.j0) * (b.i1 - b.i0 + 1) + i - b.i0]; if (o) v = o; }
     return v >= 4 || v === 1 ? true : v === 2 ? false : (k + 0.5) * YL < T.height((i + 0.5) * XZ, (j + 0.5) * XZ);
   };
-  const stands = (p) => { let k = Math.floor((p[1] + 0.75) / YL); while (k * YL >= p[1] - 0.75 && !solid(p[0], k, p[2])) k--; if (k * YL < p[1] - 0.75) return false; for (let u = k + 1; u <= k + 8; u++) if (solid(p[0], u, p[2])) return false; return true; };
+  // (over every cell a column 2 cm wide at p touches, as the world is queried there)
+  const stands = (p) => {
+    const cols = [];
+    for (const x of new Set([p[0] - 0.01, p[0] + 0.01].map((v) => (Math.floor(v / XZ) + 0.5) * XZ))) for (const z of new Set([p[2] - 0.01, p[2] + 0.01].map((v) => (Math.floor(v / XZ) + 0.5) * XZ))) cols.push([x, z]);
+    let top = -Infinity;
+    for (const [x, z] of cols) for (let k = Math.floor((p[1] + 0.75) / YL) - 1; k * YL >= p[1] - 1; k--) if (solid(x, k, z)) { top = Math.max(top, k + 1); break; }
+    return top > -Infinity && cols.every(([x, z]) => { for (let u = top; u < top + 8; u++) if (solid(x, u, z)) return false; return true; });
+  };
   // the ends: each place's way in and out (its walk off the top where it has one), the Fold's yard
   const P3 = (p) => [p[0], p[1], p[2]], end = (q) => ({ in: P3(q.inst.ports.in), out: q.walkOff ? [q.walkOff.x, q.walkOff.y, q.walkOff.z] : P3(q.inst.ports.outs[0]) });
   const ends = new Map([...town.res, ...hill.res].map((q) => [q.place.id, end(q)]));

@@ -233,7 +233,7 @@
         f.shed = clear([1, 0]) >= 14 ? [1, 0] : [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((a, d) => (clear(d) > clear(a) ? d : a));
         buildFold(B, T, f, r);
       }
-      B.avoid = LS.flatMap((L) => ((L.plan || L).solids || []).map((q) => q.a).concat(L.plinths || []));
+      B.avoid = (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => q.a).concat(L.plinths || []));
       for (const q of res) { dress(B, q, LOOK[q.place.place], g); q.story = story(B, q, g); }
       if (B.ruin) { B.keep(res); res.forEach((q, n) => PA.KitRuin.overgrow((p) => B.prop(p), q.route, PA.hashInt(T.seed, 0x714 + n))); }
       const kits = LS.flatMap((L) => ZT().dressLand(B, L)), ways = yield* seams(H, T, res, f);

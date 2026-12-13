@@ -908,7 +908,7 @@
       yield 'cave';
       const sp = ps.find((p) => p.place === 'scree'), scr = sp ? scree(B, H, Math.max(-W - 30, Math.min(W + 30, sp.lane)), r) : null;
       const fab = yield* fabric(H, B, res, LS, r, yard ? [yard.a] : []);
-      B.avoid = LS.flatMap((L) => ((L.plan || L).solids || []).map((q) => q.a).concat(L.plinths || []));
+      B.avoid = (T.landmarks || []).filter((L) => !L.high).flatMap((L) => ((L.plan || L).solids || []).map((q) => q.a).concat(L.plinths || []));
       for (const q of res) dressRoute(B, H, q);
       if (B.ruin) res.forEach((q, n) => PA.KitRuin.overgrow((p) => B.prop(p), q.route, PA.hashInt(T.seed, 0x70e4 + n)));
       const kits = LS.flatMap((L) => dressLand(B, L));
