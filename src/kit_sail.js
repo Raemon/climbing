@@ -9,7 +9,7 @@
   const oil = (L) => (L.light === 'tended' ? L : Object.assign({}, L, { light: 'oil' }));
   // what a run's lights and smoke come to: lamps lit with oil, no steam or works' smoke (a hearth's thin smoke kept)
   const calm = (p) => (p.type === 'lamp' ? oil(p) : p.type === 'smoke' && (p.w || 0.6) > 0.4 ? null : p);
-  const HOMES = new Set(['warehouse', 'tenement', 'cabin', 'shed', 'nave']);
+  const HOMES = new Set(['tenement', 'cabin', 'shed', 'nave']);
   const MASTS = { lighter: 1, tug: 2, coaster: 2, ship: 3 };
 
   // ------------------------------------------------------------ the rig: masts, yards, sails, stays and a bowsprit
@@ -197,8 +197,9 @@
     headgear: { kind: 'whim', P: { H: 15 }, fit: { H: [1, 'y'] } },
     'mill-chimney': { kind: 'windmill', P: { H: 18 }, fit: { H: [1, 'y'] } },
     drum: { kind: 'windmill', P: { H: 10, R: 3 } },
+    'water-tower': { kind: 'windmill', P: { H: 14, R: 3 }, fit: { H: [1, 'y'] } },
   };
-  const SWAP = { hammerhead: 'cranetower', gantry: 'staithe', steamcrane: 'derrick', headframe: 'whim', windinghouse: 'windmill', chimney: 'windmill' };
+  const SWAP = { hammerhead: 'cranetower', gantry: 'staithe', steamcrane: 'derrick', headframe: 'whim', windinghouse: 'windmill', chimney: 'windmill', watertower: 'windmill' };
   const COUNT = new Set(['bays', 'lifts', 'n']);
   function build(kind, seed, P, want, prof) { return sail(KI.build(prof === 'mark' && SWAP[kind] ? SWAP[kind] : kind, seed, P, want)); }
   function anchor(plannerKind, seed, size) {
