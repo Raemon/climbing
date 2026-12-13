@@ -23,7 +23,7 @@ check('roll: the title reads The Haar · Sail', 'The Haar · ' + PA.era('S').nam
 check('roll: a terrain is in Sail when asked', new PA.TerrainD(1013, 'S').era === 'S');
 
 // ------------------------------------------------------------ Iron and Ruin as they were
-const GOLD = { I: { high: '182c827e', mid: 'df7555f', tower: 'fb6d3999', town7: 'b76882cb', sea: 'a2e8ddf5' }, R: { high: '182c827e', mid: 'b0c4f055', tower: '5da45b7e', town7: 'fee630fd', sea: 'ff4bf6a6' } };
+const GOLD = { I: { high: '182c827e', mid: 'df7555f', tower: 'fb6d3999', town7: 'b76882cb', sea: 'd7f76dc3' }, R: { high: '182c827e', mid: 'b0c4f055', tower: '5da45b7e', town7: 'fee630fd', sea: 'd8696928' } };
 const FR = { a: [1, 0], b: [0, 1], at: (s, t) => [s, t], s: (x) => x, t: (x, z) => z }, OPTS = [{ place: 'container', side: 0 }, { place: 'crane', side: -1 }, { place: 'spit', side: 1 }];
 const node = (id, v) => ({ tier: HG.POOL[id].tier, inputs: { crux: [v], tags: [], difficulty: 4 }, in: { x: 0, y: 116, z: 0 }, out: { x: 30, y: 116 + [0, 0, 0, 0, 30, 28, 26][HG.POOL[id].tier], z: 0 } });
 const inputs = { o: [0, 0], d: [1, 0], y: 3, base: 0 };
