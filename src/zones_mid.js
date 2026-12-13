@@ -466,7 +466,9 @@
     const inst = { boxes: boxes.concat(col.map((b) => ({ a: b.slice(0, 6), kind: 'solid', role: 'gauge', v: cel(b[6]) }))), extras: [], water: null, moves: [], crux: [], lethal: 0, tags: [], ports: { in: [o[0] - W - 4, y - 2, o[1]], outs }, exits: [], spec: { rest: { min: [6, 6] } } };
     const report = PA.ZCheck.check(inst, { only: ['Z1', 'Z4', 'Z5'] });
     const props = [{ type: 'lamp', x: o[0] - 2.5, y: y + 2.4, z: o[1] + 2.5, s: 1.6, light: 'tended' }, { type: 'bits', x: o[0] - 2.5, y, z: o[1] + 2.5, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.4, 0], r: 0.06, m: 'iron' }], settle: false }];
-    return { id: 'gauge', inst, report, props, h, W, D, o, y };
+    const G = { id: 'gauge', inst, report, props, h, W, D, o, y };
+    if (opts.era === 'R' && PA.KitRuin) { PA.KitRuin.crack(G); G.report = PA.ZCheck.check(inst, { only: ['Z1', 'Z4', 'Z5'] }); }
+    return G;
   }
 
   // ------------------------------------------------------------------ far landmarks
@@ -615,7 +617,7 @@
   }
   function placeGauge(T, H) {
     const g = T.graph.nodes.gauge.at, y = sy(T.height(g.x, g.z));
-    H = H || gauge(T.seed, { o: [sn(g.x), sn(g.z)], y });
+    H = H || gauge(T.seed, { o: [sn(g.x), sn(g.z)], y, era: T.era });
     const S = drafts(T, PA.hashInt(T.seed, 0x6a));
     S.box(H.o[0] - H.W - 3, H.o[0] + H.W + 3, y, y + 12, H.o[1] - H.D - 3, H.o[1] + H.D + 3, (D, x0, x1, z0, z1) => D.open(x0, x1, y, y + 12, z0, z1));
     const pcs = S.done(), Z = drafts(T, PA.hashInt(T.seed, 0x6b));
@@ -744,7 +746,7 @@
     const t0 = Date.now(), G = T.graph, ns = mids(G), ground = height, zones = new Map(), pieces = [], ways = [], H = T.harbour;
     const fo = T.fold || G.nodes.fold.at, ga = G.nodes.gauge.at, gy = sy(T.height(ga.x, ga.z));
     yield 'gauge';
-    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.iter(hj) : null;
+    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy, era: T.era }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.iter(hj) : null;
     yield 'gauge';
     let cut = [];
     const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))]; return es.find((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])) || es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];

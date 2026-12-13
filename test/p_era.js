@@ -4,15 +4,16 @@ module.exports = async (page, shot) => {
   const seed = +process.env.SEED || 1013, era = process.env.ERA || 'I';
   await page.evaluate(([seed, era]) => { PA.debug.run(seed, undefined, era); PA.debug.settle(); PA.debug.step(5); }, [seed, era]);
   const V = await page.evaluate(() => {
+    const Q = PA.game.region.zones; while (Q.busy()) Q.step(1e9);
     const T = PA.game.region.T, H = T.harbour, F = H.F, S = H.sea.finish(), P = (s, t, y) => { const [x, z] = F.at(s, t); return [x, y, z]; }, v = {};
-    const dk = S.deck, q = H.zones.get('town'), w = q.res[0], mid = H.zones.get('mid'), M = mid && [...mid.zones.values()][0], hi = T.high && [...T.high.zones.values()][0], tw = PA.game.region.tower;
+    const dk = S.deck, q = H.zones.get('town'), w = q.res[0], mid = H.zones.get('mid'), M = mid && ([...mid.zones.values()].find((z) => z.kind === 'chute' || z.kind === 'gardens') || [...mid.zones.values()][0]), hi = T.high && [...T.high.zones.values()][0], tw = PA.game.region.tower;
     v.line = [P(-150, 7, 7), P(-110, 0, 3)];
     v.guard = [[dk.c[0] - F.a[0] * 2, dk.y + 1.7, dk.c[1] - F.a[1] * 2], P(-10, 0, 8)];
     v.quay = [P(-14, 6, 6), P(20, 0, 12)];
     v.town = [[w.inst.ports.in[0] - F.a[0] * 8 + F.b[0] * 8, w.inst.ports.in[1] + 9, w.inst.ports.in[2] - F.a[1] * 8 + F.b[1] * 8], w.inst.ports.outs[0]];
     if (M) { const a = M.in.p, b = M.out.p; v.mid = [[a[0] - (b[0] - a[0]) * 0.3 + 6, Math.max(a[1], b[1]) + 9, a[2] - (b[2] - a[2]) * 0.3 + 6], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]]; }
     if (hi) { const a = hi.inst.ports.in, b = hi.inst.ports.outs[0]; v.high = [[a[0] - (b[0] - a[0]) * 0.3 + 6, Math.max(a[1], b[1]) + 8, a[2] - (b[2] - a[2]) * 0.3 + 6], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]]; }
-    if (tw) { const f = tw.foot; v.tower = [[f.x + 26, f.y + 8, f.z + 26], [f.x, f.y + 22, f.z]]; }
+    if (tw) { const f = tw.foot, t = tw.tower; v.tower = [[f.x + 26, f.y + 8, f.z + 26], [f.x, f.y + 22, f.z]]; v.towerfoot = [[t.x + 17, t.y + 2.5, t.z + 13], [t.x, t.y + 12, t.z]]; }
     return v;
   });
   for (const [name, [e, t]] of Object.entries(V)) {

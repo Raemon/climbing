@@ -446,6 +446,24 @@
         b.y1 = c;
         return true;
       });
+      // (and below, its face gone to holes: the windows empty, courses fallen out, soot up it; a balcony hanging off it, ivy)
+      const X = this.x, Z = this.z, Y = this.y, out = (b) => Math.max(Math.abs(b.x0 - X), Math.abs(b.x1 - X), Math.abs(b.z0 - Z), Math.abs(b.z1 - Z));
+      const ash = this.boxes.filter((b) => b.role === 'body' && b.sec < 2 && b.kind === 'ashlar'), SB = Math.max(...ash.map(out)), edge = ash.filter((b) => out(b) > SB - 0.05);
+      const r = new PA.RNG(salt), cut = (b, y0, y1) => { const i = this.boxes.indexOf(b); if (i < 0) return; const lo = Object.assign({}, b, { y1: y0 }), hi = Object.assign({}, b, { y0: y1 }); this.boxes.splice(i, 1, ...[lo, hi].filter((q) => q.y1 - q.y0 >= 0.25)); };
+      for (const w of this.boxes.filter((b) => b.role === 'body' && b.sec < 2 && b.kind === 'plate' && b.mat === 'plate' && b.y1 - b.y0 > 2)) {
+        this.boxes.splice(this.boxes.indexOf(w), 1);
+        for (const b of edge.filter((q) => q.x0 < w.x1 && q.x1 > w.x0 && q.z0 < w.z1 && q.z1 > w.z0 && q.y0 < w.y1 && q.y1 > w.y0)) cut(b, Math.max(b.y0, w.y0), Math.min(b.y1, w.y1));
+      }
+      for (const b of edge) {
+        if (!this.boxes.includes(b)) continue;
+        if (r.next() < 0.3) b.mat = 'soot';
+        if (r.next() < 0.18 && b.y1 - b.y0 > 1.5) { const y = qy(r.range(b.y0 + 0.5, b.y1 - 1)); cut(b, y, y + 0.5); }
+      }
+      const props = [], k = r.int(0, 3), d = DIRS[k], n = [-d[1], d[0]], hy = Y + qy(r.range(9, 14)), fx = X + d[0] * (SB + 0.05), fz = Z + d[1] * (SB + 0.05);
+      props.push({ type: 'bits', x: fx, y: hy, z: fz, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [d[0] * 0.9, -0.9, d[1] * 0.9], u: [n[0], 0, n[1]], v: [d[0] * 0.55, -0.83, d[1] * 0.55], hu: 1.6, hv: 1.1, t: 0.15, m: 'dark' }, ...[-1.4, -0.5, 0.6].map((u) => ({ k: 'pole', a: [n[0] * u + d[0] * 1.6, -1.6, n[1] * u + d[1] * 1.6], b: [n[0] * u + d[0] * 2.1, -0.7, n[1] * u + d[1] * 2.1], r: 0.03, m: 'iron' })), { k: 'pole', a: [n[0] * 1.6, 0, n[1] * 1.6], b: [n[0] * 1.4 + d[0] * 1.2, -2.2, n[1] * 1.4 + d[1] * 1.2], r: 0.06, m: 'iron' }] });
+      for (let j = 0; j < 7; j++) { const e = DIRS[(k + j) % 4], m = [-e[1], e[0]], o = r.range(-SB + 0.5, SB - 0.5); PA.KitRuin.ivy((p) => props.push(p), X + e[0] * (SB + 0.04) + m[0] * o, Y + qy(r.range(3, 16)), Z + e[1] * (SB + 0.04) + m[1] * o, e, r.range(2.5, 6), r.int(0, 1e6)); }
+      for (let j = 0; j < 6; j++) { const e = DIRS[j % 4], m = [-e[1], e[0]], o = r.range(-SB, SB); PA.KitRuin.weeds((p) => props.push(p), X + e[0] * (SB + 0.6) + m[0] * o, Y, Z + e[1] * (SB + 0.6) + m[1] * o, 1.4, r.int(0, 1e6)); }
+      this.props = (this.props || []).concat(props);
     }
 
     // ------------------------------------------------------------------ what the way is laid on and among

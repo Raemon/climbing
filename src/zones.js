@@ -22,7 +22,7 @@
   // a place's own kit in an era (spec.kit(era) or spec.kits[era]); in Ruin, its Iron kit come down where it has none of its own
   function kitOf(spec, era) {
     const own = (e) => (spec.kit && spec.kit(e)) || (spec.kits && spec.kits[e]);
-    if (era === 'R' && PA.KitRuin) { const r = own('R'), i = own('I'); if (i && (!r || r === i)) return PA.KitRuin.wrap(i, spec.id); }
+    if (era === 'R' && PA.KitRuin) { const k = own('R') || own('I'); if (k) return PA.KitRuin.wrap(k, spec.id); }
     return own(era) || kit(era);
   }
 
@@ -134,7 +134,7 @@
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
       r: S.dress, exits: R.inst.exits, route: R.route, mask,
-      put: (a, v) => cells.put(a, v, 'dress'),
+      put: (a, v, sl) => cells.put(a, v, 'dress', sl), water: spec.catch === 'water' ? inputs.water || 0 : null,
       prop: (p) => { const cell = [Math.floor(p.x / XZ), Math.floor(p.y / YL), Math.floor(p.z / XZ)]; if (p.decorHigh || !mask.reserved(cell[0], cell[1], cell[2])) props.push(Object.assign({ src: 'dress' }, p)); },
       // (what goes round the mask: only a careless dresser does this)
       raw: (b) => raw.push(Object.assign({ src: 'dress:raw' }, b)),

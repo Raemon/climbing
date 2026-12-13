@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const PA = root.PA, XZ = 0.5, YL = 0.25;
-  const qy = (v) => Math.round(v / YL) * YL;
+  const qy = (v) => Math.round(v / YL) * YL, sn = (v) => Math.round(v / XZ) * XZ;
   const h01 = (x, z, s) => (PA.hashInt(PA.hashInt(x | 0, z | 0), s) >>> 0) / 4294967296;
   const sm = (t) => t * t * (3 - 2 * t);
   // value noise over cells of c metres
@@ -118,7 +118,7 @@
     const gw = green === undefined ? 0.45 : green;
     let n = 0;
     for (const p of route.parts) for (const b of p.m.boxes) {
-      if (b.kind === 'thin') continue;
+      if (b.kind === 'thin' || b.role === 'floor' || b.role === 'ground' || n > 60) continue;
       const a = b.a, w = a[3] - a[0], d = a[5] - a[2];
       if (w < 1 || d < 1) continue;
       const s = PA.hashInt(salt, n++);
@@ -134,17 +134,20 @@
     const h = m.b[1], s = h * r.range(0.3, 0.55), a = r.range(0, 6.283), l = h - s, dx = Math.cos(a) * l * 0.95, dz = Math.sin(a) * l * 0.95;
     return Object.assign({}, p, { parts: [{ k: 'pole', a: [0, 0, 0], b: [0.03, s, 0], r: 0.09, m: 'iron' }, { k: 'pole', a: [Math.cos(a) * 0.3, 0.15, Math.sin(a) * 0.3], b: [dx, -0.2 + r.range(0, 0.6), dz], r: 0.08, m: 'iron' }] });
   }
-  // hulks gone down beside the line: a bow or a stern standing out of the water, listing, a funnel off one of them
-  function wrecks(prop, route, r) {
-    const tops = route.parts.filter((p) => p.kind === 'move' && p.m.landing.y < 7);
-    for (let n = 0; n < tops.length; n += 3 + r.int(0, 2)) {
-      const p = tops[n], L = p.m.landing, F = p.F || p.m.F, side = r.sign(), off = (L.w || 4) / 2 + r.range(9, 15), [x, z] = F.at((L.s0 + L.s1) / 2, (L.t || 0) + side * off);
-      const d = [F.d[0], 0, F.d[1]], n3 = [-F.d[1] * side, 0, F.d[0] * side], tilt = r.range(0.3, 0.7), len = r.range(5, 9), ht = r.range(2.5, 5);
-      const up = [n3[0] * Math.sin(tilt), Math.cos(tilt), n3[2] * Math.sin(tilt)], m = r.next() < 0.5 ? 'dark' : 'ash';
-      const parts = [{ k: 'sheet', c: [up[0] * ht / 2, up[1] * ht / 2 - 0.6, up[2] * ht / 2], u: d, v: up, hu: len / 2, hv: ht / 2, t: 0.35, m }];
-      parts.push({ k: 'sheet', c: [up[0] * ht * 0.4 + n3[0] * 1.2, up[1] * ht * 0.4 - 0.6, up[2] * ht * 0.4 + n3[2] * 1.2], u: d, v: n3, hu: len / 2 - 0.5, hv: 1.2, t: 0.2, m: 'ash' });
-      if (r.next() < 0.5) { const fx = d[0] * len * 0.2 + up[0] * ht, fz = d[2] * len * 0.2 + up[2] * ht; parts.push({ k: 'pole', a: [fx, up[1] * ht - 0.6, fz], b: [fx + up[0] * 2.5, up[1] * ht + 1.5, fz + up[2] * 2.5], r: 0.6, m: 'dark' }); }
-      prop({ type: 'bits', x, y: 0, z, settle: false, decorHigh: true, parts });
+  // hulks gone down beside the line, solid: a hull on its side, its deck a slope rising away from the line out of the
+  // water (slab, so nothing stands on it), a stump of funnel on its high side; put through the zone's mask and zcheck
+  function wrecks(ctx, r) {
+    const tops = ctx.route.parts.filter((p) => p.kind === 'move' && p.m.landing.y < 7), w0 = ctx.water || 0, hull = PA.cell ? PA.cell('plate', 5) : 4, rust = PA.cell ? PA.cell('iron', 3) : 4;
+    for (let n = 1; n < tops.length; n += 3 + r.int(0, 1)) {
+      const p = tops[n], L = p.m.landing, F = p.F || p.m.F, side = r.sign(), off = sn((L.w || 4) / 2 + r.range(10, 14)), len = sn(r.range(6, 9)), w = 4, s0 = sn((L.s0 + L.s1) / 2 - len / 2), lift = r.range(0.75, 1.25);
+      const n2 = [-side * F.n[0], -side * F.n[1]];
+      for (let k = 0; k < w / XZ; k++) {
+        const t0 = (L.t || 0) + side * (off + k * XZ), q = F.at(s0, t0), e = F.at(s0 + len - (k > 4 ? (k - 4) * XZ : 0), t0 + side * XZ), y = qy(w0 + lift + k * 0.5);
+        const a = [sn(Math.min(q[0], e[0])), w0 - 4, sn(Math.min(q[1], e[1])), sn(Math.max(q[0], e[0])), y, sn(Math.max(q[1], e[1]))];
+        if (a[3] - a[0] < XZ || a[5] - a[2] < XZ) continue;
+        ctx.put(a, k === 0 || k % 3 === 2 ? rust : hull, n2);
+      }
+      if (r.next() < 0.6) { const q = F.at(s0 + 2, (L.t || 0) + side * (off + w - 1.5)), x = sn(q[0]), z = sn(q[1]); ctx.put([x, qy(w0 + lift + 3), z, x + 1, qy(w0 + lift + 5.5), z + 1], rust, n2); }
     }
   }
 
@@ -158,6 +161,80 @@
     P.parts = parts;
   }
 
+  // ------------------------------------------------------------ each mid place's works, come down in its own way
+  const CI = (n) => PA.KitIron.cellOf(n), tall = (a) => a[4] - a[1], ring = (cx, cy, cz, R, u, v, m) => { const out = []; for (let k = 0; k < 12; k++) { const a0 = (k / 12) * 6.283, a1 = ((k + 1) / 12) * 6.283, P = (a) => [cx + (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * R, cy + (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * R, cz + (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * R]; out.push({ k: 'pole', a: P(a0), b: P(a1), r: 0.09, m }); } return out; };
+  // a sheave wheel down on the ground beside its headgear, half sunk in the weeds, a spoke or two gone
+  function wheel(prop, x, y, z, R, s) {
+    const parts = ring(0, 0.25, 0, R, [1, 0.12, 0], [0, 0.05, 1], 'iron');
+    for (let k = 0; k < 6; k++) if (h01(k, 3, s) < 0.7) { const a = (k / 6) * 6.283; parts.push({ k: 'pole', a: [0, 0.25, 0], b: [Math.cos(a) * R, 0.25 + Math.cos(a) * R * 0.12, Math.sin(a) * R], r: 0.05, m: 'iron' }); }
+    prop({ type: 'bits', x, y, z, settle: false, decorHigh: true, parts });
+  }
+  const DRESS = {
+    // the Allotments gone to scrub: hedges grown out and bushed over, the cold frames' glass gone, the terrace walls
+    // slumped into heaps of rubble at their feet
+    gardens: {
+      put(c, a, v, sl, st) {
+        if (v === CI('glass')) return;
+        if (v === (PA.cell ? PA.cell('turf', 1) : 0) && tall(a) <= 1) { c.put([a[0], a[1], a[2], a[3], a[4] + 0.75, a[5]], v, sl); c.prop({ type: 'tree', veg: 'broadleaf', x: (a[0] + a[3]) / 2, y: a[4], z: (a[2] + a[5]) / 2, s: 0.45 + st.r.range(0, 0.3), decorHigh: true }); return; }
+        c.put(a, v, sl);
+      },
+      after(c, st) {
+        for (const p of c.route.parts) for (const b of p.m.boxes) if (b.role === 'wall' && b.kind === 'solid') {
+          const a = b.a, alongX = a[3] - a[0] >= a[5] - a[2];
+          for (const e of [-1, 1]) for (let u = alongX ? a[0] : a[2]; u < (alongX ? a[3] : a[5]) - 0.5; u += 1) {
+            if (st.r.next() < 0.45) continue;
+            const h = qy(st.r.range(0.25, 0.75)), d = sn(st.r.range(0.5, 1.5)), q = alongX ? [u, a[1], e < 0 ? a[2] - d : a[5], u + 1, a[1] + h, e < 0 ? a[2] : a[5] + d] : [e < 0 ? a[0] - d : a[3], a[1], u, e < 0 ? a[0] : a[3] + d, a[1] + h, u + 1];
+            c.put(q, PA.Ruins.STONE + 3);
+          }
+        }
+        for (let k = 0; k < 10; k++) { const p = c.route.parts[st.r.int(0, c.route.parts.length - 1)], a = p.m.boxes[0] && p.m.boxes[0].a; if (a) c.prop({ type: 'tree', veg: 'broadleaf', x: a[0] - 2 - st.r.range(0, 3), y: a[1], z: a[2] - 2 - st.r.range(0, 3), s: 0.6 + st.r.range(0, 0.5), decorHigh: true }); }
+      },
+    },
+    // the Flume: its trestles leaning, some down, gaps in its trough where lengths have fallen and hang off the next
+    chute: {
+      put(c, a, v, sl, st) {
+        if (v === CI('iron') && tall(a) >= 8) { st.n++; st.leg = a; st.cut = st.n % 4 === 3; st.gap = st.n % 4 === 1; if (st.cut) { c.prop({ type: 'bits', x: a[0] + 0.25, y: a[1] + 6, z: a[2] + 0.25, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [0, 0, 0], b: [st.r.range(-3, 3), tall(a) - 7.5, st.r.range(-3, 3)], r: 0.25, m: 'iron' }] }); return; } c.put(a, v, sl); return; }
+        if ((v === CI('plate') || v === CI('rust')) && st.leg && a[1] > st.leg[1] + 8) {
+          if (st.cut || st.gap) { if (v === CI('plate') && st.gap) { const L = Math.max(a[3] - a[0], a[5] - a[2]), ax = a[3] - a[0] > a[5] - a[2]; c.prop({ type: 'bits', x: ax ? a[0] : (a[0] + a[3]) / 2, y: a[4], z: ax ? (a[2] + a[5]) / 2 : a[2], settle: false, decorHigh: true, parts: [{ k: 'sheet', c: ax ? [0.4, -L * 0.42, 0] : [0, -L * 0.42, 0.4], u: ax ? [0.2, -0.98, 0] : [0, -0.98, 0.2], v: ax ? [0, 0, 1] : [1, 0, 0], hu: L * 0.45, hv: 0.6, t: 0.2, m: 'dark' }] }); } return; }
+          if (st.r.next() < 0.3) return;
+        }
+        c.put(a, v, sl);
+      },
+      after(c, st) {
+        for (const p of c.route.crux) { const L = p.m.landing, F = p.F || p.m.F, [x, z] = F.at(L.s1 + 0.5, (L.t || 0) + (L.w || 2) / 2 + 0.6); c.prop({ type: 'bits', x, y: L.y - 0.4, z, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [F.d[0] * 0.6, -1.3, F.d[1] * 0.6], u: [F.d[0] * 0.35, -0.94, F.d[1] * 0.35], v: [F.n[0], 0, F.n[1]], hu: 1.5, hv: 0.55, t: 0.12, m: 'dark' }, { k: 'pole', a: [0, 0.2, 0], b: [F.d[0] * 0.2, -0.4, F.d[1] * 0.2], r: 0.03, m: 'iron' }] }); }
+        void st;
+      },
+    },
+    // the Rifts' headgear: its yellow gone to rust, the sheave wheel down in the weeds at its foot
+    rifts: {
+      put(c, a, v, sl, st) {
+        if (v === CI('black') && Math.abs(tall(a) - 2.25) < 0.01) { wheel((p) => c.prop(p), a[3] + 2, st.foot === undefined ? a[1] - 14 : st.foot, a[5] + 1.5, 1.2, st.r.int(0, 1e6)); return; }
+        if (v === CI('yellow')) { if (st.foot === undefined && tall(a) > 8) st.foot = a[1] + 6; c.put(a, CI('rust'), sl); return; }
+        c.put(a, v, sl);
+      },
+    },
+  };
+
+  // the Gauge's column cracked: a dark split wandering up it, its head broken off at one corner, the piece at its foot
+  function crack(G) {
+    const col = G.inst.boxes.filter((b) => b.role === 'gauge'), top = Math.max(...col.map((b) => b.a[4])), dark = PA.cell ? PA.cell('iron', 6) : 4, out = [];
+    let u = 0;
+    for (const b of G.inst.boxes) {
+      if (b.role !== 'gauge' || b.a[3] - b.a[0] < 2 - 1e-6) { out.push(b); continue; }
+      const a = b.a, y = a[1] - G.y;
+      if (a[1] >= top - 1.5 && a[1] < top) { out.push(Object.assign({}, b, { a: [a[0], a[1], a[2], a[3] - 1, a[4], a[5]] }), Object.assign({}, b, { a: [a[3] - 1, a[1], a[2] + 1, a[3], a[4], a[5]] })); continue; }
+      if (y < 1.5) { out.push(b); continue; }
+      u = Math.max(0, Math.min(3, u + (PA.hashInt(Math.round(y * 2), 0x6a0) % 3) - 1));
+      const x = a[0] + u * 0.5;
+      if (x > a[0]) out.push(Object.assign({}, b, { a: [a[0], a[1], a[2], x, a[4], a[5]] }));
+      out.push(Object.assign({}, b, { a: [x, a[1], a[2], x + 0.5, a[4], a[2] + 1], v: dark }), Object.assign({}, b, { a: [x, a[1], a[2] + 1, x + 0.5, a[4], a[5]] }));
+      if (x + 0.5 < a[3]) out.push(Object.assign({}, b, { a: [x + 0.5, a[1], a[2], a[3], a[4], a[5]] }));
+    }
+    G.inst.boxes = out;
+    G.props.push({ type: 'bits', x: G.o[0] + 2.2, y: G.y, z: G.o[1] + 1.6, settle: false, parts: [{ k: 'rock', a: [-0.5, 0, -0.5], b: [0.5, 0.9, 0.5], m: 'dark' }, { k: 'rock', a: [0.4, 0, 0.2], b: [0.9, 0.4, 0.7], m: 'dark' }] });
+    return G;
+  }
+
   // ------------------------------------------------------------ an Iron zone kit, in Ruin
   const wrapped = new WeakMap();
   function wrap(K, place) {
@@ -168,8 +245,11 @@
       objects: K.objects || {}, weight: K.weight,
       ruin: (cells, id, seed) => decay(cells, PA.hashInt(seed >>> 0, PA.hashStr(id || 'dress')), P),
       dress: (ctx) => {
-        const c = Object.assign({}, ctx, { prop: (p) => { const q = quiet(p); if (q) ctx.prop(q); } });
+        const D = DRESS[place] || {}, st = { n: 0, r: new PA.RNG(ctx.r.int(0, 0x7fffffff)) }, c = Object.assign({}, ctx, { prop: (p) => { const q = quiet(p); if (q) ctx.prop(q); } });
+        if (D.put) { const c0 = Object.assign({}, c); c.put = (a, v, sl) => D.put(c0, a, v, sl, st); }
         if (K.dress) K.dress(c);
+        if (D.after) D.after(c, st);
+        if (ctx.water !== null && ctx.water !== undefined) wrecks(c, st.r);
         overgrow(c.prop, ctx.route, ctx.r.int(0, 0x7fffffff), green);
       },
     };
@@ -186,12 +266,11 @@
     for (const b of res.inst.boxes) if (b.layer === 'route' && b.kind !== 'thin' && b.bands && r.next() < 0.55) b.bands.push([b.a[4] - YL, b.a[4], MOSS()]);
     res.props = res.props.map(quiet).filter(Boolean).map((p) => broken(p, r));
     overgrow((p) => res.props.push(p), res.route, r.int(0, 0x7fffffff));
-    wrecks((p) => res.props.push(p), res.route, r);
     if (res.spec.id === 'guard') bell(res.props);
     return res;
   }
 
-  const KitRuin = Object.assign({}, PA.KitIron, { build, anchor, ruin, decay, cutAt, bell, wrap, reskin, quiet, weeds, ivy, overgrow, vn, PROF, profOf });
+  const KitRuin = Object.assign({}, PA.KitIron, { build, anchor, ruin, decay, cutAt, bell, wheel, crack, wrap, reskin, quiet, weeds, ivy, overgrow, vn, PROF, profOf });
   PA.KitRuin = KitRuin;
   // the kit an era builds its objects from
   PA.kitOf = (era) => (era === 'R' ? KitRuin : PA.KitIron);
