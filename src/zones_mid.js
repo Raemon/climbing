@@ -726,9 +726,10 @@
         // (but not where what is left of the way is only enough for the stair)
         if (Math.abs(yb - y) > 1e-6 && (left-- <= Math.abs(yb - y) / 0.5 + 1 || !((i && s < 1.5) || (i + 2 < ps.length && s > L - 2)))) y = sy(y + Math.sign(yb - y) * Math.min(0.5, Math.abs(yb - y)));
         else if (Math.abs(yb - y) <= 1e-6) left--;
-        // (over another way's tread a step from this one's: on it, so neither buries the other)
+        // (over another way's tread a step from this one's: on it, so neither buries the other, where that leaves the
+        // treads to reach b's height)
         const o = prior ? prior(c, e, run.length ? run[run.length - 1][1] : a.p[1]) : null;
-        if (o !== null && o !== y) y = o;
+        if (o !== null && o !== y && Math.abs(yb - o) / 0.5 + 2 <= left) y = o;
         ops.air.push([c[0], y, c[1], e[0], sy(Math.max(g, y) + 2.5), e[1]]);
         // (over the ground by more than three metres, a deck a metre deep, which a way under it can pass)
         ops.fill.push([c[0], y - g > 3 ? y - 1 : sy(Math.min(g, y) - 2), c[1], e[0], y, e[1]]);
