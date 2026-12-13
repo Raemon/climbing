@@ -713,29 +713,38 @@
   // the footprints a way keeps off: every box of a zone (its cutting's floor too), a metre and a half round
   const prints = (bs) => bs.filter((b) => b.kind !== 'thin').map((b) => [b.a[0] - 1.5, b.a[2] - 1.5, b.a[3] + 1.5, b.a[5] + 1.5]);
   // the way built along a line: treads three metres wide, half a metre each, stepping half a metre toward b's height
-  function way(ops, a, b, ln, ground, prior) {
-    let y = a.p[1], left = ln.len / XZ;
-    const yb = b.p[1], ps = ln.ps, run = [];
+  // the treads along a line, half a metre each: their corners c and e, their middles, and whether a landing beside a
+  // corner (level for a metre and a half each side of it, which the legs' treads meet on)
+  function treads(ln) {
+    const ps = ln.ps, out = [];
     for (let i = 0; i + 1 < ps.length; i++) {
       const [ax, az] = ps[i], [bx, bz] = ps[i + 1], L = Math.abs(bx - ax) + Math.abs(bz - az), ux = Math.sign(bx - ax), uz = Math.sign(bz - az);
       for (let s = 0; s < L - 1e-6; s += XZ) {
         const x = ax + ux * s, z = az + uz * s, c = [ux ? Math.min(x, x + ux * XZ) : x - 1.5, uz ? Math.min(z, z + uz * XZ) : z - 1.5], e = [ux ? c[0] + XZ : x + 1.5, uz ? c[1] + XZ : z + 1.5];
-        let g = -1e9;
-        for (const [u, v] of [[c[0], c[1]], [e[0], e[1]], [(c[0] + e[0]) / 2, (c[1] + e[1]) / 2]]) g = Math.max(g, ground(u, v));
-        // (level for a metre and a half each side of a corner: a landing the legs' treads meet on)
-        // (but not where what is left of the way is only enough for the stair)
-        if (Math.abs(yb - y) > 1e-6 && (left-- <= Math.abs(yb - y) / 0.5 + 1 || !((i && s < 1.5) || (i + 2 < ps.length && s > L - 2)))) y = sy(y + Math.sign(yb - y) * Math.min(0.5, Math.abs(yb - y)));
-        else if (Math.abs(yb - y) <= 1e-6) left--;
-        // (over another way's tread a step from this one's: on it, so neither buries the other, where that leaves the
-        // treads to reach b's height)
-        const o = prior ? prior(c, e, run.length ? run[run.length - 1][1] : a.p[1]) : null;
-        if (o !== null && o !== y && Math.abs(yb - o) / 0.5 + 2 <= left) y = o;
-        ops.air.push([c[0], y, c[1], e[0], sy(Math.max(g, y) + 2.5), e[1]]);
-        // (over the ground by more than three metres, a deck a metre deep, which a way under it can pass)
-        ops.fill.push([c[0], y - g > 3 ? y - 1 : sy(Math.min(g, y) - 2), c[1], e[0], y, e[1]]);
-        run.push([x + ux * XZ / 2, y, z + uz * XZ / 2]);
+        out.push({ c, e, x: x + ux * XZ / 2, z: z + uz * XZ / 2, landing: (i && s < 1.5) || (i + 2 < ps.length && s > L - 2) });
       }
     }
+    return out;
+  }
+  // the way built along a line: treads three metres wide, stepping half a metre toward b's height
+  function way(ops, a, b, ln, ground, prior) {
+    const ts = treads(ln), N = ts.length, gy = b.p[1], run = [];
+    let y = a.p[1];
+    ts.forEach((t, n) => {
+      const left = N - n, { c, e } = t;
+      let g = -1e9;
+      for (const [u, v] of [[c[0], c[1]], [e[0], e[1]], [(c[0] + e[0]) / 2, (c[1] + e[1]) / 2]]) g = Math.max(g, ground(u, v));
+      // (level on a landing, but not where what is left of the way is only enough for the stair)
+      if (Math.abs(gy - y) > 1e-6 && (left <= Math.abs(gy - y) / 0.5 + 1 || !t.landing)) y = sy(y + Math.sign(gy - y) * Math.min(0.5, Math.abs(gy - y)));
+      // (over another way's tread a step from this one's: on it, so neither buries the other, where that leaves the
+      // treads to reach b's height)
+      const o = prior ? prior(c, e, run.length ? run[run.length - 1][1] : a.p[1]) : null;
+      if (o !== null && o !== y && Math.abs(gy - o) / 0.5 + 2 <= left - 1) y = o;
+      ops.air.push([c[0], y, c[1], e[0], sy(Math.max(g, y) + 2.5), e[1]]);
+      // (over the ground by more than three metres, a deck a metre deep, which a way under it can pass)
+      ops.fill.push([c[0], y - g > 3 ? y - 1 : sy(Math.min(g, y) - 2), c[1], e[0], y, e[1]]);
+      run.push([t.x, y, t.z]);
+    });
     return { from: a.p, to: b.p, pts: run, end: y, len: ln.len, through: ln.hit };
   }
   // Ways built into B between [a, b, at] ends ({ p: [x, y, z], d: the heading out of it }), each kept off keep's
@@ -749,8 +758,32 @@
     const laid = new Map(), lay = (q) => { for (let i = Math.floor(q[0] / 2); i * 2 < q[2]; i++) for (let k = Math.floor(q[1] / 2); k * 2 < q[3]; k++) { const key = i * 65536 + k; if (!laid.has(key)) laid.set(key, []); laid.get(key).push(q); } };
     for (const s of spare || []) lay(s);
     const prior = (c, e, y) => { let o = null; for (let i = Math.floor(c[0] / 2); i * 2 < e[0]; i++) for (let k = Math.floor(c[1] / 2); k * 2 < e[1]; k++) for (const q of laid.get(i * 65536 + k) || []) if (q[0] < e[0] && c[0] < q[2] && q[1] < e[1] && c[1] < q[3] && Math.abs(q[4] - y) <= 0.5 && (o === null || Math.abs(q[4] - y) < Math.abs(o - y))) o = q[4]; return o; };
-    for (const [a, b, at] of todo) {
-      const n0 = ops.air.length, ln = line(a, b, keep), w = way(ops, a, b, ln, height, prior);
+    // (the ways into one end, the steepest first; each after it ends on the first tread of one before it into that end
+    // it can reach the height of, and goes on along it)
+    const kb = (b) => b.p.map((v) => Math.round(v * 4)).join(), steep = ([a, b]) => Math.abs(b.p[1] - a.p[1]) / Math.max(1, Math.abs(b.p[0] - a.p[0]) + Math.abs(b.p[2] - a.p[2])), into = new Map();
+    const slots = new Map();
+    todo.forEach((t, i) => { const k = kb(t[1]); if (!slots.has(k)) slots.set(k, []); slots.get(k).push(i); });
+    const order = todo.slice();
+    for (const is of slots.values()) { const ts = is.map((i) => todo[i]).sort((p, q) => steep(q) - steep(p)); is.forEach((i, n) => { order[i] = ts[n]; }); }
+    const onto = (a, b, ln) => {
+      const prev = into.get(kb(b)) || [];
+      if (!prev.length) return null;
+      let n = 0;
+      for (let i = 0; i + 1 < ln.ps.length; i++) {
+        const [ax, az] = ln.ps[i], [bx, bz] = ln.ps[i + 1], L = Math.abs(bx - ax) + Math.abs(bz - az), ux = Math.sign(bx - ax), uz = Math.sign(bz - az);
+        for (let s = 0; s < L - 1e-6; s += XZ, n++) {
+          const x = ax + ux * (s + XZ / 2), z = az + uz * (s + XZ / 2), c = prev.flatMap((w) => w.cells).find((q) => x > q[0] && x < q[2] && z > q[1] && z < q[3]);
+          if (!c || Math.abs(c[4] - a.p[1]) / 0.5 + 1 > n) continue;
+          const p = [ax + ux * (s + XZ), az + uz * (s + XZ)];
+          return { b: { p: [p[0], c[4], p[1]], d: b.d }, ln: { ps: ln.ps.slice(0, i + 1).concat([p]), len: (n + 1) * XZ, hit: ln.hit } };
+        }
+      }
+      return null;
+    };
+    for (const [a, b0, at] of order) {
+      const n0 = ops.air.length, ln0 = line(a, b0, keep), m = onto(a, b0, ln0), b = m ? m.b : b0, ln = m ? m.ln : ln0, w = way(ops, a, b, ln, height, prior);
+      if (!into.has(kb(b0))) into.set(kb(b0), []);
+      into.get(kb(b0)).push(w);
       for (let i = n0; i < ops.air.length; i++) { const q = ops.air[i]; lay([q[0], q[2], q[3], q[5], q[1]]); }
       w.at = at; w.cells = ops.air.slice(n0).map((q) => [q[0], q[2], q[3], q[5], q[1]]); out.push(w);
       for (let i = n0; i < ops.air.length; i++) by.push(out.length);

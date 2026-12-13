@@ -52,10 +52,12 @@ for (const seed of SEEDS) {
   const hubs = { pier: [G.nodes.pier.at, 6], quay: [G.nodes.quay.at, 8], fold: [{ x: fo.x, y: fo.y, z: fo.z }, 0, 11, 11], gauge: [{ x: g.o[0], y: g.y, z: g.o[1] }, 0, g.W, g.D], foot: [ft, ft.R] };
   const off = (p, h) => (h.length > 2 ? Math.hypot(Math.max(0, Math.abs(p[0] - h[0].x) - h[2]), Math.max(0, Math.abs(p[2] - h[0].z) - h[3])) : Math.max(0, Math.hypot(p[0] - h[0].x, p[2] - h[0].z) - h[1]));
   const route = [], legs = [], apart = (pa, ha, pb, hb) => Math.max(0, ha ? off(pb, ha) - 1 : hb ? off(pa, hb) - 1 : flat(pa, pb));
-  // (the ways from A, or hub a's yard, on to B or hub b's yard: one, or one to an exit and one on from there)
+  // (the ways from A, or hub a's yard, on to B or hub b's yard: one, or one to an exit and one on from there, or one onto
+  // the tread of another and on along that one)
   const chain = (A, pa, ha, B, pb, hb) => {
     const from = (q) => (A ? flat(q.from, A) < 1.5 : off(q.from, ha) <= 1), to = (q) => (B ? flat(q.to, B) < 3 && Math.abs(q.to[1] - B[1]) < 1 : off(q.to, hb) <= 1);
-    for (const q of WAYS.filter(from)) { if (to(q)) return [q]; const r = WAYS.find((u) => flat(u.from, q.to) < 1.5 && to(u)); if (r) return [q, r]; }
+    const onto = (q) => { for (const u of WAYS) { if (u === q || !to(u)) continue; const k = u.pts.findIndex((t) => flat(t, q.to) <= 2 && Math.abs(t[1] - q.to[1]) <= 0.5); if (k >= 0) return Object.assign({}, u, { pts: u.pts.slice(k) }); } return null; };
+    for (const q of WAYS.filter(from)) { if (to(q)) return [q]; const r = WAYS.find((u) => flat(u.from, q.to) < 1.5 && to(u)) || onto(q); if (r) return [q, r]; }
     return null;
   };
   for (const s of SEGS) {
