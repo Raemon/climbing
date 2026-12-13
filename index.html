@@ -2661,7 +2661,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.T.warmLand) yield* this.T.warmLand(x0 - m - 7 * SITE, z0 - m - 7 * SITE, x1 + m + 7 * SITE, z1 + m + 7 * SITE);
       for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { yield* this.ledgeWarm(si, sj); yield; }
       if (this.T.courses) for (let si = si0 - 2; si <= si1 + 2; si++) for (let sj = sj0 - 2; sj <= sj1 + 2; sj++) yield* this.warmCourse(si, sj);
-      for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { this.site(si, sj); yield; }
+      for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { if (this.ready) yield* this.ready(si, sj); this.site(si, sj); yield; }
     }
     has(what, si, sj) { return !!this[what] && this[what].has(si + ',' + sj); }
 
@@ -10895,32 +10895,32 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const cl = (v, n) => Math.max(0, Math.min(n - 1, v)), si = cl(Math.round((A1[0] - X0) / C), nx), sk = cl(Math.round((A1[1] - Z0) / C), nz), ti = cl(Math.round((B1[0] - X0) / C), nx), tk = cl(Math.round((B1[1] - Z0) / C), nz);
     // (and clear straight out of each end, ten metres)
     for (const e of [a, b]) for (let s = 0; s <= Math.max(10, run + 2); s += 1) { const i = Math.round((e.p[0] + e.d[0] * s - X0) / C), k = Math.round((e.p[2] + e.d[1] * s - Z0) / C); if (i >= 0 && i < nx && k >= 0 && k < nz) blocked[k * nx + i] = 0; }
-    // (states by cell and heading; a step costs a cell, a turn three)
-    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 4, dist = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), QK = [], QV = [];
+    // (states by cell, heading and cells run since the last turn (to two); a step costs a cell, a turn three)
+    const D = [[1, 0], [-1, 0], [0, 1], [0, -1]], N = nx * nz * 12, dist = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), QK = [], QV = [];
     const swap = (a, b) => { const k = QK[a], v = QV[a]; QK[a] = QK[b]; QV[a] = QV[b]; QK[b] = k; QV[b] = v; };
     const push = (s, d) => { let i = QK.length; QK.push(d); QV.push(s); while (i) { const p = (i - 1) >> 1; if (QK[p] <= QK[i]) break; swap(p, i); i = p; } };
     const pop = () => { const top = QV[0], lk = QK.pop(), lv = QV.pop(); if (QK.length) { QK[0] = lk; QV[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < QK.length && QK[l] < QK[m]) m = l; if (r < QK.length && QK[r] < QK[m]) m = r; if (m === i) break; swap(m, i); i = m; } } return top; };
-    // (never back the way it came: a turn about is two turns and a cell across)
+    // (never back the way it came, nor turn again within two cells of a turn: a turn about is two cells across, clear of a way's width)
     const back = (g, h) => D[g][0] === -D[h][0] && D[g][1] === -D[h][1];
     const ha = a.d ? D.findIndex((q) => q[0] === a.d[0] && q[1] === a.d[1]) : -1;
-    for (let h = 0; h < 4; h++) if (!(ha >= 0 && back(h, ha))) { const s = (sk * nx + si) * 4 + h; dist[s] = 0; push(s, 0); }
+    for (let h = 0; h < 4; h++) if (!(ha >= 0 && back(h, ha))) { const s = ((sk * nx + si) * 4 + h) * 3 + (ha < 0 || h === ha ? 2 : 0); dist[s] = 0; push(s, 0); }
     let end = -1;
     while (QK.length) {
       const d = QK[0], s = pop();
       if (d > dist[s]) continue;
-      const h = s & 3, c = s >> 2, i = c % nx, k = (c - i) / nx;
+      const r = s % 3, h = ((s - r) / 3) & 3, c = ((s - r) / 3) >> 2, i = c % nx, k = (c - i) / nx;
       if (i === ti && k === tk) { end = s; break; }
       for (let g = 0; g < 4; g++) {
-        if (back(g, h)) continue;
+        if (back(g, h) || (g !== h && r < 2)) continue;
         const I = i + D[g][0], K = k + D[g][1];
         if (I < 0 || K < 0 || I >= nx || K >= nz) continue;
-        const t = (K * nx + I) * 4 + g, v = d + 1 + (g === h ? 0 : 3) + blocked[K * nx + I] * 60;
+        const t = ((K * nx + I) * 4 + g) * 3 + (g === h ? Math.min(2, r + 1) : 0), v = d + 1 + (g === h ? 0 : 3) + blocked[K * nx + I] * 60;
         if (v < dist[t]) { dist[t] = v; from[t] = s; push(t, v); }
       }
     }
     const cells = [];
     let hit = 0;
-    for (let s = end; s >= 0; s = from[s]) { const c = s >> 2, i = c % nx; hit += blocked[c] * C; cells.push([sn(X0 + i * C), sn(Z0 + ((c - i) / nx) * C)]); }
+    for (let s = end; s >= 0; s = from[s]) { const c = Math.floor(s / 12), i = c % nx; hit += blocked[c] * C; cells.push([sn(X0 + i * C), sn(Z0 + ((c - i) / nx) * C)]); }
     cells.reverse();
     cells[0] = [sn(A1[0]), sn(A1[1])]; cells[cells.length - 1] = [sn(B1[0]), sn(B1[1])];
     // (the cells as axis-aligned legs: a step off the grid at either end made square)
@@ -11070,9 +11070,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const idx = new Map(), keys = (q, f) => { for (let i = Math.floor(q[0] / 2); i * 2 < q[3]; i++) for (let k = Math.floor(q[2] / 2); k * 2 < q[5]; k++) f(i * 65536 + k); };
     ops.air.forEach((q, n) => keys(q, (key) => { if (!idx.has(key)) idx.set(key, []); idx.get(key).push(n); }));
     const near = (q, f) => { const seen = new Set(); keys(q, (key) => { for (const m of idx.get(key) || []) if (!seen.has(m)) { seen.add(m); const r = ops.air[m]; if (r[0] < q[3] && q[0] < r[3] && r[2] < q[5] && q[2] < r[5]) f(m); } }); };
-    ops.air.forEach((q, n) => near(q, (m) => { if (by[m] !== by[n] && ops.air[m][1] <= q[1] - 3) ops.fill[n][1] = Math.max(ops.fill[n][1], ops.air[m][1] + 2.5); }));
+    ops.air.forEach((q, n) => near(q, (m) => { if (by[m] !== by[n] && ops.air[m][1] <= q[1] - 3) ops.fill[n][1] = Math.max(ops.fill[n][1], Math.min(ops.air[m][1] + 2.5, q[1] - 1)); }));
     const again = [];
-    for (const s of spare || []) { const q = [s[0], s[4], s[1], s[2], s[4], s[3]]; let cut = false; near(q, (m) => { const y = ops.air[m][1]; if (y >= s[4] + 3) ops.fill[m][1] = Math.max(ops.fill[m][1], s[4] + 2.5); else if (y <= s[4] - 3) cut = true; }); if (cut) again.push(s); }
+    for (const s of spare || []) { const q = [s[0], s[4], s[1], s[2], s[4], s[3]]; let cut = false; near(q, (m) => { const y = ops.air[m][1]; if (y >= s[4] + 3) ops.fill[m][1] = Math.max(ops.fill[m][1], Math.min(s[4] + 2.5, y - 1)); else if (y <= s[4] - 3) cut = true; }); if (cut) again.push(s); }
     for (const q of ops.air) for (const r of lids || []) if (r[1] > q[1] + 4 && r[0] < q[3] && q[0] < r[3] && r[2] < q[5] && q[2] < r[5]) q[4] = Math.max(q[1] + 2.5, Math.min(q[4], sy(r[1] - 1.5)));
     for (const q of ops.air) B.put(q, PA.Ruins.AIR);
     for (const q of ops.fill) B.put(q, PA.Ruins.STONE + 3);
@@ -11089,7 +11089,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     yield 'gauge';
     let cut = [];
     const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))], ok = es.filter((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])); return ok.length ? roomy({ p }, ok) : es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];
-    const SHORT = 40, keep = [foldYard, gaugeYard, ...(hill ? hill.res.flatMap((q) => prints(q.inst.boxes)) : [])], rooms = [];
+    const SHORT = 40, keep = [foldYard, gaugeYard, ...(hill ? hill.res.flatMap((q) => prints(q.inst.boxes)) : [])], rooms = [], spans = [];
     // (the high tiers' rooms, as their own work chooses them, kept clear too)
     const HI = PA.ZonesHigh && !PA.ZonesHigh.off ? T.high || (T.high = new PA.ZonesHigh.High(T, true)) : null;
     while (HI && !HI.pick) { if (HI.it.next().done) break; yield 'high'; }
@@ -11140,19 +11140,21 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }
       // (made in its era, whose dress can reach further than the draw: the next best where that meets a high room)
       cands.sort((a, b) => a.cost - b.cost);
-      // (the cheapest whose dress meets no high room, its reach past the draw learnt from those tried; else the cheapest)
+      // (the cheapest whose dress meets no high room nor zone before it, its reach past the draw learnt from those tried; else the cheapest)
       let z = null, first = null, tries = 0;
-      const g = [0, 0, 0, 0, 0, 0], grown = (r) => r.map((v, i) => v + (i < 3 ? -g[i] : g[i]));
+      const bad = (q) => tall.some((r) => under(q, r, 0) > 0) || rooms.concat(spans).some((r) => overlap(q, r, 0) > 0), g = [0, 0, 0, 0, 0, 0], grown = (r) => r.map((v, i) => v + (i < 3 ? -g[i] : g[i]));
       for (const c of cands) {
-        if (first && tall.some((r) => under(grown(c.room), r, 0) > 0)) continue;
+        if (first && bad(grown(c.room))) continue;
         if (++tries > 16) break;
         const zi = T.era && T.era !== 'I' && !(PA.kitOf && PA.kitOf(T.era).plans) ? yield* aimG(T, node, c.d, 'I', c.at, null, true) : null; z = yield* aimG(T, node, c.d, T.era || 'I', c.at, zi); z.cost = c.cost; first = first || z;
-        for (const r of [(z.plan || z).room, z.room].concat(zi ? [zi.room] : [])) for (let i = 0; i < 6; i++) g[i] = Math.max(g[i], i < 3 ? c.room[i] - r[i] : r[i] - c.room[i]);
-        if (!tall.some((r) => under((z.plan || z).room, r, 0) > 0 || under(z.room, r, 0) > 0 || (zi && under(zi.room, r, 0) > 0))) break;
+        const reach = [(z.plan || z).room, z.room, bbox(z.res.inst.boxes)].concat(zi ? [zi.room] : []);
+        for (const r of reach) for (let i = 0; i < 6; i++) g[i] = Math.max(g[i], i < 3 ? c.room[i] - r[i] : r[i] - c.room[i]);
+        if (!reach.some(bad)) break;
         z = null;
       }
       z = z || first;
       zones.set(n.id, z);
+      spans.push(bbox(z.res.inst.boxes));
       rooms.push((z.plan || z).room); keep.push(...prints((z.plan || z.res.inst).boxes));
       pieces.push(...(yield* cuttingG(T, z.res, PA.hashInt(T.seed, PA.hashStr(n.id)), tall)));
     }
@@ -12415,9 +12417,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     *iter(j) { while (!this.step(j)) yield; return j.value; }
     get(key) { const j = this.jobs.find((x) => x.key === key); return j ? this.run(j) : null; }
     covers(b) { return this.jobs.some((j) => j.done && (j.value.areas || []).some((a) => b.x0 < a.x1 && a.x0 < b.x1 && b.z0 < a.z1 && a.z0 < b.z1)); }
-    at(si, sj) {
+    wants(si, sj) {
       const x0 = si * SITE - 2, x1 = (si + 1) * SITE + 2, z0 = sj * SITE - 2, z1 = (sj + 1) * SITE + 2;
-      for (const j of this.jobs) if (!j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1))) this.run(j);
+      return this.jobs.filter((j) => !j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1)));
+    }
+    // (the jobs a site wants, a step at a time, for a tile's warming to yield between)
+    *ready(si, sj) { for (const j of this.wants(si, sj)) yield* this.iter(j); }
+    at(si, sj) {
+      for (const j of this.wants(si, sj)) this.run(j);
       return this.bySite.get(si + ',' + sj) || [];
     }
   }
@@ -16012,6 +16019,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
   // what the ruins of a site are, where there is a town and shoals: those first, and nothing else on them
   const grow = Ruins.prototype.grow;
+  Ruins.prototype.ready = function* (si, sj) { const H = this.T.harbour; if (H && H.zones) yield* H.zones.ready(si, sj); };
   Ruins.prototype.grow = function (si, sj) {
     const H = this.T.harbour;
     if (!H) return grow.call(this, si, sj);
