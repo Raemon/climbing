@@ -83,8 +83,8 @@
   // what a route keeps clear of: its anchor's solids, and inputs.keep (the boxes of the zones beside it, as made)
   function* keepG(grid, inputs) {
     let n = 0;
-    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); if (!(++n & 7)) yield; }
-    for (const a of inputs.keep || []) { grid.reserve('keep', a, 'ko'); if (!(++n & 7)) yield; }
+    if (inputs.anchor) for (const a of inputs.anchor.solids || []) { grid.reserve('anchor', a, 'ko'); grid.reserve('anchor', a, 'nh'); if (!(++n & 1)) yield; }
+    for (const a of inputs.keep || []) { grid.reserve('keep', a, 'ko'); if (!(++n & 1)) yield; }
   }
   const keep = (grid, inputs) => { const it = keepG(grid, inputs); while (!it.next().done); };
 
@@ -112,7 +112,9 @@
       const der = derive(spec, S.derive, pin), rt = Gr.embed(der, spec, S.embed, grid, eo);
       yield 'embed';
       if (!rt) { log.push({ k, stage: 'embed' }); continue; }
-      const route = parts(spec, rt, S.embed, inputs), inst = instance(spec, inputs, route);
+      const route = parts(spec, rt, S.embed, inputs);
+      yield 'parts';
+      const inst = instance(spec, inputs, route);
       if (opts.mutate) opts.mutate(inst, 'route', k);
       const rep = yield* Z.checkG(inst);
       yield 'zcheck';
@@ -224,9 +226,9 @@
   // the object or layer nearest it.
   function diff(G, I, grid) { const it = diffG(G, I, grid); for (;;) { const r = it.next(); if (r.done) return r.value; } }
   function* diffG(G, I, grid) {
-    const WG = Z.world(G);
+    const WG = yield* Z.worldG(G);
     yield 'diff';
-    const WI = Z.world(I), out = [], q = [];
+    const WI = yield* Z.worldG(I), out = [], q = [];
     yield 'diff';
     let nn = 0;
     const cls = (W, x, y, z) => { const bs = W.query(x - 0.01, y - 0.01, z - 0.01, x + 0.01, y + 0.01, z + 0.01, q); return bs.some((b) => b.thin) ? 'thin' : bs.some((b) => b.slab) ? 'slab' : bs.length ? 'solid' : ''; };

@@ -57,10 +57,10 @@
     X0 = Math.floor(X0 - 3); Z0 = Math.floor(Z0 - 3); X1 = Math.ceil(X1 + 3); Z1 = Math.ceil(Z1 + 3);
     const nx = (X1 - X0) / CELL, nz = (Z1 - Z0) / CELL, f = new Float64Array(nx * nz).fill(Infinity);
     for (const { b } of tops) {
-      const y = b.a[4] - D, i0 = 0, i1 = nx - 1, k0 = 0, k1 = nz - 1;
-      for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
-        const x = X0 + (i + 0.5) * CELL, z = Z0 + (k + 0.5) * CELL, d = Math.hypot(Math.max(0, b.a[0] - x, x - b.a[3]), Math.max(0, b.a[2] - z, z - b.a[5])), v = y + SLOPE * d;
-        if (v < f[k * nx + i]) f[k * nx + i] = v;
+      const y = b.a[4] - D;
+      for (let k = 0; k < nz; k++) {
+        const z = Z0 + (k + 0.5) * CELL, dz = Math.max(0, b.a[2] - z, z - b.a[5]), dz2 = dz * dz, row = k * nx;
+        for (let i = 0; i < nx; i++) { const x = X0 + (i + 0.5) * CELL, dx = Math.max(0, b.a[0] - x, x - b.a[3]), v = y + SLOPE * Math.sqrt(dx * dx + dz2); if (v < f[row + i]) f[row + i] = v; }
       }
     }
     // (a cell open where any of it is over a gully or a moat)
