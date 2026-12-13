@@ -1,4 +1,5 @@
-// the same places in one era: the Long Line, the Guard, Fish Quay, the town, a mid place, a high place, the tower
+// the same places in one era: the Long Line, the Guard, Fish Quay, the town, a mid place, a high place, the tower,
+// some landmarks up the island and the opening from the spawn
 // usage: SEED=1013 ERA=R node test/probe.js test/p_era.js
 module.exports = async (page, shot) => {
   const seed = +process.env.SEED || 1013, era = process.env.ERA || 'I';
@@ -13,6 +14,9 @@ module.exports = async (page, shot) => {
     v.town = [[w.inst.ports.in[0] - F.a[0] * 8 + F.b[0] * 8, w.inst.ports.in[1] + 9, w.inst.ports.in[2] - F.a[1] * 8 + F.b[1] * 8], w.inst.ports.outs[0]];
     if (M) { const a = M.in.p, b = M.out.p; v.mid = [[a[0] - (b[0] - a[0]) * 0.3 + 6, Math.max(a[1], b[1]) + 9, a[2] - (b[2] - a[2]) * 0.3 + 6], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]]; }
     if (hi) { const a = hi.inst.ports.in, b = hi.inst.ports.outs[0]; v.high = [[a[0] - (b[0] - a[0]) * 0.3 + 6, Math.max(a[1], b[1]) + 8, a[2] - (b[2] - a[2]) * 0.3 + 6], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]]; }
+    const st = T.start;
+    for (const L of T.landmarks.filter((q) => ['mine', 'quarry', 'ridge', 'sledge', 'rooftops'].includes(q.zone))) { const dx = st.x - L.x, dz = st.z - L.z, d = Math.hypot(dx, dz) || 1, h = L.top - L.y; v['land_' + L.zone] = [[L.x + (dx / d) * (h + 14), L.y + h * 0.6 + 4, L.z + (dz / d) * (h + 14)], [L.x, L.y + h * 0.45, L.z]]; }
+    v.opening = [[st.x, (st.y || 2.5) + 1.7, st.z], P(-150, 0, 4)];
     if (tw) { const f = tw.foot, t = tw.tower; v.tower = [[f.x + 26, f.y + 8, f.z + 26], [f.x, f.y + 22, f.z]]; v.towerfoot = [[t.x + 17, t.y + 2.5, t.z + 13], [t.x, t.y + 12, t.z]]; }
     return v;
   });

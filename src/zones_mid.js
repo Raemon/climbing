@@ -330,7 +330,7 @@
       dress(ctx) {
         const S = site(ctx.route), r = ctx.r, put = (o, at) => { for (const b of o) ctx.put([at[0] + b[0], at[1] + (b[1] === 0 ? -6 : b[1]), at[2] + b[2], at[0] + b[3], at[1] + b[4], at[2] + b[5]].map((v, k) => (k === 1 || k === 4 ? sy(v) : sn(v))), cel(b[6])); };
         for (const x of ctx.exits) PA.Zones.lampPost((o) => ctx.prop(o), x.a[0] + 0.25, x.a[4], x.a[2] + 0.25, { decorHigh: true });
-        const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put(WORKS[kind](ctx, h), at); return at; };
+        const work = (kind, f, h) => { const at = spot(S, S.X0 + (S.X1 - S.X0) * f, S.Z0 + (S.Z1 - S.Z0) * f, r); if (at) put((ctx.works || WORKS)[kind](ctx, h, at), at); return at; };
         if (id === 'gardens') {
           work('tower', r.range(0.6, 0.85), sy(r.range(8, 11)));
           // (hedges and cold frames round the plots, low on the floor)

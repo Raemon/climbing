@@ -224,10 +224,19 @@
     if (wrapped.has(K0)) return wrapped.get(K0);
     const objects = {}, st = place === 'line' ? (v) => v : stone, pv = (e) => Object.assign({}, e, e.v !== undefined ? { v: st(e.v) } : {}, e.top !== undefined ? { top: st(e.top) } : {}, e.parts ? { parts: e.parts.map((q) => (q.length > 6 ? q.slice(0, 6).concat([st(q[6])]) : q)) } : {});
     for (const [k, T] of Object.entries(K0.objects || {})) objects[k] = Object.assign({}, T, { claims: (lane, i, r) => { const c = T.claims(lane, i, r); return c && Object.assign({}, c, { build: (x) => { const o = c.build(x); return Object.assign({}, o, { cells: (o.cells || []).map(pv), paint: (o.paint || []).map(pv), props: (o.props || []).map(calm).filter(Boolean) }); } }); } });
-    const W = { objects, weight: K0.weight, sail: true, dress: (ctx) => { if (K0.dress) K0.dress(Object.assign({}, ctx, { put: (a, v, sl) => ctx.put(a, st(v), sl), prop: (p) => { const q = calm(p); if (q) ctx.prop(q); } })); } };
+    const W = { objects, weight: K0.weight, sail: true, dress: (ctx) => { if (K0.dress) K0.dress(Object.assign({}, ctx, { works: WORKS, put: (a, v, sl) => ctx.put(a, st(v), sl), prop: (p) => { const q = calm(p); if (q) ctx.prop(q); } })); } };
     wrapped.set(K0, W);
     return W;
   }
+  // the hills' works in Sail (zones_mid.js WORKS): a dovecote over the fields, a guyed derrick in the quarry worked by
+  // hand, a tower mill for the winding house, a smock mill sawing for the sawmill; boxes from the spot, sails as props
+  const sails = (c, x, y, z, S) => { for (const [dy, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) c.prop({ type: 'bits', x, y, z, settle: false, decorHigh: true, parts: [{ k: 'sheet', c: [0, dy * S * 0.58, dz * S * 0.58], u: dy ? [0, 1, 0] : [0, 0, 1], v: dy ? [0, 0, 1] : [0, 1, 0], hu: S * 0.38, hv: 0.8, t: 0.05, m: dy + dz > 0 ? 'canvas' : 'wood' }, { k: 'pole', a: [0.1, 0, 0], b: [0.1, dy * S, dz * S], r: 0.12, m: 'wood' }] }); };
+  const WORKS = {
+    tower(c, h) { const o = [[-2, 0, -2, 2, h - 1.5, 2, 'stone']]; for (let k = 0; k < 4; k++) o.push([-2.5 + k * 0.5, h - 1.5 + k * 0.5, -2.5 + k * 0.5, 2.5 - k * 0.5, h - 1 + k * 0.5, 2.5 - k * 0.5, 'slate']); o.push([-0.5, h * 0.6, -2.5, 0.5, h * 0.6 + 0.5, -2, 'black']); return o; },
+    headgear(c, h, at) { if (at) c.prop({ type: 'bits', x: at[0] + 0.25, y: at[1], z: at[2] + 0.25, settle: false, decorHigh: true, parts: [{ k: 'pole', a: [0, 1, 0], b: [6, h * 0.45, 0.5], r: 0.16, m: 'wood' }, { k: 'pole', a: [0, h, 0], b: [6, h * 0.45, 0.5], r: 0.03, m: 'rope' }, { k: 'pole', a: [6, h * 0.45, 0.5], b: [6, 1.5, 0.5], r: 0.025, m: 'rope' }, ...[[-8, 0], [4, -7], [4, 7]].map(([u, v]) => ({ k: 'pole', a: [0, h - 0.2, 0], b: [u, -5, v], r: 0.025, m: 'rope' }))] }); return [[0, 0, 0, 0.5, h, 0.5, 'iron'], [-1, 0, -1, 1.5, 1, 1.5, 'stone'], [5, 0, 0, 6.5, 1, 1.5, 'stone'], [3, 0, 2, 4.5, 0.75, 3.5, 'stone'], [3.5, 0.75, 2, 4.5, 1.5, 3, 'stone']]; },
+    winding(c, h, at) { const H = Math.min(12, h * 0.55), o = []; for (let k = 0; k < 5; k++) { const w = 3 - k * 0.25; o.push([-w, (H * k) / 5, -w, w, (H * (k + 1)) / 5, w, k ? 'lime' : 'stone']); } o.push([-2.5, H, -2.5, 2.5, H + 1, 2.5, 'slate'], [-1.5, H + 1, -1.5, 1.5, H + 2, 1.5, 'slate'], [-3, 0, -0.5, -2.5, 2, 0.5, 'black']); if (at) sails(c, at[0] + 3.2, at[1] + H + 1, at[2], H * 0.75); return o; },
+    mill(c, h, at) { const H = Math.min(13, h * 0.5), o = [[-5, 0, -3, 5, 4, 3, 'iron'], [-5.5, 4, -3.5, 5.5, 4.5, 3.5, 'slate'], [-5, 4.5, -2.5, 5, 5, 2.5, 'slate'], [6, 0, -2, 10, 1.5, 2, 'stone']]; for (let k = 0; k < 4; k++) { const w = 2 - k * 0.25; o.push([8 - w, 1.5 + (H * k) / 4, -w, 8 + w, 1.5 + (H * (k + 1)) / 4, w, 'iron']); } o.push([6.5, H + 1.5, -1.5, 9.5, H + 2.5, 1.5, 'slate']); if (at) sails(c, at[0] + 10, at[1] + H + 2, at[2], H * 0.7); return o; },
+  };
   // the moored fleet in Sail: each vessel's fit-out made again from her rigged self (zones_sea.js vessel)
   const fleet = (f) => f.sail || (f.sail = f.refit ? f.refit(sail) : f);
   // a mast on a hull of the sea's skin, as a sailing vessel's: of timber, a boom and a gaff, the sail furled on the boom
