@@ -436,10 +436,14 @@
         if (g > d[u]) continue;
         for (const e of adj[u]) {
           if (!e.inner.length || (skip && skip(e))) continue;
-          const v = cheapest(e.inner), a = pos(e.a), b = pos(e.b), f = e.from || a, t = e.to || b;
-          let c = COST[v] + (Math.hypot(f.x - a.x, f.z - a.z) + Math.hypot(t.x - b.x, t.z - b.z)) / TU.walkSpeed;
-          if (v === 'F' || v === 'Sb' || v === 'Ba') c += COST[v] * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-          if (v === 'Sw') c += COST.Sw * (e.swim || 0) + 3;
+          let c = e.cost;
+          if (c === undefined) {
+            const v = cheapest(e.inner), a = pos(e.a), b = pos(e.b), f = e.from || a, t = e.to || b;
+            c = COST[v] + (Math.hypot(f.x - a.x, f.z - a.z) + Math.hypot(t.x - b.x, t.z - b.z)) / TU.walkSpeed;
+            if (v === 'F' || v === 'Sb' || v === 'Ba') c += COST[v] * Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+            if (v === 'Sw') c += COST.Sw * (e.swim || 0) + 3;
+            e.cost = c;
+          }
           if (d[u] + c < d[e.b]) { d[e.b] = d[u] + c; q.push(d[e.b], e.b); }
         }
       }
@@ -468,7 +472,7 @@
     }
   }
   const EMPTY = [], OFFS = [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]];
-  const cheapest = (vs) => vs.slice().sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0];
+  const RANK = new Map(ORDER.map((v, k) => [v, k])), cheapest = (vs) => { let b = vs[0], rb = RANK.has(b) ? RANK.get(b) : -1; for (const v of vs) { const r = RANK.has(v) ? RANK.get(v) : -1; if (r < rb) { b = v; rb = r; } } return b; };
 
   // ------------------------------------------------------------------ the checks
   // a square of side m (metres) of one patch's cells, within r of (x, z) (r: anywhere)

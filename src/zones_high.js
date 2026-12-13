@@ -639,7 +639,7 @@
       this.prepped = true;
       yield 'foot';
     }
-    tower() { if (!this._tw) this._tw = new PA.Tower(PA.hashInt(this.T.seed, 0x7077), this.T.towerAt || this.T.summit, (x, z) => this.T.height(x, z)); return this._tw; }
+    tower() { return PA.Tower.of(this.T); }
     // (by layer: the landmarks, lookouts and foot; the yards, which cut those; the zones, which no yard cuts)
     add(R, layer) { R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], []]); this.sites.get(key)[layer || 0].push(R); }
     landPiece(L) {
