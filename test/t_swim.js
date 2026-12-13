@@ -44,7 +44,7 @@ const drop = (W, x, z, y, secs, ctrl) => {
 };
 
 // swim from out at sea to a ladder, take the lowest rung in reach, climb hand over hand and pull over onto the top
-function climbOut(W, F, e, L, out) {
+function climbOut(W, F, e, L, out, wait) {
   const [x, z] = L.axis === 's' ? F.at(L.a + L.dir * out, L.c) : F.at(L.c, L.a + L.dir * out);
   const [rx, rz] = L.axis === 's' ? F.at(L.a + L.dir * 0.07, L.c) : F.at(L.c, L.a + L.dir * 0.07);
   const rungs = [];
@@ -52,13 +52,14 @@ function climbOut(W, F, e, L, out) {
   rungs.push(e.top);
   const pl = new PA.Player(W);
   pl.reset({ x, y: 0.5, z, yaw: Math.atan2(-(rx - x), -(rz - z)) });
-  let target = null, side = 0, rel = 0, colder = 0, hung = -1;
-  const res = run(pl, 40, (t, w, b) => {
+  let target = null, side = 0, rel = 0, colder = 0, hung = -1, least = 1;
+  const res = run(pl, Math.max(40, 12 + 5 * e.top + (wait || 0)), (t, w, b) => {
     w.mz = 0; w.mx = 0;
     if (b.mode === 'dead') return 'stop';
     if (b.mode === 'hang' && hung < 0) hung = b.cold;
     if (b.mode === 'hang' && hung >= 0 && b.cold > hung + 1e-9) colder++;
-    if (b.mode === 'hang') hung = b.cold;
+    if (b.mode === 'hang') { hung = b.cold; least = Math.min(least, b.stamina); }
+    if (b.mode === 'swim' && t < (wait || 0)) return;
     if (b.mode === 'swim' || (b.mode === 'loco' && b.pos.y < 0)) {
       aimAt(b, w, rx, rungs.find((y) => y > b.eye.y - 0.25), rz);
       const d = Math.hypot(b.eye.x - rx, b.eye.z - rz), g = d < 0.9 && t % 0.4 < 0.3;
@@ -84,7 +85,7 @@ function climbOut(W, F, e, L, out) {
     }
     if (b.mode === 'loco' && b.onGround && b.pos.y > e.top - 0.1) return 'stop';
   });
-  return { pl, res, ok: pl.mode === 'loco' && pl.onGround && Math.abs(pl.pos.y - e.top) < 0.1, colder };
+  return { pl, res, ok: pl.mode === 'loco' && pl.onGround && Math.abs(pl.pos.y - e.top) < 0.1, colder, least };
 }
 
 for (const seed of SEEDS) {
@@ -160,6 +161,15 @@ for (const seed of SEEDS) {
     if (VERBOSE) console.log('  ', e.kind, 'climbed out in', r.pl.time.toFixed(1), 's, cold', r.pl.cold.toFixed(2));
   }
   for (const k of ['line', 'guard', ...H.sea.options.map((o) => o.place)]) check(kinds[k], seed + ': a ladder out onto the ' + k);
+  // the tallest of them, treading water seven seconds first: out on top with stamina to spare
+  for (const { e, L } of [...lads].sort((a, b) => b.e.top - a.e.top)) {
+    const [lx, lz] = lat(F, L, 0), [ox, oz] = lat(F, L, 3), [mx, mz] = lat(F, L, 1.5);
+    R.update(lx, lz, Infinity, 20);
+    if (W.blocked(ox - 0.4, -1.5, oz - 0.4, ox + 0.4, 0.4, oz + 0.4) || W.blocked(mx - 0.4, -1.5, mz - 0.4, mx + 0.4, 0.4, mz + 0.4)) continue;
+    const r = climbOut(W, F, e, L, 3, 7);
+    check(r.ok && r.least > 0.3, seed + ': out of the sea up the tallest ladder (' + e.top + ' m onto ' + e.kind + '), the cold on, with stamina to spare (' + r.pl.mode + ' at ' + r.pl.pos.y.toFixed(2) + ', least ' + r.least.toFixed(2) + ', ' + r.pl.time.toFixed(1) + ' s)');
+    break;
+  }
   // a ladder within a few strokes of anywhere beside the Long Line's tops
   let worst = 0, worstAt = null;
   for (const res of H.sea.legs) for (const p of res.route.parts) {

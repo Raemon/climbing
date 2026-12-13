@@ -1110,14 +1110,15 @@
         const yLo = ey - 1.74, yHi = ey - 0.92;
         const bs = w.query(x0, yLo - 0.01, z0, x1, yHi, z1, this._fq || (this._fq = []));
         let bestC = -1, stand = false;
+        const ladder = this.hands.every((h) => h.state === 'grip' && h.hold.L && h.hold.L.box.thin && h.hold.cls === 2 && !h.hold.two);
         for (const b of bs) {
           if (b.y1 < yLo || b.y1 > yHi) continue;
-          // (a hold is one only where a foot goes: not so high the knee is in the chest, nor lower than a leg reaches on its toes)
-          if (b.thin && (b.y1 > ey - 1.0 || b.y1 < ey - 1.6)) continue;
+          const dep = b.thin ? (Math.abs(nx) > 0.5 ? b.x1 - b.x0 : b.z1 - b.z0) : 0, c = !b.thin ? 2 : dep < 0.036 ? 0 : dep < 0.092 ? 1 : 2;
+          // (a hold is one only where a foot goes: not so high the knee is in the chest, nor lower than a leg reaches on its
+          // toes; but with both hands on a ladder's rungs, the feet are on the rungs under them)
+          if (b.thin && (b.y1 > ey - 1.0 || b.y1 < ey - 1.6)) { if (ladder) bestC = Math.max(bestC, c); continue; }
           fb.push(b);
-          let c = 2;
-          if (b.thin) { const dep = Math.abs(nx) > 0.5 ? b.x1 - b.x0 : b.z1 - b.z0; c = dep < 0.036 ? 0 : dep < 0.092 ? 1 : 2; }
-          else if (b.y1 < ey - 1.45) stand = true;
+          if (!b.thin && b.y1 < ey - 1.45) stand = true;
           if (c > bestC) bestC = c;
         }
         if (bestC >= 0) { feet = stand ? 'ground' : 'ledge'; cls = bestC; }

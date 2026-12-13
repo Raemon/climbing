@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const PA = root.PA;
-  const PITCH = 0.7, HW = 0.28, BASE = -3, HANG = 1.1;
+  const PITCH = 0.7, HW = 0.28, BASE = -3, HANG = 1.1, RUNG = [0.02, 0.12];
 
   // the furthest gap a driven body clears (test/drive.js on built frames, edges 0.05 apart) for a rise of the landing:
   // a standing jump, a hop (a jog, about 4.2 m/s) and a long jump (a full run). A landing just under the take-off is
@@ -245,7 +245,7 @@
   // (a slipway), or a top just over it (a haul-out)
   function ladder(m, s, y1, t) {
     const pts = [], wy = m.water === undefined ? 0 : m.water;
-    for (let y = y1 - PITCH; y >= wy - 0.3 - 1e-6; y -= PITCH) { m.thin(s - 0.07, s, t - 0.3, t + 0.3, y - 0.05, y, 'rung'); pts.unshift([...m.F.at(s - 0.03, t), y]); }
+    for (let y = y1 - PITCH; y >= wy - 0.3 - 1e-6; y -= PITCH) { m.thin(s - RUNG[1], s - RUNG[0], t - 0.3, t + 0.3, y - 0.05, y, 'rung'); pts.unshift([...m.F.at(s - 0.07, t), y]); }
     m.exits.push({ kind: 'ladder', a: m.F.box(s - 0.5, s, t - 0.5, t + 0.5, wy - 1.3, y1) });
     return pts.map(([x, z, y]) => [x, y, z]);
   }
@@ -351,5 +351,5 @@
     }
   }
 
-  PA.Prims = { PITCH, HANG, BANDS, VERBS, REACH, reach, OUT, range, weakerOuter, frame, T, sample, Grid, Move, chain, crux };
+  PA.Prims = { PITCH, RUNG, HANG, BANDS, VERBS, REACH, reach, OUT, range, weakerOuter, frame, T, sample, Grid, Move, chain, crux };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -80,7 +80,7 @@
     const ladder = (Fr, y) => {
       const foot = Fr.box(-0.75, -0.25, -0.25, 0.25, 0, 0), fy = under(foot);
       if (!isFinite(fy) || y - fy < 2.75 || open(foot[0], foot[2]) || open(foot[3], foot[5])) return false;
-      for (let h = y - PITCH; h >= fy + 0.6; h -= PITCH) m.boxes.push({ a: Fr.box(-0.07, 0, -0.3, 0.3, sy(h) - 0.05, sy(h)), kind: 'thin', role: 'rung' });
+      for (let h = y - PITCH; h >= fy + 0.6; h -= PITCH) m.boxes.push({ a: Fr.box(-P.RUNG[1], -P.RUNG[0], -0.3, 0.3, sy(h) - 0.05, sy(h)), kind: 'thin', role: 'rung' });
       m.exits.push({ kind: 'ladder', a: Fr.box(-0.5, 0, -0.5, 0.5, fy, y), mark: 'lamp' });
       return true;
     };
