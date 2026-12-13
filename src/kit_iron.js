@@ -299,7 +299,7 @@
     const H = hull(b, { L, hw, deck, keel: -2, bow: L * 0.3, stern: L * 0.15, rake: 0.7, rakeA: 0.5, sheer: P.sheer || 0.75, sheerA: 0.25, m: P.m || 'black', boot: ['oxblood', 0.75], bulwark: 0.5, gang: G });
     b.top(0, L, -hw, hw, H.deckAt(L * 0.5), { y1: H.top + 0.5, rest: W >= 4, verbs: ['H', 'LJ', 'rest'] });
     if (P.rails) rails(b, H, G, 0, 0.5);
-    const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * 0.15) && a + hl <= sn(L * (G ? 0.8 : 0.72)) && clear(a - 1, a + hl + 1));
+    const hl = sn(clamp(L * 0.3, 3, 4.5)), at = [sn(L * 0.4), G ? sn(G[1] + 1) : 0, G ? sn(G[0] - 1 - hl) : 0].find((a) => a >= sn(L * (G ? 0.05 : 0.15)) && a + hl <= sn(L * (G ? 0.8 : 0.72)) && clear(a - 1, a + hl + 1));
     if (at !== undefined && hw >= 2) {
       const dY = H.deckAt(at + hl / 2), h = qy(P.house || r.range(2.25, 2.5));
       house(b, at, at + hl, -hw + 1, hw - 1, dY, h, { m: 'pale', base: dY });
