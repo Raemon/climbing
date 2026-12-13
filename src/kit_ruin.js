@@ -241,8 +241,10 @@
     if (!K || K.greybox) return K;
     if (wrapped.has(K)) return wrapped.get(K);
     const g = GROW[place], P = g ? g.slice(0, 4) : PROF.cells, green = g ? g[4] : 0.45;
+    const objects = {};
+    for (const [k, T] of Object.entries(K.objects || {})) objects[k] = Object.assign({}, T, { claims: (lane, i, r) => { const c = T.claims(lane, i, r); return c && Object.assign({}, c, { build: (x) => { const o = c.build(x), g = new PA.RNG(x.seed); return Object.assign({}, o, { props: (o.props || []).map(quiet).filter(Boolean).map((p) => broken(p, g)) }); } }); } });
     const R = {
-      objects: K.objects || {}, weight: K.weight,
+      objects, weight: K.weight,
       ruin: (cells, id, seed) => decay(cells, PA.hashInt(seed >>> 0, PA.hashStr(id || 'dress')), P),
       dress: (ctx) => {
         const D = DRESS[place] || {}, st = { n: 0, r: new PA.RNG(ctx.r.int(0, 0x7fffffff)) }, c = Object.assign({}, ctx, { prop: (p) => { const q = quiet(p); if (q) ctx.prop(q); } });
