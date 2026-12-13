@@ -70,7 +70,14 @@
       return out;
     },
   };
-  const GLOW_S = { 'tall-thin': (h) => ({ y: h * 0.8 - 0.4, u: 0, light: 'oil', s: 0.9 }), 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'oil', s: 1.6 }) };
+  // (and the hills' own, on Iron's lines: a timber cistern, a whim, a brake tower and a mill stack of stone)
+  Object.assign(SHAPES_S, {
+    tank: (r, h) => { const t = h * 0.62, o = []; for (const u of [-3, 2.4]) for (const v of [-3, 2.4]) o.push([u, 0, v, u + 0.6, t, v + 0.6, 'iron']); o.push([-3.4, t, -3.4, 3.4, t + 0.6, 3.4, 'soot'], [-3.4, t + 0.6, -3.4, 3.4, h, 3.4, 'iron'], [-1, h, -1, 1, h + 0.8, 1, 'slate']); return o; },
+    wheel: (r, h) => { const o = [[-7, 0, -0.8, -5.4, h * 0.5, 0.8, 'iron'], [5.4, 0, -0.8, 7, h * 0.5, 0.8, 'iron'], [-5.8, h * 0.5, -0.8, -3.8, h * 0.8, 0.8, 'iron'], [3.8, h * 0.5, -0.8, 5.8, h * 0.8, 0.8, 'iron'], [-4.6, h * 0.8, -1, 4.6, h * 0.86, 1, 'iron']], c = h * 0.86 + 2.6; o.push([-2.6, c - 2.6, -0.3, -2, c + 2.6, 0.3, 'iron'], [2, c - 2.6, -0.3, 2.6, c + 2.6, 0.3, 'iron'], [-2.6, c + 2, -0.3, 2.6, c + 2.6, 0.3, 'iron'], [-0.3, c - 2, -0.3, 0.3, c + 2, 0.3, 'iron'], [-6, 0, 3, 6, 4, 7, 'soot'], [-5, 4, 3.5, 5, 5.2, 6.5, 'slate'], [-3, 5.2, 4, 3, 6.4, 6, 'slate'], [-5.4, h * 0.25, -0.6, 5.4, h * 0.3, 0.6, 'iron']); return o; },
+    incline: (r, h) => [[-1.3, 0, -1.3, 1.3, h, 1.3, 'soot'], [-1.6, h - 1, -1.6, 1.6, h, 1.6, 'slate'], [-4, 0, -3, 4, 6, 3, 'soot'], [4, h * 0.16, -1, 30, h * 0.2, 1, 'iron'], [10, 0, -0.5, 10.6, h * 0.16, 0.5, 'iron'], [17, 0, -0.5, 17.6, h * 0.16, 0.5, 'iron'], [24, 0, -0.5, 24.6, h * 0.16, 0.5, 'iron']],
+    mill: (r, h) => [[-1, 0, -1, 1, h, 1, 'soot'], [-1.3, h - 2.5, -1.3, 1.3, h - 1.8, 1.3, 'slate'], [-7, 0, -4, 0, 7, 4, 'soot'], [-7, 7, -4, -5, 8.5, 4, 'slate'], [-4.5, 7, -4, -2.5, 8.5, 4, 'slate']],
+  });
+  const GLOW_S = { incline: () => ({ y: 3, u: 4.3, light: 'oil', s: 1.4 }), 'tall-thin': (h) => ({ y: h * 0.8 - 0.4, u: 0, light: 'oil', s: 0.9 }), 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'oil', s: 1.6 }) };
   const GLOW = { 'tall-thin': (h) => ({ y: h + 0.2, u: 0, light: 'fire', s: 1.1 }), 'wide-low': () => null, 'arm-horizontal': (h) => ({ y: h + 0.1, u: 'jib', light: 'riding', s: 2.6 }), tip: (h) => ({ y: h - 2.6, u: 0, light: 'oil', s: 0.9 }) };
   const SMOKE = { 'tall-thin': () => null, 'wide-low': (h) => ({ y: h + 0.3, u: -9 }), 'arm-horizontal': () => null, tip: () => null };
 
@@ -103,7 +110,7 @@
     if (sm) { const [x, z] = toW(sm.u, 0); smoke.push({ x, y: A.y + sm.y, z }); }
     const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke, forks: A.forks || [], section: A.section };
     // (an era's own shape stands where Iron's would: the town is laid out round Iron's, the same in every era)
-    if (sk) { const plan = lay(SHAPES[A.cls](new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), A.h)); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
+    if (sk) { const plan = lay((SHAPES[A.cls] || X.shape)(new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), A.h)); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
     return L;
   }
 
