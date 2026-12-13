@@ -94,20 +94,16 @@
     if (A.kinds) return fromKit(A, era);
     const X = (PA.LandShapes || {})[A.cls] || {}, r = new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), sail = era === 'S', sk = sail && SHAPES_S[A.zone === 'chapel' ? 'chapel' : A.cls] ? (A.zone === 'chapel' ? 'chapel' : A.cls) : null, shp = (SHAPES_S[sk] || SHAPES[A.cls] || X.shape)(r, A.h), ax = A.axis === 'z', f = A.flip ? -1 : 1;
     const toW = (u, v) => (ax ? [A.x + v, A.z + u * f] : [A.x + u * f, A.z + v]);
-    const solids = [];
-    let jib = 0;
-    for (const s of shp) {
-      const [p, q] = [toW(s[0], s[2]), toW(s[3], s[5])];
-      const a = [Math.min(p[0], q[0]), A.y + s[1], Math.min(p[1], q[1]), Math.max(p[0], q[0]), A.y + s[4], Math.max(p[1], q[1])];
-      for (const b of split(a)) solids.push({ a: b, m: s[6], tone: 0 });
-      jib = Math.max(jib, s[3]);
-    }
+    const lay = (shp) => { const out = []; for (const s of shp) { const [p, q] = [toW(s[0], s[2]), toW(s[3], s[5])], a = [Math.min(p[0], q[0]), A.y + s[1], Math.min(p[1], q[1]), Math.max(p[0], q[0]), A.y + s[4], Math.max(p[1], q[1])]; for (const b of split(a)) out.push({ a: b, m: s[6], tone: 0 }); } return out; };
+    const solids = lay(shp), jib = Math.max(0, ...shp.map((s) => s[3]));
     const top = Math.max(...solids.map((s) => s.a[4]));
     const none = () => null, gl = A.glow === false ? null : (GLOW_S[sk] || GLOW[A.cls] || X.glow || none)(A.h), sm = A.smoke === false || sk ? null : (SMOKE[A.cls] || X.smoke || none)(A.h);
     const glows = [], smoke = [];
     if (gl) { const [x, z] = toW(gl.u === 'jib' ? jib - 0.4 : gl.u, 0); glows.push({ x, y: A.y + gl.y, z, light: A.glow || gl.light, s: gl.s }); }
     if (sm) { const [x, z] = toW(sm.u, 0); smoke.push({ x, y: A.y + sm.y, z }); }
     const L = { id: A.id, zone: A.zone, era: era || 'I', cls: A.cls, x: A.x, y: A.y, z: A.z, top, solids, glows, smoke, forks: A.forks || [], section: A.section };
+    // (an era's own shape stands where Iron's would: the town is laid out round Iron's, the same in every era)
+    if (sk) { const plan = lay(SHAPES[A.cls](new PA.RNG(A.seed >>> 0 || PA.hashStr(String(A.id))), A.h)); L.plan = { solids: plan, top: Math.max(...plan.map((q) => q.a[4])) }; }
     return L;
   }
 
@@ -128,6 +124,7 @@
     L.solids = L.solids.map((q) => Object.assign({}, q, { a: [q.a[0], q.a[1] + dy, q.a[2], q.a[3], q.a[4] + dy, q.a[5]] }));
     L.glows = L.glows.map((g) => Object.assign({}, g, { y: g.y + dy })); L.smoke = (L.smoke || []).map((g) => Object.assign({}, g, { y: g.y + dy }));
     L.top += dy; L.y = y0;
+    if (L.plan) L.plan = { solids: L.plan.solids.map((q) => Object.assign({}, q, { a: [q.a[0], q.a[1] + dy, q.a[2], q.a[3], q.a[4] + dy, q.a[5]] })), top: L.plan.top + dy };
     if (L.kit) L.kit = Object.assign({}, L.kit, { frame: [L.kit.frame[0], L.kit.frame[1], L.kit.frame[2] + dy, L.kit.frame[3]] });
     // (a pier of brick under each foot down to the lowest ground under it; under a long foot, legs six metres apart)
     L.plinths = [];

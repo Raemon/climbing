@@ -510,12 +510,12 @@
   };
   // the ways up: each a zone fitted to its lane, clear of the ways before it and of every landmark
   function* routes(H, ps, lands, out) {
-    const F = H.F, T = H.T, taken = lands.flatMap((L) => L.solids.map((q) => q.a));
+    const F = H.F, T = H.T, taken = lands.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
     for (const p of ps) {
       if (!VERBS[p.place]) continue;
       const L = lands.find((q) => q.zone === p.id), site0 = site(H, p.lane, taken.slice(), Math.sign(p.lane));
       const cv = p.crux[0], spec = fitted({ id: p.place, tier: 0, crux: p.crux, difficulty: 3, grammar: { weights: Object.assign({ [cv]: 1 }, VERBS[p.place]), edges: [3, 6] }, site: site0 });
-      const [ox, oz] = F.at(30, p.lane), inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: L.solids.map((q) => q.a), solids: L.solids.map((q) => q.a) } : undefined };
+      const [ox, oz] = F.at(30, p.lane), Ls = L && (L.plan || L).solids, inputs = { o: [sn(ox), sn(oz)], d: F.a, y: 10, base: -4, anchor: L ? { boxes: Ls.map((q) => q.a), solids: Ls.map((q) => q.a) } : undefined };
       const res = yield* Zs.generate(spec, inputs, { seed: T.seed, era: 'G' });
       res.place = p; res.land = L;
       out.push(res);
@@ -558,7 +558,7 @@
       const ip = q.inst.ports.in;
       for (let s = 0; s <= F.s(ip[0], ip[2]); s += 1) { const t = F.t(ip[0], ip[2]), [x, z] = F.at(s, t); mark([x - 1, 0, z - 1, x + 1, 0, z + 1], 0.5); }
     }
-    for (const L of lands) for (const q of L.solids) mark(q.a, 1.5);
+    for (const L of lands) for (const q of (L.plan || L).solids) mark(q.a, 1.5);
     for (const a of keep || []) mark(a, 1);
     for (let c = 0; c < w * d; c++) if (block[c]) S.grid[c] = S.grid[c] || 3;
     const Lt = PA.Growth.lots(S, { mix: { cottage: 1.2, tenement: 1.6, warehouse: 0.7, tower: 0.2, yard: 0.35 } }, PA.hashInt(T.seed, 0x7a2));
@@ -577,7 +577,7 @@
       for (const L of lands) {
         const dx = L.x - ex, dz = L.z - ez, DL = Math.hypot(dx, dz), half = Math.atan2(12, DL) + 0.05;
         if (D > DL - 4 || Math.abs(PA.angDiff(Math.atan2(x - ex, z - ez), Math.atan2(dx, dz))) > half) continue;
-        cap = Math.min(cap, eye + ((L.y + (L.top - L.y) * 0.45 - eye) * D) / DL - 0.5);
+        cap = Math.min(cap, eye + ((L.y + ((L.plan || L).top - L.y) * 0.45 - eye) * D) / DL - 0.5);
       }
       return cap;
     };
@@ -856,7 +856,7 @@
     const cp = ps.find((p) => p.place === 'chapel'), L = cp && LS.find((q) => q.zone === cp.id);
     if (!L) return null;
     const F = H.F, ground = groundOf(H.T), s0 = sn(F.s(L.x, L.z)), t0 = sn(F.t(L.x, L.z)), D = 6, Wd = 9;
-    const taken = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)).concat(L.solids.map((q) => q.a));
+    const taken = res.flatMap((q) => q.inst.boxes.filter((b) => b.kind !== 'thin').map((b) => b.a)).concat((L.plan || L).solids.map((q) => q.a));
     // (by the chapel, else beside its lane anywhere between the apron and the cliff)
     const lane = cp.lane, at = [[0, 9], [0, -9], [-8, 0], [-8, 9], [-8, -9], [8, 0], [0, 14], [0, -14], [-12, 0]].map(([ds, dt]) => [s0 + ds, t0 + dt]);
     for (let s = APRON[1] + 6; s < H.cliffAt(lane).s - 8; s += 4) for (const dt of [8, -8, 14, -14, 20, -20]) at.push([s, lane + dt]);
