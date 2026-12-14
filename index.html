@@ -17126,7 +17126,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
       // and with each face, how much it is earth rather than bare rock (0..255)
       let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), curMat = 0, curEarth = 0;
-      const tops = [];
+      const tops = [], nubRanges = [];
       const grow = () => {
         cap *= 2;
         const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap);
@@ -17236,12 +17236,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             const nb = nubAt(ci, k, cj), nbx = nb && nubBox(nb, k, EE);
             curEarth = 0;
             if (nbx) {
+              const start = nv;
               const lat = nb.s < 2, sg = nb.s & 1 ? 1 : -1, ax = lat ? 0 : 2, wax = lat ? 2 : 0;
               const d0 = lat ? nbx.x0 : nbx.z0, d1 = lat ? nbx.x1 : nbx.z1, a0 = lat ? nbx.z0 : nbx.x0, a1 = lat ? nbx.z1 : nbx.x1;
               quad(ax, sg, sg > 0 ? d1 : d0, a0, a1, nbx.y0, nbx.y1, ci, k, cj, tint * 1.05);
               quad(wax, -1, a0, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85); quad(wax, 1, a1, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85);
               const fx0 = lat ? d0 : a0, fx1 = lat ? d1 : a1, fz0 = lat ? a0 : d0, fz1 = lat ? a1 : d1;
               quad(1, 1, nbx.y1, fx0, fx1, fz0, fz1, ci, k, cj, tint * 1.1); quad(1, -1, nbx.y0, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
+              nubRanges.push(start, nv);
             }
             // top
             curEarth = curMat ? 0 : topEarth(ci, k, cj);
@@ -17292,7 +17294,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv) },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), nubRanges },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
@@ -21729,6 +21731,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
               }
               float weight = kind > 5.5 && kind < 6.5 && light > .32 ? paVis(.45) : visible;
               diffuseColor.rgb = mix(diffuseColor.rgb, paint, weight);
+              // Keep a cool midtone on small holds, even under a roof. The
+              // darker underside makes the depth of each projection visible.
+              if (vMisc.x < -.5 || (kind > .5 && kind < 1.5)) {
+                float face = mix(.33, 1., smoothstep(-1., 0., up)) + .65 * max(up, 0.);
+                float worn = .83 + .28 * stain + .18 * (fleck - .5) * visible;
+                paEmit += vec3(.059,.11,.117) * face * worn * (1. - smoothstep(5.,12.,length(vViewPosition)));
+              }
             }
           }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = paRough;')
@@ -21843,7 +21852,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     return m;
   }
 
-  PA.Rock = { Geo, stoneDepthMaterial, bevel, bevelIt, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, setThree: (T) => { THREE = T; } };
+  PA.Rock = { Geo, stoneDepthMaterial, bevel, bevelIt, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, DISP, setThree: (T) => { THREE = T; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // life.js — what grows, moves and burns on the mountain: grass and trees, birds, prayer flags, rope bridges, water
@@ -22444,6 +22453,107 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       magFilter: T.NearestFilter, generateMipmaps: false, depthTexture: z });
   }
 
+  // Trace the actual finger-clear intervals from World, including cutouts,
+  // rather than every seam in the voxel mesh. Draw after splatting so even
+  // a two-finger hold retains a light edge at low detail. Keep depth testing
+  // on so rock, hands and the climber's body can still hide it.
+  const CHALK_RADIUS = 7;
+  class Chalk {
+    constructor(R) {
+      const T = root.THREE;
+      this.near = [];
+      this.material = new T.ShaderMaterial({
+        transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
+        uniforms: {
+          uJit: R.U.uJit, uPx: R.U.uPx, uRadius: { value: CHALK_RADIUS },
+          uEye: { value: new T.Vector3() }, uScale: { value: R.H / 720 },
+        },
+        vertexShader: PA.Rock.DISP + `
+          attribute vec4 span; // lo, hi, height, face coordinate
+          attribute vec4 face; // outward x,z, grip class, thin
+          uniform float uPx, uScale;
+          varying vec3 vPoint;
+          varying vec4 vChalk;
+          void main() {
+            float along = mix(span.x, span.y, uv.x);
+            vec3 p = abs(face.x) > .5 ? vec3(span.w,span.z,along) : vec3(along,span.z,span.w);
+            vPoint = p;
+            p += paDisp(p, 0.);
+            vec3 axis = vec3(-face.y,0.,face.x);
+            vec3 across = cross(axis,cameraPosition-p);
+            across /= max(length(across), .001);
+            vec4 view = viewMatrix * vec4(p,1.);
+            // Follow the top edge. Clamp the stroke in screen pixels so it
+            // neither disappears at a distance nor fills a close-up grip.
+            float pixel = max(.05,-view.z) / uPx;
+            float width = clamp(.009 + .0025 * face.z, pixel * max(1.8,2.7*uScale), pixel * max(4.,7.*uScale));
+            float band = uv.y * 2.35 - 1.85;
+            view.xyz += mat3(viewMatrix) * across * (width * band);
+            // A small allowance for the rock bevel and the depth of a splat.
+            view.xyz *= 1. - min(.08, (.007 + pixel * 1.4) / max(.05,-view.z));
+            gl_Position = projectionMatrix * view;
+            vChalk = vec4(along, band, face.w, min(span.y-span.x,1.));
+          }`,
+        fragmentShader: `
+          uniform vec3 uEye;
+          uniform float uRadius;
+          varying vec3 vPoint;
+          varying vec4 vChalk;
+          void main() {
+            float fade = 1. - smoothstep(2.4,uRadius,distance(vPoint,uEye));
+            float small = max(vChalk.z, 1. - smoothstep(.24,.8,vChalk.w));
+            // Quieter on the ground below the climber than on the way up.
+            float base = smoothstep(.32,1.7,uEye.y-vPoint.y) * (1. - vChalk.z);
+            float grain = fract(52.982 * fract(.06711 * floor(vChalk.x * 64.) + .00584 * floor(vPoint.y * 32.)));
+            float b = vChalk.y;
+            vec3 chalk = vec3(.32,.56,.47) * (.72 + .38 * grain);
+            vec3 ink = vec3(.005,.012,.029);
+            float light = step(-.74 + .3 * grain,b) * step(b,.22);
+            float dust = step(-1.45 + .6 * grain,b) * step(b,-.4);
+            vec3 col = mix(ink, chalk, max(light, .27 * dust));
+            float a = mix(.76,.97,small) * (1.-.74*base) * fade;
+            gl_FragColor = vec4(col, a);
+          }`,
+      });
+    }
+
+    draw(R, player) {
+      const T = root.THREE, e = player.eye, r = CHALK_RADIUS, p = R.camera.position;
+      const list = player.world.ledgesNear(e.x, e.z, r, this.near, e.y - r, e.y + r);
+      if (!list.length) return;
+      if (!this.mesh || this.mesh.geometry.attributes.span.count < list.length) {
+        if (this.mesh) this.mesh.geometry.dispose();
+        const geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1));
+        const capacity = T.MathUtils.ceilPowerOfTwo(list.length);
+        for (const name of ['span', 'face']) geo.setAttribute(name,
+          new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage));
+        this.mesh = new T.Mesh(geo, this.material);
+        this.mesh.frustumCulled = false;
+      }
+      const geo = this.mesh.geometry, { span, face } = geo.attributes;
+      let n = 0;
+      for (const L of list) {
+        const side = ((L.alongZ ? p.x : p.z) - L.e) * (L.nx + L.nz);
+        if (side < 0 && (p.y < L.y || L.box.thin)) continue;
+        const t = L.alongZ ? e.z : e.x;
+        const d = (L.alongZ ? e.x : e.z) - L.e, dy = e.y - L.y, dt = Math.max(L.lo - t, t - L.hi, 0);
+        if (d*d + dy*dy + dt*dt >= r*r) continue;
+        span.setXYZW(n, L.lo, L.hi, L.y, L.e);
+        face.setXYZW(n++, L.nx, L.nz, L.cls, +L.box.thin);
+      }
+      if (!n) return;
+      geo.instanceCount = n;
+      for (const a of [span, face]) { a.clearUpdateRanges(); a.addUpdateRange(0, 4 * n); a.needsUpdate = true; }
+      this.material.uniforms.uEye.value.copy(e);
+      R.r.render(this.mesh, R.camera);
+    }
+
+    dispose() {
+      if (this.mesh) this.mesh.geometry.dispose();
+      this.material.dispose();
+    }
+  }
+
   class Ghostlight {
     constructor(R) {
       const T = root.THREE, n = this.size = RES[R.qName] || RES.high;
@@ -22459,6 +22569,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.snap = new T.Vector3();
       this.frustum = new T.Frustum(); this.matrix = new T.Matrix4();
       this.hidden = [R.body.root, R.hands.root, ...R.marks];
+      this.chalk = new Chalk(R);
       const uniforms = this.uniforms = {
         size: { value: n }, clipZ: { value: new T.Vector2(this.cam.near, this.cam.far) },
         tColor: { value: null }, tZ: { value: null }, rect: { value: new Int32Array(4) },
@@ -22477,6 +22588,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
 
     dispose() {
+      this.chalk.dispose();
       this.eye.dispose(); this.fill.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose();
       for (const p of [this.grid, this.old]) for (const f of p.faces) if (f.rt) f.rt.dispose();
     }
@@ -22517,7 +22629,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       });
     }
 
-    render(R) {
+    render(R, player) {
       const r = R.r, cam = R.camera, n = this.size, pos = cam.position;
       const snapped = this.snap.copy(pos).multiplyScalar(1 / CELL).round().multiplyScalar(CELL);
       if (!this.grid.valid || !snapped.equals(this.grid.origin)) {
@@ -22550,6 +22662,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         r.autoClear = false;
         if (fraction < 1) this.draw(R, this.old, boxes);
         this.draw(R, this.grid, boxes);
+        R.U.uPx.value = px;
+        this.chalk.draw(R, player);
         // Marks stay aligned to the grip even if a probe missed a thin lip.
         R.marks.forEach((m, i) => { if (visible[i + 2]) { m.visible = true; r.render(m, cam); } });
       } finally {
@@ -22991,13 +23105,20 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // ---- where each hand would land: a white line along the edge as wide as the hand that would take it, glowing out
       this.marks = [];
       for (let i = 0; i < 2; i++) {
-        const u = { uA: { value: 0 }, uLen: { value: 0.08 }, uG: { value: 0.01 }, uCore: { value: 0.002 }, uCol: { value: new THREE.Color(1, 1, 1) } };
+        const u = { uGhost: U.uGhost, uA: { value: 0 }, uLen: { value: 0.08 }, uG: { value: 0.01 }, uCore: { value: 0.002 }, uCol: { value: new THREE.Color(1, 1, 1) } };
         const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial(Object.assign({
           uniforms: u, depthTest: false, fog: false,
           vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: `varying vec2 vUv; uniform float uA, uLen, uG, uCore; uniform vec3 uCol;
+          fragmentShader: `varying vec2 vUv; uniform float uGhost, uA, uLen, uG, uCore; uniform vec3 uCol;
             void main(){ vec2 p = (vUv - 0.5) * vec2(uLen + 2.0 * uG, 2.0 * uG);
               float d = length(vec2(max(abs(p.x) - 0.5 * uLen, 0.0), p.y));
+              // Separate the active finger span from Ghostlight's pale chalk.
+              if (uGhost > .5) {
+                float core = 1. - smoothstep(1.4, 2., d / uCore);
+                float rim = 1. - smoothstep(3., 3.8, d / uCore);
+                gl_FragColor = vec4(mix(vec3(.004,.006,.02), 2.5 * uCol, core) * rim, rim) * uA;
+                return;
+              }
               float core = 1.0 - smoothstep(uCore, uCore * 1.8, d), glow = exp(-3.2 * d / uG) * (1.0 - smoothstep(0.7, 1.0, d / uG));
               float a = clamp(core + glow * 0.7, 0.0, 1.0) * uA;
               gl_FragColor = vec4(uCol * (core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
@@ -23610,6 +23731,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         misc[i * 4 + 1] = mc ? mc.k : mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 16383) === 16383) yield;
       }
+      // Negative chalk marks a small projection that needs reflected light in
+      // Ghostlight. Its geometry otherwise shares the rock's material.
+      if (M.nubRanges) for (let j = 0; j < M.nubRanges.length; j += 2) {
+        for (let i = M.nubRanges[j]; i < M.nubRanges[j + 1]; i++) misc[i * 4] = -1;
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(M.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
@@ -23633,6 +23759,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (extras.length) {
         const G = { near: new PA.Rock.Geo() }, bark = this.tone(L.trim, -0.3, 0, 0.4), iron = [0.05, 0.045, 0.04];
         for (const b of extras) {
+          const begin = G.near.m.length;
           const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, h = PA.Rock.h3(Math.round(b.x0 * 7), Math.round(b.y0 * 7), Math.round(b.z0 * 7));
           if (b.kind === 'trunk') G.near.pole([cx, b.y0, cz], [cx, b.y1, cz], (b.x1 - b.x0) / 2, bark, [0, K.wood, 1, h]);
           else if (b.kind === 'branch') {
@@ -23640,6 +23767,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             G.near.pole(alongX ? [b.x0, cy, cz] : [cx, cy, b.z0], alongX ? [b.x1, cy + 0.08, cz] : [cx, cy + 0.08, b.z1], r, bark, [0, K.wood, alongX ? 0 : 2, h]);
           } else if (b.kind === 'rung') G.near.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, iron, [0, K.rope, b.x1 - b.x0 > b.z1 - b.z0 ? 0 : 2, h]);
           else this.boxGeo(b, G, lvl, L);
+          if (b.thin) for (let i = begin; i < G.near.m.length; i += 4) {
+            const kind = G.near.m[i + 1];
+            if (kind !== K.glass && kind !== K.hold) G.near.m[i] = -1;
+          }
         }
         if (G.near.nv) { const m = G.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       }
@@ -24047,7 +24178,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // ---- render
       if (U.uGhost.value) {
         if (!this.pixel) this.pixel = new PA.Ghostlight(this);
-        this.pixel.render(this);
+        this.pixel.render(this, pl);
       } else {
         r.setRenderTarget(this.rt);
         r.clear();
