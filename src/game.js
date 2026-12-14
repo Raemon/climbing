@@ -212,6 +212,7 @@
       q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
       // how the mountain is drawn: the name of the style shows beside its slider
       const ST = PA.STYLE_ORDER, st = $('o-style'), stName = $('o-style-name'), syncStyle = () => { stName.textContent = PA.STYLES[S.style] ? PA.STYLES[S.style].name : ''; };
+      st.max = ST.length - 1;
       st.value = Math.max(0, ST.indexOf(S.style));
       st.addEventListener('input', () => { S.style = ST[+st.value]; this.R.setStyle(S.style); syncStyle(); this.save(); });
       syncStyle();

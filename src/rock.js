@@ -846,6 +846,60 @@
               diffuseColor.rgb = paInk(c, joint * 0.55);
               paH = -joint * 0.006; paRough = 0.9;
             }
+            if (uGhost > 0.5) {
+              // Weather at three scales: a wash of damp, broken patches and salt flecks.
+              // Work on the face's own lattice, right down to the last chip of paint.
+              vec2 tile = (floor(paHUV * 24.) + .5) / 24.;
+              float fleck = paHash(tile * 24.), stain = paNoise(tile * 1.6) * .68 + paNoise(tile * 5.) * .32;
+              float visible = paVis(.125), light = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722));
+              vec3 paint = diffuseColor.rgb;
+              if (kind < 1.5 || (kind > 2.5 && kind < 3.5)) {
+                // Blue slate with pale fractured seams, and verdigris lichen
+                // sheltered in its broken edges. Leave chalked holds clear.
+                vec2 bed = tile * vec2(1.2, 7.);
+                float seam = abs(fract(bed.y + .38 * paNoise(bed) + bed.x * .34) - .5);
+                float vein = step(seam, .052) * step(.46, stain);
+                float crust = step(.68, stain + .14 * (fleck - .5));
+                float bare = (1. - step(.5,kind) * step(kind,1.5)) * (1. - smoothstep(.42,.78,light));
+                paint = mix(paint, vec3(.075,.216,.158) * (.68 + .6 * fleck), bare * crust * .66);
+                paint += vec3(.09,.125,.13) * vein * bare;
+              } else if (kind < 2.5) {
+                // Driftwood: ink-dark splits, silvered fibres, the occasional knot.
+                float ax = vMisc.z;
+                vec2 uv = ax < .5 ? vec2(P.x,P.y+P.z) : ax < 1.5 ? vec2(P.y,P.x+P.z) : vec2(P.z,P.x+P.y);
+                vec2 grain = floor(uv * vec2(10.,35.));
+                grain.y += floor(2.4 * paNoise(grain * vec2(.09,.18)));
+                float fibre = paNoise(grain * vec2(.24,1.));
+                paint *= .75 + .5 * step(.44,fibre) - .38 * step(.78,fibre);
+                paint += vec3(.08,.081,.076) * step(fibre,.14);
+              } else if (kind > 4.5 && kind < 5.5 && vMisc.x == 0. && an.y < .5) {
+                // Clusters of lit rooms, with narrow glazing bars that
+                // disappear in the distance. Sample at each pane's centre.
+                vec2 pane = abs(fract(paHUV * 2.) - .5);
+                float sash = smoothstep(.408,.47,max(pane.x,pane.y)) * paVis(.32);
+                vec2 room = (floor(paHUV * 2.) + .5) * .5;
+                float lit = smoothstep(.46,.65,paNoise(room * vec2(.39,.30) + dot(P,N) * .61));
+                paint *= 1. - .65 * sash;
+                paEmit += vec3(1.7,.52,.108) * lit * (1. - sash) * (.57 + .43 * stain);
+              } else if (kind > 5.5) {
+                // Rain-darkened quay slabs. A few catches of reflected sky are
+                // much bluer than the dry concrete. Rust streaks on ship plate.
+                if (kind < 6.5 && light > .32) {
+                  vec2 joint = abs(fract(tile / 1.5) - .5);
+                  float groove = step(.478, max(joint.x,joint.y));
+                  float pools = step(.57,stain + .055 * fleck) * step(.8,up);
+                  paint *= vec3(.53,.61,.72) * (.72 + .28 * step(.43,stain)) * (1. - .57 * groove);
+                  paint = mix(paint,vec3(.092,.163,.22) + vec3(.13,.19,.21) * step(.75,stain),pools);
+                  paint *= 1. + .33 * step(.93,fleck) - .46 * step(fleck,.07);
+                } else if (kind > 6.5 && kind < 8.5) {
+                  float rust = paNoise(tile * vec2(6.,.9)) + .36 * (stain - .5);
+                  paint = mix(paint,vec3(.24,.072,.037),step(.74, rust) * .58);
+                  paint += vec3(.12,.17,.18) * step(.96,fleck) * step(.59,stain);
+                }
+              }
+              float weight = kind > 5.5 && kind < 6.5 && light > .32 ? paVis(.45) : visible;
+              diffuseColor.rgb = mix(diffuseColor.rgb, paint, weight);
+            }
           }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = paRough;')
         // where the rock was pushed off true, each face is lit as the flat facet it now is
