@@ -899,6 +899,13 @@
               }
               float weight = kind > 5.5 && kind < 6.5 && light > .32 ? paVis(.45) : visible;
               diffuseColor.rgb = mix(diffuseColor.rgb, paint, weight);
+              // Keep a cool midtone on small holds, even under a roof. The
+              // darker underside makes the depth of each projection visible.
+              if (vMisc.x < -.5 || (kind > .5 && kind < 1.5)) {
+                float face = mix(.33, 1., smoothstep(-1., 0., up)) + .65 * max(up, 0.);
+                float worn = .83 + .28 * stain + .18 * (fleck - .5) * visible;
+                paEmit += vec3(.059,.11,.117) * face * worn * (1. - smoothstep(5.,12.,length(vViewPosition)));
+              }
             }
           }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = paRough;')
@@ -1013,5 +1020,5 @@
     return m;
   }
 
-  PA.Rock = { Geo, stoneDepthMaterial, bevel, bevelIt, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, setThree: (T) => { THREE = T; } };
+  PA.Rock = { Geo, stoneDepthMaterial, bevel, bevelIt, fbm3, vnoise, h3, K, ROCK, ORDER, stoneMaterial, paletteUniforms, placeMountain, NOISE, DISP, setThree: (T) => { THREE = T; } };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

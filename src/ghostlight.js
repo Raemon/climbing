@@ -132,6 +132,107 @@
       magFilter: T.NearestFilter, generateMipmaps: false, depthTexture: z });
   }
 
+  // Trace the actual finger-clear intervals from World, including cutouts,
+  // rather than every seam in the voxel mesh. Draw after splatting so even
+  // a two-finger hold retains a light edge at low detail. Keep depth testing
+  // on so rock, hands and the climber's body can still hide it.
+  const CHALK_RADIUS = 7;
+  class Chalk {
+    constructor(R) {
+      const T = root.THREE;
+      this.near = [];
+      this.material = new T.ShaderMaterial({
+        transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true,
+        uniforms: {
+          uJit: R.U.uJit, uPx: R.U.uPx, uRadius: { value: CHALK_RADIUS },
+          uEye: { value: new T.Vector3() }, uScale: { value: R.H / 720 },
+        },
+        vertexShader: PA.Rock.DISP + `
+          attribute vec4 span; // lo, hi, height, face coordinate
+          attribute vec4 face; // outward x,z, grip class, thin
+          uniform float uPx, uScale;
+          varying vec3 vPoint;
+          varying vec4 vChalk;
+          void main() {
+            float along = mix(span.x, span.y, uv.x);
+            vec3 p = abs(face.x) > .5 ? vec3(span.w,span.z,along) : vec3(along,span.z,span.w);
+            vPoint = p;
+            p += paDisp(p, 0.);
+            vec3 axis = vec3(-face.y,0.,face.x);
+            vec3 across = cross(axis,cameraPosition-p);
+            across /= max(length(across), .001);
+            vec4 view = viewMatrix * vec4(p,1.);
+            // Follow the top edge. Clamp the stroke in screen pixels so it
+            // neither disappears at a distance nor fills a close-up grip.
+            float pixel = max(.05,-view.z) / uPx;
+            float width = clamp(.009 + .0025 * face.z, pixel * max(1.8,2.7*uScale), pixel * max(4.,7.*uScale));
+            float band = uv.y * 2.35 - 1.85;
+            view.xyz += mat3(viewMatrix) * across * (width * band);
+            // A small allowance for the rock bevel and the depth of a splat.
+            view.xyz *= 1. - min(.08, (.007 + pixel * 1.4) / max(.05,-view.z));
+            gl_Position = projectionMatrix * view;
+            vChalk = vec4(along, band, face.w, min(span.y-span.x,1.));
+          }`,
+        fragmentShader: `
+          uniform vec3 uEye;
+          uniform float uRadius;
+          varying vec3 vPoint;
+          varying vec4 vChalk;
+          void main() {
+            float fade = 1. - smoothstep(2.4,uRadius,distance(vPoint,uEye));
+            float small = max(vChalk.z, 1. - smoothstep(.24,.8,vChalk.w));
+            // Quieter on the ground below the climber than on the way up.
+            float base = smoothstep(.32,1.7,uEye.y-vPoint.y) * (1. - vChalk.z);
+            float grain = fract(52.982 * fract(.06711 * floor(vChalk.x * 64.) + .00584 * floor(vPoint.y * 32.)));
+            float b = vChalk.y;
+            vec3 chalk = vec3(.32,.56,.47) * (.72 + .38 * grain);
+            vec3 ink = vec3(.005,.012,.029);
+            float light = step(-.74 + .3 * grain,b) * step(b,.22);
+            float dust = step(-1.45 + .6 * grain,b) * step(b,-.4);
+            vec3 col = mix(ink, chalk, max(light, .27 * dust));
+            float a = mix(.76,.97,small) * (1.-.74*base) * fade;
+            gl_FragColor = vec4(col, a);
+          }`,
+      });
+    }
+
+    draw(R, player) {
+      const T = root.THREE, e = player.eye, r = CHALK_RADIUS, p = R.camera.position;
+      const list = player.world.ledgesNear(e.x, e.z, r, this.near, e.y - r, e.y + r);
+      if (!list.length) return;
+      if (!this.mesh || this.mesh.geometry.attributes.span.count < list.length) {
+        if (this.mesh) this.mesh.geometry.dispose();
+        const geo = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1));
+        const capacity = T.MathUtils.ceilPowerOfTwo(list.length);
+        for (const name of ['span', 'face']) geo.setAttribute(name,
+          new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(T.DynamicDrawUsage));
+        this.mesh = new T.Mesh(geo, this.material);
+        this.mesh.frustumCulled = false;
+      }
+      const geo = this.mesh.geometry, { span, face } = geo.attributes;
+      let n = 0;
+      for (const L of list) {
+        const side = ((L.alongZ ? p.x : p.z) - L.e) * (L.nx + L.nz);
+        if (side < 0 && (p.y < L.y || L.box.thin)) continue;
+        const t = L.alongZ ? e.z : e.x;
+        const d = (L.alongZ ? e.x : e.z) - L.e, dy = e.y - L.y, dt = Math.max(L.lo - t, t - L.hi, 0);
+        if (d*d + dy*dy + dt*dt >= r*r) continue;
+        span.setXYZW(n, L.lo, L.hi, L.y, L.e);
+        face.setXYZW(n++, L.nx, L.nz, L.cls, +L.box.thin);
+      }
+      if (!n) return;
+      geo.instanceCount = n;
+      for (const a of [span, face]) { a.clearUpdateRanges(); a.addUpdateRange(0, 4 * n); a.needsUpdate = true; }
+      this.material.uniforms.uEye.value.copy(e);
+      R.r.render(this.mesh, R.camera);
+    }
+
+    dispose() {
+      if (this.mesh) this.mesh.geometry.dispose();
+      this.material.dispose();
+    }
+  }
+
   class Ghostlight {
     constructor(R) {
       const T = root.THREE, n = this.size = RES[R.qName] || RES.high;
@@ -147,6 +248,7 @@
       this.snap = new T.Vector3();
       this.frustum = new T.Frustum(); this.matrix = new T.Matrix4();
       this.hidden = [R.body.root, R.hands.root, ...R.marks];
+      this.chalk = new Chalk(R);
       const uniforms = this.uniforms = {
         size: { value: n }, clipZ: { value: new T.Vector2(this.cam.near, this.cam.far) },
         tColor: { value: null }, tZ: { value: null }, rect: { value: new Int32Array(4) },
@@ -165,6 +267,7 @@
     }
 
     dispose() {
+      this.chalk.dispose();
       this.eye.dispose(); this.fill.dispose(); this.mesh.geometry.dispose(); this.mesh.material.dispose();
       for (const p of [this.grid, this.old]) for (const f of p.faces) if (f.rt) f.rt.dispose();
     }
@@ -205,7 +308,7 @@
       });
     }
 
-    render(R) {
+    render(R, player) {
       const r = R.r, cam = R.camera, n = this.size, pos = cam.position;
       const snapped = this.snap.copy(pos).multiplyScalar(1 / CELL).round().multiplyScalar(CELL);
       if (!this.grid.valid || !snapped.equals(this.grid.origin)) {
@@ -238,6 +341,8 @@
         r.autoClear = false;
         if (fraction < 1) this.draw(R, this.old, boxes);
         this.draw(R, this.grid, boxes);
+        R.U.uPx.value = px;
+        this.chalk.draw(R, player);
         // Marks stay aligned to the grip even if a probe missed a thin lip.
         R.marks.forEach((m, i) => { if (visible[i + 2]) { m.visible = true; r.render(m, cam); } });
       } finally {

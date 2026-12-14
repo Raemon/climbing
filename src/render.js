@@ -426,13 +426,20 @@
       // ---- where each hand would land: a white line along the edge as wide as the hand that would take it, glowing out
       this.marks = [];
       for (let i = 0; i < 2; i++) {
-        const u = { uA: { value: 0 }, uLen: { value: 0.08 }, uG: { value: 0.01 }, uCore: { value: 0.002 }, uCol: { value: new THREE.Color(1, 1, 1) } };
+        const u = { uGhost: U.uGhost, uA: { value: 0 }, uLen: { value: 0.08 }, uG: { value: 0.01 }, uCore: { value: 0.002 }, uCol: { value: new THREE.Color(1, 1, 1) } };
         const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial(Object.assign({
           uniforms: u, depthTest: false, fog: false,
           vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-          fragmentShader: `varying vec2 vUv; uniform float uA, uLen, uG, uCore; uniform vec3 uCol;
+          fragmentShader: `varying vec2 vUv; uniform float uGhost, uA, uLen, uG, uCore; uniform vec3 uCol;
             void main(){ vec2 p = (vUv - 0.5) * vec2(uLen + 2.0 * uG, 2.0 * uG);
               float d = length(vec2(max(abs(p.x) - 0.5 * uLen, 0.0), p.y));
+              // Separate the active finger span from Ghostlight's pale chalk.
+              if (uGhost > .5) {
+                float core = 1. - smoothstep(1.4, 2., d / uCore);
+                float rim = 1. - smoothstep(3., 3.8, d / uCore);
+                gl_FragColor = vec4(mix(vec3(.004,.006,.02), 2.5 * uCol, core) * rim, rim) * uA;
+                return;
+              }
               float core = 1.0 - smoothstep(uCore, uCore * 1.8, d), glow = exp(-3.2 * d / uG) * (1.0 - smoothstep(0.7, 1.0, d / uG));
               float a = clamp(core + glow * 0.7, 0.0, 1.0) * uA;
               gl_FragColor = vec4(uCol * (core * 1.6 + glow * 0.5) * uA, a * 0.85); }`,
@@ -1045,6 +1052,11 @@
         misc[i * 4 + 1] = mc ? mc.k : mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 16383) === 16383) yield;
       }
+      // Negative chalk marks a small projection that needs reflected light in
+      // Ghostlight. Its geometry otherwise shares the rock's material.
+      if (M.nubRanges) for (let j = 0; j < M.nubRanges.length; j += 2) {
+        for (let i = M.nubRanges[j]; i < M.nubRanges[j + 1]; i++) misc[i * 4] = -1;
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(M.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
@@ -1068,6 +1080,7 @@
       if (extras.length) {
         const G = { near: new PA.Rock.Geo() }, bark = this.tone(L.trim, -0.3, 0, 0.4), iron = [0.05, 0.045, 0.04];
         for (const b of extras) {
+          const begin = G.near.m.length;
           const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, h = PA.Rock.h3(Math.round(b.x0 * 7), Math.round(b.y0 * 7), Math.round(b.z0 * 7));
           if (b.kind === 'trunk') G.near.pole([cx, b.y0, cz], [cx, b.y1, cz], (b.x1 - b.x0) / 2, bark, [0, K.wood, 1, h]);
           else if (b.kind === 'branch') {
@@ -1075,6 +1088,10 @@
             G.near.pole(alongX ? [b.x0, cy, cz] : [cx, cy, b.z0], alongX ? [b.x1, cy + 0.08, cz] : [cx, cy + 0.08, b.z1], r, bark, [0, K.wood, alongX ? 0 : 2, h]);
           } else if (b.kind === 'rung') G.near.box(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, iron, [0, K.rope, b.x1 - b.x0 > b.z1 - b.z0 ? 0 : 2, h]);
           else this.boxGeo(b, G, lvl, L);
+          if (b.thin) for (let i = begin; i < G.near.m.length; i += 4) {
+            const kind = G.near.m[i + 1];
+            if (kind !== K.glass && kind !== K.hold) G.near.m[i] = -1;
+          }
         }
         if (G.near.nv) { const m = G.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       }
@@ -1482,7 +1499,7 @@
       // ---- render
       if (U.uGhost.value) {
         if (!this.pixel) this.pixel = new PA.Ghostlight(this);
-        this.pixel.render(this);
+        this.pixel.render(this, pl);
       } else {
         r.setRenderTarget(this.rt);
         r.clear();

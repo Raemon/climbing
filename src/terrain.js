@@ -1063,7 +1063,7 @@
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
       // and with each face, how much it is earth rather than bare rock (0..255)
       let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), curMat = 0, curEarth = 0;
-      const tops = [];
+      const tops = [], nubRanges = [];
       const grow = () => {
         cap *= 2;
         const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap);
@@ -1173,12 +1173,14 @@
             const nb = nubAt(ci, k, cj), nbx = nb && nubBox(nb, k, EE);
             curEarth = 0;
             if (nbx) {
+              const start = nv;
               const lat = nb.s < 2, sg = nb.s & 1 ? 1 : -1, ax = lat ? 0 : 2, wax = lat ? 2 : 0;
               const d0 = lat ? nbx.x0 : nbx.z0, d1 = lat ? nbx.x1 : nbx.z1, a0 = lat ? nbx.z0 : nbx.x0, a1 = lat ? nbx.z1 : nbx.x1;
               quad(ax, sg, sg > 0 ? d1 : d0, a0, a1, nbx.y0, nbx.y1, ci, k, cj, tint * 1.05);
               quad(wax, -1, a0, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85); quad(wax, 1, a1, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85);
               const fx0 = lat ? d0 : a0, fx1 = lat ? d1 : a1, fz0 = lat ? a0 : d0, fz1 = lat ? a1 : d1;
               quad(1, 1, nbx.y1, fx0, fx1, fz0, fz1, ci, k, cj, tint * 1.1); quad(1, -1, nbx.y0, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
+              nubRanges.push(start, nv);
             }
             // top
             curEarth = curMat ? 0 : topEarth(ci, k, cj);
@@ -1229,7 +1231,7 @@
       if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv) },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), nubRanges },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
