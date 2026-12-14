@@ -698,6 +698,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // a jump vaults onto a top this high over the feet, and catches a lip as high as catchTop; anything over vaultTop, or
     // over tallTop above the ground it jumped from (taller than the climber, kicked up to or not), is a slow pull-up
     vaultTop: 1.25, catchTop: 2.1, tallTop: 1.6,
+    vaultSpeed: 3.65, vaultCarry: 0.94, catchCarry: 0.74, impactGrace: 0.105,
     hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
     slideMin: 4.4, slideDecel: 3.2,
     // wallrun
@@ -747,6 +748,22 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     waterFall: 14, // a fall into the sea from this high over it or more kills; anything less is a swim
   });
 
+  // Distance travelled in a phase with known entry and exit velocities.
+  // Match both tangents. A very short shelf needs a shorter acceleration
+  // window, otherwise a cubic with a steep exit would first move backwards.
+  function travel(u, d, a, b) {
+    if (d <= 1e-6) return 0;
+    if (a + b > 3 * d) {
+      const n = (a + b) / d;
+      return (a * (1 - Math.pow(1 - u, n)) + b * Math.pow(u, n)) / n;
+    }
+    return u * (a + u * (3 * d - 2 * a - b + u * (a + b - 2 * d)));
+  }
+
+  // One clock for the split second in which the foot crosses, the pelvis
+  // turns, the second arm releases and the eye comes back over the hips.
+  PA.overLip = (m) => clamp((m.t / m.dur - (m.deep ? 0.46 : 0)) / (m.deep ? 0.54 : 1), 0, 1);
+
   const CLS_NAME = ['tips', 'half', 'full'];
   // what of a climber is kept between visits besides its plain values: these, as they are; and nothing of these
   const VECS = ['pos', 'vel', 'eye', 'prevEye', 'look', 'fh', 'rt', 'hq', 'hn', 'stepS', 'stats', 'mt', 'wr'], SKIP = { world: 1, events: 1, ignore: 1, aim: 1, footBoxes: 1, hands: 1, mWant: 1 };
@@ -795,6 +812,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.lastCrouchPress = -9; this.rollT = 0; this.kickAvail = true; this.lastWall = null; this.wrCool = 0; this.wr = null;
       this.stamina = 1; this.exhausted = false; this.feet = 'none'; this.feetCls = 2; this.feetTick = 0; this.footBoxes = []; this.hangGrounded = false;
       this.charging = false; this.charge = 0; this.wHold = 0; this.latSign = 1; this.mt = null; this.vaultCool = 0;
+      this.baseY = sp.y; this.lead = 1; this.impactAt = -1; this.hangAt = -1;
       this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
       this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0; this.heavePh = 0; this.heave = 0; this.elbowAt = -9;
       this.stats = { grips: 0, climbed: 0, maxY: sp.y };
@@ -832,6 +850,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (h.rd === null) h.rd = Infinity;
         if (!h.hold) { h.state = 'free'; h.armed = h.latched = false; }
       });
+      // Upgrade an older save before its first rendered frame.
+      const m = this.mt;
+      if (m && !m.kind) {
+        const d = Math.hypot(m.ex - m.sx, m.ez - m.sz);
+        Object.assign(m, { kind: m.deep ? 'catch' : 'press', lead: 1, dist: d || 0.001,
+          approach: 0, load: 0.4, through: 0, speed: 0, speedOut: 2.25, vy: 0, go: 1, plant: 0.8, brace: true, both: true });
+        m.left = this.mantleHand(m, this.hands[0]); m.right = this.mantleHand(m, this.hands[1]);
+      }
     }
     // the hold on a ledge at a point, facing (nx, nz)
     holdAt(q) {
@@ -895,7 +921,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (Math.abs(this.eyeOffT - this.eyeOff) < 1e-4 && Math.abs(this.eyeV) < 1e-3) { this.eyeOff = this.eyeOffT; this.eyeV = 0; }
       }
       if (this.mode !== 'mantle') this.syncEye();
-      const byT = this.mode === 'hang' ? Math.atan2(this.hn.x, this.hn.z) : this.yaw;
+      const byT = this.mode === 'hang' ? Math.atan2(this.hn.x, this.hn.z) : this.mode === 'mantle' ?
+        this.yaw + angDiff(this.yaw, Math.atan2(this.hn.x, this.hn.z)) * (1 - smoothstep(0.58, 1, this.mt.t / this.mt.dur)) : this.yaw;
       this.bodyYaw += angDiff(this.bodyYaw, byT) * (1 - Math.exp(-(this.mode === 'hang' ? 9 : 30) * dt));
 
       if (this.mode !== 'mantle') this.updateHands(dt, inp);
@@ -1142,6 +1169,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (dz !== 0 && !w.blocked(p.x + dx - hw, p.y - 0.6, p.z + dz - hw, p.x + dx + hw, p.y - 0.01, p.z + dz + hw)) { dz = 0; v.z = 0; }
       }
       this.moveCollide(dx, v.y * dt, dz, this.onGround, res);
+      // A jump pressed a few frames after hitting a wall should still use
+      // the approach. Save the incoming vector before collision clips it.
+      if ((res.hx || res.hz) && inp.mz > 0 && Math.hypot(preVx, preVz) > 1) {
+        this.impactAt = this.time; this.impactX = preVx; this.impactZ = preVz;
+      }
       if (res.hx) v.x = 0;
       if (res.hz) v.z = 0;
       if (res.hy > 0 && v.y > 0) v.y = 0;
@@ -1155,7 +1187,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (!this.sliding) {
           this.stride += moved;
           const sl = this.crouched ? 0.55 : 0.85 + Math.hypot(v.x, v.z) * 0.13;
-          if (this.stride > sl) { this.stride -= sl; this.emit('step', { speed: Math.hypot(v.x, v.z) }); }
+          if (this.stride > sl) { this.stride -= sl; this.lead *= -1; this.emit('step', { speed: Math.hypot(v.x, v.z) }); }
         }
       } else if (res.hy < 0) {
         this.land(-preVy);
@@ -1189,7 +1221,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           }
         }
         if (inp.mz > 0 && v.y > -7 && this.vaultCool <= 0 && !this.crouched) {
-          const m = this.findVault(wx, wz);
+          const m = this.findVault(wx, wz, inp);
           if (m) { this.startMantle(m, true); return; }
         }
         if (this.tryWallrun(inp)) return;
@@ -1458,24 +1490,41 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
     // a top in front of a jump: low enough to vault onto, or up to a lip the hands can catch above the head, to hang
     // from it a moment and pull up onto the elbows, then press up and step over (deep)
-    findVault(wx, wz) {
-      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l, p.y + 0.35, p.y + T.catchTop + 0.05);
+    findVault(wx, wz, inp) {
+      const impact = inp && this.time - this.impactAt < T.impactGrace;
+      const vx = impact ? this.impactX : this.vel.x, vz = impact ? this.impactZ : this.vel.z;
+      const p = this.pos, Ls = this.world.ledgesNear(p.x, p.z, 1.3, this._l, p.y + (inp ? 0 : 0.35), p.y + T.catchTop + 0.05);
       let best = null, bestY = -1e9;
       for (const L of Ls) {
         if (L.cls < 2) continue;
         const h = L.y - p.y;
-        if (h < 0.4 || h > T.catchTop || L.y > this.eye.y + 0.6) continue;
+        if (h <= 0 || h > T.catchTop || L.y > this.eye.y + 0.6) continue;
         if (this.fh.x * L.nx + this.fh.z * L.nz > -0.5) continue;
         if (wx * L.nx + wz * L.nz > -0.35) continue;
         const dn = L.alongZ ? (p.x - L.e) * L.nx : (p.z - L.e) * L.nz;
         if (dn < 0.05 || dn > 0.72) continue;
+        const into = -(vx * L.nx + vz * L.nz), rise = L.y - this.baseY;
+        // Catch a foot clipping the last few cm. Leave a clean jump alone,
+        // including a jump cut short by letting go of Space.
+        if (h < 0.4) {
+          if (!inp || rise <= T.stepH || into < 1 || rise > T.tallTop) continue;
+          const t = Math.max(0, dn - T.halfW) / into;
+          const g = T.gravity * (inp.jump ? 1 : T.jumpCut);
+          if (this.vel.y * t - 0.5 * g * t * t >= h) continue;
+        }
         const along = L.alongZ ? p.z : p.x;
         if (along < L.lo - 0.1 || along > L.hi + 0.1) continue;
-        const t = clamp(along, L.lo + 0.05, L.hi - 0.05);
+        const drift = into > 1 ? clamp((L.alongZ ? vz : vx) * dn / into, -0.32, 0.32) : 0;
+        const t = clamp(along + drift, L.lo + 0.05, L.hi - 0.05);
         const px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
         const s = this.standSpot(px, L.y, pz, L.nx, L.nz, 0.1, p, 0.1);
         if (!s) continue;
-        if (L.y > bestY) { bestY = L.y; best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s, deep: h > T.vaultTop || L.y - (this.baseY === undefined ? p.y : this.baseY) > T.tallTop }; }
+        if (L.y > bestY) {
+          const run = inp && into > T.vaultSpeed * 0.7 && Math.hypot(vx, vz) >= T.vaultSpeed && s.stand;
+          const high = h > T.vaultTop && !(run && this.vel.y > 2 && h <= T.tallTop);
+          bestY = L.y;
+          best = { px, py: L.y, pz, nx: L.nx, nz: L.nz, spot: s, vx, vz, run, deep: high || rise > T.tallTop };
+        }
       }
       return best;
     }
@@ -1539,18 +1588,87 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return true;
     }
 
+    // Resolve the palms once, independently of the landing spot. Two
+    // adjoining blocks may have different tops and different front planes.
+    // Retain plain points (no references into the streamed world or save).
+    mantleHand(m, h) {
+      if (h.state === 'grip' && Math.abs(h.hold.y - m.py) <= 0.36) {
+        const { x, y, z, nx, nz, cls, two } = h.hold;
+        return { x, y, z, nx, nz, cls, two, held: true };
+      }
+      const { px, py, pz, nx, nz } = m, tx = nz, tz = -nx;
+      const wide = m.kind === 'vault' ? 0.26 : 0.21;
+      const x = px + tx * wide * h.side, z = pz + tz * wide * h.side;
+      let best = null, cost = Infinity;
+      for (const L of this.world.ledgesNear(x, z, 0.36, this._l, py - 0.36, py + 0.36)) {
+        if (L.nx !== nx || L.nz !== nz || L.box.thin || L.cls !== 2 || L.len < 0.1 || Math.abs(L.y - py) > 0.36) continue;
+        const t = clamp(L.alongZ ? z : x, L.lo + 0.05, L.hi - 0.05);
+        const ax = L.alongZ ? L.e : t, az = L.alongZ ? t : L.e;
+        const lat = ((ax - px) * tx + (az - pz) * tz) * h.side;
+        const depth = Math.abs((ax - px) * nx + (az - pz) * nz);
+        if (lat < 0.075 || lat > 0.43 || depth > 0.23) continue;
+        const score = Math.abs(lat - wide) + 0.55 * depth + 0.18 * Math.abs(L.y - py);
+        if (score < cost) { best = { x: ax, y: L.y, z: az, nx, nz }; cost = score; }
+      }
+      return best;
+    }
+
     startMantle(m, auto) {
       this.syncEye();
       const e = this.eye, v = this.vel, s = m.spot;
       const ey = s.y + (s.stand ? T.eyeStand : T.eyeCrouch);
-      const raise = Math.max(0, ey - e.y), hd = Math.hypot(s.x - e.x, s.z - e.z);
-      let dur = m.deep ? clamp(1.05 + 0.35 * raise, 1.2, 1.7) : clamp(0.38 + 0.25 * raise + 0.14 * hd, 0.42, 1.0);
-      if (this.stamina < 0.2) dur *= 1.3;
+      const raise = Math.max(0, ey - e.y), deep = !!m.deep, fast = !!m.run && !deep;
+      const kind = deep ? 'catch' : fast ? 'vault' : auto ? 'step' : 'press';
+      const vx = m.vx ?? v.x, vz = m.vz ?? v.z, lat = vx * m.nz - vz * m.nx;
+      const carry = this.mode === 'hang' && this.hangSpeed ? this.hangSpeed * (1 - smoothstep(0.2, 1, this.time - this.hangAt)) : 0;
+      const speed = auto ? Math.hypot(vx, vz) : carry;
+      const lead = Math.abs(lat) > 0.65 ? Math.sign(lat) : this.lead;
+      const drive = smoothstep(0, T.runSpeed, speed);
+      const tired = 1 - smoothstep(0.04, 0.28, this.stamina);
+      const speedOut = Math.min(s.stand ? T.runSpeed : T.crouchSpeed, Math.max(auto ? 1.5 : 2.25, speed * (deep ? T.catchCarry : T.vaultCarry))) * (1 - 0.22 * tired);
+      const effort = (deep ? 0.89 + 0.24 * raise - 0.24 * drive :
+        fast ? 0.23 + 0.14 * raise : auto ? 0.34 + 0.19 * raise - 0.06 * drive : 0.39 + 0.22 * raise) * (1 + 0.28 * tired);
+
+      // Spend a longer stride on a broad top only if there is continuous
+      // support and room for a standing body. A rail still gets the short step.
+      let ex = s.x, ez = s.z;
+      if (auto && s.stand) {
+        const side = clamp(lat / Math.max(1, speed), -0.65, 0.65);
+        for (let d = 0.08; d <= drive * (deep ? 0.41 : 0.57); d += 0.08) {
+          const x = s.x + d * (m.nz * side - m.nx), z = s.z - d * (m.nx * side + m.nz);
+          if (!this.fits(x, s.y, z, T.standH) || !this.world.blocked(x - 0.015, s.y - 0.06, z - 0.015, x + 0.015, s.y, z + 0.015)) break;
+          ex = x; ez = z;
+        }
+      }
+      const dist = Math.hypot(ex - e.x, ez - e.z) || 0.001;
+      const dn = (e.x - m.px) * m.nx + (e.z - m.pz) * m.nz;
+      const load = deep ? 0.57 : fast ? 0.34 : 0.38;
+      const approach = clamp(dn - (fast ? 0.18 : 0.28), 0, dist * 0.6);
+      const dur = Math.max(effort, (dist - approach) / ((1 - load) * Math.max(T.walkSpeed, speed)));
+      const through = Math.min((fast ? 0.52 : deep ? 0.04 : 0.3) * speed, approach / (dur * load), (dist - approach) / (dur * (1 - load)));
       this.mt = {
-        t: 0, dur, sx: e.x, sy: e.y, sz: e.z, ex: s.x, ey, ez: s.z, stand: s.stand, auto, go: 0, deep: !!m.deep,
+        t: 0, dur, sx: e.x, sy: e.y, sz: e.z, ex, ey, ez, stand: s.stand, auto, deep, kind,
         px: m.px, py: m.py, pz: m.pz, nx: m.nx, nz: m.nz,
-        ox: { x: 0, v: v.x }, oy: { x: 0, v: v.y }, oz: { x: 0, v: v.z },
+        lead, dist, approach, load, through, speed, speedOut, vy: v.y, go: 1,
+        stopRoom: Math.abs((ex - e.x) * m.nz - (ez - e.z) * m.nx) < 0.01 ? Math.hypot(ex - s.x, ez - s.z) : 0,
+        // A high arrival can clear in stride. Only reach down when there
+        // is actually something within arm's reach to push against.
+        brace: !auto || deep || e.y - m.py < 0.91,
+        plant: deep ? 0.84 : fast ? 0.74 : 0.71,
       };
+      this.impactAt = -1;
+      const mt = this.mt;
+      mt.left = this.mantleHand(mt, this.hands[0]);
+      mt.right = this.mantleHand(mt, this.hands[1]);
+      const split = mt.left && mt.right && Math.abs(mt.left.y - mt.right.y) > 0.005;
+      if (split) {
+        mt.brace ||= e.y - Math.max(mt.left.y, mt.right.y) < 0.91;
+        mt.bank = clamp((mt.right.y - mt.left.y) / 0.46, -0.5, 0.5);
+        mt.lead = mt.bank > 0 ? -1 : 1; // push off the higher palm
+      } else if (mt.left && !mt.right) mt.lead = 1;
+      else if (mt.right && !mt.left) mt.lead = -1;
+      mt.both = !!(mt.left && mt.right && (split || !fast));
+      mt.brace = !!(mt.brace && (mt.left || mt.right));
       for (const h of this.hands) {
         if (h.state !== 'free') { h.state = 'free'; h.hold = null; }
         h.block = true; h.armed = false; h.latched = false; h.pre = null;
@@ -1560,46 +1678,82 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.stamina = Math.max(0.01, this.stamina - (auto ? 0.008 : 0.03));
       this.exert = this.time;
       this.hn.x = m.nx; this.hn.z = m.nz;
-      this.emit('mantle', { auto, x: m.px, y: m.py, z: m.pz, nx: m.nx, nz: m.nz });
+      this.emit('mantle', { auto, kind, brace: mt.brace, both: mt.both, hand: -mt.lead, x: m.px, y: m.py, z: m.pz, nx: m.nx, nz: m.nz });
     }
 
     tickMantle(dt, inp) {
       const m = this.mt, e = this.eye, p = this.pos, v = this.vel;
       m.t += dt;
       const s = Math.min(1, m.t / m.dur);
-      if (m.t <= dt * 1.5) m.go = inp.mz > 0 ? 1 : 0;
-      const u = clamp((s - (m.deep ? 0.5 : 0.3)) / (m.deep ? 0.5 : 0.7), 0, 1);
-      let sv = smoothstep(0, 0.72, s);
-      if (m.deep) {
-        // caught: the body sags on its arms, pulls up until the elbows are over the lip, then presses over it
-        const ly = clamp((m.py + 0.24 - m.sy) / Math.max(0.01, m.ey - m.sy), 0, 1);
-        sv = s < 0.16 ? -0.05 * Math.sin(Math.PI * s / 0.16) : s < 0.6 ? ly * smoothstep(0.16, 0.6, s) : lerp(ly, 1, smoothstep(0.6, 0.97, s));
+      const pushing = inp.mz > 0 && this.fh.x * m.nx + this.fh.z * m.nz < -0.05;
+      m.go = clamp(m.go + dt * (pushing ? 7 : -10), 0, 1);
+      const first = m.dur * m.load;
+      let d;
+      if (m.t < first) d = travel(m.t / first, m.approach, m.speed * first, m.through * first);
+      else {
+        // A change of input only alters the remaining path. Re-evaluating
+        // the whole curve with a new exit speed would jump ahead on release.
+        if (!m.path || m.path.pushing !== pushing) {
+          const start = Math.max(first, m.t - dt), left = m.dur - start;
+          const at = m.path ? Math.hypot(e.x - m.sx, e.z - m.sz) : m.approach;
+          const speed = m.path ? Math.hypot(v.x, v.z) : m.through;
+          if (m.stopRoom && !m.planted) {
+            // Brake and resume only on the extra supported distance we
+            // reserved. Leave the foot plant where it was planned.
+            const cut = pushing ? -Math.min(m.braked || 0, left * m.speedOut / 3)
+              : Math.min(m.stopRoom - (m.braked || 0), left * m.speedOut / 3, (m.dist - at) * 0.45);
+            m.ex = lerp(m.ex, m.sx, cut / m.dist); m.ez = lerp(m.ez, m.sz, cut / m.dist);
+            m.dist -= cut; m.braked = (m.braked || 0) + cut;
+          }
+          m.path = { start, at, speed, pushing };
+        }
+        const { start, at, speed } = m.path, left = m.dur - start;
+        d = at + travel(Math.min(1, (m.t - start) / left), m.dist - at, speed * left, pushing ? m.speedOut * left : 0);
       }
-      const sh = lerp(u * u * (3 - 2 * u), u * u, m.go); // carry speed out when W is held
-      PA.spring(m.ox, 0, 18, 1, dt); PA.spring(m.oy, 0, 18, 1, dt); PA.spring(m.oz, 0, 18, 1, dt);
-      const k = 1 - smoothstep(0.7, 1, s); // inertial offset fades out fully by the end
-      const nx = lerp(m.sx, m.ex, sh) + m.ox.x * k, ny = lerp(m.sy, m.ey, sv) + m.oy.x * k, nz = lerp(m.sz, m.ez, sh) + m.oz.x * k;
+      const nx = lerp(m.sx, m.ex, d / m.dist), nz = lerp(m.sz, m.ez, d / m.dist);
+      let ny;
+      if (m.deep) {
+        // Absorb the catch once, then draw the chest to the lip and push
+        // through. A high arrival doesn't drop back down to a low hang.
+        const caught = m.sy + clamp(m.vy * 0.032, -0.11, 0.13) - 0.045;
+        const elbow = Math.min(m.ey, Math.max(caught + 0.07, m.py + 0.43));
+        ny = s < 0.13 ? lerp(m.sy, caught, PA.easeOutCubic(s / 0.13)) :
+          s < 0.54 ? lerp(caught, elbow, smoothstep(0.13, 0.54, s)) : lerp(elbow, m.ey, smoothstep(0.54, 1, s));
+      } else {
+        const t = s * (1 - s) * (1 - s);
+        ny = lerp(m.sy, m.ey, smoothstep(0, 1, s)) + t * clamp(m.vy * m.dur, -0.65, Math.max(0, 2 * (m.ey - m.sy)));
+      }
+      if (m.brace && !m.deep && m.stand) {
+        // Fold from the hips to put weight on the palm, then unfold once
+        // the knee is through. Keep the eye moving up even on a late jump.
+        const top = m.bank ? Math.min(m.left.y, m.right.y) + 0.82 : m.py + 0.85;
+        const low = lerp(m.sy, top, PA.easeOutCubic(Math.min(1, s / 0.36)));
+        ny = lerp(Math.min(ny, low), m.ey, smoothstep(0.31, 0.98, s));
+      }
+      if (!m.planted && s >= m.plant) {
+        m.planted = true;
+        this.emit('mantlePlant', { side: m.lead, kind: m.kind });
+      }
       v.x = (nx - e.x) / dt; v.y = (ny - e.y) / dt; v.z = (nz - e.z) / dt;
       e.x = nx; e.y = ny; e.z = nz;
       p.x = nx; p.z = nz; p.y = ny - this.eyeOff;
-      this.bodyYaw += angDiff(this.bodyYaw, this.yaw) * (1 - Math.exp(-8 * dt));
       if (s >= 1) {
         this.mode = 'loco'; this.onGround = true; this.mt = null;
         this.crouched = !m.stand; this.height = m.stand ? T.standH : T.crouchH;
         this.eyeOff = this.eyeOffT = m.stand ? T.eyeStand : T.eyeCrouch; this.eyeV = 0;
         p.x = m.ex; p.z = m.ez; p.y = m.ey - this.eyeOff;
         v.y = 0;
-        if (m.go) {
-          // analytic exit speed of the ease-in path, then spend the unused part of this tick moving
-          const k = 2 / 0.7 / m.dur;
-          v.x = (m.ex - m.sx) * k; v.z = (m.ez - m.sz) * k;
-          const left = m.t - m.dur;
-          this.moveCollide(v.x * left, 0, v.z * left, true, this._res || (this._res = {}));
-        } else { v.x = 0; v.z = 0; }
-        this.momentum = Math.max(this.momentum, m.go ? 0.3 : 0);
-        this.vaultCool = 0.15; this.stride = 0;
+        const exit = pushing ? m.speedOut * m.go : 0;
+        v.x = (m.ex - m.sx) / m.dist * exit; v.z = (m.ez - m.sz) / m.dist * exit;
+        const left = m.t - m.dur, res = this._res || (this._res = {});
+        this.moveCollide(v.x * left, 0, v.z * left, true, res);
+        if (res.hx) v.x = 0;
+        if (res.hz) v.z = 0;
+        this.momentum = exit > T.walkSpeed && inp.run ? Math.min(this.momentum, m.deep ? 0.68 : 0.9) : 0;
+        this.vaultCool = 0.08; this.stride = 0; this.lead = -m.lead;
+        this.jumping = false; this.airTime = 0; this.fallPeak = this.baseY = p.y;
         this.syncEye();
-        this.emit('mantleEnd');
+        this.emit('mantleEnd', { kind: m.kind });
       }
     }
 
@@ -1607,6 +1761,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     enterHang() {
       if (this.mode === 'hang') return;
       const e = this.eye;
+      this.hangAt = this.time; this.hangSpeed = Math.hypot(this.vel.x, this.vel.z);
+      this.heavePh = this.heave = this.moveUp = this.stallT = 0;
       this.mode = 'hang'; this.onGround = false; this.sliding = false; this.crouched = false; this.jumping = false;
       this.height = T.hangH; this.eyeOff = this.eyeOffT = T.hangEye; this.eyeV = 0;
       this.pos.x = e.x; this.pos.z = e.z; this.pos.y = e.y - T.hangEye;
@@ -1645,15 +1801,15 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       nx = this.hn.x; nz = this.hn.z;
       const rx = nz, rz = -nx; // body-right while facing the wall
 
-      // input mapping: W/S climb, A/D shuffle (screen-relative). Looking along the wall, W carries you along it.
-      // (on a bar there is nothing to pull up to: W goes along it whichever way the view leans, unless looking
-      // nearly straight across it)
-      const lookAlong = this.fh.x * rx + this.fh.z * rz, onBar = this.onBar();
-      const a = onBar ? smoothstep(0.12, 0.35, Math.abs(lookAlong)) : smoothstep(0.62, 0.93, Math.abs(lookAlong));
+      // Only the lateral keys can start a transfer. Looking down a rail, or
+      // pulling up while turning the camera, must never replace a hand.
       const crd = this.rt.x * rx + this.rt.z * rz;
       if (Math.abs(crd) > 0.25) this.latSign = crd > 0 ? 1 : -1;
-      const mu = clamp(inp.mx * this.latSign * (1 - a) + inp.mz * a * Math.sign(lookAlong), -1, 1);
-      const mv = inp.mz * (1 - a);
+      const lookAlong = this.fh.x * rx + this.fh.z * rz;
+      const a = smoothstep(0.62, 0.93, Math.abs(lookAlong));
+      // Allow a lean along the face to reach a distant hold, but stay
+      // suspended from the same two points until A/D or a new grip.
+      const mu = inp.mx ? inp.mx * this.latSign : inp.mz * a * lookAlong * 0.35, mv = inp.mz * (1 - a);
 
       // throw (dyno): hold to coil, release to launch
       if (this.jumpBuf > 0 && !this.charging) { this.charging = true; this.charge = 0; this.jumpBuf = 0; this.emit('coil'); }
@@ -1667,7 +1823,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // (going over a top deep enough for the forearms, the body comes up onto its elbows first: the top found when the
       // pull began is the one it goes over onto from there, however high over the lip the body has come by then)
       if (this.wHold === 0 || mu !== 0) this.mWant = null;
-      if (this.wHold > 0.07 && this.fh.x * nx + this.fh.z * nz < 0.35) {
+      if (this.wHold > 0.07 && this.fh.x * nx + this.fh.z * nz < -0.35) {
         const m = this.findMantleFromHang() || this.mWant;
         if (m) { this.elbowWant = this.time; this.mWant = m; }
         if (m && this.overElbows(m)) { this.mWant = null; this.startMantle(m, false); return; }
@@ -1699,7 +1855,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.lift = lift;
 
       this.updateElbows(dt, e, mv, mu);
-      if (mu !== 0) this.autoShuffle(mu, rx, rz);
+      if (inp.mx && mu !== 0) this.autoShuffle(mu, rx, rz);
 
       // pulling up on one hand, the hand is not in front of the face as it passes it: the body goes over to the other
       // side of it, and it ends up by its own shoulder, the way a climber locks off beside a hold rather than under it.
@@ -2144,7 +2300,6 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
 
     // --------------------------------------------------------------- stamina
-    onBar() { let n = 0; for (const h of this.hands) if (h.state === 'grip') { if (!(h.hold.L && h.hold.L.box.thin && h.hold.L.box.kind === 'bar')) return false; n++; } return n > 0; }
     elbows() { let n = 0; for (const h of this.hands) if (h.state === 'grip' && h.elbow) n++; return n; }
 
     // A hold with a deep enough top behind it (a ledge, not an edge) takes a forearm: up high over it and held still,
@@ -2175,7 +2330,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     overElbows(m) {
       let deep = false;
       for (const h of this.hands) if (h.state === 'grip' && Math.abs(h.hold.y - m.py) < 0.06 && this.elbowRoom(h.hold)) deep = true;
-      if (!deep || (this.elbows() > 0 && this.time - this.elbowAt > 0.3) || this.stallT > 0.6) return true;
+      if (!deep || (this.elbows() > 0 && this.time - this.elbowAt > 0.16) || this.stallT > 0.6) return true;
       // (where the lip juts out over the head the body cannot rise up to its elbows first: it goes round the lip and over)
       const e = this.eye, need = m.py + T.elbowLo + 0.12 - e.y;
       if (need <= 0) return false;
@@ -18762,14 +18917,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.delay = new Float32Array(20);
       this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion();
       this.tpos = new THREE.Vector3(); this.tquat = new THREE.Quaternion();
-      this.from = new THREE.Vector3(); this.off = new THREE.Vector3(); this.last = new THREE.Vector3();
+      this.from = new THREE.Vector3(); this.last = new THREE.Vector3();
       this.seq = -1; this.init = false; this.lastState = 'free'; this.rhold = null; this.rdist = 0;
       this.squeeze = 0; this.life = 0; this.drag = { x: 0, v: 0 };
       // the arm: the elbow, which way the forearm lies and folds, how far the elbow is swung round, and how the hand
       // sits on an edge
       this.E = new THREE.Vector3(); this.fd = new THREE.Vector3(0, 1, 0); this.cd = new THREE.Vector3(0, 0, 1); this.pole = new THREE.Vector3(0, -1, 0);
       this.fdOK = false; this.armInit = false; this.elbowA = 0; this.a0 = 0; this.hgt = 0; this.over = 0; this.turn = 0;
-      this.lean = 0; this.roll = 0; this.press = 0; this.pr = 0; this.prs = side; this.pb = 0.02; this.pf = 0; this.gp = new Float32Array(POSES.relaxed); this.mt = null; this.mtOff = false; this.want = new THREE.Vector3();
+      this.lean = 0; this.roll = 0; this.gp = new Float32Array(POSES.relaxed); this.mt = null; this.mtOff = false; this.want = new THREE.Vector3();
     }
 
     // pose target: a, or a blended toward b
@@ -18982,7 +19137,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.armO = { w: null, dt: 0, ext: 0, elbowBack: 0, body: null };
       this.eLast = V(); this.eD = V(); this.eV = V(); this.eA = V(); this.eInit = false;
       this.runPhase = 0; this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
-      this.bf = V(); this.br = V(); this._pp = V(); this.S = [V(), V()]; this.zAxis = V(0, 0, 1);
+      this.bf = V(); this.br = V(); this.S = [V(), V()]; this.zAxis = V(0, 0, 1);
     }
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
@@ -19028,6 +19183,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const lat = hold.two ? 0.018 * H.side : 0; // two-finger pockets sit under index and middle
       contactLocal(pose, ref, _a).applyQuaternion(quat);
       out.set(hold.x + nx * gOut + tx * lat - _a.x, hold.y + gUp - _a.y, hold.z + nz * gOut + tz * lat - _a.z);
+      // A planted hand pivots about the same joint, including when the
+      // elbow comes over. Only a scrambling palm can move onto the top.
+      if (hold.held || hold === H.anchor || hold === H.rhold) return out;
       const k = this.flat(hold, lean);
       if (k > 0.001) {
         // lying on top: the palm on the rock behind the edge
@@ -19035,45 +19193,6 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         _b.set(hold.x - nx * 0.035 + tx * lat - _a.x, hold.y + 0.016 - _a.y, hold.z - nz * 0.035 + tz * lat - _a.z);
         out.lerp(_b, k);
       }
-      return out;
-    }
-    // how far back from the lip the top of an edge goes before the rock rises again (worked out once for each)
-    room(hold) {
-      if (hold.room === undefined) {
-        const w = this.w, nx = hold.nx, nz = hold.nz, t = w ? w.raycast(hold.x - nx * 0.004, hold.y + 0.02, hold.z - nz * 0.004, -nx * 0.25, 0, -nz * 0.25) : 2;
-        hold.room = t > 1 ? 0.25 : t * 0.25 + 0.004;
-      }
-      return hold.room;
-    }
-    // A body pressed up high over its holds (player.lift) bears on them with the heel of the hand: the palm flat on the
-    // top just behind the lip, the fingers forward over it, the wrist bent back. Where the top is too short for that
-    // before the rock rises again the hand turns a little along the edge, in or out as the forearm lets it turn easier;
-    // if it still does not fit the palm comes out over the lip and the fingers bend up against the rock. Writes the turn (H.pr), how far behind the lip the heel is (H.pb)
-    // and how far the fingers bend back (H.pf).
-    pressTurn(H, hold) {
-      const room = this.room(hold) - 0.005, palm = (a) => 0.07 * Math.cos(a) + 0.047 * Math.sin(a);
-      let a = 0;
-      while (a < 0.7 && 0.02 + palm(a) + 0.09 * Math.cos(a) > room) a += 0.1;
-      H.pb = clamp(room - palm(a), -0.035, 0.02);
-      H.pf = clamp((H.pb + palm(a) + 0.09 * Math.cos(a) - room) / 0.06, 0, 0.6);
-      if (a > 0 && H.fdOK) {
-        // (the way that asks less of the wrist, with the forearm as it lies; the one it has it keeps unless the other
-        // is plainly easier)
-        const k = (sg) => wristStrain(this.edgeQuat(hold, Math.PI / 2, sg * a, _q), H.fd, H.cd, H.side, WRIST.lift, 0.72) + (sg === H.prs ? 0 : 0.05);
-        H.prs = k(H.side) <= k(-H.side) ? H.side : -H.side;
-      }
-      H.pr = H.prs * a;
-      return H.pr;
-    }
-    // wrist position for a hand pressing on an edge, turned to quat: the heel of the palm on the top
-    pressPos(H, hold, quat, out) {
-      _a.set(0, 0, -0.02).applyQuaternion(quat);
-      return out.set(hold.x - hold.nx * H.pb - _a.x, hold.y + 0.016 - _a.y, hold.z - hold.nz * H.pb - _a.z);
-    }
-    // where the wrist of a hand on its edge is: hooked on it, or as far into a press as the body has gone
-    holdPos(H, hold, lean, quat, pose, out) {
-      this.edgePos(H, hold, lean, quat, pose, out);
-      if (H.press > 0.001) out.lerp(this.pressPos(H, hold, quat, this._pp), H.press);
       return out;
     }
     // which way the forearm of this hand would come to an edge: as it lies now, or else from the shoulder
@@ -19366,8 +19485,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (grounded) this.runPhase += dt * (2.2 + sp * 0.95) * (sp > 0.3 ? 1 : 0);
       this.breath += dt;
       const tremor = hang ? Math.max(pl.stamina < 0.32 ? (0.32 - pl.stamina) * 0.5 : 0, 0.14 * smoothstep(0.2, 1, pl.tire || 0)) : 0; // (the faster it tires, the more the fingers shake)
-      const slip = hang ? smoothstep(0.3, 0.03, pl.stamina) : 0; // tired fingers creep toward the lip
-      const press = hang ? smoothstep(0.25, 0.8, pl.lift || 0) : 0; // how far the body is pressed up over its holds
+      const slip = hang ? smoothstep(0.3, 0.03, pl.stamina) : 0; // tired fingers uncurl, with the grip still pinned
       this.U.uGlow.value = lerp(this.U.uGlow.value, (0.06 + 0.94 * pl.stamina) * (0.88 + 0.12 * PA.noise1(time * 7.0)), 1 - Math.exp(-4 * dt));
 
       // arms take a landing and drive a jump
@@ -19398,6 +19516,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         const H = this.hands[i], h = pl.hands[i], s = H.side;
         // shoulder in world: the body's (as it stood, if it has fallen: the whole arm is tipped over with it below)
         const S = B ? _e.copy(B.deadK > 0 ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
+        let lip = null;
         let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0, clear = 1, ext = WRIST.ext, held = null, come = 0;
         const tp = H.tpos, tq = H.tquat;
         const view = (x, y, z) => { // offset in the yaw frame of the camera: +x right, +y up, -z ahead
@@ -19408,65 +19527,30 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (!scr && H.plant) H.plant.ok = false;
 
         if (h.state === 'grip' && h.hold) {
-          // planted: the gripping joint stays on the edge, and the hand turns about it to lie along the forearm
-          const o = h.hold, f = this.comes(H, o, S);
-          let caught = false;
-          if (H.seq !== h.seq) { H.seq = h.seq; H.stagger(0.022); H.squeeze = 1; caught = true; H.press = 0; H.pressOn = false; }
-          // pressed up over it: the hand comes over onto the top as the body rises
-          // (on an edge too narrow for the heel of the hand the fingers keep their hold on it however high the body)
-          // (a hand is on a hold or pressing on it, not somewhere between: it goes over onto the top in one quick shift
-          // once the body is well up, and back down off it once the body is well down)
-          const pw = press * smoothstep(0.035, 0.055, this.room(o));
-          if (caught) H.pressOn = pw > 0.55; else if (pw > 0.55) H.pressOn = true; else if (pw < 0.3) H.pressOn = false;
-          const pT = H.pressOn ? 1 : 0, shifting = Math.abs(pT - H.press) > 0.02;
-          H.press += (pT - H.press) * (1 - Math.exp(-11 * dt));
-          if (H.press < 1e-3) H.press = 0;
-          const pk = smoothstep(0, 1, H.press), leanT = lerp(this.leanFor(o, f), Math.PI / 2, pk), rollT = lerp(this.rollFor(o, f), pk > 0 ? this.pressTurn(H, o) : 0, pk);
-          // A hand that holds stays as it is while the body moves under it: the wrist takes up the change. Only when the
-          // wrist would be strained does it shift its grip, all at once, as fingers re-set on an edge.
-          if (H.lastState !== 'grip' && H.lastState !== 'reach') { H.lean = leanT; H.roll = rollT; H.regrip = false; }
-          else if (caught || shifting) { const k = 1 - Math.exp(-(caught ? 30 : 14) * dt); H.lean += (leanT - H.lean) * k; H.roll += (rollT - H.roll) * k; }
-          else {
-            const dl = leanT - H.lean, dr = rollT - H.roll;
-            if (!H.regrip && (Math.abs(dl) > 0.42 || Math.abs(dr) > 0.3 || H.over > 0.12)) { H.regrip = true; H.stagger(0.012); H.squeeze = 0.5; }
-            if (H.regrip) {
-              const k = 1 - Math.exp(-18 * dt);
-              H.lean += dl * k; H.roll += dr * k;
-              if (Math.abs(dl) < 0.04 && Math.abs(dr) < 0.04) H.regrip = false;
-            }
+          const o = h.hold;
+          // Choose the grasp once. The shoulder, elbow and finally the wrist take
+          // the strain. Turning the view never sends the palm to a new position.
+          if (H.anchor !== o || H.seq !== h.seq) {
+            H.seq = h.seq; H.anchor = o;
+            const f = this.comes(H, o, S);
+            H.lean = this.leanFor(o, f); H.roll = this.rollFor(o, f);
+            H.stagger(0.022); H.squeeze = 1;
+            this.edgeQuat(o, H.lean, H.roll, H.quat);
           }
           this.edgeQuat(o, H.lean, H.roll, tq);
-          if (!H.init) H.quat.copy(tq);
-          H.quat.slerp(tq, 1 - Math.exp(-(caught ? 200 : 22) * dt));
-          const gp = this.gripPose(H, o, H.lean);
-          if (pk > 0) for (let q = 0; q < 20; q++) gp[q] = lerp(gp[q], lerp(POSES.flat[q], POSES.spread[q], 0.3) - (q < 16 && q % 4 === 0 ? H.pf : 0), pk);
-          this.holdPos(H, o, H.lean, H.quat, gp, tp);
-          if (slip && !H.press) { tp.y -= slip * 0.011; tp.x += o.nx * slip * 0.005; tp.z += o.nz * slip * 0.005; }
-          H.want.copy(tp); come = 1;
-          if (caught && H.init) { H.off.copy(H.pos).sub(tp); const l = H.off.length(); if (l > 0.1) H.off.multiplyScalar(0.1 / l); }
-          H.off.multiplyScalar(Math.exp(-36 * dt));
-          H.pos.copy(tp).add(H.off); H.vel.set(0, 0, 0);
-          const t = H.aim(gp);
+          const gp = this.gripPose(H, o, H.lean), t = H.aim(gp);
           if (slip && H.lean <= 0.8) for (let q = 0; q < 4; q++) { t[q * 4 + 1] -= slip * 0.2; t[q * 4 + 2] += slip * 0.22; }
-          // (bearing hard on it, heaving or tiring fast, the fingers clamp down on it)
+          H.vel.set(0, 0, 0);
           H.squeeze = Math.max(H.squeeze, 0.45 * (pl.heave || 0) + 0.35 * (pl.tire || 0));
-          pom = 34; pinned = true; held = o; if (this.flat(o, H.lean) > 0.3) ext = WRIST.press;
-          // an elbow over the top: the elbow down on the lip, the forearm along the top, the palm flat behind it
-          H.elb = (H.elb || 0) + ((h.elbow ? 1 : 0) - (H.elb || 0)) * (1 - Math.exp(-(h.elbow ? 7 : 10) * dt));
-          if (H.elb < 1e-3) H.elb = 0;
-          if (H.elb > 0) {
-            const k = smoothstep(0, 1, H.elb), tx = o.nz, tz = -o.nx, lat = (S.x - o.x) * tx + (S.z - o.z) * tz; // (the elbow under its shoulder)
-            // (the forearms angle a little in toward each other, as they would lying on a table)
-            const ix = -o.nx - tx * H.side * 0.12, iz = -o.nz - tz * H.side * 0.12, il = Math.hypot(ix, iz);
-            const ex = o.x + o.nx * 0.03 + tx * lat, ey = o.y + 0.045, ez = o.z + o.nz * 0.03 + tz * lat;
-            _f.set(ex + (ix / il) * FORE * 0.96, o.y + 0.04, ez + (iz / il) * FORE * 0.96);
-            this.palmQuat(ix / il, iz / il, 0, 0, _q2);
-            tp.lerp(_f, k); tq.slerp(_q2, k); H.quat.slerp(_q2, k); H.pos.copy(tp);
-            this.armO.elbowAt = (this._elbAt || (this._elbAt = V())).set(ex, ey, ez); this.armO.elbowK = k;
-            H.aim(gp, POSES.flat, k); ext = lerp(ext, WRIST.press, k); held = k > 0.5 ? null : o;
+          come = 1; pom = 34; pinned = true; held = o;
+          const press = smoothstep(0.25, 0.8, pl.lift || 0);
+          ext = lerp(ext, WRIST.lift, press); elbowBack = press;
+          if (h.elbow) {
+            // Rest the forearm beside the hand, without dragging the hand
+            // a forearm's length over the edge after it.
+            this.armO.elbowAt = (this._elbAt || (this._elbAt = V())).set(o.x + o.nz * s * 0.22 + o.nx * 0.1, o.y + 0.055, o.z - o.nx * s * 0.22 + o.nz * 0.1);
+            this.armO.elbowK = 0.35;
           }
-          // (pressing, the elbow goes back behind the hand and the wrist bends back as far as it goes under load)
-          if (pk > 0) { ext = lerp(ext, WRIST.lift, pk); elbowBack = pk; }
         } else if (h.state === 'reach' && h.hold) {
           // off the wall, across, and down onto the edge from just above it; lands on the tick the grip does
           const o = h.hold, f = this.comes(H, o, S), lean = this.leanFor(o, f), roll = this.rollFor(o, f), flat = this.flat(o, lean);
@@ -19488,35 +19572,50 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           H.pos.copy(tp);
           pom = 38; pinned = true; clear = 1 - smoothstep(0.72, 0.97, u);
         } else if (pl.mode === 'mantle' && pl.mt) {
-          const mt = pl.mt, tx = mt.nz, tz = -mt.nx, u = mt.t / mt.dur;
-          // both palms press the top; the left comes away first, the right gives the last push, and either comes
-          // away sooner if the body has risen past what its arm can still press on
-          // a lip caught from a jump: the fingers hooked over it while the body hangs, then the forearms laid on the top,
-          // elbows at the lip, as it pulls up onto them, then the palms brought in to press over
-          const deep = mt.deep, e1 = deep ? smoothstep(0.3, 0.46, u) : 0, e2 = deep ? smoothstep(0.58, 0.72, u) : 1;
-          const back = 0.01 + 0.31 * e1 * (1 - e2) + 0.06 * e2, wide = 0.2 + (deep ? 0.04 * (1 - e2) : 0);
-          // (from the hook up over the lip onto the top, the hand comes up and over the corner, not through it)
-          tp.set(mt.px + tx * s * wide - mt.nx * back, mt.py + 0.03 - 0.012 * (1 - e1) * (deep ? 1 : 0) + 0.09 * Math.sin(Math.PI * e1) * (1 - e2), mt.pz + tz * s * wide - mt.nz * back);
-          if (H.mt !== mt) { H.mt = mt; H.mtOff = false; }
-          if (u >= (deep ? (s < 0 ? 0.84 : 0.92) : s < 0 ? 0.66 : 0.8) || (tp.distanceTo(S) > REACH + 0.07 && (!deep || u > 0.6))) H.mtOff = true;
+          const m = pl.mt, u = m.t / m.dur, over = PA.overLip(m);
+          const support = s !== m.lead, hold = s < 0 ? m.left : m.right;
+          if (H.mt !== m) {
+            H.mt = m; H.from.copy(H.pos);
+            H.mtOff = !m.brace || !hold || (!support && !m.both);
+          }
+          if (over > (support ? 0.46 : 0.38)) H.mtOff = true;
           if (!H.mtOff) {
-            const hook = deep ? 1 - e1 : 0;
-            if (hook > 0.5) {
-              // hanging from the lip: hooked over it as on any edge, turned to suit the forearm coming up to it
-              const L = this._mtL || (this._mtL = { cls: 2, two: false, roomy: false, room: 0 });
-              L.x = mt.px + tx * s * wide; L.y = mt.py; L.z = mt.pz + tz * s * wide; L.nx = mt.nx; L.nz = mt.nz;
-              const f = this.comes(H, L, S), lean = this.leanFor(L, f, 1.2);
-              this.edgeQuat(L, lean, this.rollFor(L, f), tq);
-              const gp = this.gripPose(H, L, lean);
-              this.edgePos(H, L, lean, tq, gp, tp);
-              H.aim(gp); ext = WRIST.ext;
-            } else {
-              _m.set(tx, 0, mt.nx, 0, 0, 1, 0, 0, tz, 0, mt.nz, 0, 0, 0, 0, 1);
-              tq.setFromRotationMatrix(_m);
-              H.aim(POSES.flat, POSES.spread, 0.35); ext = WRIST.press;
+            // Pin the knuckle to this hand's lip. Uncurl the fingers
+            // around it as the chest rises, then clear the leading knee.
+            const { x, y, z, nx, nz } = hold;
+            const hook = m.deep ? 1 - smoothstep(0.31, 0.57, u) : hold.held ? 1 - smoothstep(0, 0.28, u) : 0;
+            const lean = lerp(Math.PI / 2, hold.held ? H.lean : lerp(0.32, 1.5, smoothstep(0.1, 0.6, m.sy - y)), hook);
+            this.edgeQuat(hold, lean, -s * 0.1, tq);
+            _a.set(0, 0, -0.092).applyQuaternion(tq);
+            tp.set(x + nx * 0.005 - _a.x, y + 0.018 - _a.y, z + nz * 0.005 - _a.z);
+            const touch = hold.held ? 1 : smoothstep(0, m.deep ? 0.13 : 0.25, u);
+            if (hold.held) held = hold;
+            else if (touch === 1) lip = hold;
+            H.want.copy(tp); come = touch * (1 - smoothstep(0.33, 0.53, over));
+            // Come up outside the face and then down onto the lip.
+            const arc = Math.sin(Math.PI * touch);
+            tp.lerp(H.from, 1 - touch);
+            tp.y += 0.12 * arc; tp.x += nx * 0.06 * arc; tp.z += nz * 0.06 * arc;
+            H.pos.copy(tp); H.vel.set(0, 0, 0);
+            H.quat.slerp(tq, 1 - Math.exp(-38 * dt));
+            H.aim(POSES.flat, POSES.full, hook * 0.8);
+            ext = WRIST.press; pom = 42; pinned = true; elbowBack = 0.45 * (1 - hook);
+          } else {
+            const run = smoothstep(2.8, 5.8, m.speedOut) * m.go;
+            const phase = (m.lead > 0 ? 0.5 : 0) + 0.16;
+            this.lowered(S, bf, br, s, m.speedOut * m.go, run, phase, !m.stand, 0, tp, tq);
+            // The free arm swings wide for balance, then across into the
+            // opposing arm drive of the very next stride.
+            const sweep = smoothstep(0, 0.28, over) * (1 - smoothstep(0.38, 0.93, over));
+            if (!support) {
+              tp.copy(S).addScaledVector(br, s * (0.06 + 0.32 * sweep)).addScaledVector(bf, 0.1 - 0.26 * sweep);
+              tp.y -= 0.33 + 0.05 * sweep;
             }
-            om = deep ? 22 : 32; pom = 30; qRate = 22; carry = 0;
-          } else { this.lowered(S, bf, br, s, 0, 0, 0, false, 0, tp, tq); H.aim(POSES.relaxed); om = 14; elbowBack = 1; }
+            else tp.addScaledVector(bf, 0.18 * sweep);
+            if (support) tp.y += 0.1 * sweep;
+            H.aim(POSES.relaxed, POSES.open, 0.7 * sweep);
+            om = 27; qRate = 21; elbowBack = support ? 1 : 0.45;
+          }
         } else if (pl.mode === 'wallrun' && pl.wr && pl.wr.side === s) {
           const w = pl.wr, face = w.plane;
           tp.set(w.nx !== 0 ? face + w.nx * 0.02 : S.x + w.ax * 0.3, S.y + 0.14 + 0.02 * Math.sin(time * 31), w.nz !== 0 ? face + w.nz * 0.02 : S.z + w.az * 0.3);
@@ -19620,9 +19719,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           const rise = clamp(vy / 7, 0, 1), fall = smoothstep(-2, -11, vy);
           const wob = PA.noise1(time * 3.3 + s * 5) * 0.06 * fall, wob2 = PA.noise1(time * 2.7 + s * 9 + 3) * 0.07 * fall;
           view(s * (0.14 + 0.26 * fall) + wob, -0.44 + 0.24 * fall + wob2 + 0.08 * rise * (0.4 + 0.6 * this.hop), -0.27 - 0.17 * fall);
+          const pump = smoothstep(2.8, 5.5, sp) * (1 - fall) * (pl.lead === s ? -1 : 1);
+          tp.addScaledVector(bf, 0.16 * pump); tp.y += 0.095 * pump;
           baseQuat(-s * (0.35 - 0.15 * fall), -0.2 + 0.45 * fall, s * (0.55 - 0.2 * fall));
           H.aim(POSES.relaxed, POSES.spread, smoothstep(0.3, 0.8, fall)); om = 15;
         }
+        if (!held || held.held) H.anchor = null;
         H.lastState = h.state;
 
         if (!H.init) { H.pos.copy(tp); H.quat.copy(tq); H.last.copy(tp); H.init = true; }
@@ -19638,9 +19740,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           H.quat.slerp(tq, 1 - Math.exp(-qRate * dt));
         }
         // whatever the hand is doing, it does not go into the rock (a hand on a hold is where it is meant to be)
-        const loose = !held && (pl.mode !== 'mantle' || (H.mtOff || (pl.mt && pl.mt.deep && Math.abs(pl.mt.t / pl.mt.dur - 0.38) < 0.1)));
+        const loose = !held && !lip;
         if (loose) this.keepOut(pl.world, H, clear);
-        if (tremor) { H.pos.x += PA.noise1(time * 19 + s) * tremor * 0.004; H.pos.y += PA.noise1(time * 17 + s * 3) * tremor * 0.004; }
+        if (tremor && !held) { H.pos.x += PA.noise1(time * 19 + s) * tremor * 0.004; H.pos.y += PA.noise1(time * 17 + s * 3) * tremor * 0.004; }
 
         // fingers trail the hand: they curl when it is drawn back and open when the palm leads
         if (dt > 1e-5) {
@@ -19653,19 +19755,24 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         H.applyPose(tremor, time);
         if (held) {
           // the joint that grips stays on the edge as the fingers close and the hand turns
-          this.holdPos(H, held, H.lean, H.quat, H.pose, tp);
-          if (slip && !H.press) { tp.y -= slip * 0.011; tp.x += held.nx * slip * 0.005; tp.z += held.nz * slip * 0.005; }
-          H.pos.copy(tp).add(H.off);
+          this.edgePos(H, held, H.lean, H.quat, H.pose, tp);
+          H.want.copy(tp); H.pos.copy(tp);
         }
 
         // the arm that carries it: the hand stays where a shoulder, an elbow and a wrist can have it
         this.armO.w = pl.world; this.armO.dt = dt; this.armO.ext = ext; this.armO.elbowBack = elbowBack; this.armO.body = B && B.deadK <= 0 ? B : null;
         this.arm(H, i, S, pinned ? tq : H.quat, this.armO);
         this.armO.elbowAt = null; this.armO.elbowK = 0;
-        if (held && H.over > 0) {
+        if (held && (H.over > 0 || held.held)) {
           // the wrist would not turn that far: the hand, turned as far as it will, is set back on its edge
-          this.holdPos(H, held, H.lean, H.quat, H.pose, tp);
-          H.pos.copy(tp).add(H.off);
+          this.edgePos(H, held, H.lean, H.quat, H.pose, tp);
+          H.want.copy(tp); H.pos.copy(tp);
+          this.bones(H, i, S);
+        } else if (lip) {
+          // IK may have rotated the wrist. The knuckle stays in world space.
+          _a.set(0, 0, -0.092).applyQuaternion(H.quat);
+          H.pos.set(lip.x + lip.nx * 0.005, lip.y + 0.018, lip.z + lip.nz * 0.005).sub(_a);
+          H.want.copy(H.pos);
           this.bones(H, i, S);
         } else if (loose) for (let it = 0; it < 3 && this.keepOut(pl.world, H, clear) > 1e-4; it++) this.bones(H, i, S);
         if (B) { B.grabT[i] = come; if (come > 0) B.grab[i].copy(H.want); }
@@ -19985,6 +20092,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const sk = this.sink;
       const e = this.deadEye || (fo || sk > 1e-4 ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - (fo ? fo.x : 0), c.eye.y - (fo ? fo.y : 0) - sk, c.eye.z - (fo ? fo.z : 0)) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
       const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
+      const mt = mode === 'mantle' && pl.mt, fast = mt && mt.kind === 'vault';
+      const over = mt ? PA.overLip(mt) : 0;
+      const tuck = smoothstep(0, 0.41, over) * (1 - smoothstep(0.49, 1, over));
       const by = c.bodyYaw, sb = Math.sin(by), cb = Math.cos(by);
       const f = this.fwd.set(-sb, 0, -cb), r = this._r.set(cb, 0, -sb), up = _d.set(0, 1, 0);
       this.speed = sp; this.runK = clamp((sp - PA.TUNE.walkSpeed) / (PA.TUNE.runSpeed - PA.TUNE.walkSpeed), 0, 1);
@@ -20024,9 +20134,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (pl.moveUp) {
           const u = (pl.heavePh || 0) % 1, g = u < 0.3 ? Math.sin(Math.PI * u / 0.3) : 0;
           lean += 0.16 * g - 0.3 * (pl.heave || 0);
+          roll += (Math.floor(pl.heavePh) % 2 ? -1 : 1) * 0.085 * (pl.heave || 0);
         }
       }
-      else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = pl.mt.deep ? 0.75 * Math.sin(Math.PI * clamp((u - 0.3) / 0.65, 0, 1)) : 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
+      else if (mt) {
+        lean = 0.08 + 0.13 * smoothstep(2, 6, mt.speedOut);
+        if (mt.deep) lean += 0.32 * Math.sin(Math.PI * smoothstep(0.12, 0.74, mt.t / mt.dur));
+      }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
         if (pl.sliding) lean = -0.5;
@@ -20035,7 +20149,15 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
-      const L = this.lean.x, R = this.roll.x;
+      // The loaded shoulder stays down. The opposite hip opens out of
+      // the way of the incoming knee. Drive this from the contact clock so
+      // a short vault never completes while the spring is still winding up.
+      const open = mt ? mt.lead * tuck : 0;
+      const bank = mt && mt.bank ? mt.bank * smoothstep(0, 0.18, mt.t / mt.dur) * (1 - smoothstep(0.3, 0.66, over)) : 0;
+      // Keep both shoulders square to a split lip until the low hand lets go.
+      const turn = mt && mt.bank ? open * smoothstep(0.31, 0.56, over) : open;
+      const L = this.lean.x + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x + (fast ? 0.39 : 0.19) * turn + bank;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
       this.twist += (tw - this.twist) * (1 - Math.exp(-8 * dt));
@@ -20056,6 +20178,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.elbK > 1e-3) { const k = smoothstep(0, 1, this.elbK); pull.addScaledVector(f, 0.21 * k); pull.y += 0.09 * k; }
       N.add(pull);
       { const ax = sdx * D.spine - pull.x * HIP_STAY, ay = sdy * D.spine, az = sdz * D.spine - pull.z * HIP_STAY, l = 1 / Math.hypot(ax, ay, az); sdx = ax * l; sdy = ay * l; sdz = az * l; }
+      // Flex into the lead foot as it takes weight, then straighten
+      // gradually on the way back to a full stride.
+      if (mt && mt.stand) {
+        const plant = smoothstep(0.52, 0.73, over);
+        N.y -= Math.max(0, N.y + sdy * D.spine - (mt.ey - PA.TUNE.eyeStand + 0.79)) * plant;
+      }
       const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);
 
       // ---- feet: where each one is wanted (ankle position) and which way its toe points
@@ -20078,7 +20206,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       Z.addScaledVector(Y, -Z.dot(Y)).normalize();
       const X = _c.crossVectors(Y, Z);
       frame(this.chest, X, Y, Z);
-      if (this.twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, this.twist));
+      const twist = this.twist - (fast ? 0.52 : 0.24) * turn;
+      if (twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, twist));
       // a breath lifts and opens the chest (and off the wall, the shoulders with it)
       const br = c.feel && !dead ? c.feel.breath : 0;
       if (br) this.chest.quaternion.premultiply(_q.setFromAxisAngle(X, -0.05 * br));
@@ -20086,7 +20215,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
       // the pelvis leans less than the chest, and swings a little with the stride
       const pl_ = L * 0.55, gaitTw = grounded && !pl.sliding ? Math.sin(this.phase * Math.PI * 2) * 0.12 * smoothstep(0.3, 2.5, sp) : 0;
-      _eu.set(-pl_, by + gaitTw, R * 0.5, 'YXZ');
+      _eu.set(-pl_, by + gaitTw + this.hipTurn, R * 0.5, 'YXZ');
       this.pelvis.quaternion.setFromEuler(_eu);
       this.pelvis.position.copy(P);
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
@@ -20096,6 +20225,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       _eu.set(hp, hy, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
       this.head.position.copy(e).add(_a).add(pull);
+      if (mt) this.head.position.y = N.y + D.neck + _a.y;
 
       // ---- legs
       for (const g of this.legs) {
@@ -20106,7 +20236,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         if (hang) K = this.kneeOut(dt, g, H, A, f, r);
         else {
           _b.copy(f).addScaledVector(r, g.s * 0.18);
-          if (mode === 'mantle') _b.addScaledVector(up, 0.3);
+          if (mt) {
+            const kick = g.s === mt.lead ? tuck : smoothstep(0.4, 0.7, over) * (1 - smoothstep(0.7, 1, over));
+            _b.addScaledVector(r, g.s * kick * (fast ? 1.15 : 0.62)).addScaledVector(up, kick * 0.72);
+            // Against the face the knee must open out before it can come forward.
+            const out = (H.x - mt.px) * mt.nx + (H.z - mt.pz) * mt.nz;
+            const wall = (1 - smoothstep(0.2, 0.53, out)) * (1 - smoothstep(mt.py - 0.1, mt.py + 0.36, H.y));
+            _b.addScaledVector(f, -1.12 * wall).addScaledVector(r, g.s * wall);
+          }
           K = this.ik(H, A, _b, g.knee);
         }
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
@@ -20201,7 +20338,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // pelvis frame from lean and roll (the same numbers as the pelvis group, worked out without a matrix)
       const pl = L * 0.55;
       const yx = f.x * Math.sin(pl) - r.x * Math.sin(R * 0.5), yy = Math.cos(pl) * Math.cos(R * 0.5), yz = f.z * Math.sin(pl) - r.z * Math.sin(R * 0.5);
-      g.hip.set(P.x + r.x * g.s * D.hipW - yx * D.hipDrop, P.y - yy * D.hipDrop, P.z + r.z * g.s * D.hipW - yz * D.hipDrop);
+      const side = Math.cos(this.hipTurn) * g.s * D.hipW, front = Math.sin(this.hipTurn) * g.s * D.hipW;
+      g.hip.set(P.x + r.x * side + f.x * front - yx * D.hipDrop, P.y - yy * D.hipDrop, P.z + r.z * side + f.z * front - yz * D.hipDrop);
     }
 
     // two-bone leg: knee from hip and ankle, bending toward pole; the ankle is pulled in if out of reach
@@ -20224,6 +20362,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const w = pl.world, v = pl.vel, sp = Math.hypot(v.x, v.z), mode = pl.mode, time = c.time;
       const up = _d.set(0, 1, 0);
       let om = 30, onWall = 0;
+      if (!grounded && mode !== 'wallrun') this.groundT = 0;
+      if (this.mtFrom && mode !== 'mantle') {
+        // Resume mid-stance on the foot we just planted. No phantom heel
+        // strikes, no interpolation from the floor below the obstacle.
+        this.phase = (this.mtFrom.mt.lead > 0 ? 0.5 : 0) + lerp(0.25, 0.14, smoothstep(3, 6, sp));
+        this.mtFrom = null;
+        for (const g of this.legs) { g.u0 = undefined; g.gy = pl.pos.y; g.step = 0; g.vel.set(0, 0, 0); }
+      }
       if (grounded || mode === 'wallrun') {
         // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
         const wr = mode === 'wallrun' && pl.wr;
@@ -20272,7 +20418,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           // there: up, across and down, rather than sliding through the rock
           const jump = this.init ? Math.hypot(x - g.holdAt.x, y - g.holdAt.y, z - g.holdAt.z) : 0;
           g.holdAt.set(x, y, z);
-          if (!wr && jump > 0.12 + sp * dt * 2.5 && g.step <= 0) { g.step = 1; g.stepFrom.copy(g.pos); }
+          if (!wr && this.wasGround && jump > 0.12 + sp * dt * 2.5 && g.step <= 0) { g.step = 1; g.stepFrom.copy(g.pos); }
           if (g.step > 0) {
             g.step = Math.max(0, g.step - dt / 0.2);
             const k = 1 - g.step, kh = k * k * (3 - 2 * k), kv = 1 - (1 - k) * (1 - k), arc = Math.sin(Math.PI * k) * (0.05 + 0.4 * Math.max(0, y - g.stepFrom.y));
@@ -20286,34 +20432,19 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       } else if (hang) {
         onWall = this.wallFeet(dt, pl, P0, f, r);
       } else if (mode === 'mantle' && pl.mt) {
-        // from the wall to the top: the knees come up and the feet step onto the ledge, the second after the first
-        const mt = pl.mt, u = mt.t / mt.dur;
-        if (!this.mtFrom || this.mtFrom.mt !== mt) this.mtFrom = { mt, a: this.legs[0].pos.clone(), b: this.legs[1].pos.clone() };
-        const tx = mt.nz, tz = -mt.nx;
-        for (const g of this.legs) {
-          const from = g.s < 0 ? this.mtFrom.a : this.mtFrom.b;
-          // (from a lip caught on a jump the feet hang and scrabble at the face until the elbows are over it)
-          const k = mt.deep ? smoothstep(g.s < 0 ? 0.58 : 0.68, g.s < 0 ? 0.9 : 1, u) : smoothstep(g.s < 0 ? 0.3 : 0.45, g.s < 0 ? 0.85 : 1, u), arc = Math.sin(Math.PI * k);
-          const ex = mt.ex + tx * g.s * 0.1, ez = mt.ez + tz * g.s * 0.1, ey = mt.ey - (mt.stand ? PA.TUNE.eyeStand : PA.TUNE.eyeCrouch) + D.ankle;
-          g.tgt.set(lerp(from.x, ex, k) + mt.nx * 0.18 * arc, lerp(from.y, ey, k) + 0.22 * arc, lerp(from.z, ez, k) + mt.nz * 0.18 * arc);
-          if (mt.deep && k <= 0) {
-            // hanging under the body, pedalling against the face as it pulls
-            const sc = Math.sin(u * 26 + g.s * 1.6) * smoothstep(0.12, 0.3, u);
-            g.tgt.set(pl.eye.x - mt.nx * 0.05 + tx * g.s * 0.12, pl.eye.y - 1.45 + 0.12 * Math.max(0, sc), pl.eye.z - mt.nz * 0.05 + tz * g.s * 0.12);
-          }
-          g.toeT.set(-mt.nx, 0, -mt.nz);
-        }
-        om = 34;
+        this.overFeet(pl, P0);
+        om = 0; // the trajectory already starts at the previous pose
       } else {
         // in the air: drawn up on a jump, hanging and paddling in a fall; dead, splayed
         for (const g of this.legs) {
           const hx = P0.x + r.x * g.s * (0.1 + 0.08 * fall), hz = P0.z + r.z * g.s * (0.1 + 0.08 * fall);
           const pad = fall * 0.1 * Math.sin(time * 9 + g.s * 1.7);
-          const fwdK = (g.s > 0 ? 0.22 : -0.04) * rise + 0.08 + pad;
-          g.tgt.set(hx + f.x * fwdK, P0.y - 0.74 + 0.22 * rise - 0.04 * fall, hz + f.z * fwdK);
+          const run = smoothstep(2.8, 5, sp) * (1 - fall), front = g.s === pl.lead;
+          const fwdK = (front ? 0.22 : -0.04) * rise + 0.08 + pad + (front ? 0.23 : -0.24) * run;
+          g.tgt.set(hx + f.x * fwdK, P0.y - 0.74 + 0.22 * rise - 0.04 * fall + (front ? 0.14 : 0.07) * run, hz + f.z * fwdK);
           g.toeT.set(f.x, -0.5 - 0.4 * fall, f.z);
         }
-        om = 14;
+        om = 14 + 16 * smoothstep(2.8, 5, sp);
       }
       this.feetOn += ((onWall >= 1 ? 1 : 0) - this.feetOn) * (1 - Math.exp(-6 * dt));
       this.wasGround = grounded;
@@ -20331,6 +20462,58 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         g.vel.addScaledVector(_b.copy(g.tgt).sub(g.pos), hoo).multiplyScalar(di);
         g.pos.copy(_a);
         g.toe.lerp(g.toeT, 1 - Math.exp(-14 * dt));
+      }
+    }
+
+    // Feet in ledge coordinates. Lift on the near side, cut across the
+    // corner, then set the lead boot on one fixed patch while the other
+    // heel folds up behind. On a running vault the boot sweeps out sideways.
+    overFeet(pl, P) {
+      const m = pl.mt, u = PA.overLip(m), fast = m.kind === 'vault';
+      const top = m.ey - (m.stand ? PA.TUNE.eyeStand : PA.TUNE.eyeCrouch);
+      const tx = m.nz, tz = -m.nx;
+      if (!this.mtFrom || this.mtFrom.mt !== m) {
+        this.mtFrom = { mt: m };
+        for (const g of this.legs) g.stepFrom.copy(this.init ? g.pos : P);
+      }
+      for (const g of this.legs) {
+        const lead = g.s === m.lead, from = g.stepFrom;
+        const start = lead ? 0.02 : 0.32, end = lead ? (m.deep ? 0.7 : m.plant) : 1;
+        const lift = smoothstep(start, lead ? 0.4 : 0.75, u);
+        const sweep = smoothstep(lead ? 0.2 : 0.58, end, u);
+        const arc = lift * (1 - smoothstep(lead ? 0.45 : 0.76, end, u));
+        const swing = Math.sin(Math.PI * smoothstep(start, end, u));
+        // While pulling, brace a toe and extend the leg as the hips rise.
+        const load = m.deep ? smoothstep(0, 0.17, m.t / m.dur) : 0;
+        const braceY = Math.min(m.py - 0.24, P.y - 0.64 + (lead ? 0.17 : 0));
+        const y0 = lerp(from.y, braceY, load);
+        const lat = g.s * (0.13 + swing * (fast && lead ? 0.33 : 0.12));
+        // Land under the hips, not at the eye's end point. Fold the
+        // moving leg at the knee instead of sending a straight leg ahead.
+        const depth = (m.px - m.ex) * m.nx + (m.pz - m.ez) * m.nz;
+        const back = Math.min(depth - 0.11, (lead ? (fast ? 0.4 : 0.29) : 0.58) - (m.braked || 0));
+        const ex = m.ex + tx * lat + m.nx * back, ez = m.ez + tz * lat + m.nz * back;
+        const near = lead ? 0.24 : 0.39;
+        const reach = Math.max(load, smoothstep(0, lead ? 0.35 : 0.56, u));
+        const x = lerp(from.x, m.px + tx * lat + m.nx * near, reach);
+        const z = lerp(from.z, m.pz + tz * lat + m.nz * near, reach);
+        // On a split top, the leading foot may land on the lower block.
+        // Probe at the eventual plant, once, and lower it only after the toe clears.
+        if (m.bank && g.floorMt !== m) {
+          const fx = m.ex + tx * g.s * 0.13 + m.nx * back, fz = m.ez + tz * g.s * 0.13 + m.nz * back;
+          g.floorMt = m; g.floorY = this.ground(pl.world, fx, top, fz, 0.05, 0.4) ?? top;
+        }
+        const stepDown = m.bank ? (g.floorY - top) * smoothstep(end - 0.18, end, u) : 0;
+        const y = lerp(y0, top + D.ankle, lift) + arc * (fast && lead ? 0.23 : 0.16) + stepDown;
+        g.tgt.set(lerp(x, ex, sweep), y, lerp(z, ez, sweep));
+        const forward = (P.x - g.tgt.x) * m.nx + (P.z - g.tgt.z) * m.nz;
+        const limit = lead ? 0.22 + 0.23 * smoothstep(0.24, 0.56, u) : -0.24 + 0.38 * smoothstep(0.54, 0.94, u);
+        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u));
+        g.tgt.x += m.nx * fold; g.tgt.z += m.nz * fold;
+        if (lead) g.tgt.y = Math.min(g.tgt.y, P.y - 0.13 + 0.08 * swing);
+        else g.tgt.y += 0.18 * swing + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
+        const turn = g.s * (0.1 + swing * (fast ? 0.75 : 0.38));
+        g.toeT.set(-m.nx + tx * turn, -0.32 * (1 - lift) + (lead ? 0.22 : -0.36) * arc, -m.nz + tz * turn);
       }
     }
 
@@ -20384,7 +20567,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           u = g.strain = this.footStrain(g, g.at, hx, hy, hz);
           // it cannot stay there: the foot comes off. (So too one the body is coming down onto faster than the feet can
           // step in turn: it drops off the rock rather than ride up past the hip folded tight, and waits for the other)
-          if (g.step <= 0 && (W.far > (g.at.kind === 'ground' ? 0.9 : 0.84) || W.far < 0.19 || u > 4)) { g.drop = u > 4; g.at = null; u = 3; }
+          // A fast descent can overtake the foot even mid-step.
+          const overtaken = g.at.kind !== 'ground' && hy - this.drop - g.at.y - ankleUp(g.at) < 0.12;
+          if (overtaken || (g.step <= 0 && (W.far > (g.at.kind === 'ground' ? 0.9 : 0.84) || W.far < 0.19 || u > 4))) {
+            g.drop = overtaken || u > 4; g.at = null; g.step = 0; u = 3;
+          }
         }
         if (g.step > 0) continue;
         g.scanT -= dt;
@@ -20393,7 +20580,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         g.wait = g.at && !g.best && u >= 1.5 ? g.wait + dt : 0;
         if (g.wait > 0.3) { g.at = null; g.wait = 0; }
         if (!g.best) continue;
-        if (g.at) u = Math.max(u, g.best.gain / 0.28);
+        // With weight settled on a good edge, a marginally better place
+        // beside it isn't a reason to shuffle while the player rests.
+        if (g.at && (pl.moveUp || Math.hypot(gl, gy) > 0.025 || g.at.kind === 'smear')) u = Math.max(u, g.best.gain / 0.28);
         if (u >= 1 && u > dueU) { due = g; dueU = u; }
       }
       // (a foot that has lost its place does not wait for the other to come down: on a hard pull they both go)
@@ -20812,9 +21001,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
       // ---- over a lip: the head goes forward over the top, down to it, and the shoulders rock as each arm presses
       if (mode === 'mantle' && pl.mt) {
-        const u = clamp(pl.mt.t / pl.mt.dur, 0, 1), k = Math.sin(Math.PI * smoothstep(0.1, 0.85, u));
+        const m = pl.mt, u = PA.overLip(m), fast = m.kind === 'vault';
+        const k = Math.sin(Math.PI * smoothstep(0, 0.95, u)), side = m.lead;
+        const catchK = m.deep ? Math.sin(Math.PI * smoothstep(0, 0.46, m.t / m.dur)) : 0;
         this.mant = k;
-        pitch -= 0.09 * k; roll += 0.025 * Math.sin(TAU * u) * k; fov -= 2.5 * k;
+        pitch -= 0.05 * k + 0.035 * catchK;
+        roll += side * ((fast ? 0.052 : 0.027) * k - 0.016 * Math.sin(TAU * u) * k);
+        fov += fast ? 0.85 * k : -1.1 * k - 1.4 * catchK;
+        // Only the eye follows the load. Foot and hand anchors stay fixed.
+        const lean = -side * (fast ? 0.042 : 0.02) * k;
+        x += m.nz * lean; z -= m.nx * lean; ox += m.nz * lean; oz -= m.nx * lean;
       } else this.mant *= Math.exp(-8 * dt);
 
       PA.spring(this.sag, 0, 9, 0.45, dt); PA.spring(this.nod, 0, 10, 0.55, dt);
@@ -25176,11 +25372,20 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         case 'kick': this.foot(sf, 1, 0, true, t); this.thump(130, 0.18, 0.08, 0.5, t); break;
         case 'wallrunStart': this.foot(sf, 0.75, 0, true, t); this.whoosh(t, 0.05, 1.6); break;
         case 'wallJump': { const p = -side * 0.4; this.foot(sf, 1, p, true, t); this.whoosh(t, 0.08, 2.4, p); this.breath('out', 0.1, 0.2, t + 0.02); this.exert += 0.05; break; }
-        case 'mantle':
-          this.surf = sf; this.breath('grunt', 0.16, 0.42, t + 0.04); this.nz({ t, f: 700, q: 0.8, v: 0.18, a: 0.06, d: 0.32, sw: 0.7, rv: 0.2, ec: 0.25 });
-          this.grab({ cls: 2, hand: -1 }, t, sf, true); this.grab({ cls: 2, hand: 1 }, t + 0.05, sf, true); this.exert += 0.2;
-          break;
-        case 'mantleEnd': this.foot(this.surf, 0.6, 0.1, false, t); this.breath('out', 0.12, 0.6, t + 0.05); break;
+        case 'mantle': {
+          const fast = e.kind === 'vault', deep = e.kind === 'catch';
+          this.surf = sf;
+          if (fast) this.whoosh(t, 0.045, 1.8, side * 0.2);
+          else this.breath('grunt', deep ? 0.16 : 0.09, 0.42, t + 0.04);
+          if (e.brace && e.auto) {
+            const touch = t + (deep ? 0.105 : 0.075);
+            this.grab({ cls: 2, hand: side }, touch, sf, true);
+            if (e.both) this.grab({ cls: 2, hand: -side }, touch + 0.035, sf, true);
+          }
+          this.exert += fast ? 0.08 : 0.2;
+          break; }
+        case 'mantlePlant': this.foot(this.surf, e.kind === 'vault' ? 0.8 : 0.6, side * 0.15, false, t); break;
+        case 'mantleEnd': if (e.kind !== 'vault') this.breath('out', 0.12, 0.6, t + 0.05); break;
         case 'slideStart': { this.surf = sf; const sc = SCRAPE[sf]; this.nz({ t, buf: sc[2] > 0.9 ? this.grit : this.white, f: sc[0], q: 0.8, v: sc[2] > 0.9 ? 0.6 : 0.4, a: 0.01, d: 0.15, sw: 0.8, rv: 0.25, ec: 0.35 }); break; }
         case 'land': this.land(e, t, sf); break;
         case 'grab': this.grab(e, t, sf); break;
@@ -25789,7 +25994,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     catch: K('Space') + THEN + MS('lr'),
     kick: K('W') + K('Space') + THEN + MS('lr'),
     throw: K('Space', 'hold') + THEN + MS('lr'),
-    bar: K('Space') + THEN + MS('lr') + THEN + K('W'),
+    bar: K('Space') + THEN + MS('lr') + THEN + K('A') + K('D'),
     drop: K('Ctrl'), // (a click will not let go of the last hand holding on)
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
@@ -26263,7 +26468,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           break; }
         case 'slip': fx.shake = 0.4; fx.pulse = 0.8; break;
         case 'dyno': fx.fov.v += 22 + 26 * e.charge; fx.dip.v -= 1.5; this.learn('dyno'); break;
-        case 'mantleEnd': fx.dip.v -= 0.25; break;
+        case 'mantlePlant': fx.dip.v -= e.kind === 'vault' ? 0.44 : 0.29; break;
         case 'splash': fx.dip.v -= clamp(e.v * 0.12, 0.3, 2.2); if (e.v > PA.TUNE.hardV) { fx.shake = 0.4; fx.ab = 0.6; } break;
         case 'lunge': fx.dip.v += 0.5; break;
         case 'lastHand': this.hint('drop', 2); break;
