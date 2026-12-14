@@ -50,6 +50,7 @@
     // (so, both hands, feet off: two-finger tips 0.128 > tips 0.085 > two-finger half 0.072 > half 0.048 > two-finger
     // full 0.039 > full 0.026 > an elbow over the top, which hardly tires at all)
     strain: [0.085, 0.048, 0.026], twoFinger: 1.5, oneHand: 2.1, elbow: 0.006,
+    bar: 0.018, // a bar, the hand closed round it: easier than any edge
     // an elbow comes down onto a top at least this deep, once the body has been up this high over it (eye over the
     // lip, m) and held still a moment
     elbowRoom: 0.26, elbowLo: 0.3, elbowHi: 0.62, elbowWait: 0.35,
@@ -964,8 +965,10 @@
       const rx = nz, rz = -nx; // body-right while facing the wall
 
       // input mapping: W/S climb, A/D shuffle (screen-relative). Looking along the wall, W carries you along it.
-      const lookAlong = this.fh.x * rx + this.fh.z * rz;
-      const a = smoothstep(0.62, 0.93, Math.abs(lookAlong));
+      // (on a bar there is nothing to pull up to: W goes along it whichever way the view leans, unless looking
+      // nearly straight across it)
+      const lookAlong = this.fh.x * rx + this.fh.z * rz, onBar = this.onBar();
+      const a = onBar ? smoothstep(0.12, 0.35, Math.abs(lookAlong)) : smoothstep(0.62, 0.93, Math.abs(lookAlong));
       const crd = this.rt.x * rx + this.rt.z * rz;
       if (Math.abs(crd) > 0.25) this.latSign = crd > 0 ? 1 : -1;
       const mu = clamp(inp.mx * this.latSign * (1 - a) + inp.mz * a * Math.sign(lookAlong), -1, 1);
@@ -1460,6 +1463,7 @@
     }
 
     // --------------------------------------------------------------- stamina
+    onBar() { let n = 0; for (const h of this.hands) if (h.state === 'grip') { if (!(h.hold.L && h.hold.L.box.thin && h.hold.L.box.kind === 'bar')) return false; n++; } return n > 0; }
     elbows() { let n = 0; for (const h of this.hands) if (h.state === 'grip' && h.elbow) n++; return n; }
 
     // A hold with a deep enough top behind it (a ledge, not an edge) takes a forearm: up high over it and held still,
@@ -1504,7 +1508,7 @@
     gripLoad() {
       // returns drain per second from the hands alone (before feet)
       let s = 0, n = 0;
-      for (const h of this.hands) if (h.state === 'grip') { s += h.elbow ? T.elbow : T.strain[h.hold.cls] * (h.hold.two ? T.twoFinger : 1); n++; }
+      for (const h of this.hands) if (h.state === 'grip') { s += h.elbow ? T.elbow : h.hold.L && h.hold.L.box.thin && h.hold.L.box.kind === 'bar' ? T.bar : T.strain[h.hold.cls] * (h.hold.two ? T.twoFinger : 1); n++; }
       return n === 2 ? s / 2 : n === 1 ? s * T.oneHand : 0;
     }
 
