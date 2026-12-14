@@ -6,8 +6,9 @@ A working model of what makes climbing animation read as real, and how the code 
 
 A hand or foot on the rock is an anchor. The body moves around it; the anchor does not move.
 
-- A gripping hand stays where it is while the body moves under it. The wrist and elbow absorb the change. *Done:* `hands.js` grip branch keeps `lean`/`roll` fixed and only re-grips in one quick shift (a stagger and squeeze) when the wrist would be strained.
-- A hand is either hooked on an edge or pressing on its top, never smeared between the two. *Done:* `pressOn` hysteresis.
+- A gripping hand pivots around one finger joint in world space. `hands.js` solves the wrist around that joint again after the arm limits its rotation. The elbow, shoulder and chest absorb the pull. Fatigue changes the finger curl and the effort in the arm.
+- Only A/D requests a traverse. W/S, looking down a bar and lifting onto the elbows preserve the same holds. A deliberate reach can replace a grip.
+- On a mantle, `mantleHand` keeps existing grips or samples the exposed edge under each palm separately. Each target includes its own height and depth. On split tops the shoulders bank with the height difference, then the lower hand releases first.
 - Hands do nothing on their own. An empty hand stays at the side (standing) or rests low by the wall (hanging) until the player clicks it. Looking at a hold only marks it. *Done.*
 - Open: fingers could visibly re-set (one finger lifts and re-curls) on a long hang, and a hand that slips could creep off the edge in steps rather than glide.
 
@@ -31,7 +32,7 @@ The player should feel the rate of drain before the bar shows it.
 
 Good climbers rest: straight arms, hips in, feet bearing weight, a forearm over a ledge.
 
-- Elbow over: on a top deep enough for a forearm, the pull up stops on the elbows (forearm along the top, palm flat, chest at the lip) and the arms barely tire there. W again presses over. *Done:* `player.js` `updateElbows`/`overElbows`, `hands.js` elbow blend.
+- Elbow over: on a top deep enough for a forearm, the pull up stops on the elbows (elbow beside the planted hand, chest close to the lip) and the arms barely tire there. W again presses over. *Done:* `player.js` `updateElbows`/`overElbows`, `hands.js` elbow blend.
 - Open: a straight-arm rest that drains less than a bent-arm hang; knee bars and heel hooks on suitable features.
 
 ## 5. Bodies have limits, and look like it
@@ -48,8 +49,19 @@ Good climbers rest: straight arms, hips in, feet bearing weight, a forearm over 
 
 Effort moves the eye a little, but never turns the look. The crosshair stays where the player put it (`p_cam.js`).
 
+## 7. From a jump into the next stride
+
+`player.js` distinguishes a step, running vault, high catch and press from a hang. It tests the jump against the approaching face. A clean jump continues in flight. A boot about to clip a lip can convert to a step or vault. For a jump just after hitting the face, the controller remembers approach velocity for 105 ms. The existing jump buffer (130 ms) and coyote time (110 ms) cover either side of ground contact.
+
+With W held and room to stand, a fresh climber carries 94% of approach speed through a step or vault, 74% through a high catch. The route extends only onto supported ground. The controller matches velocity across the approach and push. When the input changes it replans from the current position and speed. A long hang dissipates the approach speed.
+
+Body, hands and camera share `PA.overLip`. A high catch loads the arms before the hips start to turn. The lead knee opens, the boot passes the corner and the trailing leg folds. The lead foot plant triggers the landing sound and the small dip of the eye. The next stride continues on that foot.
+
+The timing and contact model draw on [Celeste and Forgiveness](https://maddymakesgames.com/articles/celeste_and_forgiveness/index.html), [Motion Warping](https://dev.epicgames.com/documentation/en-us/unreal-engine/motion-warping-in-unreal-engine) and [Spring-It-On](https://theorangeduck.com/page/spring-roll-call).
+
 ## Checking
 
+- `node test/t_parkour.js` checks exit speed, braking, a buffered follow-up jump, a mid-vault save, fixed hand contacts, split lips on both axes and leg clearance.
 - `node test/t_elbow.js`: drain order, a slow costly pull-up, resting on the elbows, pressing over.
 - `node test/probe.js test/p_grips.js`: hands planted through low, high, wide and one-armed hangs, and a heave in frames.
 - `node test/probe.js test/p_elbow.js`: a pull-up onto the elbows at a riser lip, and the rest there.

@@ -939,11 +939,20 @@
         case 'kick': this.foot(sf, 1, 0, true, t); this.thump(130, 0.18, 0.08, 0.5, t); break;
         case 'wallrunStart': this.foot(sf, 0.75, 0, true, t); this.whoosh(t, 0.05, 1.6); break;
         case 'wallJump': { const p = -side * 0.4; this.foot(sf, 1, p, true, t); this.whoosh(t, 0.08, 2.4, p); this.breath('out', 0.1, 0.2, t + 0.02); this.exert += 0.05; break; }
-        case 'mantle':
-          this.surf = sf; this.breath('grunt', 0.16, 0.42, t + 0.04); this.nz({ t, f: 700, q: 0.8, v: 0.18, a: 0.06, d: 0.32, sw: 0.7, rv: 0.2, ec: 0.25 });
-          this.grab({ cls: 2, hand: -1 }, t, sf, true); this.grab({ cls: 2, hand: 1 }, t + 0.05, sf, true); this.exert += 0.2;
-          break;
-        case 'mantleEnd': this.foot(this.surf, 0.6, 0.1, false, t); this.breath('out', 0.12, 0.6, t + 0.05); break;
+        case 'mantle': {
+          const fast = e.kind === 'vault', deep = e.kind === 'catch';
+          this.surf = sf;
+          if (fast) this.whoosh(t, 0.045, 1.8, side * 0.2);
+          else this.breath('grunt', deep ? 0.16 : 0.09, 0.42, t + 0.04);
+          if (e.brace && e.auto) {
+            const touch = t + (deep ? 0.105 : 0.075);
+            this.grab({ cls: 2, hand: side }, touch, sf, true);
+            if (e.both) this.grab({ cls: 2, hand: -side }, touch + 0.035, sf, true);
+          }
+          this.exert += fast ? 0.08 : 0.2;
+          break; }
+        case 'mantlePlant': this.foot(this.surf, e.kind === 'vault' ? 0.8 : 0.6, side * 0.15, false, t); break;
+        case 'mantleEnd': if (e.kind !== 'vault') this.breath('out', 0.12, 0.6, t + 0.05); break;
         case 'slideStart': { this.surf = sf; const sc = SCRAPE[sf]; this.nz({ t, buf: sc[2] > 0.9 ? this.grit : this.white, f: sc[0], q: 0.8, v: sc[2] > 0.9 ? 0.6 : 0.4, a: 0.01, d: 0.15, sw: 0.8, rv: 0.25, ec: 0.35 }); break; }
         case 'land': this.land(e, t, sf); break;
         case 'grab': this.grab(e, t, sf); break;

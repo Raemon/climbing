@@ -136,9 +136,16 @@
 
       // ---- over a lip: the head goes forward over the top, down to it, and the shoulders rock as each arm presses
       if (mode === 'mantle' && pl.mt) {
-        const u = clamp(pl.mt.t / pl.mt.dur, 0, 1), k = Math.sin(Math.PI * smoothstep(0.1, 0.85, u));
+        const m = pl.mt, u = PA.overLip(m), fast = m.kind === 'vault';
+        const k = Math.sin(Math.PI * smoothstep(0, 0.95, u)), side = m.lead;
+        const catchK = m.deep ? Math.sin(Math.PI * smoothstep(0, 0.46, m.t / m.dur)) : 0;
         this.mant = k;
-        pitch -= 0.09 * k; roll += 0.025 * Math.sin(TAU * u) * k; fov -= 2.5 * k;
+        pitch -= 0.05 * k + 0.035 * catchK;
+        roll += side * ((fast ? 0.052 : 0.027) * k - 0.016 * Math.sin(TAU * u) * k);
+        fov += fast ? 0.85 * k : -1.1 * k - 1.4 * catchK;
+        // Only the eye follows the load. Foot and hand anchors stay fixed.
+        const lean = -side * (fast ? 0.042 : 0.02) * k;
+        x += m.nz * lean; z -= m.nx * lean; ox += m.nz * lean; oz -= m.nx * lean;
       } else this.mant *= Math.exp(-8 * dt);
 
       PA.spring(this.sag, 0, 9, 0.45, dt); PA.spring(this.nod, 0, 10, 0.55, dt);

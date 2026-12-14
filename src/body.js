@@ -295,6 +295,9 @@
       const sk = this.sink;
       const e = this.deadEye || (fo || sk > 1e-4 ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - (fo ? fo.x : 0), c.eye.y - (fo ? fo.y : 0) - sk, c.eye.z - (fo ? fo.z : 0)) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
       const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
+      const mt = mode === 'mantle' && pl.mt, fast = mt && mt.kind === 'vault';
+      const over = mt ? PA.overLip(mt) : 0;
+      const tuck = smoothstep(0, 0.41, over) * (1 - smoothstep(0.49, 1, over));
       const by = c.bodyYaw, sb = Math.sin(by), cb = Math.cos(by);
       const f = this.fwd.set(-sb, 0, -cb), r = this._r.set(cb, 0, -sb), up = _d.set(0, 1, 0);
       this.speed = sp; this.runK = clamp((sp - PA.TUNE.walkSpeed) / (PA.TUNE.runSpeed - PA.TUNE.walkSpeed), 0, 1);
@@ -334,9 +337,13 @@
         if (pl.moveUp) {
           const u = (pl.heavePh || 0) % 1, g = u < 0.3 ? Math.sin(Math.PI * u / 0.3) : 0;
           lean += 0.16 * g - 0.3 * (pl.heave || 0);
+          roll += (Math.floor(pl.heavePh) % 2 ? -1 : 1) * 0.085 * (pl.heave || 0);
         }
       }
-      else if (mode === 'mantle' && pl.mt) { const u = pl.mt.t / pl.mt.dur; lean = pl.mt.deep ? 0.75 * Math.sin(Math.PI * clamp((u - 0.3) / 0.65, 0, 1)) : 0.65 * Math.sin(Math.PI * clamp(u * 1.1, 0, 1)); }
+      else if (mt) {
+        lean = 0.08 + 0.13 * smoothstep(2, 6, mt.speedOut);
+        if (mt.deep) lean += 0.32 * Math.sin(Math.PI * smoothstep(0.12, 0.74, mt.t / mt.dur));
+      }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
         if (pl.sliding) lean = -0.5;
@@ -345,7 +352,15 @@
           + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
-      const L = this.lean.x, R = this.roll.x;
+      // The loaded shoulder stays down. The opposite hip opens out of
+      // the way of the incoming knee. Drive this from the contact clock so
+      // a short vault never completes while the spring is still winding up.
+      const open = mt ? mt.lead * tuck : 0;
+      const bank = mt && mt.bank ? mt.bank * smoothstep(0, 0.18, mt.t / mt.dur) * (1 - smoothstep(0.3, 0.66, over)) : 0;
+      // Keep both shoulders square to a split lip until the low hand lets go.
+      const turn = mt && mt.bank ? open * smoothstep(0.31, 0.56, over) : open;
+      const L = this.lean.x + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x + (fast ? 0.39 : 0.19) * turn + bank;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
       this.twist += (tw - this.twist) * (1 - Math.exp(-8 * dt));
@@ -366,6 +381,12 @@
       if (this.elbK > 1e-3) { const k = smoothstep(0, 1, this.elbK); pull.addScaledVector(f, 0.21 * k); pull.y += 0.09 * k; }
       N.add(pull);
       { const ax = sdx * D.spine - pull.x * HIP_STAY, ay = sdy * D.spine, az = sdz * D.spine - pull.z * HIP_STAY, l = 1 / Math.hypot(ax, ay, az); sdx = ax * l; sdy = ay * l; sdz = az * l; }
+      // Flex into the lead foot as it takes weight, then straighten
+      // gradually on the way back to a full stride.
+      if (mt && mt.stand) {
+        const plant = smoothstep(0.52, 0.73, over);
+        N.y -= Math.max(0, N.y + sdy * D.spine - (mt.ey - PA.TUNE.eyeStand + 0.79)) * plant;
+      }
       const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);
 
       // ---- feet: where each one is wanted (ankle position) and which way its toe points
@@ -388,7 +409,8 @@
       Z.addScaledVector(Y, -Z.dot(Y)).normalize();
       const X = _c.crossVectors(Y, Z);
       frame(this.chest, X, Y, Z);
-      if (this.twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, this.twist));
+      const twist = this.twist - (fast ? 0.52 : 0.24) * turn;
+      if (twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, twist));
       // a breath lifts and opens the chest (and off the wall, the shoulders with it)
       const br = c.feel && !dead ? c.feel.breath : 0;
       if (br) this.chest.quaternion.premultiply(_q.setFromAxisAngle(X, -0.05 * br));
@@ -396,7 +418,7 @@
       for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
       // the pelvis leans less than the chest, and swings a little with the stride
       const pl_ = L * 0.55, gaitTw = grounded && !pl.sliding ? Math.sin(this.phase * Math.PI * 2) * 0.12 * smoothstep(0.3, 2.5, sp) : 0;
-      _eu.set(-pl_, by + gaitTw, R * 0.5, 'YXZ');
+      _eu.set(-pl_, by + gaitTw + this.hipTurn, R * 0.5, 'YXZ');
       this.pelvis.quaternion.setFromEuler(_eu);
       this.pelvis.position.copy(P);
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
@@ -406,6 +428,7 @@
       _eu.set(hp, hy, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
       this.head.position.copy(e).add(_a).add(pull);
+      if (mt) this.head.position.y = N.y + D.neck + _a.y;
 
       // ---- legs
       for (const g of this.legs) {
@@ -416,7 +439,14 @@
         if (hang) K = this.kneeOut(dt, g, H, A, f, r);
         else {
           _b.copy(f).addScaledVector(r, g.s * 0.18);
-          if (mode === 'mantle') _b.addScaledVector(up, 0.3);
+          if (mt) {
+            const kick = g.s === mt.lead ? tuck : smoothstep(0.4, 0.7, over) * (1 - smoothstep(0.7, 1, over));
+            _b.addScaledVector(r, g.s * kick * (fast ? 1.15 : 0.62)).addScaledVector(up, kick * 0.72);
+            // Against the face the knee must open out before it can come forward.
+            const out = (H.x - mt.px) * mt.nx + (H.z - mt.pz) * mt.nz;
+            const wall = (1 - smoothstep(0.2, 0.53, out)) * (1 - smoothstep(mt.py - 0.1, mt.py + 0.36, H.y));
+            _b.addScaledVector(f, -1.12 * wall).addScaledVector(r, g.s * wall);
+          }
           K = this.ik(H, A, _b, g.knee);
         }
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
@@ -511,7 +541,8 @@
       // pelvis frame from lean and roll (the same numbers as the pelvis group, worked out without a matrix)
       const pl = L * 0.55;
       const yx = f.x * Math.sin(pl) - r.x * Math.sin(R * 0.5), yy = Math.cos(pl) * Math.cos(R * 0.5), yz = f.z * Math.sin(pl) - r.z * Math.sin(R * 0.5);
-      g.hip.set(P.x + r.x * g.s * D.hipW - yx * D.hipDrop, P.y - yy * D.hipDrop, P.z + r.z * g.s * D.hipW - yz * D.hipDrop);
+      const side = Math.cos(this.hipTurn) * g.s * D.hipW, front = Math.sin(this.hipTurn) * g.s * D.hipW;
+      g.hip.set(P.x + r.x * side + f.x * front - yx * D.hipDrop, P.y - yy * D.hipDrop, P.z + r.z * side + f.z * front - yz * D.hipDrop);
     }
 
     // two-bone leg: knee from hip and ankle, bending toward pole; the ankle is pulled in if out of reach
@@ -534,6 +565,14 @@
       const w = pl.world, v = pl.vel, sp = Math.hypot(v.x, v.z), mode = pl.mode, time = c.time;
       const up = _d.set(0, 1, 0);
       let om = 30, onWall = 0;
+      if (!grounded && mode !== 'wallrun') this.groundT = 0;
+      if (this.mtFrom && mode !== 'mantle') {
+        // Resume mid-stance on the foot we just planted. No phantom heel
+        // strikes, no interpolation from the floor below the obstacle.
+        this.phase = (this.mtFrom.mt.lead > 0 ? 0.5 : 0) + lerp(0.25, 0.14, smoothstep(3, 6, sp));
+        this.mtFrom = null;
+        for (const g of this.legs) { g.u0 = undefined; g.gy = pl.pos.y; g.step = 0; g.vel.set(0, 0, 0); }
+      }
       if (grounded || mode === 'wallrun') {
         // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
         const wr = mode === 'wallrun' && pl.wr;
@@ -582,7 +621,7 @@
           // there: up, across and down, rather than sliding through the rock
           const jump = this.init ? Math.hypot(x - g.holdAt.x, y - g.holdAt.y, z - g.holdAt.z) : 0;
           g.holdAt.set(x, y, z);
-          if (!wr && jump > 0.12 + sp * dt * 2.5 && g.step <= 0) { g.step = 1; g.stepFrom.copy(g.pos); }
+          if (!wr && this.wasGround && jump > 0.12 + sp * dt * 2.5 && g.step <= 0) { g.step = 1; g.stepFrom.copy(g.pos); }
           if (g.step > 0) {
             g.step = Math.max(0, g.step - dt / 0.2);
             const k = 1 - g.step, kh = k * k * (3 - 2 * k), kv = 1 - (1 - k) * (1 - k), arc = Math.sin(Math.PI * k) * (0.05 + 0.4 * Math.max(0, y - g.stepFrom.y));
@@ -596,34 +635,19 @@
       } else if (hang) {
         onWall = this.wallFeet(dt, pl, P0, f, r);
       } else if (mode === 'mantle' && pl.mt) {
-        // from the wall to the top: the knees come up and the feet step onto the ledge, the second after the first
-        const mt = pl.mt, u = mt.t / mt.dur;
-        if (!this.mtFrom || this.mtFrom.mt !== mt) this.mtFrom = { mt, a: this.legs[0].pos.clone(), b: this.legs[1].pos.clone() };
-        const tx = mt.nz, tz = -mt.nx;
-        for (const g of this.legs) {
-          const from = g.s < 0 ? this.mtFrom.a : this.mtFrom.b;
-          // (from a lip caught on a jump the feet hang and scrabble at the face until the elbows are over it)
-          const k = mt.deep ? smoothstep(g.s < 0 ? 0.58 : 0.68, g.s < 0 ? 0.9 : 1, u) : smoothstep(g.s < 0 ? 0.3 : 0.45, g.s < 0 ? 0.85 : 1, u), arc = Math.sin(Math.PI * k);
-          const ex = mt.ex + tx * g.s * 0.1, ez = mt.ez + tz * g.s * 0.1, ey = mt.ey - (mt.stand ? PA.TUNE.eyeStand : PA.TUNE.eyeCrouch) + D.ankle;
-          g.tgt.set(lerp(from.x, ex, k) + mt.nx * 0.18 * arc, lerp(from.y, ey, k) + 0.22 * arc, lerp(from.z, ez, k) + mt.nz * 0.18 * arc);
-          if (mt.deep && k <= 0) {
-            // hanging under the body, pedalling against the face as it pulls
-            const sc = Math.sin(u * 26 + g.s * 1.6) * smoothstep(0.12, 0.3, u);
-            g.tgt.set(pl.eye.x - mt.nx * 0.05 + tx * g.s * 0.12, pl.eye.y - 1.45 + 0.12 * Math.max(0, sc), pl.eye.z - mt.nz * 0.05 + tz * g.s * 0.12);
-          }
-          g.toeT.set(-mt.nx, 0, -mt.nz);
-        }
-        om = 34;
+        this.overFeet(pl, P0);
+        om = 0; // the trajectory already starts at the previous pose
       } else {
         // in the air: drawn up on a jump, hanging and paddling in a fall; dead, splayed
         for (const g of this.legs) {
           const hx = P0.x + r.x * g.s * (0.1 + 0.08 * fall), hz = P0.z + r.z * g.s * (0.1 + 0.08 * fall);
           const pad = fall * 0.1 * Math.sin(time * 9 + g.s * 1.7);
-          const fwdK = (g.s > 0 ? 0.22 : -0.04) * rise + 0.08 + pad;
-          g.tgt.set(hx + f.x * fwdK, P0.y - 0.74 + 0.22 * rise - 0.04 * fall, hz + f.z * fwdK);
+          const run = smoothstep(2.8, 5, sp) * (1 - fall), front = g.s === pl.lead;
+          const fwdK = (front ? 0.22 : -0.04) * rise + 0.08 + pad + (front ? 0.23 : -0.24) * run;
+          g.tgt.set(hx + f.x * fwdK, P0.y - 0.74 + 0.22 * rise - 0.04 * fall + (front ? 0.14 : 0.07) * run, hz + f.z * fwdK);
           g.toeT.set(f.x, -0.5 - 0.4 * fall, f.z);
         }
-        om = 14;
+        om = 14 + 16 * smoothstep(2.8, 5, sp);
       }
       this.feetOn += ((onWall >= 1 ? 1 : 0) - this.feetOn) * (1 - Math.exp(-6 * dt));
       this.wasGround = grounded;
@@ -641,6 +665,58 @@
         g.vel.addScaledVector(_b.copy(g.tgt).sub(g.pos), hoo).multiplyScalar(di);
         g.pos.copy(_a);
         g.toe.lerp(g.toeT, 1 - Math.exp(-14 * dt));
+      }
+    }
+
+    // Feet in ledge coordinates. Lift on the near side, cut across the
+    // corner, then set the lead boot on one fixed patch while the other
+    // heel folds up behind. On a running vault the boot sweeps out sideways.
+    overFeet(pl, P) {
+      const m = pl.mt, u = PA.overLip(m), fast = m.kind === 'vault';
+      const top = m.ey - (m.stand ? PA.TUNE.eyeStand : PA.TUNE.eyeCrouch);
+      const tx = m.nz, tz = -m.nx;
+      if (!this.mtFrom || this.mtFrom.mt !== m) {
+        this.mtFrom = { mt: m };
+        for (const g of this.legs) g.stepFrom.copy(this.init ? g.pos : P);
+      }
+      for (const g of this.legs) {
+        const lead = g.s === m.lead, from = g.stepFrom;
+        const start = lead ? 0.02 : 0.32, end = lead ? (m.deep ? 0.7 : m.plant) : 1;
+        const lift = smoothstep(start, lead ? 0.4 : 0.75, u);
+        const sweep = smoothstep(lead ? 0.2 : 0.58, end, u);
+        const arc = lift * (1 - smoothstep(lead ? 0.45 : 0.76, end, u));
+        const swing = Math.sin(Math.PI * smoothstep(start, end, u));
+        // While pulling, brace a toe and extend the leg as the hips rise.
+        const load = m.deep ? smoothstep(0, 0.17, m.t / m.dur) : 0;
+        const braceY = Math.min(m.py - 0.24, P.y - 0.64 + (lead ? 0.17 : 0));
+        const y0 = lerp(from.y, braceY, load);
+        const lat = g.s * (0.13 + swing * (fast && lead ? 0.33 : 0.12));
+        // Land under the hips, not at the eye's end point. Fold the
+        // moving leg at the knee instead of sending a straight leg ahead.
+        const depth = (m.px - m.ex) * m.nx + (m.pz - m.ez) * m.nz;
+        const back = Math.min(depth - 0.11, (lead ? (fast ? 0.4 : 0.29) : 0.58) - (m.braked || 0));
+        const ex = m.ex + tx * lat + m.nx * back, ez = m.ez + tz * lat + m.nz * back;
+        const near = lead ? 0.24 : 0.39;
+        const reach = Math.max(load, smoothstep(0, lead ? 0.35 : 0.56, u));
+        const x = lerp(from.x, m.px + tx * lat + m.nx * near, reach);
+        const z = lerp(from.z, m.pz + tz * lat + m.nz * near, reach);
+        // On a split top, the leading foot may land on the lower block.
+        // Probe at the eventual plant, once, and lower it only after the toe clears.
+        if (m.bank && g.floorMt !== m) {
+          const fx = m.ex + tx * g.s * 0.13 + m.nx * back, fz = m.ez + tz * g.s * 0.13 + m.nz * back;
+          g.floorMt = m; g.floorY = this.ground(pl.world, fx, top, fz, 0.05, 0.4) ?? top;
+        }
+        const stepDown = m.bank ? (g.floorY - top) * smoothstep(end - 0.18, end, u) : 0;
+        const y = lerp(y0, top + D.ankle, lift) + arc * (fast && lead ? 0.23 : 0.16) + stepDown;
+        g.tgt.set(lerp(x, ex, sweep), y, lerp(z, ez, sweep));
+        const forward = (P.x - g.tgt.x) * m.nx + (P.z - g.tgt.z) * m.nz;
+        const limit = lead ? 0.22 + 0.23 * smoothstep(0.24, 0.56, u) : -0.24 + 0.38 * smoothstep(0.54, 0.94, u);
+        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u));
+        g.tgt.x += m.nx * fold; g.tgt.z += m.nz * fold;
+        if (lead) g.tgt.y = Math.min(g.tgt.y, P.y - 0.13 + 0.08 * swing);
+        else g.tgt.y += 0.18 * swing + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
+        const turn = g.s * (0.1 + swing * (fast ? 0.75 : 0.38));
+        g.toeT.set(-m.nx + tx * turn, -0.32 * (1 - lift) + (lead ? 0.22 : -0.36) * arc, -m.nz + tz * turn);
       }
     }
 
@@ -694,7 +770,11 @@
           u = g.strain = this.footStrain(g, g.at, hx, hy, hz);
           // it cannot stay there: the foot comes off. (So too one the body is coming down onto faster than the feet can
           // step in turn: it drops off the rock rather than ride up past the hip folded tight, and waits for the other)
-          if (g.step <= 0 && (W.far > (g.at.kind === 'ground' ? 0.9 : 0.84) || W.far < 0.19 || u > 4)) { g.drop = u > 4; g.at = null; u = 3; }
+          // A fast descent can overtake the foot even mid-step.
+          const overtaken = g.at.kind !== 'ground' && hy - this.drop - g.at.y - ankleUp(g.at) < 0.12;
+          if (overtaken || (g.step <= 0 && (W.far > (g.at.kind === 'ground' ? 0.9 : 0.84) || W.far < 0.19 || u > 4))) {
+            g.drop = overtaken || u > 4; g.at = null; g.step = 0; u = 3;
+          }
         }
         if (g.step > 0) continue;
         g.scanT -= dt;
@@ -703,7 +783,9 @@
         g.wait = g.at && !g.best && u >= 1.5 ? g.wait + dt : 0;
         if (g.wait > 0.3) { g.at = null; g.wait = 0; }
         if (!g.best) continue;
-        if (g.at) u = Math.max(u, g.best.gain / 0.28);
+        // With weight settled on a good edge, a marginally better place
+        // beside it isn't a reason to shuffle while the player rests.
+        if (g.at && (pl.moveUp || Math.hypot(gl, gy) > 0.025 || g.at.kind === 'smear')) u = Math.max(u, g.best.gain / 0.28);
         if (u >= 1 && u > dueU) { due = g; dueU = u; }
       }
       // (a foot that has lost its place does not wait for the other to come down: on a hard pull they both go)

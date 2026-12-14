@@ -160,14 +160,14 @@ neg.F = pos.K;
 pos.Sb = pos.F;
 // (up the slab on foot, as far as a run and a kick go)
 neg.Sb = pos.K;
-// Ba bar: hang from the bar's side at the edge, look along it and go, let go over the landing
+// Ba bar: hang from the bar's side at the edge, face it and shuffle, let go over the landing
 pos.Ba = (W, mv) => {
   const F = frame(mv), q = mv.holds[0], pl = hang(W, ...q);
   if (!pl) return out(new PA.Player(W), null, false, 'no bar to hang from');
   let gone = false;
   const res = run(pl, 30, (t, w, b) => {
     const s = F.s(b.pos.x, b.pos.z);
-    w.yaw = F.yaw; w.pitch = 0.2; w.mz = 1; w.mx = 0; w.grab = [false, false];
+    w.yaw = Math.atan2(q[3], q[4]); w.pitch = 0.2; w.mz = 0; w.mx = F.dx * q[4] - F.dz * q[3]; w.grab = [false, false];
     if (b.mode === 'hang' && s > mv.s1 + 0.6 && !gone) { gone = true; for (const h of b.hands) b.releaseHand(h); }
     if (b.time > 0.5 && over(b, F, mv)) return 'stop';
   });

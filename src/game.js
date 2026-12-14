@@ -28,7 +28,7 @@
     catch: K('Space') + THEN + MS('lr'),
     kick: K('W') + K('Space') + THEN + MS('lr'),
     throw: K('Space', 'hold') + THEN + MS('lr'),
-    bar: K('Space') + THEN + MS('lr') + THEN + K('W'),
+    bar: K('Space') + THEN + MS('lr') + THEN + K('A') + K('D'),
     drop: K('Ctrl'), // (a click will not let go of the last hand holding on)
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
@@ -502,7 +502,7 @@
           break; }
         case 'slip': fx.shake = 0.4; fx.pulse = 0.8; break;
         case 'dyno': fx.fov.v += 22 + 26 * e.charge; fx.dip.v -= 1.5; this.learn('dyno'); break;
-        case 'mantleEnd': fx.dip.v -= 0.25; break;
+        case 'mantlePlant': fx.dip.v -= e.kind === 'vault' ? 0.44 : 0.29; break;
         case 'splash': fx.dip.v -= clamp(e.v * 0.12, 0.3, 2.2); if (e.v > PA.TUNE.hardV) { fx.shake = 0.4; fx.ab = 0.6; } break;
         case 'lunge': fx.dip.v += 0.5; break;
         case 'lastHand': this.hint('drop', 2); break;
