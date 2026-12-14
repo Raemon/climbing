@@ -7,9 +7,16 @@
   let THREE;
 
   const SKY = `
-    uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uAbyss; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunGlow;
+    uniform float uGhost; uniform vec3 uZenith; uniform vec3 uHorizon; uniform vec3 uAbyss; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uSunGlow;
     vec3 paSky(vec3 d){
       float h = d.y;
+      if (uGhost > 0.5) {
+        // The band of light just over the water is also the colour of the far fog.
+        float lobe = max(dot(d, uSunDir), 0.);
+        vec3 air = mix(uHorizon, uZenith, 1. - exp(-max(h, 0.) * 5.8));
+        air = mix(uAbyss, air, smoothstep(-0.21, 0.015, h));
+        return air + vec3(0.055, 0.021, 0.022) * pow(lobe, 7.) + vec3(0.065, 0.035, 0.043) * exp(-abs(h - 0.04) * 22.);
+      }
       vec3 c = mix(uHorizon, uZenith, pow(clamp(h, 0.0, 1.0), 0.5));
       c = mix(uAbyss, c, smoothstep(-0.62, 0.02, h));
       float s = max(dot(d, uSunDir), 0.0);
@@ -108,7 +115,10 @@
         #ifdef PA_LAND
         haar *= paRel;
         #endif
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, uCloudCol, 1.0 - exp(-haar));
+        // From below, cloud on a distant summit is in the shadow of the island.
+        vec3 mist = uCloudCol;
+        if (uGhost > .5) mist = mix(mist, vec3(.027,.065,.103), smoothstep(0.,45.,uCloudLo-cameraPosition.y));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, mist, 1.0 - exp(-haar));
       }
     #endif`;
   }
@@ -132,10 +142,11 @@
     sketch: { name: 'Sketchbook', bevel: 0.7, jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
     gouache: { name: 'Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
     still: { name: 'Still Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0.025, canvas: 0.6, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, kuwSoft: 1, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
+    ghostlight: { name: 'Ghostlight · Pixel', bevel: 0.3, jit: 0.25, facet: 0.5, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0, sat: 1, wash: 0, detail: 1 },
     reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0.5, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
     riso: { name: 'Riso', bevel: 0.6, jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
   };
-  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'still', 'riso', 'reforged'];
+  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'still', 'riso', 'reforged', 'ghostlight'];
 
   // what drifts in the air, by kind
   const MOTES = {
@@ -227,7 +238,7 @@
         uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
+        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -258,18 +269,48 @@
             vec3 d = normalize(vDir);
             vec3 c = paSky(d);
             float sd = dot(d, uSunDir);
-            c += uSunCol * uSunDisc * (smoothstep(0.99955, 0.9998, sd) * 16.0 * (1.0 - 0.92 * uEnv) + pow(max(sd, 0.0), 700.0) * 1.3);
-            if (uStars > 0.0 && d.y > -0.1 && uEnv < 0.5) {
-              vec3 sp = d * 210.0; vec3 ip = floor(sp); vec3 fp = fract(sp) - 0.5; float hs = h31(ip);
-              float star = step(0.9962, hs) * (1.0 - smoothstep(0.0, 0.36, length(fp)));
-              float tw = 0.65 + 0.35 * sin(uTime * (1.0 + hs * 37.0) + hs * 100.0);
-              c += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), fract(hs * 77.0)) * star * tw * uStars * 3.0 * smoothstep(-0.1, 0.3, d.y);
-            }
-            if (uCirrus > 0.0 && d.y > 0.0) {
-              vec2 cp = d.xz / (d.y + 0.12) * 1.3 + vec2(uTime * 0.004, 0.0);
-              float n = paFbm(cp * vec2(0.55, 2.4)) * 0.7 + paFbm(cp * 1.7 + 9.0) * 0.3;
-              float a = smoothstep(0.52, 0.8, n) * smoothstep(0.0, 0.3, d.y) * uCirrus;
-              c = mix(c, uHorizon * 1.05 + uSunCol * (0.12 + 0.5 * pow(max(sd, 0.0), 6.0)), a * 0.55);
+            if (uGhost > 0.5) {
+              // An old moon, with the dark part just visible by earthshine.
+              vec3 east = normalize(cross(uSunDir, vec3(0., 1., 0.)));
+              vec2 uv = vec2(dot(d, east), dot(d, cross(east, uSunDir)));
+              float r = length(d - uSunDir);
+              float halo = exp(-r * 8.);
+              c += vec3(.115,.071,.046) * halo + vec3(.10,.062,.033) * exp(-abs(r - .071) * 58.);
+              vec3 cell = floor(d * 187.);
+              float star = h31(cell);
+              float grain = paFbm(d.xz * 4.5 + d.y * 3.);
+              float galaxy = exp(-abs(dot(d, normalize(east + vec3(0.,.65,0.))) + .26) * 9.);
+              c += vec3(.055,.105,.145) * galaxy * grain * grain;
+              c += vec3(.9,1.,1.16) * smoothstep(.12,.48,d.y) * step(.994 - galaxy * .012, star)
+                   * (.045 + .75 * pow(h31(cell + 17.), 6.));
+              if (r < .071) {
+                float phase = length(uv + vec2(.041, -.026));
+                float salt = paFbm(uv * 74.);
+                c = mix(vec3(.052,.065,.109) + .025 * salt, vec3(2.6,1.23,.48) * (.76 + salt * .5), step(.068,phase));
+              }
+              // Long broken banks of high cloud. Project onto a cylinder so
+              // the streaks continue through the joins between cube faces.
+              vec2 wind = vec2(dot(d,east) * 3.4 + sd * 1.25, d.y * 16.) + vec2(uTime * .009, 0.);
+              float drift = paFbm(wind * vec2(.55,.23)) * 2.2;
+              float bank = paFbm(wind + vec2(0.,drift)) * .76 + paFbm(wind * vec2(2.,3.)) * .24;
+              float veil = smoothstep(.39,.68,bank) * smoothstep(.005,.095,d.y) * (1.-smoothstep(.7,.97,d.y));
+              vec3 cloud = mix(vec3(.023,.042,.081), vec3(.059,.131,.176), grain);
+              cloud += vec3(.35,.14,.063) * pow(max(sd,0.),8.) * (1.-smoothstep(.45,.67,bank));
+              c = mix(c,cloud,veil * .87);
+            } else {
+              c += uSunCol * uSunDisc * (smoothstep(0.99955, 0.9998, sd) * 16.0 * (1.0 - 0.92 * uEnv) + pow(max(sd, 0.0), 700.0) * 1.3);
+              if (uStars > 0.0 && d.y > -0.1 && uEnv < 0.5) {
+                vec3 sp = d * 210.0; vec3 ip = floor(sp); vec3 fp = fract(sp) - 0.5; float hs = h31(ip);
+                float star = step(0.9962, hs) * (1.0 - smoothstep(0.0, 0.36, length(fp)));
+                float tw = 0.65 + 0.35 * sin(uTime * (1.0 + hs * 37.0) + hs * 100.0);
+                c += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), fract(hs * 77.0)) * star * tw * uStars * 3.0 * smoothstep(-0.1, 0.3, d.y);
+              }
+              if (uCirrus > 0.0 && d.y > 0.0) {
+                vec2 cp = d.xz / (d.y + 0.12) * 1.3 + vec2(uTime * 0.004, 0.0);
+                float n = paFbm(cp * vec2(0.55, 2.4)) * 0.7 + paFbm(cp * 1.7 + 9.0) * 0.3;
+                float a = smoothstep(0.52, 0.8, n) * smoothstep(0.0, 0.3, d.y) * uCirrus;
+                c = mix(c, uHorizon * 1.05 + uSunCol * (0.12 + 0.5 * pow(max(sd, 0.0), 6.0)), a * 0.55);
+              }
             }
             // ranges beyond ranges: far and pale, near and dark, snow on the high ones, mist pooled in the valleys
             if (d.y < 0.45) {
@@ -308,7 +349,11 @@
               c = mix(c, cc, uClouds * exp(-t * 0.0011) * (1.0 - smoothstep(-0.12, -0.01, d.y)));
             }
             // the haar between the eye and the sky: from under it, a grey lid; from inside it, all grey
-            if (uCloudK > 0.0) c = mix(c, uCloudCol, 1.0 - exp(-uCloudK * paHaar(uCam.y, d.y, 4000.0, uCam.xz)));
+            if (uCloudK > 0.0) {
+              float lid = 1.0 - exp(-uCloudK * paHaar(uCam.y, d.y, 4000.0, uCam.xz));
+              if (uGhost > 0.5) lid *= 1. - smoothstep(0., 14., uCloudLo - uCam.y) * smoothstep(0.02, 0.19, d.y);
+              c = mix(c, uCloudCol, lid);
+            }
             { float ld = dot(d, uLampDir);
               if (ld > 0.99) {
                 float tw = 0.8 + 0.2 * sin(uTime * 2.3) * sin(uTime * 5.1);
@@ -400,6 +445,23 @@
       // ---- water far below (the gorge)
       this.waterMat = this.share(new THREE.MeshStandardMaterial({ color: 0x203030, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.5 }), 'pa-water', (s) => {
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+          .replace('#include <fog_fragment>', `#include <fog_fragment>
+            if (uGhost > 0.5) {
+              // Moon broken into horizontal flecks on the swell, then lost in the haar.
+              vec3 ray = normalize(vFogDir);
+              vec3 p = cameraPosition + vFogDir;
+              vec2 wave = floor(p.xz * 12.) / 12.;
+              float s = dot(wave, normalize(uSunDir.xz)), b = dot(wave, normalize(vec2(-uSunDir.z,uSunDir.x)));
+              float detail = 1. - smoothstep(7., 24., length(vFogDir));
+              float w = sin(3.2*s + uTime + sin(b*2.6 - uTime)) + .5*sin(9.1*s - uTime*.7 + b*3.5) * detail;
+              w += .42 * sin(16.*s + 2.*sin(5.*b+uTime)) * detail;
+              float glint = pow(max(0., dot(normalize(ray.xz), normalize(uSunDir.xz))), 32.);
+              float band = step(1.18 - glint * .58, w);
+              vec3 sea = vec3(.006,.028,.051) + vec3(.006,.022,.026) * (floor(w * 2.) * .5 + 1.);
+              sea += vec3(.05,.10,.095) * band + vec3(1.1,.54,.195) * glint * (.08 + .78 * band + .6 * step(1.45,w));
+              float horizon = exp(-length(vFogDir) * .044);
+              gl_FragColor.rgb = mix(gl_FragColor.rgb,sea, horizon*.88);
+            }`)
           .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
             { vec3 wp = cameraPosition + vFogDir; float t = uTime;
               vec2 g = vec2(sin(wp.x * 0.9 + t * 0.7) + 0.6 * sin(wp.z * 1.7 - t * 0.5) + 0.4 * sin((wp.x + wp.z) * 3.1 + t * 1.1), cos(wp.z * 0.8 + t * 0.6) + 0.6 * cos(wp.x * 1.9 + t * 0.4) + 0.4 * cos((wp.x - wp.z) * 2.7 - t * 0.9));
@@ -423,6 +485,12 @@
     setStyle(name) {
       const S = STYLES[name] || STYLES.sketch, U = this.U, F = this.mFinal.uniforms;
       this.style = STYLES[name] ? name : 'sketch';
+      const pixel = this.style === 'ghostlight';
+      if (pixel !== !!U.uGhost.value) {
+        U.uGhost.value = +pixel;
+        if (this.rt) this.allocTargets();
+        if (this.cur) { this.applyLook(); this.makeEnv(); }
+      }
       U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0; U.uDetail.value = S.detail || 0;
       F.uWob.value = S.wob; F.uBoil.value = S.boil; F.uLineVar.value = S.lineVar; F.uPaper.value = S.paper; F.uCanvas.value = S.canvas;
       F.uPaperCol.value.setRGB(S.paperCol[0], S.paperCol[1], S.paperCol[2]); F.uPoster.value = S.poster; F.uDot.value = S.dot; F.uMis.value = S.mis;
@@ -476,6 +544,7 @@
       // well in front of what is behind it. The line is a fixed width on the screen, and nothing on a surface changes
       // with how far off it is.
       this.mFinal = mk({
+        uGhost: this.U.uGhost,
         tScene: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tRays: { value: null }, uBloom: { value: 0.1 }, uRays: { value: 0 }, uExposure: { value: 1 }, uGrade: { value: new THREE.Vector3(1, 1, 1) },
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
@@ -486,7 +555,7 @@
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint, uWash; uniform vec3 uPaperCol;
+        uniform float uGhost, uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint, uWash; uniform vec3 uPaperCol;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -581,37 +650,48 @@
           y = dot(col, LW);
           col *= mix(vec3(1.0), vec3(0.94, 0.96, 1.05), (1.0 - smoothstep(0.05, 0.42, y)) * 0.5);
           col *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.5, 0.95, y) * 0.5);
-          // ink. Heavy round whatever stands in front of what lies behind it and along the outer edges of blocks, lighter in
-          // the inner corners, and weightier the nearer it is. With distance the lines are drawn in the colour of the air
-          // rather than black (a deeper shade of what they bound), the inner ones give out first, and far ridges catch a
-          // pale rim of mist where something nearer stands across them, so each plane stands off the one behind.
-          float zc = iz(uvI), zf = 1.0 / max(zc, 1e-6), sc = max(uS, 1.0);
-          float haze = 1.0 - exp(-max(zf - 14.0, 0.0) * uHazeK);
-          float w = max(clamp(4.5 * sqrt(6.0 / zf), 1.4, 6.0) * (1.0 + uLineVar * (sn2(pxs / 70.0 + seed * 5.7) - 0.4)), 1.4) * sc;
-          vec3 E1 = inkAt(uvI, zc, w), E2 = inkAt(uvI, zc, w * 0.66), E3 = inkAt(uvI, zc, w * 0.33);
-          float near = 1.0 - smoothstep(20.0, 60.0, zf), recede = max(smoothstep(8.0, 55.0, zf), haze);
-          float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
-          float edge = max(E3.y, 0.6 * E2.y) * near;
-          float corner = 0.6 * E3.z * near;
-          float ink = max(sil, max(0.9 * edge, corner));
-          // the press: the tones cut to a few, stepped between in a dot screen
-          if (uPoster > 0.0) {
-            float yy = max(dot(col, LW), 1e-4), cs = 4.0 * sc, ca = 0.5236;
-            vec2 rp = mat2(cos(ca), -sin(ca), sin(ca), cos(ca)) * pxc / cs;
-            float th = clamp(length(fract(rp) - 0.5) * 1.41, 0.0, 1.0);
-            th = mix(0.5, th, uDot);
-            float yl = yy * uPoster, lv = (floor(yl) + step(th, fract(yl))) / uPoster;
-            col = clamp(col * (lv / yy), 0.0, 1.0);
-          }
-          vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
-          col = mix(col, lineCol, clamp(ink * 0.92 * uInkK * uInkBoost, 0.0, 1.0));
-          float gap = behindAt(uv, zc, w * 2.4);
-          col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
-          // the paper it is drawn on: its colour under everything, its tooth, and for paint, the weave of the canvas
-          if (uPaper > 0.0) {
-            float g = sn2(pxs * 0.9) * 0.5 + sn2(pxs * 0.23 + 4.0) * 0.3 + sn2(pxs * vec2(0.05, 0.6) + 9.0) * 0.2;
-            float wv = uCanvas * (sin(pxs.x * 1.7 + sn2(pxs * 0.2) * 2.0) * sin(pxs.y * 1.7 + sn2(pxs * 0.2 + 3.0) * 2.0));
-            col *= uPaperCol * (1.0 + uPaper * ((g - 0.5) * 2.0 + wv * 0.5));
+          // Keep the dark end of the palette indigo and the lamp cores warm.
+          if (uGhost > 0.5) {
+            col = mix(vec3(.044,.044,.115), col * vec3(.83,1.,1.04) + vec3(.015,.025,.045), smoothstep(0.,.24,y));
+            // Cool the grass and moss in moonlight, including the far terrain.
+            float leaf = smoothstep(.01,.15,col.g - max(col.r,col.b));
+            col = mix(col, vec3(.38,.87,.89) * y + vec3(.01,.02,.066), leaf * .91);
+            float ember = smoothstep(.03,.24,c.r - c.b) * smoothstep(.21,1.25,c.r);
+            col = mix(col, vec3(1.,.59,.24) + vec3(0.,.31,.37)*smoothstep(.65,2.3,c.r), ember * .83);
+          } else {
+            // Ghostlight already has its edges and tone bands on the cube.
+            // ink. Heavy round whatever stands in front of what lies behind it and along the outer edges of blocks, lighter in
+            // the inner corners, and weightier the nearer it is. With distance the lines are drawn in the colour of the air
+            // rather than black (a deeper shade of what they bound), the inner ones give out first, and far ridges catch a
+            // pale rim of mist where something nearer stands across them, so each plane stands off the one behind.
+            float zc = iz(uvI), zf = 1.0 / max(zc, 1e-6), sc = max(uS, 1.0);
+            float haze = 1.0 - exp(-max(zf - 14.0, 0.0) * uHazeK);
+            float w = max(clamp(4.5 * sqrt(6.0 / zf), 1.4, 6.0) * (1.0 + uLineVar * (sn2(pxs / 70.0 + seed * 5.7) - 0.4)), 1.4) * sc;
+            vec3 E1 = inkAt(uvI, zc, w), E2 = inkAt(uvI, zc, w * 0.66), E3 = inkAt(uvI, zc, w * 0.33);
+            float near = 1.0 - smoothstep(20.0, 60.0, zf), recede = max(smoothstep(8.0, 55.0, zf), haze);
+            float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
+            float edge = max(E3.y, 0.6 * E2.y) * near;
+            float corner = 0.6 * E3.z * near;
+            float ink = max(sil, max(0.9 * edge, corner));
+            // the press: the tones cut to a few, stepped between in a dot screen
+            if (uPoster > 0.0) {
+              float yy = max(dot(col, LW), 1e-4), cs = 4.0 * sc, ca = 0.5236;
+              vec2 rp = mat2(cos(ca), -sin(ca), sin(ca), cos(ca)) * pxc / cs;
+              float th = clamp(length(fract(rp) - 0.5) * 1.41, 0.0, 1.0);
+              th = mix(0.5, th, uDot);
+              float yl = yy * uPoster, lv = (floor(yl) + step(th, fract(yl))) / uPoster;
+              col = clamp(col * (lv / yy), 0.0, 1.0);
+            }
+            vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
+            col = mix(col, lineCol, clamp(ink * 0.92 * uInkK * uInkBoost, 0.0, 1.0));
+            float gap = behindAt(uv, zc, w * 2.4);
+            col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
+            // the paper it is drawn on: its colour under everything, its tooth, and for paint, the weave of the canvas
+            if (uPaper > 0.0) {
+              float g = sn2(pxs * 0.9) * 0.5 + sn2(pxs * 0.23 + 4.0) * 0.3 + sn2(pxs * vec2(0.05, 0.6) + 9.0) * 0.2;
+              float wv = uCanvas * (sin(pxs.x * 1.7 + sn2(pxs * 0.2) * 2.0) * sin(pxs.y * 1.7 + sn2(pxs * 0.2 + 3.0) * 2.0));
+              col *= uPaperCol * (1.0 + uPaper * ((g - 0.5) * 2.0 + wv * 0.5));
+            }
           }
           // the frame darkens toward its edges; distress and the heartbeat close it in
           float vig = smoothstep(0.1, 0.62, r2 * (1.0 + uDistress * 1.5 + uPulse * 1.2));
@@ -634,10 +714,11 @@
       const W = this.W, H = this.H, q = this.q;
       const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false };
       const dispose = (t) => t && t.dispose();
+      dispose(this.pixel); this.pixel = null;
       dispose(this.rt); this.bd.forEach(dispose); this.bu.forEach(dispose); dispose(this.rtRays);
       // the scene keeps its depth, so the final pass can find outlines and folds
       const dt = new THREE.DepthTexture(W, H); dt.type = THREE.FloatType; dt.minFilter = dt.magFilter = THREE.NearestFilter;
-      this.rt = new THREE.WebGLRenderTarget(W, H, Object.assign({}, opt, { depthBuffer: true, samples: q.msaa, depthTexture: dt }));
+      this.rt = new THREE.WebGLRenderTarget(W, H, Object.assign({}, opt, { depthBuffer: true, samples: this.U.uGhost.value ? 0 : q.msaa, depthTexture: dt }));
       this.bd = []; this.bu = [];
       let w = W, h = H;
       for (let i = 0; i < 6; i++) {
@@ -693,6 +774,24 @@
       MU.uCol.value.setRGB(c.moteCol[0], c.moteCol[1], c.moteCol[2]).multiplyScalar(c.mK);
       if (this.motes) this.motes.geometry.setDrawRange(0, Math.floor(1800 * this.q.motes * c.moteN));
       this.waterMat.color.setRGB(c.abyss[0] * 0.45, c.abyss[1] * 0.5, c.abyss[2] * 0.5);
+      if (U.uGhost.value) {
+        // Keep one moon over the island, to the left of the first approach.
+        // The air clears and warms on the way up, following the region's light.
+        const a = (this.T ? this.T.start.a : 0) + Math.PI - 0.58;
+        const high = clamp(c.sunI * 0.45 - 0.28, 0, 1);
+        U.uSunDir.value.set(Math.cos(a), .44, Math.sin(a)).normalize();
+        U.uZenith.value.setRGB(.004, .009, .033);
+        U.uHorizon.value.setRGB(.073 + high * .15, .21 + high * .04, .227 + high * .09);
+        U.uAbyss.value.setRGB(.008, .019, .042);
+        U.uCloudCol.value.setRGB(.15 + .15 * high, .265, .29);
+        U.uSunCol.value.setRGB(1., .69, .43);
+        this.sun.color.setRGB(1., .79, .62); this.sun.intensity = 1.12 + high * .75;
+        this.hemi.color.setRGB(.20, .43, .61); this.hemi.groundColor.setRGB(.065, .042, .13);
+        this.hemi.intensity = 1.8;
+        this.waterMat.color.setRGB(.006,.022,.048);
+        this.exposure = .67;
+        U.uFogA.value *= .68;
+      }
     }
     // the sky as seen by everything that reflects
     makeEnv() {
@@ -724,6 +823,7 @@
       this.jobs = this.jobs.filter((j) => j.rec !== rec);
     }
     reset() {
+      if (this.pixel) { this.pixel.dispose(); this.pixel = null; }
       for (const lvl of [...this.chunks.keys()]) this.removeChunk(lvl);
       this.jobs.length = 0;
       if (this.mask) { this.mask.data.fill(0); this.mask.tex.needsUpdate = true; }
@@ -1249,12 +1349,12 @@
       g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('aSize', new THREE.Float32BufferAttribute(s, 1));
       if (!this.haloMat) {
         this.haloMat = new THREE.ShaderMaterial(Object.assign({
-          uniforms: { uScale: this.U.uPx, uTime: this.U.uTime }, fog: false,
-          vertexShader: `attribute vec3 aCol; attribute float aSize; uniform float uScale, uTime; varying vec3 vCol;
+          uniforms: { uScale: this.U.uPx, uTime: this.U.uTime, uGhost: this.U.uGhost }, fog: false,
+          vertexShader: `attribute vec3 aCol; attribute float aSize; uniform float uScale, uTime, uGhost; varying vec3 vCol;
             void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float d = max(-mv.z, 0.05);
               float sz = aSize * uScale / d; gl_PointSize = clamp(sz, 2.0, 420.0);
               float fl = 0.88 + 0.12 * sin(uTime * 7.0 + position.x * 3.1 + position.z * 1.7) * sin(uTime * 3.3 + position.y);
-              vCol = aCol * fl * min(1.0, sz / 2.0) * (0.3 + 0.7 * exp(-d * 0.012)); }`,
+              vCol = aCol * mix(vec3(1.),vec3(1.35,.50,.25),uGhost) * fl * min(1.0, sz / 2.0) * (0.3 + 0.7 * exp(-d * 0.012)); }`,
           fragmentShader: `varying vec3 vCol; void main(){ vec2 p = gl_PointCoord * 2.0 - 1.0; float r2 = dot(p, p);
             float a = max(exp(-r2 * 5.0) - 0.0067, 0.0) * 0.55 + max(exp(-r2 * 60.0) - 1e-5, 0.0) * 0.6; gl_FragColor = vec4(vCol * a, 1.0); }`,
         }, ADD()));
@@ -1322,7 +1422,7 @@
         if (!l) { L.intensity = 0; continue; }
         const d = Math.sqrt(l.d);
         L.position.set(l.x, l.y, l.z); L.color.copy(l.c);
-        L.intensity = (4 + 14 * this.dark) * l.k * (0.9 + 0.1 * PA.noise1(s.time * 8 + i * 3)) * (1 - smoothstep(0.6, 1.0, d / d5)) * (1 - smoothstep(22, 32, d));
+        L.intensity = (4 + 14 * this.dark + 7 * U.uGhost.value) * l.k * (0.9 + 0.1 * PA.noise1(s.time * 8 + i * 3)) * (1 - smoothstep(0.6, 1.0, d / d5)) * (1 - smoothstep(22, 32, d));
       }
 
       // the climber: the body first, then the arms from its shoulders
@@ -1380,9 +1480,14 @@
       }
 
       // ---- render
-      r.setRenderTarget(this.rt);
-      r.clear();
-      r.render(this.scene, cam);
+      if (U.uGhost.value) {
+        if (!this.pixel) this.pixel = new PA.Ghostlight(this);
+        this.pixel.render(this);
+      } else {
+        r.setRenderTarget(this.rt);
+        r.clear();
+        r.render(this.scene, cam);
+      }
 
       // bloom
       const md = this.mDown, mu = this.mUp;
@@ -1405,7 +1510,7 @@
           this.mRays.uniforms.tScene.value = this.rt.texture; this.mRays.uniforms.uSun.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
           this.mRays.uniforms.uAspect.value = cam.aspect; this.mRays.uniforms.uAmt.value = 1;
           this.pass(this.mRays, this.rtRays);
-          rays = smoothstep(0.15, 0.5, facing) * 0.5;
+          rays = smoothstep(0.15, 0.5, facing) * (U.uGhost.value ? 0.14 : 0.5);
         }
       }
       const F = this.mFinal.uniforms;

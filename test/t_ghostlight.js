@@ -1,0 +1,89 @@
+// Exercise probe coverage and reuse with real Three cameras, without a GPU.
+'use strict';
+const assert = require('node:assert/strict');
+const { PA, THREE } = require('./rig');
+require('../src/ghostlight');
+require('../src/render');
+
+assert.equal(PA.STYLE_ORDER.at(-1), 'ghostlight');
+const camera = new THREE.PerspectiveCamera(74, 16 / 9, .05, 3000);
+const scene = new THREE.Scene(), marker = new THREE.Object3D();
+let captures = 0, marks = 0, fail = false, target;
+const r = {
+  shadowMap: { autoUpdate: true }, autoClear: true,
+  setRenderTarget(rt) { target = rt; },
+  render(object, cam) {
+    if (object === scene && cam !== camera) {
+      assert.equal(r.shadowMap.autoUpdate, false);
+      assert.equal(R.hands.root.visible, false);
+      assert.equal(marker.visible, false);
+      assert.ok(target.scissorTest && target.viewport.z > 0 && target.viewport.w > 0);
+      if (fail) throw Error('capture failed');
+      captures++;
+    } else if (object === marker) {
+      assert.equal(marker.visible, true);
+      marks++;
+    }
+  },
+};
+const R = {
+  camera, scene, r, time: 0, H: 720, qName: 'high', mFinal: { vertexShader: '' }, pass() {},
+  body: { root: new THREE.Object3D() }, hands: { root: new THREE.Object3D() }, marks: [marker],
+  dome: new THREE.Object3D(), skyU: { uCam: { value: new THREE.Vector3() } },
+  U: { uPx: { value: 500 }, uFogY: { value: 0 } },
+};
+R.body.root.visible = false;
+const pixel = new PA.Ghostlight(R);
+function frame() {
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  R.time += .016;
+  pixel.render(R);
+}
+
+frame();
+const count = captures, first = pixel.grid;
+assert.ok(count > 0 && count < 6);
+camera.rotation.y += .01;
+camera.position.x = .05;
+frame();
+assert.equal(captures, count);
+assert.equal(marks, 2);
+assert.equal(pixel.grid, first);
+camera.position.x = .18;
+frame();
+assert.equal(pixel.old, first);
+assert.ok(pixel.uniforms.fraction.value < 1);
+camera.position.x = 100;
+frame();
+assert.equal(pixel.uniforms.fraction.value, 1);
+
+// Every sampled screen ray must land inside a captured rectangle, including
+// across cube corners, at the poles and on a portrait display.
+for (const [yaw, pitch, aspect] of [[.75,.64,2], [1.7,1.55,.6], [-2,-1.53,1], [3,.23,16/9]]) {
+  camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.aspect = aspect;
+  camera.position.x += 2;
+  frame();
+  for (let x = -1; x <= 1; x += .25) for (let y = -1; y <= 1; y += .25) {
+    const ray = new THREE.Vector3(x,y,0).unproject(camera).sub(camera.position).normalize();
+    assert.ok(pixel.faces.some(({ basis }, i) => {
+      const p = ray.clone().applyMatrix3(basis.clone().transpose());
+      const box = pixel.grid.faces[i].box;
+      if (p.z >= 0 || !box) return false;
+      const u = (1 - p.x / p.z) * pixel.size / 2, v = (1 - p.y / p.z) * pixel.size / 2;
+      return u >= box[0] && v >= box[1] && u <= box[2] && v <= box[3];
+    }));
+  }
+}
+
+fail = true; R.time += 1;
+assert.throws(frame, /capture failed/);
+assert.ok(r.shadowMap.autoUpdate && r.autoClear && marker.visible && R.hands.root.visible);
+assert.equal(R.body.root.visible, false);
+assert.ok(R.dome.position.equals(camera.position) && R.skyU.uCam.value.equals(camera.position));
+assert.equal(R.U.uPx.value, 500);
+const targets = [pixel.eye, ...[pixel.grid, pixel.old].flatMap(p => p.faces.map(f => f.rt).filter(Boolean))];
+let disposed = 0;
+for (const t of targets) t.addEventListener('dispose', () => disposed++);
+pixel.dispose();
+assert.equal(disposed, targets.length);
+console.log('Ghostlight probes, transitions and cleanup ok');
