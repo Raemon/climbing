@@ -234,8 +234,8 @@
   }
 
   class Ghostlight {
-    constructor(R) {
-      const T = root.THREE, n = this.size = RES[R.qName] || RES.high;
+    constructor(R, pixelScale = 1) {
+      const T = root.THREE, n = this.size = Math.round((RES[R.qName] || RES.high) * pixelScale);
       this.eye = target(T, Math.round(n * 0.85 * R.camera.aspect), Math.round(n * 0.85));
       this.cam = new T.PerspectiveCamera(90, 1, R.camera.near, R.camera.far);
       this.faces = AXES.map(([x, y, z]) => {

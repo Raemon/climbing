@@ -6,7 +6,7 @@ require('../src/rock');
 require('../src/ghostlight');
 require('../src/render');
 
-assert.equal(PA.STYLE_ORDER.at(-1), 'ghostlight');
+assert.deepEqual(PA.STYLE_ORDER.slice(6, 8), ['ghostlight', 'ghostlightFine']);
 const camera = new THREE.PerspectiveCamera(74, 16 / 9, .05, 3000);
 const scene = new THREE.Scene(), marker = new THREE.Object3D();
 let captures = 0, marks = 0, chalkDraws = 0, fail = false, target;
@@ -38,7 +38,18 @@ const R = {
   U: { uPx: { value: 500 }, uFogY: { value: 0 }, uJit: { value: .25 } },
 };
 R.body.root.visible = false;
-const pixel = new PA.Ghostlight(R);
+// The two styles keep their relative pixel sizes at every Detail setting.
+// The first-person view and the world captures must scale together.
+for (const [qName, base] of Object.entries({ low: 192, medium: 256, high: 320, ultra: 416 })) {
+  for (const [style, size] of [['ghostlight', base], ['ghostlightFine', base * 1.25]]) {
+    const pass = new PA.Ghostlight({ ...R, qName }, PA.STYLES[style].pixelScale);
+    assert.equal(pass.size, size);
+    assert.equal(pass.eye.height, Math.round(size * .85));
+    assert.equal(pass.eye.width, Math.round(size * .85 * camera.aspect));
+    pass.dispose();
+  }
+}
+const pixel = new PA.Ghostlight(R, PA.STYLES.ghostlightFine.pixelScale);
 const world = new PA.World(), player = { world, eye: camera.position };
 function frame() {
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
