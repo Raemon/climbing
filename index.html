@@ -10072,14 +10072,26 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       res.grid = null; res.greybox = null; res.greyReport = null;
       this.zones.set(n.id, res);
     }
+    // (a site far from every high zone, landmark and the summit has none of their pieces: nothing to wait for)
+    far(si, sj) {
+      const x = (si + 0.5) * SITE, z = (sj + 0.5) * SITE;
+      if (!this.pts) this.pts = [...this.nodes.flatMap((n) => [n.in, n.out]), ...this.lands, ...(this.T.summit ? [this.T.summit] : [])];
+      return this.pts.every((p) => Math.hypot(p.x - x, p.z - z) > 170);
+    }
+    // the zones a site waits for: those whose way in is within 150 m of it
+    near(si, sj) { const x = (si + 0.5) * SITE, z = (sj + 0.5) * SITE; return this.nodes.filter((n) => Math.hypot(n.in.x - x, n.in.z - z) < 150); }
+    // what at() needs for a site, a slice at a time (the prep and the solve together take seconds: done in one go they
+    // freeze the page when the climber first comes within reach of the high places, just over the town)
+    *ready(si, sj) {
+      if (this.far(si, sj)) return;
+      while (!this.prepped && !this.it.next().done) yield;
+      for (const n of this.near(si, sj)) while (!this.zones.has(n.id) && !this.it.next().done) yield;
+    }
     // the ruins of a site: the high zones' pieces there (each zone made when first wanted near it)
     at(si, sj) {
-      const x = (si + 0.5) * SITE, z = (sj + 0.5) * SITE;
-      // (a site far from every high zone, landmark and the summit has none of their pieces: nothing to wait for)
-      if (!this.pts) this.pts = [...this.nodes.flatMap((n) => [n.in, n.out]), ...this.lands, ...(this.T.summit ? [this.T.summit] : [])];
-      if (this.pts.every((p) => Math.hypot(p.x - x, p.z - z) > 170)) return [];
+      if (this.far(si, sj)) return [];
       this.run(() => this.prepped);
-      for (const n of this.nodes) if (!this.zones.has(n.id) && Math.hypot(n.in.x - x, n.in.z - z) < 150) this.zone(n);
+      for (const n of this.near(si, sj)) if (!this.zones.has(n.id)) this.zone(n);
       return [].concat(...(this.sites.get(si + ',' + sj) || []));
     }
     covers(b) { for (const res of this.zones.values()) { const B = bbox(res.inst.boxes); if (b.x0 < B[3] + 3 && B[0] - 3 < b.x1 && b.z0 < B[5] + 3 && B[2] - 3 < b.z1) return true; } return false; }
@@ -10109,7 +10121,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
   const meets = (a, b) => a[0] < b[3] && b[0] < a[3] && a[1] < b[4] && b[1] < a[4] && a[2] < b[5] && b[2] < a[5];
   // the ruins of a TerrainD with a graph get the high zones' pieces, and nothing else where they stand
-  const grow = PA.Ruins.prototype.grow;
+  const grow = PA.Ruins.prototype.grow, ready = PA.Ruins.prototype.ready;
+  PA.Ruins.prototype.ready = function* (si, sj) {
+    if (ready) yield* ready.call(this, si, sj);
+    const T = this.T;
+    if (T.graph && T.lips && !ZonesHigh.off) yield* (T.high || (T.high = new High(T, true))).ready(si, sj);
+  };
   PA.Ruins.prototype.grow = function (si, sj) {
     const T = this.T;
     if (!T.graph || !T.lips || ZonesHigh.off) return grow.call(this, si, sj);
@@ -16191,8 +16208,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
 
   // what the ruins of a site are, where there is a town and shoals: those first, and nothing else on them
-  const grow = Ruins.prototype.grow;
-  Ruins.prototype.ready = function* (si, sj) { const H = this.T.harbour; if (H && H.zones) yield* H.zones.ready(si, sj); };
+  const grow = Ruins.prototype.grow, ready = Ruins.prototype.ready;
+  Ruins.prototype.ready = function* (si, sj) { if (ready) yield* ready.call(this, si, sj); const H = this.T.harbour; if (H && H.zones) yield* H.zones.ready(si, sj); };
   Ruins.prototype.grow = function (si, sj) {
     const H = this.T.harbour;
     if (!H) return grow.call(this, si, sj);
