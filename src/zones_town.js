@@ -449,13 +449,20 @@
       if (j.done) return true;
       if (!j.it) j.it = j.gen();
       const s = j.it.next();
-      j.label = s.value;
-      if (s.done) this.finish(j, s.value);
+      if (s.done) this.finish(j, s.value); else j.label = s.value;
       return j.done;
     }
     run(j) { while (!this.step(j)); return j.value; }
     *iter(j) { while (!this.step(j)) yield j.label; return j.value; }
-    get(key) { const j = this.jobs.find((x) => x.key === key); return j ? this.run(j) : null; }
+    // all a job made, for the jobs that build on it (the routes, not only the pieces): a job installed from the worker
+    // has only its pieces here, so it is made again here for whoever reads the rest, its pieces not taken twice
+    *full(j) {
+      yield* this.iter(j);
+      if (!j.value.remote) return j.value;
+      if (!j.whole) { if (!j.again) j.again = j.gen(); for (;;) { const s = j.again.next(); if (s.done) { j.whole = s.value; break; } yield s.value; } }
+      return j.whole;
+    }
+    get(key) { const j = this.jobs.find((x) => x.key === key); if (!j) return null; const it = this.full(j); for (;;) { const s = it.next(); if (s.done) return s.value; } }
     covers(b) { return this.jobs.some((j) => j.done && (j.value.areas || []).some((a) => b.x0 < a.x1 && a.x0 < b.x1 && b.z0 < a.z1 && a.z0 < b.z1)); }
     wants(si, sj) {
       const x0 = si * SITE - 2, x1 = (si + 1) * SITE + 2, z0 = sj * SITE - 2, z1 = (sj + 1) * SITE + 2;

@@ -19,7 +19,7 @@
       this.kind = WORLDS[kind] ? kind : 'haar';
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era);
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.skip = new Set(); this.skipRev = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
@@ -114,7 +114,7 @@
       let best = null;
       for (const [px, pz] of this.ahead) {
         const d = Math.hypot(px - x, pz - z), tx = Math.floor(px / TILE), tz = Math.floor(pz / TILE);
-        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz))) best = { tx, tz, d };
+        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz)) && !this.skip.has(this.keyOf(tx, tz))) best = { tx, tz, d };
       }
       return best;
     }
@@ -129,20 +129,25 @@
       ms = this.budget(x, z, ms);
       const rm = this.T.remote;
       // (what the start stands on, or is wanted this instant, is not waited for)
-      if (rm) rm.hurry = ms === Infinity || !this.settled;
+      if (rm) { rm.check(); rm.hurry = ms === Infinity || !this.settled; if (this.skipRev !== rm.rev || !rm.waits) { this.skip.clear(); this.skipRev = rm.rev; } }
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)) && !this.skip.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
           // (zones being made in a worker are left to it)
           if (!w) { if (rm && rm.live) return true; if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();
         if (r.done) { this.install(this.job, r.value); this.job = null; }
-        // (the tile waits for a zone the worker has not sent yet: nothing to do this frame)
-        else if (r.value === 'wait') return false;
+        // (the tile waits for a zone the worker has not sent yet. Within a stride or two it cannot: the zone is made here.
+        // Further off it is left until the worker next sends something, and the next tile is taken up meanwhile; what
+        // its warming had worked out is kept, so nothing is done twice)
+        else if (r.value === 'wait') {
+          if (this.distTo(this.job.tx, this.job.tz, x, z) < 12) rm.hurry = true;
+          else { this.skip.add(this.keyOf(this.job.tx, this.job.tz)); this.job = null; }
+        }
       }
       return false;
     }

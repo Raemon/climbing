@@ -367,47 +367,38 @@
     const jobs = (T.zoneJobs || []).filter((j) => j.pack).sort((a, b) => a.prio - b.prio);
     for (const j of jobs) {
       const it = j.iter();
-      while (!it.next().done);
+      // (a sign of life every second or two of the work)
+      for (let t = now(); !it.next().done;) if (now() - t > 1500) { t = now(); yield { tick: true }; }
       const v = j.pack();
       for (let i = 0; i < v.items.length || i === 0; i += PART) { const last = i + PART >= v.items.length; yield { key: j.key, items: v.items.slice(i, i + PART), meta: last ? v.meta : null, last }; }
     }
   }
-  // (the buffers under a part's typed arrays, copied so that the worker keeps its own: handed over, not cloned)
-  function buffers(v, out, seen) {
-    out = out || []; seen = seen || new Set();
-    if (!v || typeof v !== 'object' || seen.has(v)) return out;
-    seen.add(v);
-    for (const k of Array.isArray(v) ? v.keys() : Object.keys(v)) {
-      const x = v[k];
-      if (ArrayBuffer.isView(x)) { if (!seen.has(x)) { const c = x.slice(); v[k] = c; seen.add(c); out.push(c.buffer); } }
-      else if (x && typeof x === 'object') buffers(x, out, seen);
-    }
-    return out;
-  }
   // The same terrain made again in a worker (from the page's own generator source, src), its zone jobs run there flat
   // out from the start of the run, and each one's work installed here as it comes: the page's thread only ever takes
-  // finished pieces in. While it is live, whoever needs a job waits for it (the jobs' ready()). In a hurry (the ground
+  // finished pieces in (the terrain itself takes seconds to make before the first job starts). While it is live, whoever needs a job waits for it (the jobs' ready()). In a hurry (the ground
   // a run starts on, or a job wanted this instant) the job is made here as well, a slice at a time, and whichever is
   // done first stands; with no worker, or after an error, they all are, as they are without it. What comes out is the
   // same every way.
   class Remote {
     get waits() { return this.live && !this.hurry; }
     constructor(T, src, world, era) {
-      this.T = T; this.live = false; this.hurry = false; this.done = false; this.parts = new Map(); this.w = null;
+      this.T = T; this.live = false; this.hurry = false; this.done = false; this.rev = 0; this.last = 0; this.url = null; this.parts = new Map(); this.w = null;
       const jobs = (T.zoneJobs || []).filter((j) => j.pack);
       if (!src || !jobs.length || !root.Worker || !root.Blob || !root.URL) return;
       try {
         const url = root.URL.createObjectURL(new root.Blob([src, '\n;(' + workerMain.toString() + ')();'], { type: 'text/javascript' }));
-        this.w = new root.Worker(url);
-        root.URL.revokeObjectURL(url);
+        this.w = new root.Worker(url); this.url = url;
         this.w.onmessage = (e) => this.take(e.data);
         this.w.onerror = () => this.drop();
         this.w.postMessage({ seed: T.seed, world, era });
-        this.live = true;
+        this.live = true; this.last = now();
       } catch (err) { this.drop(); }
     }
     take(m) {
       if (!this.live) return;
+      this.last = now();
+      if (this.url) { root.URL.revokeObjectURL(this.url); this.url = null; }
+      if (m.tick) return;
       if (m.fail) { this.drop(); return; }
       if (m.done) { this.done = true; this.drop(); return; }
       const got = this.parts.get(m.key) || { items: [] };
@@ -417,15 +408,18 @@
       this.parts.delete(m.key);
       const j = (this.T.zoneJobs || []).find((x) => x.key === m.key);
       if (j) j.install({ items: got.items, meta: m.meta });
+      this.rev++;
     }
-    drop() { this.live = false; if (this.w) { try { this.w.terminate(); } catch (err) { /* gone already */ } this.w = null; } }
+    // (a worker not heard from in two minutes is taken for dead)
+    check() { if (this.live && now() - this.last > 120000) this.drop(); }
+    drop() { this.live = false; this.parts.clear(); if (this.url) { root.URL.revokeObjectURL(this.url); this.url = null; } if (this.w) { try { this.w.terminate(); } catch (err) { /* gone already */ } this.w = null; } }
   }
   // (the worker's own code: written out as text after the generator's source, so it may use nothing from this scope)
   function workerMain() {
     self.onmessage = (e) => {
       try {
         const PA = self.PA, d = e.data, T = new (d.world === 'fells' ? PA.TerrainC : PA.TerrainD)(d.seed, d.era);
-        for (const m of PA.Zones.pack(T)) self.postMessage(m, PA.Zones.buffers(m));
+        for (const m of PA.Zones.pack(T)) self.postMessage(m);
         self.postMessage({ done: true });
       } catch (err) { self.postMessage({ fail: String((err && err.stack) || err) }); }
     };
@@ -443,5 +437,5 @@
     prop({ type: 'bits', x, y, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.5, 0], r: 0.06, m: 'iron' }] });
     prop({ type: 'lamp', x, y: y + 2.5, z, chain: 0.1, s: (o && o.s) || 1.3, light: (o && o.light) || 'arc', decorHigh: !!(o && o.decorHigh) });
   }
-  PA.Zones = { kitOf, bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue, pack, buffers, Remote };
+  PA.Zones = { kitOf, bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue, pack, Remote };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

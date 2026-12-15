@@ -866,7 +866,7 @@
     const t0 = Date.now(), G = T.graph, ns = mids(G), ground = height, zones = new Map(), pieces = [], ways = [], H = T.harbour;
     const fo = T.fold || G.nodes.fold.at, ga = G.nodes.gauge.at, gy = sy(ga.y);
     yield 'gauge';
-    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy, era: T.era }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.iter(hj) : null;
+    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy, era: T.era }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.full(hj) : null;
     yield 'gauge';
     let cut = [];
     const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))], ok = es.filter((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])); return ok.length ? roomy({ p }, ok) : es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];

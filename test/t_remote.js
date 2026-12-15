@@ -15,7 +15,7 @@ const check = (name, ok, got) => { if (!ok) fails++; console.log((ok ? 'ok   ' :
 const tileOf = (T, tx, tz) => { const it = T.tile(tx, tz); for (;;) { const r = it.next(); if (r.done) return r.value; if (r.value === 'wait') return 'wait'; } };
 const sig = (t) => { const s = JSON.stringify([t.boxes, t.extras, t.props, t.hints], (k, v) => (ArrayBuffer.isView(v) ? Array.from(v) : typeof v === 'function' ? undefined : v)); return s.length + ':' + PA.hashStr(s); };
 for (const seed of SEEDS) {
-  const era = PA.eraOf(seed), A = new PA.TerrainD(seed, era), B = new PA.TerrainD(seed, era), C = new PA.TerrainD(seed, era), D = new PA.TerrainD(seed, era);
+  const era = PA.eraOf(seed), A = new PA.TerrainD(seed, era), B = new PA.TerrainD(seed, era), C = new PA.TerrainD(seed, era), D = new PA.TerrainD(seed, era), E = new PA.TerrainD(seed, era);
   // where to look: the town's lip, the hill's, a mid place's and the nearest high place's ways in
   const G = A.graph, town = A.harbour.zones.get('town'), o = town.res[0].inst.ports.outs[0];
   const pts = [[o[0], o[2]]];
@@ -30,10 +30,10 @@ for (const seed of SEEDS) {
   // (D, in a hurry: the town's tile and the high place's grown from its own work before anything arrives)
   const first = [tiles[0], tiles[tiles.length - 1]].map(([tx, tz]) => sig(tileOf(D, tx, tz)));
   for (const m0 of PA.Zones.pack(C)) {
-    const bufs = PA.Zones.buffers(m0);
-    parts++; bytes += bufs.reduce((s, b) => s + b.byteLength, 0);
+    if (m0.tick) continue;
+    parts++; bytes += m0.items.reduce((s, x) => s + (((x.R || x).occ || []).length || 0), 0);
     late.push(structuredClone(m0));
-    const m = structuredClone(m0, { transfer: bufs });
+    const m = structuredClone(m0);
     const g = got.get(m.key) || { items: [] }; got.set(m.key, g); g.items.push(...m.items);
     if (m.last) B.zoneJobs.find((j) => j.key === m.key).install({ items: g.items, meta: m.meta });
   }
@@ -47,6 +47,14 @@ for (const seed of SEEDS) {
   for (const m of late) { const g = gotD.get(m.key) || { items: [] }; gotD.set(m.key, g); g.items.push(...m.items); if (m.last) D.zoneJobs.find((j) => j.key === m.key).install({ items: g.items, meta: m.meta }); }
   check(seed + ': in a hurry, the tiles grown before the worker delivered are the same', first[0] === sig(tileOf(A, tiles[0][0], tiles[0][1])) && first[1] === sig(tileOf(A, tiles[tiles.length - 1][0], tiles[tiles.length - 1][1])));
   check(seed + ': in a hurry, the tiles grown after it delivered are the same', tiles.slice(1, -1).every(([tx, tz]) => sig(tileOf(D, tx, tz)) === sig(tileOf(A, tx, tz))));
+  // E: the worker let go after the town, the hill and the high places came: the mid tiers made here build on all three
+  const gotE = new Map();
+  for (const m of late) { if (m.key === 'mid') continue; const g = gotE.get(m.key) || { items: [] }; gotE.set(m.key, g); g.items.push(...m.items); if (m.last) E.zoneJobs.find((j) => j.key === m.key).install({ items: g.items, meta: m.meta }); }
+  const mt = tiles[pts.findIndex((p) => p.t === 2)];
+  let same = false, err = null;
+  try { same = sig(tileOf(E, mt[0], mt[1])) === sig(tileOf(A, mt[0], mt[1])); } catch (e) { err = String(e.stack || e).slice(0, 300); }
+  check(seed + ': the mid tiers made here on a town, hill and high places from the worker: the same tile', same, err);
+  check(seed + ': the town whole for whoever reads its routes', !!E.harbour.zones.get('town').res && E.harbour.zones.bySite.size === B.harbour.zones.bySite.size);
   check(seed + ': nothing of the zones was made on the page', !B.harbour.zones.jobs.some((j) => j.it) && !!B.high.remote);
 }
 console.log(fails ? fails + ' FAILED' : 'all ok');

@@ -562,7 +562,7 @@
     const off = new Set(ans.map((an, i) => i).filter((i) => (ans[i].forks || []).some((id) => fk.get(id) && PA.Land.visible(T, fk.get(id).eye, Lof(i, C[i][pick[i]])) < 0.3)));
     if (off.size) { for (const i of off) exact.add(i); for (const k of [...vis.keys()]) if (off.has(+k.split(':')[0])) vis.delete(k); search(off); }
     // (and the high tiers' work queued for the region, to be done a slice at a time from the start of the run)
-    if (!ZonesHigh.off && T.lips) T.zoneJobs = (T.zoneJobs || []).concat([{ key: 'high', prio: 3, iter: () => (T.high || (T.high = new High(T, true))).it, pack: () => T.high.pack(), install: (v) => (T.high || (T.high = new High(T, true))).install(v) }]);
+    if (!ZonesHigh.off && T.lips) T.zoneJobs = (T.zoneJobs || []).concat([{ key: 'high', prio: 3, iter: () => { const h = T.high || (T.high = new High(T, true)); return h.remote ? (function* () {})() : h.it; }, pack: () => T.high.pack(), install: (v) => (T.high || (T.high = new High(T, true))).install(v) }]);
     return ans.map((an, i) => Lof(i, C[i][pick[i]]));
   }
   const LOOK = 6;
@@ -643,7 +643,7 @@
     tower() { return PA.Tower.of(this.T); }
     // (by layer: the landmarks, lookouts and foot; the yards, which cut those; the zones, which no yard cuts; the room over
     // each zone's deck on to its way out, which the next zone's structure does not fill)
-    add(R, layer) { R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer || 0].push(R); }
+    add(R, layer) { if (this.remote) return; R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer || 0].push(R); }
     landPiece(L) {
       const out = [], D = new PA.Ruins.Draft(this.T, PA.hashStr(L.id), sn(L.x), sn(L.z));
       D.kind = 'landmark';
@@ -757,8 +757,8 @@
       // (being done off the page's thread: waited for, 'wait' saying there is nothing to do here meanwhile)
       while (!this.remote && this.T.remote && this.T.remote.waits) yield 'wait';
       if (this.remote) return;
-      while (!this.prepped && !this.it.next().done) yield;
-      for (const n of this.near(si, sj)) while (!this.zones.has(n.id) && !this.it.next().done) yield;
+      while (!this.remote && !this.prepped && !this.it.next().done) yield;
+      for (const n of this.near(si, sj)) while (!this.remote && !this.zones.has(n.id) && !this.it.next().done) yield;
     }
     // the ruins of a site: the high zones' pieces there (each zone made when first wanted near it)
     at(si, sj) {
@@ -770,11 +770,12 @@
     }
     // what the page needs of the work once it is all done: each site's pieces by layer, and the zones' bounds
     pack() { return { items: [...this.sites].flatMap(([key, ls]) => ls.flatMap((l, layer) => l.map((R) => ({ key, layer, R })))), meta: { boxes: [...this.zones.values()].map((res) => bbox(res.inst.boxes)) } }; }
-    // (the work as it was done off the page's thread: nothing is left to do here)
+    // (the work as it was done off the page's thread: its pieces stand, and whatever of the work is still done here, for
+    // those that read the routes it chose (the mid tiers), adds none)
     install(v) {
       if (this.finished || this.remote) return;
-      this.remote = true; this.prepped = true; this.boxes = v.meta.boxes; this.sites = new Map(); this.it = (function* () {})();
-      for (const { key, layer, R } of v.items) { if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer].push(R); }
+      this.remote = true; this.boxes = v.meta.boxes; this.sites = new Map();
+      for (const { key, layer, R } of v.items) { R.high = true; R.layer = layer; if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer].push(R); }
     }
     covers(b) { for (const B of this.boxes || [...this.zones.values()].map((res) => bbox(res.inst.boxes))) { if (b.x0 < B[3] + 3 && B[0] - 3 < b.x1 && b.z0 < B[5] + 3 && B[2] - 3 < b.z1) return true; } return false; }
   }
