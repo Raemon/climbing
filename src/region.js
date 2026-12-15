@@ -130,6 +130,8 @@
       const rm = this.T.remote;
       // (what the start stands on, or is wanted this instant, is not waited for)
       if (rm) { rm.check(); rm.hurry = ms === Infinity || !this.settled; if (this.skipRev !== rm.rev || !rm.waits) { this.skip.clear(); this.skipRev = rm.rev; } }
+      // (a tile set aside that the climber has since come near is taken up again)
+      for (const k of this.skip) { const [tx, tz] = k.split(',').map(Number); if (this.distTo(tx, tz, x, z) < 12) this.skip.delete(k); }
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
@@ -140,7 +142,7 @@
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();
-        if (r.done) { this.install(this.job, r.value); this.job = null; }
+        if (r.done) { this.install(this.job, r.value); this.job = null; if (rm) rm.hurry = ms === Infinity || !this.settled; }
         // (the tile waits for a zone the worker has not sent yet. Within a stride or two it cannot: the zone is made here.
         // Further off it is left until the worker next sends something, and the next tile is taken up meanwhile; what
         // its warming had worked out is kept, so nothing is done twice)

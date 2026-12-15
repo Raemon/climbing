@@ -459,7 +459,7 @@
     *full(j) {
       yield* this.iter(j);
       if (!j.value.remote) return j.value;
-      if (!j.whole) { if (!j.again) j.again = j.gen(); for (;;) { const s = j.again.next(); if (s.done) { j.whole = s.value; break; } yield s.value; } }
+      if (!j.whole) { if (!j.again) j.again = j.gen(); for (;;) { if (j.whole) break; const s = j.again.next(); if (s.done) { j.whole = s.value; break; } yield s.value; } }
       return j.whole;
     }
     get(key) { const j = this.jobs.find((x) => x.key === key); if (!j) return null; const it = this.full(j); for (;;) { const s = it.next(); if (s.done) return s.value; } }
