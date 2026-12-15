@@ -212,6 +212,9 @@
   function attach(H, Z) {
     const T = H.T;
     const job = function* () {
+      // (the town is read below: made first, a slice at a time, not all at once where it is first asked for)
+      const tj = H.zones.jobs.find((j) => j.key === 'town');
+      if (tj) yield* H.zones.full(tj);
       const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
       const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
       B.ruin = T.era === 'R';
