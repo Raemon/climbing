@@ -277,7 +277,7 @@
       for (let y = b.a[1] + r.range(0.5, 2); y < b.a[4] - 0.75; y += r.range(1, 3)) b.bands.push([qy(y), qy(y) + YL, rust]);
     }
     for (const b of res.inst.boxes) if (b.layer === 'route' && b.kind !== 'thin' && b.bands && r.next() < 0.55) b.bands.push([b.a[4] - YL, b.a[4], MOSS()]);
-    res.props = res.props.map(quiet).filter(Boolean).map((p) => broken(p, r));
+    res.props = res.props.map(quiet).filter(Boolean);
     overgrow((p) => res.props.push(p), res.route, r.int(0, 0x7fffffff));
     if (res.spec.id === 'guard') bell(res.props);
     return res;

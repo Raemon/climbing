@@ -137,7 +137,7 @@
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
       for (const b of o.boxes) objects.boxes.push(Object.assign(b, { src: o.id }));
-      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', ekind: t.kind, src: o.id, extra: true });
+      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', ekind: t.kind, mat: t.mat, src: o.id, extra: true });
     }
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
@@ -288,7 +288,7 @@
       if (!(++nb & 63)) yield;
       const a = b.a, c = D((a[0] + a[3]) / 2, (a[2] + a[5]) / 2), d = !split ? c : { extras: c.extras, put: (x0, x1, y0, y1, z0, z1, ...r) => { for (let i = Math.floor(x0 / SITE); i * SITE < x1 - 1e-6; i++) for (let k = Math.floor(z0 / SITE); k * SITE < z1 - 1e-6; k++) { const u0 = Math.max(x0, i * SITE), u1 = Math.min(x1, (i + 1) * SITE), v0 = Math.max(z0, k * SITE), v1 = Math.min(z1, (k + 1) * SITE); if (u1 - u0 > 1e-6 && v1 - v0 > 1e-6) D((u0 + u1) / 2, (v0 + v1) / 2).put(u0, u1, y0, y1, v0, v1, ...r); } } };
       if (b.kind !== 'thin' && b.extra && ports.some((q) => a[0] < q[0] + 0.5 && a[3] > q[0] - 0.5 && a[2] < q[2] + 0.5 && a[5] > q[2] - 0.5 && a[1] < q[1] + 2.5 && a[4] > q[1] + 0.05)) continue;
-      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin' });
+      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin', mat: b.mat });
       else {
         // (a top an object took is in its material, and its top half metre in the object's deck where it has one)
         const p = b.layer === 'route' && paint(a), sl = b.slab || (b.role === 'slab' ? [0, 0] : null);

@@ -510,10 +510,11 @@
   }
 
   // ------------------------------------------------------------------ the town
+  // (catches and faces most, kicks seldom: a kick's lip is near the most a body can reach, and the town comes early)
   const VERBS = {
-    rooftops: { H: 1.5, LJ: 1, C: 3, K: 3, F: 4 },
-    ropewalk: { H: 1.5, V: 1, K: 4, C: 3, Ba: 0.5, F: 3 },
-    chapel: { V: 1, C: 4, K: 3, F: 4, H: 1 },
+    rooftops: { H: 1.5, LJ: 1, C: 4, K: 1, F: 4 },
+    ropewalk: { H: 1.5, V: 1, K: 1.5, C: 4, Ba: 0.5, F: 3 },
+    chapel: { V: 1, C: 4, K: 1, F: 4, H: 1 },
   };
   // the ways up: each a zone fitted to its lane, clear of the ways before it and of every landmark
   function* routes(H, ps, lands, out) {

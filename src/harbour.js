@@ -173,7 +173,7 @@
     // the Iron pier: a concrete deck on a steel frame and piles running back from the head, bollards and fenders along
     // her edges, a crane's rails down her middle; a cargo ship at her berth alongside, her bow at the head
     ironPier(AT, side) {
-      const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), sail = this.era === 'S', c = sail ? (n) => K.cellOf({ pale: 'deck', rust: 'iron' }[n] || n) : K.cellOf, a0 = s1 - 5, w = 14;
+      const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 12, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), sail = this.era === 'S', c = sail ? (n) => K.cellOf({ pale: 'deck', rust: 'iron' }[n] || n) : K.cellOf, a0 = s1 - 5, w = 14;
       const deck = (sa, sb, ta, tb) => {
         const fl = Math.min(-4.5, F.span(sa, sb, ta, tb)[0] - 1);
         P.put(sa, sb, ta, tb, y - 0.5, y, c('pale')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
@@ -193,7 +193,7 @@
       const o = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
       this.berth = { obj: o, F: K.frame(ox, oz, 0, [F.a[0], F.a[1]]), side };
       // (the run starts back along the pier, the fleet ahead and the ship at her berth in view)
-      const [sx, sz] = F.at(s1 - 9, 0);
+      const [sx, sz] = F.at(s1 - 6, 0);
       this.start = { x: sx, z: sz, y };
     }
     // the sea's zones made (a slice at a time) and their pieces handed to the sites they stand in, once any rectangle
@@ -310,11 +310,12 @@
             for (let u = tc - w / 2 + 0.75; u < tc + w / 2 - 0.9; u += 0.75) P.wood(s1 - 1.65, s1 - 0.85, u, u + 0.6, y + 0.9, y + 1.1, 'beam');
             const hw = w / 2 - 0.25;
             bits(P, s1 - 1.25, tc, [pole([-1, 0, -hw], [-1, 2.3, -hw], 0.05, 'wood'), pole([-1, 0, hw], [-1, 2.3, hw], 0.05, 'wood'), pole([1, 0, -hw], [1, 2.8, -hw], 0.05, 'wood'), pole([1, 0, hw], [1, 2.8, hw], 0.05, 'wood'),
-              { k: 'sheet', c: ruin ? [0.5, 1.9, 0] : [0, 2.55, 0], u: [0, 0, 1], v: ruin ? [-0.45, -0.89, 0] : [-0.97, -0.24, 0], hu: hw + 0.15, hv: ruin ? 0.7 : 1.15, t: 0.03, m: ruin ? 'cloth2' : 'cloth' }, ...Array.from({ length: ruin ? 0 : Math.floor(w) }, (_, k) => ({ k: 'box', a: [-0.4, 1.1, -hw + 0.3 + k * 0.9], b: [0.3, 1.16, -hw + 0.8 + k * 0.9], m: 'bone' }))]);
+              { k: 'sheet', c: ruin ? [0.8, 2.4, 0] : [0, 2.55, 0], u: [0, 0, 1], v: ruin ? [-0.45, -0.89, 0] : [-0.97, -0.24, 0], hu: hw + 0.15, hv: ruin ? 0.45 : 1.15, t: 0.03, m: ruin ? 'cloth2' : 'cloth' }, ...Array.from({ length: ruin ? 0 : Math.floor(w) }, (_, k) => ({ k: 'box', a: [-0.4, 1.1, -hw + 0.3 + k * 0.9], b: [0.3, 1.16, -hw + 0.8 + k * 0.9], m: 'bone' }))]);
           } else if (kind === 'nets') {
+            // (hung high, clear over a head: what hangs at a body's height must be something a body stops at)
             const hw = w / 2 - 0.3;
-            bits(P, s1 - deep / 2, tc, [pole([0, 0, -hw], [0, 2.6, -hw], 0.06, 'wood'), pole([0, 0, hw], [0, 2.6, hw], 0.06, 'wood'), pole([0, 2.5, -hw], [0, 2.5, hw], 0.02, 'rope'),
-              { k: 'sheet', c: [0, 1.75, -hw / 2], u: [0, 0, 1], v: [0.08, -1, 0], hu: hw / 2 - 0.1, hv: 0.8, t: 0.02, m: 'rope' }, { k: 'sheet', c: [0, 1.85, hw / 2], u: [0, 0, 1], v: [-0.06, -1, 0], hu: hw / 2 - 0.1, hv: 0.7, t: 0.02, m: 'rope' }]);
+            bits(P, s1 - deep / 2, tc, [pole([0, 0, -hw], [0, 3.3, -hw], 0.06, 'wood'), pole([0, 0, hw], [0, 3.3, hw], 0.06, 'wood'), pole([0, 3.2, -hw], [0, 3.2, hw], 0.02, 'rope'),
+              { k: 'sheet', c: [0, 2.75, -hw / 2], u: [0, 0, 1], v: [0.08, -1, 0], hu: hw / 2 - 0.1, hv: 0.45, t: 0.02, m: 'rope' }, { k: 'sheet', c: [0, 2.8, hw / 2], u: [0, 0, 1], v: [-0.06, -1, 0], hu: hw / 2 - 0.1, hv: 0.4, t: 0.02, m: 'rope' }]);
           } else if (kind === 'barrels') {
             for (let u = tc - w / 2 + 0.5, k = 0; u < tc + w / 2 - 1; u += 1, k++) { const sb = s0 + 0.5 + (k % 2) * 1.0; P.wood(sb, sb + 0.75, u, u + 0.75, y, y + 1, 'beam'); bits(P, sb + 0.375, u + 0.375, [pole([0, 0.25, 0], [0, 0.29, 0], 0.4, 'iron'), pole([0, 0.75, 0], [0, 0.79, 0], 0.4, 'iron')]); }
           } else if (kind === 'cart') {

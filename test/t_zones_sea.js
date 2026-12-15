@@ -6,7 +6,7 @@
 //   cruxes:    each driven as the drivers do it (made) and with the next-weaker move (missed: dead, or in the sea for
 //              the Long Line's), each in the band its place asks; the canonical instance of every place passes;
 //   order:     a zone made again alone is the zone the sea made; the golden hashes of seed 1013 in Iron;
-//   fork:      the planner's three ways on from the Guard's deck, announced by landmarks seen and told apart (§6.3);
+//   fork:      the planner's one way on from the Guard's deck, straight in, announced by its landmark on the quay;
 //   fallback:  per place over SEA seeds (200 with FULL=1), under 8% canonical.
 // Then the framework on a toy sea place: low tops over the water with ladders out, a face up out of the sea's reach,
 // and a long jump or a hop high enough to kill.
@@ -38,17 +38,17 @@ const sea = (seed, era, w) => new SZ.Sea(FR, seed, { era, options: w }).finish()
 // (what is built, not what it is painted)
 const geo = (inst) => Zs.hash({ boxes: inst.boxes.map((b) => ({ a: b.a, kind: b.kind })) });
 // golden hashes of the Iron sea on seed 1013 (a change to what is built must come with a GEN_VERSION bump)
-const GOLDEN = { gen: 17, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","guard":"65a5a8eb","guard.geo":"35ed9d5f","crane":"9e9eca55","crane.geo":"6360459a","graving":"27621e2a","graving.geo":"ce26c8a8"} };
+const GOLDEN = { gen: 18, hashes: {"line.0":"91b2df50","line.0.geo":"f1a73276","guard":"4002f7d6","guard.geo":"c890ef44","crane":"24b53492","crane.geo":"6f9852b9"} };
 {
   const W0 = Date.now(), times = [], hashes = {};
   let canonAll = 0;
   for (const seed of [1013, 7]) {
     const w = seed === 7 ? ways(1) : undefined, G = sea(seed, 'G', w), I = sea(seed, 'I', w), gz = G.all(), iz = I.all();
-    check(seed + ': the sea is made of ' + iz.map((z) => z.spec.id + (z.canonical ? '*' : '')).join(' '), iz.length >= 4 && iz.length === gz.length);
-    // the opening: from the pier head to the Guard's deck, one leg of 55-80 m and 5-10 moves, across kit vessels, most of them fitted out
+    check(seed + ': the sea is made of ' + iz.map((z) => z.spec.id + (z.canonical ? '*' : '')).join(' '), iz.length >= 3 && iz.length === gz.length);
+    // the opening: from the pier head to the Guard's deck, one short leg of 25-50 m and 3-8 moves, across kit vessels, most of them fitted out
     { const L = I.legs[0], len = I.deck.s0 - FR.s(I.pierStart.x, I.pierStart.z), n = [L, I.zones.guard].reduce((a, z) => a + z.route.parts.filter((p) => p.kind === 'move').length, 0), vs = L.route.fleet.flat(), fit = L.objects.filter((o) => o.boxes.length).length;
-      check(seed + ': the opening is ' + len.toFixed(0) + ' m and ' + n + ' moves to the Guard', I.legs.length === 1 && len >= 55 && len <= 80 && n >= 5 && n <= 10);
-      check(seed + ': the line crosses ' + vs.map((v) => v.kind).join(' ') + ', ' + fit + ' of ' + L.route.fleet.length + ' fitted out', vs.length >= 4 && vs.every((v) => KIT.includes(v.kind)) && fit >= L.route.fleet.length / 2);
+      check(seed + ': the opening is ' + len.toFixed(0) + ' m and ' + n + ' moves to the Guard', I.legs.length === 1 && len >= 25 && len <= 50 && n >= 3 && n <= 8);
+      check(seed + ': the line crosses ' + vs.map((v) => v.kind).join(' ') + ', ' + fit + ' of ' + L.route.fleet.length + ' fitted out', vs.length >= 2 && vs.every((v) => KIT.includes(v.kind)) && fit >= L.route.fleet.length / 2);
     }
     iz.forEach((z, k) => {
       const g = gz[k];
@@ -82,7 +82,7 @@ const GOLDEN = { gen: 17, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","
     const r = L.check(T, look, L.fogOf(look, T.cloud), fk, T.landmarks);
     console.log('   ' + seed + ' the Guard: ' + r.opts.map((o) => o.id.replace('anchor.', '') + ' ' + o.cls + ' d' + o.dist.toFixed(0) + ' vis' + o.vis.toFixed(2) + ' tr' + o.trans.toFixed(2) + ' dL' + o.contrast.toFixed(2)).join(' | ') + ' | ' + r.pairs.map((q) => 'IoU ' + q.iou.toFixed(2) + ', ' + q.axes + ' axes, ' + q.sep.toFixed(0) + ' deg').join(' '));
     const S3 = T.harbour.sea;
-    check(seed + ': the planner draws three ways on from the Guard (' + S3.options.map((o) => o.place + o.side).join(' ') + '), the middle one with its landmark on the quay', S3.options.length === 3 && new Set(S3.options.map((o) => o.place)).size === 3 && S3.options.some((o) => !o.side && SZ.ANCHOR[o.place].quay));
+    check(seed + ': the planner draws one way on from the Guard, straight in (' + S3.options.map((o) => o.place + o.side).join(' ') + '), its landmark on the quay', S3.options.length === 1 && S3.options.some((o) => !o.side && SZ.ANCHOR[o.place].quay));
     // (the middle way's landmark stands on the quay where it comes in: nothing on it to hold or stand on from the apron)
     const Am = S3.anchors.find((a) => !a.side), reach = Am ? Am.obj.boxes.filter((b) => b.k !== 'c' && b.y0 + Am.F.y < 12).length + (Am.obj.roles || []).filter((q) => q.y !== undefined && q.y + Am.F.y > 1.5 && q.y + Am.F.y < 12).length : 0;
     check(seed + ': the middle way\'s ' + (Am ? Am.kind : '') + ' on the quay out of reach from the apron (' + reach + ' holds or tops under 12 m)', reach === 0);
@@ -96,7 +96,7 @@ const GOLDEN = { gen: 17, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","
     { const mk = T.harbour.market(); let st; while (!(st = mk.next()).done); const F = T.harbour.F, ins = S3.all().filter((z) => z.spec.gen === 'yard').map((z) => F.t(z.inst.ports.outs[0][0], z.inst.ports.outs[0][2]));
       const bad = st.value.filter((R) => { const b = R.box, ts = [F.t(b.x0, b.z0), F.t(b.x1, b.z1)]; return ins.some((c) => Math.max(...ts) > c - 3 && Math.min(...ts) < c + 3); });
       check(seed + ': Fish Quay\'s market, ' + st.value.length + ' pieces, every way in kept clear', st.value.length >= 12 && !bad.length, bad.length); }
-    check(seed + ': from the Guard, every way on seen and told apart (G4)', r.ok && r.opts.length === 3, r);
+    check(seed + ': from the Guard, the way on seen (G4)', r.ok && r.opts.length === 1, r);
     // the crux previews through the mist: from the way in or a rest 12 m or more off, the take-off's transmission 0.5 or more
     for (const z of S3.finish().all()) check(seed + ': ' + z.spec.id + ', drawn by the planner, proven', z.report.ok, z.report.failures.slice(0, 2));
     for (const z of S3.all()) for (const c of z.inst.crux) {
@@ -116,7 +116,7 @@ const GOLDEN = { gen: 17, hashes: {"line.0":"2aa30136","line.0.geo":"7c3153da","
   if (FULL) {
     let bad = 0;
     for (let k = 1; k <= 200; k++) { const T = new PA.TerrainD(k * 104729 + 11), fk = T.forks.find((f) => f.id === 'guard'), look = PA.PLACES[T.placeAt(fk.x, 2, fk.z)].look, L = PA.Land; if (!L.check(T, look, L.fogOf(look, T.cloud), fk, T.landmarks).ok) bad++; }
-    check('fork: G4 at the Guard, three ways on, on 200 seeds (' + bad + ' short)', bad === 0);
+    check('fork: G4 at the Guard, its way on, on 200 seeds (' + bad + ' short)', bad === 0);
   }
   // fallback over SEA seeds
   const cnt = {}, rep = {};

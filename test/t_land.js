@@ -66,7 +66,7 @@ for (const seed of SEEDS) {
 
 // ------------------------------------------------------------ the checks catch what they should
 {
-  const T = new PA.TerrainD(SEEDS[0]), look = PA.PLACES.harbour.look, F = Land.fogOf(look, T.cloud), fork = T.forks[0];
+  const T = new PA.TerrainD(SEEDS[0]), look = PA.PLACES.harbour.look, F = Land.fogOf(look, T.cloud), fork = T.forks.find((f) => f.opts.length >= 2);
   const by = (id) => T.landmarks.find((L) => L.id === id);
   const same = (A, cls) => Land.make({ id: A.id, cls, x: A.x, y: A.y, z: A.z, h: A.top - A.y, axis: 'x', seed: 9 });
   // two of a shape

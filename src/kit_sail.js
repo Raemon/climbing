@@ -240,17 +240,9 @@
   };
   // the moored fleet in Sail: each vessel's fit-out made again from her rigged self (zones_sea.js vessel)
   const fleet = (f) => f.sail || (f.sail = f.refit ? f.refit(sail) : f);
-  // a mast on a hull of the sea's skin, as a sailing vessel's: of timber, a boom and a gaff, the sail furled on the boom
-  function mast(p) {
-    const m = p.parts && p.parts[0];
-    if (!m || m.k !== 'pole' || m.r !== 0.09 || m.a[1] !== 0 || m.b[0] !== 0 || !p.parts[1]) return p;
-    const h = m.b[1], d = p.parts[1].b, l = Math.hypot(d[0], d[2]) || 1, u = [d[0] / l, d[2] / l], bl = Math.min(l, 5);
-    const pt = (a, y) => [u[0] * a, y, u[1] * a];
-    return Object.assign({}, p, { parts: [{ k: 'pole', a: [0, 0, 0], b: [0, h + 1.5, 0], r: 0.11, m: 'wood' }, { k: 'pole', a: pt(0, 1.4), b: pt(-bl, 1.7), r: 0.07, m: 'wood' }, { k: 'pole', a: pt(-0.2, 1.6), b: pt(-bl + 0.3, 1.9), r: 0.17, m: 'canvas' }, { k: 'pole', a: pt(0, h * 0.75), b: pt(-bl * 0.8, h * 0.95), r: 0.06, m: 'wood' }, { k: 'pole', a: [0, h + 1.3, 0], b: pt(l, 0.2), r: 0.02, m: 'rope' }, { k: 'pole', a: [0, h + 1.3, 0], b: pt(-bl, 1.8), r: 0.015, m: 'rope' }] });
-  }
-  // the sea's zones in Sail, once skinned as the Iron ones are: masts of timber, lamps of oil, the Bell gone up to the chapel
+  // the sea's zones in Sail, once skinned as the Iron ones are: lamps of oil, the Bell gone up to the chapel
   function reskin(res) {
-    res.props = res.props.filter((p) => !(res.spec.id === 'guard' && p.parts && p.parts.some((q) => q.m === 'clay'))).map(calm).filter(Boolean).map(mast);
+    res.props = res.props.filter((p) => !(res.spec.id === 'guard' && p.parts && p.parts.some((q) => q.m === 'clay'))).map(calm).filter(Boolean);
     return res;
   }
 

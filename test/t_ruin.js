@@ -22,7 +22,7 @@ check('roll: the title reads The Haar · Ruin', 'The Haar · ' + PA.era('R').nam
 check('roll: a terrain is in the era asked of it, else its seed\'s', new PA.TerrainD(1013, 'I').era === 'I' && new PA.TerrainD(1013).era === PA.eraOf(1013));
 
 // ------------------------------------------------------------ Iron as it was
-const GOLD = { high: '182c827e', mid: 'df7555f', tower: 'fb6d3999', town7: 'b76882cb' };
+const GOLD = { high: '182c827e', mid: 'df7555f', tower: 'fb6d3999', town7: 'c0c495e0' };
 const node = (id, v) => ({ tier: HG.POOL[id].tier, inputs: { crux: [v], tags: [], difficulty: 4 }, in: { x: 0, y: 116, z: 0 }, out: { x: 30, y: 116 + [0, 0, 0, 0, 30, 28, 26][HG.POOL[id].tier], z: 0 } });
 const inputs = { o: [0, 0], d: [1, 0], y: 3, base: 0 };
 const IDS = ['gardens', 'rifts', 'incline', 'woods', 'chute', 'lid'], HIGH = Object.keys(ZH.PLACES);
@@ -76,7 +76,8 @@ for (const job of ['town', 'hill']) {
     }
   }
   check('Ruin ' + job + ': its pieces hold what Iron\'s do in ' + n + ' reserved cells (' + bad + ' differ)', n > 0 && bad === 0);
-  check('Ruin ' + job + ': something has come down', [...ci.values()].filter(Boolean).length > [...cr.values()].filter(Boolean).length);
+  // (a cell Iron has that Ruin has lost: what is overgrown may outweigh what fell, so counts alone do not tell)
+  check('Ruin ' + job + ': something has come down', [...ci].some(([c, v]) => v && !cr.get(c)));
 }
 check('Ruin: no lamp in the town but the tended', TR.harbour.zones.get('town').pieces.every((P) => P.props.every((p) => p.type !== 'lamp' || p.light === 'tended')));
 TR.harbour.sea.finish(); { const it = TR.harbour.warm(-1e4, -1e4, 1e4, 1e4); while (!it.next().done); }

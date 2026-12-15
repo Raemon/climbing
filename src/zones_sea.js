@@ -12,7 +12,7 @@
   const shuffleArr = (r, a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pickW = (r, W) => { let s = 0; for (const k in W) s += W[k]; let u = r.next() * s; for (const k in W) if ((u -= W[k]) < 0) return k; return Object.keys(W)[0]; };
   // where things stand along the frame: the pier head's back, the Guard's approach, the quay's face; the quay's top
-  const AT = { pier: -186, guard: -124, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
+  const AT = { pier: -152, guard: -116, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
 
   // ------------------------------------------------------------------ the Long Line
   // one leg from the pier head to the Guard's approach, straight in across a fleet moored abeam: lighters, tugs and
@@ -68,13 +68,16 @@
     const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], rails: true, round: true, sheer: 1.5, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
     const fitOf = (o) => {
-      const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
+      const hull = [], fit = { cells: [], props: [], thin: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
       for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
       for (const q of o.boxes) {
         if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
         const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
         if (!A) continue;
-        if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
+        // (a post or mast thick enough to bump into is solid, as the kit builds it, and drawn only where the mask leaves
+        // it: nothing is seen that a body passes through; thinner ones are drawn as poles)
+        if (q.k === 'x' && Math.min(A[3] - A[0], A[5] - A[2]) >= 0.2) fit.thin.push({ a: A, thin: false, kind: 'post', mat: KI.cellOf(q.m || 'iron') });
+        else if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
         else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
         else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
       }
@@ -120,7 +123,7 @@
       for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
       const p0 = g.parts[0];
       p0.m.boxes.push(...vs.flatMap((v) => v.hull));
-      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), keep: vs.flatMap((v) => v.keep), refit: (post) => { const fs = vs.map((v) => v.refit(post)); return { cells: fs.flatMap((f) => f.fit.cells), props: fs.flatMap((f) => f.fit.props), keep: fs.flatMap((f) => f.keep) }; } };
+      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), thin: vs.flatMap((v) => v.fit.thin), keep: vs.flatMap((v) => v.keep), refit: (post) => { const fs = vs.map((v) => v.refit(post)); return { cells: fs.flatMap((f) => f.fit.cells), props: fs.flatMap((f) => f.fit.props), thin: fs.flatMap((f) => f.fit.thin), keep: fs.flatMap((f) => f.keep) }; } };
       g.vs = vs;
     });
     // ladders up every side that faces water
@@ -286,9 +289,8 @@
   // a pontoon, a coaster), and every top a face climbs to is part of the one it rose from: a hatch coaming, a deckhouse,
   // a forecastle; up out of the sea's reach, the crane's tower and jib in Crane Basin, the floating dock's wing walls
   // in the Graving Docks. Hulls are plate to the water and dark under it, with a boot-top at the waterline and a
-  // rubbing band under the deck; decks are plate, superstructure pale with a band of windows. Masts, derricks, stays and
-  // mooring lines stand on the decks to be seen (high, or thin and off the way), and a lamp on a post marks every way
-  // out of the sea. Paint and props only: the route's boxes are as zcheck proved them.
+  // rubbing band under the deck; decks are plate, superstructure pale with a band of windows. Mooring lines run off the
+  // decks, a lantern sits at the edge of every landing, and a lamp on a post marks every way out of the sea. Paint and props only: the route's boxes are as zcheck proved them.
   const HULLS = ['black', 'plate', 'oxide', 'black', 'rust'];
   const seaKit = () => ({ objects: {}, dress() {} });
   function skin(res, place) {
@@ -298,7 +300,7 @@
     for (const p of parts) {
       if (p.kind === 'exit') continue;
       const prev = lanes.get(p.lane), gap = p.kind === 'move' && PA.Grammar.isGap(p.v) || p.v === 'Ro' || prev === undefined || p.role === 'meet' || p.role === 'part';
-      const v = gap ? { n: nv++, hull: HULLS[r.int(0, HULLS.length - 1)], mast: r.next() < 0.55, lit: r.next() < 0.3, parts: [] } : prev;
+      const v = gap ? { n: nv++, hull: HULLS[r.int(0, HULLS.length - 1)], parts: [] } : prev;
       v.parts.push(p); vessel.set(p.id, v); lanes.set(p.lane, v);
     }
     const climbAt = parts.findIndex((p) => p.climb), high = (p) => climbAt >= 0 && parts.indexOf(p) >= climbAt && p.kind !== 'exit' && p.m.landing.y > 9;
@@ -331,20 +333,21 @@
       else if (k === 'wreck') { b.v = C('black'); b.bands = [[-9, 0.75, C('oxide')], [y - 0.5, y, C('rust')]]; for (let g = 2; g < y - 1; g += r.range(1.5, 3)) b.bands.push([g, g + 0.25, C(r.next() < 0.5 ? 'rust' : 'oxide')]); }
       else if (k === 'floor') { b.v = C('stone'); b.bands = [[y - 0.25, y, C('soot')]]; }
     }
-    // the props: a mast on most hulls (its head out of reach), mooring lines off the ends, a lamp at every way out
+    // the props: mooring lines off the ends, a lamp at every way out, and a lantern set down at the far edge of every
+    // landing the way jumps to, so a line of lights leads on through the fog (nothing standing on a deck a body walks through)
     const props = [], pole = (a, q, rad, m) => ({ k: 'pole', a, b: q, r: rad, m });
     for (const v of new Set(vessel.values())) {
       if (v.parts.some((q) => q.afloat !== undefined || q.role === 'in')) continue;
       const p = v.parts.find((q) => q.kind === 'move' || q.role === 'rest' || q.role === 'in') || v.parts[0], L = p.m.landing, F = p.F || p.m.F, y = L.y;
       if (y > 7 || (L.s1 - L.s0) < 4) continue;
-      const side = r.sign(), t = side * ((L.w || 2) / 2 - 0.35), [x, z] = F.at(L.s1 - 1, (L.t || 0) + t);
-      if (v.mast) {
-        const h = r.range(6, 9), [bx, bz] = F.at(L.s1 - 4.5, (L.t || 0) + t * 0.2), [sx, sz] = F.at(L.s0 + 0.5, (L.t || 0) + t);
-        props.push({ type: 'bits', x, y, z, settle: false, parts: [pole([0, 0, 0], [0, h, 0], 0.09, 'iron'), pole([0, h - 1.2, 0], [bx - x, 3.2, bz - z], 0.06, 'yellow'), pole([0, h - 0.1, 0], [sx - x, 0.1, sz - z], 0.015, 'rope'), pole([0, h - 0.1, 0], [bx - x, 3.25, bz - z], 0.015, 'rope')] });
-        if (v.lit) props.push({ type: 'lamp', x, y: y + h + 0.2, z, chain: 0.1, s: 0.7, light: 'riding' });
-      }
+      const side = r.sign();
       const [mx, mz] = F.at(L.s0 + 0.3, (L.t || 0) - side * ((L.w || 2) / 2)), [wx, wz] = F.at(L.s0 + 1.5, (L.t || 0) - side * ((L.w || 2) / 2 + 2.5));
       props.push({ type: 'bits', x: mx, y, z: mz, settle: false, parts: [pole([0, -0.1, 0], [wx - mx, -y, wz - mz], 0.03, 'rope')] });
+    }
+    for (const p of parts) {
+      if (p.kind !== 'move' || !(PA.Grammar.isGap(p.v) || p.v === 'Ro') || p.m.landing.y > 12) continue;
+      const L = p.m.landing, F = p.F || p.m.F, sd = r.sign(), [x, z] = F.at(Math.max(L.s0 + 0.3, L.s1 - 0.35), (L.t || 0) + sd * Math.max(0, (L.w || 2) / 2 - 0.35));
+      props.push({ type: 'lamp', x, y: L.y, z, chain: 0, s: 1.1, light: 'riding' });
     }
     // diagonal bracing up the sides of a crane's tower (not the face the holds are on)
     for (const p of parts) {
@@ -367,8 +370,9 @@
       post(x, L.y, z, 3.2, 'tended', 2.2);
       // the shift bell (design §5.3): hung in an iron frame at the deck's far corner, its rope down
       const [bx, bz] = F.at(L.s1 - 1, (L.t || 0) - hw + 0.8), [ux, uz] = [F.n[0] * 0.7, F.n[1] * 0.7];
-      props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 2.6, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 2.6, uz], 0.06, 'iron'), pole([-ux, 2.6, -uz], [ux, 2.6, uz], 0.06, 'iron'),
-        { k: 'rock', a: [-0.32, 1.85, -0.32], b: [0.32, 2.55, 0.32], m: 'clay' }, pole([0, 1.9, 0], [0, 0.9, 0], 0.015, 'rope')] });
+      // (hung over a head, so it is plainly something to walk under)
+      props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 3.1, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 3.1, uz], 0.06, 'iron'), pole([-ux, 3.1, -uz], [ux, 3.1, uz], 0.06, 'iron'),
+        { k: 'rock', a: [-0.32, 2.35, -0.32], b: [0.32, 3.05, 0.32], m: 'clay' }, pole([0, 2.4, 0], [0, 1.2, 0], 0.015, 'rope')] });
     }
     for (const p of parts) if (p.fleet) props.push(...(p.fleet.sail || p.fleet).keep);
     res.props = (res.props || []).concat(props);
@@ -386,8 +390,8 @@
       this.m = m; this.opts = opts;
       this.legs = []; this.zones = {}; this.done = false; this.it = null;
     }
-    // the ways on from the Guard and their cruxes: opts.options, or the planner's draw (opts.plan(): its graph, read when
-    // first wanted), or Crane Basin and the Graving Docks; side: -1, 0 or 1 across the frame
+    // the ways on from the Guard and their cruxes: opts.options, or the middle one of the planner's draw (opts.plan(): its
+    // graph, read when first wanted), or Crane Basin straight in; side: -1, 0 or 1 across the frame
     get options() { if (!this._options) this.draw(); return this._options; }
     get cruxes() { if (!this._options) this.draw(); return this._cruxes; }
     get lineCrux() { return this.cruxes.line || ['H', 'LJ', 'Ba']; }
@@ -399,10 +403,13 @@
         opts = sea.map((n) => ({ place: n.place, side: SX[n.sector] * (G.mirror || 1) }));
         const c = opts.find((q) => q.side === 0), sw = c && !QUAYED.includes(c.place) && opts.find((q) => q.side && QUAYED.includes(q.place));
         if (sw) [c.place, sw.place] = [sw.place, c.place];
+        // (only the middle way is built: the opening is one straight line in from the Guard to the quay, no fork. The
+        // planner still draws three, so the rest of the island draws as it always has)
+        opts = [c || opts[(opts.length - 1) >> 1]];
         for (const n of sea) if (n.inputs && n.inputs.crux) cruxes[n.place] = n.inputs.crux;
         if (G.nodes.line && G.nodes.line.inputs && G.nodes.line.inputs.crux) cruxes.line = G.nodes.line.inputs.crux;
       }
-      this._options = opts || [{ place: 'crane', side: -this.m }, { place: 'graving', side: this.m }];
+      this._options = opts || [{ place: 'crane', side: 0 }];
       this._cruxes = Object.assign(cruxes, o.cruxes || {});
     }
     // the landmark each way on is announced by: where it stands and what it is
@@ -417,12 +424,12 @@
       }));
     }
     // the Ship (design §5.3; the kit's 40–60 m ship, the hero object), re-plated and fitting out: moored beyond Crane Basin's hammerhead where Crane Basin is a way
-    // beside the middle; else on the Graving Docks' floating dock (its anchor carries her); else off the Long Line
+    // beside the middle (when ways are given); else on the Graving Docks' floating dock (its anchor carries her); else off the pier
     get ship() {
       if (this._ship !== undefined) return this._ship;
       const F = this.F, cr = this.options.find((o) => o.place === 'crane' && o.side), mid = this.options.some((q) => !q.side);
       if (!cr && this.options.some((o) => o.place === 'graving')) return (this._ship = null);
-      const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: -205, t: 22 * this.m };
+      const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: AT.pier - 19, t: 22 * this.m };
       const obj = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build('ship', PA.hashInt(this.seed, 0x5419), {}), bb = obj.bbox, [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, 0, [F.a[0], F.a[1]]);
       return (this._ship = { obj, F: Fo, solids: solidsOf(obj, Fo), at });
     }
