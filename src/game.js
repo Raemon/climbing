@@ -109,7 +109,9 @@
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
-      const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined }));
+      // (the last run's worker let go; this run's zones made in one of its own, from the page's generator source)
+      if (this.region && this.region.T.remote) this.region.T.remote.drop();
+      const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)

@@ -24,6 +24,8 @@
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
       if (this.zones) for (const j of this.T.zoneJobs || []) this.zones.want(j.key, j.prio, j.iter);
+      // (opts.remote: the page's generator source; the zones are then made in a worker, zones.js Remote)
+      if (opts && opts.remote && PA.Zones && PA.Zones.Remote && !this.T.remote) this.T.remote = new PA.Zones.Remote(this.T, opts.remote, this.kind, opts.era);
       // (where the whole sea can be swum, nothing in it is the abyss)
       this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
@@ -125,16 +127,22 @@
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (!this.settled && !this.ahead.length) this.ahead = (this.auto = this.route(x, z));
       ms = this.budget(x, z, ms);
+      const rm = this.T.remote;
+      // (what the start stands on, or is wanted this instant, is not waited for)
+      if (rm) rm.hurry = ms === Infinity || !this.settled;
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
           const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
-          if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
+          // (zones being made in a worker are left to it)
+          if (!w) { if (rm && rm.live) return true; if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();
         if (r.done) { this.install(this.job, r.value); this.job = null; }
+        // (the tile waits for a zone the worker has not sent yet: nothing to do this frame)
+        else if (r.value === 'wait') return false;
       }
       return false;
     }

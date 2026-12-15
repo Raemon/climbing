@@ -432,20 +432,29 @@
   // when the region is idle); their pieces by the site of their middles
   class Lazy {
     constructor() { this.jobs = []; this.bySite = new Map(); }
-    add(key, rect, prio, gen) { const j = { key, rect, prio, gen, it: null, done: false, value: null }; j.iter = () => this.iter(j); this.jobs.push(j); return j; }
+    // (pack and install: what a job made as the page needs it, for a job done off the page's thread, zones.js Remote)
+    add(key, rect, prio, gen) {
+      const j = { key, rect, prio, gen, it: null, done: false, value: null };
+      j.iter = () => this.iter(j);
+      j.pack = () => ({ items: j.value.pieces, meta: { areas: j.value.areas || [] } });
+      j.install = (v) => { if (!j.done) this.finish(j, { pieces: v.items, areas: v.meta.areas, remote: true }); };
+      this.jobs.push(j); return j;
+    }
+    finish(j, value) {
+      j.done = true; j.value = value || { pieces: [] };
+      for (const R of j.value.pieces) R.lazy = true;
+      for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (!this.bySite.has(key)) this.bySite.set(key, []); this.bySite.get(key).push(R); }
+    }
     step(j) {
       if (j.done) return true;
       if (!j.it) j.it = j.gen();
       const s = j.it.next();
-      if (s.done) {
-        j.done = true; j.value = s.value || { pieces: [] };
-        for (const R of j.value.pieces) R.lazy = true;
-        for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (!this.bySite.has(key)) this.bySite.set(key, []); this.bySite.get(key).push(R); }
-      }
+      j.label = s.value;
+      if (s.done) this.finish(j, s.value);
       return j.done;
     }
     run(j) { while (!this.step(j)); return j.value; }
-    *iter(j) { while (!this.step(j)) yield; return j.value; }
+    *iter(j) { while (!this.step(j)) yield j.label; return j.value; }
     get(key) { const j = this.jobs.find((x) => x.key === key); return j ? this.run(j) : null; }
     covers(b) { return this.jobs.some((j) => j.done && (j.value.areas || []).some((a) => b.x0 < a.x1 && a.x0 < b.x1 && b.z0 < a.z1 && a.z0 < b.z1)); }
     wants(si, sj) {
@@ -453,7 +462,8 @@
       return this.jobs.filter((j) => !j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1)));
     }
     // (the jobs a site wants, a step at a time, for a tile's warming to yield between)
-    *ready(si, sj) { for (const j of this.wants(si, sj)) yield* this.iter(j); }
+    // (a job being done off the page's thread is waited for: 'wait' says there is nothing to do here meanwhile)
+    *ready(si, sj) { for (const j of this.wants(si, sj)) { while (!j.done && this.T && this.T.remote && this.T.remote.waits) yield 'wait'; yield* this.iter(j); } }
     at(si, sj) {
       for (const j of this.wants(si, sj)) this.run(j);
       return this.bySite.get(si + ',' + sj) || [];
@@ -921,7 +931,7 @@
       return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, graves: yard, ms: Date.now() - t0 };
     });
     T.zoneJobs = (T.zoneJobs || []).concat(Z.jobs);
-    Z.F = F;
+    Z.F = F; Z.T = T;
     return Z;
   }
 
