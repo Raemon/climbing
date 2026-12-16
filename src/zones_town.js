@@ -444,6 +444,9 @@
       j.done = true; j.value = value || { pieces: [] };
       for (const R of j.value.pieces) R.lazy = true;
       for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (!this.bySite.has(key)) this.bySite.set(key, []); this.bySite.get(key).push(R); }
+      // (a site grown before this was done, that it has pieces in, is grown again; the tiles over them too: Region)
+      const S = this.T && this.T.ruins && this.T.ruins.sites;
+      if (S) for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (S.delete(key)) (this.T.stale || (this.T.stale = [])).push(...this.bySite.get(key)); }
     }
     step(j) {
       if (j.done) return true;

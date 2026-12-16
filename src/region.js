@@ -19,7 +19,7 @@
       this.kind = WORLDS[kind] ? kind : 'haar';
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era);
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.skip = new Set(); this.skipRev = 0;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.skip = new Set(); this.skipRev = 0; this.stale = new Set();
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
@@ -132,6 +132,14 @@
       if (rm) { rm.check(); rm.hurry = ms === Infinity || !this.settled; if (this.skipRev !== rm.rev || !rm.waits) { this.skip.clear(); this.skipRev = rm.rev; } }
       // (a tile set aside that the climber has since come near is taken up again)
       for (const k of this.skip) { const [tx, tz] = k.split(',').map(Number); if (this.distTo(tx, tz, x, z) < 12) this.skip.delete(k); }
+      // (tiles grown over sites a zone job had not yet given its pieces to, zones_town.js Lazy: grown again, once the
+      // climber is clear of them)
+      if (this.T.stale && this.T.stale.length) {
+        const bs = this.T.stale.splice(0), over = (t) => bs.some((b) => b.box.x0 < (t.tx + 1) * TILE && t.tx * TILE < b.box.x1 && b.box.z0 < (t.tz + 1) * TILE && t.tz * TILE < b.box.z1);
+        for (const t of this.tiles.values()) if (over(t)) this.stale.add(t);
+        if (this.job && over(this.job)) this.job.stale = true;
+      }
+      for (const t of this.stale) if (!t.alive || this.distTo(t.tx, t.tz, x, z) >= 12) { this.stale.delete(t); this.drop(t); }
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
@@ -142,7 +150,7 @@
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();
-        if (r.done) { this.install(this.job, r.value); this.job = null; if (rm) rm.hurry = ms === Infinity || !this.settled; }
+        if (r.done) { this.install(this.job, r.value); if (this.job.stale) this.stale.add(this.tiles.get(this.keyOf(this.job.tx, this.job.tz))); this.job = null; if (rm) rm.hurry = ms === Infinity || !this.settled; }
         // (the tile waits for a zone the worker has not sent yet. Within a stride or two it cannot: the zone is made here.
         // Further off it is left until the worker next sends something, and the next tile is taken up meanwhile; what
         // its warming had worked out is kept, so nothing is done twice)
