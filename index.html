@@ -8580,7 +8580,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (let y = b.a[1] + r.range(0.5, 2); y < b.a[4] - 0.75; y += r.range(1, 3)) b.bands.push([qy(y), qy(y) + YL, rust]);
     }
     for (const b of res.inst.boxes) if (b.layer === 'route' && b.kind !== 'thin' && b.bands && r.next() < 0.55) b.bands.push([b.a[4] - YL, b.a[4], MOSS()]);
-    res.props = res.props.map(quiet).filter(Boolean).map((p) => broken(p, r));
+    res.props = res.props.map(quiet).filter(Boolean);
     overgrow((p) => res.props.push(p), res.route, r.int(0, 0x7fffffff));
     if (res.spec.id === 'guard') bell(res.props);
     return res;
@@ -8834,17 +8834,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   };
   // the moored fleet in Sail: each vessel's fit-out made again from her rigged self (zones_sea.js vessel)
   const fleet = (f) => f.sail || (f.sail = f.refit ? f.refit(sail) : f);
-  // a mast on a hull of the sea's skin, as a sailing vessel's: of timber, a boom and a gaff, the sail furled on the boom
-  function mast(p) {
-    const m = p.parts && p.parts[0];
-    if (!m || m.k !== 'pole' || m.r !== 0.09 || m.a[1] !== 0 || m.b[0] !== 0 || !p.parts[1]) return p;
-    const h = m.b[1], d = p.parts[1].b, l = Math.hypot(d[0], d[2]) || 1, u = [d[0] / l, d[2] / l], bl = Math.min(l, 5);
-    const pt = (a, y) => [u[0] * a, y, u[1] * a];
-    return Object.assign({}, p, { parts: [{ k: 'pole', a: [0, 0, 0], b: [0, h + 1.5, 0], r: 0.11, m: 'wood' }, { k: 'pole', a: pt(0, 1.4), b: pt(-bl, 1.7), r: 0.07, m: 'wood' }, { k: 'pole', a: pt(-0.2, 1.6), b: pt(-bl + 0.3, 1.9), r: 0.17, m: 'canvas' }, { k: 'pole', a: pt(0, h * 0.75), b: pt(-bl * 0.8, h * 0.95), r: 0.06, m: 'wood' }, { k: 'pole', a: [0, h + 1.3, 0], b: pt(l, 0.2), r: 0.02, m: 'rope' }, { k: 'pole', a: [0, h + 1.3, 0], b: pt(-bl, 1.8), r: 0.015, m: 'rope' }] });
-  }
-  // the sea's zones in Sail, once skinned as the Iron ones are: masts of timber, lamps of oil, the Bell gone up to the chapel
+  // the sea's zones in Sail, once skinned as the Iron ones are: lamps of oil, the Bell gone up to the chapel
   function reskin(res) {
-    res.props = res.props.filter((p) => !(res.spec.id === 'guard' && p.parts && p.parts.some((q) => q.m === 'clay'))).map(calm).filter(Boolean).map(mast);
+    res.props = res.props.filter((p) => !(res.spec.id === 'guard' && p.parts && p.parts.some((q) => q.m === 'clay'))).map(calm).filter(Boolean);
     return res;
   }
 
@@ -8993,7 +8985,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const objects = { name: 'object', boxes: [] };
     for (const o of built.objects) {
       for (const b of o.boxes) objects.boxes.push(Object.assign(b, { src: o.id }));
-      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', ekind: t.kind, src: o.id, extra: true });
+      for (const t of o.thin) objects.boxes.push({ a: t.a, kind: t.thin ? 'thin' : 'solid', role: t.kind === 'bar' ? 'bar' : t.thin ? 'rung' : t.kind || 'beam', ekind: t.kind, mat: t.mat, src: o.id, extra: true });
     }
     const dress = { name: 'dress', boxes: [] }, props = built.props.slice(), cells = new C.Cells(mask), raw = [];
     const ctx = {
@@ -9144,7 +9136,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (!(++nb & 63)) yield;
       const a = b.a, c = D((a[0] + a[3]) / 2, (a[2] + a[5]) / 2), d = !split ? c : { extras: c.extras, put: (x0, x1, y0, y1, z0, z1, ...r) => { for (let i = Math.floor(x0 / SITE); i * SITE < x1 - 1e-6; i++) for (let k = Math.floor(z0 / SITE); k * SITE < z1 - 1e-6; k++) { const u0 = Math.max(x0, i * SITE), u1 = Math.min(x1, (i + 1) * SITE), v0 = Math.max(z0, k * SITE), v1 = Math.min(z1, (k + 1) * SITE); if (u1 - u0 > 1e-6 && v1 - v0 > 1e-6) D((u0 + u1) / 2, (v0 + v1) / 2).put(u0, u1, y0, y1, v0, v1, ...r); } } };
       if (b.kind !== 'thin' && b.extra && ports.some((q) => a[0] < q[0] + 0.5 && a[3] > q[0] - 0.5 && a[2] < q[2] + 0.5 && a[5] > q[2] - 0.5 && a[1] < q[1] + 2.5 && a[4] > q[1] + 0.05)) continue;
-      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin' });
+      if (b.kind === 'thin' || b.extra) d.extras.push({ x0: a[0], y0: a[1], z0: a[2], x1: a[3], y1: a[4], z1: a[5], kind: b.ekind || (b.role === 'bar' ? 'bar' : b.kind === 'thin' ? 'rung' : 'beam'), thin: b.kind === 'thin', mat: b.mat });
       else {
         // (a top an object took is in its material, and its top half metre in the object's deck where it has one)
         const p = b.layer === 'route' && paint(a), sl = b.slab || (b.role === 'slab' ? [0, 0] : null);
@@ -9215,6 +9207,72 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
   }
 
+  // ------------------------------------------------------------------ off the page's thread
+  // Every zone job of a terrain run to its end, most wanted first, and what each made as the page needs it (the job's
+  // pack()), cut into parts small enough that taking one in costs a frame nothing: { key, items, meta, last }
+  const PART = 6;
+  function* pack(T) {
+    const jobs = (T.zoneJobs || []).filter((j) => j.pack).sort((a, b) => a.prio - b.prio);
+    for (const j of jobs) {
+      const it = j.iter();
+      // (a sign of life every second or two of the work)
+      for (let t = now(); !it.next().done;) if (now() - t > 1500) { t = now(); yield { tick: true }; }
+      const v = j.pack();
+      for (let i = 0; i < v.items.length || i === 0; i += PART) { const last = i + PART >= v.items.length; yield { key: j.key, items: v.items.slice(i, i + PART), meta: last ? v.meta : null, last }; }
+    }
+  }
+  // The same terrain made again in a worker (from the page's own generator source, src), its zone jobs run there flat
+  // out from the start of the run, and each one's work installed here as it comes: the page's thread only ever takes
+  // finished pieces in (the terrain itself takes seconds to make before the first job starts). While it is live, whoever needs a job waits for it (the jobs' ready()). In a hurry (the ground
+  // a run starts on, or a job wanted this instant) the job is made here as well, a slice at a time, and whichever is
+  // done first stands; with no worker, or after an error, they all are, as they are without it. What comes out is the
+  // same every way.
+  class Remote {
+    get waits() { return this.live && !this.hurry; }
+    constructor(T, src, world, era) {
+      this.T = T; this.live = false; this.hurry = false; this.done = false; this.rev = 0; this.last = 0; this.url = null; this.parts = new Map(); this.w = null;
+      const jobs = (T.zoneJobs || []).filter((j) => j.pack);
+      if (!src || !jobs.length || !root.Worker || !root.Blob || !root.URL) return;
+      try {
+        const url = root.URL.createObjectURL(new root.Blob([src, '\n;(' + workerMain.toString() + ')();'], { type: 'text/javascript' }));
+        this.w = new root.Worker(url); this.url = url;
+        this.w.onmessage = (e) => this.take(e.data);
+        this.w.onerror = () => this.drop();
+        this.w.postMessage({ seed: T.seed, world, era });
+        this.live = true; this.last = now();
+      } catch (err) { this.drop(); }
+    }
+    take(m) {
+      if (!this.live) return;
+      this.last = now();
+      if (this.url) { root.URL.revokeObjectURL(this.url); this.url = null; }
+      if (m.tick) return;
+      if (m.fail) { this.drop(); return; }
+      if (m.done) { this.done = true; this.drop(); return; }
+      const got = this.parts.get(m.key) || { items: [] };
+      this.parts.set(m.key, got);
+      for (const x of m.items) got.items.push(x);
+      if (!m.last) return;
+      this.parts.delete(m.key);
+      const j = (this.T.zoneJobs || []).find((x) => x.key === m.key);
+      if (j) j.install({ items: got.items, meta: m.meta });
+      this.rev++;
+    }
+    // (a worker not heard from in two minutes is taken for dead)
+    check() { if (this.live && now() - this.last > 120000) this.drop(); }
+    drop() { this.live = false; this.parts.clear(); if (this.url) { root.URL.revokeObjectURL(this.url); this.url = null; } if (this.w) { try { this.w.terminate(); } catch (err) { /* gone already */ } this.w = null; } }
+  }
+  // (the worker's own code: written out as text after the generator's source, so it may use nothing from this scope)
+  function workerMain() {
+    self.onmessage = (e) => {
+      try {
+        const PA = self.PA, d = e.data, T = new (d.world === 'fells' ? PA.TerrainC : PA.TerrainD)(d.seed, d.era);
+        for (const m of PA.Zones.pack(T)) self.postMessage(m);
+        self.postMessage({ done: true });
+      } catch (err) { self.postMessage({ fail: String((err && err.stack) || err) }); }
+    };
+  }
+
   // Lamps are objects, never route marks (D9): on an iron bracket off a top's side under its edge, out of the line a body
   // takes across it (d: that line); or on a post of their own
   function bracket(prop, a, d, o) {
@@ -9227,7 +9285,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     prop({ type: 'bits', x, y, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, 2.5, 0], r: 0.06, m: 'iron' }] });
     prop({ type: 'lamp', x, y: y + 2.5, z, chain: 0.1, s: (o && o.s) || 1.3, light: (o && o.light) || 'arc', decorHigh: !!(o && o.decorHigh) });
   }
-  PA.Zones = { kitOf, bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue };
+  PA.Zones = { kitOf, bracket, lampPost, GEN_VERSION, ERA_SALT, kits, kit, streams, instance, parts, generate, make, diff, emit, emitG, world, hash, fixed, Queue, pack, Remote };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // zones_cave.js — caves (design v4 §8.6a, M-E): the Sea Cave under the town, the yard's cable tunnel. From the sea a
@@ -9893,7 +9951,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const off = new Set(ans.map((an, i) => i).filter((i) => (ans[i].forks || []).some((id) => fk.get(id) && PA.Land.visible(T, fk.get(id).eye, Lof(i, C[i][pick[i]])) < 0.3)));
     if (off.size) { for (const i of off) exact.add(i); for (const k of [...vis.keys()]) if (off.has(+k.split(':')[0])) vis.delete(k); search(off); }
     // (and the high tiers' work queued for the region, to be done a slice at a time from the start of the run)
-    if (!ZonesHigh.off && T.lips) T.zoneJobs = (T.zoneJobs || []).concat([{ key: 'high', prio: 3, iter: () => (T.high || (T.high = new High(T, true))).it }]);
+    if (!ZonesHigh.off && T.lips) T.zoneJobs = (T.zoneJobs || []).concat([{ key: 'high', prio: 3, iter: () => { const h = T.high || (T.high = new High(T, true)); return h.remote ? (function* () {})() : h.it; }, pack: () => T.high.pack(), install: (v) => (T.high || (T.high = new High(T, true))).install(v) }]);
     return ans.map((an, i) => Lof(i, C[i][pick[i]]));
   }
   const LOOK = 6;
@@ -9958,6 +10016,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       yield* this.prep();
       yield* this.solveG();
       for (const n of this.nodes) if (!this.zones.has(n.id)) yield* this.zoneG(n);
+      this.finished = true;
     }
     *prep() {
       for (const L of this.lands) { for (const R of this.landPiece(L)) this.add(R); yield 'landmark'; }
@@ -9973,7 +10032,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     tower() { return PA.Tower.of(this.T); }
     // (by layer: the landmarks, lookouts and foot; the yards, which cut those; the zones, which no yard cuts; the room over
     // each zone's deck on to its way out, which the next zone's structure does not fill)
-    add(R, layer) { R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer || 0].push(R); }
+    add(R, layer) { if (this.remote) return; R.high = true; R.layer = layer || 0; const b = R.box, key = Math.floor((b.x0 + b.x1) / 2 / SITE) + ',' + Math.floor((b.z0 + b.z1) / 2 / SITE); if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer || 0].push(R); }
     landPiece(L) {
       const out = [], D = new PA.Ruins.Draft(this.T, PA.hashStr(L.id), sn(L.x), sn(L.z));
       D.kind = 'landmark';
@@ -10084,17 +10143,30 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // freeze the page when the climber first comes within reach of the high places, just over the town)
     *ready(si, sj) {
       if (this.far(si, sj)) return;
-      while (!this.prepped && !this.it.next().done) yield;
-      for (const n of this.near(si, sj)) while (!this.zones.has(n.id) && !this.it.next().done) yield;
+      // (being done off the page's thread: waited for, 'wait' saying there is nothing to do here meanwhile)
+      while (!this.remote && this.T.remote && this.T.remote.waits) yield 'wait';
+      if (this.remote) return;
+      while (!this.remote && !this.prepped && !this.it.next().done) yield;
+      for (const n of this.near(si, sj)) while (!this.remote && !this.zones.has(n.id) && !this.it.next().done) yield;
     }
     // the ruins of a site: the high zones' pieces there (each zone made when first wanted near it)
     at(si, sj) {
       if (this.far(si, sj)) return [];
+      if (this.remote) return [].concat(...(this.sites.get(si + ',' + sj) || []));
       this.run(() => this.prepped);
       for (const n of this.near(si, sj)) if (!this.zones.has(n.id)) this.zone(n);
       return [].concat(...(this.sites.get(si + ',' + sj) || []));
     }
-    covers(b) { for (const res of this.zones.values()) { const B = bbox(res.inst.boxes); if (b.x0 < B[3] + 3 && B[0] - 3 < b.x1 && b.z0 < B[5] + 3 && B[2] - 3 < b.z1) return true; } return false; }
+    // what the page needs of the work once it is all done: each site's pieces by layer, and the zones' bounds
+    pack() { return { items: [...this.sites].flatMap(([key, ls]) => ls.flatMap((l, layer) => l.map((R) => ({ key, layer, R })))), meta: { boxes: [...this.zones.values()].map((res) => bbox(res.inst.boxes)) } }; }
+    // (the work as it was done off the page's thread: its pieces stand, and whatever of the work is still done here, for
+    // those that read the routes it chose (the mid tiers), adds none)
+    install(v) {
+      if (this.finished || this.remote) return;
+      this.remote = true; this.boxes = v.meta.boxes; this.sites = new Map();
+      for (const { key, layer, R } of v.items) { R.high = true; R.layer = layer; if (!this.sites.has(key)) this.sites.set(key, [[], [], [], []]); this.sites.get(key)[layer].push(R); }
+    }
+    covers(b) { for (const B of this.boxes || [...this.zones.values()].map((res) => bbox(res.inst.boxes))) { if (b.x0 < B[3] + 3 && B[0] - 3 < b.x1 && b.z0 < B[5] + 3 && B[2] - 3 < b.z1) return true; } return false; }
   }
   // the room a placed zone keeps: its route and what is cut away round it, from its floor to over its top
   // (less the deck and out pad at the top: the joint to the way on, where the next zone's way in is)
@@ -10352,6 +10424,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   function attach(H, Z) {
     const T = H.T;
     const job = function* () {
+      // (the town is read below: made first, a slice at a time, not all at once where it is first asked for)
+      const tj = H.zones.jobs.find((j) => j.key === 'town');
+      if (tj) yield* H.zones.full(tj);
       const t0 = Date.now(), ps = places(T), LS = (T.landmarks || []).filter((L) => ps.some((p) => p.id === L.zone)), res = [], taken = LS.flatMap((L) => (L.plan || L).solids.map((q) => q.a));
       const B = new (ZT().Build)(T, PA.hashInt(T.seed, 0x711), 'hill'), r = new PA.RNG(PA.hashInt(T.seed, 0x712)), ground = ZT().groundOf(T);
       B.ruin = T.era === 'R';
@@ -11273,7 +11348,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const t0 = Date.now(), G = T.graph, ns = mids(G), ground = height, zones = new Map(), pieces = [], ways = [], H = T.harbour;
     const fo = T.fold || G.nodes.fold.at, ga = G.nodes.gauge.at, gy = sy(ga.y);
     yield 'gauge';
-    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy, era: T.era }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.iter(hj) : null;
+    const gh = gauge(T.seed, { o: [sn(ga.x), sn(ga.z)], y: gy, era: T.era }), hj = H && H.zones && H.zones.jobs.find((j) => j.key === 'hill'), hill = hj ? yield* H.zones.full(hj) : null;
     yield 'gauge';
     let cut = [];
     const gEdge0 = (p) => { const es = [edge(gh.o, gh.W, gh.D, gy, p), ...AXES.map((d) => edge(gh.o, gh.W, gh.D, gy, [gh.o[0] + d[0] * 99, gy, gh.o[1] + d[1] * 99]))], ok = es.filter((e) => !cut.some((r) => e.p[0] + e.d[0] * 3 > r[0] && e.p[0] + e.d[0] * 3 < r[2] && e.p[2] + e.d[1] * 3 > r[1] && e.p[2] + e.d[1] * 3 < r[3])); return ok.length ? roomy({ p }, ok) : es[0]; }, nf = (n) => (Math.hypot(n.in.x - fo.x, n.in.z - fo.z) < 14 ? fo : null), foldYard = [fo.x - 11, fo.z - 11, fo.x + 11, fo.z + 11], gaugeYard = [gh.o[0] - gh.W - 6, gh.o[1] - gh.D - 6, gh.o[0] + gh.W + 6, gh.o[1] + gh.D + 6];
@@ -11400,8 +11475,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     return (T.mid = { pieces, zones, gauge: g, ways, areas, ms: Date.now() - t0 });
   }
   // the job, in the harbour's lazy jobs and the region's queue (after the high tiers'); reaching wherever its zones and
-  // ways can, round each place's way in and out
-  const REACH = 110;
+  // ways can, round each place's way in and out (a zone crowded off its own ground by the high rooms can stand well
+  // off its node: seed 1013's woods, its way, 150 m)
+  const REACH = 150;
   function attach(T) {
     const H = T.harbour, G = T.graph;
     if (ZonesMid.off || !H || !H.zones || !G || !G.nodes.gauge || H.zones.jobs.some((j) => j.key === 'mid')) return null;
@@ -11665,7 +11741,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const shuffleArr = (r, a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r.next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pickW = (r, W) => { let s = 0; for (const k in W) s += W[k]; let u = r.next() * s; for (const k in W) if ((u -= W[k]) < 0) return k; return Object.keys(W)[0]; };
   // where things stand along the frame: the pier head's back, the Guard's approach, the quay's face; the quay's top
-  const AT = { pier: -186, guard: -124, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
+  const AT = { pier: -152, guard: -116, approach: 3, quay: -6, quayTop: 2.25, water: 0 };
 
   // ------------------------------------------------------------------ the Long Line
   // one leg from the pier head to the Guard's approach, straight in across a fleet moored abeam: lighters, tugs and
@@ -11721,13 +11797,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     const o = KI.build(kind, rr.int(1, 1 << 30), { L, W, deck: y, gang: [g0, g0 + gw], rails: true, round: true, sheer: 1.5, rungs }), [ox, oz] = Fr.at(sc, -dir * uc), Fo = KI.frame(ox, oz, 0, [dir * Fr.n[0], dir * Fr.n[1]]);
     const clip = (R, y0, y1) => { const ss = [Fr.s(R.x0, R.z0), Fr.s(R.x1, R.z1)], ts = [Fr.t(R.x0, R.z0), Fr.t(R.x1, R.z1)], s0 = Math.max(a, Math.min(...ss)), s1 = Math.min(b, Math.max(...ss)); return s1 - s0 > 1e-6 ? Fr.box(s0, s1, Math.min(...ts), Math.max(...ts), y0, y1) : null; };
     const fitOf = (o) => {
-      const hull = [], fit = { cells: [], props: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
+      const hull = [], fit = { cells: [], props: [], thin: [] }, low = (q) => Math.min(q.a[1], q.b[1]) <= y + 1.1, keep = [];
       for (const P of KI.bits(o, Fo)) if (P.type !== 'bits') fit.props.push(P); else for (const [L, on] of [[keep, true], [fit.props, false]]) { const parts = P.parts.filter((q) => q.k === 'pole' && low(q) === on || q.k !== 'pole' && !on); if (parts.length) L.push(Object.assign({}, P, { parts })); }
       for (const q of o.boxes) {
         if ((q.k !== 'c' && q.k !== 'x') || q.tag === 'bulwark') continue;
         const A = clip(Fo.rect(q.s0, q.s1, q.t0, q.t1), q.y0, q.y1);
         if (!A) continue;
-        if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
+        // (a post or mast thick enough to bump into is solid, as the kit builds it, and drawn only where the mask leaves
+        // it: nothing is seen that a body passes through; thinner ones are drawn as poles)
+        if (q.k === 'x' && Math.min(A[3] - A[0], A[5] - A[2]) >= 0.2) fit.thin.push({ a: A, thin: false, kind: 'post', mat: KI.cellOf(q.m || 'iron') });
+        else if (q.k === 'x') (A[1] <= y + 0.6 ? keep : fit.props).push({ type: 'bits', x: (A[0] + A[3]) / 2, y: A[1], z: (A[2] + A[5]) / 2, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, A[4] - A[1], 0], r: Math.min(A[3] - A[0], A[5] - A[2]) / 2, m: q.m || 'iron' }] });
         else if (q.tag === 'hull') { if (A[4] > 1e-6) hull.push({ a: A, kind: 'solid', role: 'hull', mat: q.m }); }
         else fit.cells.push({ a: A, v: KI.cellOf(q.m) });
       }
@@ -11773,7 +11852,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (const p of g.parts) { p.m.boxes = p.m.boxes.filter((x) => x.kind === 'thin'); p.afloat = gi; }
       const p0 = g.parts[0];
       p0.m.boxes.push(...vs.flatMap((v) => v.hull));
-      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), keep: vs.flatMap((v) => v.keep), refit: (post) => { const fs = vs.map((v) => v.refit(post)); return { cells: fs.flatMap((f) => f.fit.cells), props: fs.flatMap((f) => f.fit.props), keep: fs.flatMap((f) => f.keep) }; } };
+      p0.fleet = { cells: vs.flatMap((v) => v.fit.cells), props: vs.flatMap((v) => v.fit.props), thin: vs.flatMap((v) => v.fit.thin), keep: vs.flatMap((v) => v.keep), refit: (post) => { const fs = vs.map((v) => v.refit(post)); return { cells: fs.flatMap((f) => f.fit.cells), props: fs.flatMap((f) => f.fit.props), thin: fs.flatMap((f) => f.fit.thin), keep: fs.flatMap((f) => f.keep) }; } };
       g.vs = vs;
     });
     // ladders up every side that faces water
@@ -11939,9 +12018,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // a pontoon, a coaster), and every top a face climbs to is part of the one it rose from: a hatch coaming, a deckhouse,
   // a forecastle; up out of the sea's reach, the crane's tower and jib in Crane Basin, the floating dock's wing walls
   // in the Graving Docks. Hulls are plate to the water and dark under it, with a boot-top at the waterline and a
-  // rubbing band under the deck; decks are plate, superstructure pale with a band of windows. Masts, derricks, stays and
-  // mooring lines stand on the decks to be seen (high, or thin and off the way), and a lamp on a post marks every way
-  // out of the sea. Paint and props only: the route's boxes are as zcheck proved them.
+  // rubbing band under the deck; decks are plate, superstructure pale with a band of windows. Mooring lines run off the
+  // decks, a lantern sits at the edge of every landing, and a lamp on a post marks every way out of the sea. Paint and props only: the route's boxes are as zcheck proved them.
   const HULLS = ['black', 'plate', 'oxide', 'black', 'rust'];
   const seaKit = () => ({ objects: {}, dress() {} });
   function skin(res, place) {
@@ -11951,7 +12029,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     for (const p of parts) {
       if (p.kind === 'exit') continue;
       const prev = lanes.get(p.lane), gap = p.kind === 'move' && PA.Grammar.isGap(p.v) || p.v === 'Ro' || prev === undefined || p.role === 'meet' || p.role === 'part';
-      const v = gap ? { n: nv++, hull: HULLS[r.int(0, HULLS.length - 1)], mast: r.next() < 0.55, lit: r.next() < 0.3, parts: [] } : prev;
+      const v = gap ? { n: nv++, hull: HULLS[r.int(0, HULLS.length - 1)], parts: [] } : prev;
       v.parts.push(p); vessel.set(p.id, v); lanes.set(p.lane, v);
     }
     const climbAt = parts.findIndex((p) => p.climb), high = (p) => climbAt >= 0 && parts.indexOf(p) >= climbAt && p.kind !== 'exit' && p.m.landing.y > 9;
@@ -11984,20 +12062,21 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       else if (k === 'wreck') { b.v = C('black'); b.bands = [[-9, 0.75, C('oxide')], [y - 0.5, y, C('rust')]]; for (let g = 2; g < y - 1; g += r.range(1.5, 3)) b.bands.push([g, g + 0.25, C(r.next() < 0.5 ? 'rust' : 'oxide')]); }
       else if (k === 'floor') { b.v = C('stone'); b.bands = [[y - 0.25, y, C('soot')]]; }
     }
-    // the props: a mast on most hulls (its head out of reach), mooring lines off the ends, a lamp at every way out
+    // the props: mooring lines off the ends, a lamp at every way out, and a lantern set down at the far edge of every
+    // landing the way jumps to, so a line of lights leads on through the fog (nothing standing on a deck a body walks through)
     const props = [], pole = (a, q, rad, m) => ({ k: 'pole', a, b: q, r: rad, m });
     for (const v of new Set(vessel.values())) {
       if (v.parts.some((q) => q.afloat !== undefined || q.role === 'in')) continue;
       const p = v.parts.find((q) => q.kind === 'move' || q.role === 'rest' || q.role === 'in') || v.parts[0], L = p.m.landing, F = p.F || p.m.F, y = L.y;
       if (y > 7 || (L.s1 - L.s0) < 4) continue;
-      const side = r.sign(), t = side * ((L.w || 2) / 2 - 0.35), [x, z] = F.at(L.s1 - 1, (L.t || 0) + t);
-      if (v.mast) {
-        const h = r.range(6, 9), [bx, bz] = F.at(L.s1 - 4.5, (L.t || 0) + t * 0.2), [sx, sz] = F.at(L.s0 + 0.5, (L.t || 0) + t);
-        props.push({ type: 'bits', x, y, z, settle: false, parts: [pole([0, 0, 0], [0, h, 0], 0.09, 'iron'), pole([0, h - 1.2, 0], [bx - x, 3.2, bz - z], 0.06, 'yellow'), pole([0, h - 0.1, 0], [sx - x, 0.1, sz - z], 0.015, 'rope'), pole([0, h - 0.1, 0], [bx - x, 3.25, bz - z], 0.015, 'rope')] });
-        if (v.lit) props.push({ type: 'lamp', x, y: y + h + 0.2, z, chain: 0.1, s: 0.7, light: 'riding' });
-      }
+      const side = r.sign();
       const [mx, mz] = F.at(L.s0 + 0.3, (L.t || 0) - side * ((L.w || 2) / 2)), [wx, wz] = F.at(L.s0 + 1.5, (L.t || 0) - side * ((L.w || 2) / 2 + 2.5));
       props.push({ type: 'bits', x: mx, y, z: mz, settle: false, parts: [pole([0, -0.1, 0], [wx - mx, -y, wz - mz], 0.03, 'rope')] });
+    }
+    for (const p of parts) {
+      if (p.kind !== 'move' || !(PA.Grammar.isGap(p.v) || p.v === 'Ro') || p.m.landing.y > 12) continue;
+      const L = p.m.landing, F = p.F || p.m.F, sd = r.sign(), [x, z] = F.at(Math.max(L.s0 + 0.3, L.s1 - 0.35), (L.t || 0) + sd * Math.max(0, (L.w || 2) / 2 - 0.35));
+      props.push({ type: 'lamp', x, y: L.y, z, chain: 0, s: 1.1, light: 'riding' });
     }
     // diagonal bracing up the sides of a crane's tower (not the face the holds are on)
     for (const p of parts) {
@@ -12020,8 +12099,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       post(x, L.y, z, 3.2, 'tended', 2.2);
       // the shift bell (design §5.3): hung in an iron frame at the deck's far corner, its rope down
       const [bx, bz] = F.at(L.s1 - 1, (L.t || 0) - hw + 0.8), [ux, uz] = [F.n[0] * 0.7, F.n[1] * 0.7];
-      props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 2.6, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 2.6, uz], 0.06, 'iron'), pole([-ux, 2.6, -uz], [ux, 2.6, uz], 0.06, 'iron'),
-        { k: 'rock', a: [-0.32, 1.85, -0.32], b: [0.32, 2.55, 0.32], m: 'clay' }, pole([0, 1.9, 0], [0, 0.9, 0], 0.015, 'rope')] });
+      // (hung over a head, so it is plainly something to walk under)
+      props.push({ type: 'bits', x: bx, y: L.y, z: bz, settle: false, parts: [pole([-ux, 0, -uz], [-ux, 3.1, -uz], 0.06, 'iron'), pole([ux, 0, uz], [ux, 3.1, uz], 0.06, 'iron'), pole([-ux, 3.1, -uz], [ux, 3.1, uz], 0.06, 'iron'),
+        { k: 'rock', a: [-0.32, 2.35, -0.32], b: [0.32, 3.05, 0.32], m: 'clay' }, pole([0, 2.4, 0], [0, 1.2, 0], 0.015, 'rope')] });
     }
     for (const p of parts) if (p.fleet) props.push(...(p.fleet.sail || p.fleet).keep);
     res.props = (res.props || []).concat(props);
@@ -12039,8 +12119,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.m = m; this.opts = opts;
       this.legs = []; this.zones = {}; this.done = false; this.it = null;
     }
-    // the ways on from the Guard and their cruxes: opts.options, or the planner's draw (opts.plan(): its graph, read when
-    // first wanted), or Crane Basin and the Graving Docks; side: -1, 0 or 1 across the frame
+    // the ways on from the Guard and their cruxes: opts.options, or the middle one of the planner's draw (opts.plan(): its
+    // graph, read when first wanted), or Crane Basin straight in; side: -1, 0 or 1 across the frame
     get options() { if (!this._options) this.draw(); return this._options; }
     get cruxes() { if (!this._options) this.draw(); return this._cruxes; }
     get lineCrux() { return this.cruxes.line || ['H', 'LJ', 'Ba']; }
@@ -12052,10 +12132,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         opts = sea.map((n) => ({ place: n.place, side: SX[n.sector] * (G.mirror || 1) }));
         const c = opts.find((q) => q.side === 0), sw = c && !QUAYED.includes(c.place) && opts.find((q) => q.side && QUAYED.includes(q.place));
         if (sw) [c.place, sw.place] = [sw.place, c.place];
+        // (only the middle way is built: the opening is one straight line in from the Guard to the quay, no fork. The
+        // planner still draws three, so the rest of the island draws as it always has)
+        opts = [c || opts[(opts.length - 1) >> 1]];
         for (const n of sea) if (n.inputs && n.inputs.crux) cruxes[n.place] = n.inputs.crux;
         if (G.nodes.line && G.nodes.line.inputs && G.nodes.line.inputs.crux) cruxes.line = G.nodes.line.inputs.crux;
       }
-      this._options = opts || [{ place: 'crane', side: -this.m }, { place: 'graving', side: this.m }];
+      this._options = opts || [{ place: 'crane', side: 0 }];
       this._cruxes = Object.assign(cruxes, o.cruxes || {});
     }
     // the landmark each way on is announced by: where it stands and what it is
@@ -12070,12 +12153,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       }));
     }
     // the Ship (design §5.3; the kit's 40–60 m ship, the hero object), re-plated and fitting out: moored beyond Crane Basin's hammerhead where Crane Basin is a way
-    // beside the middle; else on the Graving Docks' floating dock (its anchor carries her); else off the Long Line
+    // beside the middle (when ways are given); else on the Graving Docks' floating dock (its anchor carries her); else off the pier
     get ship() {
       if (this._ship !== undefined) return this._ship;
       const F = this.F, cr = this.options.find((o) => o.place === 'crane' && o.side), mid = this.options.some((q) => !q.side);
       if (!cr && this.options.some((o) => o.place === 'graving')) return (this._ship = null);
-      const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: -205, t: 22 * this.m };
+      const at = cr ? { s: ANCHOR.crane.s + 4, t: cr.side * (ANCHOR.crane.t + (mid ? 10 : 0) + 15) } : { s: AT.pier - 19, t: 22 * this.m };
       const obj = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build('ship', PA.hashInt(this.seed, 0x5419), {}), bb = obj.bbox, [ox, oz] = F.at(at.s - (bb.s0 + bb.s1) / 2, at.t - (bb.t0 + bb.t1) / 2), Fo = KI.frame(ox, oz, 0, [F.a[0], F.a[1]]);
       return (this._ship = { obj, F: Fo, solids: solidsOf(obj, Fo), at });
     }
@@ -12591,28 +12674,45 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // when the region is idle); their pieces by the site of their middles
   class Lazy {
     constructor() { this.jobs = []; this.bySite = new Map(); }
-    add(key, rect, prio, gen) { const j = { key, rect, prio, gen, it: null, done: false, value: null }; j.iter = () => this.iter(j); this.jobs.push(j); return j; }
+    // (pack and install: what a job made as the page needs it, for a job done off the page's thread, zones.js Remote)
+    add(key, rect, prio, gen) {
+      const j = { key, rect, prio, gen, it: null, done: false, value: null };
+      j.iter = () => this.iter(j);
+      j.pack = () => ({ items: j.value.pieces, meta: { areas: j.value.areas || [] } });
+      j.install = (v) => { if (!j.done) this.finish(j, { pieces: v.items, areas: v.meta.areas, remote: true }); };
+      this.jobs.push(j); return j;
+    }
+    finish(j, value) {
+      j.done = true; j.value = value || { pieces: [] };
+      for (const R of j.value.pieces) R.lazy = true;
+      for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (!this.bySite.has(key)) this.bySite.set(key, []); this.bySite.get(key).push(R); }
+    }
     step(j) {
       if (j.done) return true;
       if (!j.it) j.it = j.gen();
       const s = j.it.next();
-      if (s.done) {
-        j.done = true; j.value = s.value || { pieces: [] };
-        for (const R of j.value.pieces) R.lazy = true;
-        for (const R of j.value.pieces) { const key = Math.floor((R.box.x0 + R.box.x1) / 2 / SITE) + ',' + Math.floor((R.box.z0 + R.box.z1) / 2 / SITE); if (!this.bySite.has(key)) this.bySite.set(key, []); this.bySite.get(key).push(R); }
-      }
+      if (s.done) this.finish(j, s.value); else j.label = s.value;
       return j.done;
     }
     run(j) { while (!this.step(j)); return j.value; }
-    *iter(j) { while (!this.step(j)) yield; return j.value; }
-    get(key) { const j = this.jobs.find((x) => x.key === key); return j ? this.run(j) : null; }
+    *iter(j) { while (!this.step(j)) yield j.label; return j.value; }
+    // all a job made, for the jobs that build on it (the routes, not only the pieces): a job installed from the worker
+    // has only its pieces here, so it is made again here for whoever reads the rest, its pieces not taken twice
+    *full(j) {
+      yield* this.iter(j);
+      if (!j.value.remote) return j.value;
+      if (!j.whole) { if (!j.again) j.again = j.gen(); for (;;) { if (j.whole) break; const s = j.again.next(); if (s.done) { j.whole = s.value; break; } yield s.value; } }
+      return j.whole;
+    }
+    get(key) { const j = this.jobs.find((x) => x.key === key); if (!j) return null; const it = this.full(j); for (;;) { const s = it.next(); if (s.done) return s.value; } }
     covers(b) { return this.jobs.some((j) => j.done && (j.value.areas || []).some((a) => b.x0 < a.x1 && a.x0 < b.x1 && b.z0 < a.z1 && a.z0 < b.z1)); }
     wants(si, sj) {
       const x0 = si * SITE - 2, x1 = (si + 1) * SITE + 2, z0 = sj * SITE - 2, z1 = (sj + 1) * SITE + 2;
       return this.jobs.filter((j) => !j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1)));
     }
     // (the jobs a site wants, a step at a time, for a tile's warming to yield between)
-    *ready(si, sj) { for (const j of this.wants(si, sj)) yield* this.iter(j); }
+    // (a job being done off the page's thread is waited for: 'wait' says there is nothing to do here meanwhile)
+    *ready(si, sj) { for (const j of this.wants(si, sj)) { while (!j.done && this.T && this.T.remote && this.T.remote.waits) yield 'wait'; yield* this.iter(j); } }
     at(si, sj) {
       for (const j of this.wants(si, sj)) this.run(j);
       return this.bySite.get(si + ',' + sj) || [];
@@ -12669,10 +12769,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   }
 
   // ------------------------------------------------------------------ the town
+  // (catches and faces most, kicks seldom: a kick's lip is near the most a body can reach, and the town comes early)
   const VERBS = {
-    rooftops: { H: 1.5, LJ: 1, C: 3, K: 3, F: 4 },
-    ropewalk: { H: 1.5, V: 1, K: 4, C: 3, Ba: 0.5, F: 3 },
-    chapel: { V: 1, C: 4, K: 3, F: 4, H: 1 },
+    rooftops: { H: 1.5, LJ: 1, C: 4, K: 1, F: 4 },
+    ropewalk: { H: 1.5, V: 1, K: 1.5, C: 4, Ba: 0.5, F: 3 },
+    chapel: { V: 1, C: 4, K: 1, F: 4, H: 1 },
   };
   // the ways up: each a zone fitted to its lane, clear of the ways before it and of every landmark
   function* routes(H, ps, lands, out) {
@@ -13080,7 +13181,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return { pieces, res, cave, scree: scr, fabric: fab, lands: LS, graves: yard, ms: Date.now() - t0 };
     });
     T.zoneJobs = (T.zoneJobs || []).concat(Z.jobs);
-    Z.F = F;
+    Z.F = F; Z.T = T;
     return Z;
   }
 
@@ -15963,7 +16064,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     // the Iron pier: a concrete deck on a steel frame and piles running back from the head, bollards and fenders along
     // her edges, a crane's rails down her middle; a cargo ship at her berth alongside, her bow at the head
     ironPier(AT, side) {
-      const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 24, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), sail = this.era === 'S', c = sail ? (n) => K.cellOf({ pale: 'deck', rust: 'iron' }[n] || n) : K.cellOf, a0 = s1 - 5, w = 14;
+      const F = this.F, T = this.T, K = PA.KitIron, s0 = AT.pier - 12, s1 = AT.pier, y = 2.5, P = this.piece('ironpier', (s0 + s1) / 2, 0), sail = this.era === 'S', c = sail ? (n) => K.cellOf({ pale: 'deck', rust: 'iron' }[n] || n) : K.cellOf, a0 = s1 - 5, w = 14;
       const deck = (sa, sb, ta, tb) => {
         const fl = Math.min(-4.5, F.span(sa, sb, ta, tb)[0] - 1);
         P.put(sa, sb, ta, tb, y - 0.5, y, c('pale')); P.put(sa, sb, ta, tb, y - 1, y - 0.5, c('black'));
@@ -15983,7 +16084,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const o = (PA.kitOf ? PA.kitOf(this.era) : PA.KitIron).build('ship', PA.hashInt(T.seed, 0xbe47), { L: 44 }), [ox, oz] = F.at(a0 + 1, side * (w + 0.5 + o.bbox.t1));
       this.berth = { obj: o, F: K.frame(ox, oz, 0, [F.a[0], F.a[1]]), side };
       // (the run starts back along the pier, the fleet ahead and the ship at her berth in view)
-      const [sx, sz] = F.at(s1 - 9, 0);
+      const [sx, sz] = F.at(s1 - 6, 0);
       this.start = { x: sx, z: sz, y };
     }
     // the sea's zones made (a slice at a time) and their pieces handed to the sites they stand in, once any rectangle
@@ -16100,11 +16201,12 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
             for (let u = tc - w / 2 + 0.75; u < tc + w / 2 - 0.9; u += 0.75) P.wood(s1 - 1.65, s1 - 0.85, u, u + 0.6, y + 0.9, y + 1.1, 'beam');
             const hw = w / 2 - 0.25;
             bits(P, s1 - 1.25, tc, [pole([-1, 0, -hw], [-1, 2.3, -hw], 0.05, 'wood'), pole([-1, 0, hw], [-1, 2.3, hw], 0.05, 'wood'), pole([1, 0, -hw], [1, 2.8, -hw], 0.05, 'wood'), pole([1, 0, hw], [1, 2.8, hw], 0.05, 'wood'),
-              { k: 'sheet', c: ruin ? [0.5, 1.9, 0] : [0, 2.55, 0], u: [0, 0, 1], v: ruin ? [-0.45, -0.89, 0] : [-0.97, -0.24, 0], hu: hw + 0.15, hv: ruin ? 0.7 : 1.15, t: 0.03, m: ruin ? 'cloth2' : 'cloth' }, ...Array.from({ length: ruin ? 0 : Math.floor(w) }, (_, k) => ({ k: 'box', a: [-0.4, 1.1, -hw + 0.3 + k * 0.9], b: [0.3, 1.16, -hw + 0.8 + k * 0.9], m: 'bone' }))]);
+              { k: 'sheet', c: ruin ? [0.8, 2.4, 0] : [0, 2.55, 0], u: [0, 0, 1], v: ruin ? [-0.45, -0.89, 0] : [-0.97, -0.24, 0], hu: hw + 0.15, hv: ruin ? 0.45 : 1.15, t: 0.03, m: ruin ? 'cloth2' : 'cloth' }, ...Array.from({ length: ruin ? 0 : Math.floor(w) }, (_, k) => ({ k: 'box', a: [-0.4, 1.1, -hw + 0.3 + k * 0.9], b: [0.3, 1.16, -hw + 0.8 + k * 0.9], m: 'bone' }))]);
           } else if (kind === 'nets') {
+            // (hung high, clear over a head: what hangs at a body's height must be something a body stops at)
             const hw = w / 2 - 0.3;
-            bits(P, s1 - deep / 2, tc, [pole([0, 0, -hw], [0, 2.6, -hw], 0.06, 'wood'), pole([0, 0, hw], [0, 2.6, hw], 0.06, 'wood'), pole([0, 2.5, -hw], [0, 2.5, hw], 0.02, 'rope'),
-              { k: 'sheet', c: [0, 1.75, -hw / 2], u: [0, 0, 1], v: [0.08, -1, 0], hu: hw / 2 - 0.1, hv: 0.8, t: 0.02, m: 'rope' }, { k: 'sheet', c: [0, 1.85, hw / 2], u: [0, 0, 1], v: [-0.06, -1, 0], hu: hw / 2 - 0.1, hv: 0.7, t: 0.02, m: 'rope' }]);
+            bits(P, s1 - deep / 2, tc, [pole([0, 0, -hw], [0, 3.3, -hw], 0.06, 'wood'), pole([0, 0, hw], [0, 3.3, hw], 0.06, 'wood'), pole([0, 3.2, -hw], [0, 3.2, hw], 0.02, 'rope'),
+              { k: 'sheet', c: [0, 2.75, -hw / 2], u: [0, 0, 1], v: [0.08, -1, 0], hu: hw / 2 - 0.1, hv: 0.45, t: 0.02, m: 'rope' }, { k: 'sheet', c: [0, 2.8, hw / 2], u: [0, 0, 1], v: [-0.06, -1, 0], hu: hw / 2 - 0.1, hv: 0.4, t: 0.02, m: 'rope' }]);
           } else if (kind === 'barrels') {
             for (let u = tc - w / 2 + 0.5, k = 0; u < tc + w / 2 - 1; u += 1, k++) { const sb = s0 + 0.5 + (k % 2) * 1.0; P.wood(sb, sb + 0.75, u, u + 0.75, y, y + 1, 'beam'); bits(P, sb + 0.375, u + 0.375, [pole([0, 0.25, 0], [0, 0.29, 0], 0.4, 'iron'), pole([0, 0.75, 0], [0, 0.79, 0], 0.4, 'iron')]); }
           } else if (kind === 'cart') {
@@ -18250,7 +18352,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
-  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 17;
+  const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 18;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
@@ -18520,11 +18622,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.kind = WORLDS[kind] ? kind : 'haar';
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era);
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.skip = new Set(); this.skipRev = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
       if (this.zones) for (const j of this.T.zoneJobs || []) this.zones.want(j.key, j.prio, j.iter);
+      // (opts.remote: the page's generator source; the zones are then made in a worker, zones.js Remote)
+      if (opts && opts.remote && PA.Zones && PA.Zones.Remote && !this.T.remote) this.T.remote = new PA.Zones.Remote(this.T, opts.remote, this.kind, opts.era);
       // (where the whole sea can be swum, nothing in it is the abyss)
       this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
@@ -18613,7 +18717,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       let best = null;
       for (const [px, pz] of this.ahead) {
         const d = Math.hypot(px - x, pz - z), tx = Math.floor(px / TILE), tz = Math.floor(pz / TILE);
-        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz))) best = { tx, tz, d };
+        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz)) && !this.skip.has(this.keyOf(tx, tz))) best = { tx, tz, d };
       }
       return best;
     }
@@ -18626,16 +18730,29 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (!this.settled && !this.ahead.length) this.ahead = (this.auto = this.route(x, z));
       ms = this.budget(x, z, ms);
+      const rm = this.T.remote;
+      // (what the start stands on, or is wanted this instant, is not waited for)
+      if (rm) { rm.check(); rm.hurry = ms === Infinity || !this.settled; if (this.skipRev !== rm.rev || !rm.waits) { this.skip.clear(); this.skipRev = rm.rev; } }
+      // (a tile set aside that the climber has since come near is taken up again)
+      for (const k of this.skip) { const [tx, tz] = k.split(',').map(Number); if (this.distTo(tx, tz, x, z) < 12) this.skip.delete(k); }
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
       while (now() - t0 < ms) {
         if (!this.job) {
-          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
-          if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)) && !this.skip.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
+          // (zones being made in a worker are left to it)
+          if (!w) { if (rm && rm.live) return true; if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();
-        if (r.done) { this.install(this.job, r.value); this.job = null; }
+        if (r.done) { this.install(this.job, r.value); this.job = null; if (rm) rm.hurry = ms === Infinity || !this.settled; }
+        // (the tile waits for a zone the worker has not sent yet. Within a stride or two it cannot: the zone is made here.
+        // Further off it is left until the worker next sends something, and the next tile is taken up meanwhile; what
+        // its warming had worked out is kept, so nothing is done twice)
+        else if (r.value === 'wait') {
+          if (this.distTo(this.job.tx, this.job.tz, x, z) < 12) rm.hurry = true;
+          else { this.skip.add(this.keyOf(this.job.tx, this.job.tz)); this.job = null; }
+        }
       }
       return false;
     }
@@ -18726,6 +18843,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
+
+/*GEN_END*/
+globalThis.PA.GEN = globalThis.document && document.currentScript ? document.currentScript.textContent.split('/*GEN' + '_END*/')[0] : null;
 // hands.js — the climber's two hands and arms: geometry, poses, and where each hand wants to be. The arm is a body's:
 // bones of fixed length, an elbow that folds one way, a wrist that turns and bends only so far.
 (function (root) {
@@ -26092,7 +26212,9 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
-      const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined }));
+      // (the last run's worker let go; this run's zones made in one of its own, from the page's generator source)
+      if (this.region && this.region.T.remote) this.region.T.remote.drop();
+      const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
