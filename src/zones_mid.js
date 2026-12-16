@@ -993,8 +993,9 @@
     return (T.mid = { pieces, zones, gauge: g, ways, areas, ms: Date.now() - t0 });
   }
   // the job, in the harbour's lazy jobs and the region's queue (after the high tiers'); reaching wherever its zones and
-  // ways can, round each place's way in and out
-  const REACH = 110;
+  // ways can, round each place's way in and out (a zone crowded off its own ground by the high rooms can stand well
+  // off its node: seed 1013's woods, its way, 150 m)
+  const REACH = 150;
   function attach(T) {
     const H = T.harbour, G = T.graph;
     if (ZonesMid.off || !H || !H.zones || !G || !G.nodes.gauge || H.zones.jobs.some((j) => j.key === 'mid')) return null;
