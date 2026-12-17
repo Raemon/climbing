@@ -183,7 +183,7 @@
       const P = this.pool, now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (P.plan) { if (this.T.lazy) this.adopt(P.plan); P.plan = null; }
       // (what is far behind is let go of a slice at a time too, before anything more is taken in)
-      for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.going.push(this.dropG(t));
+      for (const t of [...this.tiles.values()]) if (!t.going && this.distTo(t.tx, t.tz, x, z) > DROP) { t.going = true; this.going.push(this.dropG(t)); }
       while (this.going.length && now() - t0 < ms) if (this.going[0].next().done) this.going.shift();
       if (this.going.length) return false;
       const dist = (q) => this.distTo(q.tx, q.tz, x, z);

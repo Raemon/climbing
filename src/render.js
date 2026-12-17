@@ -991,7 +991,7 @@
     }
     *farGeo(T, step) {
       const half = T.farHalf || 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
-      for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((i & 15) === 15) yield; } }
+      for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((i & 3) === 3) yield; } }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, x = F.x0 + i * F.step, z = F.z0 + j * F.step, y = F.h[k];
@@ -1000,9 +1000,9 @@
         pos.set([x, y, z], k * 3); nrm.set([-hx / nl, up, -hz / nl], k * 3);
         // gentle slopes are earth, as the benches near the climber are; steep ones rock
         col.set([1, 1, 1], k * 3); misc.set([0, K.far, 1 - smoothstep(0.6, 1.3, Math.hypot(hx, hz)), 0.5], k * 4);
-        if (i === n - 1 && (j & 15) === 15) yield;
+        if (i === n - 1 && (j & 3) === 3) yield;
       }
-      for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); }
+      for (let j = 0; j + 1 < n; j++) { for (let i = 0; i + 1 < n; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d); } if ((j & 7) === 7) yield; }
       yield;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
