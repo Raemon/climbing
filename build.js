@@ -3,11 +3,11 @@
 const fs = require('fs'), path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 const zs = fs.readdirSync(path.join(__dirname, 'src')).filter((f) => /^zones_.+\.js$/.test(f)).sort().map((f) => f.slice(0, -3));
-const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', ...zs, 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region', 'hands', 'body', 'feel', 'rock', 'life', 'ghostlight', 'render', 'audio', 'music', 'game'];
+const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', ...zs, 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'stream', 'region', 'hands', 'body', 'feel', 'rock', 'life', 'ghostlight', 'render', 'audio', 'music', 'game'];
 // recorded sounds (src/samples): carried in the page as base64, decoded by the music (music.js) when sound starts
 const sdir = path.join(__dirname, 'src', 'samples');
 const samples = fs.existsSync(sdir) ? fs.readdirSync(sdir).filter((f) => f.endsWith('.mp3')).sort().map((f) => JSON.stringify(f.slice(0, -4)) + ':' + JSON.stringify(fs.readFileSync(path.join(sdir, f)).toString('base64'))) : [];
-// (what comes before GEN_END is the generator, pure: the page keeps its text to start a worker from, zones.js Remote)
+// (what comes before GEN_END is the generator, pure: the page keeps its text to start its workers from, stream.js)
 const GEN = "\n/*GEN_END*/\nglobalThis.PA.GEN = globalThis.document && document.currentScript ? document.currentScript.textContent.split('/*GEN' + '_END*/')[0] : null;\n";
 const js = order.map((f) => (f === 'hands' ? GEN : '') + (f === 'music' ? '(globalThis.PA || (globalThis.PA = {})).SAMPLES = {' + samples.join(',') + '};\n' : '') + src(f + '.js')).join('\n');
 if (js.includes('</script')) throw new Error('script terminator inside source');

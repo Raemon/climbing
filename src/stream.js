@@ -1,0 +1,140 @@
+// stream.js — the rock grown off the page's thread. A pool of workers, each with the run's terrain made again from the
+// page's own generator source, grows the tiles; the page only asks for them, most wanted first, and takes the finished
+// ones in. Where the terrain has zone jobs (the Haar's town, hill, mid and high places) one more worker, the planner,
+// does those and hands each one's work straight to the tile workers; a tile that needs a job not yet handed over is
+// put back ('wait') and asked for again once more of the plan has arrived. Nothing here is ever generated on the
+// page's thread: with no workers to be had the pool is not live, and the region grows its tiles itself as it used to.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+
+  // (the workers' own code: written out as text after the generator's source, so it may use nothing from this scope)
+  function workerMain() {
+    let T = null;
+    const PA = self.PA, post = (m, tr) => self.postMessage(m, tr || []);
+    const make = (d) => new (d.world === 'fells' ? PA.TerrainC : PA.TerrainD)(d.seed, d.era);
+    // a planned job's work, as it comes in parts from the planner
+    function plan(port) {
+      const parts = new Map();
+      port.onmessage = (e) => {
+        const m = e.data;
+        try {
+          if (m.done) T.remote.waits = false;
+          else {
+            const got = parts.get(m.key) || { items: [] };
+            parts.set(m.key, got);
+            for (const x of m.items) got.items.push(x);
+            if (!m.last) return;
+            parts.delete(m.key);
+            const j = (T.zoneJobs || []).find((x) => x.key === m.key);
+            if (j) j.install({ items: got.items, meta: m.meta });
+            // (tiles grown here before this job's pieces were known, over ground it has pieces on, are grown again)
+            if (T.stale && T.stale.length) post({ stale: T.stale.splice(0).map((R) => [R.box.x0, R.box.z0, R.box.x1, R.box.z1]) });
+          }
+          post({ installed: true });
+        } catch (err) { post({ fail: String((err && err.stack) || err) }); }
+      };
+    }
+    self.onmessage = (e) => {
+      const d = e.data;
+      try {
+        if (d.init && d.role === 'plan') {
+          T = make(d);
+          for (const m of PA.Zones.pack(T)) if (!m.tick) for (const p of e.ports) p.postMessage(m);
+          for (const p of e.ports) p.postMessage({ done: true });
+          post({ planDone: true });
+        } else if (d.init) {
+          T = make(d);
+          T.remote = { waits: !!e.ports.length };
+          if (e.ports.length) plan(e.ports[0]);
+          post({ ready: true });
+        } else if (d.nowait) { T.remote.waits = false; post({ installed: true }); }
+        else if (d.tile) {
+          const it = T.tile(d.tile[0], d.tile[1]);
+          for (;;) {
+            const r = it.next();
+            if (r.done) { const t = r.value, m = t.mesh; post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer]); break; }
+            if (r.value === 'wait') { post({ id: d.id, wait: true }); break; }
+          }
+        }
+      } catch (err) { post({ id: d.id, fail: String((err && err.stack) || err) }); }
+    };
+  }
+
+  class Pool {
+    // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores)
+    constructor(T, src, world, era, n) {
+      this.live = false; this.ws = []; this.planner = null; this.url = null;
+      // tiles come (key, tile); keys put back until more of the plan arrives; keys the workers could not grow; keys
+      // had from a worker; keys of those to be grown again; keys being grown now
+      this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
+      if (!src || !root.Worker || !root.Blob || !root.URL) return;
+      const plans = (T.zoneJobs || []).some((j) => j.pack) && !!root.MessageChannel;
+      const cores = (root.navigator && root.navigator.hardwareConcurrency) || 4;
+      n = n || Math.max(1, Math.min(3, cores - (plans ? 2 : 1)));
+      try {
+        this.url = root.URL.createObjectURL(new root.Blob([src, '\n;(' + workerMain.toString() + ')();'], { type: 'text/javascript' }));
+        const init = { init: true, seed: T.seed, world, era }, ports = [];
+        for (let i = 0; i < n; i++) {
+          const w = { w: new root.Worker(this.url), ready: false, key: null };
+          w.w.onmessage = (e) => this.take(w, e.data);
+          w.w.onerror = () => this.drop();
+          const ch = plans ? new root.MessageChannel() : null;
+          if (ch) ports.push(ch.port1);
+          w.w.postMessage(Object.assign({ role: 'tile' }, init), ch ? [ch.port2] : []);
+          this.ws.push(w);
+        }
+        if (plans) {
+          this.planner = new root.Worker(this.url);
+          this.planner.onmessage = (e) => { if (e.data.fail) this.unplanned(e.data.fail); };
+          this.planner.onerror = () => this.unplanned('the planner stopped');
+          this.planner.postMessage(Object.assign({ role: 'plan' }, init), ports);
+        }
+        this.live = true;
+      } catch (err) { this.drop(); }
+    }
+    // (with no planner the tile workers do the zone jobs their tiles need themselves)
+    unplanned(why) {
+      if (root.console) root.console.warn('onsight: planner lost: ' + why);
+      if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } this.planner = null; }
+      for (const w of this.ws) w.w.postMessage({ nowait: true });
+    }
+    take(w, m) {
+      if (!this.live) return;
+      if (m.ready) { w.ready = true; return; }
+      if (m.installed) { this.blocked.clear(); return; }
+      if (m.stale) {
+        const TILE = PA.Terrain.TILE;
+        for (const [x0, z0, x1, z1] of m.stale) for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) if (this.had.has(tx + ',' + tz)) this.redo.add(tx + ',' + tz);
+        return;
+      }
+      if (m.id === undefined) { if (m.fail) { if (root.console) root.console.warn('onsight: tile worker lost: ' + m.fail); this.drop(); } return; }
+      w.key = null; this.flying.delete(m.id);
+      if (m.fail) { if (root.console) root.console.warn('onsight: tile ' + m.id + ' not grown off the page: ' + m.fail); this.failed.add(m.id); }
+      else if (m.wait) this.blocked.add(m.id);
+      else { this.had.add(m.id); this.results.push({ key: m.id, t: m.tile }); }
+    }
+    // hand the idle workers the most wanted tiles (want: [{ key, tx, tz }], most wanted first) not being grown already
+    ask(want) {
+      if (!this.live) return;
+      let i = 0;
+      for (const w of this.ws) {
+        if (!w.ready || w.key) continue;
+        while (i < want.length && (this.flying.has(want[i].key) || this.blocked.has(want[i].key) || this.failed.has(want[i].key))) i++;
+        if (i >= want.length) return;
+        const q = want[i++];
+        w.key = q.key; this.flying.add(q.key); this.redo.delete(q.key);
+        w.w.postMessage({ tile: [q.tx, q.tz], id: q.key });
+      }
+    }
+    forget(key) { this.had.delete(key); this.redo.delete(key); }
+    drop() {
+      this.live = false; this.results.length = 0; this.flying.clear();
+      for (const w of this.ws) { try { w.w.terminate(); } catch (err) { /* gone already */ } }
+      if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } }
+      this.ws = []; this.planner = null;
+      if (this.url) { root.URL.revokeObjectURL(this.url); this.url = null; }
+    }
+  }
+  PA.Stream = { Pool, workerMain };
+})(typeof globalThis !== 'undefined' ? globalThis : this);

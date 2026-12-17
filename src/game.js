@@ -109,8 +109,8 @@
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
       this.R.reset();
-      // (the last run's worker let go; this run's zones made in one of its own, from the page's generator source)
-      if (this.region && this.region.T.remote) this.region.T.remote.drop();
+      // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
+      if (this.region && this.region.pool) this.region.pool.drop();
       const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
@@ -612,7 +612,10 @@
 
     advance(dt) {
       this.clock += dt;
-      const st = this.state, sim = (st === 'play' || st === 'dead' || st === 'won') && this.region.settled;
+      const st = this.state, pp = this.player.pos;
+      // (the climber waits where the ground under them, or a stride on, has not come yet: nothing else stops)
+      const sim = (st === 'play' || st === 'dead' || st === 'won') && this.region.settled && this.region.standing(pp.x, pp.z);
+      this.heldT = st === 'play' && this.region.settled && !sim ? (this.heldT || 0) + dt : 0;
       if (sim) {
         this.acc += dt; let n = 0;
         while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; }
@@ -632,7 +635,9 @@
         // (the tiles under the way on ahead first)
         const H = this.region.T.harbour;
         if (H && H.ahead && (this.frameN = (this.frameN || 0) + 1) % 15 === 0) this.region.lookAhead(H.ahead(p.x, p.z));
-        this.region.update(p.x, p.z, !this.region.settled ? 60 : near ? 24 : st === 'title' ? 10 : 5);
+        // (with the workers growing the rock, this is only what taking finished tiles in may cost a frame)
+        const piped = this.region.pool && this.region.pool.live;
+        this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5);
         if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
         if (this.region.settle()) this.placeAtStart();
@@ -805,7 +810,8 @@
       // fades
       const fr = this.fadeRate || 1;
       // the mountain is kept dark until the ground at the start has grown, then comes up out of it
-      const to = this.region.settled ? this.fadeTo : Math.max(this.fadeTo, 1);
+      // (waiting on ground that has not come yet: the view dims a little after a moment, so the wait reads as one)
+      const to = !this.region.settled ? Math.max(this.fadeTo, 1) : Math.max(this.fadeTo, this.heldT > 0.3 ? 0.45 : 0);
       this.fade += clamp(to - this.fade, -fr * dt, fr * dt);
       let fade = this.fade, fadeCol = this.fadeCol;
       if (pl.mode === 'dead') {

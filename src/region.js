@@ -1,5 +1,7 @@
 // region.js — the mountain as it is loaded: one shared world holding the tiles of voxel rock around the climber.
-// Tiles are grown (a little each frame) as the climber nears them and let go of once well behind. Pure.
+// Tiles are asked of the workers (stream.js) as the climber nears them, taken into the world a slice a frame as they
+// come, and let go of once well behind; the page's thread grows none itself. With no workers (tests, tools, or
+// update() told to finish before it returns) they are grown here instead, a little each call. Pure.
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -19,13 +21,13 @@
       this.kind = WORLDS[kind] ? kind : 'haar';
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era);
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.skip = new Set(); this.skipRev = 0; this.stale = new Set();
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
       if (this.zones) for (const j of this.T.zoneJobs || []) this.zones.want(j.key, j.prio, j.iter);
-      // (opts.remote: the page's generator source; the zones are then made in a worker, zones.js Remote)
-      if (opts && opts.remote && PA.Zones && PA.Zones.Remote && !this.T.remote) this.T.remote = new PA.Zones.Remote(this.T, opts.remote, this.kind, opts.era);
+      // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js)
+      this.pool = opts && opts.remote && PA.Stream ? new PA.Stream.Pool(this.T, opts.remote, this.kind, opts.era) : null;
       // (where the whole sea can be swum, nothing in it is the abyss)
       this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
@@ -114,24 +116,23 @@
       let best = null;
       for (const [px, pz] of this.ahead) {
         const d = Math.hypot(px - x, pz - z), tx = Math.floor(px / TILE), tz = Math.floor(pz / TILE);
-        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz)) && !this.skip.has(this.keyOf(tx, tz))) best = { tx, tz, d };
+        if (d < reach && (!best || d < best.d) && !this.tiles.has(this.keyOf(tx, tz))) best = { tx, tz, d };
       }
       return best;
     }
     budget(x, z, ms) { return Math.max(ms, this.aheadTile(x, z, HASTE) ? 16 : this.zoneAt && this.zoneAt(x, z) ? 8 : 0); }
 
-    pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!this.job); }
+    pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!(this.job || this.taking)); }
 
-    // keep the tiles around (x, z) standing; grow for up to ms milliseconds. Returns true when nothing is left to grow.
+    // whether the ground the climber stands on (and any within a stride of them) is there: until it is, they wait
+    standing(x, z) { return !(this.pool && this.pool.live) || !this.wanted(x, z, 1.5).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))); }
+
+    // keep the tiles around (x, z) standing; work for up to ms milliseconds. Returns true when nothing is left to do.
     update(x, z, ms, reach) {
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (!this.settled && !this.ahead.length) this.ahead = (this.auto = this.route(x, z));
+      if (this.pool && this.pool.live && ms !== Infinity) return this.stream(x, z, ms, reach);
       ms = this.budget(x, z, ms);
-      const rm = this.T.remote;
-      // (what the start stands on, or is wanted this instant, is not waited for)
-      if (rm) { rm.check(); rm.hurry = ms === Infinity || !this.settled; if (this.skipRev !== rm.rev || !rm.waits) { this.skip.clear(); this.skipRev = rm.rev; } }
-      // (a tile set aside that the climber has since come near is taken up again)
-      for (const k of this.skip) { const [tx, tz] = k.split(',').map(Number); if (this.distTo(tx, tz, x, z) < 12) this.skip.delete(k); }
       // (tiles grown over sites a zone job had not yet given its pieces to, zones_town.js Lazy: grown again, once the
       // climber is clear of them)
       if (this.T.stale && this.T.stale.length) {
@@ -142,27 +143,60 @@
       for (const t of this.stale) if (!t.alive || this.distTo(t.tx, t.tz, x, z) >= 12) { this.stale.delete(t); this.drop(t); }
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
+      // (a tile half taken in from the workers is finished first)
+      if (this.taking) { while (!this.taking.it.next().done); this.taking = null; }
       while (now() - t0 < ms) {
         if (!this.job) {
-          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)) && !this.skip.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
-          // (zones being made in a worker are left to it)
-          if (!w) { if (rm && rm.live) return true; if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
+          const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
+          if (!w) { if (this.zones && this.zones.busy() && ms !== Infinity) { this.zones.step(ms - (now() - t0)); continue; } return !(this.zones && this.zones.busy()); }
           this.job = { tx: w.tx, tz: w.tz, it: this.T.tile(w.tx, w.tz) };
         }
         const r = this.job.it.next();
-        if (r.done) { this.install(this.job, r.value); if (this.job.stale) this.stale.add(this.tiles.get(this.keyOf(this.job.tx, this.job.tz))); this.job = null; if (rm) rm.hurry = ms === Infinity || !this.settled; }
-        // (the tile waits for a zone the worker has not sent yet. Within a stride or two it cannot: the zone is made here.
-        // Further off it is left until the worker next sends something, and the next tile is taken up meanwhile; what
-        // its warming had worked out is kept, so nothing is done twice)
-        else if (r.value === 'wait') {
-          if (this.distTo(this.job.tx, this.job.tz, x, z) < 12) rm.hurry = true;
-          else { this.skip.add(this.keyOf(this.job.tx, this.job.tz)); this.job = null; }
-        }
+        if (r.done) { this.install(r.value); if (this.job.stale) this.stale.add(this.tiles.get(this.keyOf(this.job.tx, this.job.tz))); this.job = null; }
       }
       return false;
     }
 
-    install(job, t) {
+    // The same with the workers growing the tiles: ask for what is wanted, most wanted first (what is within a stride
+    // or two, then what lies under the way on, then the rest by how near), and take what has come into the world, the
+    // nearest first, for up to ms milliseconds.
+    stream(x, z, ms, reach) {
+      const P = this.pool, now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
+      for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
+      const dist = (q) => this.distTo(q.tx, q.tz, x, z);
+      for (const r of P.results.splice(0)) { const [tx, tz] = r.key.split(',').map(Number); this.inbox.push({ key: r.key, tx, tz, t: r.t }); }
+      // (what came for ground since left behind is let go of)
+      this.inbox = this.inbox.filter((q) => dist(q) <= DROP || (P.forget(q.key), false));
+      const coming = new Set(this.inbox.map((q) => q.key));
+      if (this.taking) coming.add(this.taking.key);
+      const under = new Set(this.ahead.map(([px, pz]) => this.keyOf(Math.floor(px / TILE), Math.floor(pz / TILE))));
+      const want = this.wanted(x, z, reach).map((w) => Object.assign(w, { key: this.keyOf(w.tx, w.tz) }));
+      // (a tile to be grown again is wanted like any other, after those not there at all)
+      const ask = want.filter((w) => !coming.has(w.key) && !P.failed.has(w.key) && (!this.tiles.has(w.key) || P.redo.has(w.key)))
+        .map((w) => Object.assign(w, { p: this.tiles.has(w.key) ? 1000 + w.d : w.d < 8 ? w.d : under.has(w.key) ? 8 + w.d * 0.25 : 20 + w.d }))
+        .sort((a, b) => a.p - b.p);
+      P.ask(ask);
+      // (a tile the workers could not grow is grown here, as it would have been without them)
+      const lost = want.find((w) => P.failed.has(w.key) && !this.tiles.has(w.key));
+      if (lost) { const it = this.T.tile(lost.tx, lost.tz); for (;;) { const r = it.next(); if (r.done) { this.install(r.value); break; } } }
+      do {
+        if (!this.taking) {
+          this.inbox.sort((a, b) => dist(a) - dist(b));
+          // (one grown again takes the place of the one standing, all at once, and only while the climber is clear of it)
+          const i = this.inbox.findIndex((q) => !this.tiles.has(q.key) || dist(q) >= 12);
+          if (i < 0) break;
+          const q = this.inbox.splice(i, 1)[0], old = this.tiles.get(q.key);
+          if (old) { this.drop(old, true); this.install(q.t); continue; }
+          this.taking = { key: q.key, it: this.installG(q.t) };
+        }
+        if (this.taking.it.next().done) this.taking = null;
+      } while (now() - t0 < ms);
+      return !ask.length && !this.inbox.length && !this.taking;
+    }
+
+    install(t) { const it = this.installG(t); while (!it.next().done); }
+    // (a slice at a time: the boxes, then their ledges a few at a time, then the seams and what stands on the ground)
+    *installG(t) {
       const W = this.world, T = this.T;
       const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, cy = (t.y0 + t.y1) / 2;
       const c = {
@@ -171,17 +205,22 @@
         boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: t.hints || [], lamp: null, ruins: t.ruins || [],
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
+      let n = 0;
       for (const s of t.boxes) {
         const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge, slab: s.slab });
         b.chunk = c; c.boxes.push(b);
+        if (!(++n & 255)) yield;
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
       for (const e of t.extras || []) {
         const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, mat: e.mat });
         b.chunk = c; b.extra = true; c.boxes.push(b);
       }
-      W.addLedges(c.boxes);
+      yield;
+      // (a box given its ledges meanwhile, by a neighbour's coming or going, is not given them twice)
+      for (let i = 0; i < c.boxes.length; i += 48) { W.addLedges(c.boxes.slice(i, i + 48).filter((b) => !b.ledges)); yield; }
       W.reledge(this.seam(c).filter((b) => b.chunk !== c));
+      yield;
       for (const p of c.props) if (p.settle) this.settleProp(p);
       // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
       for (const m of this.signals) for (const p of m.props) {
@@ -219,8 +258,10 @@
       return [...out];
     }
 
-    drop(c) {
+    // (again: one grown again is about to take its place)
+    drop(c, again) {
       if (!c.alive) return;
+      if (this.pool && !again) this.pool.forget(c.key);
       const W = this.world;
       c.alive = false;
       W.removeBoxes(c.boxes);

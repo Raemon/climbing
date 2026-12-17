@@ -432,7 +432,7 @@
   // when the region is idle); their pieces by the site of their middles
   class Lazy {
     constructor() { this.jobs = []; this.bySite = new Map(); }
-    // (pack and install: what a job made as the page needs it, for a job done off the page's thread, zones.js Remote)
+    // (pack and install: what a job made as the page needs it, for a job done by the planner, stream.js)
     add(key, rect, prio, gen) {
       const j = { key, rect, prio, gen, it: null, done: false, value: null };
       j.iter = () => this.iter(j);

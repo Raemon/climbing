@@ -1,5 +1,5 @@
 'use strict';
-// The zones made off the page's thread (zones.js pack / Remote): every zone job run to its end on one terrain, its work
+// The zones made off the page's thread (zones.js pack, as the planner and the tile workers of stream.js use it): every zone job run to its end on one terrain, its work
 // packed, cloned as a message to the page would be, and installed on another terrain of the same seed; tiles grown on
 // that one (in the town, on the hill, in the mid tiers and at a high place) are the same as on a terrain that made its
 // zones itself. A tile's warming waits ('wait') while a live remote has not delivered, and goes on once it has. And in a
