@@ -1005,6 +1005,10 @@
     const rect = { x0: Math.min(...rs.map((q) => q.x0)), x1: Math.max(...rs.map((q) => q.x1)), z0: Math.min(...rs.map((q) => q.z0)), z1: Math.max(...rs.map((q) => q.z1)) };
     const j = H.zones.add('mid', rect, 3, () => build(T));
     j.hit = (x0, z0, x1, z1) => rs.some((q) => q.x0 < x1 && x0 < q.x1 && q.z0 < z1 && z0 < q.z1);
+    // (while the job is being done by the planner, stream.js, only ground this near its places is kept waiting for it:
+    // further out a tile is grown without, and grown again if the job turns out to have put something there)
+    const NEAR = REACH - 60;
+    j.near = (x0, z0, x1, z1) => rs.some((q) => q.x0 + NEAR < x1 && x0 < q.x1 - NEAR && q.z0 + NEAR < z1 && z0 < q.z1 - NEAR);
     T.zoneJobs = (T.zoneJobs || []).concat([j]);
     return j;
   }

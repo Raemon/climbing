@@ -22,7 +22,8 @@
   const SPREAD = [0, 55, 55, 55, 70, 60, 50], HL = 18, HW = 10;
 
   class TerrainD extends TerrainC {
-    constructor(seed, era) {
+    // (opts.lazy: the landmarks left for adopt() to bring, worked out off the page's thread: stream.js)
+    constructor(seed, era, opts) {
       TerrainD.ERA = era || null;
       super(seed);
       TerrainD.ERA = null;
@@ -32,10 +33,21 @@
       this.cloud = { lo: c - 12, hi: c + 1.5, y: c - 5 };
       this.benches = this.findBenches();
       this.graph = PA.HaarGraph ? PA.HaarGraph.plan(seed, PA.HaarGraph.facts(this)) : null;
-      this.landmarks = this.lands();
+      this.lazy = !!(opts && opts.lazy);
+      this.landmarks = this.lazy ? [] : this.lands();
       if (PA.ZonesMid && this.graph) PA.ZonesMid.attach(this);
     }
 
+    // the landmarks and the tower as a worker's terrain of the same seed made them (plan(): what it hands over), or
+    // with none to be had, made here after all
+    plan() { const t = PA.Tower ? PA.Tower.of(this) : null; return { landmarks: this.landmarks, tower: t && { era: t.era, seed: t.seed, x: t.x, y: t.y, z: t.z, top: t.top, gate: t.gate, foot: t.foot, boxes: t.boxes, props: t.props } }; }
+    adopt(plan) {
+      if (!this.lazy) return;
+      this.lazy = false;
+      if (!plan) { this.landmarks = this.lands(); return; }
+      this.landmarks = plan.landmarks;
+      if (plan.tower && PA.Tower) this._tower = Object.assign(Object.create(PA.Tower.prototype), plan.tower);
+    }
     // where the tower stands: on the summit, raised on its plinth to the top lip where the summit falls short of it
     get towerAt() { const S = this.summit; return { x: S.x, y: Math.max(S.y, this.lips[this.lips.length - 1]), z: S.z }; }
     // the run's era: rolled from the seed, or as asked

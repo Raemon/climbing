@@ -19,13 +19,14 @@
     constructor(seed, kind, opts) {
       this.seed = seed >>> 0;
       this.kind = WORLDS[kind] ? kind : 'haar';
-      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era);
+      // (with workers to be had, the terrain here leaves its landmarks and tower for one of them to bring: adopt())
+      const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
+      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy });
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
-      if (this.zones) for (const j of this.T.zoneJobs || []) this.zones.want(j.key, j.prio, j.iter);
       // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js)
       this.pool = opts && opts.remote && PA.Stream ? new PA.Stream.Pool(this.T, opts.remote, this.kind, opts.era) : null;
       // (where the whole sea can be swum, nothing in it is the abyss)
@@ -44,6 +45,19 @@
         boxes: [], props: T.ruins ? T.ruins.plan(m).signals : [], pieces: [], lanterns: [], hints: [], gates: [], lamp: null,
         bounds: { x0: m.x - 12, x1: m.x + 12, z0: m.z - 12, z1: m.z + 12, y0: m.y - 5, y1: m.y + 25 }, origin: { x: m.x, y: m.y, z: m.z },
       }));
+      this.lands = []; this.signals = this.marks.slice(); this.tower = null;
+      this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
+      this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
+      if (!T.lazy) this.adopt();
+      else if (!(this.pool && this.pool.live)) this.adopt(null);
+    }
+
+    // The landmarks and the tower, once the terrain has them (at once, or brought by a worker: plan): their fires, lamps
+    // and smoke kept burning from then on, and the tower streamed by height. (fresh: for the renderer to take up)
+    adopt(plan) {
+      const T = this.T;
+      if (T.adopt && plan !== undefined) T.adopt(plan);
+      if (this.zones) for (const j of T.zoneJobs || []) this.zones.want(j.key, j.prio, j.iter);
       // the landmarks' fires, lamps and smoke, the same
       const LIT = { fire: (g) => ({ type: 'beacon', x: g.x, y: g.y, z: g.z, s: g.s, h: 40 }) };
       this.lands = (T.landmarks || []).map((L, n) => ({
@@ -53,17 +67,19 @@
         bounds: { x0: L.x - 24, x1: L.x + 24, z0: L.z - 24, z1: L.z + 24, y0: L.y - 5, y1: L.top + 10 }, origin: { x: L.x, y: L.y, z: L.z },
       }));
       this.signals = [...this.marks, ...this.lands];
+      // (a run already begun: they are raised now)
+      if (this.begun) for (const c of this.lands) { this.chunks.push(c); this.log.push({ raised: c }); }
       // the tower on the summit (tower.js): streamed by height; the climb is won at its top, and the fire burns at its foot
       this.tower = PA.TowerStreamer && this.kind === 'haar' ? new PA.TowerStreamer(this) : null;
-      if (this.tower) { const f = this.tower.foot; this.beacon.lamp = { x: f.x, y: f.y + 2.2, z: f.z }; }
-      this.spawn = { x: st.x, y: 0, z: st.z, yaw: Math.atan2(-(S.x - st.x), -(S.z - st.z)) };
-      this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
+      if (this.tower) { const f = this.tower.foot; this.beacon.lamp = { x: f.x, y: f.y + 2.2, z: f.z }; this.beacon.dirty = true; }
+      this.fresh = true;
     }
 
     // load the ground around the start (all: everything in reach, as tests want; later: nothing yet, so the page can
     // draw at once, and the start is settled by settle() once its ground has grown)
     begin(all, later) {
       const sp = this.spawn;
+      this.begun = true;
       this.chunks.push(this.beacon); this.log.push({ raised: this.beacon });
       for (const c of this.signals) { this.chunks.push(c); this.log.push({ raised: c }); }
       if (later) { sp.y = this.T.height(sp.x, sp.z) + 0.02; this.settled = false; return this.here; }
@@ -74,7 +90,7 @@
     // once the ground around the start stands, stand the start on it. True when that has just happened.
     settle() {
       const sp = this.spawn;
-      if (this.settled || this.pending(sp.x, sp.z, NEAR) || this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
+      if (this.settled || this.T.lazy || this.pending(sp.x, sp.z, NEAR) || this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
       if (this.ahead === this.auto) this.ahead = [];
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
@@ -132,6 +148,8 @@
       const now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (!this.settled && !this.ahead.length) this.ahead = (this.auto = this.route(x, z));
       if (this.pool && this.pool.live && ms !== Infinity) return this.stream(x, z, ms, reach);
+      // (the workers lost, or told to finish here, before one brought the landmarks: made here after all)
+      if (this.T.lazy) this.adopt(null);
       ms = this.budget(x, z, ms);
       // (tiles grown over sites a zone job had not yet given its pieces to, zones_town.js Lazy: grown again, once the
       // climber is clear of them)
@@ -143,7 +161,8 @@
       for (const t of this.stale) if (!t.alive || this.distTo(t.tx, t.tz, x, z) >= 12) { this.stale.delete(t); this.drop(t); }
       // let go of what is far behind
       for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
-      // (a tile half taken in from the workers is finished first)
+      // (a tile half taken in from the workers, or half let go of, is finished first)
+      for (const it of this.going.splice(0)) while (!it.next().done);
       if (this.taking) { while (!this.taking.it.next().done); this.taking = null; }
       while (now() - t0 < ms) {
         if (!this.job) {
@@ -162,7 +181,11 @@
     // nearest first, for up to ms milliseconds.
     stream(x, z, ms, reach) {
       const P = this.pool, now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
-      for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.drop(t);
+      if (P.plan) { if (this.T.lazy) this.adopt(P.plan); P.plan = null; }
+      // (what is far behind is let go of a slice at a time too, before anything more is taken in)
+      for (const t of [...this.tiles.values()]) if (this.distTo(t.tx, t.tz, x, z) > DROP) this.going.push(this.dropG(t));
+      while (this.going.length && now() - t0 < ms) if (this.going[0].next().done) this.going.shift();
+      if (this.going.length) return false;
       const dist = (q) => this.distTo(q.tx, q.tz, x, z);
       for (const r of P.results.splice(0)) { const [tx, tz] = r.key.split(',').map(Number); this.inbox.push({ key: r.key, tx, tz, t: r.t }); }
       // (what came for ground since left behind is let go of)
@@ -218,9 +241,9 @@
       }
       yield;
       // (a box given its ledges meanwhile, by a neighbour's coming or going, is not given them twice)
-      for (let i = 0; i < c.boxes.length; i += 48) { W.addLedges(c.boxes.slice(i, i + 48).filter((b) => !b.ledges)); yield; }
-      W.reledge(this.seam(c).filter((b) => b.chunk !== c));
-      yield;
+      for (let i = 0; i < c.boxes.length; i += 16) { W.addLedges(c.boxes.slice(i, i + 16).filter((b) => !b.ledges)); yield; }
+      const seam = this.seam(c).filter((b) => b.chunk !== c);
+      for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
       for (const p of c.props) if (p.settle) this.settleProp(p);
       // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
       for (const m of this.signals) for (const p of m.props) {
@@ -271,6 +294,23 @@
       this.chunks = this.chunks.filter((x) => x !== c);
       this.gatherHints();
       this.log.push({ dropped: c });
+    }
+
+    // the same a slice at a time: out of the tiles at once (so it may be asked for again), its boxes taken out of the
+    // world a few hundred a slice, then the seams; the world's list of boxes is tidied once every few tiles
+    *dropG(c) {
+      if (!c.alive) return;
+      const W = this.world;
+      c.alive = false;
+      if (this.pool) this.pool.forget(c.key);
+      this.tiles.delete(c.key);
+      this.chunks = this.chunks.filter((x) => x !== c);
+      this.gatherHints();
+      this.log.push({ dropped: c });
+      for (let i = 0; i < c.boxes.length; i += 256) { W.removeBoxes(c.boxes.slice(i, i + 256)); yield; }
+      const seam = this.seam(c);
+      for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
+      if (++this.dead >= 6) { this.dead = 0; yield; W.compact(); }
     }
 
     // the hints of every tile standing, for whoever is passing

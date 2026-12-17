@@ -469,7 +469,8 @@
     covers(b) { return this.jobs.some((j) => j.done && (j.value.areas || []).some((a) => b.x0 < a.x1 && a.x0 < b.x1 && b.z0 < a.z1 && a.z0 < b.z1)); }
     wants(si, sj) {
       const x0 = si * SITE - 2, x1 = (si + 1) * SITE + 2, z0 = sj * SITE - 2, z1 = (sj + 1) * SITE + 2;
-      return this.jobs.filter((j) => !j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1)));
+      const waits = !!(this.T && this.T.remote && this.T.remote.waits);
+      return this.jobs.filter((j) => !j.done && j.rect.x0 < x1 && x0 < j.rect.x1 && j.rect.z0 < z1 && z0 < j.rect.z1 && (!j.hit || j.hit(x0, z0, x1, z1)) && !(waits && j.near && !j.near(x0, z0, x1, z1)));
     }
     // (the jobs a site wants, a step at a time, for a tile's warming to yield between)
     // (a job being done off the page's thread is waited for: 'wait' says there is nothing to do here meanwhile)

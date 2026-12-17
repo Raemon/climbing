@@ -47,13 +47,21 @@
           T = make(d);
           T.remote = { waits: !!e.ports.length };
           if (e.ports.length) plan(e.ports[0]);
+          // (the first of them hands the page what its own terrain left for it to bring: the landmarks and the tower)
+          if (d.plan && T.plan) post({ plan: T.plan() });
           post({ ready: true });
         } else if (d.nowait) { T.remote.waits = false; post({ installed: true }); }
         else if (d.tile) {
           const it = T.tile(d.tile[0], d.tile[1]);
           for (;;) {
             const r = it.next();
-            if (r.done) { const t = r.value, m = t.mesh; post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer]); break; }
+            if (r.done) {
+              const t = r.value, m = t.mesh;
+              // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
+              if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
+              post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer].concat(m.bevel ? [m.bevel.buffer] : []));
+              break;
+            }
             if (r.value === 'wait') { post({ id: d.id, wait: true }); break; }
           }
         }
@@ -64,7 +72,7 @@
   class Pool {
     // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores)
     constructor(T, src, world, era, n) {
-      this.live = false; this.ws = []; this.planner = null; this.url = null;
+      this.live = false; this.ws = []; this.planner = null; this.url = null; this.plan = null;
       // tiles come (key, tile); keys put back until more of the plan arrives; keys the workers could not grow; keys
       // had from a worker; keys of those to be grown again; keys being grown now
       this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
@@ -81,7 +89,7 @@
           w.w.onerror = () => this.drop();
           const ch = plans ? new root.MessageChannel() : null;
           if (ch) ports.push(ch.port1);
-          w.w.postMessage(Object.assign({ role: 'tile' }, init), ch ? [ch.port2] : []);
+          w.w.postMessage(Object.assign({ role: 'tile', plan: i === 0 && !!T.lazy }, init), ch ? [ch.port2] : []);
           this.ws.push(w);
         }
         if (plans) {
@@ -101,6 +109,7 @@
     }
     take(w, m) {
       if (!this.live) return;
+      if (m.plan) { this.plan = m.plan; return; }
       if (m.ready) { w.ready = true; return; }
       if (m.installed) { this.blocked.clear(); return; }
       if (m.stale) {

@@ -974,10 +974,11 @@
       this.T = T;
       if ((T.era || null) !== MERA) { MERA = T.era || null; MC = null; }
       PA.Rock.placeMountain(this.U, T);
-      const it = this.farGeo(T, 8);
+      // (roughly at once, then finer and finer a little each frame: tickFar)
+      const it = this.farGeo(T, 16);
       let r; while (!(r = it.next()).done);
       this.farMesh(r.value);
-      this.farJob = this.farGeo(T, 4);
+      this.farJob = this.farGeo(T, 8); this.farNext = [4];
     }
     // carry on with the fine far mountain for up to ms milliseconds; swap it in when done
     tickFar(ms) {
@@ -985,12 +986,12 @@
       const t0 = performance.now();
       while (performance.now() - t0 < ms) {
         const r = this.farJob.next();
-        if (r.done) { const old = this.far.geometry; this.far.geometry = r.value; old.dispose(); this.farJob = null; return; }
+        if (r.done) { const old = this.far.geometry; this.far.geometry = r.value; old.dispose(); this.farJob = this.farNext && this.farNext.length ? this.farGeo(this.T, this.farNext.shift()) : null; return; }
       }
     }
     *farGeo(T, step) {
       const half = T.farHalf || 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
-      for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((j & 3) === 3) yield; }
+      for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((i & 15) === 15) yield; } }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, x = F.x0 + i * F.step, z = F.z0 + j * F.step, y = F.h[k];
@@ -1018,8 +1019,7 @@
       const m = (this.far = new THREE.Mesh(g, this.farMat(false)));
       m.receiveShadow = true; m.frustumCulled = false;
       this.scene.add(m);
-      this.lands = this.landGeo(T, this.farMat(true));
-      if (this.lands) this.scene.add(this.lands);
+      this.setLands(T);
     }
     // the far material: what stands in for a tile is not drawn once the tile is built. land: for the landmark layer
     // (aLand 1: a landmark, handed over with its tiles; 2 + k: tower section k, not drawn where the tower stands as boxes)
@@ -1056,7 +1056,7 @@
         const mc = mt >= 12 ? matCol(mt) : null, base = mc ? mc.c : mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
         misc[i * 4 + 1] = mc ? mc.k : mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
-        if ((i & 16383) === 16383) yield;
+        if ((i & 4095) === 4095) yield;
       }
       // Negative chalk marks a small projection that needs reflected light in
       // Ghostlight. Its geometry otherwise shares the rock's material.
@@ -1068,7 +1068,8 @@
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
       yield;
       // the edges blunted, as far as the style asks (uBevel)
-      g.setAttribute('aBevel', new THREE.BufferAttribute(yield* PA.Rock.bevelIt(M.pos, M.nrm, 0.1, 0.025), 3));
+      // (worked out already where the tile was grown by a worker, stream.js)
+      g.setAttribute('aBevel', new THREE.BufferAttribute(M.bevel || (yield* PA.Rock.bevelIt(M.pos, M.nrm, 0.1, 0.025)), 3));
       g.computeBoundingSphere();
       const mat = PA.Rock.stoneMaterial(U), group = new THREE.Group();
       const mesh = new THREE.Mesh(g, mat);
@@ -1081,11 +1082,14 @@
         if (tops[i + 1] < 0.4 || !r.chance(dens * tops[i + 3] * 1.6)) continue;
         spots.push({ x: tops[i] + r.range(-0.15, 0.15), y: tops[i + 1], z: tops[i + 2] + r.range(-0.15, 0.15), s: r.range(0.22, 0.5) });
       }
+      yield;
       // what was built or grew besides the rock: bars, rungs, timbers, trunks and branches
       const extras = lvl.boxes.filter((b) => b.extra && !b.dead && b.kind !== 'nub'); // nubs are drawn with the rock
       if (extras.length) {
         const G = { near: new PA.Rock.Geo() }, bark = this.tone(L.trim, -0.3, 0, 0.4), iron = [0.05, 0.045, 0.04];
+        let ne = 0;
         for (const b of extras) {
+          if (!(++ne & 31)) yield;
           const begin = G.near.m.length;
           const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, h = PA.Rock.h3(Math.round(b.x0 * 7), Math.round(b.y0 * 7), Math.round(b.z0 * 7));
           if (b.kind === 'trunk') G.near.pole([cx, b.y0, cz], [cx, b.y1, cz], (b.x1 - b.x0) / 2, bark, [0, K.wood, 1, h]);
@@ -1099,15 +1103,21 @@
             if (kind !== K.glass && kind !== K.hold) G.near.m[i] = -1;
           }
         }
+        yield;
         if (G.near.nv) { const m = G.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
+        yield;
       }
       // what people left lying about, and what they keep burning
       const bag = { trees: [], flags: [], bridges: [], falls: [], walkers: [], fires: [], smokes: [], halos: [], lights: [] }, PG = { near: new PA.Rock.Geo() };
       this.dress(lvl.props, PG, L, lvl.seed, bag);
+      yield;
       if (PG.near.nv) { const m = PG.near.build(mat); m.castShadow = true; m.receiveShadow = true; group.add(m); }
       const add = (o) => { if (o) group.add(o); };
+      yield;
       add(Life.grass(spots, L, U));
+      yield;
       add(Life.trees(bag.trees, U));
+      yield;
       add(Life.flags(bag.flags, U));
       add(Life.flames(bag.fires, U));
       add(Life.smoke(bag.smokes, U));
@@ -1338,6 +1348,11 @@
 
     // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
     // there: one geometry, one draw
+    setLands(T) {
+      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); }
+      this.lands = this.landGeo(T, this.farMat(true));
+      if (this.lands) this.scene.add(this.lands);
+    }
     landGeo(T, mat) {
       const geo = new PA.Rock.Geo(), K = PA.Rock.K, tag = [];
       const LEAF = { rs: 2.4, rt: 2.0, rb: 1.6, cell: 1.4, grow: 1e9, amp: 0.7, ampDeep: 0.7, deepLen: 1, topAmp: 0.5, freq: 0.35, yf: 1, oct: 2, flare: 0 };

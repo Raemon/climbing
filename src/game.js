@@ -639,6 +639,8 @@
         const piped = this.region.pool && this.region.pool.live;
         this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5);
         if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
+        // (the landmarks and the tower, as a worker brought them: drawn from now on)
+        if (this.region.fresh) { this.region.fresh = false; this.R.tower = this.region.tower; this.R.setTower(this.region.tower); this.R.setLands(this.region.T); }
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
         if (this.region.settle()) this.placeAtStart();
       }
