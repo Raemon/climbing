@@ -18433,7 +18433,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const lips = this.zoneBand.map((i) => this.B0[i + 1]), c = lips.reduce((b, l) => (Math.abs(l - 0.58 * this.top) < Math.abs(b - 0.58 * this.top) ? l : b));
       this.lips = lips; this.lid = c;
       this.cloud = { lo: c - 12, hi: c + 1.5, y: c - 5 };
-      this.benches = this.findBenches();
+      // (opts.known: what a terrain of this seed laid out before found, handed back so it is not found again)
+      this.benches = (opts && opts.known && opts.known.benches) || this.findBenches();
       this.graph = PA.HaarGraph ? PA.HaarGraph.plan(seed, PA.HaarGraph.facts(this)) : null;
       this.lazy = !!(opts && opts.lazy);
       this.landmarks = this.lazy ? [] : this.lands();
@@ -19770,28 +19771,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           for (;;) {
             const r = it.next();
             if (r.done) {
-              const t = r.value, m = t.mesh;
-              // (what stands on the ground set down on it: region.js settleProp, from the tile's own stone)
-              for (const p of t.props) {
-                if (!p.settle) continue;
-                if (p.y0 === undefined) p.y0 = p.y;
-                let y = -1e9;
-                for (const b of t.boxes) if (b.x0 < p.x + 0.05 && b.x1 > p.x - 0.05 && b.z0 < p.z + 0.05 && b.z1 > p.z - 0.05 && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
-                if (y > -1e8) p.y = y;
-              }
-              // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
-              if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
-              // (the boxes as numbers in a row, not thousands of objects: six to a box, a: whether it has no ledge and
-              // how long its slab's vector is, f; and that vector, s. Region.solidG reads them back)
-              const B = t.boxes, n = B.length, a = new Float64Array(n * 6), f = new Uint8Array(n), s = new Float64Array(n * 3);
-              for (let i = 0; i < n; i++) {
-                const b = B[i], sl = b.slab;
-                a[i * 6] = b.x0; a[i * 6 + 1] = b.y0; a[i * 6 + 2] = b.z0; a[i * 6 + 3] = b.x1; a[i * 6 + 4] = b.y1; a[i * 6 + 5] = b.z1;
-                f[i] = (b.noLedge ? 1 : 0) | ((sl ? sl.length : 0) << 1);
-                if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
-              }
-              t.boxes = { n, a, f, s };
-              post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : []));
+              const t = r.value;
+              post({ id: d.id, tile: t }, PA.Stream.finish(t));
               break;
             }
             if (r.value === 'wait') { post({ id: d.id, wait: true }); break; }
@@ -19801,16 +19782,46 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     };
   }
 
+  // A tile as it leaves whoever grew it (a worker; or the build, baking the start the page first opens on): what stands
+  // on its ground set down on it, the rock's bevel worked out, its boxes as numbers in a row. Returns the buffers to
+  // hand over with it.
+  function finish(t) {
+    const m = t.mesh;
+    // (what stands on the ground set down on it: region.js settleProp, from the tile's own stone)
+    for (const p of t.props) {
+      if (!p.settle) continue;
+      if (p.y0 === undefined) p.y0 = p.y;
+      let y = -1e9;
+      for (const b of t.boxes) if (b.x0 < p.x + 0.05 && b.x1 > p.x - 0.05 && b.z0 < p.z + 0.05 && b.z1 > p.z - 0.05 && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
+      if (y > -1e8) p.y = y;
+    }
+    // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
+    if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
+    // (the boxes as numbers in a row, not thousands of objects: six to a box, a: whether it has no ledge and
+    // how long its slab's vector is, f; and that vector, s. Region.solidG reads them back)
+    const B = t.boxes, n = B.length, a = new Float64Array(n * 6), f = new Uint8Array(n), s = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const b = B[i], sl = b.slab;
+      a[i * 6] = b.x0; a[i * 6 + 1] = b.y0; a[i * 6 + 2] = b.z0; a[i * 6 + 3] = b.x1; a[i * 6 + 4] = b.y1; a[i * 6 + 5] = b.z1;
+      f[i] = (b.noLedge ? 1 : 0) | ((sl ? sl.length : 0) << 1);
+      if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
+    }
+    t.boxes = { n, a, f, s };
+    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : []);
+  }
+
   const DEPTH = 2;
   class Pool {
-    // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores)
-    constructor(T, src, world, era, n) {
+    // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores. Made before
+    // the page's own terrain is, so the workers lay theirs out while the page lays out its own: o.plans: whether the
+    // world has zone jobs for a planner, o.lazy: whether the page's terrain leaves its landmarks to be brought)
+    constructor(seed, src, world, era, o, n) {
       this.live = false; this.ws = []; this.planner = null; this.url = null; this.plan = null;
       // tiles come (key, tile); keys put back until more of the plan arrives; keys the workers could not grow; keys
       // had from a worker; keys of those to be grown again; keys being grown now
       this.fars = []; this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
       if (!src || !root.Worker || !root.Blob || !root.URL) return;
-      const plans = (T.zoneJobs || []).some((j) => j.pack) && !!root.MessageChannel;
+      const plans = !!o.plans && !!root.MessageChannel, T = { seed: seed >>> 0, lazy: !!o.lazy };
       const cores = (root.navigator && root.navigator.hardwareConcurrency) || 4;
       n = n || Math.max(1, Math.min(3, cores - (plans ? 2 : 1)));
       try {
@@ -19915,7 +19926,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (this.url) { root.URL.revokeObjectURL(this.url); this.url = null; }
     }
   }
-  PA.Stream = { Pool, workerMain };
+  PA.Stream = { Pool, workerMain, finish };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // region.js — the mountain as it is loaded: one shared world holding the tiles of voxel rock around the climber.
@@ -19947,16 +19958,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (with workers to be had, the terrain here leaves its landmarks and tower for one of them to bring: adopt())
       const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
       // (and is laid out from the tape of another day's laying out, opts.tape, or keeps one: terrain.js heightX)
+      // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js: started
+      // first, so that they lay their terrain out while this one is laid out here)
+      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
-      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy });
+      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
+      // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
+      this.known = opts && opts.known ? opts.known : null;
       PA.Terrain.TAPE = null;
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.rings = new Map(); this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
-      // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js)
-      this.pool = opts && opts.remote && PA.Stream ? new PA.Stream.Pool(this.T, opts.remote, this.kind, opts.era) : null;
+      // (with the workers, a start is stood on as soon as the ground under it is there: what lies further along the way
+      // on is a moment behind, and the climber waits for ground that has not come)
+      this.eager = !!(this.pool && this.pool.live);
       // (where the whole sea can be swum, nothing in it is the abyss)
       this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
@@ -19980,10 +19997,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       else if (!(this.pool && this.pool.live)) this.adopt(null);
       // (the far mountain's first, roughest ground, for the renderer: on the tape with the rest)
       if (lazy) {
-        const half = T.farHalf || 480, n = Math.floor((2 * half) / 16) + 1, h = new Float32Array(n * n);
-        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = T.height(S.x - half + i * 16, S.z - half + j * 16);
-        T.far16 = h;
         this.tape = T.tapeEnd ? T.tapeEnd() : null;
+        T.far16 = (opts && opts.far16) || Region.far16(T);
       }
     }
 
@@ -20027,7 +20042,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     settle() {
       const sp = this.spawn;
       // (eager: a start shown from what was kept, snap.js, whose rock further out is a moment behind it: not waited for)
-      if (this.settled || this.T.lazy || this.pending(sp.x, sp.z, NEAR) || !this.eager && this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
+      if (this.settled || this.pending(sp.x, sp.z, NEAR) || !this.eager && this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
       if (this.ahead === this.auto) this.ahead = [];
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
@@ -20204,7 +20219,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         tiles.push({ tx: c.tx, tz: c.tz, x0: B.x0, z0: B.z0, x1: B.x1, z1: B.z1, y0: B.y0, y1: B.y1, boxes: c.spec.boxes, extras: c.spec.extras, props: c.props, mesh: c.mesh, hints: c.hints, ruins: c.ruins, tops: c.tops, d: this.distTo(c.tx, c.tz, x, z) });
       }
       tiles.sort((a, b) => a.d - b.d);
-      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null };
+      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null, known: this.known, far16: this.T.far16 || null };
     }
     restore(S) {
       if (S.plan && this.T.lazy) this.adopt(S.plan);
@@ -20355,6 +20370,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
 
+  // the far mountain's first, roughest ground (16 m apart over the island), for the renderer
+  Region.far16 = (T) => {
+    const S = T.summit, half = T.farHalf || 480, n = Math.floor((2 * half) / 16) + 1, h = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = T.height(S.x - half + i * 16, S.z - half + j * 16);
+    return h;
+  };
+  Region.RING = { size: RING, step: RSTEP, far: RFAR };
   PA.Region = Region;
   PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -22679,6 +22701,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
+globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fells":{"url":"open-fells-87ec55d232.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -22705,13 +22728,34 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // (near: how far out the tiles of the head reach, in metres: what a start has to have standing)
   function save(kind, meta, S, near) {
     const n = S.tiles.filter((t) => t.d <= near).length;
-    const head = Object.assign({ ver: VER(), kind }, meta, { tiles: S.tiles.slice(0, n), rings: S.rings, plan: S.plan, tape: S.tape });
+    const head = Object.assign({ ver: VER(), kind }, meta, { tiles: S.tiles.slice(0, n), rings: S.rings, plan: S.plan, tape: S.tape, known: S.known, far16: S.far16 });
     return put(kind + ':rest', { ver: VER(), seed: meta.seed, tiles: S.tiles.slice(n) }).then(() => put(kind, head));
   }
   const load = (kind) => get(kind).then((h) => (h && h.ver === VER() ? h : null));
   const rest = (kind, seed) => get(kind + ':rest').then((r) => (r && r.ver === VER() && r.seed === seed ? r : null));
   const drop = (kind) => put(kind, null);
-  PA.Snap = { save, load, rest, drop, ok: !!root.indexedDB };
+  // The same as one file (the start the build bakes for a first visit, tools/bake.js): the object as JSON, its arrays
+  // of numbers taken out and laid after it, each on a boundary of eight bytes. decode() makes them views of the file.
+  const KINDS = { Float64Array, Float32Array, Uint8Array, Uint16Array, Int32Array, Uint32Array, Int16Array, Int8Array };
+  function encode(obj) {
+    const parts = []; let at = 0;
+    const json = JSON.stringify(obj, (k, v) => {
+      if (!ArrayBuffer.isView(v)) return v;
+      const o = at; parts.push(v); at += Math.ceil(v.byteLength / 8) * 8;
+      return { $a: v.constructor.name, o, n: v.length };
+    });
+    const head = new TextEncoder().encode(json), h8 = Math.ceil(head.length / 8) * 8, out = new Uint8Array(16 + h8 + at);
+    new DataView(out.buffer).setUint32(0, head.length, true); new DataView(out.buffer).setUint32(4, h8, true);
+    out.set(head, 16);
+    let o = 16 + h8;
+    for (const v of parts) { out.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength), o); o += Math.ceil(v.byteLength / 8) * 8; }
+    return out;
+  }
+  function decode(buf) {
+    const dv = new DataView(buf), n = dv.getUint32(0, true), base = 16 + dv.getUint32(4, true);
+    return JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 16, n)), (k, v) => (v && v.$a && KINDS[v.$a] ? new KINDS[v.$a](buf, base + v.o, v.n) : v));
+  }
+  PA.Snap = { save, load, rest, drop, encode, decode, ok: !!root.indexedDB };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // life.js — what grows, moves and burns on the mountain: grass and trees, birds, prayer flags, rope bridges, water
@@ -26733,6 +26777,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', walljump: 'wallJump', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
+  // (set once the island the build baked for a first visit has been climbed: it is not opened on again)
+  const BAKED_KEY = 'onsight/baked/';
   // how far out the rock is shown in full, by the quality asked for (metres)
   const REACH = { low: 44, medium: 56, high: 68, ultra: 88 };
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
@@ -26821,7 +26867,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.R.reset();
       // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
       if (this.region && this.region.pool) this.region.pool.drop();
-      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape }));
+      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape, known: snap && snap.known, far16: snap && snap.far16 }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
@@ -27038,6 +27084,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.show(null);
       this.canvas.focus({ preventScroll: true });
       // (an island that is being climbed is not the one the page opens on next time: each climb has its own)
+      if (first && this.region && PA.BAKE && PA.BAKE[this.run.world] && PA.BAKE[this.run.world].seed === this.run.seed) { try { root.localStorage.setItem(BAKED_KEY + this.run.world, '1'); } catch (e) { /* no storage */ } }
       if (first && this.region) { this.region.keepAs = null; if (this.openSeed === this.run.seed && PA.Snap && PA.Snap.ok) { PA.Snap.drop('open'); this.openSeed = null; } }
       if (first || this.fresh) { this.fresh = false; this.fade = 1; this.fadeTo = 0; this.fadeRate = 0.9; this.fadeCol = [0, 0, 0]; if (!this.meta.learned.move) this.hint('move', 9); }
     }
@@ -27606,7 +27653,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const fr = this.fadeRate || 1;
       // the mountain is kept dark until the ground at the start has grown, then comes up out of it
       // (waiting on ground that has not come yet: the view dims a little after a moment, so the wait reads as one)
-      const to = !this.region.settled ? Math.max(this.fadeTo, 1) : Math.max(this.fadeTo, this.heldT > 0.3 ? 0.45 : 0);
+      // (behind the title the island is shown as it comes: the far mountain at once, then the rock round the start)
+      const to = !this.region.settled && this.state !== 'title' ? Math.max(this.fadeTo, 1) : Math.max(this.fadeTo, this.heldT > 0.3 ? 0.45 : 0);
       this.fade += clamp(to - this.fade, -fr * dt, fr * dt);
       let fade = this.fade, fadeCol = this.fadeCol;
       if (pl.mode === 'dead') {
@@ -27739,14 +27787,25 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
 
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
-    if (!EARLY) return start(null);
+    if (!EARLY && !BAKED) return start(null);
     let done = false;
     const go = (s) => { if (!done) { done = true; start(s); } };
-    EARLY.then(go, () => go(null));
-    root.setTimeout(() => go(null), 600);
+    // (what this machine kept comes first; with none, the start the build baked, on a first visit)
+    const baked = () => { if (BAKED) BAKED.then(go, () => go(null)); else go(null); };
+    if (EARLY) EARLY.then((s) => (s ? go(s) : baked()), baked); else baked();
+    root.setTimeout(() => go(null), BAKED ? 3000 : 1500);
   }
   // (asked for as soon as this script is read, before the page is ready)
   const EARLY = root.document && PA.Snap && PA.Snap.ok ? PA.Snap.load(loadRun() ? 'resume' : 'open') : null;
+  // (and the baked start, snap.js decode, fetched at the same time: for a page with no climb to take up, whose baked
+  // island has not been climbed already)
+  const BAKED = (() => {
+    try {
+      const w = (loadSave().set || {}).world || 'haar', B = PA.BAKE && PA.BAKE[w];
+      if (!root.document || !B || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
+      return root.fetch(B.url).then((r) => { if (!r.ok) throw new Error('no baked start'); return new root.Response(r.body.pipeThrough(new root.DecompressionStream('gzip'))).arrayBuffer(); }).then((buf) => PA.Snap.decode(buf)).catch(() => null);
+    } catch (e) { return null; }
+  })();
   function start(snap) {
     if (!root.THREE) { const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'The renderer could not be loaded. Check your connection and reload.'; $('screens').style.display = 'none'; return; }
     try {
