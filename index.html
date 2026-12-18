@@ -22787,6 +22787,61 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
   PA.Snap = { save, load, rest, drop, encode, decode, ok: !!root.indexedDB };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
+// stall.js — what the page was doing when it stopped. The page says where it is as it goes (crumb: the simulation, the
+// tiles, each pass of the drawing, idle between frames) to a small worker of its own, which keeps running when the
+// page's thread does not; a silence of a second and a half while the page is in view is a stall, and the worker writes
+// down the last word it had, how long the silence lasted and what the page said of itself (IndexedDB, snap.js's
+// database). The next time the page is opened the last stalls are read back: last(). Fails quietly.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  function workerMain() {
+    let last = null, info = null, seen = true, open = null;
+    const put = (v) => { try { const rq = indexedDB.open('onsight', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('snap'); rq.onsuccess = () => { try { const d = rq.result, tx = d.transaction('snap', 'readwrite'), st = tx.objectStore('snap'), g = st.get('stalls'); g.onsuccess = () => { const a = (g.result || []).filter((x) => x.id !== v.id); a.push(v); st.put(a.slice(-12), 'stalls'); }; tx.oncomplete = () => d.close(); } catch (e) { /* no store */ } }; } catch (e) { /* no database */ } };
+    self.onmessage = (e) => {
+      const m = e.data;
+      if (m.info) { info = m.info; return; }
+      if (m.seen !== undefined) { seen = m.seen; last = null; open = null; return; }
+      // (the page is back: how long it was gone)
+      if (open) { open.ms = Date.now() - open.at; open.back = m.c; put(open); open = null; }
+      last = { c: m.c, at: Date.now() };
+    };
+    setInterval(() => {
+      if (!seen || !last) return;
+      const gone = Date.now() - last.at;
+      if (gone < 1500) return;
+      if (!open) open = { id: last.at, at: last.at, during: last.c, info };
+      open.ms = gone;
+      put(open);
+    }, 500);
+  }
+  let w = null;
+  function start() {
+    if (w || !root.Worker || !root.Blob || !root.URL || !root.indexedDB) return;
+    try {
+      const url = root.URL.createObjectURL(new root.Blob(['(' + workerMain.toString() + ')();'], { type: 'text/javascript' }));
+      w = new root.Worker(url);
+      w.onerror = () => { w = null; };
+      const doc = root.document;
+      if (doc) doc.addEventListener('visibilitychange', () => { if (w) w.postMessage({ seen: doc.visibilityState !== 'hidden' }); });
+    } catch (e) { w = null; }
+  }
+  const crumb = (c) => { if (w) w.postMessage({ c }); };
+  const say = (info) => { if (w) w.postMessage({ info }); };
+  const quiet = (on) => { if (w) w.postMessage({ seen: !on }); };
+  // the stalls written down so far, the latest last
+  const last = () => new Promise((res) => {
+    try {
+      const rq = root.indexedDB.open('onsight', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('snap');
+      rq.onsuccess = () => { try { const d = rq.result, g = d.transaction('snap').objectStore('snap').get('stalls'); g.onsuccess = () => { res(g.result || []); d.close(); }; g.onerror = () => res([]); } catch (e) { res([]); } };
+      rq.onerror = () => res([]);
+    } catch (e) { res([]); }
+  });
+  const line = (s) => 'stopped ' + (s.ms / 1000).toFixed(1) + ' s during "' + s.during + '"' + (s.info ? ' | ' + s.info : '');
+  PA.Stall = { start, crumb, say, quiet, last, line };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
 // life.js — what grows, moves and burns on the mountain: grass and trees, birds, prayer flags, rope bridges, water
 // falling off the spires, fires and their smoke, and the other people on the mountain.
 (function (root) {
@@ -23834,6 +23889,8 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
       opts = opts || {};
       installFog();
       const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' }));
+      // (each pass of the drawing says it is starting: the first after a new material is where its shader is compiled)
+      { const draw = r.render.bind(r); r.render = (sc, cam) => { if (PA.Stall) PA.Stall.crumb('draw: GPU pass ' + (this.passN = (this.passN || 0) + 1) + ', ' + r.info.programs.length + ' shaders so far'); draw(sc, cam); }; const comp = r.compile.bind(r); r.compile = (sc, cam) => { if (PA.Stall) PA.Stall.crumb('draw: compiling shaders'); return comp(sc, cam); }; }
       r.setPixelRatio(1);
       r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = true;
       r.toneMapping = THREE.NoToneMapping;
@@ -25087,7 +25144,11 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
     frame(s) {
       const r = this.r, U = this.U, cam = this.camera, pl = s.player, dt = s.dt;
       this.time = s.time; U.uTime.value = s.time;
+      // (where the drawing has got to, for the watcher of stalls: stall.js)
+      this.passN = 0;
+      if (PA.Stall) PA.Stall.crumb('draw: building tile meshes (' + this.jobs.length + ' waiting)');
       this.pump(s.budget === undefined ? 5 : s.budget);
+      if (PA.Stall) PA.Stall.crumb('draw: setting the scene up');
       if (this.tgt) {
         blend(this.cur, this.tgt, 1 - Math.exp(-dt / 2.6));
         this.applyLook();
@@ -25690,7 +25751,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
       if (this.due('chime', t, 0.4, 2.2, near)) this.chime(0.015 + 0.02 * near);
       if (st.gate > 0.3 && this.gateP <= 0.3) for (let i = 0; i < 3; i++) this.chime(0.03, this.now() + 0.1 + i * rr(0.15, 0.35));
       this.gateP = st.gate;
-      if (this.due('creak', t, 3, 9, m.ice)) this.creak();
+      if (this.due('creak', t, 3, 9, m.ice)) this.iceCreak();
       if (this.due('crack', t, 12, 30, m.ice)) this.crack();
       if (this.due('steam', t, 4, 11, m.hiss)) this.steam();
       if (this.due('rivet', t, 3, 10, m.hammer)) this.rivets();
@@ -25913,7 +25974,8 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
     }
 
     // ice under strain: a stick-slip pulse train through narrow resonances
-    creak() {
+    // (iceCreak, not creak: the timber's creak below has that name, and took this one's place)
+    iceCreak() {
       const t = this.now(), d = rr(0.5, 1.7), far = rr(0.2, 0.9), f = rr(16, 40), fc = rr(500, 1400), o = this.osc('sawtooth', f), env = this.amp(0), lp = this.filt('lowpass', lerp(5000, 1800, far), 0);
       o.frequency.setValueAtTime(f, t);
       for (let k = 1; k <= 6; k++) o.frequency.linearRampToValueAtTime(f * rr(0.55, 1.7), t + (d * k) / 6);
@@ -26518,7 +26580,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
 
     // ---------------------------------------------------------------- the parts
     // a clock ticking: a click and a tiny ping, left and right
-    tick(t, v, pan) {
+    clock(t, v, pan) {
       const s = this.snd, n = this.ctx.createBufferSource(), f = s.filt('highpass', 5000, 0.7), g = s.amp(0);
       n.buffer = this.noise; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
       n.connect(f); f.connect(g); n.start(t, rr(0, 2)); n.stop(t + 0.04);
@@ -26607,7 +26669,9 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
         if (T >= 4 && bar % 8 === 7 && s16 >= 8 && s16 % 2 === 0) this.fx(s16 % 4 ? 'thi' : 'tlo', t, 0.3 + 0.05 * (s16 - 8), { layer: 'drums', rv: 0.3 });
       }
       // ---- the clock
-      if (T >= 3 && (T >= 4 || s16 % 2 === 0)) this.tick(t, s16 % 4 === 0 ? 0.1 : 0.05, s16 % 4 < 2 ? -0.4 : 0.4);
+      // (clock, not tick: tick is the score's own turn each frame, and calling it here ran the score inside itself
+      // without end from the fourth tier on)
+      if (T >= 3 && (T >= 4 || s16 % 2 === 0)) this.clock(t, s16 % 4 === 0 ? 0.1 : 0.05, s16 % 4 < 2 ? -0.4 : 0.4);
       // ---- the lament, on the solo violin
       if (T >= 2) {
         const M = MEL[this.mode], mel = M[this.prog % M.length], note = mel.find((q) => q[0] === s128);
@@ -26710,16 +26774,20 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
     // lay down what plays in the next little while (a sixteenth come due a moment ago still plays, now)
     pump() {
       if (!this.on || this.dead) return;
+      if (this.pumping) return;
+      this.pumping = true;
       const T = this.ctx.currentTime;
-      while (this.t0 + this.i * STEP < T + AHEAD) {
-        const ts = this.t0 + this.i * STEP;
-        if (ts > T - 0.1) {
-          // (the key turns only at a phrase)
-          if (this.i % 16 === 0) this.mode = this.above ? 'above' : 'below';
-          this.step(this.i, Math.max(ts, T + 0.005));
+      try {
+        while (this.t0 + this.i * STEP < T + AHEAD) {
+          // (counted before it is played: a step that throws is passed over, not come back to every frame)
+          const i = this.i++, ts = this.t0 + i * STEP;
+          if (ts > T - 0.1) {
+            // (the key turns only at a phrase)
+            if (i % 16 === 0) this.mode = this.above ? 'above' : 'below';
+            this.step(i, Math.max(ts, T + 0.005));
+          }
         }
-        this.i++;
-      }
+      } finally { this.pumping = false; }
     }
     nextBar() { const T = this.ctx.currentTime, n = Math.ceil((T - this.t0) / BAR + 1e-6); return this.t0 + n * BAR; }
 
@@ -26865,6 +26933,18 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
       if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
       this.fadeTo = 0;
       this.frame = this.frame.bind(this);
+      // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
+      try {
+        const gl = this.R.r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+        this.gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 120) : 'gpu unknown';
+        this.canvas.addEventListener('webglcontextlost', () => { PA.Stall.crumb('WEBGL CONTEXT LOST'); this.perf && this.perf.log.push('onsight: the WebGL context was lost'); if (root.console) root.console.error('onsight: the WebGL context was lost'); });
+      } catch (e) { this.gpu = 'gpu unknown'; }
+      PA.Stall.start();
+      PA.Stall.last().then((a) => {
+        this.stalls = a.map(PA.Stall.line);
+        for (const l of this.stalls.slice(-4)) if (root.console) root.console.warn('onsight, an earlier stall: ' + l);
+        if (a.length) { this.stallNote = this.clock + 25; }
+      });
       root.requestAnimationFrame(this.frame);
     }
 
@@ -27451,6 +27531,10 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
         P.log.push(line); if (P.log.length > 200) P.log.shift();
         if (root.console) root.console.warn(line);
       }
+      // (what the sound caught of its own, said once: it is kept from stopping the frame, audio.js)
+      if (this.snd && this.snd.err && this.snd.err !== this.sndErr) { this.sndErr = this.snd.err; const line = 'onsight: the sound threw: ' + String((this.snd.err && this.snd.err.stack) || this.snd.err).split('\n').slice(0, 3).join(' < '); P.log.push(line); if (root.console) root.console.error(line); }
+      PA.Stall.crumb('idle between frames');
+      this.stallSay();
       this.perfGap = took;
       this.perfHud(raw, took);
       if (took > 80 && this.state === 'play') {
@@ -27473,17 +27557,29 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
     // slow frames, on the screen
     perfHud(raw, took) {
       const doc = root.document;
-      if (!doc || !this.perfOn) { if (this.perfEl) this.perfEl.style.display = 'none'; return; }
+      const note = !this.perfOn && this.stalls && this.stalls.length && this.clock < (this.stallNote || 0);
+      if (!doc || !(this.perfOn || note)) { if (this.perfEl) this.perfEl.style.display = 'none'; return; }
       const el = this.perfEl || (this.perfEl = (() => { const d = doc.createElement('div'); d.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.6);padding:6px 8px;white-space:pre;pointer-events:none;max-width:90vw;overflow:hidden'; doc.body.appendChild(d); return d; })());
       el.style.display = 'block';
       const A = (this.perfAvg = this.perfAvg || { dt: raw, js: took, max: 0, n: 0 });
       A.dt += (raw - A.dt) * 0.05; A.js += (took - A.js) * 0.05; A.max = Math.max(A.max * 0.995, raw * 1000);
       if (++A.n % 15) return;
+      if (note) { el.textContent = 'The last time, the page ' + this.stalls[this.stalls.length - 1] + '\n(F3 for more)'; return; }
       const reg = this.region, pool = reg.pool, mem = root.performance.memory;
       el.textContent = (1 / A.dt).toFixed(0) + ' fps   script ' + A.js.toFixed(1) + ' ms/frame   worst gap ' + A.max.toFixed(0) + ' ms\n'
         + 'workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready, ' + pool.flying.size + ' in hand, ' + pool.blocked.size + ' waiting on the plan, ' + pool.restarts + ' restarted, ' + pool.failed.size + ' failed' : 'OFF (the page is growing the rock itself)') + '\n'
         + 'tiles ' + reg.tiles.size + '  to take in ' + reg.inbox.length + '  boxes ' + reg.world.boxes.length + (mem ? '  heap ' + (mem.usedJSHeapSize / 1e6).toFixed(0) + ' MB' : '') + '\n'
-        + this.perf.log.slice(-5).join('\n');
+        + this.perf.log.slice(-5).join('\n') + (this.stalls && this.stalls.length ? '\nearlier stalls:\n' + this.stalls.slice(-4).join('\n') : '');
+    }
+    // (what the page says of itself to the watcher, stall.js, a few times a second: written down with a stall)
+    stallSay() {
+      if ((this.sayN = (this.sayN || 0) + 1) % 20) return;
+      const reg = this.region, pool = reg.pool, p = this.player.pos, i = this.R.r.info, mem = root.performance.memory;
+      PA.Stall.say(this.state + ' at ' + ((reg.placeAt(p.x, p.y, p.z) || {}).id || '?') + ' (' + p.x.toFixed(0) + ', ' + p.y.toFixed(0) + ', ' + p.z.toFixed(0) + '), seed ' + this.run.seed + ' ' + this.run.world
+        + '; tiles ' + reg.tiles.size + ', boxes ' + reg.world.boxes.length + ', renderer building ' + this.R.jobs.length
+        + '; workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready ' + pool.flying.size + ' in hand ' + pool.restarts + ' restarted' : 'OFF')
+        + '; drawn ' + i.render.calls + ' calls ' + Math.round(i.render.triangles / 1000) + 'k tris, ' + i.memory.geometries + ' geometries ' + i.memory.textures + ' textures, ' + (i.programs ? i.programs.length : '?') + ' programs'
+        + (mem ? '; heap ' + (mem.usedJSHeapSize / 1e6).toFixed(0) + ' MB' : '') + '; ' + (this.gpu || '') + '; quality ' + this.set.quality + ' ' + this.set.style + ', scale ' + this.R.dyn.toFixed(2));
     }
     lap(k, q0) { const P = this.perf; if (P) P.t[k] = (P.t[k] || 0) + root.performance.now() - q0; }
 
@@ -27495,7 +27591,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
       this.heldT = st === 'play' && this.region.settled && !sim ? (this.heldT || 0) + dt : 0;
       if (sim) {
         this.acc += dt; let n = 0;
-        { const q0 = root.performance.now(); while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; } this.lap('sim', q0); }
+        { const q0 = root.performance.now(); PA.Stall.crumb('physics'); while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; } this.lap('sim', q0); }
         if (n === 14) this.acc = 0;
       }
       // the mountain ahead: one stretch raised per frame at most, drawn a little each frame
@@ -27514,19 +27610,19 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fel
         if (H && H.ahead && (this.frameN = (this.frameN || 0) + 1) % 15 === 0) this.region.lookAhead(H.ahead(p.x, p.z));
         // (with the workers growing the rock, this is only what taking finished tiles in may cost a frame)
         const piped = this.region.pool && this.region.pool.live;
-        { const q0 = root.performance.now(); this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5); this.lap('tiles', q0); }
-        { const q0 = root.performance.now(); if (!near) this.R.tickFar(st === 'title' ? 6 : 2); this.lap('far', q0); }
+        { const q0 = root.performance.now(); PA.Stall.crumb('taking tiles in'); this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5); this.lap('tiles', q0); }
+        { const q0 = root.performance.now(); PA.Stall.crumb('far mountain'); if (!near) this.R.tickFar(st === 'title' ? 6 : 2); this.lap('far', q0); }
         // (the landmarks and the tower, as a worker brought them: drawn from now on)
         if (this.region.fresh) { this.region.fresh = false; this.R.tower = this.region.tower; this.R.setTower(this.region.tower); this.R.setLands(this.region.T); }
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
         if (this.region.settle()) this.placeAtStart();
       }
-      { const q0 = root.performance.now(); this.drain(false); this.lap('drain', q0); }
+      { const q0 = root.performance.now(); PA.Stall.crumb('handing tiles to the renderer'); this.drain(false); this.lap('drain', q0); }
       // (the next island's start, taken in as it comes)
       if (this.next) { const n = this.next.reg, sp = n.spawn; n.update(sp.x, sp.z, 3); n.settle(); this.keepOpen(n); }
       else if (this.region.keepAs) { const sp = this.region.spawn, q = this.player.pos; if (Math.hypot(q.x - sp.x, q.z - sp.z) < 30) this.keepOpen(this.region); else this.region.keepAs = null; }
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
-      { const q0 = root.performance.now(); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
+      { const q0 = root.performance.now(); PA.Stall.crumb('draw: before the renderer'); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
     }
 
     // where the camera stands for a look (yaw, pitch), a boom D long that rises by up: from a pivot over the eye, out
