@@ -16329,7 +16329,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // (the lattice the massif is kept on: metres apart, points a side)
   const BL = 2, BLN = 1024;
   // (the pages the ground is kept in: cells a side, and how many are kept of each set)
-  const PGN = 32, PGC = 256;
+  const PGN = 32, PGC = 160, PGCB = 64;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
   const scratch = (k, n) => { let a = SCR[k]; if (!a || a.length < n) a = SCR[k] = new Float32Array(Math.ceil(n * 1.25)); return a.subarray(0, n); };
@@ -16480,7 +16480,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.findStart(r);
       this.findMarks(new PA.RNG(PA.hashInt(this.seed, 61)));
       // (from here on nothing the ground depends on changes: it is kept by the column, heightG)
-      this._paged = true;
+      // (and the boulders' tops found so far, from ground asked at points of its own while the mountain was still being
+      // laid out, are found again from the columns: so they are the same whoever lays it out, and however: heightX's tape)
+      this._paged = true; this._blkC = null;
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -16617,7 +16619,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (!P) {
           // (the page least lately read is let go of: it can always be worked out again, the same)
           // (its arrays go to the new page: nothing is thrown away for the collector to find)
-          if (S.m.size >= PGC) { let old = null; for (const q of S.m.values()) if (!old || q.at < old.at) old = q; S.m.delete(old.key); old.has.fill(0); old.key = key; P = old; }
+          if (S.m.size >= (this._inBlk ? PGCB : PGC)) { let old = null; for (const q of S.m.values()) if (!old || q.at < old.at) old = q; S.m.delete(old.key); old.has.fill(0); old.key = key; P = old; }
           else P = { key, v: new Float64Array(PGN * PGN * this._g.length), has: new Uint8Array(PGN * PGN), at: 0 };
           S.m.set(key, P);
         }
@@ -16833,7 +16835,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.summit = { x: bx, z: bz, y: best - 1.2 };
       this.top = best;
       // (the massif reads the top's height: its lattice is begun again)
-      this._bl = null;
+      this._bl = null; this._blkC = null;
       this.pads.push({ x: bx, z: bz, y: best - 1.2, r: 9 });
     }
 
@@ -19726,7 +19728,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       port.onmessage = (e) => {
         const m = e.data;
         try {
-          if (m.done) T.remote.waits = false;
+          if (m.done) { T.remote.waits = false; post({ installed: true, over: true }); return; }
           else {
             const got = parts.get(m.key) || { items: [] };
             parts.set(m.key, got);
@@ -19749,7 +19751,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           T = make(d);
           // (first what the page's own terrain left for it to bring: the landmarks and the tower)
           if (d.plan && T.plan) post({ plan: T.plan() });
-          for (const m of PA.Zones.pack(T)) if (!m.tick) for (const p of e.ports) p.postMessage(m);
+          // (a sign of life to the page every second or two of the work, and each job's work to the tile workers)
+          for (const m of PA.Zones.pack(T)) { if (m.tick) post({ tick: true }); else for (const p of e.ports) p.postMessage(m); }
           for (const p of e.ports) p.postMessage({ done: true });
           post({ planDone: true });
         } else if (d.init) {
@@ -19759,7 +19762,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           // (the first of them hands the page what its own terrain left for it to bring: the landmarks and the tower)
           if (d.plan && T.plan) post({ plan: T.plan() });
           post({ ready: true });
-        } else if (d.nowait) { T.remote.waits = false; post({ installed: true }); }
+        } else if (d.nowait) { T.remote.waits = false; post({ installed: true, over: true }); }
         else if (d.bring) { if (T.plan) post({ plan: T.plan() }); }
         else if (d.far) {
           // the ground's height on a coarse grid ([x0, z0, n a side, step]): the rock from further off than its tiles reach
@@ -19810,7 +19813,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : []);
   }
 
-  const DEPTH = 2;
+  const DEPTH = 2, now = () => (root.performance ? root.performance.now() : Date.now());
   class Pool {
     // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores. Made before
     // the page's own terrain is, so the workers lay theirs out while the page lays out its own: o.plans: whether the
@@ -19822,6 +19825,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.fars = []; this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
       if (!src || !root.Worker || !root.Blob || !root.URL) return;
       const plans = !!o.plans && !!root.MessageChannel, T = { seed: seed >>> 0, lazy: !!o.lazy };
+      this.planDone = 0; this.planAt = 0; this.planned = !!o.planned;
       const cores = (root.navigator && root.navigator.hardwareConcurrency) || 4;
       n = n || Math.max(1, Math.min(3, cores - (plans ? 2 : 1)));
       try {
@@ -19831,13 +19835,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         for (let i = 0; i < n; i++) {
           const ch = plans ? new root.MessageChannel() : null;
           if (ch) ports.push(ch.port1);
-          this.ws.push(this.hire(i === 0 && !!T.lazy && !plans, ch && ch.port2));
+          this.ws.push(this.hire(i === 0 && !!T.lazy && !plans && !o.planned, ch && ch.port2));
         }
         if (plans) {
           this.planner = new root.Worker(this.url);
-          this.planner.onmessage = (e) => { const m = e.data; if (m.plan) { this.plan = m.plan; this.planned = true; } else if (m.fail) this.unplanned(m.fail); else if (m.planDone) this.rest(); };
+          this.planAt = now();
+          this.planner.onmessage = (e) => { const m = e.data; this.planAt = now(); if (m.plan) { this.plan = m.plan; this.planned = true; } else if (m.fail) this.unplanned(m.fail); else if (m.planDone) { this.planDone = now(); this.rest(); } };
           this.planner.onerror = () => this.unplanned('the planner stopped');
-          this.planner.postMessage(Object.assign({ role: 'plan', plan: !!T.lazy }, init), ports);
+          this.planner.postMessage(Object.assign({ role: 'plan', plan: !!T.lazy && !o.planned }, init), ports);
         }
         this.live = true;
       } catch (err) { this.drop(); }
@@ -19846,7 +19851,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // jobs its tiles need itself)
     hire(plan, port) {
       // (q: what it has been handed and not yet answered: a tile in hand and one waiting, so a slow frame leaves it busy)
-      const w = { w: new root.Worker(this.url), ready: false, q: [] };
+      const w = { w: new root.Worker(this.url), ready: false, q: [], port: !!port, over: !port, at: now() };
       w.w.onmessage = (e) => this.take(w, e.data);
       w.w.onerror = (e) => this.lost(w, (e && e.message) || 'stopped');
       w.w.postMessage(Object.assign({ role: 'tile', plan }, this.init), port ? [port] : []);
@@ -19863,21 +19868,36 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (++this.restarts > 8) { this.drop(); return; }
       try { this.ws[this.ws.indexOf(w)] = this.hire(!this.plan && !this.planned, null); } catch (err) { this.drop(); }
     }
-    // (the planner's work is done and handed over: it is let go of, and what it held with it)
-    rest() { if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } this.planner = null; } }
+    // (the planner's work is done, and every tile worker it handed it to has said it has it all: it is let go of, and
+    // what it held with it. over: whether no tile is waiting on a plan any more)
+    rest() {
+      if (!this.planner || !this.planDone || this.ws.some((w) => w.port && !w.over)) return;
+      try { this.planner.terminate(); } catch (err) { /* gone already */ }
+      this.planner = null;
+    }
+    get over() { return !this.planner && this.ws.every((w) => w.over); }
+    // Nothing is waited for for ever: a tile worker with work in hand and not a word for a minute is taken for lost; a
+    // planner silent for two, or whose last word has not reached a tile worker within twenty seconds, is done without.
+    watch() {
+      if (!this.live) return;
+      const t = now();
+      for (const w of this.ws.slice()) if (w.q.length && t - w.at > 60000) this.lost(w, 'no answer in a minute');
+      if (this.planner && (t - this.planAt > 120000 || (this.planDone && t - this.planDone > 20000))) this.unplanned('no word of the plan');
+    }
     // (with no planner the tile workers do the zone jobs their tiles need themselves; and where it had not yet brought
     // the landmarks and the tower, one of them is asked to)
     unplanned(why) {
       if (root.console) root.console.warn('onsight: planner lost: ' + why);
       if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } this.planner = null; }
-      for (const w of this.ws) w.w.postMessage({ nowait: true });
+      for (const w of this.ws) if (!w.over) w.w.postMessage({ nowait: true });
       if (!this.planned && this.ws[0]) this.ws[0].w.postMessage({ bring: true });
     }
     take(w, m) {
       if (!this.live) return;
+      w.at = now();
       if (m.plan) { this.plan = m.plan; this.planned = true; return; }
       if (m.ready) { w.ready = true; return; }
-      if (m.installed) { this.blocked.clear(); return; }
+      if (m.installed) { this.blocked.clear(); if (m.over) { w.over = true; this.rest(); } return; }
       if (m.stale) {
         const TILE = PA.Terrain.TILE;
         for (const [x0, z0, x1, z1] of m.stale) for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) if (this.had.has(tx + ',' + tz)) this.redo.add(tx + ',' + tz);
@@ -19888,7 +19908,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (m.far) { this.fars.push({ key: m.id, h: m.far }); return; }
       if (m.fail) { if (root.console) root.console.error('onsight: tile ' + m.id + ' could not be grown: ' + m.fail); this.failed.add(m.id); }
       else if (m.wait) this.blocked.add(m.id);
-      else { this.had.add(m.id); this.results.push({ key: m.id, t: m.tile }); }
+      else { this.had.add(m.id); this.redo.delete(m.id); this.results.push({ key: m.id, t: m.tile }); }
     }
     // hand the idle workers the most wanted tiles (want: [{ key, tx, tz }], most wanted first) not being grown already
     ask(want) {
@@ -19900,7 +19920,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         while (i < want.length && (this.flying.has(want[i].key) || this.blocked.has(want[i].key) || this.failed.has(want[i].key))) i++;
         if (i >= want.length) return;
         const q = want[i++];
-        w.q.push(q.key); this.flying.add(q.key); this.redo.delete(q.key);
+        w.q.push(q.key); this.flying.add(q.key);
         w.w.postMessage({ tile: [q.tx, q.tz], id: q.key });
       }
     }
@@ -19960,7 +19980,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (and is laid out from the tape of another day's laying out, opts.tape, or keeps one: terrain.js heightX)
       // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js: started
       // first, so that they lay their terrain out while this one is laid out here)
-      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy }) : null;
+      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy, planned: !!opts.planned }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
       // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
@@ -19995,11 +20015,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
       if (!T.lazy) this.adopt();
       else if (!(this.pool && this.pool.live)) this.adopt(null);
-      // (the far mountain's first, roughest ground, for the renderer: on the tape with the rest)
-      if (lazy) {
-        this.tape = T.tapeEnd ? T.tapeEnd() : null;
-        T.far16 = (opts && opts.far16) || Region.far16(T);
-      }
+      // (the tape of the laying out ends here; and the far mountain's first ground, where it was kept from another
+      // day, for the renderer, which works it out itself a little a frame where it was not)
+      if (lazy) { this.tape = T.tapeEnd ? T.tapeEnd() : null; if (opts && opts.far16) T.far16 = opts.far16; }
     }
 
     // The landmarks and the tower, once the terrain has them (at once, or brought by a worker: plan): their fires, lamps
@@ -20139,6 +20157,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     stream(x, z, ms, reach) {
       const P = this.pool, now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (P.plan) { if (this.T.lazy) this.adopt(P.plan); P.plan = null; }
+      P.watch();
+      // (tiles taken in from what was kept before the plan of their day was done, snap.js, are grown again once this
+      // day's is: no worker here grew them, so none would say they had gone stale)
+      if (this.early && P.over) { for (const k of this.early) if (this.tiles.has(k)) { P.had.add(k); P.redo.add(k); } this.early = null; }
       // (what is far behind is let go of a slice at a time too, before anything more is taken in)
       reach = reach || this.reach || SHOW;
       const gone = Math.max(GONE, reach + 20);
@@ -20204,7 +20226,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         want.push({ key, i, j, d, x0: i * RING - RSTEP, z0: j * RING - RSTEP, n, step: RSTEP });
       }
       want.sort((a, b) => a.d - b.d);
-      const idle = P.ws.reduce((k, w) => k + (w.ready ? Math.max(0, 2 - w.q.length) : 0), 0);
+      const idle = P.ws.filter((w) => w.ready && w.q.length < 2).length;
       for (const q of want.slice(0, idle)) this.rings.set(q.key, { key: q.key, i: q.i, j: q.j, x0: q.x0, z0: q.z0, n: q.n, step: q.step, size: RING, h: null });
       P.askFar(want.slice(0, idle));
     }
@@ -20213,17 +20235,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // came from the workers, the far ground, and what the planner brought. And the same taken in: restore().
     snapshot(x, z, r) {
       const tiles = [];
+      const P = this.pool;
       for (const c of this.tiles.values()) {
-        if (!c.alive || this.distTo(c.tx, c.tz, x, z) > r) continue;
+        // (not one that is to be grown again: it would be kept as it should not have been)
+        if (!c.alive || this.distTo(c.tx, c.tz, x, z) > r || (P && P.redo.has(c.key))) continue;
         const B = c.bounds;
         tiles.push({ tx: c.tx, tz: c.tz, x0: B.x0, z0: B.z0, x1: B.x1, z1: B.z1, y0: B.y0, y1: B.y1, boxes: c.spec.boxes, extras: c.spec.extras, props: c.props, mesh: c.mesh, hints: c.hints, ruins: c.ruins, tops: c.tops, d: this.distTo(c.tx, c.tz, x, z) });
       }
       tiles.sort((a, b) => a.d - b.d);
-      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null, known: this.known, far16: this.T.far16 || null };
+      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null, known: this.known, far16: this.T.far16 || null, whole: !P || !P.live || P.over };
     }
     restore(S) {
       if (S.plan && this.T.lazy) this.adopt(S.plan);
-      for (const t of S.tiles || []) if (!this.tiles.has(this.keyOf(t.tx, t.tz))) { this.show(t); if (this.pool) this.pool.had.add(this.keyOf(t.tx, t.tz)); }
+      for (const t of S.tiles || []) if (!this.tiles.has(this.keyOf(t.tx, t.tz))) { this.show(t); if (this.pool) this.pool.had.add(this.keyOf(t.tx, t.tz)); if (S.whole === false) (this.early || (this.early = new Set())).add(this.keyOf(t.tx, t.tz)); }
       for (const R of S.rings || []) if (!this.rings.has(R.key)) { this.rings.set(R.key, R); this.log.push({ ring: R }); }
     }
 
@@ -20252,7 +20276,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (!c.alive || c.solid) return;
       const W = this.world, t = c.spec, boxes = [];
       // (let go of meanwhile: what was put in the world is taken out again)
-      const gone = () => { if (c.alive) return false; W.removeBoxes(boxes); return true; };
+      const gone = () => { if (c.alive) return false; W.removeBoxes(boxes); W.reledge(this.seam(c)); return true; };
       let n = 0;
       // (as a worker sent them, numbers in a row: stream.js; or as objects, grown here)
       const P = t.boxes;
@@ -22701,7 +22725,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fells":{"url":"open-fells-87ec55d232.bin","seed":1013}};
+globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fells":{"url":"open-fells-69f0915add.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -22726,14 +22750,19 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
   // kind: 'open' (the island a fresh page opens on) or 'resume' (round where a climb was left). The head is what the
   // first frame wants (the nearest tiles, the far ground, the plan); the rest of the tiles come after it.
   // (near: how far out the tiles of the head reach, in metres: what a start has to have standing)
+  // (what is written and what is let go of go one after the other, in the order asked: a drop asked for while a save
+  // is half written lands after it)
+  let chain = Promise.resolve();
+  const seq = (f) => (chain = chain.then(f, f));
   function save(kind, meta, S, near) {
     const n = S.tiles.filter((t) => t.d <= near).length;
-    const head = Object.assign({ ver: VER(), kind }, meta, { tiles: S.tiles.slice(0, n), rings: S.rings, plan: S.plan, tape: S.tape, known: S.known, far16: S.far16 });
-    return put(kind + ':rest', { ver: VER(), seed: meta.seed, tiles: S.tiles.slice(n) }).then(() => put(kind, head));
+    const head = Object.assign({ ver: VER(), kind }, meta, { tiles: S.tiles.slice(0, n), rings: S.rings, plan: S.plan, tape: S.tape, known: S.known, far16: S.far16, whole: S.whole });
+    const rest = { ver: VER(), seed: meta.seed, whole: S.whole, tiles: S.tiles.slice(n) };
+    return seq(() => put(kind + ':rest', rest).then(() => put(kind, head)));
   }
   const load = (kind) => get(kind).then((h) => (h && h.ver === VER() ? h : null));
   const rest = (kind, seed) => get(kind + ':rest').then((r) => (r && r.ver === VER() && r.seed === seed ? r : null));
-  const drop = (kind) => put(kind, null);
+  const drop = (kind) => seq(() => put(kind, null));
   // The same as one file (the start the build bakes for a first visit, tools/bake.js): the object as JSON, its arrays
   // of numbers taken out and laid after it, each on a boundary of eight bytes. decode() makes them views of the file.
   const KINDS = { Float64Array, Float32Array, Uint8Array, Uint16Array, Int32Array, Uint32Array, Int16Array, Int8Array };
@@ -24421,6 +24450,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
       if (this.pixel) { this.pixel.dispose(); this.pixel = null; }
       for (const lvl of [...this.chunks.keys()]) this.removeChunk(lvl);
       for (const mesh of (this.rings || new Map()).values()) { this.scene.remove(mesh); mesh.geometry.dispose(); }
+      if (this.ringMat) this.ringMat.dispose();
       this.rings = new Map(); this.ringMat = null;
       this.jobs.length = 0;
       if (this.mask) { this.mask.data.fill(0); this.mask.tex.needsUpdate = true; }
@@ -24559,10 +24589,12 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
       if ((T.era || null) !== MERA) { MERA = T.era || null; MC = null; }
       PA.Rock.placeMountain(this.U, T);
       // (roughly at once, then finer and finer a little each frame: tickFar)
-      const it = this.farGeo(T, 16);
+      // (16 m apart where that was kept from another day, region.js; else 48 m apart, which costs next to nothing, and
+      // the 16 with the rest)
+      const first = T.far16 ? 16 : 48, it = this.farGeo(T, first);
       let r; while (!(r = it.next()).done);
       this.farMesh(r.value);
-      this.farJob = this.farGeo(T, 8); this.farNext = [4];
+      this.farNext = first === 16 ? [8, 4] : [16, 8, 4]; this.farJob = this.farGeo(T, this.farNext.shift());
     }
     // carry on with the fine far mountain for up to ms milliseconds; swap it in when done
     tickFar(ms) {
@@ -24578,6 +24610,8 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
       // (the roughest is had already where the region laid the terrain out: region.js)
       if (step === 16 && T.far16 && T.far16.length === n * n) F.h.set(T.far16);
       else for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((i & 3) === 3) yield; } }
+      // (kept for another day: snap.js)
+      if (step === 16 && !T.far16) T.far16 = F.h.slice();
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, x = F.x0 + i * F.step, z = F.z0 + j * F.step, y = F.h[k];
@@ -24987,7 +25021,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
     // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
     // there: one geometry, one draw
     setLands(T) {
-      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); }
+      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); this.lands.material.dispose(); }
       this.lands = this.landGeo(T, this.farMat(true));
       if (this.lands) this.scene.add(this.lands);
     }
@@ -26867,7 +26901,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
       this.R.reset();
       // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
       if (this.region && this.region.pool) this.region.pool.drop();
-      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape, known: snap && snap.known, far16: snap && snap.far16 }));
+      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape, known: snap && snap.known, far16: snap && snap.far16, planned: !!(snap && snap.plan) }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
@@ -26881,7 +26915,8 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
       if (snap && snap.kind === 'open') this.openSeed = snap.seed;
       if (snap) { reg.eager = true; reg.restore(snap); PA.Snap.rest(snap.kind, snap.seed).then((r) => { if (r && this.region === reg) reg.restore(r); }); }
       // (the island a fresh page shows is kept for the next time, once its start stands: keepOpen)
-      reg.keepAs = pre || resume ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
+      // (not one opened from what this machine had kept of it: that is kept already)
+      reg.keepAs = pre || resume || (snap && !snap.baked) ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -27346,7 +27381,10 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
     }
     keepRock() {
       if (!this.keep() || !(PA.Snap && PA.Snap.ok)) return;
-      const p = this.player.pos;
+      const p = this.player.pos, L = this.rockAt;
+      // (not again within twenty seconds from within a few strides of the last: leaving a page asks several times)
+      if (L && L.seed === this.run.seed && this.clock - L.t < 20 && Math.hypot(p.x - L.x, p.z - L.z) < 8) return;
+      this.rockAt = { seed: this.run.seed, t: this.clock, x: p.x, z: p.z };
       PA.Snap.save('resume', { seed: this.run.seed, world: this.run.world }, this.region.snapshot(p.x, p.z, 46), 14);
     }
 
@@ -27424,8 +27462,10 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
       if (this.state === 'play' && raw < 0.2) {
         this.slow += (raw - this.slow) * 0.03; this.slowN++;
         // (and the rock is shown in full less far out, down to what a body needs)
-        if (this.slowN > 150 && this.slow > 1 / 48 && this.region.reach > 44) this.region.reach = Math.max(44, this.region.reach - 8);
-        if (this.slowN > 150 && this.slow > 1 / 48 && this.R.dyn > 0.5) { this.R.dyn = Math.max(0.5, this.R.dyn * 0.82); this.slowN = 0; this.resize(); }
+        if (this.slowN > 150 && this.slow > 1 / 48 && (this.R.dyn > 0.5 || this.region.reach > 44)) {
+          this.region.reach = Math.max(44, this.region.reach - 8); this.slowN = 0;
+          if (this.R.dyn > 0.5) { this.R.dyn = Math.max(0.5, this.R.dyn * 0.82); this.resize(); }
+        }
       } else this.slowN = 0;
     }
 
@@ -27787,25 +27827,25 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
 
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
-    if (!EARLY && !BAKED) return start(null);
-    let done = false;
-    const go = (s) => { if (!done) { done = true; start(s); } };
-    // (what this machine kept comes first; with none, the start the build baked, on a first visit)
-    const baked = () => { if (BAKED) BAKED.then(go, () => go(null)); else go(null); };
-    if (EARLY) EARLY.then((s) => (s ? go(s) : baked()), baked); else baked();
-    root.setTimeout(() => go(null), BAKED ? 3000 : 1500);
+    let done = false, timer = 0;
+    const go = (s) => { if (!done) { done = true; root.clearTimeout(timer); start(s); } };
+    // (what this machine kept comes first; only with none, the start the build baked: fetched then, and given three
+    // seconds to come)
+    const bk = () => { const b = baked(); if (!b) return go(null); root.clearTimeout(timer); timer = root.setTimeout(() => go(null), 3000); b.then(go, () => go(null)); };
+    timer = root.setTimeout(() => go(null), 1500);
+    if (EARLY) EARLY.then((s) => (s ? go(s) : bk()), bk); else bk();
   }
   // (asked for as soon as this script is read, before the page is ready)
   const EARLY = root.document && PA.Snap && PA.Snap.ok ? PA.Snap.load(loadRun() ? 'resume' : 'open') : null;
-  // (and the baked start, snap.js decode, fetched at the same time: for a page with no climb to take up, whose baked
-  // island has not been climbed already)
-  const BAKED = (() => {
+  // (the baked start, snap.js decode: for a page with no climb to take up, whose baked island has not been climbed
+  // already)
+  const baked = () => {
     try {
       const w = (loadSave().set || {}).world || 'haar', B = PA.BAKE && PA.BAKE[w];
       if (!root.document || !B || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
       return root.fetch(B.url).then((r) => { if (!r.ok) throw new Error('no baked start'); return new root.Response(r.body.pipeThrough(new root.DecompressionStream('gzip'))).arrayBuffer(); }).then((buf) => PA.Snap.decode(buf)).catch(() => null);
     } catch (e) { return null; }
-  })();
+  };
   function start(snap) {
     if (!root.THREE) { const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'The renderer could not be loaded. Check your connection and reload.'; $('screens').style.display = 'none'; return; }
     try {
@@ -27834,8 +27874,12 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-d3f8af8b5c.bin","seed":2026},"fel
         settle() { while (g.R.busy) g.R.pump(1000); },
       };
     } catch (e) {
-      const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'This browser could not start the renderer (WebGL 2 is required).'; $('screens').style.display = 'none';
       if (root.console) root.console.error(e);
+      // (what was kept may be what broke it: it is let go of, and the page opened once more without)
+      let again = false;
+      try { if (snap && !root.sessionStorage.getItem('onsight/retried')) { root.sessionStorage.setItem('onsight/retried', '1'); if (snap.baked) root.localStorage.setItem(BAKED_KEY + snap.world, '1'); again = true; } } catch (err) { /* no storage */ }
+      if (again) { Promise.all([PA.Snap.drop('open'), PA.Snap.drop('resume')]).then(() => root.location.reload(), () => root.location.reload()); return; }
+      const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'This browser could not start the renderer (WebGL 2 is required).'; $('screens').style.display = 'none';
     }
   }
   // three.js normally arrives with the page; if that host is unreachable, try the mirrors before giving up
