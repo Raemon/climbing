@@ -31,7 +31,8 @@
       const lips = this.zoneBand.map((i) => this.B0[i + 1]), c = lips.reduce((b, l) => (Math.abs(l - 0.58 * this.top) < Math.abs(b - 0.58 * this.top) ? l : b));
       this.lips = lips; this.lid = c;
       this.cloud = { lo: c - 12, hi: c + 1.5, y: c - 5 };
-      this.benches = this.findBenches();
+      // (opts.known: what a terrain of this seed laid out before found, handed back so it is not found again)
+      this.benches = (opts && opts.known && opts.known.benches) || this.findBenches();
       this.graph = PA.HaarGraph ? PA.HaarGraph.plan(seed, PA.HaarGraph.facts(this)) : null;
       this.lazy = !!(opts && opts.lazy);
       this.landmarks = this.lazy ? [] : this.lands();

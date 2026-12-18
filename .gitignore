@@ -8,3 +8,4 @@ test/dbg[0-9]*.js
 test/p_dbg*.js
 test/shot1.js
 .claude/worktrees/
+open-*.bin

@@ -33,6 +33,8 @@
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', walljump: 'wallJump', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
+  // (set once the island the build baked for a first visit has been climbed: it is not opened on again)
+  const BAKED_KEY = 'onsight/baked/';
   // how far out the rock is shown in full, by the quality asked for (metres)
   const REACH = { low: 44, medium: 56, high: 68, ultra: 88 };
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
@@ -121,7 +123,7 @@
       this.R.reset();
       // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
       if (this.region && this.region.pool) this.region.pool.drop();
-      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape }));
+      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape, known: snap && snap.known, far16: snap && snap.far16 }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
@@ -338,6 +340,7 @@
       this.show(null);
       this.canvas.focus({ preventScroll: true });
       // (an island that is being climbed is not the one the page opens on next time: each climb has its own)
+      if (first && this.region && PA.BAKE && PA.BAKE[this.run.world] && PA.BAKE[this.run.world].seed === this.run.seed) { try { root.localStorage.setItem(BAKED_KEY + this.run.world, '1'); } catch (e) { /* no storage */ } }
       if (first && this.region) { this.region.keepAs = null; if (this.openSeed === this.run.seed && PA.Snap && PA.Snap.ok) { PA.Snap.drop('open'); this.openSeed = null; } }
       if (first || this.fresh) { this.fresh = false; this.fade = 1; this.fadeTo = 0; this.fadeRate = 0.9; this.fadeCol = [0, 0, 0]; if (!this.meta.learned.move) this.hint('move', 9); }
     }
@@ -906,7 +909,8 @@
       const fr = this.fadeRate || 1;
       // the mountain is kept dark until the ground at the start has grown, then comes up out of it
       // (waiting on ground that has not come yet: the view dims a little after a moment, so the wait reads as one)
-      const to = !this.region.settled ? Math.max(this.fadeTo, 1) : Math.max(this.fadeTo, this.heldT > 0.3 ? 0.45 : 0);
+      // (behind the title the island is shown as it comes: the far mountain at once, then the rock round the start)
+      const to = !this.region.settled && this.state !== 'title' ? Math.max(this.fadeTo, 1) : Math.max(this.fadeTo, this.heldT > 0.3 ? 0.45 : 0);
       this.fade += clamp(to - this.fade, -fr * dt, fr * dt);
       let fade = this.fade, fadeCol = this.fadeCol;
       if (pl.mode === 'dead') {
@@ -1039,14 +1043,25 @@
 
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
-    if (!EARLY) return start(null);
+    if (!EARLY && !BAKED) return start(null);
     let done = false;
     const go = (s) => { if (!done) { done = true; start(s); } };
-    EARLY.then(go, () => go(null));
-    root.setTimeout(() => go(null), 600);
+    // (what this machine kept comes first; with none, the start the build baked, on a first visit)
+    const baked = () => { if (BAKED) BAKED.then(go, () => go(null)); else go(null); };
+    if (EARLY) EARLY.then((s) => (s ? go(s) : baked()), baked); else baked();
+    root.setTimeout(() => go(null), BAKED ? 3000 : 1500);
   }
   // (asked for as soon as this script is read, before the page is ready)
   const EARLY = root.document && PA.Snap && PA.Snap.ok ? PA.Snap.load(loadRun() ? 'resume' : 'open') : null;
+  // (and the baked start, snap.js decode, fetched at the same time: for a page with no climb to take up, whose baked
+  // island has not been climbed already)
+  const BAKED = (() => {
+    try {
+      const w = (loadSave().set || {}).world || 'haar', B = PA.BAKE && PA.BAKE[w];
+      if (!root.document || !B || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
+      return root.fetch(B.url).then((r) => { if (!r.ok) throw new Error('no baked start'); return new root.Response(r.body.pipeThrough(new root.DecompressionStream('gzip'))).arrayBuffer(); }).then((buf) => PA.Snap.decode(buf)).catch(() => null);
+    } catch (e) { return null; }
+  })();
   function start(snap) {
     if (!root.THREE) { const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'The renderer could not be loaded. Check your connection and reload.'; $('screens').style.display = 'none'; return; }
     try {

@@ -64,28 +64,8 @@
           for (;;) {
             const r = it.next();
             if (r.done) {
-              const t = r.value, m = t.mesh;
-              // (what stands on the ground set down on it: region.js settleProp, from the tile's own stone)
-              for (const p of t.props) {
-                if (!p.settle) continue;
-                if (p.y0 === undefined) p.y0 = p.y;
-                let y = -1e9;
-                for (const b of t.boxes) if (b.x0 < p.x + 0.05 && b.x1 > p.x - 0.05 && b.z0 < p.z + 0.05 && b.z1 > p.z - 0.05 && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
-                if (y > -1e8) p.y = y;
-              }
-              // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
-              if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
-              // (the boxes as numbers in a row, not thousands of objects: six to a box, a: whether it has no ledge and
-              // how long its slab's vector is, f; and that vector, s. Region.solidG reads them back)
-              const B = t.boxes, n = B.length, a = new Float64Array(n * 6), f = new Uint8Array(n), s = new Float64Array(n * 3);
-              for (let i = 0; i < n; i++) {
-                const b = B[i], sl = b.slab;
-                a[i * 6] = b.x0; a[i * 6 + 1] = b.y0; a[i * 6 + 2] = b.z0; a[i * 6 + 3] = b.x1; a[i * 6 + 4] = b.y1; a[i * 6 + 5] = b.z1;
-                f[i] = (b.noLedge ? 1 : 0) | ((sl ? sl.length : 0) << 1);
-                if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
-              }
-              t.boxes = { n, a, f, s };
-              post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : []));
+              const t = r.value;
+              post({ id: d.id, tile: t }, PA.Stream.finish(t));
               break;
             }
             if (r.value === 'wait') { post({ id: d.id, wait: true }); break; }
@@ -95,16 +75,46 @@
     };
   }
 
+  // A tile as it leaves whoever grew it (a worker; or the build, baking the start the page first opens on): what stands
+  // on its ground set down on it, the rock's bevel worked out, its boxes as numbers in a row. Returns the buffers to
+  // hand over with it.
+  function finish(t) {
+    const m = t.mesh;
+    // (what stands on the ground set down on it: region.js settleProp, from the tile's own stone)
+    for (const p of t.props) {
+      if (!p.settle) continue;
+      if (p.y0 === undefined) p.y0 = p.y;
+      let y = -1e9;
+      for (const b of t.boxes) if (b.x0 < p.x + 0.05 && b.x1 > p.x - 0.05 && b.z0 < p.z + 0.05 && b.z1 > p.z - 0.05 && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
+      if (y > -1e8) p.y = y;
+    }
+    // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
+    if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
+    // (the boxes as numbers in a row, not thousands of objects: six to a box, a: whether it has no ledge and
+    // how long its slab's vector is, f; and that vector, s. Region.solidG reads them back)
+    const B = t.boxes, n = B.length, a = new Float64Array(n * 6), f = new Uint8Array(n), s = new Float64Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const b = B[i], sl = b.slab;
+      a[i * 6] = b.x0; a[i * 6 + 1] = b.y0; a[i * 6 + 2] = b.z0; a[i * 6 + 3] = b.x1; a[i * 6 + 4] = b.y1; a[i * 6 + 5] = b.z1;
+      f[i] = (b.noLedge ? 1 : 0) | ((sl ? sl.length : 0) << 1);
+      if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
+    }
+    t.boxes = { n, a, f, s };
+    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : []);
+  }
+
   const DEPTH = 2;
   class Pool {
-    // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores)
-    constructor(T, src, world, era, n) {
+    // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores. Made before
+    // the page's own terrain is, so the workers lay theirs out while the page lays out its own: o.plans: whether the
+    // world has zone jobs for a planner, o.lazy: whether the page's terrain leaves its landmarks to be brought)
+    constructor(seed, src, world, era, o, n) {
       this.live = false; this.ws = []; this.planner = null; this.url = null; this.plan = null;
       // tiles come (key, tile); keys put back until more of the plan arrives; keys the workers could not grow; keys
       // had from a worker; keys of those to be grown again; keys being grown now
       this.fars = []; this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
       if (!src || !root.Worker || !root.Blob || !root.URL) return;
-      const plans = (T.zoneJobs || []).some((j) => j.pack) && !!root.MessageChannel;
+      const plans = !!o.plans && !!root.MessageChannel, T = { seed: seed >>> 0, lazy: !!o.lazy };
       const cores = (root.navigator && root.navigator.hardwareConcurrency) || 4;
       n = n || Math.max(1, Math.min(3, cores - (plans ? 2 : 1)));
       try {
@@ -209,5 +219,5 @@
       if (this.url) { root.URL.revokeObjectURL(this.url); this.url = null; }
     }
   }
-  PA.Stream = { Pool, workerMain };
+  PA.Stream = { Pool, workerMain, finish };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -27,16 +27,22 @@
       // (with workers to be had, the terrain here leaves its landmarks and tower for one of them to bring: adopt())
       const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
       // (and is laid out from the tape of another day's laying out, opts.tape, or keeps one: terrain.js heightX)
+      // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js: started
+      // first, so that they lay their terrain out while this one is laid out here)
+      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
-      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy });
+      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
+      // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
+      this.known = opts && opts.known ? opts.known : null;
       PA.Terrain.TAPE = null;
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.rings = new Map(); this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
-      // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js)
-      this.pool = opts && opts.remote && PA.Stream ? new PA.Stream.Pool(this.T, opts.remote, this.kind, opts.era) : null;
+      // (with the workers, a start is stood on as soon as the ground under it is there: what lies further along the way
+      // on is a moment behind, and the climber waits for ground that has not come)
+      this.eager = !!(this.pool && this.pool.live);
       // (where the whole sea can be swum, nothing in it is the abyss)
       this.waterY = 0; this.world.water = this.T.swim ? { y: this.waterY } : null; this.updateKill();
       const T = this.T, S = T.summit, st = T.start;
@@ -60,10 +66,8 @@
       else if (!(this.pool && this.pool.live)) this.adopt(null);
       // (the far mountain's first, roughest ground, for the renderer: on the tape with the rest)
       if (lazy) {
-        const half = T.farHalf || 480, n = Math.floor((2 * half) / 16) + 1, h = new Float32Array(n * n);
-        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = T.height(S.x - half + i * 16, S.z - half + j * 16);
-        T.far16 = h;
         this.tape = T.tapeEnd ? T.tapeEnd() : null;
+        T.far16 = (opts && opts.far16) || Region.far16(T);
       }
     }
 
@@ -107,7 +111,7 @@
     settle() {
       const sp = this.spawn;
       // (eager: a start shown from what was kept, snap.js, whose rock further out is a moment behind it: not waited for)
-      if (this.settled || this.T.lazy || this.pending(sp.x, sp.z, NEAR) || !this.eager && this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
+      if (this.settled || this.pending(sp.x, sp.z, NEAR) || !this.eager && this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
       if (this.ahead === this.auto) this.ahead = [];
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
@@ -284,7 +288,7 @@
         tiles.push({ tx: c.tx, tz: c.tz, x0: B.x0, z0: B.z0, x1: B.x1, z1: B.z1, y0: B.y0, y1: B.y1, boxes: c.spec.boxes, extras: c.spec.extras, props: c.props, mesh: c.mesh, hints: c.hints, ruins: c.ruins, tops: c.tops, d: this.distTo(c.tx, c.tz, x, z) });
       }
       tiles.sort((a, b) => a.d - b.d);
-      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null };
+      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null, known: this.known, far16: this.T.far16 || null };
     }
     restore(S) {
       if (S.plan && this.T.lazy) this.adopt(S.plan);
@@ -435,6 +439,13 @@
     chunkAt(box) { return box && box.chunk && box.chunk.alive ? box.chunk : null; }
   }
 
+  // the far mountain's first, roughest ground (16 m apart over the island), for the renderer
+  Region.far16 = (T) => {
+    const S = T.summit, half = T.farHalf || 480, n = Math.floor((2 * half) / 16) + 1, h = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = T.height(S.x - half + i * 16, S.z - half + j * 16);
+    return h;
+  };
+  Region.RING = { size: RING, step: RSTEP, far: RFAR };
   PA.Region = Region;
   PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
