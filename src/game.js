@@ -33,6 +33,8 @@
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', walljump: 'wallJump', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
+  // how far out the rock is shown in full, by the quality asked for (metres)
+  const REACH = { low: 44, medium: 56, high: 68, ultra: 88 };
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
   // the map: where each stretch sits on it, for each world
@@ -100,7 +102,10 @@
     // world: which kind of mountain (the one chosen on the title screen unless named)
     // resume: a kept run to take up again (see keep)
     newRun(seed, from, world, resume) {
-      this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
+      // (the island made ready while the last climb's end was on the screen, prepare(), if this is the climb it was for)
+      let pre = this.next; this.next = null;
+      if (pre && (seed !== undefined || resume || (world || this.set.world) !== pre.world || this.forceEra)) { if (pre.reg.pool) pre.reg.pool.drop(); pre = null; }
+      this.run = { seed: pre ? pre.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
       // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
       this.run.era = this.run.world === 'haar' && PA.eraOf ? this.forceEra || PA.eraOf(this.run.seed) : null;
@@ -112,17 +117,17 @@
       this.R.reset();
       // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
       if (this.region && this.region.pool) this.region.pool.drop();
-      const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
+      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
       // (how far out the rock is shown in full, by the quality asked for)
-      reg.reach = { low: 48, medium: 60, high: 72, ultra: 88 }[this.set.quality] || 72;
+      reg.reach = REACH[this.set.quality] || 64;
       this.R.setTerrain(reg.T); this.R.tower = reg.tower;
       this.R.setTower(reg.tower);
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
-      const c = reg.begin(false, true);
+      const c = pre ? reg.here : reg.begin(false, true);
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -132,7 +137,8 @@
       if (resume) this.shown = Object.assign({}, resume.shown);
       this.camPY = this.camY = pl.eye.y;
       this.feel.reset();
-      this.drain(true);
+      // (what an island made ready already has standing is built a little a frame, not all before the next one)
+      this.drain(!pre);
       this.R.setWater(reg.waterY);
       this.R.setLook(c.place, this.lookOpts(), true);
       this.snd.setPlace(c.place, true);
@@ -214,7 +220,7 @@
       range('sens', 'sens'); range('fov', 'fov'); range('vol', 'vol', () => this.snd.setVolume(S.vol));
       const Q = ['low', 'medium', 'high', 'ultra'], q = $('o-quality');
       q.value = Math.max(0, Q.indexOf(S.quality));
-      q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); if (this.region) this.region.reach = { low: 48, medium: 60, high: 72, ultra: 88 }[S.quality] || 72; this.save(); });
+      q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); if (this.region) this.region.reach = REACH[S.quality] || 64; this.save(); });
       // how the mountain is drawn: the name of the style shows beside its slider
       const ST = PA.STYLE_ORDER, st = $('o-style'), stName = $('o-style-name'), syncStyle = () => { stName.textContent = PA.STYLES[S.style] ? PA.STYLES[S.style].name : ''; };
       st.max = ST.length - 1;
@@ -553,6 +559,21 @@
       $('over-map').innerHTML = this.mapSvg(!won);
       if (document.pointerLockElement) document.exitPointerLock();
       this.show('s-over');
+      root.setTimeout(() => this.prepare(), 300);
+    }
+
+    // While the end of a climb is on the screen, the island of the next is made ready: its terrain, its workers, and
+    // the rock round its start, so that going again starts at once. (This climb's workers are let go of: nothing more
+    // of it is grown.)
+    prepare() {
+      if (this.next || this.state !== 'over' || !PA.GEN || !root.Worker) return;
+      if (this.region.pool) this.region.pool.drop();
+      const seed = (Math.random() * 0x7fffffff) | 0, world = this.set.world, era = world === 'haar' && PA.eraOf ? PA.eraOf(seed) : null;
+      const reg = new PA.Region(seed, world, { era: era || undefined, remote: PA.GEN });
+      if (!(reg.pool && reg.pool.live)) return;
+      reg.reach = REACH[this.set.quality] || 64;
+      reg.begin(false, true);
+      this.next = { seed, world, reg };
     }
 
     // the sea of cloud: where this world has one, at its height (otherwise far below the shore, out of sight)
@@ -628,6 +649,8 @@
       // drop resolution if this machine is struggling (never while paused or loading)
       if (this.state === 'play' && raw < 0.2) {
         this.slow += (raw - this.slow) * 0.03; this.slowN++;
+        // (and the rock is shown in full less far out, down to what a body needs)
+        if (this.slowN > 150 && this.slow > 1 / 48 && this.region.reach > 44) this.region.reach = Math.max(44, this.region.reach - 8);
         if (this.slowN > 150 && this.slow > 1 / 48 && this.R.dyn > 0.5) { this.R.dyn = Math.max(0.5, this.R.dyn * 0.82); this.slowN = 0; this.resize(); }
       } else this.slowN = 0;
     }
@@ -685,6 +708,8 @@
         if (this.region.settle()) this.placeAtStart();
       }
       { const q0 = root.performance.now(); this.drain(false); this.lap('drain', q0); }
+      // (the next island's start, taken in as it comes)
+      if (this.next) { const n = this.next.reg, sp = n.spawn; n.update(sp.x, sp.z, 3); n.settle(); }
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
       { const q0 = root.performance.now(); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
     }
