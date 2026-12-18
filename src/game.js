@@ -123,7 +123,7 @@
       this.R.reset();
       // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
       if (this.region && this.region.pool) this.region.pool.drop();
-      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape, known: snap && snap.known, far16: snap && snap.far16 }));
+      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape, known: snap && snap.known, far16: snap && snap.far16, planned: !!(snap && snap.plan) }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
@@ -137,7 +137,8 @@
       if (snap && snap.kind === 'open') this.openSeed = snap.seed;
       if (snap) { reg.eager = true; reg.restore(snap); PA.Snap.rest(snap.kind, snap.seed).then((r) => { if (r && this.region === reg) reg.restore(r); }); }
       // (the island a fresh page shows is kept for the next time, once its start stands: keepOpen)
-      reg.keepAs = pre || resume ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
+      // (not one opened from what this machine had kept of it: that is kept already)
+      reg.keepAs = pre || resume || (snap && !snap.baked) ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -602,7 +603,10 @@
     }
     keepRock() {
       if (!this.keep() || !(PA.Snap && PA.Snap.ok)) return;
-      const p = this.player.pos;
+      const p = this.player.pos, L = this.rockAt;
+      // (not again within twenty seconds from within a few strides of the last: leaving a page asks several times)
+      if (L && L.seed === this.run.seed && this.clock - L.t < 20 && Math.hypot(p.x - L.x, p.z - L.z) < 8) return;
+      this.rockAt = { seed: this.run.seed, t: this.clock, x: p.x, z: p.z };
       PA.Snap.save('resume', { seed: this.run.seed, world: this.run.world }, this.region.snapshot(p.x, p.z, 46), 14);
     }
 
@@ -680,8 +684,10 @@
       if (this.state === 'play' && raw < 0.2) {
         this.slow += (raw - this.slow) * 0.03; this.slowN++;
         // (and the rock is shown in full less far out, down to what a body needs)
-        if (this.slowN > 150 && this.slow > 1 / 48 && this.region.reach > 44) this.region.reach = Math.max(44, this.region.reach - 8);
-        if (this.slowN > 150 && this.slow > 1 / 48 && this.R.dyn > 0.5) { this.R.dyn = Math.max(0.5, this.R.dyn * 0.82); this.slowN = 0; this.resize(); }
+        if (this.slowN > 150 && this.slow > 1 / 48 && (this.R.dyn > 0.5 || this.region.reach > 44)) {
+          this.region.reach = Math.max(44, this.region.reach - 8); this.slowN = 0;
+          if (this.R.dyn > 0.5) { this.R.dyn = Math.max(0.5, this.R.dyn * 0.82); this.resize(); }
+        }
       } else this.slowN = 0;
     }
 
@@ -1043,25 +1049,25 @@
 
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
-    if (!EARLY && !BAKED) return start(null);
-    let done = false;
-    const go = (s) => { if (!done) { done = true; start(s); } };
-    // (what this machine kept comes first; with none, the start the build baked, on a first visit)
-    const baked = () => { if (BAKED) BAKED.then(go, () => go(null)); else go(null); };
-    if (EARLY) EARLY.then((s) => (s ? go(s) : baked()), baked); else baked();
-    root.setTimeout(() => go(null), BAKED ? 3000 : 1500);
+    let done = false, timer = 0;
+    const go = (s) => { if (!done) { done = true; root.clearTimeout(timer); start(s); } };
+    // (what this machine kept comes first; only with none, the start the build baked: fetched then, and given three
+    // seconds to come)
+    const bk = () => { const b = baked(); if (!b) return go(null); root.clearTimeout(timer); timer = root.setTimeout(() => go(null), 3000); b.then(go, () => go(null)); };
+    timer = root.setTimeout(() => go(null), 1500);
+    if (EARLY) EARLY.then((s) => (s ? go(s) : bk()), bk); else bk();
   }
   // (asked for as soon as this script is read, before the page is ready)
   const EARLY = root.document && PA.Snap && PA.Snap.ok ? PA.Snap.load(loadRun() ? 'resume' : 'open') : null;
-  // (and the baked start, snap.js decode, fetched at the same time: for a page with no climb to take up, whose baked
-  // island has not been climbed already)
-  const BAKED = (() => {
+  // (the baked start, snap.js decode: for a page with no climb to take up, whose baked island has not been climbed
+  // already)
+  const baked = () => {
     try {
       const w = (loadSave().set || {}).world || 'haar', B = PA.BAKE && PA.BAKE[w];
       if (!root.document || !B || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
       return root.fetch(B.url).then((r) => { if (!r.ok) throw new Error('no baked start'); return new root.Response(r.body.pipeThrough(new root.DecompressionStream('gzip'))).arrayBuffer(); }).then((buf) => PA.Snap.decode(buf)).catch(() => null);
     } catch (e) { return null; }
-  })();
+  };
   function start(snap) {
     if (!root.THREE) { const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'The renderer could not be loaded. Check your connection and reload.'; $('screens').style.display = 'none'; return; }
     try {
@@ -1090,8 +1096,12 @@
         settle() { while (g.R.busy) g.R.pump(1000); },
       };
     } catch (e) {
-      const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'This browser could not start the renderer (WebGL 2 is required).'; $('screens').style.display = 'none';
       if (root.console) root.console.error(e);
+      // (what was kept may be what broke it: it is let go of, and the page opened once more without)
+      let again = false;
+      try { if (snap && !root.sessionStorage.getItem('onsight/retried')) { root.sessionStorage.setItem('onsight/retried', '1'); if (snap.baked) root.localStorage.setItem(BAKED_KEY + snap.world, '1'); again = true; } } catch (err) { /* no storage */ }
+      if (again) { Promise.all([PA.Snap.drop('open'), PA.Snap.drop('resume')]).then(() => root.location.reload(), () => root.location.reload()); return; }
+      const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'This browser could not start the renderer (WebGL 2 is required).'; $('screens').style.display = 'none';
     }
   }
   // three.js normally arrives with the page; if that host is unreachable, try the mirrors before giving up

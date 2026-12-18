@@ -27,7 +27,7 @@
   // (the lattice the massif is kept on: metres apart, points a side)
   const BL = 2, BLN = 1024;
   // (the pages the ground is kept in: cells a side, and how many are kept of each set)
-  const PGN = 32, PGC = 256;
+  const PGN = 32, PGC = 160, PGCB = 64;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
   const scratch = (k, n) => { let a = SCR[k]; if (!a || a.length < n) a = SCR[k] = new Float32Array(Math.ceil(n * 1.25)); return a.subarray(0, n); };
@@ -178,7 +178,9 @@
       this.findStart(r);
       this.findMarks(new PA.RNG(PA.hashInt(this.seed, 61)));
       // (from here on nothing the ground depends on changes: it is kept by the column, heightG)
-      this._paged = true;
+      // (and the boulders' tops found so far, from ground asked at points of its own while the mountain was still being
+      // laid out, are found again from the columns: so they are the same whoever lays it out, and however: heightX's tape)
+      this._paged = true; this._blkC = null;
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -315,7 +317,7 @@
         if (!P) {
           // (the page least lately read is let go of: it can always be worked out again, the same)
           // (its arrays go to the new page: nothing is thrown away for the collector to find)
-          if (S.m.size >= PGC) { let old = null; for (const q of S.m.values()) if (!old || q.at < old.at) old = q; S.m.delete(old.key); old.has.fill(0); old.key = key; P = old; }
+          if (S.m.size >= (this._inBlk ? PGCB : PGC)) { let old = null; for (const q of S.m.values()) if (!old || q.at < old.at) old = q; S.m.delete(old.key); old.has.fill(0); old.key = key; P = old; }
           else P = { key, v: new Float64Array(PGN * PGN * this._g.length), has: new Uint8Array(PGN * PGN), at: 0 };
           S.m.set(key, P);
         }
@@ -531,7 +533,7 @@
       this.summit = { x: bx, z: bz, y: best - 1.2 };
       this.top = best;
       // (the massif reads the top's height: its lattice is begun again)
-      this._bl = null;
+      this._bl = null; this._blkC = null;
       this.pads.push({ x: bx, z: bz, y: best - 1.2, r: 9 });
     }
 

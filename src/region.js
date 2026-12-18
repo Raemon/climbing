@@ -29,7 +29,7 @@
       // (and is laid out from the tape of another day's laying out, opts.tape, or keeps one: terrain.js heightX)
       // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js: started
       // first, so that they lay their terrain out while this one is laid out here)
-      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy }) : null;
+      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy, planned: !!opts.planned }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
       // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
@@ -64,11 +64,9 @@
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
       if (!T.lazy) this.adopt();
       else if (!(this.pool && this.pool.live)) this.adopt(null);
-      // (the far mountain's first, roughest ground, for the renderer: on the tape with the rest)
-      if (lazy) {
-        this.tape = T.tapeEnd ? T.tapeEnd() : null;
-        T.far16 = (opts && opts.far16) || Region.far16(T);
-      }
+      // (the tape of the laying out ends here; and the far mountain's first ground, where it was kept from another
+      // day, for the renderer, which works it out itself a little a frame where it was not)
+      if (lazy) { this.tape = T.tapeEnd ? T.tapeEnd() : null; if (opts && opts.far16) T.far16 = opts.far16; }
     }
 
     // The landmarks and the tower, once the terrain has them (at once, or brought by a worker: plan): their fires, lamps
@@ -208,6 +206,10 @@
     stream(x, z, ms, reach) {
       const P = this.pool, now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (P.plan) { if (this.T.lazy) this.adopt(P.plan); P.plan = null; }
+      P.watch();
+      // (tiles taken in from what was kept before the plan of their day was done, snap.js, are grown again once this
+      // day's is: no worker here grew them, so none would say they had gone stale)
+      if (this.early && P.over) { for (const k of this.early) if (this.tiles.has(k)) { P.had.add(k); P.redo.add(k); } this.early = null; }
       // (what is far behind is let go of a slice at a time too, before anything more is taken in)
       reach = reach || this.reach || SHOW;
       const gone = Math.max(GONE, reach + 20);
@@ -273,7 +275,7 @@
         want.push({ key, i, j, d, x0: i * RING - RSTEP, z0: j * RING - RSTEP, n, step: RSTEP });
       }
       want.sort((a, b) => a.d - b.d);
-      const idle = P.ws.reduce((k, w) => k + (w.ready ? Math.max(0, 2 - w.q.length) : 0), 0);
+      const idle = P.ws.filter((w) => w.ready && w.q.length < 2).length;
       for (const q of want.slice(0, idle)) this.rings.set(q.key, { key: q.key, i: q.i, j: q.j, x0: q.x0, z0: q.z0, n: q.n, step: q.step, size: RING, h: null });
       P.askFar(want.slice(0, idle));
     }
@@ -282,17 +284,19 @@
     // came from the workers, the far ground, and what the planner brought. And the same taken in: restore().
     snapshot(x, z, r) {
       const tiles = [];
+      const P = this.pool;
       for (const c of this.tiles.values()) {
-        if (!c.alive || this.distTo(c.tx, c.tz, x, z) > r) continue;
+        // (not one that is to be grown again: it would be kept as it should not have been)
+        if (!c.alive || this.distTo(c.tx, c.tz, x, z) > r || (P && P.redo.has(c.key))) continue;
         const B = c.bounds;
         tiles.push({ tx: c.tx, tz: c.tz, x0: B.x0, z0: B.z0, x1: B.x1, z1: B.z1, y0: B.y0, y1: B.y1, boxes: c.spec.boxes, extras: c.spec.extras, props: c.props, mesh: c.mesh, hints: c.hints, ruins: c.ruins, tops: c.tops, d: this.distTo(c.tx, c.tz, x, z) });
       }
       tiles.sort((a, b) => a.d - b.d);
-      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null, known: this.known, far16: this.T.far16 || null };
+      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null, known: this.known, far16: this.T.far16 || null, whole: !P || !P.live || P.over };
     }
     restore(S) {
       if (S.plan && this.T.lazy) this.adopt(S.plan);
-      for (const t of S.tiles || []) if (!this.tiles.has(this.keyOf(t.tx, t.tz))) { this.show(t); if (this.pool) this.pool.had.add(this.keyOf(t.tx, t.tz)); }
+      for (const t of S.tiles || []) if (!this.tiles.has(this.keyOf(t.tx, t.tz))) { this.show(t); if (this.pool) this.pool.had.add(this.keyOf(t.tx, t.tz)); if (S.whole === false) (this.early || (this.early = new Set())).add(this.keyOf(t.tx, t.tz)); }
       for (const R of S.rings || []) if (!this.rings.has(R.key)) { this.rings.set(R.key, R); this.log.push({ ring: R }); }
     }
 
@@ -321,7 +325,7 @@
       if (!c.alive || c.solid) return;
       const W = this.world, t = c.spec, boxes = [];
       // (let go of meanwhile: what was put in the world is taken out again)
-      const gone = () => { if (c.alive) return false; W.removeBoxes(boxes); return true; };
+      const gone = () => { if (c.alive) return false; W.removeBoxes(boxes); W.reledge(this.seam(c)); return true; };
       let n = 0;
       // (as a worker sent them, numbers in a row: stream.js; or as objects, grown here)
       const P = t.boxes;

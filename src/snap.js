@@ -22,14 +22,19 @@
   // kind: 'open' (the island a fresh page opens on) or 'resume' (round where a climb was left). The head is what the
   // first frame wants (the nearest tiles, the far ground, the plan); the rest of the tiles come after it.
   // (near: how far out the tiles of the head reach, in metres: what a start has to have standing)
+  // (what is written and what is let go of go one after the other, in the order asked: a drop asked for while a save
+  // is half written lands after it)
+  let chain = Promise.resolve();
+  const seq = (f) => (chain = chain.then(f, f));
   function save(kind, meta, S, near) {
     const n = S.tiles.filter((t) => t.d <= near).length;
-    const head = Object.assign({ ver: VER(), kind }, meta, { tiles: S.tiles.slice(0, n), rings: S.rings, plan: S.plan, tape: S.tape, known: S.known, far16: S.far16 });
-    return put(kind + ':rest', { ver: VER(), seed: meta.seed, tiles: S.tiles.slice(n) }).then(() => put(kind, head));
+    const head = Object.assign({ ver: VER(), kind }, meta, { tiles: S.tiles.slice(0, n), rings: S.rings, plan: S.plan, tape: S.tape, known: S.known, far16: S.far16, whole: S.whole });
+    const rest = { ver: VER(), seed: meta.seed, whole: S.whole, tiles: S.tiles.slice(n) };
+    return seq(() => put(kind + ':rest', rest).then(() => put(kind, head)));
   }
   const load = (kind) => get(kind).then((h) => (h && h.ver === VER() ? h : null));
   const rest = (kind, seed) => get(kind + ':rest').then((r) => (r && r.ver === VER() && r.seed === seed ? r : null));
-  const drop = (kind) => put(kind, null);
+  const drop = (kind) => seq(() => put(kind, null));
   // The same as one file (the start the build bakes for a first visit, tools/bake.js): the object as JSON, its arrays
   // of numbers taken out and laid after it, each on a boundary of eight bytes. decode() makes them views of the file.
   const KINDS = { Float64Array, Float32Array, Uint8Array, Uint16Array, Int32Array, Uint32Array, Int16Array, Int8Array };

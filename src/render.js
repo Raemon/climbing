@@ -839,6 +839,7 @@
       if (this.pixel) { this.pixel.dispose(); this.pixel = null; }
       for (const lvl of [...this.chunks.keys()]) this.removeChunk(lvl);
       for (const mesh of (this.rings || new Map()).values()) { this.scene.remove(mesh); mesh.geometry.dispose(); }
+      if (this.ringMat) this.ringMat.dispose();
       this.rings = new Map(); this.ringMat = null;
       this.jobs.length = 0;
       if (this.mask) { this.mask.data.fill(0); this.mask.tex.needsUpdate = true; }
@@ -977,10 +978,12 @@
       if ((T.era || null) !== MERA) { MERA = T.era || null; MC = null; }
       PA.Rock.placeMountain(this.U, T);
       // (roughly at once, then finer and finer a little each frame: tickFar)
-      const it = this.farGeo(T, 16);
+      // (16 m apart where that was kept from another day, region.js; else 48 m apart, which costs next to nothing, and
+      // the 16 with the rest)
+      const first = T.far16 ? 16 : 48, it = this.farGeo(T, first);
       let r; while (!(r = it.next()).done);
       this.farMesh(r.value);
-      this.farJob = this.farGeo(T, 8); this.farNext = [4];
+      this.farNext = first === 16 ? [8, 4] : [16, 8, 4]; this.farJob = this.farGeo(T, this.farNext.shift());
     }
     // carry on with the fine far mountain for up to ms milliseconds; swap it in when done
     tickFar(ms) {
@@ -996,6 +999,8 @@
       // (the roughest is had already where the region laid the terrain out: region.js)
       if (step === 16 && T.far16 && T.far16.length === n * n) F.h.set(T.far16);
       else for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((i & 3) === 3) yield; } }
+      // (kept for another day: snap.js)
+      if (step === 16 && !T.far16) T.far16 = F.h.slice();
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, x = F.x0 + i * F.step, z = F.z0 + j * F.step, y = F.h[k];
@@ -1405,7 +1410,7 @@
     // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
     // there: one geometry, one draw
     setLands(T) {
-      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); }
+      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); this.lands.material.dispose(); }
       this.lands = this.landGeo(T, this.farMat(true));
       if (this.lands) this.scene.add(this.lands);
     }

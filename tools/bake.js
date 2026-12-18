@@ -35,7 +35,7 @@ function bake(order, world, seed, reach) {
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) h[b * n + a] = T.height(x0 + a * G.step, z0 + b * G.step);
     rings.push({ key: 'far' + i + ',' + j, i, j, x0, z0, n, step: G.step, size: G.size, h });
   }
-  const snap = { kind: 'open', baked: true, seed, world, tiles, rings, plan: T.plan && world === 'haar' ? T.plan() : null, tape: null, known: T.benches ? { benches: T.benches } : null, far16: PA.Region.far16(T) };
+  const snap = { kind: 'open', baked: true, seed, world, tiles, rings, plan: T.plan && world === 'haar' ? T.plan() : null, tape: null, known: T.benches ? { benches: T.benches } : null, far16: PA.Region.far16(T), whole: true };
   // (as JSON it must come back as it went: no number that JSON has no word for)
   const bad = [];
   JSON.stringify(snap, function (k, v) { if (typeof v === 'number' && !Number.isFinite(v)) bad.push(k + '=' + v); if (v === undefined && Array.isArray(this)) bad.push(k + '=undefined in an array'); return ArrayBuffer.isView(v) ? 0 : v; });
