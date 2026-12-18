@@ -40,6 +40,8 @@
       try {
         if (d.init && d.role === 'plan') {
           T = make(d);
+          // (first what the page's own terrain left for it to bring: the landmarks and the tower)
+          if (d.plan && T.plan) post({ plan: T.plan() });
           for (const m of PA.Zones.pack(T)) if (!m.tick) for (const p of e.ports) p.postMessage(m);
           for (const p of e.ports) p.postMessage({ done: true });
           post({ planDone: true });
@@ -51,6 +53,7 @@
           if (d.plan && T.plan) post({ plan: T.plan() });
           post({ ready: true });
         } else if (d.nowait) { T.remote.waits = false; post({ installed: true }); }
+        else if (d.bring) { if (T.plan) post({ plan: T.plan() }); }
         else if (d.tile) {
           const it = T.tile(d.tile[0], d.tile[1]);
           for (;;) {
@@ -82,34 +85,55 @@
       n = n || Math.max(1, Math.min(3, cores - (plans ? 2 : 1)));
       try {
         this.url = root.URL.createObjectURL(new root.Blob([src, '\n;(' + workerMain.toString() + ')();'], { type: 'text/javascript' }));
-        const init = { init: true, seed: T.seed, world, era }, ports = [];
+        const init = (this.init = { init: true, seed: T.seed, world, era }), ports = [];
+        this.restarts = 0;
         for (let i = 0; i < n; i++) {
-          const w = { w: new root.Worker(this.url), ready: false, key: null };
-          w.w.onmessage = (e) => this.take(w, e.data);
-          w.w.onerror = () => this.drop();
           const ch = plans ? new root.MessageChannel() : null;
           if (ch) ports.push(ch.port1);
-          w.w.postMessage(Object.assign({ role: 'tile', plan: i === 0 && !!T.lazy }, init), ch ? [ch.port2] : []);
-          this.ws.push(w);
+          this.ws.push(this.hire(i === 0 && !!T.lazy && !plans, ch && ch.port2));
         }
         if (plans) {
           this.planner = new root.Worker(this.url);
-          this.planner.onmessage = (e) => { if (e.data.fail) this.unplanned(e.data.fail); };
+          this.planner.onmessage = (e) => { const m = e.data; if (m.plan) { this.plan = m.plan; this.planned = true; } else if (m.fail) this.unplanned(m.fail); else if (m.planDone) this.rest(); };
           this.planner.onerror = () => this.unplanned('the planner stopped');
-          this.planner.postMessage(Object.assign({ role: 'plan' }, init), ports);
+          this.planner.postMessage(Object.assign({ role: 'plan', plan: !!T.lazy }, init), ports);
         }
         this.live = true;
       } catch (err) { this.drop(); }
     }
-    // (with no planner the tile workers do the zone jobs their tiles need themselves)
+    // a tile worker (plan: it is to bring the landmarks and the tower; port: the planner's end, else it makes the zone
+    // jobs its tiles need itself)
+    hire(plan, port) {
+      const w = { w: new root.Worker(this.url), ready: false, key: null };
+      w.w.onmessage = (e) => this.take(w, e.data);
+      w.w.onerror = (e) => this.lost(w, (e && e.message) || 'stopped');
+      w.w.postMessage(Object.assign({ role: 'tile', plan }, this.init), port ? [port] : []);
+      return w;
+    }
+    // A tile worker that stopped is replaced by a new one, and the tile it was on asked for again: the page's thread
+    // never takes the work over. (Only when they keep stopping are the workers given up, and the region grows its
+    // tiles itself as it does without them.)
+    lost(w, why) {
+      if (!this.live || !this.ws.includes(w)) return;
+      if (root.console) root.console.warn('onsight: tile worker lost (' + why + '), ' + (this.restarts + 1) + ' so far');
+      try { w.w.terminate(); } catch (err) { /* gone already */ }
+      if (w.key) this.flying.delete(w.key);
+      if (++this.restarts > 8) { this.drop(); return; }
+      try { this.ws[this.ws.indexOf(w)] = this.hire(!this.plan && !this.planned, null); } catch (err) { this.drop(); }
+    }
+    // (the planner's work is done and handed over: it is let go of, and what it held with it)
+    rest() { if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } this.planner = null; } }
+    // (with no planner the tile workers do the zone jobs their tiles need themselves; and where it had not yet brought
+    // the landmarks and the tower, one of them is asked to)
     unplanned(why) {
       if (root.console) root.console.warn('onsight: planner lost: ' + why);
       if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } this.planner = null; }
       for (const w of this.ws) w.w.postMessage({ nowait: true });
+      if (!this.planned && this.ws[0]) this.ws[0].w.postMessage({ bring: true });
     }
     take(w, m) {
       if (!this.live) return;
-      if (m.plan) { this.plan = m.plan; return; }
+      if (m.plan) { this.plan = m.plan; this.planned = true; return; }
       if (m.ready) { w.ready = true; return; }
       if (m.installed) { this.blocked.clear(); return; }
       if (m.stale) {
@@ -117,9 +141,9 @@
         for (const [x0, z0, x1, z1] of m.stale) for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) if (this.had.has(tx + ',' + tz)) this.redo.add(tx + ',' + tz);
         return;
       }
-      if (m.id === undefined) { if (m.fail) { if (root.console) root.console.warn('onsight: tile worker lost: ' + m.fail); this.drop(); } return; }
+      if (m.id === undefined) { if (m.fail) this.lost(w, m.fail); return; }
       w.key = null; this.flying.delete(m.id);
-      if (m.fail) { if (root.console) root.console.warn('onsight: tile ' + m.id + ' not grown off the page: ' + m.fail); this.failed.add(m.id); }
+      if (m.fail) { if (root.console) root.console.error('onsight: tile ' + m.id + ' could not be grown: ' + m.fail); this.failed.add(m.id); }
       else if (m.wait) this.blocked.add(m.id);
       else { this.had.add(m.id); this.results.push({ key: m.id, t: m.tile }); }
     }

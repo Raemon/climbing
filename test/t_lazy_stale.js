@@ -10,8 +10,12 @@ const R = new PA.Region(1013, 'haar'), T = R.T, job = T.harbour.zones.jobs.find(
 R.begin(false, true);
 while (!R.settled) { R.update(R.spawn.x, R.spawn.z, 60); R.settle(); R.log.length = 0; }
 check('the mid tiers not yet made when the run is settled', !job.done);
-// (a way of the mid tiers on seed 1013, under (X, Z))
-const X = -300, Z = 169.5, at = () => R.world.query(X - 0.1, 90, Z - 0.1, X + 0.1, 110, Z + 0.1, []).length;
+// (something the mid tiers build on this seed, found on a terrain of its own: a thin thing of theirs, a rung or a bar,
+// standing clear of the rock, and the column (X, Z) through it)
+const T2 = new PA.TerrainD(1013), j2 = T2.harbour.zones.jobs.find((j) => j.key === 'mid');
+{ const it = T2.harbour.zones.iter(j2); while (!it.next().done); }
+const E = j2.value.pieces.flatMap((P) => P.extras || []).find((e) => e.thin) || j2.value.pieces.flatMap((P) => P.extras || [])[0];
+const X = (E.x0 + E.x1) / 2, Z = (E.z0 + E.z1) / 2, at = () => R.world.query(X - 0.1, E.y0 - 0.05, Z - 0.1, X + 0.1, E.y1 + 0.05, Z + 0.1, []).filter((b) => b.extra).length;
 const hit = job.hit; job.hit = () => false;
 R.update(X, Z, Infinity, 4); R.log.length = 0;
 job.hit = hit;

@@ -138,10 +138,11 @@
     }
     budget(x, z, ms) { return Math.max(ms, this.aheadTile(x, z, HASTE) ? 16 : this.zoneAt && this.zoneAt(x, z) ? 8 : 0); }
 
-    pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!(this.job || this.taking)); }
+    pending(x, z, reach) { const F = this.pool && this.pool.live ? this.pool.failed : null; return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)) && !(F && F.has(this.keyOf(w.tx, w.tz)))) || (!reach && !!(this.job || this.taking)); }
 
     // whether the ground the climber stands on (and any within a stride of them) is there: until it is, they wait
-    standing(x, z) { return !(this.pool && this.pool.live) || !this.wanted(x, z, 1.5).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))); }
+    // (a tile the workers could not grow is not waited for: there is only the far mountain there)
+    standing(x, z) { return !(this.pool && this.pool.live) || !this.wanted(x, z, 1.5).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)) && !this.pool.failed.has(this.keyOf(w.tx, w.tz))); }
 
     // keep the tiles around (x, z) standing; work for up to ms milliseconds. Returns true when nothing is left to do.
     update(x, z, ms, reach) {
@@ -199,9 +200,6 @@
         .map((w) => Object.assign(w, { p: this.tiles.has(w.key) ? 1000 + w.d : w.d < 8 ? w.d : under.has(w.key) ? 8 + w.d * 0.25 : 20 + w.d }))
         .sort((a, b) => a.p - b.p);
       P.ask(ask);
-      // (a tile the workers could not grow is grown here, as it would have been without them)
-      const lost = want.find((w) => P.failed.has(w.key) && !this.tiles.has(w.key));
-      if (lost) { const it = this.T.tile(lost.tx, lost.tz); for (;;) { const r = it.next(); if (r.done) { this.install(r.value); break; } } }
       do {
         if (!this.taking) {
           this.inbox.sort((a, b) => dist(a) - dist(b));

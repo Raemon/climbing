@@ -24,6 +24,10 @@
   const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16, MAT0 = 12;
   const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 10;
   const TAU = Math.PI * 2;
+  // (the lattice the massif is kept on: metres apart, points a side)
+  const BL = 2, BLN = 1024;
+  // (the pages the ground is kept in: cells a side, and how many are kept of each set)
+  const PGN = 32, PGC = 256;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
   const scratch = (k, n) => { let a = SCR[k]; if (!a || a.length < n) a = SCR[k] = new Float32Array(Math.ceil(n * 1.25)); return a.subarray(0, n); };
@@ -172,6 +176,8 @@
       this.pads = []; this.bands(); this.findSummit();
       this.findStart(r);
       this.findMarks(new PA.RNG(PA.hashInt(this.seed, 61)));
+      // (from here on nothing the ground depends on changes: it is kept by the column, heightG)
+      this._paged = true;
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -231,6 +237,30 @@
       return h - 18 * smoothstep(0.1 * this.top, 0.34 * this.top, h);
     }
 
+    // The massif as the ground reads it: base() on a lattice BL apart, each point worked out when first wanted and kept,
+    // and read between by Catmull-Rom (the massif has nothing finer than a dozen metres). The ground asks nine times
+    // for every height, at points of its own, so this is most of what a height costs. Past the lattice's edge, a
+    // kilometre out, base() itself.
+    baseL(x, z) {
+      const L = this._bl || (this._bl = new Float64Array(BLN * BLN).fill(NaN));
+      const u = x / BL + BLN / 2, v = z / BL + BLN / 2, i = Math.floor(u), j = Math.floor(v);
+      if (!(i >= 1 && j >= 1 && i < BLN - 2 && j < BLN - 2)) return this.base(x, z);
+      const t = u - i, w = v - j, t2 = t * t, t3 = t2 * t, w2 = w * w, w3 = w2 * w;
+      const a0 = -0.5 * t3 + t2 - 0.5 * t, a1 = 1.5 * t3 - 2.5 * t2 + 1, a2 = -1.5 * t3 + 2 * t2 + 0.5 * t, a3 = 0.5 * t3 - 0.5 * t2;
+      let s = 0;
+      for (let b = -1; b <= 2; b++) {
+        const k = (j + b) * BLN + i - 1;
+        let p0 = L[k], p1 = L[k + 1], p2 = L[k + 2], p3 = L[k + 3];
+        if (p0 !== p0) p0 = L[k] = this.base((i - 1 - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        if (p1 !== p1) p1 = L[k + 1] = this.base((i - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        if (p2 !== p2) p2 = L[k + 2] = this.base((i + 1 - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        if (p3 !== p3) p3 = L[k + 3] = this.base((i + 2 - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        const r = a0 * p0 + a1 * p1 + a2 * p2 + a3 * p3;
+        s += r * (b === -1 ? -0.5 * w3 + w2 - 0.5 * w : b === 0 ? 1.5 * w3 - 2.5 * w2 + 1 : b === 1 ? -1.5 * w3 + 2 * w2 + 0.5 * w : 0.5 * w3 - 0.5 * w2);
+      }
+      return s;
+    }
+
     // which band a height (with the dip) falls in
     bandOf(v) {
       let n = clamp(Math.floor((v + 7.6) / 10), 0, 79);
@@ -245,10 +275,14 @@
       const ix = Math.floor(px), iz = Math.floor(pz), cut = Math.exp(-4.5);
       let c = 0, s = 0, w = 0;
       // every pivot within reach (1.5 cells): fewer, and the height jumps where a pivot drops out
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      // (a pivot lies somewhere in its cell: the column and the row of cells too far off whatever it is are left out)
+      const fx = px - ix, fz = pz - iz, i0 = fx < 0.5 ? -2 : -1, i1 = fx > 0.5 ? 2 : 1, j0 = fz < 0.5 ? -2 : -1, j1 = fz > 0.5 ? 2 : 1;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
         const cx = ix + i, cz = iz + j, h = PA.hashInt(cx * 7919 + cz * 104729, this.seed);
         const ox = px - cx - (h & 1023) / 1023, oz = pz - cz - ((h >>> 10) & 1023) / 1023;
-        const wt = Math.exp(-2 * (ox * ox + oz * oz)) - cut;
+        const d2 = ox * ox + oz * oz;
+        if (d2 >= 2.25) continue;
+        const wt = Math.exp(-2 * d2) - cut;
         if (wt <= 0) continue;
         const ph = (ox * dx + oz * dz) * TAU;
         c += Math.cos(ph) * wt; s += Math.sin(ph) * wt; w += wt;
@@ -263,19 +297,51 @@
       return o;
     }
 
-    // height and slope: out = [h, dh/dx, dh/dz]
+    // Height and slope: out = [h, dh/dx, dh/dz, ...]. The ground is worked out once per column of the world (the cell
+    // XZ across that (x, z) is in, at its middle: heightX) and kept, in pages PGN cells a side; whoever asks is told what
+    // its column has. The rock is built a column at a time from exactly these, so this is the ground as it stands, and
+    // the tiles, the courses, the benches and whatever is built all read the same pages rather than each working the
+    // ground out again at points of its own. (Two sets: with the boulders and, _inBlk, without. Not while the mountain
+    // is still being laid out, when what the ground depends on is still changing.)
     heightG(x, z, out) {
       out = out || this._g;
+      if (!this._paged) return this.heightX(x, z, out);
+      const ci = Math.floor(x / XZ), cj = Math.floor(z / XZ), pi = Math.floor(ci / PGN), pj = Math.floor(cj / PGN), key = (pi + 4096) * 8192 + (pj + 4096);
+      const S = this._inBlk ? this._pgB || (this._pgB = { m: new Map(), last: null, n: 0 }) : this._pgA || (this._pgA = { m: new Map(), last: null, n: 0 });
+      let P = S.last;
+      if (!P || P.key !== key) {
+        P = S.m.get(key);
+        if (!P) {
+          // (the page least lately read is let go of: it can always be worked out again, the same)
+          // (its arrays go to the new page: nothing is thrown away for the collector to find)
+          if (S.m.size >= PGC) { let old = null; for (const q of S.m.values()) if (!old || q.at < old.at) old = q; S.m.delete(old.key); old.has.fill(0); old.key = key; P = old; }
+          else P = { key, v: new Float64Array(PGN * PGN * this._g.length), has: new Uint8Array(PGN * PGN), at: 0 };
+          S.m.set(key, P);
+        }
+        P.at = ++S.n; S.last = P;
+      }
+      const NG = this._g.length, c = (cj - pj * PGN) * PGN + (ci - pi * PGN), o = c * NG, v = P.v;
+      if (!P.has[c]) {
+        this.heightX((ci + 0.5) * XZ, (cj + 0.5) * XZ, out);
+        // (working it out may have read other pages, and this one's arrays may have gone to another meanwhile)
+        if (P.key === key) { for (let k = 0; k < NG; k++) v[o + k] = out[k]; P.has[c] = 1; }
+        return out;
+      }
+      for (let k = 0; k < NG; k++) out[k] = v[o + k];
+      return out;
+    }
+    heightX(x, z, out) {
+      out = out || this._g;
       const e = 0.75;
-      let h = this.base(x, z);
-      let gx = (this.base(x + e, z) - this.base(x - e, z)) / (2 * e), gz = (this.base(x, z + e) - this.base(x, z - e)) / (2 * e);
+      let h = this.baseL(x, z);
+      let gx = (this.baseL(x + e, z) - this.baseL(x - e, z)) / (2 * e), gz = (this.baseL(x, z + e) - this.baseL(x, z - e)) / (2 * e);
 
       // erosion: gullies, finer and finer, each confined by the last
       const fadeT = clamp(h / this.top, 0, 1) * 2 - 1;
       let cell = 44, amp = this.erode, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
       // the gullies are steered by the slope of the massif taken over a few metres: at the crease of an arête the
       // slope turns at once, and stripes steered by it there would fray the rock into needles
-      const E = 6, sgx = this.base(x + E, z) - this.base(x - E, z), sgz = this.base(x, z + E) - this.base(x, z - E);
+      const E = 6, sgx = this.baseL(x + E, z) - this.baseL(x - E, z), sgz = this.baseL(x, z + E) - this.baseL(x, z - E);
       const bl = Math.hypot(sgx, sgz) || 1, bdx = -sgz / bl, bdz = sgx / bl;
       // and where the massif is nearly flat (tops, saddles) there is no downhill to steer by: no gullies
       mask *= smoothstep(0.1, 0.35, bl / (2 * E));
@@ -431,6 +497,8 @@
       for (let x = cx - 6; x <= cx + 6; x += 1) for (let z = cz - 6; z <= cz + 6; z += 1) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
       this.summit = { x: bx, z: bz, y: best - 1.2 };
       this.top = best;
+      // (the massif reads the top's height: its lattice is begun again)
+      this._bl = null;
       this.pads.push({ x: bx, z: bz, y: best - 1.2, r: 9 });
     }
 

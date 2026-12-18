@@ -52,6 +52,7 @@
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.perfOn = !!(root.location && /[?&]perf\b/.test(root.location.search || ''));
       this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'haar' }, saved.set || {});
       // (the Mountain and the Tablelands are gone: a climber who last chose one of them comes to the Haar)
       if (!{ haar: 1, fells: 1 }[this.set.world]) this.set.world = 'haar';
@@ -371,6 +372,7 @@
         if (go && this.state === 'title') { e.preventDefault(); this.begin(); return; }
         if (go && (this.state === 'pause' || this.state === 'play') && $('s-cue').classList.contains('on')) { e.preventDefault(); this.begin(); return; }
         if (!playing) return;
+        if (e.code === 'F3') { e.preventDefault(); this.perfOn = !this.perfOn; }
         if (k) { e.preventDefault(); if (!e.repeat) { this.held[k] = true; this.latch[k] = true; } }
       });
       doc.addEventListener('keyup', (e) => {
@@ -602,13 +604,48 @@
       if (!(dt > 0)) return;
       const raw = dt;
       dt = Math.min(dt, 0.1);
+      // (a frame whose own work ran long is logged with where the time went, so a stall on a real machine can be named)
+      const P = (this.perf = this.perf || { t: {}, log: [] }), f0 = root.performance.now();
+      for (const k in P.t) P.t[k] = 0;
       this.advance(dt);
+      const took = root.performance.now() - f0;
+      // (and a long wait between frames that the page's own work does not account for: the browser's, or the GPU's)
+      if (raw > 0.3 && raw < 30 && took < raw * 500 && this.state === 'play' && this.perfGap !== undefined) {
+        const line = 'onsight: ' + (raw * 1000).toFixed(0) + ' ms between frames, of which the page\'s script ' + this.perfGap.toFixed(0) + ' ms: the rest is the browser or the GPU';
+        P.log.push(line); if (P.log.length > 200) P.log.shift();
+        if (root.console) root.console.warn(line);
+      }
+      this.perfGap = took;
+      this.perfHud(raw, took);
+      if (took > 80 && this.state === 'play') {
+        const pool = this.region.pool, line = 'onsight: slow frame ' + took.toFixed(0) + ' ms (' + Object.keys(P.t).filter((k) => P.t[k] > 4).map((k) => k + ' ' + P.t[k].toFixed(0)).join(', ') + '); workers ' + (pool && pool.live ? 'on' : 'OFF') + ', tiles ' + this.region.tiles.size;
+        P.log.push(line); if (P.log.length > 200) P.log.shift();
+        if (root.console) root.console.warn(line);
+      }
       // drop resolution if this machine is struggling (never while paused or loading)
       if (this.state === 'play' && raw < 0.2) {
         this.slow += (raw - this.slow) * 0.03; this.slowN++;
         if (this.slowN > 150 && this.slow > 1 / 48 && this.R.dyn > 0.5) { this.R.dyn = Math.max(0.5, this.R.dyn * 0.82); this.slowN = 0; this.resize(); }
       } else this.slowN = 0;
     }
+
+    // F3 (or ?perf in the address): frames a second, what the page's script costs a frame, the workers, and the last
+    // slow frames, on the screen
+    perfHud(raw, took) {
+      const doc = root.document;
+      if (!doc || !this.perfOn) { if (this.perfEl) this.perfEl.style.display = 'none'; return; }
+      const el = this.perfEl || (this.perfEl = (() => { const d = doc.createElement('div'); d.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.6);padding:6px 8px;white-space:pre;pointer-events:none;max-width:90vw;overflow:hidden'; doc.body.appendChild(d); return d; })());
+      el.style.display = 'block';
+      const A = (this.perfAvg = this.perfAvg || { dt: raw, js: took, max: 0, n: 0 });
+      A.dt += (raw - A.dt) * 0.05; A.js += (took - A.js) * 0.05; A.max = Math.max(A.max * 0.995, raw * 1000);
+      if (++A.n % 15) return;
+      const reg = this.region, pool = reg.pool, mem = root.performance.memory;
+      el.textContent = (1 / A.dt).toFixed(0) + ' fps   script ' + A.js.toFixed(1) + ' ms/frame   worst gap ' + A.max.toFixed(0) + ' ms\n'
+        + 'workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready, ' + pool.flying.size + ' busy, ' + pool.blocked.size + ' waiting on the plan, ' + pool.restarts + ' restarted, ' + pool.failed.size + ' failed' : 'OFF (the page is growing the rock itself)') + '\n'
+        + 'tiles ' + reg.tiles.size + '  to take in ' + reg.inbox.length + '  boxes ' + reg.world.boxes.length + (mem ? '  heap ' + (mem.usedJSHeapSize / 1e6).toFixed(0) + ' MB' : '') + '\n'
+        + this.perf.log.slice(-5).join('\n');
+    }
+    lap(k, q0) { const P = this.perf; if (P) P.t[k] = (P.t[k] || 0) + root.performance.now() - q0; }
 
     advance(dt) {
       this.clock += dt;
@@ -618,7 +655,7 @@
       this.heldT = st === 'play' && this.region.settled && !sim ? (this.heldT || 0) + dt : 0;
       if (sim) {
         this.acc += dt; let n = 0;
-        while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; }
+        { const q0 = root.performance.now(); while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; } this.lap('sim', q0); }
         if (n === 14) this.acc = 0;
       }
       // the mountain ahead: one stretch raised per frame at most, drawn a little each frame
@@ -637,16 +674,16 @@
         if (H && H.ahead && (this.frameN = (this.frameN || 0) + 1) % 15 === 0) this.region.lookAhead(H.ahead(p.x, p.z));
         // (with the workers growing the rock, this is only what taking finished tiles in may cost a frame)
         const piped = this.region.pool && this.region.pool.live;
-        this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5);
-        if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
+        { const q0 = root.performance.now(); this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5); this.lap('tiles', q0); }
+        { const q0 = root.performance.now(); if (!near) this.R.tickFar(st === 'title' ? 6 : 2); this.lap('far', q0); }
         // (the landmarks and the tower, as a worker brought them: drawn from now on)
         if (this.region.fresh) { this.region.fresh = false; this.R.tower = this.region.tower; this.R.setTower(this.region.tower); this.R.setLands(this.region.T); }
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
         if (this.region.settle()) this.placeAtStart();
       }
-      this.drain(false);
+      { const q0 = root.performance.now(); this.drain(false); this.lap('drain', q0); }
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
-      if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1);
+      { const q0 = root.performance.now(); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
     }
 
     // where the camera stands for a look (yaw, pitch), a boom D long that rises by up: from a pivot over the eye, out
