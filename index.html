@@ -16384,7 +16384,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // pockets: hand-sized holes on a jittered lattice; dense in places, and in others so far apart that the
     // climber has to throw for the next one
-    sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut; }
+    sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut - 2 * this.T.easy(x, z); }
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
@@ -16436,8 +16436,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       };
     }
     // where the first hold is out of reach from the ground: jump for it, or kick off the wall
-    blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > this.T.blankCut; }
-    lean(x, z) { return clamp(0.1 + 0.8 * this.N.n2(x / 55 - 13, z / 55 + 6), 0, 0.85); }
+    blankFoot(x, z) { return this.M.n2(x / 17 + 40.5, z / 17 - 0.5) > this.T.blankCut + 2 * this.T.easy(x, z); }
+    lean(x, z) { return clamp(0.1 + 0.8 * this.N.n2(x / 55 - 13, z / 55 + 6), 0, 0.85) * (1 - 0.6 * this.T.easy(x, z)); }
 
     // r: how far up the riser (0 at its foot, 1 at its top); base: the height of its foot; the rest from SHAPES: how
     // far it leans, how rough it is, whether it is broken into blocks or fluted in columns
@@ -17761,6 +17761,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // kept blank (jump for the first hold, or kick off the wall): the lower sparseCut and blankCut, the more of each
   Terrain.prototype.sparseCut = -0.22;
   Terrain.prototype.blankCut = 0.42;
+  // how far round the start the risers are kind (easy): holds close together, none blank at the foot, leaning out
+  // less; all of it within easyR[0] metres of the start, fading to none by easyR[1]. None on the mountain.
+  Terrain.prototype.easyR = null;
+  Terrain.prototype.easy = function (x, z) {
+    const E = this.easyR, S = this.start;
+    if (!E || !S) return 0;
+    const d = Math.hypot(x - S.x, z - S.z);
+    return d <= E[0] ? 1 : d >= E[1] ? 0 : (E[1] - d) / (E[1] - E[0]);
+  };
   Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
   Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES, LAID, UDIR });
   PA.Terrain = Terrain;
@@ -18390,6 +18399,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // blank
   TerrainC.prototype.sparseCut = 0.02;
   TerrainC.prototype.blankCut = 0.2;
+  // but the cliffs round the start, up to and including the first stretch's, are held all over, so the climb begins
+  // with one that can be got up
+  TerrainC.prototype.easyR = [150, 190];
   TerrainC.prototype.shapeV = SHAPE_V;
   // what is built on the Fells: courses, more of them, and one of each on the shore
   TerrainC.prototype.courses = true;
@@ -18671,6 +18683,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   TerrainD.prototype.slabs = true;
   // (and the sea round it is cold, but can be swum)
   TerrainD.prototype.swim = true;
+  // (the Haar's start is out at sea, and its first cliff is climbed by the town's roofs: its risers stay as hard as the Fells' were)
+  TerrainD.prototype.easyR = null;
   TerrainD.prototype.summitPlace = 'h_summit';
   // (the waymarks are lit: towers with fires and gates hung with lamps, to be seen through the mist)
   TerrainD.prototype.markKinds = ['tower', 'stele', 'tower', 'arch', 'tree'];
@@ -22725,7 +22739,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fells":{"url":"open-fells-69f0915add.bin","seed":1013}};
+globalThis.PA.BAKE = {"haar":{"url":"open-haar-88b6f19202.bin","seed":2026},"fells":{"url":"open-fells-aed6fa4673.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
