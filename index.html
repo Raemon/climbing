@@ -12857,8 +12857,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return { S, lots: Lt, stats, built };
   }
 
-  // a building on a lot: walls of its kind's material, flush glazing in rows a storey apart, a door to the lane, and
-  // its roof: flat with a parapet or a tank, or pitched in steps (slab, that slides you off), chimneys smoking
+  // a building on a lot: walls of its kind's material, glazing in rows a storey apart on sills and under hoods or a
+  // lintel course, a framed door to the lane, quoins or a downpipe to climb by, and its roof: flat with a parapet or a tank, or pitched in steps (slab, that slides you off), chimneys smoking
   const MATS = { cottage: [['lime', 0], ['lime', 1], ['brick', 0]], tenement: [['brick', 0], ['brick', 1], ['brick', 2]], warehouse: [['brick', 1], ['plate', 0], ['brick', 3]], tower: [['brick', 0], ['brick', 3]] };
   function building(B, F, L, top, g0, roof, types, r, gw, g1) {
     const CELL = 2, s0 = L.z * CELL, s1 = (L.z + L.d) * CELL, t0 = -W + L.x * CELL, t1 = -W + (L.x + L.w) * CELL, inset = 0.5;
@@ -12867,22 +12867,58 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     if (B.sail && L.kind !== 'cottage') top = Math.min(top, Math.max(qy(g1 + 3), qy(g0 + 9.5)));
     const box = (sa, sb, ta, tb, ya, yb) => F.box ? F.box(sa, sb, ta, tb, ya, yb) : (() => { const R = F.rect(sa, sb, ta, tb); return [R.x0, ya, R.z0, R.x1, yb, R.z1]; })();
     const put = (q, v, sl) => B.put(q, v, sl, !!B.ruin);
-    if (B.ruin) B.fallen(box(a0, a1, b0, b1, y0, top));
+    if (B.ruin) B.fallen(box(a0 - 0.5, a1 + 0.5, b0 - 0.5, b1 + 0.5, y0, top));
     put(box(a0, a1, b0, b1, y0, top), cell(m[0], m[1]));
-    // glazing: rows a storey apart on the long faces, flush
-    const storey = L.kind === 'warehouse' ? 4 : 3;
-    for (let y = qd(g0 + 1.25); y + 1.5 < top - 0.5; y += storey) {
-      for (let s = a0 + 1; s + 1 <= a1 - 0.5; s += 2) { put(box(s, s + 1, b0, b0 + 0.5, y, y + 1.5), cell('glass', 0)); put(box(s, s + 1, b1 - 0.5, b1, y, y + 1.5), cell('glass', 0)); }
-      for (let t = b0 + 1; t + 1 <= b1 - 0.5; t += 2) { put(box(a0, a0 + 0.5, t, t + 1, y, y + 1.5), cell('glass', 0)); }
+    // glazing: rows a storey apart on the long faces, each window on a stone sill standing half a metre out (a hold)
+    // under a hood or, on a tenement or tower, a lintel course run the length of the face (a ledge to traverse on)
+    const storey = L.kind === 'warehouse' ? 4 : 3, trim = cell(...(m[0] === 'lime' ? ['brick', 3] : ['lime', 2]));
+    const course = L.kind === 'tenement' || L.kind === 'tower', dt = sn((b0 + b1) / 2 - 0.5), gd = qd(g0);
+    // (the faces glazed: the two long sides, out to -t and +t, and the face to the sea, out to -s)
+    const faces = [
+      { lo: a0, hi: a1, win: (u, v, ya, yb) => box(u, v, b0, b0 + 0.5, ya, yb), out: (u, v, ya, yb) => box(u, v, b0 - 0.5, b0, ya, yb) },
+      { lo: a0, hi: a1, win: (u, v, ya, yb) => box(u, v, b1 - 0.5, b1, ya, yb), out: (u, v, ya, yb) => box(u, v, b1, b1 + 0.5, ya, yb) },
+      { lo: b0, hi: b1, win: (u, v, ya, yb) => box(a0, a0 + 0.5, u, v, ya, yb), out: (u, v, ya, yb) => box(a0 - 0.5, a0, u, v, ya, yb) },
+    ];
+    for (let y = qd(g0 + 1.25), row = 0; y + 1.5 < top - 0.5; y += storey, row++) {
+      for (const f of faces) {
+        for (let u = f.lo + 1; u + 1 <= f.hi - 0.5; u += 2) {
+          // (none over the door's frame)
+          if (!row && f === faces[2] && u < dt + 1.5 && u + 1 > dt - 0.5) continue;
+          put(f.win(u, u + 1, y, y + 1.5), cell('glass', 0));
+          put(f.out(u, u + 1, y - 0.25, y), trim);
+          if (!course) put(f.out(u, u + 1, y + 1.5, y + 1.75), trim);
+        }
+        if (course && f.lo + 2 <= f.hi - 0.5) put(f.out(f.lo, f.hi, y + 1.5, y + 1.75), trim);
+      }
     }
-    // a door on the face to the sea, dark
-    const dt = sn((b0 + b1) / 2 - 0.5);
-    put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), cell('plate', 5));
+    // a door on the face to the sea, dark, in a frame of jambs and a hood that stand out (a first hold from the lane)
+    put(box(a0, a0 + 0.5, dt, dt + 1, gd + 0.25, gd + 2.25), cell('plate', 5));
+    put(box(a0 - 0.5, a0, dt - 0.5, dt, gd, gd + 2.25), trim); put(box(a0 - 0.5, a0, dt + 1, dt + 1.5, gd, gd + 2.25), trim);
+    put(box(a0 - 0.5, a0, dt - 0.5, dt + 1.5, gd + 2.25, gd + 2.5), trim);
+    // quoins standing out at the corners of a cottage or a tower, a metre apart and turn about on either face, so a
+    // corner climbs like a ladder; on a warehouse (but in Sail), an iron downpipe from the eaves on a long face, its
+    // collars rungs
+    if (L.kind === 'cottage' || L.kind === 'tower') {
+      for (const [sc, tc, ds, dz] of [[a0, b0, -1, -1], [a1, b0, 1, -1], [a0, b1, -1, 1], [a1, b1, 1, 1]]) {
+        let k = 0;
+        for (let y = gd + 0.75; y + 0.5 <= top - 0.25; y += 1, k++) {
+          const sa = ds < 0 ? sc : sc - 1, ta = dz < 0 ? tc : tc - 1;
+          if (k & 1) put(box(sa, sa + 1, dz < 0 ? tc - 0.5 : tc, dz < 0 ? tc : tc + 0.5, y, y + 0.5), trim);
+          else put(box(ds < 0 ? sc - 0.5 : sc, ds < 0 ? sc : sc + 0.5, ta, ta + 1, y, y + 0.5), trim);
+        }
+      }
+    } else if (!course && !B.sail && a1 - a0 >= 4 && top - g0 > 3) {
+      // (in a pier between two windows, on the long side the hash picks)
+      const hb = PA.hashInt(Math.round(a0 * 2) * 7919 + Math.round(b0 * 2), 0x7c3), side = hb & 1, n = Math.max(1, Math.floor((a1 - a0 - 1.5) / 2)), s = a0 + 2.5 + 2 * ((hb >> 1) % n), e = side ? b1 : b0, o = side ? 1 : -1;
+      const [x, z] = F.at(s, e + o * 0.1), ytop = top - 0.25;
+      B.prop({ type: 'bits', x, y: gd, z, settle: false, parts: [{ k: 'pole', a: [0, 0, 0], b: [0, ytop - gd, 0], r: 0.06, m: 'iron' }] });
+      for (let y = gd + 1; y <= ytop - 0.3; y += PITCH) { const yy = qy(y); B.thin(box(s - 0.3, s + 0.3, side ? e + P.RUNG[0] : e - P.RUNG[1], side ? e + P.RUNG[1] : e - P.RUNG[0], yy - 0.05, yy), 'rung'); }
+    }
     // (in Ruin, a shell: the floors gone, into the cellar in some, the door open, fireweed inside)
     if (B.ruin && a1 - a0 >= 3 && b1 - b0 >= 3) {
       const h = PA.hashInt(Math.round(a0 * 2) * 7919 + Math.round(b0 * 2), B.seed), fl = qd(Math.max(0.75, g0 - (h & 1 ? 2.25 : 0)));
       put(box(a0 + 0.5, a1 - 0.5, b0 + 0.5, b1 - 0.5, fl, top + 3), AIR);
-      put(box(a0, a0 + 0.5, dt, dt + 1, qd(g0) + 0.25, qd(g0) + 2.25), AIR);
+      put(box(a0, a0 + 0.5, dt, dt + 1, gd + 0.25, gd + 2.25), AIR);
       const [x, z] = F.at((a0 + a1) / 2, (b0 + b1) / 2);
       PA.KitRuin.weeds((p) => B.prop(p), x, fl, z, 1.4, h);
     }
