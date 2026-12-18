@@ -223,6 +223,8 @@
       opts = opts || {};
       installFog();
       const r = (this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' }));
+      // (each pass of the drawing says it is starting: the first after a new material is where its shader is compiled)
+      { const draw = r.render.bind(r); r.render = (sc, cam) => { if (PA.Stall) PA.Stall.crumb('draw: GPU pass ' + (this.passN = (this.passN || 0) + 1) + ', ' + r.info.programs.length + ' shaders so far'); draw(sc, cam); }; const comp = r.compile.bind(r); r.compile = (sc, cam) => { if (PA.Stall) PA.Stall.crumb('draw: compiling shaders'); return comp(sc, cam); }; }
       r.setPixelRatio(1);
       r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = true;
       r.toneMapping = THREE.NoToneMapping;
@@ -1476,7 +1478,11 @@
     frame(s) {
       const r = this.r, U = this.U, cam = this.camera, pl = s.player, dt = s.dt;
       this.time = s.time; U.uTime.value = s.time;
+      // (where the drawing has got to, for the watcher of stalls: stall.js)
+      this.passN = 0;
+      if (PA.Stall) PA.Stall.crumb('draw: building tile meshes (' + this.jobs.length + ' waiting)');
       this.pump(s.budget === undefined ? 5 : s.budget);
+      if (PA.Stall) PA.Stall.crumb('draw: setting the scene up');
       if (this.tgt) {
         blend(this.cur, this.tgt, 1 - Math.exp(-dt / 2.6));
         this.applyLook();

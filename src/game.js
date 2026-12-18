@@ -87,6 +87,18 @@
       if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
       this.fadeTo = 0;
       this.frame = this.frame.bind(this);
+      // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
+      try {
+        const gl = this.R.r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+        this.gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 120) : 'gpu unknown';
+        this.canvas.addEventListener('webglcontextlost', () => { PA.Stall.crumb('WEBGL CONTEXT LOST'); this.perf && this.perf.log.push('onsight: the WebGL context was lost'); if (root.console) root.console.error('onsight: the WebGL context was lost'); });
+      } catch (e) { this.gpu = 'gpu unknown'; }
+      PA.Stall.start();
+      PA.Stall.last().then((a) => {
+        this.stalls = a.map(PA.Stall.line);
+        for (const l of this.stalls.slice(-4)) if (root.console) root.console.warn('onsight, an earlier stall: ' + l);
+        if (a.length) { this.stallNote = this.clock + 25; }
+      });
       root.requestAnimationFrame(this.frame);
     }
 
@@ -673,6 +685,8 @@
         P.log.push(line); if (P.log.length > 200) P.log.shift();
         if (root.console) root.console.warn(line);
       }
+      PA.Stall.crumb('idle between frames');
+      this.stallSay();
       this.perfGap = took;
       this.perfHud(raw, took);
       if (took > 80 && this.state === 'play') {
@@ -695,17 +709,29 @@
     // slow frames, on the screen
     perfHud(raw, took) {
       const doc = root.document;
-      if (!doc || !this.perfOn) { if (this.perfEl) this.perfEl.style.display = 'none'; return; }
+      const note = !this.perfOn && this.stalls && this.stalls.length && this.clock < (this.stallNote || 0);
+      if (!doc || !(this.perfOn || note)) { if (this.perfEl) this.perfEl.style.display = 'none'; return; }
       const el = this.perfEl || (this.perfEl = (() => { const d = doc.createElement('div'); d.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.6);padding:6px 8px;white-space:pre;pointer-events:none;max-width:90vw;overflow:hidden'; doc.body.appendChild(d); return d; })());
       el.style.display = 'block';
       const A = (this.perfAvg = this.perfAvg || { dt: raw, js: took, max: 0, n: 0 });
       A.dt += (raw - A.dt) * 0.05; A.js += (took - A.js) * 0.05; A.max = Math.max(A.max * 0.995, raw * 1000);
       if (++A.n % 15) return;
+      if (note) { el.textContent = 'The last time, the page ' + this.stalls[this.stalls.length - 1] + '\n(F3 for more)'; return; }
       const reg = this.region, pool = reg.pool, mem = root.performance.memory;
       el.textContent = (1 / A.dt).toFixed(0) + ' fps   script ' + A.js.toFixed(1) + ' ms/frame   worst gap ' + A.max.toFixed(0) + ' ms\n'
         + 'workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready, ' + pool.flying.size + ' in hand, ' + pool.blocked.size + ' waiting on the plan, ' + pool.restarts + ' restarted, ' + pool.failed.size + ' failed' : 'OFF (the page is growing the rock itself)') + '\n'
         + 'tiles ' + reg.tiles.size + '  to take in ' + reg.inbox.length + '  boxes ' + reg.world.boxes.length + (mem ? '  heap ' + (mem.usedJSHeapSize / 1e6).toFixed(0) + ' MB' : '') + '\n'
-        + this.perf.log.slice(-5).join('\n');
+        + this.perf.log.slice(-5).join('\n') + (this.stalls && this.stalls.length ? '\nearlier stalls:\n' + this.stalls.slice(-4).join('\n') : '');
+    }
+    // (what the page says of itself to the watcher, stall.js, a few times a second: written down with a stall)
+    stallSay() {
+      if ((this.sayN = (this.sayN || 0) + 1) % 20) return;
+      const reg = this.region, pool = reg.pool, p = this.player.pos, i = this.R.r.info, mem = root.performance.memory;
+      PA.Stall.say(this.state + ' at ' + ((reg.placeAt(p.x, p.y, p.z) || {}).id || '?') + ' (' + p.x.toFixed(0) + ', ' + p.y.toFixed(0) + ', ' + p.z.toFixed(0) + '), seed ' + this.run.seed + ' ' + this.run.world
+        + '; tiles ' + reg.tiles.size + ', boxes ' + reg.world.boxes.length + ', renderer building ' + this.R.jobs.length
+        + '; workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready ' + pool.flying.size + ' in hand ' + pool.restarts + ' restarted' : 'OFF')
+        + '; drawn ' + i.render.calls + ' calls ' + Math.round(i.render.triangles / 1000) + 'k tris, ' + i.memory.geometries + ' geometries ' + i.memory.textures + ' textures, ' + (i.programs ? i.programs.length : '?') + ' programs'
+        + (mem ? '; heap ' + (mem.usedJSHeapSize / 1e6).toFixed(0) + ' MB' : '') + '; ' + (this.gpu || '') + '; quality ' + this.set.quality + ' ' + this.set.style + ', scale ' + this.R.dyn.toFixed(2));
     }
     lap(k, q0) { const P = this.perf; if (P) P.t[k] = (P.t[k] || 0) + root.performance.now() - q0; }
 
@@ -717,7 +743,7 @@
       this.heldT = st === 'play' && this.region.settled && !sim ? (this.heldT || 0) + dt : 0;
       if (sim) {
         this.acc += dt; let n = 0;
-        { const q0 = root.performance.now(); while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; } this.lap('sim', q0); }
+        { const q0 = root.performance.now(); PA.Stall.crumb('physics'); while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; } this.lap('sim', q0); }
         if (n === 14) this.acc = 0;
       }
       // the mountain ahead: one stretch raised per frame at most, drawn a little each frame
@@ -736,19 +762,19 @@
         if (H && H.ahead && (this.frameN = (this.frameN || 0) + 1) % 15 === 0) this.region.lookAhead(H.ahead(p.x, p.z));
         // (with the workers growing the rock, this is only what taking finished tiles in may cost a frame)
         const piped = this.region.pool && this.region.pool.live;
-        { const q0 = root.performance.now(); this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5); this.lap('tiles', q0); }
-        { const q0 = root.performance.now(); if (!near) this.R.tickFar(st === 'title' ? 6 : 2); this.lap('far', q0); }
+        { const q0 = root.performance.now(); PA.Stall.crumb('taking tiles in'); this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5); this.lap('tiles', q0); }
+        { const q0 = root.performance.now(); PA.Stall.crumb('far mountain'); if (!near) this.R.tickFar(st === 'title' ? 6 : 2); this.lap('far', q0); }
         // (the landmarks and the tower, as a worker brought them: drawn from now on)
         if (this.region.fresh) { this.region.fresh = false; this.R.tower = this.region.tower; this.R.setTower(this.region.tower); this.R.setLands(this.region.T); }
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
         if (this.region.settle()) this.placeAtStart();
       }
-      { const q0 = root.performance.now(); this.drain(false); this.lap('drain', q0); }
+      { const q0 = root.performance.now(); PA.Stall.crumb('handing tiles to the renderer'); this.drain(false); this.lap('drain', q0); }
       // (the next island's start, taken in as it comes)
       if (this.next) { const n = this.next.reg, sp = n.spawn; n.update(sp.x, sp.z, 3); n.settle(); this.keepOpen(n); }
       else if (this.region.keepAs) { const sp = this.region.spawn, q = this.player.pos; if (Math.hypot(q.x - sp.x, q.z - sp.z) < 30) this.keepOpen(this.region); else this.region.keepAs = null; }
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
-      { const q0 = root.performance.now(); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
+      { const q0 = root.performance.now(); PA.Stall.crumb('draw: before the renderer'); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
     }
 
     // where the camera stands for a look (yaw, pitch), a boom D long that rises by up: from a pivot over the eye, out
