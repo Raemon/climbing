@@ -60,6 +60,14 @@
             const r = it.next();
             if (r.done) {
               const t = r.value, m = t.mesh;
+              // (what stands on the ground set down on it: region.js settleProp, from the tile's own stone)
+              for (const p of t.props) {
+                if (!p.settle) continue;
+                if (p.y0 === undefined) p.y0 = p.y;
+                let y = -1e9;
+                for (const b of t.boxes) if (b.x0 < p.x + 0.05 && b.x1 > p.x - 0.05 && b.z0 < p.z + 0.05 && b.z1 > p.z - 0.05 && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
+                if (y > -1e8) p.y = y;
+              }
               // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
               if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
               post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer].concat(m.bevel ? [m.bevel.buffer] : []));

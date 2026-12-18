@@ -117,6 +117,8 @@
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
+      // (how far out the rock is shown in full, by the quality asked for)
+      reg.reach = { low: 48, medium: 60, high: 72, ultra: 88 }[this.set.quality] || 72;
       this.R.setTerrain(reg.T); this.R.tower = reg.tower;
       this.R.setTower(reg.tower);
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
@@ -212,7 +214,7 @@
       range('sens', 'sens'); range('fov', 'fov'); range('vol', 'vol', () => this.snd.setVolume(S.vol));
       const Q = ['low', 'medium', 'high', 'ultra'], q = $('o-quality');
       q.value = Math.max(0, Q.indexOf(S.quality));
-      q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
+      q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); if (this.region) this.region.reach = { low: 48, medium: 60, high: 72, ultra: 88 }[S.quality] || 72; this.save(); });
       // how the mountain is drawn: the name of the style shows beside its slider
       const ST = PA.STYLE_ORDER, st = $('o-style'), stName = $('o-style-name'), syncStyle = () => { stName.textContent = PA.STYLES[S.style] ? PA.STYLES[S.style].name : ''; };
       st.max = ST.length - 1;

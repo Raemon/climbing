@@ -7,6 +7,9 @@
   const PA = root.PA;
   const TILE = PA.Terrain.TILE;
   const LOAD = 44, DROP = 64, FIRST = 32, HASTE = 20;
+  // with the workers growing the rock: how far out tiles are shown, and let go of; how near the climber a tile is made
+  // solid (its boxes and ledges put in the world, for bodies and hands), and how far off it is no longer
+  const SHOW = 72, GONE = 92, SOLID = 26, SOFT = 40;
   // what has to stand before the first frame: the ground under the start and just around it. The rest is grown while
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
@@ -138,11 +141,13 @@
     }
     budget(x, z, ms) { return Math.max(ms, this.aheadTile(x, z, HASTE) ? 16 : this.zoneAt && this.zoneAt(x, z) ? 8 : 0); }
 
-    pending(x, z, reach) { const F = this.pool && this.pool.live ? this.pool.failed : null; return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)) && !(F && F.has(this.keyOf(w.tx, w.tz)))) || (!reach && !!(this.job || this.taking)); }
+    pending(x, z, reach) { const F = this.pool && this.pool.live ? this.pool.failed : null; return this.wanted(x, z, reach).some((w) => !(reach && reach <= SOLID ? this.firm(this.keyOf(w.tx, w.tz)) : this.tiles.has(this.keyOf(w.tx, w.tz))) && !(F && F.has(this.keyOf(w.tx, w.tz)))) || (!reach && !!(this.job || this.taking)); }
 
     // whether the ground the climber stands on (and any within a stride of them) is there: until it is, they wait
     // (a tile the workers could not grow is not waited for: there is only the far mountain there)
-    standing(x, z) { return !(this.pool && this.pool.live) || !this.wanted(x, z, 1.5).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz)) && !this.pool.failed.has(this.keyOf(w.tx, w.tz))); }
+    standing(x, z) { return !(this.pool && this.pool.live) || !this.wanted(x, z, 1.5).some((w) => !this.firm(this.keyOf(w.tx, w.tz)) && !this.pool.failed.has(this.keyOf(w.tx, w.tz))); }
+    // (whether a tile is there for a body: standing, and solid)
+    firm(key) { const c = this.tiles.get(key); return !!c && c.solid; }
 
     // keep the tiles around (x, z) standing; work for up to ms milliseconds. Returns true when nothing is left to do.
     update(x, z, ms, reach) {
@@ -165,6 +170,8 @@
       // (a tile half taken in from the workers, or half let go of, is finished first)
       for (const it of this.going.splice(0)) while (!it.next().done);
       if (this.taking) { while (!this.taking.it.next().done); this.taking = null; }
+      // (and a tile only shown so far, within reach, is made solid: here every tile standing is)
+      for (const c of [...this.tiles.values()]) if (!c.solid && this.distTo(c.tx, c.tz, x, z) < (reach || LOAD)) { const it = this.solidG(c); while (!it.next().done); }
       while (now() - t0 < ms) {
         if (!this.job) {
           const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
@@ -184,15 +191,16 @@
       const P = this.pool, now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (P.plan) { if (this.T.lazy) this.adopt(P.plan); P.plan = null; }
       // (what is far behind is let go of a slice at a time too, before anything more is taken in)
-      for (const t of [...this.tiles.values()]) if (!t.going && this.distTo(t.tx, t.tz, x, z) > DROP) { t.going = true; this.going.push(this.dropG(t)); }
+      reach = reach || this.reach || SHOW;
+      const gone = Math.max(GONE, reach + 20);
+      for (const t of [...this.tiles.values()]) if (!t.going && this.distTo(t.tx, t.tz, x, z) > gone) { t.going = true; this.going.push(this.dropG(t)); }
       while (this.going.length && now() - t0 < ms) if (this.going[0].next().done) this.going.shift();
       if (this.going.length) return false;
       const dist = (q) => this.distTo(q.tx, q.tz, x, z);
       for (const r of P.results.splice(0)) { const [tx, tz] = r.key.split(',').map(Number); this.inbox.push({ key: r.key, tx, tz, t: r.t }); }
       // (what came for ground since left behind is let go of)
-      this.inbox = this.inbox.filter((q) => dist(q) <= DROP || (P.forget(q.key), false));
+      this.inbox = this.inbox.filter((q) => dist(q) <= gone || (P.forget(q.key), false));
       const coming = new Set(this.inbox.map((q) => q.key));
-      if (this.taking) coming.add(this.taking.key);
       const under = new Set(this.ahead.map(([px, pz]) => this.keyOf(Math.floor(px / TILE), Math.floor(pz / TILE))));
       const want = this.wanted(x, z, reach).map((w) => Object.assign(w, { key: this.keyOf(w.tx, w.tz) }));
       // (a tile to be grown again is wanted like any other, after those not there at all)
@@ -200,59 +208,98 @@
         .map((w) => Object.assign(w, { p: this.tiles.has(w.key) ? 1000 + w.d : w.d < 8 ? w.d : under.has(w.key) ? 8 + w.d * 0.25 : 20 + w.d }))
         .sort((a, b) => a.p - b.p);
       P.ask(ask);
+      // What has come is shown at once (that costs nothing to speak of: the renderer builds its mesh in its own time).
+      // One grown again takes the place of the one standing, and only while the climber is clear of it.
+      for (const q of this.inbox.splice(0)) {
+        const old = this.tiles.get(q.key);
+        if (old && dist(q) < 12) { this.inbox.push(q); continue; }
+        if (old) this.drop(old, true);
+        this.show(q.t);
+      }
+      // Then, a slice at a time: the tiles near the climber made solid, the nearest first, and those since left well
+      // behind made soft again.
       do {
         if (!this.taking) {
-          this.inbox.sort((a, b) => dist(a) - dist(b));
-          // (one grown again takes the place of the one standing, all at once, and only while the climber is clear of it)
-          const i = this.inbox.findIndex((q) => !this.tiles.has(q.key) || dist(q) >= 12);
-          if (i < 0) break;
-          const q = this.inbox.splice(i, 1)[0], old = this.tiles.get(q.key);
-          if (old) { this.drop(old, true); this.install(q.t); continue; }
-          this.taking = { key: q.key, it: this.installG(q.t) };
+          let best = null;
+          for (const c of this.tiles.values()) { if (c.solid || c.going) continue; const d = dist(c); if (d < SOLID && (!best || d < best.d)) best = { c, d }; }
+          if (best) this.taking = { key: best.c.key, it: this.solidG(best.c) };
+          else {
+            const far = [...this.tiles.values()].find((c) => c.solid && !c.going && dist(c) > SOFT);
+            if (!far) break;
+            this.taking = { key: far.key, it: this.softG(far) };
+          }
         }
         if (this.taking.it.next().done) this.taking = null;
       } while (now() - t0 < ms);
       return !ask.length && !this.inbox.length && !this.taking;
     }
 
-    install(t) { const it = this.installG(t); while (!it.next().done); }
-    // (a slice at a time: the boxes, then their ledges a few at a time, then the seams and what stands on the ground)
-    *installG(t) {
+    install(t) { const it = this.solidG(this.show(t)); while (!it.next().done); }
+    // A tile as it is shown: its mesh and what stands on it, for the renderer, and what its boxes are to be (spec), not
+    // yet in the world. (What was built besides the stone is drawn from boxes: stand-ins for them until it is solid.)
+    show(t) {
       const W = this.world, T = this.T;
       const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, cy = (t.y0 + t.y1) / 2;
       const c = {
         key: this.keyOf(t.tx, t.tz), tx: t.tx, tz: t.tz, tile: true, seed: PA.hashInt(this.seed, t.tx * 7349 + t.tz * 131),
-        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false,
+        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false, solid: false, spec: { boxes: t.boxes, extras: t.extras || [] },
         boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: t.hints || [], lamp: null, ruins: t.ruins || [],
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
+      c.boxes = this.standIns(c);
+      this.tiles.set(c.key, c); this.chunks.push(c);
+      this.gatherHints();
+      this.log.push({ raised: c });
+      return c;
+    }
+    standIns(c) { return c.spec.extras.map((e) => Object.assign({ solid: true, noLedge: false, tint: 0, group: 0, st: 0 }, e, { thin: !!e.thin, extra: true, dead: false, chunk: c })); }
+    // The tile made solid, a slice at a time: its boxes put in the world, then their ledges a few at a time, then the
+    // seams, and what stands on the ground set down on it.
+    *solidG(c) {
+      if (!c.alive || c.solid) return;
+      const W = this.world, t = c.spec, boxes = [];
+      // (let go of meanwhile: what was put in the world is taken out again)
+      const gone = () => { if (c.alive) return false; W.removeBoxes(boxes); return true; };
       let n = 0;
       for (const s of t.boxes) {
         const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge, slab: s.slab });
-        b.chunk = c; c.boxes.push(b);
-        if (!(++n & 255)) yield;
+        b.chunk = c; boxes.push(b);
+        if (!(++n & 255)) { yield; if (gone()) return; }
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
-      for (const e of t.extras || []) {
+      for (const e of t.extras) {
         const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, mat: e.mat });
-        b.chunk = c; b.extra = true; c.boxes.push(b);
+        b.chunk = c; b.extra = true; boxes.push(b);
       }
+      c.boxes = boxes;
       yield;
       // (a box given its ledges meanwhile, by a neighbour's coming or going, is not given them twice)
-      for (let i = 0; i < c.boxes.length; i += 16) { W.addLedges(c.boxes.slice(i, i + 16).filter((b) => !b.ledges)); yield; }
+      for (let i = 0; i < boxes.length; i += 16) { if (gone()) return; W.addLedges(boxes.slice(i, i + 16).filter((b) => !b.dead && !b.ledges)); yield; }
+      if (gone()) return;
       const seam = this.seam(c).filter((b) => b.chunk !== c);
       for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
-      for (const p of c.props) if (p.settle) this.settleProp(p);
-      // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
+      if (gone()) return;
+      // (set down already where a worker grew the tile; anything that moves is drawn again where it now is)
+      for (const p of c.props) if (p.settle) { const y = p.y; this.settleProp(p); if (p.y !== y) c.dirty = true; }
+      // what burns at a waymark and stands on the ground there is set down on it too, once the ground is solid
+      const B = c.bounds;
       for (const m of this.signals) for (const p of m.props) {
-        if (!p.settle || p.x < t.x0 || p.x >= t.x1 || p.z < t.z0 || p.z >= t.z1) continue;
+        if (!p.settle || p.x < B.x0 || p.x >= B.x1 || p.z < B.z0 || p.z >= B.z1) continue;
         const y = p.y;
         this.settleProp(p);
         if (p.y !== y) m.dirty = true;
       }
-      this.tiles.set(c.key, c); this.chunks.push(c);
-      this.gatherHints();
-      this.log.push({ raised: c });
+      c.solid = true;
+    }
+    // (and soft again, well behind the climber: out of the world, still shown)
+    *softG(c) {
+      if (!c.alive || !c.solid) return;
+      const W = this.world, boxes = c.boxes;
+      c.solid = false; c.boxes = this.standIns(c);
+      for (let i = 0; i < boxes.length; i += 256) { W.removeBoxes(boxes.slice(i, i + 256)); yield; }
+      const seam = this.seam(c);
+      for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
+      if (++this.dead >= 6) { this.dead = 0; yield; W.compact(); }
     }
 
     // set something left lying about down on the rock as it turned out to be (the ruin that left it only knew the
@@ -285,9 +332,7 @@
       if (this.pool && !again) this.pool.forget(c.key);
       const W = this.world;
       c.alive = false;
-      W.removeBoxes(c.boxes);
-      W.reledge(this.seam(c));
-      W.compact();
+      if (c.solid) { W.removeBoxes(c.boxes); W.reledge(this.seam(c)); W.compact(); }
       this.tiles.delete(c.key);
       this.chunks = this.chunks.filter((x) => x !== c);
       this.gatherHints();
@@ -305,6 +350,7 @@
       this.chunks = this.chunks.filter((x) => x !== c);
       this.gatherHints();
       this.log.push({ dropped: c });
+      if (!c.solid) return;
       for (let i = 0; i < c.boxes.length; i += 256) { W.removeBoxes(c.boxes.slice(i, i + 256)); yield; }
       const seam = this.seam(c);
       for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
