@@ -993,7 +993,9 @@
     }
     *farGeo(T, step) {
       const half = T.farHalf || 480, n = Math.floor((2 * half) / step) + 1, F = { x0: T.summit.x - half, z0: T.summit.z - half, step, n, h: new Float32Array(n * n) }, K = PA.Rock.K;
-      for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((i & 3) === 3) yield; } }
+      // (the roughest is had already where the region laid the terrain out: region.js)
+      if (step === 16 && T.far16 && T.far16.length === n * n) F.h.set(T.far16);
+      else for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { F.h[j * n + i] = T.height(F.x0 + i * step, F.z0 + j * step); if ((i & 3) === 3) yield; } }
       const pos = new Float32Array(n * n * 3), nrm = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), misc = new Float32Array(n * n * 4), idx = [];
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = j * n + i, x = F.x0 + i * F.step, z = F.z0 + j * F.step, y = F.h[k];

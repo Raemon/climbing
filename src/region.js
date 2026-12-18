@@ -26,7 +26,10 @@
       this.kind = WORLDS[kind] ? kind : 'haar';
       // (with workers to be had, the terrain here leaves its landmarks and tower for one of them to bring: adopt())
       const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
+      // (and is laid out from the tape of another day's laying out, opts.tape, or keeps one: terrain.js heightX)
+      if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy });
+      PA.Terrain.TAPE = null;
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.rings = new Map(); this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
@@ -55,12 +58,20 @@
       this.here = { place: PA.PLACES[T.placeAt(st.x, st.y, st.z)], spawn: this.spawn, gates: [gate], hints: [], bounds: { y0: 0 }, origin: { x: 0, y: 0, z: 0 } };
       if (!T.lazy) this.adopt();
       else if (!(this.pool && this.pool.live)) this.adopt(null);
+      // (the far mountain's first, roughest ground, for the renderer: on the tape with the rest)
+      if (lazy) {
+        const half = T.farHalf || 480, n = Math.floor((2 * half) / 16) + 1, h = new Float32Array(n * n);
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = T.height(S.x - half + i * 16, S.z - half + j * 16);
+        T.far16 = h;
+        this.tape = T.tapeEnd ? T.tapeEnd() : null;
+      }
     }
 
     // The landmarks and the tower, once the terrain has them (at once, or brought by a worker: plan): their fires, lamps
     // and smoke kept burning from then on, and the tower streamed by height. (fresh: for the renderer to take up)
     adopt(plan) {
       const T = this.T;
+      if (plan) this.planned = plan;
       if (T.adopt && plan !== undefined) T.adopt(plan);
       if (this.zones) for (const j of T.zoneJobs || []) this.zones.want(j.key, j.prio, j.iter);
       // the landmarks' fires, lamps and smoke, the same
@@ -95,7 +106,8 @@
     // once the ground around the start stands, stand the start on it. True when that has just happened.
     settle() {
       const sp = this.spawn;
-      if (this.settled || this.T.lazy || this.pending(sp.x, sp.z, NEAR) || this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
+      // (eager: a start shown from what was kept, snap.js, whose rock further out is a moment behind it: not waited for)
+      if (this.settled || this.T.lazy || this.pending(sp.x, sp.z, NEAR) || !this.eager && this.route(sp.x, sp.z).some(([x, z]) => Math.hypot(x - sp.x, z - sp.z) < FIRST && !this.tiles.has(this.keyOf(Math.floor(x / TILE), Math.floor(z / TILE))))) return false;
       if (this.ahead === this.auto) this.ahead = [];
       sp.y = this.groundAt(sp.x, sp.z) + 0.02;
       this.here.bounds.y0 = sp.y;
@@ -262,6 +274,24 @@
       P.askFar(want.slice(0, idle));
     }
 
+    // What stands round (x, z), within r, as it could be shown again at once on another day (snap.js): the tiles as they
+    // came from the workers, the far ground, and what the planner brought. And the same taken in: restore().
+    snapshot(x, z, r) {
+      const tiles = [];
+      for (const c of this.tiles.values()) {
+        if (!c.alive || this.distTo(c.tx, c.tz, x, z) > r) continue;
+        const B = c.bounds;
+        tiles.push({ tx: c.tx, tz: c.tz, x0: B.x0, z0: B.z0, x1: B.x1, z1: B.z1, y0: B.y0, y1: B.y1, boxes: c.spec.boxes, extras: c.spec.extras, props: c.props, mesh: c.mesh, hints: c.hints, ruins: c.ruins, tops: c.tops, d: this.distTo(c.tx, c.tz, x, z) });
+      }
+      tiles.sort((a, b) => a.d - b.d);
+      return { tiles, rings: [...this.rings.values()].filter((R) => R.h), plan: this.planned || null, tape: this.tape || null };
+    }
+    restore(S) {
+      if (S.plan && this.T.lazy) this.adopt(S.plan);
+      for (const t of S.tiles || []) if (!this.tiles.has(this.keyOf(t.tx, t.tz))) { this.show(t); if (this.pool) this.pool.had.add(this.keyOf(t.tx, t.tz)); }
+      for (const R of S.rings || []) if (!this.rings.has(R.key)) { this.rings.set(R.key, R); this.log.push({ ring: R }); }
+    }
+
     install(t) { const it = this.solidG(this.show(t)); while (!it.next().done); }
     // A tile as it is shown: its mesh and what stands on it, for the renderer, and what its boxes are to be (spec), not
     // yet in the world. (What was built besides the stone is drawn from boxes: stand-ins for them until it is solid.)
@@ -289,7 +319,15 @@
       // (let go of meanwhile: what was put in the world is taken out again)
       const gone = () => { if (c.alive) return false; W.removeBoxes(boxes); return true; };
       let n = 0;
-      for (const s of t.boxes) {
+      // (as a worker sent them, numbers in a row: stream.js; or as objects, grown here)
+      const P = t.boxes;
+      if (P.a) for (let i = 0; i < P.n; i++) {
+        const a = P.a, o = i * 6, sl = P.f[i] >> 1;
+        const b = W.add(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], { kind: 'wall', wild: true, noLedge: !!(P.f[i] & 1), slab: sl ? Array.from(P.s.subarray(i * 3, i * 3 + sl)) : undefined });
+        b.chunk = c; boxes.push(b);
+        if (!(++n & 255)) { yield; if (gone()) return; }
+      }
+      else for (const s of P) {
         const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge, slab: s.slab });
         b.chunk = c; boxes.push(b);
         if (!(++n & 255)) { yield; if (gone()) return; }

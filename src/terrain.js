@@ -169,6 +169,7 @@
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
       this._g = new Float64Array(12 + SHAPE_KEYS.length); this._sp = new Float64Array(SHAPE_KEYS.length);
+      { const t = Terrain.TAPE; Terrain.TAPE = null; this._tape = t === 'rec' ? { v: new Float64Array(1 << 18), i: 0, depth: 0, play: false } : t ? { v: t, i: 0, depth: 0, play: true } : null; }
       // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
       // bands of the terraces fall where the terraces are
       this.top = 280; this.pads = [];
@@ -330,7 +331,39 @@
       for (let k = 0; k < NG; k++) out[k] = v[o + k];
       return out;
     }
+    // The ground worked out at (x, z): heightC. While a terrain is being laid out it may keep a tape of every answer in
+    // the order asked (Terrain.TAPE 'rec'), or be handed one kept from the same terrain made before (snap.js) and read
+    // its answers off it instead of working them out: the laying out asks the same questions in the same order every
+    // time, and nearly all it costs is the answers. (Only what is asked from outside: what working one answer out asks
+    // in turn is not on the tape. A question that is not the tape's next ends the tape: worked out from there on.)
     heightX(x, z, out) {
+      const tp = this._tape;
+      if (!tp || tp.depth) return this.heightC(x, z, out);
+      out = out || this._g;
+      const NG = this._g.length, W = NG + 3, o = tp.i * W;
+      if (tp.play) {
+        const v = tp.v;
+        if (o + W <= v.length && v[o] === x && v[o + 1] === z && v[o + 2] === (this._inBlk ? 1 : 0)) { for (let k = 0; k < NG; k++) out[k] = v[o + 3 + k]; tp.i++; return out; }
+        this._tape = null;
+        return this.heightC(x, z, out);
+      }
+      tp.depth = 1;
+      try { this.heightC(x, z, out); } finally { tp.depth = 0; }
+      if (o + W > tp.v.length) { const v = new Float64Array(tp.v.length * 2); v.set(tp.v); tp.v = v; }
+      const v = tp.v;
+      v[o] = x; v[o + 1] = z; v[o + 2] = this._inBlk ? 1 : 0;
+      for (let k = 0; k < NG; k++) v[o + 3 + k] = out[k];
+      tp.i++;
+      return out;
+    }
+    // the tape as kept so far (null: none kept, or one handed in that did not fit), and no more of it
+    tapeEnd() {
+      const tp = this._tape;
+      this._tape = null;
+      if (!tp) return null;
+      return tp.play ? (tp.i > 0 ? tp.v : null) : tp.v.slice(0, tp.i * (this._g.length + 3));
+    }
+    heightC(x, z, out) {
       out = out || this._g;
       const e = 0.75;
       let h = this.baseL(x, z);

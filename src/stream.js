@@ -75,7 +75,17 @@
               }
               // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
               if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
-              post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer].concat(m.bevel ? [m.bevel.buffer] : []));
+              // (the boxes as numbers in a row, not thousands of objects: six to a box, a: whether it has no ledge and
+              // how long its slab's vector is, f; and that vector, s. Region.solidG reads them back)
+              const B = t.boxes, n = B.length, a = new Float64Array(n * 6), f = new Uint8Array(n), s = new Float64Array(n * 3);
+              for (let i = 0; i < n; i++) {
+                const b = B[i], sl = b.slab;
+                a[i * 6] = b.x0; a[i * 6 + 1] = b.y0; a[i * 6 + 2] = b.z0; a[i * 6 + 3] = b.x1; a[i * 6 + 4] = b.y1; a[i * 6 + 5] = b.z1;
+                f[i] = (b.noLedge ? 1 : 0) | ((sl ? sl.length : 0) << 1);
+                if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
+              }
+              t.boxes = { n, a, f, s };
+              post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : []));
               break;
             }
             if (r.value === 'wait') { post({ id: d.id, wait: true }); break; }

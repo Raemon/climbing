@@ -51,7 +51,8 @@
   const spring = (s, target, omega, zeta, dt) => PA.spring(s, target, omega, zeta, dt);
 
   class Game {
-    constructor() {
+    constructor(snap) {
+      this.snap = snap || null;
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.perfOn = !!(root.location && /[?&]perf\b/.test(root.location.search || ''));
@@ -105,7 +106,10 @@
       // (the island made ready while the last climb's end was on the screen, prepare(), if this is the climb it was for)
       let pre = this.next; this.next = null;
       if (pre && (seed !== undefined || resume || (world || this.set.world) !== pre.world || this.forceEra)) { if (pre.reg.pool) pre.reg.pool.drop(); pre = null; }
-      this.run = { seed: pre ? pre.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
+      // (or what was kept from another day of the island the page opens on, or of where a climb was left: snap.js)
+      let snap = this.snap; this.snap = null;
+      if (snap && (pre || this.forceEra || snap.world !== (world || this.set.world) || (resume ? snap.kind !== 'resume' || snap.seed !== resume.seed : snap.kind !== 'open' || seed !== undefined))) snap = null;
+      this.run = { seed: pre ? pre.seed : snap ? snap.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
       // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
       this.run.era = this.run.world === 'haar' && PA.eraOf ? this.forceEra || PA.eraOf(this.run.seed) : null;
@@ -117,7 +121,7 @@
       this.R.reset();
       // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
       if (this.region && this.region.pool) this.region.pool.drop();
-      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
+      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN, tape: snap && snap.tape }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
@@ -128,6 +132,10 @@
       this.R.setTower(reg.tower);
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
       const c = pre ? reg.here : reg.begin(false, true);
+      if (snap && snap.kind === 'open') this.openSeed = snap.seed;
+      if (snap) { reg.eager = true; reg.restore(snap); PA.Snap.rest(snap.kind, snap.seed).then((r) => { if (r && this.region === reg) reg.restore(r); }); }
+      // (the island a fresh page shows is kept for the next time, once its start stands: keepOpen)
+      reg.keepAs = pre || resume ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -329,13 +337,15 @@
       this.state = this.player.mode === 'dead' ? 'dead' : 'play';
       this.show(null);
       this.canvas.focus({ preventScroll: true });
+      // (an island that is being climbed is not the one the page opens on next time: each climb has its own)
+      if (first && this.region) { this.region.keepAs = null; if (this.openSeed === this.run.seed && PA.Snap && PA.Snap.ok) { PA.Snap.drop('open'); this.openSeed = null; } }
       if (first || this.fresh) { this.fresh = false; this.fade = 1; this.fadeTo = 0; this.fadeRate = 0.9; this.fadeCol = [0, 0, 0]; if (!this.meta.learned.move) this.hint('move', 9); }
     }
 
     pause() {
       if (this.state !== 'play') return;
       this.state = 'pause'; this.pausedAt = root.performance.now();
-      this.keep();
+      this.keepRock();
       if (this.locked) document.exitPointerLock();
       for (const k in this.held) this.held[k] = false;
       this.snd.suspend(true);
@@ -389,8 +399,8 @@
       });
       root.addEventListener('blur', () => { for (const k in this.held) this.held[k] = false; this.map(false); if (this.state === 'play') this.pause(); });
       // Ctrl is crouch, and Ctrl+W closes the tab before a page can stop it: ask first, rather than lose the climb
-      root.addEventListener('pagehide', () => this.keep());
-      doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') this.keep(); });
+      root.addEventListener('pagehide', () => this.keepRock());
+      doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'hidden') this.keepRock(); });
       root.addEventListener('beforeunload', (e) => { this.keep(); if (!this.manual && (this.state === 'play' || this.state === 'pause' || this.state === 'dead')) { e.preventDefault(); e.returnValue = ''; } });
       doc.addEventListener('wheel', (e) => {
         if (!(this.state === 'play' || this.state === 'dead') || !(this.locked || (this.free && e.target === this.canvas))) return;
@@ -573,7 +583,24 @@
       if (!(reg.pool && reg.pool.live)) return;
       reg.reach = REACH[this.set.quality] || 64;
       reg.begin(false, true);
+      reg.keepAs = { kind: 'open', seed, world };
       this.next = { seed, world, reg };
+    }
+    // An island's start kept (snap.js) once it stands out to 44 m, or ten seconds after it could first be stood on: the
+    // island the page will open on the next time. And where a climb is left, the rock round the climber: keepRock.
+    keepOpen(reg) {
+      const K = reg.keepAs, sp = reg.spawn;
+      if (!K || !reg.settled || !(PA.Snap && PA.Snap.ok)) return;
+      K.t = K.t || this.clock;
+      if (reg.pending(sp.x, sp.z, 44) && this.clock - K.t < 10) return;
+      reg.keepAs = null;
+      this.openSeed = K.seed;
+      PA.Snap.save(K.kind, { seed: K.seed, world: K.world }, reg.snapshot(sp.x, sp.z, 46), 14);
+    }
+    keepRock() {
+      if (!this.keep() || !(PA.Snap && PA.Snap.ok)) return;
+      const p = this.player.pos;
+      PA.Snap.save('resume', { seed: this.run.seed, world: this.run.world }, this.region.snapshot(p.x, p.z, 46), 14);
     }
 
     // the sea of cloud: where this world has one, at its height (otherwise far below the shore, out of sight)
@@ -709,7 +736,8 @@
       }
       { const q0 = root.performance.now(); this.drain(false); this.lap('drain', q0); }
       // (the next island's start, taken in as it comes)
-      if (this.next) { const n = this.next.reg, sp = n.spawn; n.update(sp.x, sp.z, 3); n.settle(); }
+      if (this.next) { const n = this.next.reg, sp = n.spawn; n.update(sp.x, sp.z, 3); n.settle(); this.keepOpen(n); }
+      else if (this.region.keepAs) { const sp = this.region.spawn, q = this.player.pos; if (Math.hypot(q.x - sp.x, q.z - sp.z) < 30) this.keepOpen(this.region); else this.region.keepAs = null; }
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
       { const q0 = root.performance.now(); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
     }
@@ -1009,10 +1037,20 @@
     }
   }
 
+  // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
+    if (!EARLY) return start(null);
+    let done = false;
+    const go = (s) => { if (!done) { done = true; start(s); } };
+    EARLY.then(go, () => go(null));
+    root.setTimeout(() => go(null), 600);
+  }
+  // (asked for as soon as this script is read, before the page is ready)
+  const EARLY = root.document && PA.Snap && PA.Snap.ok ? PA.Snap.load(loadRun() ? 'resume' : 'open') : null;
+  function start(snap) {
     if (!root.THREE) { const f = $('fatal'); f.style.display = 'flex'; f.textContent = 'The renderer could not be loaded. Check your connection and reload.'; $('screens').style.display = 'none'; return; }
     try {
-      const g = new Game();
+      const g = new Game(snap);
       PA.game = g;
       // hooks for automated checks
       PA.debug = {
