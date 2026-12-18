@@ -622,6 +622,9 @@
   // blank
   TerrainC.prototype.sparseCut = 0.02;
   TerrainC.prototype.blankCut = 0.2;
+  // but the cliffs round the start, up to and including the first stretch's, are held all over, so the climb begins
+  // with one that can be got up
+  TerrainC.prototype.easyR = [150, 190];
   TerrainC.prototype.shapeV = SHAPE_V;
   // what is built on the Fells: courses, more of them, and one of each on the shore
   TerrainC.prototype.courses = true;
