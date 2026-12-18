@@ -16317,6 +16317,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const XZ = 0.5, YL = 0.25, TILE = 16, TN = TILE / XZ, BOTTOM = -16, MAT0 = 12;
   const PEAK = 235, RAD = 380, MAXD = 2.0, WIN = 6, PAD = WIN + 10;
   const TAU = Math.PI * 2;
+  // (the lattice the massif is kept on: metres apart, points a side)
+  const BL = 2, BLN = 1024;
+  // (the pages the ground is kept in: cells a side, and how many are kept of each set)
+  const PGN = 32, PGC = 256;
   // working buffers, reused from tile to tile (one tile grows at a time)
   const SCR = {};
   const scratch = (k, n) => { let a = SCR[k]; if (!a || a.length < n) a = SCR[k] = new Float32Array(Math.ceil(n * 1.25)); return a.subarray(0, n); };
@@ -16465,6 +16469,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.pads = []; this.bands(); this.findSummit();
       this.findStart(r);
       this.findMarks(new PA.RNG(PA.hashInt(this.seed, 61)));
+      // (from here on nothing the ground depends on changes: it is kept by the column, heightG)
+      this._paged = true;
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -16524,6 +16530,30 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return h - 18 * smoothstep(0.1 * this.top, 0.34 * this.top, h);
     }
 
+    // The massif as the ground reads it: base() on a lattice BL apart, each point worked out when first wanted and kept,
+    // and read between by Catmull-Rom (the massif has nothing finer than a dozen metres). The ground asks nine times
+    // for every height, at points of its own, so this is most of what a height costs. Past the lattice's edge, a
+    // kilometre out, base() itself.
+    baseL(x, z) {
+      const L = this._bl || (this._bl = new Float64Array(BLN * BLN).fill(NaN));
+      const u = x / BL + BLN / 2, v = z / BL + BLN / 2, i = Math.floor(u), j = Math.floor(v);
+      if (!(i >= 1 && j >= 1 && i < BLN - 2 && j < BLN - 2)) return this.base(x, z);
+      const t = u - i, w = v - j, t2 = t * t, t3 = t2 * t, w2 = w * w, w3 = w2 * w;
+      const a0 = -0.5 * t3 + t2 - 0.5 * t, a1 = 1.5 * t3 - 2.5 * t2 + 1, a2 = -1.5 * t3 + 2 * t2 + 0.5 * t, a3 = 0.5 * t3 - 0.5 * t2;
+      let s = 0;
+      for (let b = -1; b <= 2; b++) {
+        const k = (j + b) * BLN + i - 1;
+        let p0 = L[k], p1 = L[k + 1], p2 = L[k + 2], p3 = L[k + 3];
+        if (p0 !== p0) p0 = L[k] = this.base((i - 1 - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        if (p1 !== p1) p1 = L[k + 1] = this.base((i - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        if (p2 !== p2) p2 = L[k + 2] = this.base((i + 1 - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        if (p3 !== p3) p3 = L[k + 3] = this.base((i + 2 - BLN / 2) * BL, (j + b - BLN / 2) * BL);
+        const r = a0 * p0 + a1 * p1 + a2 * p2 + a3 * p3;
+        s += r * (b === -1 ? -0.5 * w3 + w2 - 0.5 * w : b === 0 ? 1.5 * w3 - 2.5 * w2 + 1 : b === 1 ? -1.5 * w3 + 2 * w2 + 0.5 * w : 0.5 * w3 - 0.5 * w2);
+      }
+      return s;
+    }
+
     // which band a height (with the dip) falls in
     bandOf(v) {
       let n = clamp(Math.floor((v + 7.6) / 10), 0, 79);
@@ -16538,10 +16568,14 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const ix = Math.floor(px), iz = Math.floor(pz), cut = Math.exp(-4.5);
       let c = 0, s = 0, w = 0;
       // every pivot within reach (1.5 cells): fewer, and the height jumps where a pivot drops out
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      // (a pivot lies somewhere in its cell: the column and the row of cells too far off whatever it is are left out)
+      const fx = px - ix, fz = pz - iz, i0 = fx < 0.5 ? -2 : -1, i1 = fx > 0.5 ? 2 : 1, j0 = fz < 0.5 ? -2 : -1, j1 = fz > 0.5 ? 2 : 1;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
         const cx = ix + i, cz = iz + j, h = PA.hashInt(cx * 7919 + cz * 104729, this.seed);
         const ox = px - cx - (h & 1023) / 1023, oz = pz - cz - ((h >>> 10) & 1023) / 1023;
-        const wt = Math.exp(-2 * (ox * ox + oz * oz)) - cut;
+        const d2 = ox * ox + oz * oz;
+        if (d2 >= 2.25) continue;
+        const wt = Math.exp(-2 * d2) - cut;
         if (wt <= 0) continue;
         const ph = (ox * dx + oz * dz) * TAU;
         c += Math.cos(ph) * wt; s += Math.sin(ph) * wt; w += wt;
@@ -16556,19 +16590,51 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       return o;
     }
 
-    // height and slope: out = [h, dh/dx, dh/dz]
+    // Height and slope: out = [h, dh/dx, dh/dz, ...]. The ground is worked out once per column of the world (the cell
+    // XZ across that (x, z) is in, at its middle: heightX) and kept, in pages PGN cells a side; whoever asks is told what
+    // its column has. The rock is built a column at a time from exactly these, so this is the ground as it stands, and
+    // the tiles, the courses, the benches and whatever is built all read the same pages rather than each working the
+    // ground out again at points of its own. (Two sets: with the boulders and, _inBlk, without. Not while the mountain
+    // is still being laid out, when what the ground depends on is still changing.)
     heightG(x, z, out) {
       out = out || this._g;
+      if (!this._paged) return this.heightX(x, z, out);
+      const ci = Math.floor(x / XZ), cj = Math.floor(z / XZ), pi = Math.floor(ci / PGN), pj = Math.floor(cj / PGN), key = (pi + 4096) * 8192 + (pj + 4096);
+      const S = this._inBlk ? this._pgB || (this._pgB = { m: new Map(), last: null, n: 0 }) : this._pgA || (this._pgA = { m: new Map(), last: null, n: 0 });
+      let P = S.last;
+      if (!P || P.key !== key) {
+        P = S.m.get(key);
+        if (!P) {
+          // (the page least lately read is let go of: it can always be worked out again, the same)
+          // (its arrays go to the new page: nothing is thrown away for the collector to find)
+          if (S.m.size >= PGC) { let old = null; for (const q of S.m.values()) if (!old || q.at < old.at) old = q; S.m.delete(old.key); old.has.fill(0); old.key = key; P = old; }
+          else P = { key, v: new Float64Array(PGN * PGN * this._g.length), has: new Uint8Array(PGN * PGN), at: 0 };
+          S.m.set(key, P);
+        }
+        P.at = ++S.n; S.last = P;
+      }
+      const NG = this._g.length, c = (cj - pj * PGN) * PGN + (ci - pi * PGN), o = c * NG, v = P.v;
+      if (!P.has[c]) {
+        this.heightX((ci + 0.5) * XZ, (cj + 0.5) * XZ, out);
+        // (working it out may have read other pages, and this one's arrays may have gone to another meanwhile)
+        if (P.key === key) { for (let k = 0; k < NG; k++) v[o + k] = out[k]; P.has[c] = 1; }
+        return out;
+      }
+      for (let k = 0; k < NG; k++) out[k] = v[o + k];
+      return out;
+    }
+    heightX(x, z, out) {
+      out = out || this._g;
       const e = 0.75;
-      let h = this.base(x, z);
-      let gx = (this.base(x + e, z) - this.base(x - e, z)) / (2 * e), gz = (this.base(x, z + e) - this.base(x, z - e)) / (2 * e);
+      let h = this.baseL(x, z);
+      let gx = (this.baseL(x + e, z) - this.baseL(x - e, z)) / (2 * e), gz = (this.baseL(x, z + e) - this.baseL(x, z - e)) / (2 * e);
 
       // erosion: gullies, finer and finer, each confined by the last
       const fadeT = clamp(h / this.top, 0, 1) * 2 - 1;
       let cell = 44, amp = this.erode, mask = ease_out(Math.hypot(gx, gz) * 1.4), hs = h, gsx = gx, gsz = gz;
       // the gullies are steered by the slope of the massif taken over a few metres: at the crease of an arête the
       // slope turns at once, and stripes steered by it there would fray the rock into needles
-      const E = 6, sgx = this.base(x + E, z) - this.base(x - E, z), sgz = this.base(x, z + E) - this.base(x, z - E);
+      const E = 6, sgx = this.baseL(x + E, z) - this.baseL(x - E, z), sgz = this.baseL(x, z + E) - this.baseL(x, z - E);
       const bl = Math.hypot(sgx, sgz) || 1, bdx = -sgz / bl, bdz = sgx / bl;
       // and where the massif is nearly flat (tops, saddles) there is no downhill to steer by: no gullies
       mask *= smoothstep(0.1, 0.35, bl / (2 * E));
@@ -16724,6 +16790,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       for (let x = cx - 6; x <= cx + 6; x += 1) for (let z = cz - 6; z <= cz + 6; z += 1) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
       this.summit = { x: bx, z: bz, y: best - 1.2 };
       this.top = best;
+      // (the massif reads the top's height: its lattice is begun again)
+      this._bl = null;
       this.pads.push({ x: bx, z: bz, y: best - 1.2, r: 9 });
     }
 
@@ -19636,6 +19704,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       try {
         if (d.init && d.role === 'plan') {
           T = make(d);
+          // (first what the page's own terrain left for it to bring: the landmarks and the tower)
+          if (d.plan && T.plan) post({ plan: T.plan() });
           for (const m of PA.Zones.pack(T)) if (!m.tick) for (const p of e.ports) p.postMessage(m);
           for (const p of e.ports) p.postMessage({ done: true });
           post({ planDone: true });
@@ -19647,12 +19717,26 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
           if (d.plan && T.plan) post({ plan: T.plan() });
           post({ ready: true });
         } else if (d.nowait) { T.remote.waits = false; post({ installed: true }); }
-        else if (d.tile) {
+        else if (d.bring) { if (T.plan) post({ plan: T.plan() }); }
+        else if (d.far) {
+          // the ground's height on a coarse grid ([x0, z0, n a side, step]): the rock from further off than its tiles reach
+          const [x0, z0, n, step] = d.far, h = new Float32Array(n * n);
+          for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = T.height(x0 + i * step, z0 + j * step);
+          post({ id: d.id, far: h }, [h.buffer]);
+        } else if (d.tile) {
           const it = T.tile(d.tile[0], d.tile[1]);
           for (;;) {
             const r = it.next();
             if (r.done) {
               const t = r.value, m = t.mesh;
+              // (what stands on the ground set down on it: region.js settleProp, from the tile's own stone)
+              for (const p of t.props) {
+                if (!p.settle) continue;
+                if (p.y0 === undefined) p.y0 = p.y;
+                let y = -1e9;
+                for (const b of t.boxes) if (b.x0 < p.x + 0.05 && b.x1 > p.x - 0.05 && b.z0 < p.z + 0.05 && b.z1 > p.z - 0.05 && Math.abs(b.y1 - p.y0) <= 0.5 && b.y1 > y) y = b.y1;
+                if (y > -1e8) p.y = y;
+              }
               // (and how far each corner of the rock is blunted, which the renderer would else work out as it builds the tile)
               if (PA.Rock && PA.Rock.bevel) m.bevel = PA.Rock.bevel(m.pos, m.nrm, 0.1, 0.025);
               post({ id: d.id, tile: t }, [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer].concat(m.bevel ? [m.bevel.buffer] : []));
@@ -19665,47 +19749,70 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     };
   }
 
+  const DEPTH = 2;
   class Pool {
     // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores)
     constructor(T, src, world, era, n) {
       this.live = false; this.ws = []; this.planner = null; this.url = null; this.plan = null;
       // tiles come (key, tile); keys put back until more of the plan arrives; keys the workers could not grow; keys
       // had from a worker; keys of those to be grown again; keys being grown now
-      this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
+      this.fars = []; this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
       if (!src || !root.Worker || !root.Blob || !root.URL) return;
       const plans = (T.zoneJobs || []).some((j) => j.pack) && !!root.MessageChannel;
       const cores = (root.navigator && root.navigator.hardwareConcurrency) || 4;
       n = n || Math.max(1, Math.min(3, cores - (plans ? 2 : 1)));
       try {
         this.url = root.URL.createObjectURL(new root.Blob([src, '\n;(' + workerMain.toString() + ')();'], { type: 'text/javascript' }));
-        const init = { init: true, seed: T.seed, world, era }, ports = [];
+        const init = (this.init = { init: true, seed: T.seed, world, era }), ports = [];
+        this.restarts = 0;
         for (let i = 0; i < n; i++) {
-          const w = { w: new root.Worker(this.url), ready: false, key: null };
-          w.w.onmessage = (e) => this.take(w, e.data);
-          w.w.onerror = () => this.drop();
           const ch = plans ? new root.MessageChannel() : null;
           if (ch) ports.push(ch.port1);
-          w.w.postMessage(Object.assign({ role: 'tile', plan: i === 0 && !!T.lazy }, init), ch ? [ch.port2] : []);
-          this.ws.push(w);
+          this.ws.push(this.hire(i === 0 && !!T.lazy && !plans, ch && ch.port2));
         }
         if (plans) {
           this.planner = new root.Worker(this.url);
-          this.planner.onmessage = (e) => { if (e.data.fail) this.unplanned(e.data.fail); };
+          this.planner.onmessage = (e) => { const m = e.data; if (m.plan) { this.plan = m.plan; this.planned = true; } else if (m.fail) this.unplanned(m.fail); else if (m.planDone) this.rest(); };
           this.planner.onerror = () => this.unplanned('the planner stopped');
-          this.planner.postMessage(Object.assign({ role: 'plan' }, init), ports);
+          this.planner.postMessage(Object.assign({ role: 'plan', plan: !!T.lazy }, init), ports);
         }
         this.live = true;
       } catch (err) { this.drop(); }
     }
-    // (with no planner the tile workers do the zone jobs their tiles need themselves)
+    // a tile worker (plan: it is to bring the landmarks and the tower; port: the planner's end, else it makes the zone
+    // jobs its tiles need itself)
+    hire(plan, port) {
+      // (q: what it has been handed and not yet answered: a tile in hand and one waiting, so a slow frame leaves it busy)
+      const w = { w: new root.Worker(this.url), ready: false, q: [] };
+      w.w.onmessage = (e) => this.take(w, e.data);
+      w.w.onerror = (e) => this.lost(w, (e && e.message) || 'stopped');
+      w.w.postMessage(Object.assign({ role: 'tile', plan }, this.init), port ? [port] : []);
+      return w;
+    }
+    // A tile worker that stopped is replaced by a new one, and the tile it was on asked for again: the page's thread
+    // never takes the work over. (Only when they keep stopping are the workers given up, and the region grows its
+    // tiles itself as it does without them.)
+    lost(w, why) {
+      if (!this.live || !this.ws.includes(w)) return;
+      if (root.console) root.console.warn('onsight: tile worker lost (' + why + '), ' + (this.restarts + 1) + ' so far');
+      try { w.w.terminate(); } catch (err) { /* gone already */ }
+      for (const k of w.q) this.flying.delete(k);
+      if (++this.restarts > 8) { this.drop(); return; }
+      try { this.ws[this.ws.indexOf(w)] = this.hire(!this.plan && !this.planned, null); } catch (err) { this.drop(); }
+    }
+    // (the planner's work is done and handed over: it is let go of, and what it held with it)
+    rest() { if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } this.planner = null; } }
+    // (with no planner the tile workers do the zone jobs their tiles need themselves; and where it had not yet brought
+    // the landmarks and the tower, one of them is asked to)
     unplanned(why) {
       if (root.console) root.console.warn('onsight: planner lost: ' + why);
       if (this.planner) { try { this.planner.terminate(); } catch (err) { /* gone already */ } this.planner = null; }
       for (const w of this.ws) w.w.postMessage({ nowait: true });
+      if (!this.planned && this.ws[0]) this.ws[0].w.postMessage({ bring: true });
     }
     take(w, m) {
       if (!this.live) return;
-      if (m.plan) { this.plan = m.plan; return; }
+      if (m.plan) { this.plan = m.plan; this.planned = true; return; }
       if (m.ready) { w.ready = true; return; }
       if (m.installed) { this.blocked.clear(); return; }
       if (m.stale) {
@@ -19713,9 +19820,10 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         for (const [x0, z0, x1, z1] of m.stale) for (let tx = Math.floor(x0 / TILE); tx <= Math.floor(x1 / TILE); tx++) for (let tz = Math.floor(z0 / TILE); tz <= Math.floor(z1 / TILE); tz++) if (this.had.has(tx + ',' + tz)) this.redo.add(tx + ',' + tz);
         return;
       }
-      if (m.id === undefined) { if (m.fail) { if (root.console) root.console.warn('onsight: tile worker lost: ' + m.fail); this.drop(); } return; }
-      w.key = null; this.flying.delete(m.id);
-      if (m.fail) { if (root.console) root.console.warn('onsight: tile ' + m.id + ' not grown off the page: ' + m.fail); this.failed.add(m.id); }
+      if (m.id === undefined) { if (m.fail) this.lost(w, m.fail); return; }
+      w.q = w.q.filter((k) => k !== m.id); this.flying.delete(m.id);
+      if (m.far) { this.fars.push({ key: m.id, h: m.far }); return; }
+      if (m.fail) { if (root.console) root.console.error('onsight: tile ' + m.id + ' could not be grown: ' + m.fail); this.failed.add(m.id); }
       else if (m.wait) this.blocked.add(m.id);
       else { this.had.add(m.id); this.results.push({ key: m.id, t: m.tile }); }
     }
@@ -19723,13 +19831,27 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     ask(want) {
       if (!this.live) return;
       let i = 0;
-      for (const w of this.ws) {
-        if (!w.ready || w.key) continue;
+      // (the idle first, then a second for each: the most wanted are never left waiting behind another)
+      for (let depth = 0; depth < DEPTH; depth++) for (const w of this.ws) {
+        if (!w.ready || w.q.length !== depth) continue;
         while (i < want.length && (this.flying.has(want[i].key) || this.blocked.has(want[i].key) || this.failed.has(want[i].key))) i++;
         if (i >= want.length) return;
         const q = want[i++];
-        w.key = q.key; this.flying.add(q.key); this.redo.delete(q.key);
+        w.q.push(q.key); this.flying.add(q.key); this.redo.delete(q.key);
         w.w.postMessage({ tile: [q.tx, q.tz], id: q.key });
+      }
+    }
+    // (and, any worker still idle after that, the far ground most wanted: far: [{ key, x0, z0, n, step }])
+    askFar(far) {
+      if (!this.live) return;
+      let i = 0;
+      for (const w of this.ws) {
+        if (!w.ready || w.q.length >= DEPTH) continue;
+        while (i < far.length && (this.flying.has(far[i].key) || this.failed.has(far[i].key))) i++;
+        if (i >= far.length) return;
+        const q = far[i++];
+        w.q.push(q.key); this.flying.add(q.key);
+        w.w.postMessage({ far: [q.x0, q.z0, q.n, q.step], id: q.key });
       }
     }
     forget(key) { this.had.delete(key); this.redo.delete(key); }
@@ -19753,6 +19875,11 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
   const PA = root.PA;
   const TILE = PA.Terrain.TILE;
   const LOAD = 44, DROP = 64, FIRST = 32, HASTE = 20;
+  // with the workers growing the rock: how far out tiles are shown, and let go of; how near the climber a tile is made
+  // solid (its boxes and ledges put in the world, for bodies and hands), and how far off it is no longer
+  const SHOW = 72, GONE = 92, SOLID = 26, SOFT = 40;
+  // the far ground: beyond the tiles, the ground's height RSTEP apart in squares RING across, out to RFAR from the climber
+  const RING = 64, RSTEP = 2, RFAR = 270, RGONE = 340;
   // what has to stand before the first frame: the ground under the start and just around it. The rest is grown while
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
@@ -19769,7 +19896,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy });
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.going = []; this.dead = 0;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.rings = new Map(); this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
@@ -19884,10 +20011,13 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     }
     budget(x, z, ms) { return Math.max(ms, this.aheadTile(x, z, HASTE) ? 16 : this.zoneAt && this.zoneAt(x, z) ? 8 : 0); }
 
-    pending(x, z, reach) { return this.wanted(x, z, reach).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))) || (!reach && !!(this.job || this.taking)); }
+    pending(x, z, reach) { const F = this.pool && this.pool.live ? this.pool.failed : null; return this.wanted(x, z, reach).some((w) => !(reach && reach <= SOLID ? this.firm(this.keyOf(w.tx, w.tz)) : this.tiles.has(this.keyOf(w.tx, w.tz))) && !(F && F.has(this.keyOf(w.tx, w.tz)))) || (!reach && !!(this.job || this.taking)); }
 
     // whether the ground the climber stands on (and any within a stride of them) is there: until it is, they wait
-    standing(x, z) { return !(this.pool && this.pool.live) || !this.wanted(x, z, 1.5).some((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))); }
+    // (a tile the workers could not grow is not waited for: there is only the far mountain there)
+    standing(x, z) { return !(this.pool && this.pool.live) || !this.wanted(x, z, 1.5).some((w) => !this.firm(this.keyOf(w.tx, w.tz)) && !this.pool.failed.has(this.keyOf(w.tx, w.tz))); }
+    // (whether a tile is there for a body: standing, and solid)
+    firm(key) { const c = this.tiles.get(key); return !!c && c.solid; }
 
     // keep the tiles around (x, z) standing; work for up to ms milliseconds. Returns true when nothing is left to do.
     update(x, z, ms, reach) {
@@ -19910,6 +20040,8 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       // (a tile half taken in from the workers, or half let go of, is finished first)
       for (const it of this.going.splice(0)) while (!it.next().done);
       if (this.taking) { while (!this.taking.it.next().done); this.taking = null; }
+      // (and a tile only shown so far, within reach, is made solid: here every tile standing is)
+      for (const c of [...this.tiles.values()]) if (!c.solid && this.distTo(c.tx, c.tz, x, z) < (reach || LOAD)) { const it = this.solidG(c); while (!it.next().done); }
       while (now() - t0 < ms) {
         if (!this.job) {
           const want = this.wanted(x, z, reach).filter((w) => !this.tiles.has(this.keyOf(w.tx, w.tz))), w = want.find((w) => w.d < 8) || this.aheadTile(x, z, 24) || want.find((w) => w.d < 16) || this.aheadTile(x, z, Infinity) || want[0];
@@ -19929,15 +20061,16 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       const P = this.pool, now = () => (root.performance ? root.performance.now() : Date.now()), t0 = now();
       if (P.plan) { if (this.T.lazy) this.adopt(P.plan); P.plan = null; }
       // (what is far behind is let go of a slice at a time too, before anything more is taken in)
-      for (const t of [...this.tiles.values()]) if (!t.going && this.distTo(t.tx, t.tz, x, z) > DROP) { t.going = true; this.going.push(this.dropG(t)); }
+      reach = reach || this.reach || SHOW;
+      const gone = Math.max(GONE, reach + 20);
+      for (const t of [...this.tiles.values()]) if (!t.going && this.distTo(t.tx, t.tz, x, z) > gone) { t.going = true; this.going.push(this.dropG(t)); }
       while (this.going.length && now() - t0 < ms) if (this.going[0].next().done) this.going.shift();
       if (this.going.length) return false;
       const dist = (q) => this.distTo(q.tx, q.tz, x, z);
       for (const r of P.results.splice(0)) { const [tx, tz] = r.key.split(',').map(Number); this.inbox.push({ key: r.key, tx, tz, t: r.t }); }
       // (what came for ground since left behind is let go of)
-      this.inbox = this.inbox.filter((q) => dist(q) <= DROP || (P.forget(q.key), false));
+      this.inbox = this.inbox.filter((q) => dist(q) <= gone || (P.forget(q.key), false));
       const coming = new Set(this.inbox.map((q) => q.key));
-      if (this.taking) coming.add(this.taking.key);
       const under = new Set(this.ahead.map(([px, pz]) => this.keyOf(Math.floor(px / TILE), Math.floor(pz / TILE))));
       const want = this.wanted(x, z, reach).map((w) => Object.assign(w, { key: this.keyOf(w.tx, w.tz) }));
       // (a tile to be grown again is wanted like any other, after those not there at all)
@@ -19945,62 +20078,124 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
         .map((w) => Object.assign(w, { p: this.tiles.has(w.key) ? 1000 + w.d : w.d < 8 ? w.d : under.has(w.key) ? 8 + w.d * 0.25 : 20 + w.d }))
         .sort((a, b) => a.p - b.p);
       P.ask(ask);
-      // (a tile the workers could not grow is grown here, as it would have been without them)
-      const lost = want.find((w) => P.failed.has(w.key) && !this.tiles.has(w.key));
-      if (lost) { const it = this.T.tile(lost.tx, lost.tz); for (;;) { const r = it.next(); if (r.done) { this.install(r.value); break; } } }
+      this.ring(x, z);
+      // What has come is shown at once (that costs nothing to speak of: the renderer builds its mesh in its own time).
+      // One grown again takes the place of the one standing, and only while the climber is clear of it.
+      for (const q of this.inbox.splice(0)) {
+        const old = this.tiles.get(q.key);
+        if (old && dist(q) < 12) { this.inbox.push(q); continue; }
+        if (old) this.drop(old, true);
+        this.show(q.t);
+      }
+      // Then, a slice at a time: the tiles near the climber made solid, the nearest first, and those since left well
+      // behind made soft again.
       do {
         if (!this.taking) {
-          this.inbox.sort((a, b) => dist(a) - dist(b));
-          // (one grown again takes the place of the one standing, all at once, and only while the climber is clear of it)
-          const i = this.inbox.findIndex((q) => !this.tiles.has(q.key) || dist(q) >= 12);
-          if (i < 0) break;
-          const q = this.inbox.splice(i, 1)[0], old = this.tiles.get(q.key);
-          if (old) { this.drop(old, true); this.install(q.t); continue; }
-          this.taking = { key: q.key, it: this.installG(q.t) };
+          let best = null;
+          for (const c of this.tiles.values()) { if (c.solid || c.going) continue; const d = dist(c); if (d < SOLID && (!best || d < best.d)) best = { c, d }; }
+          if (best) this.taking = { key: best.c.key, it: this.solidG(best.c) };
+          else {
+            const far = [...this.tiles.values()].find((c) => c.solid && !c.going && dist(c) > SOFT);
+            if (!far) break;
+            this.taking = { key: far.key, it: this.softG(far) };
+          }
         }
         if (this.taking.it.next().done) this.taking = null;
       } while (now() - t0 < ms);
       return !ask.length && !this.inbox.length && !this.taking;
     }
 
-    install(t) { const it = this.installG(t); while (!it.next().done); }
-    // (a slice at a time: the boxes, then their ledges a few at a time, then the seams and what stands on the ground)
-    *installG(t) {
+    // The far ground round the climber, asked of whichever worker has nothing nearer to grow: squares of heights, one
+    // sample more all round than is drawn (for the slope at the edges), raised for the renderer as they come and let go
+    // of well behind. (Only over the island: what the far mountain covers.)
+    ring(x, z) {
+      const P = this.pool, S = this.T.summit, half = this.T.farHalf || 480, n = RING / RSTEP + 3;
+      for (const r of P.fars.splice(0)) {
+        const R = this.rings.get(r.key);
+        if (!R || R.h) continue;
+        R.h = r.h; this.log.push({ ring: R });
+      }
+      const dist = (i, j) => Math.hypot(Math.max(i * RING - x, 0, x - (i + 1) * RING), Math.max(j * RING - z, 0, z - (j + 1) * RING));
+      for (const [k, R] of this.rings) if (dist(R.i, R.j) > RGONE || (!R.h && !P.flying.has(k))) { this.rings.delete(k); if (R.h) this.log.push({ unring: R }); }
+      const want = [], ci = Math.floor(x / RING), cj = Math.floor(z / RING), r = Math.ceil(RFAR / RING) + 1;
+      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) {
+        const d = dist(i, j), key = 'far' + i + ',' + j;
+        if (d >= RFAR || this.rings.has(key) || P.failed.has(key)) continue;
+        if ((i + 1) * RING < S.x - half || i * RING > S.x + half || (j + 1) * RING < S.z - half || j * RING > S.z + half) continue;
+        want.push({ key, i, j, d, x0: i * RING - RSTEP, z0: j * RING - RSTEP, n, step: RSTEP });
+      }
+      want.sort((a, b) => a.d - b.d);
+      const idle = P.ws.reduce((k, w) => k + (w.ready ? Math.max(0, 2 - w.q.length) : 0), 0);
+      for (const q of want.slice(0, idle)) this.rings.set(q.key, { key: q.key, i: q.i, j: q.j, x0: q.x0, z0: q.z0, n: q.n, step: q.step, size: RING, h: null });
+      P.askFar(want.slice(0, idle));
+    }
+
+    install(t) { const it = this.solidG(this.show(t)); while (!it.next().done); }
+    // A tile as it is shown: its mesh and what stands on it, for the renderer, and what its boxes are to be (spec), not
+    // yet in the world. (What was built besides the stone is drawn from boxes: stand-ins for them until it is solid.)
+    show(t) {
       const W = this.world, T = this.T;
       const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, cy = (t.y0 + t.y1) / 2;
       const c = {
         key: this.keyOf(t.tx, t.tz), tx: t.tx, tz: t.tz, tile: true, seed: PA.hashInt(this.seed, t.tx * 7349 + t.tz * 131),
-        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false,
+        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false, solid: false, spec: { boxes: t.boxes, extras: t.extras || [] },
         boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: t.hints || [], lamp: null, ruins: t.ruins || [],
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
+      c.boxes = this.standIns(c);
+      this.tiles.set(c.key, c); this.chunks.push(c);
+      this.gatherHints();
+      this.log.push({ raised: c });
+      return c;
+    }
+    standIns(c) { return c.spec.extras.map((e) => Object.assign({ solid: true, noLedge: false, tint: 0, group: 0, st: 0 }, e, { thin: !!e.thin, extra: true, dead: false, chunk: c })); }
+    // The tile made solid, a slice at a time: its boxes put in the world, then their ledges a few at a time, then the
+    // seams, and what stands on the ground set down on it.
+    *solidG(c) {
+      if (!c.alive || c.solid) return;
+      const W = this.world, t = c.spec, boxes = [];
+      // (let go of meanwhile: what was put in the world is taken out again)
+      const gone = () => { if (c.alive) return false; W.removeBoxes(boxes); return true; };
       let n = 0;
       for (const s of t.boxes) {
         const b = W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { kind: 'wall', wild: true, noLedge: s.noLedge, slab: s.slab });
-        b.chunk = c; c.boxes.push(b);
-        if (!(++n & 255)) yield;
+        b.chunk = c; boxes.push(b);
+        if (!(++n & 255)) { yield; if (gone()) return; }
       }
       // what was built besides the stone: bars, rungs, branches (hands only) and trunks
-      for (const e of t.extras || []) {
+      for (const e of t.extras) {
         const b = W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides, mat: e.mat });
-        b.chunk = c; b.extra = true; c.boxes.push(b);
+        b.chunk = c; b.extra = true; boxes.push(b);
       }
+      c.boxes = boxes;
       yield;
       // (a box given its ledges meanwhile, by a neighbour's coming or going, is not given them twice)
-      for (let i = 0; i < c.boxes.length; i += 16) { W.addLedges(c.boxes.slice(i, i + 16).filter((b) => !b.ledges)); yield; }
+      for (let i = 0; i < boxes.length; i += 16) { if (gone()) return; W.addLedges(boxes.slice(i, i + 16).filter((b) => !b.dead && !b.ledges)); yield; }
+      if (gone()) return;
       const seam = this.seam(c).filter((b) => b.chunk !== c);
       for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
-      for (const p of c.props) if (p.settle) this.settleProp(p);
-      // what burns at a waymark and stands on the ground there is set down on it too, once the ground is grown
+      if (gone()) return;
+      // (set down already where a worker grew the tile; anything that moves is drawn again where it now is)
+      for (const p of c.props) if (p.settle) { const y = p.y; this.settleProp(p); if (p.y !== y) c.dirty = true; }
+      // what burns at a waymark and stands on the ground there is set down on it too, once the ground is solid
+      const B = c.bounds;
       for (const m of this.signals) for (const p of m.props) {
-        if (!p.settle || p.x < t.x0 || p.x >= t.x1 || p.z < t.z0 || p.z >= t.z1) continue;
+        if (!p.settle || p.x < B.x0 || p.x >= B.x1 || p.z < B.z0 || p.z >= B.z1) continue;
         const y = p.y;
         this.settleProp(p);
         if (p.y !== y) m.dirty = true;
       }
-      this.tiles.set(c.key, c); this.chunks.push(c);
-      this.gatherHints();
-      this.log.push({ raised: c });
+      c.solid = true;
+    }
+    // (and soft again, well behind the climber: out of the world, still shown)
+    *softG(c) {
+      if (!c.alive || !c.solid) return;
+      const W = this.world, boxes = c.boxes;
+      c.solid = false; c.boxes = this.standIns(c);
+      for (let i = 0; i < boxes.length; i += 256) { W.removeBoxes(boxes.slice(i, i + 256)); yield; }
+      const seam = this.seam(c);
+      for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
+      if (++this.dead >= 6) { this.dead = 0; yield; W.compact(); }
     }
 
     // set something left lying about down on the rock as it turned out to be (the ruin that left it only knew the
@@ -20033,9 +20228,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       if (this.pool && !again) this.pool.forget(c.key);
       const W = this.world;
       c.alive = false;
-      W.removeBoxes(c.boxes);
-      W.reledge(this.seam(c));
-      W.compact();
+      if (c.solid) { W.removeBoxes(c.boxes); W.reledge(this.seam(c)); W.compact(); }
       this.tiles.delete(c.key);
       this.chunks = this.chunks.filter((x) => x !== c);
       this.gatherHints();
@@ -20053,6 +20246,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
       this.chunks = this.chunks.filter((x) => x !== c);
       this.gatherHints();
       this.log.push({ dropped: c });
+      if (!c.solid) return;
       for (let i = 0; i < c.boxes.length; i += 256) { W.removeBoxes(c.boxes.slice(i, i + 256)); yield; }
       const seam = this.seam(c);
       for (let i = 0; i < seam.length; i += 48) { W.reledge(seam.slice(i, i + 48)); yield; }
@@ -24057,6 +24251,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     reset() {
       if (this.pixel) { this.pixel.dispose(); this.pixel = null; }
       for (const lvl of [...this.chunks.keys()]) this.removeChunk(lvl);
+      for (const mesh of (this.rings || new Map()).values()) { this.scene.remove(mesh); mesh.geometry.dispose(); }
+      this.rings = new Map(); this.ringMat = null;
       this.jobs.length = 0;
       if (this.mask) { this.mask.data.fill(0); this.mask.tex.needsUpdate = true; }
     }
@@ -24242,9 +24438,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     }
     // the far material: what stands in for a tile is not drawn once the tile is built. land: for the landmark layer
     // (aLand 1: a landmark, handed over with its tiles; 2 + k: tower section k, not drawn where the tower stands as boxes)
-    farMat(land) {
+    // (ring: the far ground nearer the climber, addRing; the far mountain itself is not drawn where that stands either:
+    // the mask's green)
+    farMat(land, ring) {
       const mat = PA.Rock.stoneMaterial(this.U), ob = mat.onBeforeCompile, M = this.mask, TILE = PA.Terrain.TILE;
-      const built = 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5';
+      const built = land || ring ? 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5' : 'max(texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r, texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).g) > 0.5';
       mat.onBeforeCompile = (sh) => {
         ob(sh);
         sh.uniforms.uMask = { value: M.tex }; sh.uniforms.uMaskO = { value: new THREE.Vector2(M.mx0 * TILE, M.mz0 * TILE) }; sh.uniforms.uMaskS = { value: M.mt * TILE };
@@ -24253,8 +24451,58 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + (land ? `vLand < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` : built) + ') discard;');
       };
       if (land) mat.defines.PA_LAND = '';
-      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : 'pa-stone-far');
+      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : ring ? 'pa-stone-ring' : 'pa-stone-far');
       return mat;
+    }
+    // The far ground in a square near the climber (region.js ring: heights R.step apart, one sample more all round than
+    // is drawn), in place of the far mountain's coarser ground there, with a skirt down its sides so no gap shows
+    // against what lies beside it.
+    addRing(R) {
+      this.removeRing(R);
+      const M = this.mask;
+      if (!M) return;
+      const n = R.n, m = n - 2, h = R.h, st = R.step, K = PA.Rock.K;
+      let top = -1e9;
+      for (let k = 0; k < h.length; k++) if (h[k] > top) top = h[k];
+      // (all under the sea: the far mountain's floor will do)
+      if (top < -1) return;
+      PA.Rock.setThree(THREE);
+      const nv = m * m + 4 * m, pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3).fill(1), misc = new Float32Array(nv * 4), idx = [];
+      const put = (k, x, y, z, nx, ny, nz, e) => { pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; nrm[k * 3] = nx; nrm[k * 3 + 1] = ny; nrm[k * 3 + 2] = nz; misc[k * 4 + 1] = K.far; misc[k * 4 + 2] = e; misc[k * 4 + 3] = 0.5; };
+      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+        const g = (j + 1) * n + i + 1, hx = (h[g + 1] - h[g - 1]) / (2 * st), hz = (h[g + n] - h[g - n]) / (2 * st), nl = Math.hypot(hx, 1, hz);
+        put(j * m + i, R.x0 + (i + 1) * st, h[g], R.z0 + (j + 1) * st, -hx / nl, 1 / nl, -hz / nl, 1 - smoothstep(0.6, 1.3, Math.hypot(hx, hz)));
+      }
+      for (let j = 0; j + 1 < m; j++) for (let i = 0; i + 1 < m; i++) { const a = j * m + i, b = a + 1, c = a + m, d = c + 1; idx.push(a, c, b, b, c, d); }
+      // the skirt: each edge's points again, a few metres down
+      const edge = (e, k) => (e === 0 ? k : e === 1 ? (m - 1) * m + k : e === 2 ? k * m : k * m + m - 1);
+      for (let e = 0; e < 4; e++) for (let k = 0; k < m; k++) {
+        const a = edge(e, k), s = m * m + e * m + k;
+        put(s, pos[a * 3], pos[a * 3 + 1] - 6, pos[a * 3 + 2], nrm[a * 3], nrm[a * 3 + 1], nrm[a * 3 + 2], misc[a * 4 + 2]);
+        if (k + 1 < m) { const b = edge(e, k + 1), t = s + 1; idx.push(a, b, s, b, t, s, a, s, b, b, s, t); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
+      g.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, this.ringMat || (this.ringMat = this.farMat(false, true)));
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      (this.rings || (this.rings = new Map())).set(R.key, mesh);
+      this.markRing(R, true);
+    }
+    removeRing(R) {
+      const mesh = this.rings && this.rings.get(R.key);
+      if (!mesh) return;
+      this.rings.delete(R.key);
+      this.scene.remove(mesh); mesh.geometry.dispose();
+      this.markRing(R, false);
+    }
+    markRing(R, on) {
+      const M = this.mask, TILE = PA.Terrain.TILE, k = R.size / TILE, i0 = Math.round((R.x0 + R.step) / TILE) - M.mx0, j0 = Math.round((R.z0 + R.step) / TILE) - M.mz0;
+      for (let j = j0; j < j0 + k; j++) for (let i = i0; i < i0 + k; i++) if (i >= 0 && j >= 0 && i < M.mt && j < M.mt) M.data[(j * M.mt + i) * 4 + 1] = on ? 255 : 0;
+      M.tex.needsUpdate = true;
     }
     markTile(lvl, on) {
       const M = this.mask;
@@ -26358,6 +26606,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', walljump: 'wallJump', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
+  // how far out the rock is shown in full, by the quality asked for (metres)
+  const REACH = { low: 44, medium: 56, high: 68, ultra: 88 };
   const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'run', ShiftRight: 'run', ControlLeft: 'crouch', ControlRight: 'crouch', KeyC: 'crouch', KeyQ: 'hl', KeyE: 'hr' };
 
   // the map: where each stretch sits on it, for each world
@@ -26377,6 +26627,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     constructor() {
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.perfOn = !!(root.location && /[?&]perf\b/.test(root.location.search || ''));
       this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'haar' }, saved.set || {});
       // (the Mountain and the Tablelands are gone: a climber who last chose one of them comes to the Haar)
       if (!{ haar: 1, fells: 1 }[this.set.world]) this.set.world = 'haar';
@@ -26424,7 +26675,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     // world: which kind of mountain (the one chosen on the title screen unless named)
     // resume: a kept run to take up again (see keep)
     newRun(seed, from, world, resume) {
-      this.run = { seed: seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
+      // (the island made ready while the last climb's end was on the screen, prepare(), if this is the climb it was for)
+      let pre = this.next; this.next = null;
+      if (pre && (seed !== undefined || resume || (world || this.set.world) !== pre.world || this.forceEra)) { if (pre.reg.pool) pre.reg.pool.drop(); pre = null; }
+      this.run = { seed: pre ? pre.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
       // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
       this.run.era = this.run.world === 'haar' && PA.eraOf ? this.forceEra || PA.eraOf(this.run.seed) : null;
@@ -26436,15 +26690,17 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.R.reset();
       // (the last run's workers let go; this run's rock is grown by its own, from the page's generator source)
       if (this.region && this.region.pool) this.region.pool.drop();
-      const reg = (this.region = new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
+      const reg = (this.region = pre ? pre.reg : new PA.Region(this.run.seed, this.run.world, { era: this.run.era || undefined, remote: PA.GEN }));
       // (8 ms a frame for the tiles while out over the sea's zones)
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
+      // (how far out the rock is shown in full, by the quality asked for)
+      reg.reach = REACH[this.set.quality] || 64;
       this.R.setTerrain(reg.T); this.R.tower = reg.tower;
       this.R.setTower(reg.tower);
       // nothing is grown before the first frame: the coarse mountain stands in until the start's ground is there
-      const c = reg.begin(false, true);
+      const c = pre ? reg.here : reg.begin(false, true);
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -26454,7 +26710,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       if (resume) this.shown = Object.assign({}, resume.shown);
       this.camPY = this.camY = pl.eye.y;
       this.feel.reset();
-      this.drain(true);
+      // (what an island made ready already has standing is built a little a frame, not all before the next one)
+      this.drain(!pre);
       this.R.setWater(reg.waterY);
       this.R.setLook(c.place, this.lookOpts(), true);
       this.snd.setPlace(c.place, true);
@@ -26476,7 +26733,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     // what the region raised and let go of since last asked, handed to the renderer
     drain(now) {
       const reg = this.region;
-      for (const e of reg.log) { if (e.raised) this.R.addChunk(e.raised, now); else this.R.removeChunk(e.dropped); }
+      for (const e of reg.log) { if (e.raised) this.R.addChunk(e.raised, now); else if (e.ring) this.R.addRing(e.ring); else if (e.unring) this.R.removeRing(e.unring); else this.R.removeChunk(e.dropped); }
       reg.log.length = 0;
       for (const c of reg.chunks) if (c.dirty) { c.dirty = false; this.R.refreshChunk(c, now); }
     }
@@ -26536,7 +26793,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       range('sens', 'sens'); range('fov', 'fov'); range('vol', 'vol', () => this.snd.setVolume(S.vol));
       const Q = ['low', 'medium', 'high', 'ultra'], q = $('o-quality');
       q.value = Math.max(0, Q.indexOf(S.quality));
-      q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); this.save(); });
+      q.addEventListener('input', () => { S.quality = Q[+q.value]; this.R.dyn = 1; this.R.setQuality(S.quality); if (this.region) this.region.reach = REACH[S.quality] || 64; this.save(); });
       // how the mountain is drawn: the name of the style shows beside its slider
       const ST = PA.STYLE_ORDER, st = $('o-style'), stName = $('o-style-name'), syncStyle = () => { stName.textContent = PA.STYLES[S.style] ? PA.STYLES[S.style].name : ''; };
       st.max = ST.length - 1;
@@ -26696,6 +26953,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         if (go && this.state === 'title') { e.preventDefault(); this.begin(); return; }
         if (go && (this.state === 'pause' || this.state === 'play') && $('s-cue').classList.contains('on')) { e.preventDefault(); this.begin(); return; }
         if (!playing) return;
+        if (e.code === 'F3') { e.preventDefault(); this.perfOn = !this.perfOn; }
         if (k) { e.preventDefault(); if (!e.repeat) { this.held[k] = true; this.latch[k] = true; } }
       });
       doc.addEventListener('keyup', (e) => {
@@ -26874,6 +27132,21 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       $('over-map').innerHTML = this.mapSvg(!won);
       if (document.pointerLockElement) document.exitPointerLock();
       this.show('s-over');
+      root.setTimeout(() => this.prepare(), 300);
+    }
+
+    // While the end of a climb is on the screen, the island of the next is made ready: its terrain, its workers, and
+    // the rock round its start, so that going again starts at once. (This climb's workers are let go of: nothing more
+    // of it is grown.)
+    prepare() {
+      if (this.next || this.state !== 'over' || !PA.GEN || !root.Worker) return;
+      if (this.region.pool) this.region.pool.drop();
+      const seed = (Math.random() * 0x7fffffff) | 0, world = this.set.world, era = world === 'haar' && PA.eraOf ? PA.eraOf(seed) : null;
+      const reg = new PA.Region(seed, world, { era: era || undefined, remote: PA.GEN });
+      if (!(reg.pool && reg.pool.live)) return;
+      reg.reach = REACH[this.set.quality] || 64;
+      reg.begin(false, true);
+      this.next = { seed, world, reg };
     }
 
     // the sea of cloud: where this world has one, at its height (otherwise far below the shore, out of sight)
@@ -26927,13 +27200,51 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       if (!(dt > 0)) return;
       const raw = dt;
       dt = Math.min(dt, 0.1);
+      // (a frame whose own work ran long is logged with where the time went, so a stall on a real machine can be named)
+      const P = (this.perf = this.perf || { t: {}, log: [] }), f0 = root.performance.now();
+      for (const k in P.t) P.t[k] = 0;
       this.advance(dt);
+      const took = root.performance.now() - f0;
+      // (and a long wait between frames that the page's own work does not account for: the browser's, or the GPU's)
+      if (raw > 0.3 && raw < 30 && took < raw * 500 && this.state === 'play' && this.perfGap !== undefined && t - (this.perfGapT || -10) > 5) {
+        this.perfGapT = t;
+        const line = 'onsight: ' + (raw * 1000).toFixed(0) + ' ms between frames, of which the page\'s script ' + this.perfGap.toFixed(0) + ' ms: the rest is the browser or the GPU';
+        P.log.push(line); if (P.log.length > 200) P.log.shift();
+        if (root.console) root.console.warn(line);
+      }
+      this.perfGap = took;
+      this.perfHud(raw, took);
+      if (took > 80 && this.state === 'play') {
+        const pool = this.region.pool, line = 'onsight: slow frame ' + took.toFixed(0) + ' ms (' + Object.keys(P.t).filter((k) => P.t[k] > 4).map((k) => k + ' ' + P.t[k].toFixed(0)).join(', ') + '); workers ' + (pool && pool.live ? 'on' : 'OFF') + ', tiles ' + this.region.tiles.size;
+        P.log.push(line); if (P.log.length > 200) P.log.shift();
+        if (root.console) root.console.warn(line);
+      }
       // drop resolution if this machine is struggling (never while paused or loading)
       if (this.state === 'play' && raw < 0.2) {
         this.slow += (raw - this.slow) * 0.03; this.slowN++;
+        // (and the rock is shown in full less far out, down to what a body needs)
+        if (this.slowN > 150 && this.slow > 1 / 48 && this.region.reach > 44) this.region.reach = Math.max(44, this.region.reach - 8);
         if (this.slowN > 150 && this.slow > 1 / 48 && this.R.dyn > 0.5) { this.R.dyn = Math.max(0.5, this.R.dyn * 0.82); this.slowN = 0; this.resize(); }
       } else this.slowN = 0;
     }
+
+    // F3 (or ?perf in the address): frames a second, what the page's script costs a frame, the workers, and the last
+    // slow frames, on the screen
+    perfHud(raw, took) {
+      const doc = root.document;
+      if (!doc || !this.perfOn) { if (this.perfEl) this.perfEl.style.display = 'none'; return; }
+      const el = this.perfEl || (this.perfEl = (() => { const d = doc.createElement('div'); d.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.6);padding:6px 8px;white-space:pre;pointer-events:none;max-width:90vw;overflow:hidden'; doc.body.appendChild(d); return d; })());
+      el.style.display = 'block';
+      const A = (this.perfAvg = this.perfAvg || { dt: raw, js: took, max: 0, n: 0 });
+      A.dt += (raw - A.dt) * 0.05; A.js += (took - A.js) * 0.05; A.max = Math.max(A.max * 0.995, raw * 1000);
+      if (++A.n % 15) return;
+      const reg = this.region, pool = reg.pool, mem = root.performance.memory;
+      el.textContent = (1 / A.dt).toFixed(0) + ' fps   script ' + A.js.toFixed(1) + ' ms/frame   worst gap ' + A.max.toFixed(0) + ' ms\n'
+        + 'workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready, ' + pool.flying.size + ' in hand, ' + pool.blocked.size + ' waiting on the plan, ' + pool.restarts + ' restarted, ' + pool.failed.size + ' failed' : 'OFF (the page is growing the rock itself)') + '\n'
+        + 'tiles ' + reg.tiles.size + '  to take in ' + reg.inbox.length + '  boxes ' + reg.world.boxes.length + (mem ? '  heap ' + (mem.usedJSHeapSize / 1e6).toFixed(0) + ' MB' : '') + '\n'
+        + this.perf.log.slice(-5).join('\n');
+    }
+    lap(k, q0) { const P = this.perf; if (P) P.t[k] = (P.t[k] || 0) + root.performance.now() - q0; }
 
     advance(dt) {
       this.clock += dt;
@@ -26943,7 +27254,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.heldT = st === 'play' && this.region.settled && !sim ? (this.heldT || 0) + dt : 0;
       if (sim) {
         this.acc += dt; let n = 0;
-        while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; }
+        { const q0 = root.performance.now(); while (this.acc >= DT && n < 14) { this.tick(); this.acc -= DT; n++; } this.lap('sim', q0); }
         if (n === 14) this.acc = 0;
       }
       // the mountain ahead: one stretch raised per frame at most, drawn a little each frame
@@ -26962,16 +27273,18 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         if (H && H.ahead && (this.frameN = (this.frameN || 0) + 1) % 15 === 0) this.region.lookAhead(H.ahead(p.x, p.z));
         // (with the workers growing the rock, this is only what taking finished tiles in may cost a frame)
         const piped = this.region.pool && this.region.pool.live;
-        this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5);
-        if (!near) this.R.tickFar(st === 'title' ? 6 : 2);
+        { const q0 = root.performance.now(); this.region.update(p.x, p.z, !this.region.settled ? 60 : piped ? (near ? 8 : 3) : near ? 24 : st === 'title' ? 10 : 5); this.lap('tiles', q0); }
+        { const q0 = root.performance.now(); if (!near) this.R.tickFar(st === 'title' ? 6 : 2); this.lap('far', q0); }
         // (the landmarks and the tower, as a worker brought them: drawn from now on)
         if (this.region.fresh) { this.region.fresh = false; this.R.tower = this.region.tower; this.R.setTower(this.region.tower); this.R.setLands(this.region.T); }
         if (this.region.tower) { this.region.tower.update(p.x, p.y, p.z, 4); this.R.showTower(this.region.tower, p.y + 1.6); }
         if (this.region.settle()) this.placeAtStart();
       }
-      this.drain(false);
+      { const q0 = root.performance.now(); this.drain(false); this.lap('drain', q0); }
+      // (the next island's start, taken in as it comes)
+      if (this.next) { const n = this.next.reg, sp = n.spawn; n.update(sp.x, sp.z, 3); n.settle(); }
       if ((st === 'dead' || st === 'won') && this.clock > this.endT) { this.showOver(st === 'won'); }
-      if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1);
+      { const q0 = root.performance.now(); if (!this.noDraw) this.draw(dt, sim ? this.acc / DT : 1); this.lap('draw', q0); }
     }
 
     // where the camera stands for a look (yaw, pitch), a boom D long that rises by up: from a pivot over the eye, out
