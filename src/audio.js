@@ -445,7 +445,7 @@
       if (this.due('chime', t, 0.4, 2.2, near)) this.chime(0.015 + 0.02 * near);
       if (st.gate > 0.3 && this.gateP <= 0.3) for (let i = 0; i < 3; i++) this.chime(0.03, this.now() + 0.1 + i * rr(0.15, 0.35));
       this.gateP = st.gate;
-      if (this.due('creak', t, 3, 9, m.ice)) this.creak();
+      if (this.due('creak', t, 3, 9, m.ice)) this.iceCreak();
       if (this.due('crack', t, 12, 30, m.ice)) this.crack();
       if (this.due('steam', t, 4, 11, m.hiss)) this.steam();
       if (this.due('rivet', t, 3, 10, m.hammer)) this.rivets();
@@ -668,7 +668,8 @@
     }
 
     // ice under strain: a stick-slip pulse train through narrow resonances
-    creak() {
+    // (iceCreak, not creak: the timber's creak below has that name, and took this one's place)
+    iceCreak() {
       const t = this.now(), d = rr(0.5, 1.7), far = rr(0.2, 0.9), f = rr(16, 40), fc = rr(500, 1400), o = this.osc('sawtooth', f), env = this.amp(0), lp = this.filt('lowpass', lerp(5000, 1800, far), 0);
       o.frequency.setValueAtTime(f, t);
       for (let k = 1; k <= 6; k++) o.frequency.linearRampToValueAtTime(f * rr(0.55, 1.7), t + (d * k) / 6);

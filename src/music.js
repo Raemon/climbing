@@ -188,7 +188,7 @@
 
     // ---------------------------------------------------------------- the parts
     // a clock ticking: a click and a tiny ping, left and right
-    tick(t, v, pan) {
+    clock(t, v, pan) {
       const s = this.snd, n = this.ctx.createBufferSource(), f = s.filt('highpass', 5000, 0.7), g = s.amp(0);
       n.buffer = this.noise; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
       n.connect(f); f.connect(g); n.start(t, rr(0, 2)); n.stop(t + 0.04);
@@ -277,7 +277,9 @@
         if (T >= 4 && bar % 8 === 7 && s16 >= 8 && s16 % 2 === 0) this.fx(s16 % 4 ? 'thi' : 'tlo', t, 0.3 + 0.05 * (s16 - 8), { layer: 'drums', rv: 0.3 });
       }
       // ---- the clock
-      if (T >= 3 && (T >= 4 || s16 % 2 === 0)) this.tick(t, s16 % 4 === 0 ? 0.1 : 0.05, s16 % 4 < 2 ? -0.4 : 0.4);
+      // (clock, not tick: tick is the score's own turn each frame, and calling it here ran the score inside itself
+      // without end from the fourth tier on)
+      if (T >= 3 && (T >= 4 || s16 % 2 === 0)) this.clock(t, s16 % 4 === 0 ? 0.1 : 0.05, s16 % 4 < 2 ? -0.4 : 0.4);
       // ---- the lament, on the solo violin
       if (T >= 2) {
         const M = MEL[this.mode], mel = M[this.prog % M.length], note = mel.find((q) => q[0] === s128);
@@ -380,16 +382,20 @@
     // lay down what plays in the next little while (a sixteenth come due a moment ago still plays, now)
     pump() {
       if (!this.on || this.dead) return;
+      if (this.pumping) return;
+      this.pumping = true;
       const T = this.ctx.currentTime;
-      while (this.t0 + this.i * STEP < T + AHEAD) {
-        const ts = this.t0 + this.i * STEP;
-        if (ts > T - 0.1) {
-          // (the key turns only at a phrase)
-          if (this.i % 16 === 0) this.mode = this.above ? 'above' : 'below';
-          this.step(this.i, Math.max(ts, T + 0.005));
+      try {
+        while (this.t0 + this.i * STEP < T + AHEAD) {
+          // (counted before it is played: a step that throws is passed over, not come back to every frame)
+          const i = this.i++, ts = this.t0 + i * STEP;
+          if (ts > T - 0.1) {
+            // (the key turns only at a phrase)
+            if (i % 16 === 0) this.mode = this.above ? 'above' : 'below';
+            this.step(i, Math.max(ts, T + 0.005));
+          }
         }
-        this.i++;
-      }
+      } finally { this.pumping = false; }
     }
     nextBar() { const T = this.ctx.currentTime, n = Math.ceil((T - this.t0) / BAR + 1e-6); return this.t0 + n * BAR; }
 

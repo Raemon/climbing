@@ -685,6 +685,8 @@
         P.log.push(line); if (P.log.length > 200) P.log.shift();
         if (root.console) root.console.warn(line);
       }
+      // (what the sound caught of its own, said once: it is kept from stopping the frame, audio.js)
+      if (this.snd && this.snd.err && this.snd.err !== this.sndErr) { this.sndErr = this.snd.err; const line = 'onsight: the sound threw: ' + String((this.snd.err && this.snd.err.stack) || this.snd.err).split('\n').slice(0, 3).join(' < '); P.log.push(line); if (root.console) root.console.error(line); }
       PA.Stall.crumb('idle between frames');
       this.stallSay();
       this.perfGap = took;
