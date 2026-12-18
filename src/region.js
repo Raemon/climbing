@@ -10,6 +10,8 @@
   // with the workers growing the rock: how far out tiles are shown, and let go of; how near the climber a tile is made
   // solid (its boxes and ledges put in the world, for bodies and hands), and how far off it is no longer
   const SHOW = 72, GONE = 92, SOLID = 26, SOFT = 40;
+  // the far ground: beyond the tiles, the ground's height RSTEP apart in squares RING across, out to RFAR from the climber
+  const RING = 64, RSTEP = 2, RFAR = 270, RGONE = 340;
   // what has to stand before the first frame: the ground under the start and just around it. The rest is grown while
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
@@ -26,7 +28,7 @@
       const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
       this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy });
       this.world = new PA.World();
-      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.going = []; this.dead = 0;
+      this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.rings = new Map(); this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
       // first; where the zones are (a budget of 8 ms a frame in one)
       this.zones = PA.Zones ? new PA.Zones.Queue() : null; this.ahead = []; this.zoneAt = null;
@@ -208,6 +210,7 @@
         .map((w) => Object.assign(w, { p: this.tiles.has(w.key) ? 1000 + w.d : w.d < 8 ? w.d : under.has(w.key) ? 8 + w.d * 0.25 : 20 + w.d }))
         .sort((a, b) => a.p - b.p);
       P.ask(ask);
+      this.ring(x, z);
       // What has come is shown at once (that costs nothing to speak of: the renderer builds its mesh in its own time).
       // One grown again takes the place of the one standing, and only while the climber is clear of it.
       for (const q of this.inbox.splice(0)) {
@@ -232,6 +235,31 @@
         if (this.taking.it.next().done) this.taking = null;
       } while (now() - t0 < ms);
       return !ask.length && !this.inbox.length && !this.taking;
+    }
+
+    // The far ground round the climber, asked of whichever worker has nothing nearer to grow: squares of heights, one
+    // sample more all round than is drawn (for the slope at the edges), raised for the renderer as they come and let go
+    // of well behind. (Only over the island: what the far mountain covers.)
+    ring(x, z) {
+      const P = this.pool, S = this.T.summit, half = this.T.farHalf || 480, n = RING / RSTEP + 3;
+      for (const r of P.fars.splice(0)) {
+        const R = this.rings.get(r.key);
+        if (!R || R.h) continue;
+        R.h = r.h; this.log.push({ ring: R });
+      }
+      const dist = (i, j) => Math.hypot(Math.max(i * RING - x, 0, x - (i + 1) * RING), Math.max(j * RING - z, 0, z - (j + 1) * RING));
+      for (const [k, R] of this.rings) if (dist(R.i, R.j) > RGONE || (!R.h && !P.flying.has(k))) { this.rings.delete(k); if (R.h) this.log.push({ unring: R }); }
+      const want = [], ci = Math.floor(x / RING), cj = Math.floor(z / RING), r = Math.ceil(RFAR / RING) + 1;
+      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) {
+        const d = dist(i, j), key = 'far' + i + ',' + j;
+        if (d >= RFAR || this.rings.has(key) || P.failed.has(key)) continue;
+        if ((i + 1) * RING < S.x - half || i * RING > S.x + half || (j + 1) * RING < S.z - half || j * RING > S.z + half) continue;
+        want.push({ key, i, j, d, x0: i * RING - RSTEP, z0: j * RING - RSTEP, n, step: RSTEP });
+      }
+      want.sort((a, b) => a.d - b.d);
+      const idle = P.ws.reduce((k, w) => k + (w.ready ? Math.max(0, 2 - w.q.length) : 0), 0);
+      for (const q of want.slice(0, idle)) this.rings.set(q.key, { key: q.key, i: q.i, j: q.j, x0: q.x0, z0: q.z0, n: q.n, step: q.step, size: RING, h: null });
+      P.askFar(want.slice(0, idle));
     }
 
     install(t) { const it = this.solidG(this.show(t)); while (!it.next().done); }

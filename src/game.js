@@ -154,7 +154,7 @@
     // what the region raised and let go of since last asked, handed to the renderer
     drain(now) {
       const reg = this.region;
-      for (const e of reg.log) { if (e.raised) this.R.addChunk(e.raised, now); else this.R.removeChunk(e.dropped); }
+      for (const e of reg.log) { if (e.raised) this.R.addChunk(e.raised, now); else if (e.ring) this.R.addRing(e.ring); else if (e.unring) this.R.removeRing(e.unring); else this.R.removeChunk(e.dropped); }
       reg.log.length = 0;
       for (const c of reg.chunks) if (c.dirty) { c.dirty = false; this.R.refreshChunk(c, now); }
     }
@@ -612,7 +612,8 @@
       this.advance(dt);
       const took = root.performance.now() - f0;
       // (and a long wait between frames that the page's own work does not account for: the browser's, or the GPU's)
-      if (raw > 0.3 && raw < 30 && took < raw * 500 && this.state === 'play' && this.perfGap !== undefined) {
+      if (raw > 0.3 && raw < 30 && took < raw * 500 && this.state === 'play' && this.perfGap !== undefined && t - (this.perfGapT || -10) > 5) {
+        this.perfGapT = t;
         const line = 'onsight: ' + (raw * 1000).toFixed(0) + ' ms between frames, of which the page\'s script ' + this.perfGap.toFixed(0) + ' ms: the rest is the browser or the GPU';
         P.log.push(line); if (P.log.length > 200) P.log.shift();
         if (root.console) root.console.warn(line);
@@ -643,7 +644,7 @@
       if (++A.n % 15) return;
       const reg = this.region, pool = reg.pool, mem = root.performance.memory;
       el.textContent = (1 / A.dt).toFixed(0) + ' fps   script ' + A.js.toFixed(1) + ' ms/frame   worst gap ' + A.max.toFixed(0) + ' ms\n'
-        + 'workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready, ' + pool.flying.size + ' busy, ' + pool.blocked.size + ' waiting on the plan, ' + pool.restarts + ' restarted, ' + pool.failed.size + ' failed' : 'OFF (the page is growing the rock itself)') + '\n'
+        + 'workers ' + (pool && pool.live ? pool.ws.filter((w) => w.ready).length + ' ready, ' + pool.flying.size + ' in hand, ' + pool.blocked.size + ' waiting on the plan, ' + pool.restarts + ' restarted, ' + pool.failed.size + ' failed' : 'OFF (the page is growing the rock itself)') + '\n'
         + 'tiles ' + reg.tiles.size + '  to take in ' + reg.inbox.length + '  boxes ' + reg.world.boxes.length + (mem ? '  heap ' + (mem.usedJSHeapSize / 1e6).toFixed(0) + ' MB' : '') + '\n'
         + this.perf.log.slice(-5).join('\n');
     }

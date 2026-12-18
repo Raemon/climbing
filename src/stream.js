@@ -54,7 +54,12 @@
           post({ ready: true });
         } else if (d.nowait) { T.remote.waits = false; post({ installed: true }); }
         else if (d.bring) { if (T.plan) post({ plan: T.plan() }); }
-        else if (d.tile) {
+        else if (d.far) {
+          // the ground's height on a coarse grid ([x0, z0, n a side, step]): the rock from further off than its tiles reach
+          const [x0, z0, n, step] = d.far, h = new Float32Array(n * n);
+          for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = T.height(x0 + i * step, z0 + j * step);
+          post({ id: d.id, far: h }, [h.buffer]);
+        } else if (d.tile) {
           const it = T.tile(d.tile[0], d.tile[1]);
           for (;;) {
             const r = it.next();
@@ -80,13 +85,14 @@
     };
   }
 
+  const DEPTH = 2;
   class Pool {
     // (src: the page's generator source, build.js; n: how many tile workers, else by the machine's cores)
     constructor(T, src, world, era, n) {
       this.live = false; this.ws = []; this.planner = null; this.url = null; this.plan = null;
       // tiles come (key, tile); keys put back until more of the plan arrives; keys the workers could not grow; keys
       // had from a worker; keys of those to be grown again; keys being grown now
-      this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
+      this.fars = []; this.results = []; this.blocked = new Set(); this.failed = new Set(); this.had = new Set(); this.redo = new Set(); this.flying = new Set();
       if (!src || !root.Worker || !root.Blob || !root.URL) return;
       const plans = (T.zoneJobs || []).some((j) => j.pack) && !!root.MessageChannel;
       const cores = (root.navigator && root.navigator.hardwareConcurrency) || 4;
@@ -112,7 +118,8 @@
     // a tile worker (plan: it is to bring the landmarks and the tower; port: the planner's end, else it makes the zone
     // jobs its tiles need itself)
     hire(plan, port) {
-      const w = { w: new root.Worker(this.url), ready: false, key: null };
+      // (q: what it has been handed and not yet answered: a tile in hand and one waiting, so a slow frame leaves it busy)
+      const w = { w: new root.Worker(this.url), ready: false, q: [] };
       w.w.onmessage = (e) => this.take(w, e.data);
       w.w.onerror = (e) => this.lost(w, (e && e.message) || 'stopped');
       w.w.postMessage(Object.assign({ role: 'tile', plan }, this.init), port ? [port] : []);
@@ -125,7 +132,7 @@
       if (!this.live || !this.ws.includes(w)) return;
       if (root.console) root.console.warn('onsight: tile worker lost (' + why + '), ' + (this.restarts + 1) + ' so far');
       try { w.w.terminate(); } catch (err) { /* gone already */ }
-      if (w.key) this.flying.delete(w.key);
+      for (const k of w.q) this.flying.delete(k);
       if (++this.restarts > 8) { this.drop(); return; }
       try { this.ws[this.ws.indexOf(w)] = this.hire(!this.plan && !this.planned, null); } catch (err) { this.drop(); }
     }
@@ -150,7 +157,8 @@
         return;
       }
       if (m.id === undefined) { if (m.fail) this.lost(w, m.fail); return; }
-      w.key = null; this.flying.delete(m.id);
+      w.q = w.q.filter((k) => k !== m.id); this.flying.delete(m.id);
+      if (m.far) { this.fars.push({ key: m.id, h: m.far }); return; }
       if (m.fail) { if (root.console) root.console.error('onsight: tile ' + m.id + ' could not be grown: ' + m.fail); this.failed.add(m.id); }
       else if (m.wait) this.blocked.add(m.id);
       else { this.had.add(m.id); this.results.push({ key: m.id, t: m.tile }); }
@@ -159,13 +167,27 @@
     ask(want) {
       if (!this.live) return;
       let i = 0;
-      for (const w of this.ws) {
-        if (!w.ready || w.key) continue;
+      // (the idle first, then a second for each: the most wanted are never left waiting behind another)
+      for (let depth = 0; depth < DEPTH; depth++) for (const w of this.ws) {
+        if (!w.ready || w.q.length !== depth) continue;
         while (i < want.length && (this.flying.has(want[i].key) || this.blocked.has(want[i].key) || this.failed.has(want[i].key))) i++;
         if (i >= want.length) return;
         const q = want[i++];
-        w.key = q.key; this.flying.add(q.key); this.redo.delete(q.key);
+        w.q.push(q.key); this.flying.add(q.key); this.redo.delete(q.key);
         w.w.postMessage({ tile: [q.tx, q.tz], id: q.key });
+      }
+    }
+    // (and, any worker still idle after that, the far ground most wanted: far: [{ key, x0, z0, n, step }])
+    askFar(far) {
+      if (!this.live) return;
+      let i = 0;
+      for (const w of this.ws) {
+        if (!w.ready || w.q.length >= DEPTH) continue;
+        while (i < far.length && (this.flying.has(far[i].key) || this.failed.has(far[i].key))) i++;
+        if (i >= far.length) return;
+        const q = far[i++];
+        w.q.push(q.key); this.flying.add(q.key);
+        w.w.postMessage({ far: [q.x0, q.z0, q.n, q.step], id: q.key });
       }
     }
     forget(key) { this.had.delete(key); this.redo.delete(key); }

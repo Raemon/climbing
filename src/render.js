@@ -838,6 +838,8 @@
     reset() {
       if (this.pixel) { this.pixel.dispose(); this.pixel = null; }
       for (const lvl of [...this.chunks.keys()]) this.removeChunk(lvl);
+      for (const mesh of (this.rings || new Map()).values()) { this.scene.remove(mesh); mesh.geometry.dispose(); }
+      this.rings = new Map(); this.ringMat = null;
       this.jobs.length = 0;
       if (this.mask) { this.mask.data.fill(0); this.mask.tex.needsUpdate = true; }
     }
@@ -1023,9 +1025,11 @@
     }
     // the far material: what stands in for a tile is not drawn once the tile is built. land: for the landmark layer
     // (aLand 1: a landmark, handed over with its tiles; 2 + k: tower section k, not drawn where the tower stands as boxes)
-    farMat(land) {
+    // (ring: the far ground nearer the climber, addRing; the far mountain itself is not drawn where that stands either:
+    // the mask's green)
+    farMat(land, ring) {
       const mat = PA.Rock.stoneMaterial(this.U), ob = mat.onBeforeCompile, M = this.mask, TILE = PA.Terrain.TILE;
-      const built = 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5';
+      const built = land || ring ? 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5' : 'max(texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r, texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).g) > 0.5';
       mat.onBeforeCompile = (sh) => {
         ob(sh);
         sh.uniforms.uMask = { value: M.tex }; sh.uniforms.uMaskO = { value: new THREE.Vector2(M.mx0 * TILE, M.mz0 * TILE) }; sh.uniforms.uMaskS = { value: M.mt * TILE };
@@ -1034,8 +1038,58 @@
           .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + (land ? `vLand < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` : built) + ') discard;');
       };
       if (land) mat.defines.PA_LAND = '';
-      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : 'pa-stone-far');
+      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : ring ? 'pa-stone-ring' : 'pa-stone-far');
       return mat;
+    }
+    // The far ground in a square near the climber (region.js ring: heights R.step apart, one sample more all round than
+    // is drawn), in place of the far mountain's coarser ground there, with a skirt down its sides so no gap shows
+    // against what lies beside it.
+    addRing(R) {
+      this.removeRing(R);
+      const M = this.mask;
+      if (!M) return;
+      const n = R.n, m = n - 2, h = R.h, st = R.step, K = PA.Rock.K;
+      let top = -1e9;
+      for (let k = 0; k < h.length; k++) if (h[k] > top) top = h[k];
+      // (all under the sea: the far mountain's floor will do)
+      if (top < -1) return;
+      PA.Rock.setThree(THREE);
+      const nv = m * m + 4 * m, pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3).fill(1), misc = new Float32Array(nv * 4), idx = [];
+      const put = (k, x, y, z, nx, ny, nz, e) => { pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; nrm[k * 3] = nx; nrm[k * 3 + 1] = ny; nrm[k * 3 + 2] = nz; misc[k * 4 + 1] = K.far; misc[k * 4 + 2] = e; misc[k * 4 + 3] = 0.5; };
+      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+        const g = (j + 1) * n + i + 1, hx = (h[g + 1] - h[g - 1]) / (2 * st), hz = (h[g + n] - h[g - n]) / (2 * st), nl = Math.hypot(hx, 1, hz);
+        put(j * m + i, R.x0 + (i + 1) * st, h[g], R.z0 + (j + 1) * st, -hx / nl, 1 / nl, -hz / nl, 1 - smoothstep(0.6, 1.3, Math.hypot(hx, hz)));
+      }
+      for (let j = 0; j + 1 < m; j++) for (let i = 0; i + 1 < m; i++) { const a = j * m + i, b = a + 1, c = a + m, d = c + 1; idx.push(a, c, b, b, c, d); }
+      // the skirt: each edge's points again, a few metres down
+      const edge = (e, k) => (e === 0 ? k : e === 1 ? (m - 1) * m + k : e === 2 ? k * m : k * m + m - 1);
+      for (let e = 0; e < 4; e++) for (let k = 0; k < m; k++) {
+        const a = edge(e, k), s = m * m + e * m + k;
+        put(s, pos[a * 3], pos[a * 3 + 1] - 6, pos[a * 3 + 2], nrm[a * 3], nrm[a * 3 + 1], nrm[a * 3 + 2], misc[a * 4 + 2]);
+        if (k + 1 < m) { const b = edge(e, k + 1), t = s + 1; idx.push(a, b, s, b, t, s, a, s, b, b, s, t); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
+      g.setIndex(new THREE.Uint32BufferAttribute(idx, 1));
+      g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, this.ringMat || (this.ringMat = this.farMat(false, true)));
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      (this.rings || (this.rings = new Map())).set(R.key, mesh);
+      this.markRing(R, true);
+    }
+    removeRing(R) {
+      const mesh = this.rings && this.rings.get(R.key);
+      if (!mesh) return;
+      this.rings.delete(R.key);
+      this.scene.remove(mesh); mesh.geometry.dispose();
+      this.markRing(R, false);
+    }
+    markRing(R, on) {
+      const M = this.mask, TILE = PA.Terrain.TILE, k = R.size / TILE, i0 = Math.round((R.x0 + R.step) / TILE) - M.mx0, j0 = Math.round((R.z0 + R.step) / TILE) - M.mz0;
+      for (let j = j0; j < j0 + k; j++) for (let i = i0; i < i0 + k; i++) if (i >= 0 && j >= 0 && i < M.mt && j < M.mt) M.data[(j * M.mt + i) * 4 + 1] = on ? 255 : 0;
+      M.tex.needsUpdate = true;
     }
     markTile(lvl, on) {
       const M = this.mask;
