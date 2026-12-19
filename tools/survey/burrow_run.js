@@ -16,7 +16,7 @@ function run(world, seed, n) {
     pl.reset({ x: C.ox + a[0] * s0, y: C.hb + 0.05, z: C.oz + a[1] * s0, yaw: yawF });
     let top = C.hb, jt = 0;
     const res = H.run(pl, 14 * C.k + 6, (t, wn, p) => {
-      const s = S(p.pos.x, p.pos.z), lvl = Math.max(0, Math.min(C.k, Math.floor((p.pos.y - C.hb + 0.35) / C.rise))), fwd = (lvl % 2 === 0) !== !!C.flip, entering = lvl === 0 && C.flip;
+      const s = S(p.pos.x, p.pos.z), lvl = p.pos.y > C.wt - 0.35 ? C.k : Math.max(0, C.ys.filter((v) => v <= p.pos.y + 0.35).length - 1), fwd = (lvl % 2 === 0) !== !!C.flip, entering = lvl === 0 && C.flip;
       top = Math.max(top, p.pos.y);
       if (p.mode === 'dead' || (lvl >= C.k && p.onGround)) return 'stop';
       const inPot = entering ? s > C.b0 + 0.3 : fwd ? s > C.a0 + 0.35 : s < C.b1 - 0.35;
@@ -25,9 +25,9 @@ function run(world, seed, n) {
       else { wn.yaw = entering || fwd ? yawF : yawB; wn.crouch = true; wn.jump = false; }
     });
     const out = pl.pos.y > C.wt - 0.4 && pl.mode !== 'dead';
-    rows.push({ at: [Math.round(C.x), Math.round(C.z)], off: Math.round(Ru.offRoute(C.x, C.z)), high: +(C.wt - C.hb).toFixed(1), levels: C.k, out, reached: +(top - C.hb).toFixed(1), ev: [...new Set(res.events.map((e) => e.type).filter((e) => e !== 'step'))].join(',') });
+    rows.push({ chimney: !!C.chimney, at: [Math.round(C.x), Math.round(C.z)], off: Math.round(Ru.offRoute(C.x, C.z)), high: +(C.wt - C.hb).toFixed(1), levels: C.k, out, reached: +(top - C.hb).toFixed(1), ev: [...new Set(res.events.map((e) => e.type).filter((e) => e !== 'step'))].join(',') });
   }
-  return { world, seed, burrows: list.length, tried: rows.length, out: rows.filter((r) => r.out).length, rows };
+  const plain = rows.filter((r) => !r.chimney); return { world, seed, burrows: list.length, tried: plain.length, out: plain.filter((r) => r.out).length, chimneys: rows.length - plain.length, rows };
 }
-if (require.main === module) { const [world, seed, n] = process.argv.slice(2), r = run(world, +seed || 1, +n || 0); console.log(JSON.stringify({ seed: r.seed, burrows: r.burrows, tried: r.tried, out: r.out })); for (const o of r.rows.slice(0, 8)) console.log(' ', JSON.stringify(o)); }
+if (require.main === module) { const [world, seed, n] = process.argv.slice(2), r = run(world, +seed || 1, +n || 0); console.log(JSON.stringify({ seed: r.seed, burrows: r.burrows, tried: r.tried, out: r.out, chimneysNotDriven: r.chimneys })); for (const o of r.rows.slice(0, 8)) console.log(' ', JSON.stringify(o)); }
 module.exports = { run };
