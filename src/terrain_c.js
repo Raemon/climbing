@@ -307,6 +307,8 @@
         const d = this.benchAt(x, z, out), u = d[0] - VL;
         if (u < 0) return out;
         const w = this.ventWidth(x, z), per = this.W.dykePer, k = Math.floor(u / per), a = u - k * per;
+        // (W.tbSkip: that share of a tier's fissures are not there at all, so they are not evenly spaced)
+        if (this.W.tbSkip && PA.hash01(PA.hashInt(k * 31 + 7, this.tierOf(U) * 17 + 3), this.seed + 0x7b5) < this.W.tbSkip) return out;
         // (W.tbGaps: the fissures are not whole rings but arcs that start and stop, each ring its own; whole within forty-five
         // metres of the way up, so it is still crossed and not walked round)
         if (this.W.tbGaps !== null && this.fieldsReady && this.M.n2(x / 55 + k * 13.7 + 3.1, z / 55 - k * 7.3) - (1 - smoothstep(45, 80, this.offRoute(x, z))) > this.W.tbGaps) return out;
@@ -784,7 +786,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
