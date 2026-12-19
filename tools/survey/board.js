@@ -28,12 +28,14 @@ function one(world, seed) {
   // the player who has learnt one trick (naive.js): A runs and jumps, B also climbs straight up
   let nv = null;
   try { nv = Naive.naive(res); } catch (e) { nv = null; }
+  let sp = null;
+  try { sp = Naive.spells(res); } catch (e) { sp = null; }
   const without = {};
   for (const k in res.without) without[k] = res.without[k] === Infinity ? 'Infinity' : res.without[k];
   return {
     world, seed, reached: res.reached, throws: res.throws, seconds: res.seconds, metres: res.metres, byKind: res.byKind, spells, without,
     bait: res.baitCount, baitWorst: res.baitWorst.filter((b) => b.onLine).slice(0, 3), kills: res.kills, cautious: res.cautious && { seconds: res.cautious.seconds, deadly: res.cautious.deadly, firstKill: res.cautious.firstKill },
-    naive: nv && { A: nv.A, B: nv.B, line: Naive.line(nv) },
+    naive: nv && { A: nv.A, B: nv.B, line: Naive.line(nv) }, spells: sp, spellLine: Naive.spellLine(sp),
     stops: res.reached ? null : res.end, took: (Date.now() - t0) / 1000,
   };
 }
@@ -99,7 +101,7 @@ function draw(rows, mixes) {
   for (const k of ['walking', ...KINDS]) { im.rect(x, 34, x + 12, 46, k === 'walking' ? [205, 203, 195] : Route.COLOUR[k]); x = im.text(x + 16, 37, k, ink) + 14; }
   const ids = rows.find((r) => r.j) ? rows.find((r) => r.j).j.marks.map((q) => q.id) : [];
   ids.forEach((id, i) => im.text(MX + i * 26 + 6, 46, id, grey));
-  im.text(MX + ids.length * 26 + 62, 46, 'NAIVE BODIES: WAY REACHED, STOPPED BY', grey);
+  im.text(MX + ids.length * 26 + 62, 46, 'NAIVE BODIES: SPELLS A PASSES, ONLY B, NEITHER; THEN THE SHARE OF THE WHOLE WAY EACH REACHES', grey);
   rows.forEach((r, n) => {
     const y = top + n * RH;
     im.text(10, y + 6, r.world + ':' + r.seed, ink);
@@ -109,7 +111,8 @@ function draw(rows, mixes) {
     im.text(BX + BW + 6, y + 6, Math.round(r.seconds) + ' S', ink);
     r.j.marks.forEach((q, i) => { im.rect(MX + i * 26, y + 2, MX + i * 26 + 20, y + RH - 4, q.ok === null ? [215, 213, 205] : q.ok ? good : bad); im.text(MX + i * 26 + 7, y + 6, q.id, [255, 255, 255]); });
     im.text(MX + ids.length * 26 + 10, y + 6, r.j.own ? r.j.own + (r.j.ownNamed ? '' : '?') : '', grey);
-    if (r.naive) im.text(MX + ids.length * 26 + 62, y + 6, 'A ' + Math.round(r.naive.A.median * 100) + '% ' + (r.naive.A.stoppedBy || '') + '  B ' + Math.round(r.naive.B.median * 100) + '% ' + (r.naive.B.stoppedBy || ''), ink);
+    if (r.spells) im.text(MX + ids.length * 26 + 62, y + 6, 'A ' + Math.round((100 * r.spells.A) / (r.spells.n || 1)) + '% B ' + Math.round((100 * r.spells.onlyB) / (r.spells.n || 1)) + '% NEITHER ' + Math.round((100 * r.spells.neither) / (r.spells.n || 1)) + '%   WHOLE WAY: A ' + (r.naive ? Math.round(r.naive.A.median * 100) + '% B ' + Math.round(r.naive.B.median * 100) + '%' : '?'), ink);
+    else if (r.naive) im.text(MX + ids.length * 26 + 62, y + 6, 'A ' + Math.round(r.naive.A.median * 100) + '% ' + (r.naive.A.stoppedBy || '') + '  B ' + Math.round(r.naive.B.median * 100) + '% ' + (r.naive.B.stoppedBy || ''), ink);
   });
   let y = top + rows.length * RH + 10;
   const key = rows.find((r) => r.j);
@@ -154,6 +157,9 @@ async function main() {
   console.log('\nthe naive bodies (share of the way reached, median of eight, best in brackets; what stopped the median one):');
   const nb = (o) => (Math.round(o.median * 100) + '%').padStart(4) + (' (' + Math.round(o.best * 100) + '%)').padEnd(7) + ' ' + (o.medianSeconds + ' s').padStart(5) + ' ' + (o.stoppedBy === 'summit' ? 'summit' : o.end + ' at ' + o.stoppedBy + ', ' + o.stretch).padEnd(30);
   for (const r of rows) if (r.naive) console.log((r.world + ':' + r.seed).padEnd(12) + 'A ' + nb(r.naive.A) + ' B ' + nb(r.naive.B));
+  // spell by spell: a fresh body before each run of moves that are not walking
+  console.log('\nspell by spell (a fresh naive body stood before each spell of the way that is not walking): how many A passes (it asks only for running and jumping), only B (climbing), neither (something read), and the kinds neither passes:');
+  for (const r of rows) if (r.spells) console.log((r.world + ':' + r.seed).padEnd(12) + String(r.spells.n).padStart(3) + ' spells  A ' + (Math.round((100 * r.spells.A) / (r.spells.n || 1)) + '%').padStart(4) + '  only B ' + (Math.round((100 * r.spells.onlyB) / (r.spells.n || 1)) + '%').padStart(4) + '  neither ' + (Math.round((100 * r.spells.neither) / (r.spells.n || 1)) + '%').padStart(4) + '   ' + Object.entries(r.spells.byKind).filter(([, b]) => b.neither).map(([k, b]) => k + ' ' + b.neither + '/' + b.n).join(', '));
   const key = rows.find((r) => r.j);
   if (key) console.log('\n' + key.j.marks.map((q) => q.id + ' ' + q.name).join('; ') + '. + passes, X fails, - not measured (the Fells against themselves).');
   for (const r of rows) if (r.j) console.log((r.world + ':' + r.seed).padEnd(12) + r.j.marks.map((q) => q.id + ' ' + q.num).join(' | '));

@@ -18,13 +18,15 @@ const WALKING = { walk: 1, step: 1 };
 
 // one body: kind 'A' or 'B', v: its timing (ahead: metres looked ahead along the line; edge: how far off an edge it
 // jumps; stall: how long stopped before it jumps; hold: how long it holds the jump)
-function body(PA, res, kind, v) {
+function body(PA, res, kind, v, from, to) {
   const g = res.graph, pts = res.pts, W = g.world, pl = new PA.Player(W), n = pts.length;
   const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
-  pl.reset({ x: pts[0].x, y: pts[0].y + 0.05, z: pts[0].z, yaw: yawTo(pts[1].x - pts[0].x, pts[1].z - pts[0].z) });
+  // (from, to: only a part of the way, from one point of it until another is passed)
+  const k0 = from || 0, kEnd = to === undefined ? n - 2 : to, stuck = to === undefined ? STUCK : 6;
+  pl.reset({ x: pts[k0].x, y: pts[k0].y + 0.05, z: pts[k0].z, yaw: yawTo(pts[k0 + 1].x - pts[k0].x, pts[k0 + 1].z - pts[k0].z) });
   if (kind === 'B') pl.gripMode = 'toggle';
   const inp = { mx: 0, mz: 0, run: false, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, grab: [false, false], grabPressed: [false, false], yaw: pl.yaw, pitch: 0 };
-  let k = 0, best = 0, bestT = 0, bestY = pts[0].y, t = 0, yaw = pl.yaw, slow = 0, jumpT = -9, lastJump = -9, hangT = 0;
+  let k = k0, best = pts[k0].m, bestT = 0, bestY = pts[k0].y, t = 0, yaw = pl.yaw, slow = 0, jumpT = -9, lastJump = -9, hangT = 0;
   const press = [false, false];
   while (t < CAP) {
     // where on the line the body is: the nearest point a little way on from where it was, at about its own height
@@ -33,7 +35,7 @@ function body(PA, res, kind, v) {
     if (bd < 4) k = bk;
     if (pts[k].m > best + 0.25) { best = pts[k].m; bestT = t; }
     if (pl.pos.y > bestY && pl.onGround) bestY = pl.pos.y;
-    if (pl.mode === 'dead' || t - bestT > STUCK || k >= n - 2) break;
+    if (pl.mode === 'dead' || t - bestT > stuck || k >= kEnd) break;
     // steer at the line a few metres ahead
     let a = k;
     while (a + 1 < n && pts[a].m - pts[k].m < v.ahead) a++;
@@ -72,8 +74,8 @@ function body(PA, res, kind, v) {
   // what stopped it: the fastest way's next move that is not walking, from where it got to
   let q = k;
   while (q < n - 1 && WALKING[pts[q].kind] && pts[q].m - pts[k].m < 6) q++;
-  const total = pts[n - 1].m || 1, top = res.summit[1], done = k >= n - 2;
-  return { kind, along: best / total, high: Math.max(bestY, pts[k].y) / top, seconds: Math.round(done ? t : bestT), end: done ? 'summit' : pl.mode === 'dead' ? 'dead' : t >= CAP ? 'out of time' : 'stuck', by: done ? null : (pts[q].kind || 'walk'), stretch: res.legs.length ? stretchAt(res, pts[k].s) : '', at: [pts[k].x, pts[k].y, pts[k].z].map((x) => Math.round(x * 10) / 10) };
+  const total = pts[n - 1].m || 1, top = res.summit[1], done = k >= kEnd;
+  return { kind, done, along: best / total, high: Math.max(bestY, pts[k].y) / top, seconds: Math.round(done ? t : bestT), end: done ? 'summit' : pl.mode === 'dead' ? 'dead' : t >= CAP ? 'out of time' : 'stuck', by: done ? null : (pts[q].kind || 'walk'), stretch: res.legs.length ? stretchAt(res, pts[k].s) : '', at: [pts[k].x, pts[k].y, pts[k].z].map((x) => Math.round(x * 10) / 10) };
 }
 const stretchAt = (res, s) => { let st = res.legs[0].stretch; for (const L of res.legs) if (L.at <= s + 1e-6) st = L.stretch; return st; };
 
@@ -92,9 +94,38 @@ function naive(res, opts) {
   }
   return out;
 }
+// Spell by spell: the way cut at each run of moves that are not walking (named by the kind most of its seconds are),
+// a fresh body of each kind stood on the walking ground before it (3 m back at most) and let go until it is on the
+// walking ground after it. Three of each kind; a spell is passed by a kind if any of the three gets through.
+// A passes: it asks nothing but running and jumping. Only B: it asks for climbing. Neither: something read.
+function spells(res) {
+  const PA = G.load(), pts = res.pts, n = pts.length, out = { n: 0, A: 0, B: 0, onlyB: 0, neither: 0, byKind: {}, list: [] };
+  if (!pts || n < 3) return null;
+  const vs = [0, 3, 6].map((i) => ({ ahead: 3 + (i % 4) * 0.7, edge: 0.35 + ((i * 3) % 8) * 0.07, stall: 0.12 + ((i * 5) % 8) * 0.04, hold: 0.25 + (i % 3) * 0.1, beat: 0.9 + (i % 4) * 0.15 }));
+  for (let i = 0; i < n - 1; i++) {
+    if (WALKING[pts[i].kind]) continue;
+    let e = i;
+    const secs = {};
+    while (e < n - 1 && !WALKING[pts[e].kind]) { secs[pts[e].kind] = (secs[pts[e].kind] || 0) + (pts[e + 1].s - pts[e].s); e++; }
+    let j = i;
+    while (j > 0 && WALKING[pts[j - 1].kind] && pts[i].m - pts[j].m < 3) j--;
+    // (until it stands a little way on along the walking ground after the spell)
+    let to = e;
+    while (to < n - 2 && WALKING[pts[to].kind] && pts[to].m - pts[e].m < 1) to++;
+    const kind = Object.keys(secs).sort((a, b) => secs[b] - secs[a])[0], kinds = Object.keys(secs);
+    const pass = { A: 0, B: 0 };
+    for (const k of ['A', 'B']) { for (const v of vs) if (body(PA, res, k, v, j, to).done) pass[k]++; if (k === 'A' && pass.A === vs.length) { pass.B = pass.A; break; } }
+    const who = pass.A ? 'A' : pass.B ? 'onlyB' : 'neither', bk = (out.byKind[kind] = out.byKind[kind] || { n: 0, A: 0, onlyB: 0, neither: 0 });
+    out.n++; bk.n++; bk[who]++; out[who === 'A' ? 'A' : who]++; if (pass.A || pass.B) out.B++;
+    out.list.push({ kind, kinds, at: [pts[i].x, pts[i].y, pts[i].z].map((x) => Math.round(x * 10) / 10), share: Math.round((pts[i].m / (pts[n - 1].m || 1)) * 100) / 100, seconds: Math.round((pts[e].s - pts[i].s) * 10) / 10, A: pass.A, B: pass.B, who, stretch: stretchAt(res, pts[i].s) });
+    i = e - 1;
+  }
+  return out;
+}
+const spellLine = (sp) => (sp ? sp.n + ' spells: A passes ' + sp.A + ', only B ' + sp.onlyB + ', neither ' + sp.neither + ' (' + Object.entries(sp.byKind).filter(([, b]) => b.neither).map(([k, b]) => k + ' ' + b.neither + '/' + b.n).join(', ') + ')' : '');
 const line = (nv) => (nv ? ['A', 'B'].map((k) => k + ' ' + Math.round(nv[k].median * 100) + '% (best ' + Math.round(nv[k].best * 100) + '%) ' + (nv[k].stoppedBy === 'summit' ? 'summit' : nv[k].end + ' at ' + nv[k].stoppedBy + ', ' + nv[k].stretch)).join(' | ') : 'no way to follow');
 
-module.exports = { naive, line, body };
+module.exports = { naive, line, body, spells, spellLine };
 if (require.main === module) {
   const [world, seed] = process.argv.slice(2), t0 = Date.now();
   G.load();
@@ -105,5 +136,9 @@ if (require.main === module) {
     console.log(' ', k, k === 'A' ? '(runs and jumps)' : '(and climbs straight up)', 'median', Math.round(o.median * 100) + '% of the way,', Math.round(o.medianHigh * 100) + '% of the height, in', o.medianSeconds, 's; best', Math.round(o.best * 100) + '% /', Math.round(o.bestHigh * 100) + '% in', o.bestSeconds, 's;', o.dead, 'of 8 dead');
     for (const s of o.stops) console.log('      ', s);
   }
-  console.log('  time: the way', ((t1 - t0) / 1000).toFixed(0), 's, the bodies', ((Date.now() - t1) / 1000).toFixed(0), 's');
+  const t2 = Date.now(), sp = spells(res);
+  console.log('  spell by spell (a fresh body before each):', spellLine(sp));
+  for (const k in sp.byKind) console.log('      ', k.padEnd(8), sp.byKind[k].n, 'spells: A passes', sp.byKind[k].A, '| only B', sp.byKind[k].onlyB, '| neither', sp.byKind[k].neither);
+  if (process.env.VERBOSE) for (const q of sp.list) console.log('        ', q.who.padEnd(8), q.kind.padEnd(8), q.kinds.join('+').padEnd(20), q.seconds + ' s', q.stretch, q.at.join(','), 'A ' + q.A + '/3 B ' + q.B + '/3');
+  console.log('  time: the way', ((t1 - t0) / 1000).toFixed(0), 's, the bodies', ((t2 - t1) / 1000).toFixed(0), 's, spell by spell', ((Date.now() - t2) / 1000).toFixed(0), 's');
 }
