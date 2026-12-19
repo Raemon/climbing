@@ -36,6 +36,7 @@ function one(world, seed) {
     world, seed, reached: res.reached, throws: res.throws, seconds: res.seconds, metres: res.metres, byKind: res.byKind, spells, without,
     bait: res.baitCount, baitWorst: res.baitWorst.filter((b) => b.onLine).slice(0, 3), kills: res.kills, cautious: res.cautious && { seconds: res.cautious.seconds, deadly: res.cautious.deadly, firstKill: res.cautious.firstKill },
     naive: nv && { A: nv.A, B: nv.B, line: Naive.line(nv) }, asks: sp, asksLine: Naive.spellLine(sp),
+    zonesLine: res.zonesLine, zoneRule: res.zoneRule, zones: (res.zones || []).map((z) => Object.assign({}, z, { kinds: Object.fromEntries(Object.entries(z.kinds).map(([k, v]) => [k, { seconds: v.seconds, avoid: v.avoid === Infinity ? 'Infinity' : v.avoid }])), comboAvoid: z.comboAvoid === Infinity ? 'Infinity' : z.comboAvoid })),
     stops: res.reached ? null : res.end, took: (Date.now() - t0) / 1000,
   };
 }
@@ -159,6 +160,9 @@ async function main() {
   console.log('\nthe naive bodies (share of the way reached, median of eight, best in brackets; what stopped the median one):');
   const nb = (o) => (Math.round(o.median * 100) + '%').padStart(4) + (' (' + Math.round(o.best * 100) + '%)').padEnd(7) + ' ' + (o.medianSeconds + ' s').padStart(5) + ' ' + (o.stoppedBy === 'summit' ? 'summit' : o.end + ' at ' + o.stoppedBy + ', ' + o.stretch).padEnd(30);
   for (const r of rows) if (r.naive) console.log((r.world + ':' + r.seed).padEnd(12) + 'A ' + nb(r.naive.A) + ' B ' + nb(r.naive.B));
+  // the owner's rule, zone by zone: the first three zones each force one move, all different; the zones above force combinations
+  console.log('\nzone by zone (kind! forced in that zone; kind+Ns costs that to avoid; (kinds) used, cheap to avoid; a+b! a combination forced). 1ST3: how many of the first three zones force a move / whether all different; COMBO: zones above the third that force a combination:');
+  for (const r of rows) if (r.zoneRule) console.log((r.world + ':' + r.seed).padEnd(16) + ('1ST3 ' + r.zoneRule.firstForcing + '/' + r.zoneRule.firstOf + (r.zoneRule.allDifferent ? ' different' : ' same/none')).padEnd(22) + ('COMBO ' + r.zoneRule.aboveCombo + '/' + r.zoneRule.aboveOf).padEnd(11) + r.zonesLine);
   // spell by spell: a fresh body before each run of moves that are not walking
   console.log('\nspell by spell (a fresh naive body stood before each spell of the way that is not walking): how many A passes (it asks only for running and jumping), only B (climbing), neither (something read), and the kinds neither passes:');
   for (const r of rows) if (r.asks) console.log((r.world + ':' + r.seed).padEnd(12) + String(r.asks.n).padStart(3) + ' spells  A ' + (Math.round((100 * r.asks.A) / (r.asks.n || 1)) + '%').padStart(4) + '  only B ' + (Math.round((100 * r.asks.onlyB) / (r.asks.n || 1)) + '%').padStart(4) + '  neither ' + (Math.round((100 * r.asks.neither) / (r.asks.n || 1)) + '%').padStart(4) + '   ' + Object.entries(r.asks.byKind).filter(([, b]) => b.neither).map(([k, b]) => k + ' ' + b.neither + '/' + b.n).join(', '));
