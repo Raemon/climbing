@@ -92,7 +92,9 @@
     // risers are those cliffs.)
     bands() {
       const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = (this.constructor.TIERS || Terrain.TIERS).slice(1).map((t) => t[0] * this.top);
-      const B = this.W.bands;
+      // (W.tierBands: what a tier's bands have of their own, by how many cliffs lie below)
+      const B0 = this.W.bands, TB = this.W.tierBands;
+      let B = TB && TB[0] ? Object.assign({}, B0, TB[0]) : B0;
       this.zoneBand = [];
       let at = -7.6, k = 0, R = lerp(B.cliff[0], B.cliff[1], rb.range(0, 1)), more = rb.chance(B.moreP);
       for (let i = 0; i < 80; i++) {
@@ -104,7 +106,9 @@
           let rise = lerp(B.riser[0], B.riser[1], r2);
           if (k < edges.length && (!more || at + bh > edges[k] - R / 2 - 3.5)) {
             bh = edges[k] + R / 2 - at; rise = R;
-            this.zoneBand.push(i); k++; R = lerp(B.cliff[0], B.cliff[1], rb.range(0, 1)); more = rb.chance(B.moreP);
+            this.zoneBand.push(i); k++;
+            if (TB) B = TB[k] ? Object.assign({}, B0, TB[k]) : B0;
+            R = lerp(B.cliff[0], B.cliff[1], rb.range(0, 1)); more = rb.chance(B.moreP);
           }
           bt = 1 - rise / bh;
         }
@@ -648,7 +652,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

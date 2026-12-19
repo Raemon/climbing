@@ -17,7 +17,7 @@
     // a long back with the top near one end: the climb starts at the far end and goes the whole length of it
     spine: (o) => ({
       plan: (T, X, Z, lobe) => { const u = along(T, X, Z) - o.top, v = across(T, X, Z); return Math.hypot(u < 0 ? u / o.long : u / o.short, v / o.wide) / lobe; },
-      bearing: (T, a0) => axis(T) + Math.PI + (a0 / TAU - 0.5) * 0.3, summitHalf: o.top + 120, reach: o.top + o.long + 200,
+      bearing: (T, a0, tries) => axis(T) + Math.PI + (a0 / TAU - 0.5) * (0.3 + 0.06 * tries), summitHalf: o.top + 120, reach: o.top + o.long + 200,
     }),
     // one side steep and near, the others long and easy: the climb goes straight up the steep side
     face: (o) => ({
@@ -55,29 +55,65 @@
     return PA.Worlds.add({ id: s.id, name: s.name, status: s.status || 'draft', gen: C.GEN_VERSION, make: (seed, era, opts) => new C(seed, era, opts), blurb: s.blurb, premise: s.premise, guess: s.guess, notes: s.notes, sheet: s });
   }
 
+  // The stretches a tier may be: cistern (slate ribs on the shore), galleries (basalt), aviary (gritstone tors), foundry
+  // (lava), choir (limestone pavement), glass (granite slabs), crown (blockfield). Each tier: [how high it starts, as a
+  // share of the summit, the stretch on the side the climb goes up, the stretch on the far side]. fields: what the near
+  // side of each tier has in place of its land: 'pillars' (columns to leap between), 'vents' (fissures to cross), null.
+  const LOW = { riser: [2.6, 3.9], band: [5.5, 8], tall: [8, 10] };
+
+  // ---------------------------------------------------------------- dykes
+  // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'dykes', name: 'The Dykes', premise: 'The Fells with every fissure crossed by one long wall: run along it and keep running.',
+    id: 'dykes', name: 'The Dykes', gen: 2,
+    premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
     tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.33, 'galleries', 'foundry'], [0.55, 'glass'], [0.76, 'crown']],
-    W: { crossing: 'single', gap: 6, vwide: 7, vlip: 12, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries' },
+    W: { peak: 150, rad: 430, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries' }, farHalf: 560,
   });
+  // ---------------------------------------------------------------- stair
+  // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'spine', name: 'The Spine', premise: 'A long whaleback with the summit at its far end: the climb runs the whole length of the ridge.',
-    form: ['spine', { top: 230, long: 620, short: 200, wide: 230 }], W: { peak: 150, shoulder: 0 }, farHalf: 900,
+    id: 'stair', name: "The Giant's Stair", gen: 2,
+    premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
+    W: { bands: LOW },
   });
+  // ---------------------------------------------------------------- spine
+  // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'wall', name: 'The Wall', premise: 'One side of the mountain is a great face, cliff on cliff with narrow ledges between; the climb goes straight up it.',
-    form: ['face', { near: 190, far: 430 }], W: { peak: 170, shoulder: 0 },
+    id: 'spine', name: 'The Spine', gen: 2,
+    premise: 'A long whaleback with the summit at its far end: the climb runs the whole length of the ridge, tors first, then limestone and its dykes.',
+    form: ['spine', { top: 230, long: 620, short: 200, wide: 230 }], farHalf: 900,
+    tiers: [[0, 'cistern'], [0.13, 'aviary', 'galleries'], [0.33, 'choir', 'foundry'], [0.55, 'glass'], [0.76, 'crown']],
+    W: { peak: 150, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries' },
   });
+  // ---------------------------------------------------------------- wall
+  // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'table', name: 'The Table', premise: 'Sea cliffs all round, then a broad tableland to cross to a tor in the middle.',
-    profile: ['table', { rim: 0.3, lift: 0.62 }], W: { peak: 140, rad: 430, shoulder: 0 }, farHalf: 560,
+    id: 'wall', name: 'The Wall', gen: 2,
+    premise: 'One side of the mountain is a great face, cliff on cliff with ledges between: the climb goes straight up it. Climbing all the way.',
+    form: ['face', { near: 190, far: 430 }], W: { peak: 170, shoulder: 0, fields: [null, null, null, null, null], bands: { band: [8, 10.5], tall: [10.5, 13], riser: [6, 8.5] } },
   });
+  // ---------------------------------------------------------------- table
+  // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'horn', name: 'The Horn', premise: 'Low open country that steepens all the way to a sharp peak.',
-    profile: ['horn', { p: 1.9 }], W: { peak: 190, rad: 420, shoulder: 0 }, farHalf: 560,
+    id: 'table', name: 'The Table', gen: 2,
+    premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
+    profile: ['table', { rim: 0.3, lift: 0.78 }], farHalf: 560,
+    tiers: [[0, 'cistern'], [0.2, 'galleries', 'aviary'], [0.5, 'foundry', 'aviary'], [0.79, 'choir'], [0.9, 'crown']],
+    W: { peak: 150, rad: 430, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, null, 'vents', null], dykeRock: 'galleries' },
   });
+  // ---------------------------------------------------------------- horn
+  // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'cirque', name: 'The Cirque', premise: 'A horseshoe of high ground round a hollow: in by the mouth, across the floor, up the headwall to the rim.',
+    id: 'horn', name: 'The Horn', gen: 2,
+    premise: 'Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.',
+    profile: ['horn', { p: 1.9 }], farHalf: 560,
+    W: { peak: 190, rad: 420, shoulder: 0, tierBands: [LOW, LOW, null, null, { riser: [7, 9], band: [10, 13] }] },
+  });
+  // ---------------------------------------------------------------- cirque
+  // (this world's block: only its owner edits between this line and the next like it)
+  draft({
+    id: 'cirque', name: 'The Cirque', gen: 2,
+    premise: 'A horseshoe of high ground round a hollow: up the outside, then the long way round the rim to the top.',
     form: ['cirque', { ring: 250, inner: 150, outer: 230, floor: 0.82, mouth: 0.12 }], W: { peak: 160, shoulder: 0 }, farHalf: 720,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

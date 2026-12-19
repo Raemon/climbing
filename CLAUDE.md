@@ -20,3 +20,56 @@ A process that takes hours when it should have taken minutes is the failure this
 ## Do not queue on one machine
 
 CPU-bound batches (many seeds, many drafts, many renders) can go to several cloud sessions at once. Each one gets the same two timers.
+
+# Making and judging worlds
+
+## What the owner has said (their words; judge by these)
+
+- "I want to see a lot of drafts and a lot of distinct variations on world design." Draft worlds and finished worlds; the game shows finished ones by default. Only the owner makes a world finished.
+- A round of work is ten whole worlds, all of them good, made quickly: not one stretch polished for hours.
+- One life is the rule to design around. Runs should be longer and more interesting than the Fells.
+- The Fells: "The structure is pretty good, but kind of boring. The gameplay is pretty similar all throughout", "the jumping focused ones aren't very interesting", "there isn't anywhere that leverages wall running".
+- A place built for wall-running "never gave me a point where it was really obvious that the thing I was supposed to do was wall run. I kept thinking I was supposed to jump and then failing."
+- The Haar (retired): set pieces "cobbled together kind of randomly, in a way that feels uncanny and lame"; "weird floating platforms or staircases throughout the mountain". Near term the worlds are wild country; built places come later and must make sense as places.
+
+## A world is a sheet
+
+`src/drafts.js`: each draft is one `draft({...})` call: a premise, the island's form and size, how its bands lie, and what each tier's ground is. Nothing in a sheet places a single rock. A fault seen in one world is mended in the machinery (behind a sheet option whose default leaves the Fells as they are), and every world is grown again. `src/terrain_c.js` `TerrainC.prototype.W` lists what a sheet may set.
+
+## The loop (seconds, not minutes)
+
+```bash
+node tools/survey.js card  <world> <seed>     # ~4 s: outline, flank, map, ground along the way
+node tools/survey.js sheet <world> <seed>     # ~35 s: the card, the fastest way move by move, every leg from behind, overhead and through the eye
+node tools/survey.js wall  a:1 b:1 c:2 ...    # cards of many worlds side by side, on every core
+node tools/survey.js sheets a:1 b:1 ...       # full sheets of many, on every core; prints each one's numbers
+node tools/survey.js look  <world> <seed> <x> <z> [r] [yaw]   # the rock round a place
+node tools/survey.js crossing <world> <seed> [n]              # a fissure crossing, with the approach through the eye
+node tools/survey/drive.js crossings <world> <seed> [n]       # a body driven over crossings with the game's physics
+node tools/survey/route.js <world> <seed> out.png             # the fastest way alone, with what each move kind costs if taken away
+node tools/survey/golden.js fells 1013        # must print 8d7c40689fb1a257 (and fells 7: 8dc0e74f595bb0d9) after ANY change to the machinery
+```
+
+Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating slab or a staircase that looks built. Read the picture, change one thing, run again.
+
+## What good means, measured (the `way` numbers a sheet prints)
+
+- The summit is reached on seeds 1, 2 and 3.
+- The fastest way takes at least half as long again as the Fells' (the Fells: about 185 s of perfect play).
+- No one kind of move is more than 45% of the time; at least four kinds have 8% or more each. (The Fells are about 60% climbing.)
+- The world's own move (what its premise promises) is forced, or costs 30 s or more to avoid, and comes at least four times, the first time where a miss does not kill.
+- No bait on the way: no gap that looks jumpable and is not, unless the true way over is plain to see from the approach.
+- No deadly miss in the first third of the way.
+- Nothing floats; nothing looks built that is not meant to (squared pits, flights of stairs, walls in rows).
+
+## What good means, looked at
+
+- From the start, the island's outline says what kind of mountain it is, and no two worlds share an outline.
+- Each stretch of the way asks for something the last did not.
+- A fresh reader shown only the eye-level frames of an approach says what to do. (Static flat frames cannot show a pit seen from below: use this to catch gross faults, not to tune.)
+
+## Rules
+
+- Keep the Fells' and the Haar's rock as it is: the fingerprints above must not change.
+- Wall runs only work along faces that lie along the grid (±x or ±z), flat from knee to hip, standing 1.9 m or more over the ground the body left, entered in the air at a run; about 1.6 s, 7 to 11 m. See `src/player.js` `tryWallrun`.
+- A running jump clears about 3.9 m; a lip up to 3.15 m over the feet is caught and pulled over; a kick off a wall reaches a lip 4.0 m up; falls of 9.5 m and over kill.

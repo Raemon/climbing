@@ -22,7 +22,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # (a preview from another branch is for looking at: it does not wait for the tests; main always runs them)
       - run: npm test
+        if: github.ref == 'refs/heads/main'
       - run: node build.js dist
       # (all of dist/: index.html, worlds.html, worlds/ and the baked starts, open-*.bin. What an older build left of
       # those is taken away first. From main it goes to the root, and preview/ is left as it is; from any other ref it

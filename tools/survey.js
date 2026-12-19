@@ -5,7 +5,9 @@
 //   node tools/survey.js sheet <world> <seed>      the card, then each leg of the way up from the side and through the eye
 //   node tools/survey.js wall  <world[:seed]>...   a card of each, grown side by side on every core, on one picture
 //   node tools/survey.js look  <world> <seed> <x> <z> [r] [yaw]   the rock round a place: from above, from the side, through the eye
-//   node tools/survey.js keep  <world> <seed>      the card and sheet written where the worlds page shows them (docs/worlds)
+//   node tools/survey.js keep  <world> <seed>      the card, sheet and numbers written where the worlds page shows them
+//   node tools/survey.js keep-all [folder]         that for every world in the registry, side by side on every core
+//   node tools/survey.js crossing <world> <seed> [n]   a fissure crossing: from behind, overhead, and through the eye coming up to it
 //
 // Pictures go to test/out/survey/ unless OUT is set.
 'use strict';
@@ -160,12 +162,12 @@ function card(S) {
 }
 
 // ------------------------------------------------------------ the sheet: each leg of the way, in the rock itself
-function sceneOf(S, tiles) {
+function sceneOf(S, tiles, bare) {
   const sc = new R.Scene(); sc.rock = S.pal;
   const have = new Set();
   for (const t of tiles) { sc.addTile(t); have.add(t.tx + ',' + t.tz); }
-  // (the far ground stands in where no tile was grown, a little low so it never shows through the rock)
-  if (S.coarse) addCoarse(sc, S, S.coarse, { drop: 2.5, skip: (x, z) => have.has(Math.floor(x / 16) + ',' + Math.floor(z / 16)) });
+  // (the far ground stands in where no tile was grown, a little low so it never shows through the rock; bare: none)
+  if (S.coarse && !bare) addCoarse(sc, S, S.coarse, { drop: 2.5, skip: (x, z) => have.has(Math.floor(x / 16) + ',' + Math.floor(z / 16)) });
   return sc;
 }
 // the top of the rock at (x, z), from the tiles
@@ -178,34 +180,43 @@ function standY(S, x, z) {
 function leg(S, i, o) {
   o = o || {};
   const [ax, az] = S.route[i], [bx, bz] = S.route[i + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, r = o.r || 26;
-  const t0 = Date.now(), tiles = S.tiles.along([[ax, az], [bx, bz]], r), sc = sceneOf(S, tiles);
+  const t0 = Date.now(), tiles = S.tiles.along([[ax, az], [bx, bz]], r), sc = sceneOf(S, tiles, true), far = sceneOf(S, tiles);
   const ms = Date.now() - t0, ay = standY(S, ax, az), by = standY(S, bx, bz);
   sc.figure(ax, ay, az); sc.figure(bx, by, bz, [60, 110, 214]);
   for (let d = 10; d < L - 5; d += 10) { const x = ax + dx * d, z = az + dz * d; sc.figure(x, standY(S, x, z), z, [240, 170, 40]); }
-  // from the right of the way, looking across it and down: the way runs left to right
-  const W = 1500, side = new R.Camera({ w: W, h: 420, at: [(ax + bx) / 2, (ay + by) / 2, (az + bz) / 2], yaw: yawTo(-dz, dx), pitch: -0.5, scale: Math.min(11, (W - 60) / (L + 30)) });
-  const top = new R.Camera({ w: W, h: 300, at: [(ax + bx) / 2, 0, (az + bz) / 2], yaw: yawTo(-dz, dx), pitch: -Math.PI / 2, scale: Math.min(11, (W - 60) / (L + 30)) });
-  const im = new Image(W, 420 + 300 + 4 + 290 + 30, PAPER);
-  im.paste(R.image(R.draw(sc, side)), 0, 30); im.paste(R.image(R.draw(sc, top)), 0, 454);
-  // through the eye, at four places along the leg, looking on along the way
+  // from behind and above the start of the leg, and from overhead: the way goes up the picture in both
+  const W = 1500, HH = 560, yaw = yawTo(dx, dz), mid = [(ax + bx) / 2, (ay + by) / 2, (az + bz) / 2];
+  const im = new Image(W, 30 + HH + 4 + 290, PAPER);
+  im.paste(R.image(R.draw(sc, new R.Camera({ w: 900, h: HH, at: mid, yaw, pitch: -0.7, scale: Math.min(12, (HH - 40) / (L * 0.72 + 20)) }))), 0, 30);
+  im.paste(R.image(R.draw(sc, new R.Camera({ w: 596, h: HH, at: [mid[0], 0, mid[2]], yaw, pitch: -Math.PI / 2, scale: Math.min(11, (HH - 30) / (L + 16)) }))), 904, 30);
+  // through the eye, at four places along the leg, looking on along the way (from the highest ground within reach, not a cleft)
   const E = 372, eyes = o.eyes || [0, 0.3, 0.6, 0.85];
   eyes.forEach((f, k) => {
-    const x = ax + dx * L * f, z = az + dz * L * f, y = standY(S, x, z);
-    const eye = new R.Camera({ w: E, h: 290, eye: [x, y + 1.65, z], yaw: yawTo(dx, dz), pitch: 0.12, fov: 74 });
-    const sub = R.image(R.draw(sceneOfNoFigures(S, tiles), eye));
+    let x = ax + dx * L * f, z = az + dz * L * f, y = standY(S, x, z);
+    for (const [u, v] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5]]) { const yy = standY(S, x + u, z + v); if (yy > y + 0.7) { x += u; z += v; y = yy; } }
+    const sub = R.image(R.draw(far, new R.Camera({ w: E, h: 290, eye: [x, y + 1.65, z], yaw, pitch: 0.06, fov: 74 })));
     sub.text(4, 4, Math.round(L * f) + ' M ALONG, LOOKING ON', INK, 1, PAPER);
-    im.paste(sub, k * (E + 4), 758);
+    im.paste(sub, k * (E + 4), 34 + HH);
   });
   const from = S.T.placeAt(ax, ay, az), to = S.T.placeAt(bx, by, bz), nm = (id) => (S.PA.PLACES[id] ? S.PA.PLACES[id].name : id);
   im.rect(0, 0, W, 28, INK);
-  im.text(8, 7, 'LEG ' + (i + 1) + '  ' + (i === 0 ? 'START' : 'MARK ' + i) + ' TO ' + (i + 2 === S.route.length ? 'TOP' : 'MARK ' + (i + 1)) + '   ' + Math.round(L) + ' M ALONG, ' + Math.round(by - ay) + ' M UP   ' + nm(from) + (to !== from ? ' TO ' + nm(to) : '') + '   FIGURES EVERY 10 M (RED START, BLUE END)   ' + tiles.length + ' TILES ' + ms + ' MS', PAPER, 1);
+  im.text(8, 7, 'LEG ' + (i + 1) + '  ' + (i === 0 ? 'START' : 'MARK ' + i) + ' TO ' + (i + 2 === S.route.length ? 'TOP' : 'MARK ' + (i + 1)) + '   ' + Math.round(L) + ' M ALONG, ' + Math.round(by - ay) + ' M UP   ' + nm(from) + (to !== from ? ' TO ' + nm(to) : '') + '   THE WAY GOES UP THE PICTURE; FIGURES EVERY 10 M (RED START, BLUE END)   ' + tiles.length + ' TILES ' + ms + ' MS', PAPER, 1);
   return im;
 }
 function sceneOfNoFigures(S, tiles) { return sceneOf(S, tiles); }
 function sheet(S) {
   const c = card(S), legs = [];
+  // the fastest way from the start to the summit, move by move (route.js), on the same tiles
+  const Route = require('./survey/route'), t0 = Date.now();
+  let way = null;
+  try {
+    const res = Route.analyse(S.T, S.tiles, {});
+    way = Route.draw(res, S.world + ':' + S.seed + '  THE FASTEST WAY UP, MOVE BY MOVE');
+    const by = {}; for (const k in res.byKind || {}) if (res.byKind[k]) by[k] = Math.round(res.byKind[k]);
+    S.facts.way = { reached: !!res.reached, seconds: Math.round(res.seconds || 0), metres: Math.round(res.metres || 0), by, forced: res.forced || [], bait: (res.bait || []).filter((b) => b.off <= 2).length, deadly: (res.deadly || []).filter((d) => d.kills).length, longest: res.longestSame ? Math.round(res.longestSame.seconds) + ' s of ' + res.longestSame.kind : null, stops: res.reached ? null : res.end, ms: Date.now() - t0 };
+  } catch (e) { S.facts.way = { error: String(e && e.stack || e).slice(0, 300) }; }
   for (let i = 0; i + 1 < S.route.length; i++) legs.push(leg(S, i));
-  return [c, ...legs];
+  return [c, way, ...legs].filter(Boolean);
 }
 // the rock round a place
 function look(S, x, z, r, yaw) {
@@ -223,6 +234,12 @@ function look(S, x, z, r, yaw) {
 }
 
 // ------------------------------------------------------------ many at once
+// a sheet's numbers on one line: how long the fastest way is, what it is made of, what is forced, what is wrong
+function brief(f) {
+  const w = f.way || {}, by = w.by || {}, tot = Object.values(by).reduce((a, b) => a + b, 0) || 1;
+  return 'top ' + Math.round(f.summit) + ' way ' + f.length + ' m cliffs ' + f.cliffs + ' | ' + (w.error ? 'ROUTE FAILED ' + w.error.slice(0, 120) : (w.reached ? 'reached' : 'NOT REACHED (stops ' + JSON.stringify(w.stops) + ')') + ' ' + w.seconds + ' s | '
+    + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round((100 * v) / tot) + '%').join(' ') + ' | forced ' + (w.forced || []).join(',') + ' | bait ' + w.bait + ' deadly ' + w.deadly + ' | longest ' + w.longest);
+}
 function save(im, name) { fs.mkdirSync(OUT, { recursive: true }); const f = path.join(OUT, name + '.png'); fs.writeFileSync(f, im.png()); return f; }
 // run `node survey.js <args>` for each job on every core; resolves with each one's last line of output
 function fanOut(jobs) {
@@ -250,13 +267,17 @@ async function main() {
   if (cmd === 'card' || cmd === 'sheet' || cmd === 'keep') {
     const S = open(a[0], +a[1] || 1), name = a[0] + '-' + S.seed;
     if (cmd === 'card') { const f = save(card(S), name + '-card'); fs.mkdirSync(path.join(OUT, 'raw'), { recursive: true }); fs.writeFileSync(path.join(OUT, 'raw', name + '.rgb'), thumb(S).raw()); console.log(JSON.stringify(Object.assign(S.facts, { ms: Date.now() - t0, file: f }))); return; }
-    const parts = sheet(S), files = [save(parts[0], name + '-card')];
+    const parts = sheet(S), way = S.facts.way && !S.facts.way.error ? parts[1] : null, legs = parts.slice(way ? 2 : 1), files = [save(way ? stack([parts[0], way], 6) : parts[0], name + '-card')];
     // (a sheet is long: the legs two to a picture, so each can be read at its own size)
-    for (let i = 1; i < parts.length; i += 2) files.push(save(stack(parts.slice(i, i + 2), 6), name + '-legs' + ((i + 1) / 2)));
+    for (let i = 0; i < legs.length; i += 2) files.push(save(stack(legs.slice(i, i + 2), 6), name + '-legs' + (i / 2 + 1)));
     if (cmd === 'keep') {
-      const dir = path.join(G.ROOT, 'docs', 'worlds'); fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, a[0] + '.png'), parts[0].png()); fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(parts, 6).png());
+      // (the card with the fastest way under it; the legs, one under another; and the numbers)
+      const dir = process.env.KEEP_DIR || path.join(G.ROOT, 'docs', 'worlds'); fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, a[0] + '.png'), (way ? stack([parts[0], way], 6) : parts[0]).png()); fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(legs, 6).png());
+      fs.writeFileSync(path.join(dir, a[0] + '.json'), JSON.stringify(S.facts, null, 1));
     }
+    fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify(S.facts, null, 1));
+    if (!process.send && process.stdout.isTTY) console.log(brief(S.facts));
     console.log(JSON.stringify(Object.assign(S.facts, { ms: Date.now() - t0, tiles: S.tiles.map.size, tileMs: S.tiles.ms, files })));
     return;
   }
@@ -293,9 +314,19 @@ async function main() {
     console.log(JSON.stringify({ file: save(im, a[0] + '-' + S.seed + '-crossing' + (+a[2] || 0)), ms: Date.now() - t0, crossings: X.length, fissuresOnWay: W.length, off: Math.round(off(C)) }));
     return;
   }
+  if (cmd === 'keep-all') {
+    // every world in the registry kept (card, sheet, numbers) into a folder: what the worlds page shows. Seeds: each world's `seed`, or 1
+    const PA = G.load(), dir = path.resolve(a[0] || path.join(G.ROOT, 'docs', 'worlds'));
+    process.env.KEEP_DIR = dir;
+    const res = await fanOut(PA.Worlds.list.map((w) => ['keep', w.id, String((w.sheet && w.sheet.seed) || w.seed || 1)]));
+    for (const r of res) console.log(r.job[1], Math.round(r.ms / 1000) + ' s', r.code === 0 ? 'kept' : 'FAILED ' + r.out.slice(-400));
+    console.log('kept ' + res.filter((r) => r.code === 0).length + ' of ' + res.length + ' worlds in ' + dir + ' in ' + Math.round((Date.now() - t0) / 1000) + ' s');
+    if (res.some((r) => r.code !== 0)) process.exitCode = 1;
+    return;
+  }
   if (cmd === 'sheets') {
     const res = await fanOut(a.map((w) => { const [id, seed] = w.split(':'); return ['sheet', id, seed || '1']; }));
-    for (const r of res) console.log(r.job.slice(1).join(':'), Math.round(r.ms / 1000) + ' s', r.code === 0 ? r.out.split('\n').pop().slice(0, 240) : 'FAILED ' + r.out.slice(-800));
+    for (const r of res) console.log(r.job.slice(1).join(':'), Math.round(r.ms / 1000) + ' s', r.code === 0 ? brief(JSON.parse(r.out.split('\n').pop())) : 'FAILED ' + r.out.slice(-800));
     console.log('sheets of ' + res.length + ' in ' + (Date.now() - t0) + ' ms');
     return;
   }
