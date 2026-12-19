@@ -99,10 +99,16 @@
   // ---------------------------------------------------------------- dykes
   // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'dykes', name: 'The Dykes', gen: 2,
+    id: 'dykes', name: 'The Dykes', gen: 3,
     premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
-    tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.33, 'galleries', 'foundry'], [0.55, 'glass'], [0.76, 'crown']],
-    W: { peak: 150, rad: 430, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries' }, farHalf: 560,
+    tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.47, 'galleries', 'foundry'], [0.62, 'glass'], [0.8, 'crown']],
+    // (sea cliffs, then a broad hillside of limestone rising gently inland: the dyke country; then the hill proper.
+    // The climb starts along a way of the grid, since the dykes stand along it.)
+    W: {
+      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true,
+      profile: (b) => (b < 0.07 ? 0.13 * Math.pow(b / 0.07, 0.9) : b < 0.5 ? 0.13 + 0.33 * ((b - 0.07) / 0.43) : 0.46 + 0.54 * Math.pow((b - 0.5) / 0.5, 1.15)),
+      bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
+    }, farHalf: 680,
   });
   // ---------------------------------------------------------------- stair
   // (this world's block: only its owner edits between this line and the next like it)
