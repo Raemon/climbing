@@ -80,7 +80,9 @@
       const r = this.pair;
       if (o[5] <= 2.5) { r[0] = r[1] = Infinity; return r; }
       const f = o[4] - Math.floor(o[4]), gu = Math.max(o[6], 1e-3);
-      r[0] = f / gu - FL; r[1] = (1 - f) / gu - FF;
+      // (W.landRoom [past a lip, before a foot]: a world of narrow benches may leave less)
+      const LR = this.T.W.landRoom;
+      r[0] = f / gu - (LR ? LR[0] : FL); r[1] = (1 - f) / gu - (LR ? LR[1] : FF);
       return r;
     }
     // how far (x, z) is past the room kept round the start, the summit and the waymarks
