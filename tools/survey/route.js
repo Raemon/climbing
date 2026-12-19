@@ -724,9 +724,14 @@ function analyse(T, tiles, opts) {
     // joining two (three) kinds of move with under a second of walking between.
     const zorder = new Int16Array(names.length).fill(-1);
     zs.forEach((zn, q) => { zorder[zn.z] = q; });
-    const entries = zs.map(() => []), isEntry = new Uint8Array(N);
-    if (start >= 0 && zorder[ZONE[start]] >= 0) { entries[zorder[ZONE[start]]].push(start); isEntry[start] = 1; }
-    for (let e = 0; e < M; e++) { const u = E.from[e], v = E.to[e]; if (ZONE[u] !== ZONE[v] && !isEntry[v] && S.dist[u] < Infinity && zorder[ZONE[v]] >= 0 && zorder[ZONE[u]] >= 0 && zorder[ZONE[u]] < zorder[ZONE[v]] && !(E.mask[e] & base)) { isEntry[v] = 1; entries[zorder[ZONE[v]]].push(v); } }
+    // (where a zone is come into: the places in it that an edge leads to from a zone lower on the way, from somewhere
+    // that can be got to without setting foot in the zone itself)
+    const entries = zs.map((zn, q) => {
+      const out = [], seen = new Set(), R0 = search(base, 0, { zone: zn.z, mask: 0xffff });
+      if (start >= 0 && ZONE[start] === zn.z) { out.push(start); seen.add(start); }
+      for (let e = 0; e < M; e++) { const u = E.from[e], v = E.to[e]; if (ZONE[v] === zn.z && ZONE[u] !== zn.z && R0.dist[u] < Infinity && zorder[ZONE[u]] >= 0 && zorder[ZONE[u]] < q && !(E.mask[e] & base) && !seen.has(v)) { seen.add(v); out.push(v); } }
+      return out;
+    });
     const SN = 11, best = new Float32Array(N * SN).fill(-1);
     // is there a way through zone q without the kinds of banC (bits of CLS), joining at most maxChain kinds?
     const through = (q, banC, maxChain) => {
