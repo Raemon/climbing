@@ -291,7 +291,7 @@
       const c = Math.round(ax ? st.x : st.z), q0 = ax ? st.z : st.x, D = Math.abs(ax ? dz : dx), N = Math.max(0, Math.floor((D - (O.short || 14)) * 2));
       const g = new Float64Array(this._g.length), HW = O.wide / 2, SL = O.slot / 2;
       const at = (t, l) => (ax ? super.heightG(c + l, q0 + sa * t, g)[0] : super.heightG(q0 + sa * t, c + l, g)[0]);
-      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pits = [];
+      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pits = [], heads = [];
       for (let i = 0; i < N + 40; i++) rim[i] = Math.min(at(i / 2, -HW - 1.5), at(i / 2, HW + 1.5), at(i / 2, 0));
       const deep = (i) => O.deep * smoothstep(0, 50, i / 2) * (1 - smoothstep(N / 2 - 45, N / 2 - 6, i / 2));
       const target = (i) => { let m = 1e9; for (let j = Math.max(0, i - 4); j <= Math.min(N + 39, i + 12); j++) m = Math.min(m, rim[j]); return m - deep(Math.min(i, N)); };
@@ -303,25 +303,29 @@
         const def = target(i + 6) - y;
         if (i % 80 < 2) ramp = r.chance(0.5);
         // a pit: six metres of level floor in the slot, the pit, three metres beyond; where the walls stand four metres or more over it all
-        const first = !pits.length, len = first ? 10 : 12 + r.int(0, 2), dp = first ? 3 : 4 + 0.5 * r.int(0, 4), span = 12 + len + 6;
+        const first = !pits.length, len = first ? 10 : 11 + r.int(0, 1), dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), span = 12 + len + 6;
         let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
         for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
         if (room && (first || r.chance(O.pitP))) {
           const i0 = i;
           level(12);
           pits.push({ t0: i / 2, t1: (i + len) / 2, y, deep: dp });
-          for (let k = 0; k < len; k++, i++) floor[i] = y - (dp > 3 && k >= len - 2 ? 3 : dp);
+          for (let k = 0; k < len; k++, i++) floor[i] = y - (dp > 3 && k < 4 ? 3 : dp);
           level(6);
           for (let j = i0 - 2; j < i; j++) half[j] = SL;
           since = 0;
+        } else if (def >= 6 && since >= 4 && heads.length < (O.heads || 0) && i > 120) {
+          // (a headwall, climbed by the hands: its face is held, where the rest of the hill may be blank)
+          heads.push(i / 2); y = snapH(y + Math.min(def, 8.5)); since = 0; level(8);
         } else if (def >= 2.4 && since >= 4) {
           // (a step a catch high, or a kick; where the hill has got far ahead, a headwall to climb by the hands)
-          y = snapH(y + (def >= 6.5 ? Math.min(def, 9) : def >= 3.4 && r.chance(0.4) ? Math.min(def, 3.75) : Math.min(def, 3)));
+          y = snapH(y + (def >= 3.4 && r.chance(0.4) ? Math.min(def, 3.75) : Math.min(def, 3)));
           since = 0; level(4);
+        } else if (def < -1) { y = snapH(y + Math.max(def, -3)); since = 0; level(4);
         } else if (ramp && def > 0.5) { y += 0.25; level(1); }
         else level(2);
       }
-      return (this._cl = { ax, sa, c, q0, N, floor, half, pits, HW });
+      return (this._cl = { ax, sa, c, q0, N, floor, half, pits, heads, HW });
     }
     cleftG(x, z, out) {
       const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, l = Math.abs((L.ax ? x : z) + 0.001 - L.c);
@@ -331,6 +335,14 @@
       else if (l < hw + 1 || hw < L.HW) { out[0] = qy(out[0]); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; }
       return out;
     }
+    // (whether (x, z) is at a headwall of the cleft: its face is held all over, as the cliffs round the start are)
+    cleftHead(x, z) {
+      if (!this.W.cleft || !this.fieldsReady) return false;
+      const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa;
+      if (Math.abs((L.ax ? x : z) - L.c) < L.HW + 1) for (const h of L.heads) if (Math.abs(t - h) < 1.5) return true;
+      return false;
+    }
+    easy(x, z) { return this.cleftHead(x, z) ? 1 : super.easy(x, z); }
     // (the pits of the cleft, each where it is in the world: for whoever drives a body over them)
     cleftPits() { const L = this.cleftLine(), P = (t) => (L.ax ? [L.c, L.q0 + L.sa * t] : [L.q0 + L.sa * t, L.c]); return L.pits.map((p) => ({ from: P(p.t0), to: P(p.t1), y: p.y, deep: p.deep, len: p.t1 - p.t0, dir: L.ax ? [0, L.sa] : [L.sa, 0] })); }
     route() { return this.W.cleft ? this._route || (this._route = [[this.start.x, this.start.z], [this.summit.x, this.summit.z]]) : super.route(); }
@@ -783,6 +795,7 @@
     blank(x, z) {
       const B = this.W.breaks;
       if (!B) return false;
+      if (this.cleftHead(x, z)) return false;
       const q = this.breakQ(x, z);
       return q === q && Math.abs(q - Math.round(q)) * B.every > B.wide / 2;
     }
