@@ -4,46 +4,56 @@ Only what the owner has said, in their words where it matters. Nothing here is t
 confirmed it. The lead's working marks and tools (the board's numbers, the fifths, the readers' test, the driven
 bodies) are in CLAUDE.md: they are ways of checking, not requirements.
 
-Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 19 Dec, 22:25.
+Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 19 Dec, 22:30.
 
 ## The goal now (22:07)
 
 1. **The Fells meet every requirement below.** Not yet: work under way.
 2. **One second world, "with a different set of mechanical introductions and aesthetic vibe", at "a finished polished
-   quality".** Not yet: the Table chosen (first move a wall-run; a pale limestone mesa), work under way. The owner may
-   choose another.
+   quality".** Not yet. The lead's pick, not the owner's: the Table (its first move a wall-run; a pale limestone mesa).
+   Open question: the Fells must now force a wall-run too, so the two share that move and differ in its order and in
+   what comes with it; the Long Drop (drops and rolls, going down) would differ more. The owner may choose.
 
 ## Every finished world
 
 3. **One life** is the rule to design around. (14:20)
-4. **Longer and more interesting than the Fells** were. (14:20) Partly.
+4. **Longer and more interesting than the Fells** were: "One life is still the rule to design around. I want it to be
+   longer and more interesting than the fells currently are." (14:20) Partly. (Said of the worlds being made then; the
+   lead takes it for every world.)
 5. **The first couple of zones each force one mechanic, introduced one at a time**; other moves may be optional in a
-   zone, but each zone has one you must do to go on. (22:04) Not yet.
+   zone, but each zone has "one mechanic that you have to do in order to proceed": no way on without it, not merely a
+   cost to go round. (22:04) Not yet.
 6. **Zones higher and steeper up force mechanics in combination**: "a wall run and then jump to grab a ledge", or "a
    lot of crouching to get through tunnels while interweaving that and climbing, instead of tunnels being a thing you
    briefly crouched through and then don't really engage with". (22:04) Not yet.
-7. **Wall-running is used**, and where it is the move, **the place makes that obvious**: "I kept thinking I was
-   supposed to jump and then failing." (14:18) Partly: the owner on the Table's new crossing, "yes this is more clearly
-   a wall run" (21:45).
+7. **Where wall-running is the move, the place makes that obvious**: of the Fells, "never gave me a point where it was
+   really obvious that the thing I was supposed to do was wall run. I kept thinking I was supposed to jump and then
+   failing. I want some worlds that are set up similarly." (14:18; what the last sentence means was not asked) Partly:
+   the owner on the Table's new crossing, "yes this is more clearly a wall run" (21:45).
 8. **The wall-run's rule stays** (it needs a sprint): "I don't think we should change the rule, just tweak world
    design such that it's more obvious." (21:38) Done (the trial option was taken out).
-9. **No pointy ridge under a metre wide** that the game lets you stand or climb on: "some terraces and cliffs have
-   little pointy parts at the top ... but feel unnatural". Allowed: the thin edge of a larger flat ledge directly
+9. **No pointy ridge under a metre wide**: "there should not be any places where a ridge is very pointy and less than
+   one meter wide; right now some terraces and cliffs have little pointy parts at the top that the game lets you climb
+   on, but feel unnatural." Allowed: the thin edge of a larger flat ledge directly
    against a wall, as where it signals a wall-run. (22:07) Not yet.
 10. **Cliffs get harder further up**; few places to rest a whole hand; "you move from safe section on the cliff to
     safe resting section on the cliff and in between have to make some tough choices about where to grip without
     running out of stamina"; not "a ladder of easy handholds"; on the margin, more like real cliffs. (22:18) Not yet.
 11. **No floating platforms or staircases on the mountain, no set pieces "cobbled together kind of randomly"**: said of
-    the Haar. (14:01)
+    the Haar, whose "mountain itself was supposed to be mostly closer to the fells" and whose tower at the top "was
+    supposed to be kind of surreal". (14:01)
 
 ## The Fells
 
 12. **Keep the Fells** (as a finished world) and improve them: "The structure ... is pretty good, but kind of boring.
     The gameplay is pretty similar all throughout ... the jumping focused ones aren't very interesting. There isn't
     anywhere that leverages wall running." (14:01, 14:18) Partly.
-13. **Force a one-shot wall-run before introducing the two-step, and make both more obvious.** (21:58) Not yet.
-14. **More crossings**, so a miss or a fall is not "a long wandering"; **after a fall, easy to get back up to the ledge
-    before** and try the wall-run again. (22:02) Not yet.
+13. **"The world needs to force a one-shot wall run before introducing two step, as well as making both more
+    obvious."** (21:58, just after seeing the Fells' two-wall crossings: the lead takes "the world" to be the Fells; it
+    may hold for the second world too.) Forced: a plain jump that also gets over does not force it. Not yet.
+14. **"There should be more crossways so there's not a long wandering if you miss it or fall; when you fall also, it
+    should be easier to get back up to the preceding ledge so you can try again to do the wall run onto the next
+    ledge."** (22:02; the same note on "the world".) Not yet.
 
 ## Worlds and the page
 
@@ -53,27 +63,31 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
     curation"; **nothing specific taken from funwalking.** (14:18, 14:20) Partly: fourteen worlds, several alike.
 18. **A page on the website with all the drafts, to set each permanently finished or draft and rate it, with a guess
     of how good each is.** (14:32) Done: worlds.html.
-19. **At least a couple of really good worlds that have been through a lot of iteration.** (14:32) Not yet: replaced
-    by the goal above.
+19. **At least a couple of really good worlds that have been through a lot of iteration.** (14:32) Not yet. (In the
+    lead's reading, the goal above now stands in its place.)
 
 ## How the work is done
 
 20. **Iterate fast**: look at a world's results and shape, notice what is wrong visually or holistically. (14:01) Done:
     the survey tools.
 21. **Generate many variations of an idea in minutes and show the data so it is quick to review, with deep judgment
-    applied.** (14:27) Partly.
-22. **Ten worlds per round, all of them good, quickly and efficiently.** (14:25) Not yet.
+    applied.** What takes too long is "building and testing a world", not a sub-agent's thinking. (14:27) Partly.
+22. **"Find a way to make it possible to generate 10 worlds per round and have them all be good quickly and
+    efficiently."** (14:25) Not yet. (In the lead's reading, set aside for now by the goal above.)
 23. **Never start a long process and just wait**: guess how long and when a fault would first show, a timer for each;
     look at the first, assume broken at the second. (14:23) Done: in CLAUDE.md, and followed.
-24. **Use several cloud sessions**, so the work is not bound to one machine's processors; **keep thinking while
-    sub-agents run.** (14:23, 14:27) Done.
-25. **A sub-agent with only the high-level goals for ideas; the lead's own judgment; a sub-agent review of whether the
-    whole thing makes sense**, against being anchored on what came before. (14:20) Done, and repeated each round.
+24. **"You can spin up multiple cloud instances so that you aren't bottlenecked on CPU in one computer"; keep thinking
+    while sub-agents run.** (14:23, 14:27) Done.
+25. **A sub-agent that "only has the high-level goals but doesn't look at the fun walking or climbing repo code" for
+    "ideas for maximally fast iteration at a parkour game level design", told "don't assume any existing solutions are
+    good"; then the lead's own best guesses; then a sub-agent review of "does the whole thing seem to be making
+    sense"**, against being anchored on what came before. (14:20) Done, and the review repeated each round.
 26. **Sub-agents that look at the process now and then for where time is being lost.** (14:32) Done, about each half
     hour.
 27. **Merge finished pieces to main as they are done.** (19:20) Done each time.
 28. **Keep this checklist of only what was asked; a sub-agent checks that the documents do not present the lead's
-    guesses as decisions.** (22:07) This file; the check is being run.
+    guesses as decisions.** (22:07) Done 22:25: fourteen faults found and mended here, in CLAUDE.md, README.md and the
+    page's notes (the worst: "forced" had been written as "or 30 s to go round", weaker than the owner's words).
 
 ## Later (asked for, not now)
 
