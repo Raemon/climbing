@@ -30,8 +30,9 @@
   const FELLS = {
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
+    bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
   };
-  const FELLS_GEN = 'fells-4';
+  const FELLS_GEN = 'fells-5';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
