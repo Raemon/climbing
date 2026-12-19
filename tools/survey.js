@@ -264,6 +264,7 @@ function brief(f) {
 }
 function save(im, name) { fs.mkdirSync(OUT, { recursive: true }); const f = path.join(OUT, name + '.png'); fs.writeFileSync(f, im.png()); return f; }
 // run `node survey.js <args>` for each job on every core; resolves with each one's last line of output
+const LIMIT = +process.env.LIMIT || 240000;
 function fanOut(jobs) {
   const { spawn } = require('child_process'), n = Math.max(1, os.cpus().length), out = new Array(jobs.length);
   let next = 0;
@@ -273,7 +274,9 @@ function fanOut(jobs) {
     const t0 = Date.now(), c = spawn(process.execPath, [__filename, ...jobs[i]], { env: process.env });
     let s = '';
     c.stdout.on('data', (d) => (s += d)); c.stderr.on('data', (d) => (s += d));
-    c.on('close', (code) => { out[i] = { job: jobs[i], code, ms: Date.now() - t0, out: s.trim() }; res(one()); });
+    // (a world that will not finish is stopped, and the rest go on: four minutes is several times what one should take)
+    const stop = setTimeout(() => { s += '\nSTOPPED: took over ' + Math.round(LIMIT / 1000) + ' s'; c.kill('SIGKILL'); }, LIMIT);
+    c.on('close', (code) => { clearTimeout(stop); out[i] = { job: jobs[i], code: code === null ? 1 : code, ms: Date.now() - t0, out: s.trim() }; res(one()); });
   });
   return Promise.all(Array.from({ length: n }, one)).then(() => out);
 }
