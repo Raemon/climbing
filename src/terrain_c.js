@@ -143,7 +143,16 @@
     }
     // which stretch the rock at (x, z) is painted as: its place in the palette (by its band, as its name and its land are)
     // (a dyke, the wall of a one-wall crossing and the shelf along it, is of a rock of its own where the world's sheet names one)
-    paintAt(x, z, o) { return o[BARE] === DYKE && this.W.dykeRock ? PAINT[this.W.dykeRock] : PAINT[this.stretchOf(x, o[0], z, o[4])]; }
+    cleftPaint(x, z) {
+      const O = this.W.cleft;
+      if (!O || !O.paint || !this.fieldsReady) return -1;
+      const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, d = (L.ax ? x : z) + 0.001 - L.c, l = Math.abs(d);
+      if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return -1;
+      const i = Math.floor(t * 2), hw = L.half[i];
+      if (l < hw) return PAINT[L.pit[i] || L.pit[i - 1] ? O.paint[1] : O.paint[0]];
+      return l < hw + 1 && (L.pit[i] || L.pit[i + 1] || L.pit[i - 1]) ? PAINT[O.paint[0]] : -1;
+    }
+    paintAt(x, z, o) { const cp = this.cleftPaint(x, z); if (cp >= 0) return cp; return o[BARE] === DYKE && this.W.dykeRock ? PAINT[this.W.dykeRock] : PAINT[this.stretchOf(x, o[0], z, o[4])]; }
 
     // The climb starts on the beach, below the first cliff: where a bench comes down to the sea under it, the
     // mountain's way (the first ground three metres up) would set the start on the cliff's top. Nor is there a riser
@@ -306,7 +315,7 @@
         const def = target(i + 6) - y;
         if (i % 80 < 2) ramp = r.chance(0.5) && !!O.ramps;
         // a pit: six metres of level floor in the slot, the pit, three metres beyond; where the walls stand four metres or more over it all
-        const first = !pits.length, len = 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), lead = first ? 24 : 12, span = lead + len + 6;
+        const first = !pits.length, len = O.pit || 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), lead = first ? 24 : 12, span = lead + len + 6;
         let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
         for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
         const fifth = Math.min(4, Math.floor((5 * i) / N)), pitP = [0.35, 0.3, 1, 0.6, 1][fifth] * (O.pitP / 0.6), kickP = [0, 0.9, 0.15, 0.8, 0.5][fifth];
@@ -324,18 +333,22 @@
         } else if (def >= 2.4 && since >= 4) {
           // (a step a catch high, or a kick; where the hill has got far ahead, a headwall to climb by the hands)
           y = snapH(y + (def >= 3.4 && r.chance(kickP) ? Math.min(def, 3.75) : Math.min(def, 3)));
-          since = 0; level(4);
+          since = 0; level(4 + (O.wander && def < 5 ? 2 * r.int(0, 3) : 0));
         } else if (def < -1) { y = snapH(y + Math.max(def, -3)); since = 0; level(4);
         } else if (ramp && def > 0.5) { y += 0.25; level(1); }
         else level(2);
       }
+      // (the head of the cleft comes out within a catch of the ground beyond it: where it has not, the last of its floor is stepped up)
+      for (let need = rim[N] - floor[N - 1], j = N - 4; need > 2.5 && j > N - 80; j -= 4, need -= 3) for (let k = j; k < N + 40; k++) floor[k] += 3;
+      // (O.wander: away from the pits the cleft is as narrow as three metres and as wide as its full width, never long the same)
+      if (O.wander) for (let j = 0; j < N + 40; j++) if (half[j] === HW) half[j] = Math.max(1.5, Math.round((1.5 + (HW - 1.5) * (0.5 + 0.5 * this.M.n2(j / 37 + 7.7, 3.3 + (this.seed % 97))) + 0.6 * this.M.n2(j / 5 + 1.1, 9.9)) * 2) / 2);
       return (this._cl = { ax, sa, c, q0, N, floor, half, pit, pits, heads, HW });
     }
     cleftG(x, z, out) {
       const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, l = Math.abs((L.ax ? x : z) + 0.001 - L.c);
       if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return out;
       const i = Math.floor(t * 2), hw = L.half[i];
-      if (l < hw) { if (L.floor[i] < out[0] || hw < L.HW) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = L.pit[i] ? 0 : 1; out[BLK] = 0; } }
+      if (l < hw) { if (L.floor[i] < out[0] || hw < L.HW) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = L.pit[i] && !this.W.cleft.paint ? 0 : 1; out[BLK] = 0; } }
       else if (l < hw + 1 || hw < L.HW) { out[0] = qy(out[0]); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; }
       return out;
     }
@@ -720,10 +733,12 @@
     // where to say how the crossings in a rectangle are crossed: on the run up beside the first fin
     hintsIn(x0, z0, x1, z1) {
       if (!this.fieldsReady) return [];
+      // (and before every pit of a cleft: run on, along the wall)
+      const pits = this.W.cleft ? this.cleftPits().map((p) => ({ x: p.from[0] - p.dir[0] * 4, z: p.from[1] - p.dir[1] * 4, y: p.y + 1, r: 3.5, id: 'wallrun' })) : [];
       return this.crossingsIn(x0 - 12, z0 - 12, x1 + 12, z1 + 12).map((C) => {
         const q = C.qN - 3.5, p = C.pA + FD / 2;
         return { x: C.ax ? p * C.sg : q * C.sa, z: C.ax ? q * C.sa : p * C.sg, y: C.rim + 1, r: 3.5, id: C.single ? 'wallrun' : 'walljump' };
-      }).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
+      }).concat(pits).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
     }
 
     // W.breaks: what the cliffs are. null: a climb everywhere (the Fells). Or { every, wide, jit, top, tiers, v, bay }:

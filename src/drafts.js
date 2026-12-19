@@ -448,7 +448,7 @@
       peak: 215, rad: 400, reach: 1300, shoulder: 0, fields: [null, null, null, null, null],
       plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(860, 730, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
       bearing: (T, a0, tries) => quarter(T) + Math.floor(tries / 12) * (Math.PI / 2),
-      cleft: { wide: 5, slot: 1.5, deep: 9, pitP: 0.6, short: 14, heads: 0 },
+      cleft: { wide: 7, slot: 1.5, deep: 9, pitP: 0.6, short: 14, heads: 0, pit: 14, wander: true, paint: ['choir', 'galleries'] },
       // (no waymark stands in the cleft or on its brink)
       markOk: (T, x, z) => Math.abs(Math.round(quarter(T) / (Math.PI / 2)) % 2 ? x - T.summit.x : z - T.summit.z) > 9,
       // (the hill outside is blank cliff with no break in it: the cleft is the way)
