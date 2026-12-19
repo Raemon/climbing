@@ -176,7 +176,8 @@
       this.layFields();
     }
     // (the fields, and the land of the other stretches where this world has its own rock)
-    layFields() { this.fields = true; if (this.ownRock) this.fellLand = new PA.FellLand(this); }
+    // (a world with a cleft has no courses: one laid in the cleft would stop it up)
+    layFields() { this.fields = true; if (this.W.cleft) this.courses = false; if (this.ownRock) this.fellLand = new PA.FellLand(this); }
 
     // The waymarks, as on the mountain, but in the Vents only where no fissure is within three metres (a tree and the
     // camp at its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
@@ -300,9 +301,9 @@
       const level = (n) => { for (let k = 0; k < n && i < N + 40; k++, i++) floor[i] = y; since += n; };
       while (i < N) {
         const def = target(i + 6) - y;
-        if (i % 80 < 2) ramp = r.chance(0.5);
+        if (i % 80 < 2) ramp = r.chance(0.5) && !!O.ramps;
         // a pit: six metres of level floor in the slot, the pit, three metres beyond; where the walls stand four metres or more over it all
-        const first = !pits.length, len = first ? 10 : 11 + r.int(0, 1), dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), span = 12 + len + 6;
+        const first = !pits.length, len = 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), span = 12 + len + 6;
         let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
         for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
         if (room && (first || r.chance(O.pitP))) {
