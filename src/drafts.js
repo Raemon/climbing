@@ -304,9 +304,9 @@
   draft({
     id: 'caldera', name: 'The Caldera',
     premise: 'A ring and a cone.',
-    form: ['caldera', { ring: 340, inner: 70, outer: 190, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 200 }], farHalf: 760,
-    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.115, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
-    W: { peak: 110, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, LOW, { riser: [5, 7] }] },
+    form: ['caldera', { ring: 400, inner: 70, outer: 170, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 200 }], farHalf: 800,
+    tiers: [[0, 'cistern'], [0.05, 'galleries'], [0.125, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
+    W: { peak: 112, reach: 900, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'pillars', 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, LOW, { riser: [5, 7] }] },
   });
   }
   // ---------------------------------------------------------------- steps
@@ -314,13 +314,15 @@
   draft({
     id: 'steps', name: 'The Steps',
     premise: 'Three great steps.',
-    profile: ['steps', { n: 4, rise: 0.45, wall: 0.85, dome: 0.4 }], farHalf: 700,
+    profile: ['steps', { n: 4, rise: 0.45, wall: 0.88, dome: 0.4 }], farHalf: 880,
     tiers: [[0, 'cistern'], [0.21, 'galleries'], [0.505, 'foundry'], [0.8, 'choir'], [0.94, 'crown']],
-    W: { peak: 88, rad: 560, shoulder: 0, whole: true, dip: 0, fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, null, RIFT, null, null] },
+    W: { peak: 88, rad: 700, reach: 1000, shoulder: 0, whole: true, dip: 0, fields: [null, 'pillars', 'vents', 'pillars', null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, null, RIFT, null, null] },
   });
   }
   // ---------------------------------------------------------------- gorge
   {
+  // (a stream bed: short level reaches, a catch up between each two)
+  const POOLS = { band: [3.2, 4.6], tall: [4.6, 6], riser: [2.1, 2.9] };
   // (where the gorge lies: its middle line at u along the island's way; and the island's plan is laid over ground
   // that is warped (terrain_c.js base), so a place on the plan is found on the ground by undoing that)
   const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 560, head: 0.5, w: 14, lean: 22, flare: 40, wind: 24, wave: 80 };
@@ -331,7 +333,7 @@
     id: 'gorge', name: 'The Gorge',
     premise: 'A tableland cut by a gorge.',
     profile: ['gorge', GORGE], farHalf: 800,
-    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'aviary'], [0.45, 'choir'], [0.8, 'crown']],
+    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'foundry'], [0.45, 'choir'], [0.8, 'crown']],
     W: { peak: 125, rad: 620, reach: 1000, shoulder: 0, whole: true, dip: 0,
       // the climb starts in the gorge's mouth, and the marks stand on its floor or above its head
       bearing: (T, a0, tries) => {
@@ -341,7 +343,7 @@
         return Math.atan2(p[1] - T.summit.z, p[0] - T.summit.x) + (a0 / TAU - 0.5) * 0.004 * tries;
       },
       markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
-      fields: [null, 'pillars', null, null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }) },
+      fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
