@@ -1,0 +1,47 @@
+{
+ "world": "horn",
+ "seed": 1,
+ "summit": 223.8,
+ "length": 591,
+ "marks": 5,
+ "cliffs": 35,
+ "climbed": 272,
+ "stretches": {
+  "f_skerries": 92,
+  "f_rift": 103.5,
+  "f_causeway": 141.5,
+  "f_slabs": 174,
+  "f_blocks": 71.5,
+  "f_summit": 8
+ },
+ "way": {
+  "cautious": {
+   "seconds": 258,
+   "deadly": 0
+  },
+  "baitOnLine": 11,
+  "baitNear": 8,
+  "reached": true,
+  "seconds": 258,
+  "metres": 762,
+  "by": {
+   "walk": 86,
+   "step": 3,
+   "jump": 34,
+   "kick": 31,
+   "catch": 7,
+   "wallrun": 2,
+   "climb": 91,
+   "vault": 6
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 11,
+  "deadly": 0,
+  "longest": "21 s of climb",
+  "stops": null,
+  "ms": 58547
+ }
+}

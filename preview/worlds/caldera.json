@@ -1,0 +1,49 @@
+{
+ "world": "caldera",
+ "seed": 2,
+ "summit": 104.1,
+ "length": 773,
+ "marks": 4,
+ "cliffs": 42,
+ "climbed": 851,
+ "stretches": {
+  "f_skerries": 47.5,
+  "f_causeway": 37,
+  "f_rift": 413,
+  "f_slabs": 183.5,
+  "f_blocks": 69.5,
+  "f_summit": 22.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 281,
+   "deadly": 0
+  },
+  "baitOnLine": 50,
+  "baitNear": 92,
+  "reached": true,
+  "seconds": 277,
+  "metres": 951,
+  "by": {
+   "walk": 102,
+   "climb": 118,
+   "jump": 40,
+   "wallrun": 7,
+   "vault": 1,
+   "drop": 3,
+   "step": 3,
+   "catch": 2,
+   "kick": 3
+  },
+  "forced": [
+   "walk",
+   "jump",
+   "climb"
+  ],
+  "bait": 50,
+  "deadly": 1,
+  "longest": "24 s of climb",
+  "stops": null,
+  "ms": 70951
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "world": "dykes",
+ "seed": 3,
+ "summit": 152.1,
+ "length": 628,
+ "marks": 4,
+ "cliffs": 33,
+ "climbed": 374,
+ "stretches": {
+  "f_skerries": 24.5,
+  "f_clints": 257.5,
+  "f_causeway": 178,
+  "f_slabs": 67.5,
+  "f_blocks": 67,
+  "f_summit": 33
+ },
+ "way": {
+  "cautious": {
+   "seconds": 236,
+   "deadly": 0
+  },
+  "baitOnLine": 23,
+  "baitNear": 32,
+  "reached": true,
+  "seconds": 225,
+  "metres": 852,
+  "by": {
+   "walk": 99,
+   "climb": 81,
+   "jump": 10,
+   "wallrun": 20,
+   "catch": 4,
+   "kick": 6,
+   "step": 3,
+   "crawl": 3
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 23,
+  "deadly": 4,
+  "longest": "27 s of climb",
+  "stops": null,
+  "ms": 69949
+ }
+}

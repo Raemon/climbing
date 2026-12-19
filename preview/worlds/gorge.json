@@ -1,0 +1,47 @@
+{
+ "world": "gorge",
+ "seed": 2,
+ "summit": 122.7,
+ "length": 651,
+ "marks": 3,
+ "cliffs": 14,
+ "climbed": 299,
+ "stretches": {
+  "f_skerries": 94.5,
+  "f_causeway": 42,
+  "f_rift": 89,
+  "f_clints": 301,
+  "f_blocks": 84.5,
+  "f_summit": 39.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 228,
+   "deadly": 0
+  },
+  "baitOnLine": 19,
+  "baitNear": 34,
+  "reached": true,
+  "seconds": 227,
+  "metres": 769,
+  "by": {
+   "walk": 95,
+   "crawl": 1,
+   "climb": 99,
+   "jump": 11,
+   "step": 8,
+   "wallrun": 4,
+   "catch": 4,
+   "vault": 5
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 19,
+  "deadly": 3,
+  "longest": "27 s of climb",
+  "stops": null,
+  "ms": 74137
+ }
+}

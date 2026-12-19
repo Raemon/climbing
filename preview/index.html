@@ -18250,12 +18250,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         out[LAID] = 1;
       } else {
         // (by the distances measured down and up the bench: the band coordinate alone is no measure of metres)
+        if (this.W.ventsGrid) return this.gridVents(x, z, out);
         const f = U - Math.floor(U);
         const VL = this.W.vlip;
         if (f / out[6] < VL && (1 - f) / out[6] < VL) return out;
         const d = this.benchAt(x, z, out), u = d[0] - VL;
         if (u < 0) return out;
         const w = this.ventWidth(x, z), per = this.W.dykePer, k = Math.floor(u / per), a = u - k * per;
+        // (W.tbGaps: the fissures are not whole rings but arcs that start and stop, each ring its own; whole within forty-five
+        // metres of the way up, so it is still crossed and not walked round)
+        if (this.W.tbGaps !== null && this.fieldsReady && this.M.n2(x / 55 + k * 13.7 + 3.1, z / 55 - k * 7.3) - (1 - smoothstep(45, 80, this.offRoute(x, z))) > this.W.tbGaps) return out;
         const ux = out[UDIR], uz = out[UDIR + 1], g2 = this._fg || (this._fg = new Float64Array(this._g.length));
         // (the fissure k is cut only where there is room for it and a ledge VFOOT wide past it, before the riser
         // above: judged at its near side, so that where the bench narrows it ends square, all its width at once)
@@ -18281,6 +18285,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           out[1] += ds * ux; out[2] += ds * uz;
         }
       }
+      return out;
+    }
+    // (W.ventsGrid: the fissures laid by plain distance along the way of the grid nearest the climb, not by the bench:
+    // on a level bench the distance up the bench is no measure at all, and the fissures came out broken. Each runs
+    // straight across the climb, wandering a little, whole from side to side of the field, through the risers too.)
+    ventAxis() { if (!this._va) { const dx = this.summit.x - this.start.x, dz = this.summit.z - this.start.z; this._va = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; } return this._va; }
+    ventU(x, z) { const A = this.ventAxis(); return (x - this.start.x) * A[0] + (z - this.start.z) * A[1] + 4 * this.M.n2(x / 70 + 3.3, z / 70 - 1.1); }
+    gridVents(x, z, out) {
+      const A = this.ventAxis(), per = this.W.dykePer, w = this.ventWidth(x, z), u = this.ventU(x, z), a = u - Math.floor(u / per) * per;
+      const g2 = this._fg || (this._fg = new Float64Array(this._g.length));
+      const near = () => super.heightG(x - A[0] * (a + 0.5), z - A[1] * (a + 0.5), g2)[0];
+      if (a < w) { out[0] = near() - VDEEP; out[1] = out[2] = 0; out[LAID] = 1; return out; }
+      const r0 = a - w;
+      if (r0 >= VRAMP) return out;
+      const nr = near(), nf = super.heightG(x - A[0] * r0, z - A[1] * r0, g2)[0], dn = Math.max(0, nf - nr - 1.5), q = r0 / VRAMP;
+      if (dn > 0) { out[0] -= dn * (1 - q * q * (3 - 2 * q)); const ds = (dn * 6 * q * (1 - q)) / VRAMP; out[1] += ds * A[0]; out[2] += ds * A[1]; }
       return out;
     }
     // How far (x, z) is from the lip of the riser below, down the bench, and from the foot of the riser above, up it,
@@ -18368,7 +18388,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (one wall: the foot of it bare rock a body wide, from where the wall begins to the ledge's end: the line to run)
       // (and that line a shelf of the wall's own rock, level, SHELF over the near side: a body on it sees down into the
       // fissure and across to the landing, and is within reach of the wall)
-      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { out[0] = Math.max(out[0], C.shelf - (this.W.dykeShelf && qn < -4 ? 0.5 * Math.ceil(-qn - 4) : 0)); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { if (!this.W.dykeShelf || qn >= -6) out[0] = Math.max(out[0], C.shelf); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
       const y = this.finAt(C, q, p);
       if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single) out[BARE] = DYKE; }
       return out;
@@ -18405,6 +18425,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       let C = M.get(key);
       if (C !== undefined) return C;
       C = this.crossingRaw(i, j);
+      // (W.tbDykes: the share of the crossings more than forty-five metres off the way that stand: fewer than all, so the dykes are not in rows)
+      if (C && !C.way && this.W.tbDykes < 1 && this.offRoute(C.x, C.z) > 45 && PA.hash01(PA.hashInt(i * 7 + 3, j * 13 - 5), this.seed + 0x7bd) > this.W.tbDykes) C = null;
       if (C) {
         // (those where the way goes over come first)
         const pr = (a, b, O) => (O.way ? 2 ** 32 : 0) + PA.hashInt(PA.hashInt(a + 17, b - 31), this.seed + 0x5e5);
@@ -18461,7 +18483,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const inF = this._fk === 'vents' && g[LAID] === 1;
           if (inF && !run) run = [x, z, x, z];
           else if (inF) { run[2] = x; run[3] = z; }
-          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1], n: Math.floor(g[4]) }); run = null; }
+          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2, GA = this.W.ventsGrid ? this.ventAxis() : null; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: GA ? GA[0] : g[UDIR], uz: GA ? GA[1] : g[UDIR + 1], n: Math.floor(g[4]) }); run = null; }
         }
       }
       // (W.dykeLine: the fissures of one bench are crossed on one line of the grid, so that one dyke stands across the
@@ -18482,13 +18504,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (this._fk !== 'vents' || g[5] < 4) return null;
       // to the middle of the nearest fissure, up or down the bench
       const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = this.W.dykePer, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
-      const off = VL + k * per + w / 2 - d[0];
+      // (W.ventsGrid: by the grid's measure, along its way)
+      const GA = this.W.ventsGrid ? this.ventAxis() : null, gu = GA ? this.ventU(x, z) : 0;
+      const off = GA ? Math.round((gu - w / 2) / per) * per + w / 2 - gu : VL + k * per + w / 2 - d[0];
       if (Math.abs(off) > per) return why('off');
-      x += g[UDIR] * off; z += g[UDIR + 1] * off;
+      x += (GA ? GA[0] : g[UDIR]) * off; z += (GA ? GA[1] : g[UDIR + 1]) * off;
       this.fieldG(x, z, g);
       if (this._fk !== 'vents' || g[LAID] !== 1) return why('none');
       // along the way of the grid nearest the way up the bench
-      const ux = g[UDIR], uz = g[UDIR + 1], ax = Math.abs(uz) > Math.abs(ux) ? 1 : 0, sa = Math.sign(ax ? uz : ux);
+      const ux = GA ? GA[0] : g[UDIR], uz = GA ? GA[1] : g[UDIR + 1], ax = Math.abs(uz) > Math.abs(ux) ? 1 : 0, sa = Math.sign(ax ? uz : ux);
       if (Math.max(Math.abs(ux), Math.abs(uz)) < (cos || 0.8)) return why('skew');
       x = Math.round(x * 2) / 2; z = Math.round(z * 2) / 2;
       const at = (s, t) => (ax ? [x + t * sg, z + s * sa] : [x + s * sa, z + t * sg]);
@@ -18708,12 +18732,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
-    dykeLine: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
@@ -19632,21 +19656,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   {
   draft({
     id: 'dykes', name: 'The Dykes', gen: 3,
-    guess: 3, seed: 3, blurb: 'A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.',
+    guess: 4, seed: 3, blurb: 'A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.',
     notes: [
-      'Sea cliffs, then a broad hillside of pale limestone cut by fissures, with a black dyke standing across each bench where the way goes; then columns, slabs and a blockfield to the top.',
-      'A crossing is now: dark steps up along the dyke to a level shelf over the fissure, a 7.5 m gap with turf far below, and a broad block of the same dark rock beyond and lower.',
-      'The jump a body will try, driven over 24 crossings (seeds 1 to 3, tools/survey/jumps.js): off the shelf with W held it gets over 24 of 24 pressed from 1 m early to the very edge, and 23 of 24 pressed 1.5 or 2 m early, the same aimed straight, 10 or 20 degrees toward the wall or away from it. With W let go at the jump none gets over. No fall kills (the deepest 8.5 m). A jump out on the turf away from the dyke falls in.',
-      'Cold readers shown only the eye frames: before, none chose the wall-run; now one in three chooses it first and the other two second, all about 35% sure. None says plainly that there is a gap; the stepped shelf reads as stairs to climb, and the small holds on the dyke read as a climb.',
-      'Still wrong, and the main thing: wall-running is 3 to 4% of the way and costs little to avoid. On the broad upper benches the fissures come out narrow and broken (the bench is too level for the measure they are laid by), so the way hops them, a dozen jumps in a row. A steeper hillside makes them whole but left seed 3 with a fissure and no crossing.',
-      'The fastest way is 217 to 258 s, short of 280; climbing 41 to 51%; the steps of the shelf look built. By the board it passes only the summit, the spells, the count of its move and the first third; its mix of moves is 7 apart from the Fells (the same world with another outline). Ten iterations.',
+      'Sea cliffs, then a broad hillside of pale limestone cut by fissures that run straight across the climb, with a black dyke standing across each where the way goes; then columns, slabs and a blockfield to the top.',
+      'A crossing: a level shelf of dark rock along the dyke, a 7.5 m gap with turf far below, and a broad block of the same rock beyond and lower. The fissures are now laid by the grid (ventsGrid), since on level benches the old measure broke them into hops.',
+      'The move a body will try, driven with the physics: off the shelf with W held, a jump pressed anywhere from 2 m early to the edge, straight or 10 or 20 degrees either way, gets over 16 of 16 (seeds 1 and 3); running on with no jump at all 16 of 16; a jump out on the turf away from the dyke 0 of 16; with W let go at the jump none (measured before the last change: 0 of 24). No fall kills (deepest 7.8 m).',
+      'Cold readers shown only the eye frames still do not name the wall-run first: the last three all said run forward and climb the steps beyond, two with the wall-run second. They see the drop now; the small holds on the dyke still read as a climb. Running forward is what gets over.',
+      'The fastest way: 239, 218, 225 s on seeds 1 to 3, short of 280; climbing 38, 46, 36%; wall-running 5, 5, 9% (it was 2 to 4%). By the board the wall-run costs 33 s to avoid on seed 3; on seeds 1 and 2 it is not forced.',
+      'Still wrong: no crossing is yet certain on every fissure of the way; a body a stride out from the wall on the shelf does not take the run; the shelf is a block got onto by a catch; the pit beside a crossing is squared; a fissure can be walked round where it meets a riser.',
+      'Thirteen iterations.',
     ],
     premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
     tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.47, 'galleries', 'foundry'], [0.62, 'glass'], [0.8, 'crown']],
     // (sea cliffs, then a broad hillside of limestone rising gently inland: the dyke country; then the hill proper.
     // The climb starts along a way of the grid, since the dykes stand along it.)
     W: {
-      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true,
+      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
       profile: (b) => (b < 0.07 ? 0.13 * Math.pow(b / 0.07, 0.9) : b < 0.5 ? 0.13 + 0.33 * ((b - 0.07) / 0.43) : 0.46 + 0.54 * Math.pow((b - 0.5) / 0.5, 1.15)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
     }, farHalf: 680,
@@ -19668,9 +19693,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       "Seeds 1 to 3: 243, 236 and 226 s. Climbing 20, 31, 15%; jumps to a lip 13, 12, 23%; kicks 7, 14, 16%; catches 8, 9, 6%; walking 44, 29, 36%. No deadly miss on any seed. Before: 57% climbing, no kicks.",
       "The benches now carry land (columns, limestone pavement, blocks at the top) because this world lets it come nearer the risers; but many benches, most of all on the slabs, are still bare grass and a plain run.",
       "The mix swings from seed to seed: no seed has all four of climb, jump, kick and catch at 8%, each misses one by a point or two. It is 230 to 245 s, not 280.",
-      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. A cold read failed: two fresh readers shown frames six metres before two catches, two kicks and two cliffs (seed 2) chose the kick for neither kick (they said climb, jump, catch), the catch for one catch of two, and climb for one cliff of two. The steps behind a wall stack up into one tall face and nothing gives its height.",
+      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. Two cold reads failed. Fresh readers shown frames six metres before a move (seed 2): with catches, kicks and 8 m cliffs, no kick wall was read as a kick (0 of 4), catches 2 of 4, cliffs 2 of 4. A second try with catch-high steps only, sloping grass benches and 9 m cliffs was worse (catches 2 of 9, cliffs 5 of 9) and was put back. Readers say nothing gives scale and the top edge is not seen; the steps behind a wall stack into one tall face.",
       "Wrong: bait on the line (11, 3 and 6 places), mostly gaps among the columns and blocks; courses still cut squared pits into it here and there; nothing asks for a wall run.",
-      "Eleven iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
+      "Twelve iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
     ],
     tiers: [[0, 'cistern'], [0.12, 'galleries', 'aviary'], [0.3, 'choir', 'foundry'], [0.52, 'glass'], [0.74, 'crown']],
     W: { peak: 232, rad: 520, fields: [null, 'pillars', null, null, null], landRoom: [1.5, 2.25], crevasses: false, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
@@ -19723,17 +19748,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
   {
   draft({
-    id: 'table', name: 'The Table', gen: 3, seed: 3, guess: 5,
+    id: 'table', name: 'The Table', gen: 4, seed: 3, guess: 6,
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
     notes: [
-      'A mesa in two acts: 140 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
-      'The table works best: four belts of fissures in plain arcs, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; ten to twenty wall-runs, the first over a drop that does not kill.',
-      'Seeds 1 to 3 reach the top in 273, 295 and 281 s (4 to 6 in 303, 311 and 287), climbing 36 to 45%, wall-runs 6 to 10%, no deadly miss; only seed 1 has four kinds of move at 8% or more.',
-      'The margin is thin: with fissures 8.5 m wide and not 7.75, seeds 5 and 6 stopped at one with no dyke in reach.',
-      'Wrong to the eye: from above the table is rings of straight trenches with walls in rows across them, which looks dug and built, and the rings make the island a target.',
-      'Wrong in play: the wall is still climbs and short pulls on ledges too narrow to move along, and it is most of the first two minutes.',
-      'Fifteen iterations; five new sheet options, each off by default (calm, dip, markWide, allRound, landFull), and a rounder plan and an even-sloped profile.',
+      'A mesa in two acts: 150 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
+      'The table works best: four belts of fissures, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; twelve to sixteen wall-runs, forced on seeds 2 and 3 and 54 s to avoid on seed 1, a miss falling six or seven metres.',
+      'Off the way the fissures are now arcs that start and stop and only a fifth of the dykes stand, so from above it reads more as limestone country; within 45 m of the way they are still whole, evenly spaced and square.',
+      'The first two tiers of the wall are catch-high steps on broader ledges, with one cliff each, and the rim cliff is the long pull; no deadly miss before 44% of the way on seeds 1 to 3.',
+      'By the board, seeds 1 to 3: 268, 279 and 296 s, climbing 38, 36 and 32%; seed 3 passes 8 marks of 10, seeds 1 and 2 are short of half as long again as the Fells (1.27x and 1.41x).',
+      'Still failing on every seed: one to three kinds of move at 8% or more, not four (kicks, jumps and catches sit at 3 to 8%), and 26 to 29 baits on the line, nearly all the fissures themselves with the dyke beside them.',
+      'Nineteen iterations; not done: a cold read of the crossing by fresh readers, an early wall-run on the wall, dykes of differing length. Sheet options added, each off by default: calm, markWide, allRound, landFull, tbGaps, tbDykes.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150 }], profile: ['table2', { rim: 0.24, lift: 0.7 }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
@@ -19741,11 +19766,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     tiers: [[0, 'cistern'], [0.075, 'galleries', 'aviary'], [0.225, 'foundry', 'aviary'], [0.37, 'glass', 'aviary'], [0.53, 'choir', 'aviary'],
       [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
     W: {
-      peak: 200, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries',
+      peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
-      tierBands: [{ cliff: [5, 6], moreP: 0 }, KICKS, { band: [14, 17], tall: [14, 17], cliff: [8.5, 9.4], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
+      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [6, 7], moreP: 1 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [7.5, 8.5], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
         STEP, STEP, STEP, STEP, STEP, STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
     },
   });
@@ -19899,16 +19924,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   'use strict';
   const PA = root.PA;
   const JUDGED = {
-    stair: { move: 'kick', guess: 6, why: 'The most different from the Fells to play: by the measured fastest way it is jumps, kicks off walls and catches, with climbing a seventh of the time (the Fells: three fifths). In the game it reads as a real stepped moor. Still wrong: nearly half the time is plain running between steps, and a wall to catch, a wall to kick up and a wall to climb look alike from below.' },
-    table: { move: 'wallrun', guess: 6, why: 'Two acts: sea cliffs, then a level tableland where what lies ahead is in view. The only draft in which a wall-run is forced. Still wrong: the sea cliffs are mostly hand-climbing, there are gaps on the way that tempt a jump that cannot be made, and the wall-run has not yet passed a reading by someone not told what it is.' },
-    horn: { move: 'kick', guess: 5, why: 'Low steps that steepen to real climbing: a quarter of the way is kicks and jumps. Plays like the Stair with a harder top.' },
-    cirque: { move: 'jump', guess: 5, why: 'The most striking outline: a horseshoe, with the way all round its rim to the high horn. Long. To play it is still mostly climbing and running.' },
-    dykes: { move: 'wallrun', guess: 4, why: 'Made to answer "I kept thinking I was supposed to jump": a dyke across each fissure with a shelf to run. The run works under the game\'s physics, but readers shown the approach and not told what it is did not choose it, and it can be walked round.' },
-    spine: { move: 'jump', guess: 4, why: 'A long ridge climbed end to end. Longer than the Fells; plays much like them.' },
-    caldera: { move: 'jump', guess: 4, why: 'The one way that goes down as well as up: over the rim, across the hollow, up the cone. Many gaps that tempt a jump.' },
-    wall: { move: 'climb', guess: 3, why: 'The climbing world. Two thirds hand-climbing: the ledges-and-breaks idea has not yet changed how the way goes.' },
-    steps: { move: 'jump', guess: 3, why: 'A first draft: three great terraces. Many gaps that tempt a jump.' },
-    gorge: { move: 'jump', guess: 3, why: 'A first draft: the way does not yet go by the gorge.' },
+    table: { move: 'wallrun', guess: 6, why: 'The one to play first. Two acts: five tiers of sea cliff, then half a kilometre of level limestone where what lies ahead is in view. On three seeds the fastest way is 268 to 296 s (the Fells: 171 to 211), climbing a third of it, with twelve to sixteen wall-runs, forced, each over a fall of six or seven metres that does not kill. Bodies driven with the game\'s physics got over eight crossings of eight by running on along the shelf and eight of eight by jumping at its end. Nineteen iterations. Still wrong: near the way the fissures are evenly spaced and square and can look dug; kicks, jumps and catches are each a small share; readers not told what the crossing is still say "jump" first (from the shelf the jump works).' },
+    stair: { move: 'kick', guess: 6, why: 'The most different from the Fells to play: about sixty low steps, and by the measured fastest way it is jumps to a lip, kicks off walls and catches, with climbing 15 to 31% of the time (the Fells: about 55%). In the game it reads as a real stepped moor. Twelve iterations. Still wrong: it is only 1.15 to 1.3 times as long as the Fells; on some seeds nearly half the way is plain running; from below, a wall to catch, a wall to kick up and a wall to climb look alike, and a round spent on that made it worse and was undone.' },
+    cirque: { move: 'jump', guess: 5, why: 'The most striking outline: a horseshoe round a bay, the way all round its rim from the low horn to the high one, the summit in sight over the water from the start. Leaps and catches along the crest; climbing a quarter of the time. Thirteen iterations. Still wrong: nearly half the fastest way is walking, and a leap costs little to avoid.' },
+    horn: { move: 'kick', guess: 5, why: 'Low steps that steepen to real climbing: a quarter of the way is kicks and jumps, and there is no deadly miss on any seed. Plays like the Stair with a harder top.' },
+    dykes: { move: 'wallrun', guess: 4, why: 'Made to answer "I kept thinking I was supposed to jump": a dyke across each fissure, a shelf along it. A jump from the shelf becomes the wall-run and gets over (16 of 16 driven, from two metres early to the edge, twenty degrees either way). But the run is forced on one seed of three, readers not told what it is do not name it first, and by its mix of moves the world is close to the Fells. Thirteen iterations. Its crossing is what the Table uses.' },
+    spine: { move: 'jump', guess: 4, why: 'A long ridge climbed end to end through seven kinds of rock. Longer than the Fells on two seeds of three; to play, much like them.' },
+    caldera: { move: 'jump', guess: 4, why: 'The one way that goes down as well as up: over the rim, across the sunken floor, up the cone; jumping costs over a minute to avoid. Fifty to seventy-five gaps on the way that tempt a jump, far the most of any world.' },
+    wall: { move: 'climb', guess: 3, why: 'The climbing world: a dozen cliffs with holds only in breaks, so the way zigzags from ledge to ledge. Two thirds hand-climbing, about as long as the Fells; the ledges do too little. Its maker says so plainly. Thirteen iterations.' },
+    steps: { move: 'jump', guess: 3, why: 'A first draft: three great walls with broad terraces. Eighty or more gaps on the way that tempt a jump.' },
+    gorge: { move: 'jump', guess: 3, why: 'A first draft: a tableland with one gorge. Climbing and walking, like the Fells.' },
   };
   for (const w of PA.Worlds.list) {
     const J = JUDGED[w.id];
@@ -28286,7 +28311,9 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-a93a0f46f6.bin","seed":1013}};
     let v = null;
     try { v = (JSON.parse(root.localStorage.getItem(VERDICTS)) || {})[id]; } catch (e) { /* none said */ }
     const w = PA.Worlds.get(id);
-    return v && (v.status === 'finished' || v.status === 'draft') ? v.status : w ? w.status : null;
+    // (a world that is gone has no status, whatever was once said of it)
+    if (!w) return null;
+    return v && (v.status === 'finished' || v.status === 'draft') ? v.status : w.status;
   }
   // (what the address asks for: ?world=<id>&seed=<n>&at=<0..1>, a run of that world for trying it, worlds.html)
   function asked() {
@@ -28339,6 +28366,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-a93a0f46f6.bin","seed":1013}};
       this.resize();
       if (this.asked) this.newRun(this.asked.seed, undefined, this.asked.world);
       else if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
+      this.syncWorld();
       this.fadeTo = 0;
       this.frame = this.frame.bind(this);
       // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
@@ -28526,12 +28554,16 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-a93a0f46f6.bin","seed":1013}};
       const wbox = $('worlds'), all = $('all-worlds');
       for (const w of PA.Worlds.list) if (statusOf(w.id) === 'finished') { const b = document.createElement('button'); b.dataset.world = w.id; b.textContent = w.name.replace(/^The /, ''); wbox.insertBefore(b, all); }
       if (all) all.addEventListener('click', (e) => e.stopPropagation());
-      const worlds = [...wbox.querySelectorAll('button')], syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === S.world)); };
+      const worlds = [...wbox.querySelectorAll('button')], syncWorld = (this.syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === (this.run ? this.run.world : S.world))); });
+      // (the button lit is the world behind the title: a kept run's, or one the address asked for, may not be the chosen one)
       for (const b of worlds) b.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (S.world === b.dataset.world && !this.asked) return;
-        this.asked = null; S.world = b.dataset.world; syncWorld(); this.save();
+        if (this.run.world === b.dataset.world && S.world === b.dataset.world && !this.asked) return;
+        // (leaving a run the address asked for: the run kept from another day is offered again, not written over)
+        if (this.asked) { this.asked = null; this.saved = loadRun(); this.syncRuns(); }
+        S.world = b.dataset.world; this.save();
         if (this.state === 'title') this.newRun();
+        syncWorld();
       });
       syncWorld();
       // a run left part way up: go on with it, or start afresh

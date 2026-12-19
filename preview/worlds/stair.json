@@ -1,0 +1,46 @@
+{
+ "world": "stair",
+ "seed": 1,
+ "summit": 263.9,
+ "length": 639,
+ "marks": 5,
+ "cliffs": 28,
+ "climbed": 335,
+ "stretches": {
+  "f_skerries": 30,
+  "f_causeway": 161.5,
+  "f_clints": 161.5,
+  "f_slabs": 122,
+  "f_blocks": 143,
+  "f_summit": 20
+ },
+ "way": {
+  "cautious": {
+   "seconds": 243,
+   "deadly": 0
+  },
+  "baitOnLine": 11,
+  "baitNear": 18,
+  "reached": true,
+  "seconds": 243,
+  "metres": 912,
+  "by": {
+   "walk": 106,
+   "step": 9,
+   "climb": 49,
+   "catch": 20,
+   "jump": 32,
+   "vault": 8,
+   "kick": 18
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 11,
+  "deadly": 0,
+  "longest": "14 s of climb",
+  "stops": null,
+  "ms": 59387
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "world": "table",
+ "seed": 3,
+ "summit": 212.3,
+ "length": 751,
+ "marks": 5,
+ "cliffs": 42,
+ "climbed": 415,
+ "stretches": {
+  "f_skerries": 26.5,
+  "f_causeway": 41.5,
+  "f_rift": 43,
+  "f_slabs": 34.5,
+  "f_clints": 464,
+  "f_blocks": 90,
+  "f_tors": 11.5,
+  "f_summit": 39.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 300,
+   "deadly": 0
+  },
+  "baitOnLine": 26,
+  "baitNear": 28,
+  "reached": true,
+  "seconds": 296,
+  "metres": 1084,
+  "by": {
+   "walk": 104,
+   "kick": 21,
+   "catch": 10,
+   "climb": 95,
+   "step": 7,
+   "jump": 24,
+   "vault": 7,
+   "wallrun": 26,
+   "drop": 2
+  },
+  "forced": [
+   "walk",
+   "climb",
+   "wallrun"
+  ],
+  "bait": 26,
+  "deadly": 1,
+  "longest": "27 s of climb",
+  "stops": null,
+  "ms": 62047
+ }
+}
