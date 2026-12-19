@@ -315,15 +315,18 @@
         const def = target(i + 6) - y;
         if (i % 80 < 2) ramp = r.chance(0.5) && !!O.ramps;
         // a pit: six metres of level floor in the slot, the pit, three metres beyond; where the walls stand four metres or more over it all
-        const first = !pits.length, len = O.pit || 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), lead = first ? 24 : 12, span = lead + len + 6;
+        const first = !pits.length, len = (first && O.pit0) || O.pit || 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), lead = first ? 24 : 12, span = lead + len + 6;
         let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
-        for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
+        // (and where no cliff of the hill crosses the cleft from before the run up to beyond the landing)
+        for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4 || Math.abs(rim[j] - rim[i]) > 3.5) room = false;
         const fifth = Math.min(4, Math.floor((5 * i) / N)), pitP = [0.35, 0.3, 1, 0.6, 1][fifth] * (O.pitP / 0.6), kickP = [0, 0.9, 0.15, 0.8, 0.5][fifth];
         if (room && (first || r.chance(pitP))) {
           const i0 = i;
           level(lead);
           pits.push({ t0: i / 2, t1: (i + len) / 2, y, deep: dp });
           for (let k = 0; k < len; k++, i++) { floor[i] = y - (dp > 3 && k < 4 ? 3 : dp); pit[i] = 1; }
+          // (O.drop: the floor beyond a pit that much lower, so the whole hole and the floor going on are seen from before it)
+          y -= O.drop || 0;
           level(6);
           for (let j = i0 + lead - 14; j < i; j++) half[j] = SL;
           since = 0;
