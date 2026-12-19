@@ -756,7 +756,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to

@@ -111,8 +111,9 @@
     // ------------------------------------------------------------ pieces
     // a patchy amount, 0..1, of something whose patches are about sc metres across (lo, hi: where it starts and is whole)
     patch(x, z, sc, ox, lo, hi) {
-      const N = this.N;
-      return smoothstep(lo, hi, N.n2(x / sc + ox, z / sc - ox * 0.7) + 0.4 * N.n2(x / (sc * 0.31) - ox * 1.3, z / (sc * 0.31) + ox));
+      const N = this.N, v = smoothstep(lo, hi, N.n2(x / sc + ox, z / sc - ox * 0.7) + 0.4 * N.n2(x / (sc * 0.31) - ox * 1.3, z / (sc * 0.31) + ox));
+      // (W.landFull: a world whose land does not come and go, but is everywhere at least this much)
+      return this.T.W.landFull ? Math.max(v, this.T.W.landFull) : v;
     }
     // what make(i, j, u) makes of the cell (i, j) of the grid name (u(n): the cell's n-th draw), kept
     cached(name, i, j, make) {
