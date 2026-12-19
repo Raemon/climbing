@@ -651,6 +651,8 @@
       if (single) sF = sN + TONGUE + gapT;
       const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
       if (far - rim > 4.5 || far - rim < -3) return why('rise');
+      // (one wall: the six metres of its run up lie in the field and level with the near side, or no dyke stands here)
+      if (single) for (let s = sN - 6; s <= sN - 1; s += 1) { const [px, pz] = at(s, 0), h = this.fieldG(px, pz, g)[0]; if (this._fk !== 'vents' || Math.abs(h - rim) > 1.5) return why('runup'); }
       // and a fin's width either side, the fissure there too, and the ribs either side of it (none where the fissure
       // ends within the way over it), all slid up or down the bench as the fissure runs aslant the grid
       const sk = (ax ? ux : uz) * sg / Math.max(Math.abs(ux), Math.abs(uz)), lo = Math.min(rim, far);
