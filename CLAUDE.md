@@ -74,3 +74,14 @@ Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating 
 - Keep the Fells' and the Haar's rock as it is: the fingerprints above must not change.
 - Wall runs only work along faces that lie along the grid (±x or ±z), flat from knee to hip, standing 1.9 m or more over the ground the body left, entered in the air at a run; about 1.6 s, 7 to 11 m. See `src/player.js` `tryWallrun`.
 - A running jump clears about 3.9 m; a lip up to 3.15 m over the feet is caught and pulled over; a kick off a wall reaches a lip 4.0 m up; falls of 9.5 m and over kill.
+
+## The owner's verdicts
+
+The worlds page (`worlds.html`, beside the game) lists every world with its maker's guess, the fastest way and its mix of moves, and lets the owner call each one finished or draft, rate it 1 to 5 and leave a line. That is kept in their browser (`localStorage`, key `onsight/worlds`) and decides at once which worlds their title screen offers. It reaches the repository only when they send it: the page's "Copy verdicts" gives JSON to paste, and "Open a GitHub issue with them" files it. When verdicts arrive, make them permanent: set `status: 'finished'` in the sheet of each world they finished (and give it a `bake` seed if it should open instantly on a first visit), write their rating and line into the sheet's `notes`, and treat every rating of 1 or 2 with a reason as a new thing to look for in every world.
+
+## A round, as it has gone best
+
+- The lead writes or revises the brief, then gives each world (or two) to a cloud worker of its own; a worker's loop is change, `sheet`, read the pictures, judge, again, a dozen times or more, pushing each betterment to its own branch.
+- Every worker merges the lead's branch and checks that the generator loads and the Fells' fingerprints hold BEFORE it pushes; the lead's merge is then a fast one. Two workers must never add a sheet option of the same name: prefix an option with what it is for.
+- The lead measures every world side by side after each merge (`board.js`), looks at the cards and at the real game at a few points of the best ones (`index.html?world=<id>&seed=<n>&at=0.5`), tells each owner where its world stands among the others, and publishes a preview.
+- Every half hour or so a fresh agent is shown the lead's timed log and asked only where time is being lost; and once a round another, shown the goals and the results, is asked whether the whole thing makes sense. Both have been right about things the lead could not see.
