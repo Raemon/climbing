@@ -4,7 +4,7 @@ Only what the owner has said, in their words where it matters. Nothing here is t
 confirmed it. The lead's working marks and tools (the board's numbers, the fifths, the readers' test, the driven
 bodies) are in CLAUDE.md: they are ways of checking, not requirements.
 
-Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 19 Dec, 22:30.
+Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 19 Dec, 22:26.
 
 ## The goal now (22:07)
 
@@ -23,6 +23,11 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 5. **The first couple of zones each force one mechanic, introduced one at a time**; other moves may be optional in a
    zone, but each zone has "one mechanic that you have to do in order to proceed": no way on without it, not merely a
    cost to go round. (22:04) Not yet.
+5a. **The owner's refinement (22:24)**, after reading that the lead had written "forced" as "or costs 30 s or more to
+   avoid" ("this actually is maybe a better rule than mine now that I look at it. But, the way I would conceptualize it
+   is:") '''+Q+''' Not yet. (Which moves count as "each mechanic" has not been settled with the owner; the lead reads it
+   as the moves the game has: climbing by the hands, leaping a gap, the catch or kick to a lip, the wall-run, the
+   two-wall run, crawling; and perhaps the roll.)
 6. **Zones higher and steeper up force mechanics in combination**: "a wall run and then jump to grab a ledge", or "a
    lot of crouching to get through tunnels while interweaving that and climbing, instead of tunnels being a thing you
    briefly crouched through and then don't really engage with". (22:04) Not yet.
