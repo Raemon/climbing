@@ -732,6 +732,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // anything but the player, and the player gets it only by asking twice: a press for a hold looked right at and
     // well past the other hand takes nothing, and a second press for the same hold soon after means it.
     noCross: 0, // how far one hand may go past the other along the wall
+    handGap: 0.28, // how far apart along a rail two hands go, rather than side by side (keep it over 0.24: see findGrip)
     crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
     crossAgain: 1.2, // how soon the second press must come
     misCatch: false, // the misclick catch below (see updateArming): off for now
@@ -2023,6 +2024,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return { L, t, x: L.alongZ ? L.e : t, y: L.y, z: L.alongZ ? t : L.e, nx: L.nx, nz: L.nz, cls: L.cls, two: L.len < 0.09 };
     }
 
+    // which way along edge L is hand h's own side (the right hand's is the body's right): +1 up the edge's axis, -1 down
+    ownWay(h, L) { return h.side * (L.alongZ ? -L.nx : L.nz) > 0 ? 1 : -1; }
+
     feasibleWith(h, x, y, z, nx, nz, other) {
       // can the body sit somewhere that lets both arms reach?
       const o = other.hold;
@@ -2041,6 +2045,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     roomBelow(x, y, z, nx, nz) {
       const ax = x + nx * 0.08, az = z + nz * 0.08, bx = x + nx * 0.3, bz = z + nz * 0.3, lx = nx ? 0 : 0.15, lz = nx ? 0.15 : 0;
       return !this.world.blocked(Math.min(ax, bx) - lx, y - 0.35, Math.min(az, bz) - lz, Math.max(ax, bx) + lx, y - 0.08, Math.max(az, bz) + lz);
+    }
+
+    // a spot on the list of holds just thrown from, for a moment not to be taken again
+    ignored(x, y, z) {
+      for (const g of this.ignore) if (g.until >= this.time && Math.hypot(x - g.x, y - g.y, z - g.z) < (g.r || 0.5)) return true;
+      return false;
     }
 
     // best grip for a hand. aim: weight toward the crosshair. preview: evaluate as if the hand were free.
@@ -2077,6 +2087,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - al * al)) * Math.max(1, tRef / Math.max(al, 0.25));
       };
       let best = null, bestScore = 1e9, bestAng = 9, want = null, wantAng = T.crossSnap;
+      for (let i = this.ignore.length - 1; i >= 0; i--) if (this.ignore[i].until < this.time) this.ignore.splice(i, 1);
       for (const L of Ls) {
         if (L.y > e.y + 1.9 || L.y < e.y - 2.2) continue;
         // closest point on the ledge to the look ray
@@ -2090,6 +2101,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         // prefer the point straight ahead of the shoulder when the look ray is nearly parallel or misses
         let px = L.alongZ ? L.e : lo + t, pz = L.alongZ ? lo + t : L.e;
         const rawX = px, rawZ = pz; // where the eye is pointing on this edge, before the hand's limits move it
+        let tGo = null; // where along it the hand goes, if not there
         // clamp into reach (or two-hand feasibility)
         const sAlong = (L.alongZ ? S.z : S.x) - lo;
         if (og) {
@@ -2112,6 +2124,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (t0 > t1) continue;
           t = clamp(t, t0, t1);
           px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
+          // (with the other hand free, a hand goes to its own side of the spot looked at on a rail, leaving room beside
+          // it for the other: the right hand no nearer the rail's low end than g, the left no nearer its high end; it is
+          // still the spot looked at that is measured from the crosshair)
+          const g = T.handGap, sg = this.ownWay(h, L);
+          if (hi - lo >= g) tGo = clamp(clamp(t + (sg * g) / 2, sg > 0 ? g : 0, sg > 0 ? hi - lo : hi - lo - g), t0, t1);
         }
         // which side of the edge is the body on?
         const side = (S.x - px) * L.nx + (S.z - pz) * L.nz;
@@ -2120,7 +2137,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (grounded && L.y < e.y - 0.32) continue;
         // the body hangs square to what it holds: an edge it would have to turn to (the side of a nub, the wall of a
         // slot, round an arete) needs room for a chest in front of it, and the face the body is on beside a nub has none
-        if ((this.mode === 'hang' ? this.hn.x * L.nx + this.hn.z * L.nz : -(this.fh.x * L.nx + this.fh.z * L.nz)) < 0.35 && !this.roomBelow(px, L.y, pz, L.nx, L.nz)) continue;
+        const squareK = this.mode === 'hang' ? this.hn.x * L.nx + this.hn.z * L.nz : -(this.fh.x * L.nx + this.fh.z * L.nz);
+        if (squareK < 0.35 && !this.roomBelow(px, L.y, pz, L.nx, L.nz)) continue;
         // keep hands apart
         let crossing = false, refused = false;
         if (og) {
@@ -2128,10 +2146,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const sep = Math.hypot(px - o.x, L.y - o.y, pz - o.z);
           // (on a rail the hand goes a shoulder's width along from the other, not right beside it)
           if (sep < 0.16 && L.len < 0.3) continue;
-          if (sep < 0.24 && L.len >= 0.3) {
+          if (sep < 0.24 && L.len >= 0.3) { // (under T.handGap, so a hand put handGap off by findGrip stays put)
             const oa = (L.alongZ ? o.z : o.x) - lo;
-            const sg = h.side * (L.alongZ ? -L.nx : L.nz) > 0 ? 1 : -1; // right hand to the body's right
-            const t2 = clamp(oa + sg * 0.28, 0, hi - lo);
+            const t2 = clamp(oa + this.ownWay(h, L) * T.handGap, 0, hi - lo);
             if (Math.abs(t2 - oa) < 0.15) continue; // no room that side (the end of a rail): never across it instead
             t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
           }
@@ -2146,13 +2163,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         // skip the hold being held (when previewing a move) and freshly thrown-from holds
         if (preview && h.hold && Math.hypot(px - h.hold.x, L.y - h.hold.y, pz - h.hold.z) < 0.2) continue;
-        let ign = false;
-        for (let i = this.ignore.length - 1; i >= 0; i--) {
-          const g = this.ignore[i];
-          if (g.until < this.time) { this.ignore.splice(i, 1); continue; }
-          if (Math.hypot(px - g.x, L.y - g.y, pz - g.z) < (g.r || 0.5)) ign = true;
+        if (this.ignored(px, L.y, pz)) continue;
+        if (tGo !== null) {
+          // (the spot beside it must do as well as the spot looked at, or the hand goes to that one after all)
+          const gx = L.alongZ ? L.e : lo + tGo, gz = L.alongZ ? lo + tGo : L.e;
+          if (this.ignored(gx, L.y, gz) || (squareK < 0.35 && !this.roomBelow(gx, L.y, gz, L.nx, L.nz))) tGo = null;
         }
-        if (ign) continue;
         const moved = Math.abs(px - rawX) + Math.abs(pz - rawZ);
         let ang;
         if (byAngle) {
@@ -2178,7 +2194,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         // (nearest: whatever the hand can get to soonest, wherever the eye is)
         const score = (nearest ? 0 : ang) + (nearest ? 1 : 0.12) * Math.hypot(px - S.x, L.y - S.y, pz - S.z) - L.cls * 0.01;
-        if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + t); bestAng = ang; }
+        if (score < bestScore) { bestScore = score; best = this.makeHold(L, lo + (tGo === null ? t : tGo)); bestAng = ang; }
       }
       // (looked right at, a hold across the other hand is what the press was for: it is refused, not swapped for another
       // further from the crosshair)
@@ -2199,8 +2215,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (L.cls < 2 || L.y < p.y - 0.15 || L.y > p.y + 0.1) continue;
         const dn = L.alongZ ? (p.x - L.e) * L.nx : (p.z - L.e) * L.nz; // negative: on top, behind the edge
         if (dn > 0.3 || dn < -0.85) continue;
-        const rAxis = L.alongZ ? -L.nx : L.nz; // body-right along the ledge axis once facing the wall
-        const lat = (L.alongZ ? p.z : p.x) + h.side * 0.2 * rAxis;
+        const lat = (L.alongZ ? p.z : p.x) + 0.2 * this.ownWay(h, L);
         if (lat < L.lo - 0.05 || lat > L.hi + 0.05) continue;
         const t = clamp(lat, L.lo + 0.05, L.hi - 0.05);
         const px = L.alongZ ? L.e : t, pz = L.alongZ ? t : L.e;
@@ -21023,7 +21038,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     { x: 0.0298, z: -0.082, L: [0.031, 0.019, 0.018], r: 0.0089 },
   ];
   const THUMB = { x: -0.035, y: -0.005, z: -0.026, L: [0.036, 0.028, 0.024], r: 0.0118 };
-  const UPPER = 0.31, FORE = 0.29, SHRUG = 0.1, SKIN = 0xb5805f;
+  const UPPER = 0.31, FORE = 0.29, SKIN = 0xb5805f;
   // finger segments (finger * 3 + segment) taped on the left and on the right hand
   const TAPE = [[3], [6]];
 
@@ -21317,6 +21332,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // wrist bends back, forward and to either side, each only so far (radians). A hand is never drawn outside these.
   const WRIST = { ext: 1.13, flex: 1.1, uln: 0.55, rad: 0.33, sup: 1.5, pro: 1.42, press: 1.3, lift: 1.25 };
   const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2, HEAD_CLEAR = 0.3, ELBOW_UP = 20;
+  // how far out from the middle of the view (as a fraction of the way to its edge) an empty hand is brought to be seen
+  const PEEK = 0.9;
+  // where on the view (+x: the hand's own side, +y: up) such a hand is looked for: low and out on its own side, or below
+  const SIGHT = [[0.5, -0.75], [0.8, -0.8], [0.8, -0.4], [0.8, 0], [0.2, -0.8]];
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
   // how far a shoulder joint moves on the chest: up, down, forward, back, out, in
   const GIRDLE = { up: 0.105, dn: 0.03, fw: 0.09, bk: 0.04, out: 0.04, in: 0.03 };
@@ -21391,7 +21410,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       THREE = root.THREE;
       _a = V(); _b = V(); _c = V(); _d = V(); _e = V(); _e2 = V(); _f = V(); _h = V(); _m = new THREE.Matrix4(); _q = new THREE.Quaternion(); _q2 = new THREE.Quaternion(); _eu = new THREE.Euler();
       _wx = V(); _wy = V(); _wz = V(); _wl = V(); _wn = V(); _wm = new THREE.Matrix4(); _wf = new THREE.Quaternion(); _wq = new THREE.Quaternion(); _wt = new THREE.Quaternion(); _ws = new THREE.Quaternion();
-      this._av = V(); this._asb = V(); this._ae = V(); this._af = V(); this._ac = V(); this._apl = V(); this._apo = V(); this._abs = [];
+      // the camera this frame (and the eye), which an empty hand is kept in sight of; set at the top of update()
+      this.view = { cam: null, eye: null }; this.offWall = { nx: 0, nz: 0, plane: -1e9 };
+      this._pv = V(); this._pq = V(); this._pc = V(); this._pd = V(); this._pm = V(); this._av = V(); this._asb = V(); this._ae = V(); this._af = V(); this._ac = V(); this._apl = V(); this._apo = V(); this._abs = [];
       this.U = U;
       this.mats = {
         skin: skinMaterial(U, 1),
@@ -21630,6 +21651,55 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       if (d2 < R * R) { const k = Math.sqrt(R * R - d2) / fl; tp.x = S.x + rx * lat + fx * k; tp.z = S.z + rz * lat + fz * k; return; }
       tp.x = S.x + rx * lat; tp.z = S.z + rz * lat; tp.y = S.y + Math.sign(dy) * Math.sqrt(Math.max(0, R * R - lat * lat));
     }
+    // an empty hand out of sight is brought just inside the view, low on its own side, where a shoulder can put it
+    // without bringing it up by the head or nearer the rock (nx, nz: the face it keeps off; 0, 0 for none): so a hand
+    // let go of out of sight is seen to be free. Looking up, or away, there is no such place and it stays where it was.
+    inSight(B, S, s, nx, nz, tp) {
+      const cam = this.view.cam;
+      if (!cam) return;
+      const P = cam.position, seen = (x) => {
+        const v = this._pv.copy(x).project(cam);
+        return v.z > -1 && v.z < 1 && Math.abs(v.x) < PEEK && Math.abs(v.y) < PEEK;
+      };
+      if (seen(tp)) return;
+      // Q: a place the hand may be, on a line of sight through the low or outer edge of the view on its side, as near
+      // where it was as that line comes; the nearest of them
+      const hp = B ? B.head.position : this.view.eye, Q = this._pq, C = this._pc, dir = this._pd;
+      let best = Infinity;
+      for (const [x, y] of SIGHT) {
+        dir.set(s * x, y, 0.5).unproject(cam).sub(P).normalize();
+        let d = clamp(C.copy(tp).sub(P).dot(dir), 0.2, 1.2);
+        const dn = dir.x * nx + dir.z * nz;
+        if (dn < -1e-3) d = Math.min(d, ((tp.x - P.x) * nx + (tp.z - P.z) * nz) / dn);
+        C.copy(P).addScaledVector(dir, d);
+        if (d < 0.15 || C.distanceTo(S) > REACH * 0.97 || C.y > hp.y - 0.22 || C.distanceTo(hp) < HEAD_CLEAR) continue;
+        const k = C.distanceTo(tp);
+        if (k < best) { best = k; Q.copy(C); }
+      }
+      if (best === Infinity) return;
+      // and from there back toward where it was, to the edge of the view
+      let lo = 0, hi = 1;
+      const M = this._pm;
+      for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; if (seen(M.copy(tp).lerp(Q, m))) hi = m; else lo = m; }
+      tp.lerp(Q, hi);
+    }
+    // the point P kept between the body and the rock of a wall facing (nx, nz): no nearer the rock than lo along the
+    // normal, and never further out than the chest
+    offFace(S, nx, nz, lo, P) {
+      const sn = S.x * nx + S.z * nz, an = P.x * nx + P.z * nz, hi = sn - 0.14, cn = clamp(an, Math.min(lo, hi), hi) - an;
+      P.x += nx * cn; P.z += nz * cn;
+    }
+    // an empty hand sent for something with nothing there to take: not held out at arm's length but up before the
+    // chest, the elbow bent and the fingers loose, a little toward where you look, as if deciding where to put it.
+    // wall: { nx, nz, plane } of the rock it is kept off (plane: the holds' plane along the normal), or null
+    ready(H, B, S, f, r, s, look, wall, tp, tq) {
+      const sway = Math.sin(this.breath * 1.1 + s * 2);
+      tp.set(S.x + f.x * 0.26 - r.x * s * 0.07 + look.x * 0.08, S.y - 0.14 + look.y * 0.05 + sway * 0.008, S.z + f.z * 0.26 - r.z * s * 0.07 + look.z * 0.08);
+      if (wall) this.offFace(S, wall.nx, wall.nz, wall.plane + 0.07, tp);
+      this.inSight(B, S, s, wall ? wall.nx : 0, wall ? wall.nz : 0, tp);
+      this.raisedQuat(S, tp, f, s, tq);
+      H.aim(POSES.ready, POSES.relaxed, 0.4 + 0.15 * sway);
+    }
     // an empty hand at rest on the wall: by the rock a little below and out from its shoulder, the fingers toward it,
     // ready to go; and every few seconds down behind the hip into the chalk bag on the belt, and back
     rest(H, B, S, s, wnx, wnz, wtx, wtz, plane, time, dt, tp, tq) {
@@ -21644,6 +21714,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.edgeQuat(this.wall, this.leanFor(this.wall, f, 1.0) + 0.15, this.rollFor(this.wall, f), tq);
       _a.set(0, 0, 0.165).applyQuaternion(tq);
       tp.set(ax + _a.x, y + _a.y + Math.sin(this.breath * 1.2 + s) * 0.006, az + _a.z);
+      this.inSight(B, S, s, wnx, wnz, tp);
       // the chalk bag: from a second or two of rest, for two seconds in every six
       const t0 = s > 0 ? 1.9 : 1.2, want = B && H.restT > t0 && (H.restT - t0) % 6 < 2 ? 1 : 0;
       H.chalk = (H.chalk || 0) + (want - (H.chalk || 0)) * (1 - Math.exp(-5 * dt));
@@ -21748,9 +21819,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     }
 
     update(dt, c) {
-      // c: { player, eye:Vector3, yaw, pitch, bodyYaw, alpha, time, fwd:Vector3, visible }
+      // c: { player, eye:Vector3, yaw, pitch, bodyYaw, alpha, time, fwd:Vector3, visible, cam (the camera, if any) }
       const pl = c.player, time = c.time;
-      this.w = pl.world;
+      this.w = pl.world; this.view.cam = c.cam || null; this.view.eye = c.eye;
       this.root.visible = c.visible !== false;
       const cy = Math.cos(c.bodyYaw), sy = Math.sin(c.bodyYaw);
       const cyl = Math.cos(c.yaw), syl = Math.sin(c.yaw);
@@ -21917,21 +21988,21 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             let t = pl.world.raycast(ao.x, ao.y, ao.z, Lk.x * 6, Lk.y * 6, Lk.z * 6);
             // (looking past the rock, or far off: out ahead of the shoulder, the way you look)
             const far = !(t <= 1) || (ao.x + Lk.x * 6 * t - S.x) * (ao.x + Lk.x * 6 * t - S.x) + (ao.y + Lk.y * 6 * t - S.y) * (ao.y + Lk.y * 6 * t - S.y) + (ao.z + Lk.z * 6 * t - S.z) * (ao.z + Lk.z * 6 * t - S.z) > 1.4 * 1.4;
-            let ax, ay, az;
-            if (far) { ax = S.x + Lk.x * 0.55; ay = S.y + SHRUG + Lk.y * 0.55; az = S.z + Lk.z * 0.55; }
-            else { ax = ao.x + Lk.x * 6 * t; ay = ao.y + Lk.y * 6 * t; az = ao.z + Lk.z * 6 * t; }
-            // between the body and the rock: off the face, never further out than the chest
-            const sn = S.x * wnx + S.z * wnz, an = ax * wnx + az * wnz, hi = sn - 0.14, lo = far && plane > -1e8 ? Math.min(plane + 0.07, hi) : Math.min(an + 0.055, hi);
-            const cn = clamp(an, lo, hi) - an; ax += wnx * cn; az += wnz * cn;
-            this.wall.x = ax; this.wall.y = ay; this.wall.z = az; this.wall.nx = wnx; this.wall.nz = wnz;
-            const f = this.comes(H, this.wall, S), lean = this.leanFor(this.wall, f, 1.0), roll = this.rollFor(this.wall, f);
-            this.edgeQuat(this.wall, lean - 0.12, roll, tq);
-            // the wrist a hand's length short of the spot, so the fingers come to it, patting the rock for a hold
-            _a.set(0, 0, 0.165).applyQuaternion(tq);
-            tp.set(ax + _a.x, ay + _a.y, az + _a.z);
-            const dl = 0.035 * Math.sin(time * 3.1 + s * 2), dn = -0.03 * Math.max(0, Math.sin(time * 6.2 + s));
-            tp.x += wtx * dl + wnx * dn; tp.z += wtz * dl + wnz * dn; tp.y += 0.025 * Math.sin(time * 4.3 + s);
-            H.aim(POSES.reach); om = 24; qRate = 13; carry = far ? 1 : 0;
+            if (far) { const ow = this.offWall; ow.nx = wnx; ow.nz = wnz; ow.plane = plane; this.ready(H, B, S, bf, br, s, Lk, ow, tp, tq); om = 16; carry = 1; }
+            else {
+              const W = this.wall;
+              W.x = ao.x + Lk.x * 6 * t; W.y = ao.y + Lk.y * 6 * t; W.z = ao.z + Lk.z * 6 * t; W.nx = wnx; W.nz = wnz;
+              this.offFace(S, wnx, wnz, W.x * wnx + W.z * wnz + 0.055, W);
+              const ax = W.x, ay = W.y, az = W.z;
+              const f = this.comes(H, this.wall, S), lean = this.leanFor(this.wall, f, 1.0), roll = this.rollFor(this.wall, f);
+              this.edgeQuat(this.wall, lean - 0.12, roll, tq);
+              // the wrist a hand's length short of the spot, so the fingers come to it, patting the rock for a hold
+              _a.set(0, 0, 0.165).applyQuaternion(tq);
+              tp.set(ax + _a.x, ay + _a.y, az + _a.z);
+              const dl = 0.035 * Math.sin(time * 3.1 + s * 2), dn = -0.03 * Math.max(0, Math.sin(time * 6.2 + s));
+              tp.x += wtx * dl + wnx * dn; tp.z += wtz * dl + wnz * dn; tp.y += 0.025 * Math.sin(time * 4.3 + s);
+              H.aim(POSES.reach); om = 24; qRate = 13; carry = 0;
+            }
             // it never crosses the hand that holds on, and keeps near its own side of the body
             const oh = pl.hands[1 - i];
             if (oh.state !== 'free' && oh.hold) {
@@ -21943,11 +22014,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             this.clearHead(B, c.eye, S, s, br.x, br.z, tp);
           }
         } else if (h.armed && pl.mode !== 'dead') {
-          // asked to take something: the arm goes out to where you look
+          // asked to take something with nothing there: ready before the chest
           life = 0.6;
-          tp.copy(S).addScaledVector(c.fwd, 0.5); tp.y += 0.06;
-          this.raisedQuat(S, tp, bf, s, tq);
-          H.aim(POSES.ready, POSES.reach, 0.3); om = 24;
+          this.ready(H, B, S, bf, br, s, c.fwd, null, tp, tq); om = 16;
         } else if (pl.mode === 'wallrun') {
           view(s * 0.42, -0.28, -0.3); baseQuat(-s * 0.9, 0.5, s * 0.3); H.aim(POSES.open); om = 16;
         } else if (grounded) {
@@ -25775,7 +25844,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
 
       // the climber: the body first, then the arms from its shoulders
       const hc = { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible,
-        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body, feel: s.feel };
+        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body, feel: s.feel, cam: this.camera };
       this.body.update(dt, hc);
       this.hands.update(dt, hc);
 
