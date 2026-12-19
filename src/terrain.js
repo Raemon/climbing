@@ -708,6 +708,7 @@
       // the shape of the cliffs (SHAPES): lean, roughness, blocks, flutes, and how uneven the ground is
       const SL = new Float32Array(GG), SR = new Float32Array(GG), SJ = new Float32Array(GG), SF = new Float32Array(GG), SB = new Float32Array(GG);
       const HC = new Float32Array(GG); // the height with no crevasse cut in it
+      const BL = this.W && this.W.bluntTops ? new Float32Array(GG).fill(NaN) : null; // (bluntTops: what a pointed top is taken down to)
       const LD = new Uint8Array(GG); // where the top of the rock was laid exactly (1), or narrow tops kept (2)
       const BR = new Float32Array(GG); // how much of the top is bare rock, by what is laid there
       // which of the world's stretches each column is painted as, one more than its place in the palette (0: by its height)
@@ -732,6 +733,32 @@
           const f = UU[g] - Math.floor(UU[g]);
           HC[g] = H0[g] - DR[g] * f;
           H[g] = HC[g] - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
+        }
+      }
+      // (bluntTops: no pointed tops. A column of ground standing a metre or more over the columns on both sides of it,
+      // along x or along z, with nothing standing over it beside it, is under a metre across: it is taken down to the
+      // higher of those two. The thin shelf against a wall is left: the wall stands over it.)
+      if (this.W && this.W.bluntTops) {
+        const q = (v) => Math.floor(v / YL + 1e-6) * YL;
+        // (all of a crossing's ground is left as it was laid, and two metres round it: its fins, shelf, lips and landing)
+        const keep = new Uint8Array(GG);
+        for (const C of this.crossingsIn ? this.crossingsIn(gx0 - 3, gz0 - 3, gx0 + GN * XZ + 3, gz0 + GN * XZ + 3) : []) {
+          const b = C.box, i0 = Math.max(0, Math.floor((b.x0 - 2 - gx0) / XZ)), i1 = Math.min(GN - 1, Math.ceil((b.x1 + 2 - gx0) / XZ)), j0 = Math.max(0, Math.floor((b.z0 - 2 - gz0) / XZ)), j1 = Math.min(GN - 1, Math.ceil((b.z1 + 2 - gz0) / XZ));
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) keep[j * GN + i] = 1;
+        }
+        for (let pass = 0; pass < 3; pass++) {
+          let cut = 0;
+          for (let j = 1 + pass; j < GN - 1 - pass; j++) for (let i = 1 + pass; i < GN - 1 - pass; i++) {
+            if (keep[j * GN + i]) continue;
+            const g = j * GN + i, y = q(H[g]), a = q(H[g - 1]), b = q(H[g + 1]), c = q(H[g - GN]), d = q(H[g + GN]);
+            if (a > y + YL || b > y + YL || c > y + YL || d > y + YL) continue;
+            const sx = a <= y - 1 && b <= y - 1, sz = c <= y - 1 && d <= y - 1;
+            if (!sx && !sz) continue;
+            const to = sx && sz ? Math.max(a, b, c, d) : sx ? Math.max(a, b) : Math.max(c, d);
+            BL[g] = to; cut++;
+          }
+          if (!cut) break;
+          for (let g = 0; g < GG; g++) if (BL[g] === BL[g]) { H[g] = BL[g]; if (HC[g] > BL[g]) HC[g] = BL[g]; BL[g] = NaN; }
         }
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);

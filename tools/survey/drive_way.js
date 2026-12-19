@@ -17,7 +17,7 @@ function driveWay(world, seed, file) {
     for (const C of X) { const d = Math.hypot(C.x - mx, C.z - mz); if (d < bd) { bd = d; best = C; } }
     if (best) { if (!on.has(best)) on.set(best, l.at); } else on.set({ none: true, x: mx, z: mz }, l.at);
   }
-  const out = { world, seed, wallruns: route.legs.filter((l) => l.kind === 'wallrun').length, crossings: 0, noCrossing: 0, ways: { 'run on': 0, 'jump at the end': 0, 'jump early': 0, 'stop at the lip, then jump from a stand': 0, 'W held without Shift': 0 }, failed: [] };
+  const out = { world, seed, wallruns: route.legs.filter((l) => l.kind === 'wallrun').length, crossings: 0, noCrossing: 0, ways: { 'run on': 0, 'jump at the end': 0, 'jump early': 0, 'stop at the lip, then jump from a stand': 0, 'W held without Shift': 0 }, jumpAwayFalls: 0, jumpAwayOver: [], failed: [] };
   for (const [C, at] of on) {
     if (C.none) { out.noCrossing++; continue; }
     out.crossings++;
@@ -26,6 +26,7 @@ function driveWay(world, seed, file) {
     const yaw = Math.atan2(-al[0], -al[1]), Gd = (q, p) => R.groundAt(wx(q + 0.01, p + 0.01), wz(q + 0.01, p + 0.01));
     // run up along the line p beside the wall; jump: null, or how far before the shelf's end the jump is pressed
     // mode 'stand': run to the lip, stop half a second, then run and jump from a stand; 'walk': W held without Shift all the way
+    const ac = C.ax ? [C.sg, 0] : [0, C.sg], th = 0.4, yawAway = Math.atan2(-(al[0] * Math.cos(th) + ac[0] * Math.sin(th)), -(al[1] * Math.cos(th) + ac[1] * Math.sin(th)));
     const go = (p, jump, mode) => {
       let qr = null;
       for (let q = C.qN - 4; q < C.qN + 5; q += 0.25) if (Gd(q - 0.25, p) - Gd(q + 0.25, p) > 3) { qr = q; break; }
@@ -39,7 +40,8 @@ function driveWay(world, seed, file) {
       let a0 = -1, s0 = -1, low = 1e9;
       const res = H.run(pl, 7, (t, wn, b) => {
         const q = (C.ax ? b.pos.z : b.pos.x) * C.sa;
-        wn.yaw = yaw; wn.pitch = 0; wn.mz = 1; wn.mx = 0; wn.run = mode !== 'walk'; wn.jump = false;
+        // ('away': from a stride before the shelf's end the body turns away from the wall and jumps: a plain jump, no wall-run)
+        wn.yaw = mode === 'away' && q > qr - 1.3 ? yawAway : yaw; wn.pitch = 0; wn.mz = 1; wn.mx = 0; wn.run = mode !== 'walk'; wn.jump = false;
         low = Math.min(low, b.pos.y);
         if (mode === 'stand') {
           if (s0 < 0 && q > qr - 0.7) s0 = t;
@@ -53,7 +55,8 @@ function driveWay(world, seed, file) {
       const q = (C.ax ? pl.pos.z : pl.pos.x) * C.sa;
       return { over: q > C.qF && pl.pos.y > C.rim - 2.5, fall: +(C.shelf - low).toFixed(1), ev: res.events.map((e) => e.type).filter((e) => e !== 'step').join(',') };
     };
-    const runs = { 'run on': go(C.pA + 0.45, null), 'jump at the end': go(C.pA + 0.45, 0), 'jump early': go(C.pA + 0.45, 1.5), 'stop at the lip, then jump from a stand': go(C.pA + 0.45, null, 'stand'), 'W held without Shift': go(C.pA + 0.45, null, 'walk') };
+    const runs = { 'run on': go(C.pA + 0.45, null), 'jump at the end': go(C.pA + 0.45, 0), 'jump early': go(C.pA + 0.45, 1.5), 'stop at the lip, then jump from a stand': go(C.pA + 0.45, null, 'stand'), 'W held without Shift': go(C.pA + 0.45, null, 'walk') }, away = go(C.pA + 0.45, 0, 'away');
+    if (away && !away.over) out.jumpAwayFalls++; else out.jumpAwayOver.push({ at: [C.x, C.z], second: Math.round(at), ev: away && away.ev });
     for (const k in runs) { if (runs[k].over) out.ways[k]++; else out.failed.push({ way: k, at: [C.x, C.z], second: Math.round(at), gap: +(C.qF - C.qN).toFixed(1), rim: C.rim, land: C.land, floor: C.floor, fall: runs[k].fall, ev: runs[k].ev || runs[k].why }); }
   }
   return out;

@@ -263,17 +263,19 @@
   // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
   {
   draft({
-    id: 'table', name: 'The Table', gen: 5, seed: 3, guess: 6,
+    id: 'table', name: 'The Table', gen: 6, seed: 3, guess: 6,
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
     premise: 'A shore platform cut by clefts, a black dyke along each; sea cliffs all round; then a broad limestone tableland cut by fissures, a dyke across each, to a blockfield and a tor in the middle.',
     notes: [
       'A mesa in three acts: a raised shore platform crossed by shallow clefts with a dyke along each, 130 m of sea cliff in two tiers (steps to spring up, then the rim\'s long pull), then 440 m of nearly level limestone in broad steps to a small tor.',
       'The belts are a course in the wall-run, each asking something the last did not: the shore teaches over a cleft 3.5 m deep; the first belt on the table is the same but longer (6.75 m clear); the second is two runs in a row over a pier 2.25 m long; the third a run that drops two metres to its landing; the fourth the long one over a pit 7.5 m deep.',
       'Every seed\'s fastest way goes over every one of the five. Driven over all of them (13, 9 and 13 crossings on seeds 1, 2, 3): running on, a jump at the end, a jump 1.5 m early, and stopping where the shelf pinches out then jumping from a stand all get over at every one. Walking without Shift falls in at every one.',
-      'Could not be had: a run that ends in a catch (the landing 1.75 m up failed two crossings of nine, running on and stop-then-jump: after the pull-up the body stands pressed to the wall and does not go on; taking the holds off the dyke did not mend it, so the cause is not known), and the tor gained by a run along its foot (not tried).',
-      'Seeds 1 to 3: 246, 268 and 277 s, under the 280 asked; climbing 32, 32 and 27%; the first wall-run at 12, 15 and 15 s; wall-run forced on seeds 1 and 2.',
+      'A run that ENDS IN A CATCH is now had (round 6): the landing stands 1.75 m over the shelf, and beside it the dyke\'s face stands half a metre back. Before, the body pulled up onto the landing was set down 5 mm inside the wall it had run along (the wall-run carries it nearer than a standing body fits) and could not take a step; that was the two failures of nine. The first belt on the table is made of these; every seed\'s way runs two. Still not tried: the tor gained by a run along its foot.',
+      'Seeds 1 to 3 (round 6): 241, 258 and 279 s, a second or more under the 280 asked; climbing 30, 30 and 28%; the first wall-run at 8, 9 and 16 s, before the first hand-climb (16 to 52 s) on every seed; wall-run and climb forced overall on all three. Driven four ways: 11 of 11, 7 of 7 and 11 of 11 crossings; walking without Shift falls in at every one.',
+      'Zone by zone, by the sheet\'s zones line: the beach step is now a catch (it was a 5 m hand-climb, the first move of the world). The shore: its clefts are 4.75 m deep (past a kick: a miss is a light stun and a 10 s hand-climb out) and whole all round; going without its wall-runs costs 26, 11 and 26 s, so it is NOT forced there, and on seeds 1 and 2 the 6 to 7 m cliff off the shore platform is still a forced hand-climb before the sea wall. The sea wall\'s first tier: springs, not forced (a lip to 3.3 m can be reached as a hold at the same cost). The rim: the long hand-climb, forced. The table: wall-runs forced; the zones line counts no combination as forced (0 of 2 or 3), though the catch, the pier and the drop are on the way.',
+      'Tried and undone in round 6: lower steps off the shore platform and up the first tier (the way then missed the shore\'s clefts and seed 1 did not reach the top). Seed 2\'s way has no pier crossing and three wall-run legs at no crossing: not looked into.',
       'Fresh readers of photographs of the first crossing (three each, six versions, round 4): none was ever surer than 4 of 10, and at most one in three named the wall-run first on the version kept. The game shows the keys there (Shift+W, Space, W held) until the first wall-run is made; the readers were not shown that.',
-      'Still wrong: three kinds of move at 8% or more at best, not four; near the way the fissures are whole, parallel and square. The dykes\' faces are now blank, with no holds to say climb (dykeBlank). Forty iterations.',
+      'Still wrong: three kinds of move at 8% or more at best, not four; near the way the fissures are whole, parallel and square. The dykes\' faces are now blank, with no holds to say climb (dykeBlank). Forty iterations by its first owner, five by its second.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150, longest: true }], profile: ['table3', { pts: [[0, 0], [0.03, 0.035], [0.16, 0.085], [0.37, 0.7], [1, 1]] }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
@@ -281,7 +283,7 @@
     tiers: [[0, 'cistern'], [0.028, 'cistern'], [0.077, 'galleries', 'aviary'], [0.38, 'choir', 'aviary'],
       [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
     W: {
-      peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
+      bluntTops: true, peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, 'vents', null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
       tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 4.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -291,7 +293,7 @@
       tbPierBy: [0, 0, 0, 0, 0, 0, 0, [5.5, 2.25], 0, 0, 0, 0, 0], tbLandBy: [0, 0, 0, 0, 0, 2.5, 0, 0, 0, -2, 0, 0, 0], tbGapBy: [0, 8.25, 0, 0, 0, 8.25, 0, 8.25, 0, 8.25, 0, 8.25, 0],
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
-      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [5, 6], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }),
+      tierBands: [{ cliff: [2.8, 3.2], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [5, 6], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }),
         STEP, STEP, STEP, STEP, STEP, STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
     },
   });
