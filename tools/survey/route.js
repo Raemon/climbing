@@ -514,7 +514,7 @@ function analyse(T, tiles, opts) {
     end: end >= 0 ? { at: [round(X[end]), round(Y[end]), round(Z[end])], stretch: T.placeAt(X[end], Y[end], Z[end]), along: round(along(X[end], Z[end])[0]), of: round(cum[cum.length - 1]) } : null,
     summit: [round(sm.x), round(sm.y), round(sm.z)],
     byKind, longestSame: longest && { kind: longest.kind, seconds: longest.seconds, stretch: longest.stretch, at: longest.at },
-    legs, without: {}, bait: [], deadliest: [],
+    legs, without: {}, bait: [], baitCount: { all: 0, onLine: 0, near: 0, kills: 0 }, baitWorst: [], deadliest: [],
     corridor: R, nodes: N, edges: edgeCount, clock,
   };
   // the deadliest moves on the way: where a miss falls far enough to stun (3.6 m) or to kill (9.5 m)
@@ -571,7 +571,13 @@ function analyse(T, tiles, opts) {
         }
       }
     }
-    result.bait = [...found.values()].sort((p, q) => p.off - q.off || p.gap - q.gap).slice(0, opts.baits || 16).sort((p, q) => p.m - q.m);
+    // all of it, in the order met; each on the way's own line (within 2 m of it) or only near it; the worst few first
+    // in baitWorst: on the line before near it, a fall that kills before one that does not, then the deeper
+    result.bait = [...found.values()].sort((p, q) => p.m - q.m);
+    for (const b of result.bait) b.onLine = b.off <= 2;
+    const worse = (p, q) => q.onLine - p.onLine || q.kills - p.kills || q.depth - p.depth;
+    result.baitCount = { all: result.bait.length, onLine: result.bait.filter((b) => b.onLine).length, near: result.bait.filter((b) => !b.onLine).length, kills: result.bait.filter((b) => b.kills).length };
+    result.baitWorst = result.bait.slice().sort(worse).slice(0, opts.baits || 6);
   }
   tick('bait', t0);
 
@@ -622,11 +628,11 @@ function draw(result, title) {
   }
   im.text(4, bot + 14, 'BY METRE', grey); im.text(4, bot + 54, 'BY SECOND', grey);
   for (const d of result.deadliest || []) { const x = px(d.m), y = py(d.y); im.text(x - 2, y - 14, '!', [200, 20, 20], 2); }
-  for (const b of result.bait || []) { if (b.m === undefined) continue; const x = px(b.m), y = py(b.y); im.text(x - 4, y + 6, 'B', [20, 60, 200], 2); }
+  for (const b of result.bait || []) { if (b.m === undefined) continue; const x = px(b.m), y = py(b.y); if (b.onLine) im.text(x - 4, y + 6, 'B', [20, 60, 200], 2); else im.text(x - 2, y + 8, 'B', [130, 150, 210], 1); }
   // legend
   let x = L;
   for (const k of KINDS) { im.rect(x, H - 78, x + 14, H - 64, COLOUR[k]); x = im.text(x + 18, H - 75, k + ' ' + (result.byKind[k] || 0) + 'S', ink) + 16; }
-  im.text(L, H - 52, (result.reached ? 'SUMMIT REACHED' : 'NOT REACHED: STOPS IN ' + (result.end ? result.end.stretch + ' AT ' + result.end.along + ' OF ' + result.end.of + ' M' : '?')) + '   ' + result.seconds + ' S   ' + result.metres + ' M   ! DEADLY MISS   B BAIT', result.reached ? ink : [200, 30, 30]);
+  im.text(L, H - 52, (result.reached ? 'SUMMIT REACHED' : 'NOT REACHED: STOPS IN ' + (result.end ? result.end.stretch + ' AT ' + result.end.along + ' OF ' + result.end.of + ' M' : '?')) + '   ' + result.seconds + ' S   ' + result.metres + ' M   ! DEADLY MISS   B BAIT ON THE LINE (' + ((result.baitCount || {}).onLine || 0) + '), SMALL B NEAR IT (' + ((result.baitCount || {}).near || 0) + ')', result.reached ? ink : [200, 30, 30]);
   const forced = Object.entries(result.without || {}).map(([k, v]) => k + (v === Infinity ? ' FORCED' : ' +' + Math.round(v - result.seconds) + 'S')).join('  ');
   if (forced) im.text(L, H - 36, 'WITHOUT: ' + forced, ink);
   if (result.longestSame) im.text(L, H - 20, 'LONGEST WITHOUT A CHANGE: ' + result.longestSame.seconds + ' S OF ' + result.longestSame.kind + ' IN ' + result.longestSame.stretch, ink);
@@ -663,7 +669,8 @@ if (require.main === module) {
     if (res.longestSame) console.log('  longest without a change of kind:', res.longestSame.seconds, 's of', res.longestSame.kind, 'in', res.longestSame.stretch);
     if (Object.keys(res.without).length) console.log('  without:', Object.entries(res.without).map(([k, v]) => k + ' ' + (v === Infinity ? 'no way (forced)' : v + ' s')).join(', '));
     for (const L of res.legs) if (L.kind !== 'walk' && L.kind !== 'step') console.log('   ', String(L.at).padStart(7), 's', L.kind.padEnd(8), (L.seconds + ' s').padStart(8), ('rise ' + L.rise).padStart(12), ('miss falls ' + L.fall).padStart(18), ' ', L.stretch, L.from.join(','), L.hard || '', L.runs ? 'walls ' + L.runs : '');
-    for (const b of res.bait) console.log('  bait:', JSON.stringify(b));
+    console.log('  bait:', res.baitCount.all, 'in all,', res.baitCount.onLine, 'on the line (within 2 m),', res.baitCount.near, 'near it;', res.baitCount.kills, 'over a fall that kills; the worst:');
+    for (const b of res.baitWorst) console.log('   ', b.onLine ? 'ON LINE' : 'near   ', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));
     console.log('  time:', Object.entries(res.clock).map(([k, v]) => k + ' ' + (+v).toFixed(1) + ' s').join(', '));
