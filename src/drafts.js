@@ -36,6 +36,9 @@
       bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.25, summitHalf: o.ring + 80, reach: o.ring * 2 + o.outer + 200,
     }),
   };
+  // (no plan of its own: the climb starts due north, south, east or west of the top, or nearly, so the way up runs along the
+  // grid and what lies across it (a dyke over a fissure) is met square)
+  FORMS.compass = () => ({ bearing: (T, a0, tries) => Math.round(a0 / (TAU / 4)) * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries) });
   // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
   const PROFILES = {
     // steep sides, then a broad top that rises gently to the summit
@@ -63,6 +66,8 @@
   // side of each tier has in place of its land: 'pillars' (columns to leap between), 'vents' (fissures to cross), null.
   const LOW = { riser: [2.6, 3.9], band: [5.5, 8], tall: [8, 10] };
   // (a tier of a tableland: one broad bench, left by a step that is a catch or a kick)
+  // (a tier of steps each a kick off the wall or a catch, its own cliff short)
+  const KICKS = { riser: [3.3, 4.1], band: [6, 8], tall: [8, 10], cliff: [7, 8], moreP: 1 };
   const STEP = { cliff: [4, 4.4], moreP: 0 };
 
   // ---------------------------------------------------------------- dykes
@@ -101,12 +106,14 @@
   draft({
     id: 'table', name: 'The Table', gen: 2,
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
-    profile: ['table2', { rim: 0.3, lift: 0.76 }], farHalf: 560,
+    form: ['compass'], profile: ['table2', { rim: 0.3, lift: 0.76 }], farHalf: 560,
     tiers: [[0, 'cistern'], [0.1, 'galleries', 'aviary'], [0.3, 'foundry', 'aviary'], [0.52, 'glass', 'aviary'], [0.72, 'choir'], [0.82, 'galleries', 'choir'], [0.89, 'choir'], [0.95, 'crown']],
     W: {
-      peak: 150, rad: 430, shoulder: 0, roll: 0.3, calm: [0.72, 0.8, 0.85], crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+      peak: 150, rad: 430, shoulder: 0, roll: 0.3, calm: [0.6, 0.72, 0.9], markWide: 10, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
       fields: [null, null, null, null, 'vents', 'pillars', 'vents', null],
-      tierBands: [null, LOW, null, LOW, STEP, STEP, STEP, null],
+      // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, and the
+      // rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
+      tierBands: [{ cliff: [6, 7] }, KICKS, { band: [14, 17], tall: [14, 17], cliff: [8.5, 9.4], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }), STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
     },
   });
   // ---------------------------------------------------------------- horn

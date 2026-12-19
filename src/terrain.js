@@ -585,8 +585,9 @@
         let best = null, bs = -1e9;
         const found = [];
         // look for the best place near the height wanted; if there is none, settle for less
+        // (markWide: how far to one side of the line to the summit a mark may stand; a world may keep its way straighter)
         for (let k = 0; k < 1000; k++) {
-          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, 45 + 20 * lax) + r.range(-15, 15);
+          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, (this.markWide || 45) + 20 * lax) + r.range(-15, 15);
           const x = px + dx * t - uz * w, z = pz + dz * t + ux * w, g = this.heightG(x, z);
           if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < this.markDrop || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
           // room on the bench: the riser above well back, the edge below a few steps off
