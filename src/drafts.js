@@ -52,7 +52,7 @@
     if (s.tiers) { C.TIERS = s.tiers; C.prototype.shapeTiers = s.tiers; }
     if (s.farHalf) C.prototype.farHalf = s.farHalf;
     C.GEN_VERSION = 'draft-' + s.id + '-' + (s.gen || 1);
-    return PA.Worlds.add({ id: s.id, name: s.name, status: s.status || 'draft', gen: C.GEN_VERSION, make: (seed, era, opts) => new C(seed, era, opts), blurb: s.blurb, premise: s.premise, guess: s.guess, notes: s.notes, sheet: s });
+    return PA.Worlds.add({ id: s.id, name: s.name, status: s.status || 'draft', gen: C.GEN_VERSION, make: (seed, era, opts) => new C(seed, era, opts), blurb: s.blurb || s.premise, premise: s.premise, seed: s.seed, guess: s.guess, notes: s.notes, sheet: s });
   }
 
   // The stretches a tier may be: cistern (slate ribs on the shore), galleries (basalt), aviary (gritstone tors), foundry

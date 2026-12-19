@@ -25,6 +25,10 @@ jobs:
       # (a preview from another branch is for looking at: it does not wait for the tests; main always runs them)
       - run: npm test
         if: github.ref == 'refs/heads/main'
+      # (each world's pictures and numbers for the worlds page, made here and not kept in the repository: a card, the
+      # fastest way and every leg, a minute or so a world on every core; the page is published without any that fail)
+      - run: node tools/survey.js keep-all docs/worlds
+        continue-on-error: true
       - run: node build.js dist
       # (all of dist/: index.html, worlds.html, worlds/ and the baked starts, open-*.bin. What an older build left of
       # those is taken away first. From main it goes to the root, and preview/ is left as it is; from any other ref it
