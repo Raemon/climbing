@@ -52,7 +52,7 @@
     // the landing two metres over the shelf.
     fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 2, 0],
   };
-  const FELLS_GEN = 'fells-8';
+  const FELLS_GEN = 'fells-9';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
