@@ -299,7 +299,7 @@ async function main() {
       const dir = process.env.KEEP_DIR || path.join(G.ROOT, 'docs', 'worlds'); fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, a[0] + '.png'), (way ? stack([parts[0], way], 6) : parts[0]).png()); if (process.env.SHEETS) fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(legs, 6).png());
       fs.writeFileSync(path.join(dir, a[0] + '.json'), JSON.stringify(S.facts, null, 1));
-      if (mv) fs.writeFileSync(path.join(dir, a[0] + '-moves.png'), mv.png());
+      if (mv && process.env.SHEETS) fs.writeFileSync(path.join(dir, a[0] + '-moves.png'), mv.png());
     }
     fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify(S.facts, null, 1));
     if (!process.send && process.stdout.isTTY) console.log(brief(S.facts));
