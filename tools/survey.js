@@ -256,7 +256,7 @@ function sheet(S) {
     const cw = res.cautious || null, bc = res.baitCount || null;
     S.facts.way = { cautious: cw ? { seconds: Math.round(cw.seconds), deadly: cw.deadly } : null, baitOnLine: bc ? bc.onLine : null, baitNear: bc ? bc.near : null, reached: !!res.reached, seconds: Math.round(res.seconds || 0), metres: Math.round(res.metres || 0), by, forced: res.forced || [], bait: bc ? bc.onLine : (res.bait || []).filter((b) => b.off <= 2).length, deadly: (res.deadly || []).filter((d) => d.kills).length, longest: res.longestSame ? Math.round(res.longestSame.seconds) + ' s of ' + res.longestSame.kind : null, stops: res.reached ? null : res.end, ms: Date.now() - t0 };
     Object.assign(S.facts.way, acts(res.legs || [], res.seconds || 1, 5));
-    try { const Nv = require('./survey/naive'); S.facts.way.naive = Nv.line(Nv.naive(res)); } catch (e) { S.facts.way.naive = 'failed'; }
+    try { const Nv = require('./survey/naive'); S.facts.way.naive = Nv.line(Nv.naive(res)) + ' | ' + Nv.spellLine(Nv.spells(res)); } catch (e) { S.facts.way.naive = 'failed'; }
   } catch (e) { S.facts.way = { error: String(e && e.stack || e).slice(0, 300) }; }
   for (let i = 0; i + 1 < S.route.length; i++) legs.push(leg(S, i));
   return [c, way, ...legs].filter(Boolean);
