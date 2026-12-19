@@ -718,16 +718,85 @@ function analyse(T, tiles, opts) {
       if (Object.keys(zn.combos).length) { const d = noCombo(zn.z); o.comboAvoid = d === Infinity ? Infinity : round(d - seconds); o.comboForced = d === Infinity; }
       result.zones.push(o);
     }
-    // a line: zone kind! (forced) kind+12s (costs that to avoid, 10 s or more) (kind: used, cheap to avoid) | a+b! (a combination forced) a+b+9s
+    // THROUGH a zone: a way that goes in from a zone lower on the way (or the start) and out into a zone further up the way, never
+    // leaving the zone between (to go round by another zone is allowed by the owner's rule, and is not "through").
+    // A kind is forced through a zone if no such way does without it; a pair (a triple) is forced if none does without
+    // joining two (three) kinds of move with under a second of walking between.
+    const zorder = new Int16Array(names.length).fill(-1);
+    zs.forEach((zn, q) => { zorder[zn.z] = q; });
+    // (where a zone is come into: the places in it that an edge leads to from a zone lower on the way, from somewhere
+    // that can be got to without setting foot in the zone itself)
+    const entries = zs.map((zn, q) => {
+      const out = [], seen = new Set(), R0 = search(base, 0, { zone: zn.z, mask: 0xffff });
+      if (start >= 0 && ZONE[start] === zn.z) { out.push(start); seen.add(start); }
+      for (let e = 0; e < M; e++) { const u = E.from[e], v = E.to[e]; if (ZONE[v] === zn.z && ZONE[u] !== zn.z && R0.dist[u] < Infinity && zorder[ZONE[u]] >= 0 && zorder[ZONE[u]] < q && !(E.mask[e] & base) && !seen.has(v)) { seen.add(v); out.push(v); } }
+      return out;
+    });
+    const SN = 11, best = new Float32Array(N * SN).fill(-1);
+    // is there a way through zone q without the kinds of banC (bits of CLS), joining at most maxChain kinds?
+    const through = (q, banC, maxChain) => {
+      const z = zs[q].z, touched = [], Q = [];
+      const put = (n, st, acc) => { const ix = n * SN + st; if (best[ix] >= acc) return; if (best[ix] < 0) touched.push(ix); best[ix] = acc; Q.push(ix); };
+      for (const n of entries[q]) put(n, 0, 1);
+      let ok = false;
+      for (let h = 0; h < Q.length && !ok; h++) {
+        const ix = Q[h], n = (ix / SN) | 0, st = ix - n * SN, acc = best[ix], last = st ? ((st - 1) >> 1) + 1 : 0, len = st ? ((st - 1) & 1) + 1 : 0;
+        if (q === zs.length - 1 && isGoal[n]) { ok = true; break; }
+        for (let p2 = adj[n]; p2 < adj[n + 1]; p2++) {
+          const e = order[p2];
+          if (E.mask[e] & base) continue;
+          const c = clsOf(e), to = E.to[e];
+          let st2 = st, acc2 = acc;
+          if (!c) { if (E.kind[e] !== K.drop) { acc2 = Math.min(1, acc + E.cost[e]); if (acc2 >= 1) st2 = 0; } } else {
+            if (c & banC) continue;
+            const o = one(c), cc = o || one(c & -c), fresh = !last || acc >= 1;
+            const len2 = (fresh ? 1 : cc === last ? len : len + 1) + (o ? 0 : 1);
+            if (len2 > maxChain) continue;
+            const lastC = o || (() => { let hi2 = 0; for (let w = 1; w < 6; w++) if (c & (1 << w)) hi2 = w; return hi2; })();
+            st2 = 1 + (lastC - 1) * 2 + Math.min(2, len2) - 1; acc2 = 0;
+          }
+          if (ZONE[to] !== z) { if (zorder[ZONE[to]] > q) { ok = true; break; } continue; }
+          put(to, st2, acc2);
+        }
+      }
+      for (const ix of touched) best[ix] = -1;
+      return ok;
+    };
+    // the pairs and triples the fastest way itself makes, by zone
+    {
+      let chain = [], walked = 9, zq = -1;
+      const close = () => { if (chain.length >= 2 && zq >= 0) { const o = result.zones[zq]; (chain.length >= 3 ? o.triples : o.pairs).push(chain.join('+')); } chain = []; };
+      for (const o of result.zones) { o.pairs = []; o.triples = []; }
+      for (const e of pathEdges) {
+        const c = clsOf(e);
+        if (!c) { if (E.kind[e] !== K.drop) { walked += E.cost[e]; if (walked >= 1) close(); } continue; }
+        if (!chain.length) zq = zorder[ZONE[E.from[e]]];
+        for (let w = 1; w < 6; w++) if ((c & (1 << w)) && chain[chain.length - 1] !== CLS[w]) chain.push(CLS[w]);
+        walked = 0;
+      }
+      close();
+    }
+    result.zones.forEach((o, q) => {
+      o.crossed = through(q, 0, 99);
+      o.through = []; o.pairForced = false; o.tripleForced = false;
+      if (!o.crossed) return;
+      for (let w = 1; w < 6; w++) if (!through(q, 1 << w, 99)) o.through.push(CLS[w]);
+      o.pairForced = !through(q, 0, 1);
+      o.tripleForced = o.pairForced && !through(q, 0, 2);
+    });
+    // a line: zone kind! (no way through the zone without it) kind~12s (costs that to do without in the zone, the
+    // way free to go round) 2! (a pair of moves forced) 3! (a triple) [2x3 3x1: the pairs and triples the way makes]
     result.zonesLine = result.zones.map((o) => {
-      const ks = Object.keys(o.kinds), f = ks.filter((k) => o.kinds[k].avoid === Infinity).map((k) => k + '!'), dear = ks.filter((k) => o.kinds[k].avoid !== Infinity && o.kinds[k].avoid >= 10).map((k) => k + '+' + Math.round(o.kinds[k].avoid) + 's'), cheap = ks.filter((k) => o.kinds[k].avoid < 10);
-      const cb = Object.keys(o.combos).length && (o.comboForced || o.comboAvoid >= 5) ? ' ' + Object.keys(o.combos).sort((p, q) => o.combos[q] - o.combos[p]).slice(0, 2).join(' ') + (o.comboForced ? '!' : ' +' + Math.round(o.comboAvoid) + 's') : '';
-      return o.stretch + ' ' + ([...f, ...dear].join(' ') || '-') + (cheap.length ? ' (' + cheap.join(' ') + ')' : '') + cb;
+      const ks = Object.keys(o.kinds), f = o.through.map((k) => k + '!'), dear = ks.filter((k) => !o.through.includes(k) && (o.kinds[k].avoid === Infinity || o.kinds[k].avoid >= 10)).map((k) => k + '~' + (o.kinds[k].avoid === Infinity ? 'far' : Math.round(o.kinds[k].avoid) + 's'));
+      return o.stretch + ' ' + (!o.crossed ? '(not gone through)' : [...f, ...dear].join(' ') || '-') + (o.tripleForced ? ' 3!' : o.pairForced ? ' 2!' : '') + (o.pairs.length || o.triples.length ? ' [' + (o.pairs.length ? '2x' + o.pairs.length : '') + (o.triples.length ? (o.pairs.length ? ' ' : '') + '3x' + o.triples.length : '') + ']' : '');
     }).join(' | ');
-    // the rule's count: of the first three zones, how many force a move, and are they all different; of the zones
-    // above, how many force a combination
-    const first = result.zones.slice(0, 3), above = result.zones.slice(3), lead = first.map((o) => o.forced[0]).filter(Boolean);
-    result.zoneRule = { firstForcing: lead.length, firstOf: first.length, firstMoves: first.map((o) => o.forced.join('/') || '-'), allDifferent: new Set(lead).size === lead.length && lead.length === first.length, oneEach: first.filter((o) => o.forced.length === 1).length, aboveCombo: above.filter((o) => o.comboForced).length, aboveOf: above.length };
+    // whole-way: the kinds with no way to the summit without them at all
+    result.forcedWorld = [];
+    for (let w = 1; w < 6; w++) { const q = search(base | CM[w]); if (q.goal < 0) result.forcedWorld.push(CLS[w]); }
+    // the rule's count: of the first three zones, how many force a move through them (and are those all different);
+    // of the zones above, how many force a pair, and a triple
+    const first = result.zones.slice(0, 3), above = result.zones.slice(3), lead = first.map((o) => o.through[0]).filter(Boolean);
+    result.zoneRule = { firstForcing: lead.length, firstOf: first.length, firstMoves: first.map((o) => o.through.join('/') || '-'), allDifferent: new Set(lead).size === lead.length && lead.length === first.length, oneEach: first.filter((o) => o.through.length === 1).length, aboveCombo: above.filter((o) => o.pairForced).length, aboveTriple: above.filter((o) => o.tripleForced).length, aboveOf: above.length, forcedWorld: result.forcedWorld, pairs: result.zones.reduce((t, o) => t + o.pairs.length, 0), triples: result.zones.reduce((t, o) => t + o.triples.length, 0) };
   }
   tick('zones', t0);
   Object.defineProperty(result, 'pts', { value: pts, enumerable: false });
@@ -813,7 +882,7 @@ if (require.main === module) {
     for (const b of res.baitWorst) console.log('   ', b.onLine ? 'ON LINE' : 'near   ', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
     if (res.zonesLine) console.log('  zones:', res.zonesLine);
-    if (res.zoneRule) console.log('  the rule: of the first', res.zoneRule.firstOf, 'zones', res.zoneRule.firstForcing, 'force a move (' + res.zoneRule.firstMoves.join(', ') + ')', res.zoneRule.allDifferent ? 'all different' : 'not all different', '; of the', res.zoneRule.aboveOf, 'above,', res.zoneRule.aboveCombo, 'force a combination');
+    if (res.zoneRule) console.log('  the rule: of the first', res.zoneRule.firstOf, 'zones', res.zoneRule.firstForcing, 'force a move (' + res.zoneRule.firstMoves.join(', ') + ')', res.zoneRule.allDifferent ? 'all different' : 'not all different', '; of the', res.zoneRule.aboveOf, 'above,', res.zoneRule.aboveCombo, 'force a pair,', res.zoneRule.aboveTriple, 'a triple; the way makes', res.zoneRule.pairs, 'pairs and', res.zoneRule.triples, 'triples; no way to the summit at all without:', res.zoneRule.forcedWorld.join(', ') || 'nothing');
     console.log('  moves whose miss kills, on the fastest way:', res.kills.length, res.firstKill ? '(the first ' + Math.round(res.firstKill.share * 100) + '% in: a ' + res.firstKill.kind + ' in ' + res.firstKill.stretch + ' at ' + res.firstKill.at.join(',') + ')' : '');
     if (res.cautious) console.log('  the cautious way:', res.cautious.seconds, 's (' + res.cautious.slower + ' s slower),', JSON.stringify(res.cautious.byKind), '; moves whose miss kills that it must still make:', res.cautious.deadly, res.cautious.firstKill ? '(the first ' + Math.round(res.cautious.firstKill.share * 100) + '% in: a ' + res.cautious.firstKill.kind + ' in ' + res.cautious.firstKill.stretch + ' at ' + res.cautious.firstKill.at.join(',') + ', falls ' + res.cautious.firstKill.fall + ')' : '');
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));

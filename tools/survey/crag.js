@@ -12,7 +12,7 @@
 const G = require('./gen'), Route = require('./route');
 // (the drain a second: the hands' strain by class, feet on a middling hold, and the pull, less what two hands on get
 // back: set against a driven body, which came up 12 m of the Fells in 25 s with half its stamina)
-const STRAIN = [0.085, 0.048, 0.026], TWO = 1.5, FEET = 0.42, PULL = 0.004, THROW = 0.14, REGEN = 0.027, STAND = 0.34;
+const STRAIN = [0.085, 0.048, 0.026], TWO = 1.5, FEET = 0.42, PULL = 0.004, THROW = 0.25, REGEN = 0.027, STAND = 0.34;
 
 // A body with the game's own physics sent up one cliff of the fastest way (as naive.js's B: forward held, looking up,
 // the lower hand sent up again and again). careful: with both hands on whole-hand holds and its feet on the rock, or
@@ -132,7 +132,7 @@ function cliffs(world, seed) {
           for (let k = 1; k < open.length; k++) if (best.get(open[k]) > best.get(open[q])) q = k;
           const n = open.splice(q, 1)[0], sn = best.get(n);
           if (n < NS && n !== a && Y[n] >= Y[b] - 0.6) return { s: sn, waited: wait.get(n) };
-          const r = stops && rest(n), from = r ? 1 : sn, w = wait.get(n) + (r && n !== a ? (1 - sn) / (stands(n) ? STAND : REGEN) : 0);
+          const r = stops === 2 ? stands(n) : stops && rest(n), from = r ? 1 : sn, w = wait.get(n) + (r && n !== a ? (1 - sn) / (stands(n) ? STAND : REGEN) : 0);
           for (let p = adj[n]; p < adj[n + 1]; p++) {
             const e = order[p], m = E.to[e];
             if (E.kind[e] !== CL || Y[m] < Y[a] - 0.5 || Y[m] > Y[b] + 1.5 || Math.hypot(X[m] - X[a], Z[m] - Z[a]) > 12) continue;
@@ -144,7 +144,8 @@ function cliffs(world, seed) {
         }
         return null;
       };
-      const care = line(true), non = line(false), top = care ? 1 : -1, topS = care ? care.s : -1, waited = care ? care.waited : 0;
+      // (the careful body stops only where its feet stand, if such a line will do; else wherever a whole hand goes)
+      const care = line(2) || line(true), non = line(false), top = care ? 1 : -1, topS = care ? care.s : -1, waited = care ? care.waited : 0;
       // the same cliff by a body with the game's physics: from the ground before it to the ground after
       let p0 = 0, p1 = res.pts.length - 1;
       for (let q = 0; q < res.pts.length; q++) { if (res.pts[q].e === pathEdges[i]) p0 = q; if (res.pts[q].e === pathEdges[j]) p1 = Math.min(res.pts.length - 1, q + 2); }

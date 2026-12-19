@@ -412,10 +412,10 @@
       // along, the far side and the top weathered, each end sinking into the ground
       const R = L.rough();
       for (const tw of walls) {
-        const inner = tw - side * 0.25, thick = L.wob(0, 0.75, 1.5), tp = L.wob(-0.25, 1, 2), e = snap(R.range(1.5, 3));
-        L.each(-4, w + 3, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + snap(thick(m))), floor - 1, qz(rim + 2.5 + tp(m))));
-        L.each(-4 - e, -4, (a, b, m) => L.rock(a, b, inner, tw + side * 0.25, floor - 1, qz(rim + 0.5 + (2 * (m + 4 + e)) / e)));
-        L.each(w + 3, w + 3 + e, (a, b, m) => L.rock(a, b, inner, tw + side * 0.25, floor - 1, qz(rim + 2.5 - (2 * (m - w - 3)) / e)));
+        const inner = tw - side * 0.25, thick = L.wob(0, 0.75, 1.5), tp = L.wob(-0.25, 1, 2), e = snap(R.range(1.5, 3)), BT = this.T.W && this.T.W.bluntTops ? 0.5 : 0; // (bluntTops: a wall's top a metre across)
+        L.each(-4, w + 3, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + BT + snap(thick(m))), floor - 1, qz(rim + 2.5 + tp(m))));
+        L.each(-4 - e, -4, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + BT), floor - 1, qz(rim + 0.5 + (2 * (m + 4 + e)) / e)));
+        L.each(w + 3, w + 3 + e, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + BT), floor - 1, qz(rim + 2.5 - (2 * (m - w - 3)) / e)));
       }
       L.hint(-5, walls[0] - side * 1.3, rim, 'wallrun');
       return { ox: L.x, oz: L.z, s0: 0, w, rim, floor, half, ext, side, walls, top: rim + 2.5, back, fwd };
@@ -509,7 +509,7 @@
       // weathered
       for (const q of walls) {
         const inner = q.out > 0 ? q.t0 : q.t0 + 0.5, thick = L.wob(0, 0.75, 1.5), tp = L.wob(0, 0.75, 2);
-        L.each(q.s0, q.s1, (a, b, m) => L.rock(a, b, inner, inner + q.out * (0.5 + snap(thick(m))), floorAt(q.s0) - 1, qz(q.h + tp(m))));
+        L.each(q.s0, q.s1, (a, b, m) => L.rock(a, b, inner, inner + q.out * (0.5 + (this.T.W && this.T.W.bluntTops ? 0.5 : 0) + snap(thick(m))), floorAt(q.s0) - 1, qz(q.h + tp(m))));
       }
       L.hint(-1.5, (first.t0 + first.t1) / 2, P0, 'leap');
       const [ox, oz] = L.at(0, 0);
@@ -525,7 +525,7 @@
       let end = 2;
       for (let i = 0; i < n; i++) {
         const wall = i % 3 !== 2;
-        const it = wall ? { wall, s: end, d: r.chance(0.5) ? 0.5 : 1, dh: qz(r.range(0.8, 1.1)) } : { wall, s: end, d: snap(r.range(1.5, 3)), lift: r.range(1.2, 1.4) };
+        const it = wall ? { wall, s: end, d: r.chance(0.5) ? (this.T.W && this.T.W.bluntTops ? 1 : 0.5) : 1, dh: qz(r.range(0.8, 1.1)) } : { wall, s: end, d: snap(r.range(1.5, 3)), lift: r.range(1.2, 1.4) };
         row.push(it);
         end += it.d + snap(r.range(3.5, 4.5));
       }
@@ -617,6 +617,9 @@
     // where it stands furthest back, so that what stands out further is cut back to it), the bench at its foot and its
     // top; null if it is no plain riser there.
     faceOf(L, half, tall) {
+      // (none in a stretch whose cliffs are to be climbed by the hands: W.crag.bare)
+      const W = this.T.W;
+      if (W && W.crag && W.crag.bare && W.crag.bare[this.T.tierOf(this.T.bandAt(L.x, L.z))]) return no('face:bare');
       let back = -1e9, front = 1e9;
       const foot = [];
       for (let t = -half; t <= half; t += XZ) {
