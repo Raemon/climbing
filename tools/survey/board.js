@@ -35,7 +35,7 @@ function one(world, seed) {
   return {
     world, seed, reached: res.reached, throws: res.throws, seconds: res.seconds, metres: res.metres, byKind: res.byKind, spells, without,
     bait: res.baitCount, baitWorst: res.baitWorst.filter((b) => b.onLine).slice(0, 3), kills: res.kills, cautious: res.cautious && { seconds: res.cautious.seconds, deadly: res.cautious.deadly, firstKill: res.cautious.firstKill },
-    naive: nv && { A: nv.A, B: nv.B, line: Naive.line(nv) }, spells: sp, spellLine: Naive.spellLine(sp),
+    naive: nv && { A: nv.A, B: nv.B, line: Naive.line(nv) }, asks: sp, asksLine: Naive.spellLine(sp),
     stops: res.reached ? null : res.end, took: (Date.now() - t0) / 1000,
   };
 }
@@ -111,7 +111,7 @@ function draw(rows, mixes) {
     im.text(BX + BW + 6, y + 6, Math.round(r.seconds) + ' S', ink);
     r.j.marks.forEach((q, i) => { im.rect(MX + i * 26, y + 2, MX + i * 26 + 20, y + RH - 4, q.ok === null ? [215, 213, 205] : q.ok ? good : bad); im.text(MX + i * 26 + 7, y + 6, q.id, [255, 255, 255]); });
     im.text(MX + ids.length * 26 + 10, y + 6, r.j.own ? r.j.own + (r.j.ownNamed ? '' : '?') : '', grey);
-    if (r.spells) im.text(MX + ids.length * 26 + 62, y + 6, 'A ' + Math.round((100 * r.spells.A) / (r.spells.n || 1)) + '% B ' + Math.round((100 * r.spells.onlyB) / (r.spells.n || 1)) + '% NEITHER ' + Math.round((100 * r.spells.neither) / (r.spells.n || 1)) + '%   WHOLE WAY: A ' + (r.naive ? Math.round(r.naive.A.median * 100) + '% B ' + Math.round(r.naive.B.median * 100) + '%' : '?'), ink);
+    if (r.asks) im.text(MX + ids.length * 26 + 62, y + 6, 'A ' + Math.round((100 * r.asks.A) / (r.asks.n || 1)) + '% B ' + Math.round((100 * r.asks.onlyB) / (r.asks.n || 1)) + '% NEITHER ' + Math.round((100 * r.asks.neither) / (r.asks.n || 1)) + '%   WHOLE WAY: A ' + (r.naive ? Math.round(r.naive.A.median * 100) + '% B ' + Math.round(r.naive.B.median * 100) + '%' : '?'), ink);
     else if (r.naive) im.text(MX + ids.length * 26 + 62, y + 6, 'A ' + Math.round(r.naive.A.median * 100) + '% ' + (r.naive.A.stoppedBy || '') + '  B ' + Math.round(r.naive.B.median * 100) + '% ' + (r.naive.B.stoppedBy || ''), ink);
   });
   let y = top + rows.length * RH + 10;
@@ -143,6 +143,8 @@ async function main() {
   console.log(jobs.length + ' ways to find, ' + os.cpus().length + ' at once (about ' + Math.ceil((jobs.length * 63) / os.cpus().length / 60) + ' min)');
   let done = 0;
   const rows = await fanOut(jobs, (r, s) => process.stderr.write('  ' + ++done + '/' + jobs.length + ' ' + r.world + ':' + r.seed + ' ' + s.toFixed(0) + ' s' + (r.error ? ' FAILED ' + r.error : '') + '\n'));
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'board-raw.json'), JSON.stringify(rows));
   const order = PA.Worlds.list.map((w) => w.id);
   rows.sort((a, b) => order.indexOf(a.world) - order.indexOf(b.world) || a.seed - b.seed);
   const fellsOn = (s) => rows.find((r) => r.world === 'fells' && r.seed === s && !r.error) || null;
@@ -159,7 +161,7 @@ async function main() {
   for (const r of rows) if (r.naive) console.log((r.world + ':' + r.seed).padEnd(12) + 'A ' + nb(r.naive.A) + ' B ' + nb(r.naive.B));
   // spell by spell: a fresh body before each run of moves that are not walking
   console.log('\nspell by spell (a fresh naive body stood before each spell of the way that is not walking): how many A passes (it asks only for running and jumping), only B (climbing), neither (something read), and the kinds neither passes:');
-  for (const r of rows) if (r.spells) console.log((r.world + ':' + r.seed).padEnd(12) + String(r.spells.n).padStart(3) + ' spells  A ' + (Math.round((100 * r.spells.A) / (r.spells.n || 1)) + '%').padStart(4) + '  only B ' + (Math.round((100 * r.spells.onlyB) / (r.spells.n || 1)) + '%').padStart(4) + '  neither ' + (Math.round((100 * r.spells.neither) / (r.spells.n || 1)) + '%').padStart(4) + '   ' + Object.entries(r.spells.byKind).filter(([, b]) => b.neither).map(([k, b]) => k + ' ' + b.neither + '/' + b.n).join(', '));
+  for (const r of rows) if (r.asks) console.log((r.world + ':' + r.seed).padEnd(12) + String(r.asks.n).padStart(3) + ' spells  A ' + (Math.round((100 * r.asks.A) / (r.asks.n || 1)) + '%').padStart(4) + '  only B ' + (Math.round((100 * r.asks.onlyB) / (r.asks.n || 1)) + '%').padStart(4) + '  neither ' + (Math.round((100 * r.asks.neither) / (r.asks.n || 1)) + '%').padStart(4) + '   ' + Object.entries(r.asks.byKind).filter(([, b]) => b.neither).map(([k, b]) => k + ' ' + b.neither + '/' + b.n).join(', '));
   const key = rows.find((r) => r.j);
   if (key) console.log('\n' + key.j.marks.map((q) => q.id + ' ' + q.name).join('; ') + '. + passes, X fails, - not measured (the Fells against themselves).');
   for (const r of rows) if (r.j) console.log((r.world + ':' + r.seed).padEnd(12) + r.j.marks.map((q) => q.id + ' ' + q.num).join(' | '));
