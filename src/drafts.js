@@ -65,6 +65,15 @@
   // (this world's block: only its owner edits between this line and the next like it)
   draft({
     id: 'dykes', name: 'The Dykes', gen: 3,
+    guess: 4, seed: 3, blurb: 'A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.',
+    notes: [
+      'Sea cliffs, then a broad hillside of pale limestone cut by fissures, with a black dyke standing across each bench where the way goes; then columns, slabs and a blockfield to the top.',
+      'The fissures of a bench are crossed on one line, so one long dyke runs up the bench with a dark shelf along its foot; the climb starts along the grid so the dykes lie along the way. The fastest way is 225 to 283 s on seeds 1 to 3.',
+      'Still wrong, and the main thing: wall-running is only 2 to 4% of the way and costs 12 to 20 s to avoid. On the broad upper benches the fissures come out narrow and broken (the bench is too level for the measure they are laid by), so the way hops them, a dozen jumps in a row.',
+      'A steeper hillside makes the fissures whole, but then a seed is left with a fissure and no crossing (seed 3 could not be got up); that wants a crossing guaranteed on every fissure of the way before it is tried again.',
+      'Not done: the pit either side of a crossing is still squared; the shelf is still a step up at its back end; the run that falls short with no jump pressed was not looked into. Climbing is 43 to 51%, seed 2 is short of 280 s.',
+      'Five iterations, about 75 minutes.',
+    ],
     premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
     tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.47, 'galleries', 'foundry'], [0.62, 'glass'], [0.8, 'crown']],
     // (sea cliffs, then a broad hillside of limestone rising gently inland: the dyke country; then the hill proper.
