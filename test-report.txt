@@ -1,0 +1,62 @@
+npm test, the whole of it
+commit tested: 85e1807d60e74f64deb5f4eb77c559c77ea96c08 (Merge remote-tracking branch 'origin/claude/worlds-registry-page' into claude/gallant-cann)
+started 2026-12-19T16:45:17Z, finished 2026-12-19T16:55:22Z
+result: All 43 test files passed.
+nothing failed; nothing was fixed
+
+each file:
+=== test/t_dupes.js (0.1s) ok
+=== test/t_worlds.js (12.6s) ok
+=== test/t_prims.js (10.1s) ok
+=== test/t_haar.js (27.8s) ok
+=== test/t_fells.js (30.2s) ok
+=== test/t_ladders.js (5.6s) ok
+=== test/t_swim.js (11.3s) ok
+=== test/t_zcheck.js (7.5s) ok
+=== test/t_cross.js (10.2s) ok
+=== test/t_seal.js (15.4s) ok
+=== test/t_arm.js (5.8s) ok
+=== test/t_gen.js (4.7s) ok
+=== test/t_mantle.js (3.1s) ok
+=== test/t_parkour.js (1.6s) ok
+=== test/t_room.js (1.8s) ok
+=== test/t_elbow.js (0.8s) ok
+=== test/t_chain.js (2.9s) ok
+=== test/t_click.js (0.3s) ok
+=== test/drive.js (0.7s) ok
+=== test/t_leg.js (3.2s) ok
+=== test/t_mat.js (5.5s) ok
+=== test/t_mech.js (9.0s) ok
+=== test/t_land.js (6.9s) ok
+=== test/t_tower.js (5.8s) ok
+=== test/t_kit.js (18.4s) ok
+=== test/t_graph.js (12.7s) ok
+=== test/t_zones_sea.js (25.2s) ok
+=== test/t_zones_high.js (32.3s) ok
+=== test/t_zones_mid.js (37.6s) ok
+=== test/t_zones_town.js (9.4s) ok
+=== test/t_zones_mine.js (23.4s) ok
+=== test/t_zones_cave.js (7.2s) ok
+=== test/t_zones_hill.js (13.5s) ok
+=== test/t_seams.js (21.6s) ok
+=== test/t_same.js (148.7s) ok
+=== test/t_ghostlight.js (0.1s) ok
+=== test/t_ruin.js (47.9s) ok
+=== test/t_sail.js (61.2s) ok
+=== test/t_lazy_stale.js (86.4s) ok
+=== test/t_remote.js (161.7s) ok
+=== test/t_high_stream.js (78.4s) ok
+=== test/t_haar_stream.js (10.7s) ok
+=== test/t_route_stream.js (205.2s) ok
+
+the last lines of the output:
+seed 1013 streaming: pre-spawn 1.41 s (368 slices); the run: 0 frames short of a tile within 12 m ahead; 909 slices, the worst 28.5, 18.9, 15.9 ms, 1 over 20
+seed 7 streaming: pre-spawn 1.62 s (478 slices); the run: 0 frames short of a tile within 12 m ahead; 912 slices, the worst 16.3, 15.6, 12.5 ms, 0 over 20
+all ok
+
+=== test/t_route_stream.js (205.2s) ok
+  1013 route: fold > gardens > chute > lid.chute > gauge > ridge > tree > slabs > foot
+  1013: 205 s
+all ok
+
+All 43 test files passed.
