@@ -2425,7 +2425,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // Ways on: low = the walked path (long, gentle, warm lamps and saffron flags). high = the direct line (short, severe, cold lamps).
   // hidden = nobody's path; nothing marks it.
   //
-  // look.rock: what the stone is made of — slate, sandstone, limestone, basalt, granite (shader detail)
+  // look.rock: what the stone is made of — slate, sandstone, limestone, basalt, granite (shader detail); look.walls: up
+  // to two more colours it comes in, in patches and beds (rock.js paBlockPal)
   // Each surface keeps to a main colour that only grows lighter, darker, duller or richer, a second where something grows
   // on it, and at most one accent: rock is wall, mossed in grass, spotted with accent lichen (or crusted with it, at the
   // vents); ground is soil, grassed in grass, with flowers in flower; cut stone is plat, mossed in grass.
@@ -2675,7 +2676,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   PLACES.h_S_hollows = Object.assign(sail(PLACES.h_hollows, { fog: 0.03, sunDir: [-0.55, 0.36, -0.75], sun: hex(0xf2e6c8), sunI: 0.95 }, { sea: 0.12, wind: 0.55, gust: 0.4, birds: 'song', insects: 0.3, creak: 0.15, tools: 0.35, bells: 0.08, echo: 0.6 }), { name: PLACES.h_hollows.name });
   PLACES.h_S_tower = Object.assign({}, PLACES.h_tower, { name: 'The Signal Tower', look: Object.assign({}, PLACES.h_tower.look, { sun: hex(0xf4ead0), sunDir: [-0.55, 0.3, -0.78], horizon: hex(0xe4e2da) }), audio: Object.assign({}, PLACES.h_tower.audio, { creak: 0.2 }) });
   // The Fells: the mountain's stretches by their own names, each of its own rock: the light and the sound of the day
-  // are the mountain's; the stone, what grows on it and what lives there their own. Nothing on them was built.
+  // are the mountain's; the stone, what grows on it and what lives there their own. Nothing on them was built. Each
+  // rock comes in three colours (wall and walls), in patches and beds across its stretch.
   const FELL = { cistern: 'f_skerries', galleries: 'f_causeway', aviary: 'f_tors', foundry: 'f_rift', choir: 'f_clints', glass: 'f_slabs', crown: 'f_blocks', summit: 'f_summit' };
   const fellWay = (W) => W && Object.assign({}, W, { to: FELL[W.to] || null });
   const fell = (id, name, o, au) => {
@@ -2689,37 +2691,37 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   Object.assign(PLACES, {
     // dark slate, yellow lichen above the tide, thrift
     f_skerries: fell('cistern', 'The Skerries', {
-      wall: hex(0x4a5560), plat: hex(0x56606a), hold: hex(0x6c7680), far: hex(0x4e5a62), rock: 'slate', moss: 0.35, grass: hex(0x6e8a4a), soil: hex(0x7a6e58),
+      wall: hex(0x4a5560), walls: [hex(0x6e5a4e), hex(0x55624a)], plat: hex(0x56606a), hold: hex(0x6c7680), far: hex(0x4e5a62), rock: 'slate', moss: 0.35, grass: hex(0x6e8a4a), soil: hex(0x7a6e58),
       accent: hex(0xe0b828), lichen: 0.55, flower: hex(0xe890b0), flowers: 0.35, wet: 0.8, motes: 'mist', moteCol: hex(0xe8eeee), birds: 'gull',
     }, { water: 0.3, sea: 0.8 }),
     // cool black basalt, orange lichen, turf and sea campion on the tops
     f_causeway: fell('galleries', 'The Causeway', {
-      wall: hex(0x34363c), plat: hex(0x3e4046), hold: hex(0x54565c), far: hex(0x3a3c44), rock: 'basalt', moss: 0.45, grass: hex(0x6a9a3c), soil: hex(0x4a3a2c),
+      wall: hex(0x34363c), walls: [hex(0x4e3830), hex(0x323e4a)], plat: hex(0x3e4046), hold: hex(0x54565c), far: hex(0x3a3c44), rock: 'basalt', moss: 0.45, grass: hex(0x6a9a3c), soil: hex(0x4a3a2c),
       accent: hex(0xe8782a), lichen: 0.6, flower: hex(0xf4f0e4), flowers: 0.3, motes: 'dust', birds: 'swift',
     }, { insects: 0.3 }),
     // brown gritstone on heather moor, a twisted rowan here and there
     f_tors: fell('aviary', 'The Tors', {
-      wall: hex(0xa88a62), plat: hex(0xb0946c), hold: hex(0xc4a880), far: hex(0x9a7e5a), rock: 'sandstone', moss: 0.3, grass: hex(0x7a5a5e), soil: hex(0x5a4230),
+      wall: hex(0xa88a62), walls: [hex(0xa07a78), hex(0x8e8e6c)], plat: hex(0xb0946c), hold: hex(0xc4a880), far: hex(0x9a7e5a), rock: 'sandstone', moss: 0.3, grass: hex(0x7a5a5e), soil: hex(0x5a4230),
       accent: hex(0xc8c45a), lichen: 0.35, flower: hex(0xb05ab0), flowers: 0.55, veg: 'dead', vegN: 0.12, motes: 'dust', moteCol: hex(0xfff0d8), birds: 'crow',
     }, { insects: 0.4, wind: 0.6 }),
     // red-brown weathered lava under grey-green moss, steaming
     f_rift: fell('foundry', 'The Rift', {
-      wall: hex(0x3a2c28), plat: hex(0x443430), hold: hex(0x5a4a44), far: hex(0x3c302c), rock: 'basalt', moss: 0.9, grass: hex(0x8a9a6a), soil: hex(0x5e3a2a),
+      wall: hex(0x3a2c28), walls: [hex(0x54422a), hex(0x30343a)], plat: hex(0x443430), hold: hex(0x5a4a44), far: hex(0x3c302c), rock: 'basalt', moss: 0.9, grass: hex(0x8a9a6a), soil: hex(0x5e3a2a),
       accent: hex(0xd0c040), lichen: 0.15, flower: hex(0xd0c040), flowers: 0.05, steam: 1, motes: 'ash', birds: 'none',
     }, { rumble: 0.5, hiss: 0.6 }),
     // pale limestone, ferns in the grikes, ash trees
     f_clints: fell('choir', 'The Clints', {
-      wall: hex(0xc4c2b8), plat: hex(0xcac8be), hold: hex(0xdad8ce), far: hex(0xb4b2aa), rock: 'limestone', moss: 0.35, grass: hex(0x5a9a3a), soil: hex(0x6a5a40),
+      wall: hex(0xc4c2b8), walls: [hex(0xcdbd9e), hex(0xa6b0b6)], plat: hex(0xcac8be), hold: hex(0xdad8ce), far: hex(0xb4b2aa), rock: 'limestone', moss: 0.35, grass: hex(0x5a9a3a), soil: hex(0x6a5a40),
       accent: hex(0x8a9a5a), lichen: 0.4, flower: hex(0xc03a8a), flowers: 0.25, veg: 'broadleaf', vegN: 0.22, motes: 'petal', moteCol: hex(0xffffff), birds: 'song', wet: 0.1,
     }, { insects: 0.5, water: 0.25 }),
     // pink granite polished by the ice, deer grass, snow in the hollows
     f_slabs: fell('glass', 'The Slabs', {
-      wall: hex(0xb09a92), plat: hex(0xb8a49c), hold: hex(0xc8b6ae), far: hex(0xa08c86), rock: 'granite', moss: 0.1, grass: hex(0xa89a5a), soil: hex(0x6a645e),
+      wall: hex(0xb09a92), walls: [hex(0x9ca4aa), hex(0xbca886)], plat: hex(0xb8a49c), hold: hex(0xc8b6ae), far: hex(0xa08c86), rock: 'granite', moss: 0.1, grass: hex(0xa89a5a), soil: hex(0x6a645e),
       accent: hex(0xc8d0b0), lichen: 0.25, flower: hex(0xf6f4ee), flowers: 0.2, snow: 0.45, wet: 0.3, birds: 'none',
     }),
     // mid-grey frost-broken granite crusted with yellow-green map lichen
     f_blocks: fell('crown', 'The Blockfield', {
-      wall: hex(0x6c6a66), plat: hex(0x76746e), hold: hex(0x8a8882), far: hex(0x66645e), rock: 'granite', moss: 0.05, grass: hex(0x9a8a50), soil: hex(0x5e5446),
+      wall: hex(0x6c6a66), walls: [hex(0x7e6c5c), hex(0x5c686e)], plat: hex(0x76746e), hold: hex(0x8a8882), far: hex(0x66645e), rock: 'granite', moss: 0.05, grass: hex(0x9a8a50), soil: hex(0x5e5446),
       accent: hex(0xb8d040), lichen: 0.75, flower: hex(0xf2efe0), flowers: 0.05, snow: 0.1, birds: 'crow',
     }),
     f_summit: fell('summit', 'The Summit'),
@@ -17973,8 +17975,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // And each stretch's faces are cut as its rock breaks. ROCKS may set only what the tile reads to cut a face (lean,
   // rough, flute) and to roughen the voxels (bump): never what heightC lays the ground by, so the waymarks don't move.
   const ROCKS = {
-    cistern: { rough: 1.15 }, galleries: { flute: 1.0, rough: 0.45 }, aviary: { rough: 0.7, bump: 0.5 }, foundry: { flute: 0.8, rough: 0.55 },
-    choir: { flute: 0.35, rough: 0.9 }, glass: { rough: 0.3, lean: 0.75 }, crown: { rough: 1.25 },
+    cistern: { rough: 1.15 }, galleries: { flute: 0.6, rough: 0.45 }, aviary: { rough: 0.7, bump: 0.5 }, foundry: { flute: 0.5, rough: 0.55 },
+    choir: { flute: 0.2, rough: 0.9 }, glass: { rough: 0.3, lean: 0.75 }, crown: { rough: 1.25 },
   };
   for (const k in ROCKS) for (const q in ROCKS[k]) if (!['lean', 'rough', 'flute', 'bump'].includes(q)) throw new Error('ROCKS.' + k + '.' + q + ' would move the ground');
   // (PLAIN_SHAPE_V: the same without each stretch's own rock, the Haar's)
@@ -18555,7 +18557,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   TerrainC.prototype.summitPlace = PA.FELL.summit;
   // (GEN_VERSION: which version of the Fells' generator this is; a run kept from another is not taken up again. The
   // Haar has its own, TerrainD.GEN_VERSION: a change here that reaches the Haar too bumps both)
-  Object.assign(TerrainC, { GEN_VERSION: 2, PLAIN_SHAPE_V, PLIP, PFOOT, MESA_REACH, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
+  Object.assign(TerrainC, { GEN_VERSION: 3, PLAIN_SHAPE_V, PLIP, PFOOT, MESA_REACH, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
 
   PA.TerrainC = TerrainC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -19456,6 +19458,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return mix(mix(paHash(i), paHash(i+vec2(1.0,0.0)), f.x), mix(paHash(i+vec2(0.0,1.0)), paHash(i+vec2(1.0,1.0)), f.x), f.y); }
     float paFbm(vec2 p){ float a = 0.5, s = 0.0; for(int i=0;i<4;i++){ s += a * paNoise(p); p = p * 2.03 + 17.0; a *= 0.5; } return s; }`;
 
+  // (a stretch's other rocks, look.walls: as many as two more colours its rock comes in, here and there; none: its own)
+  const wallOf = (l, k) => (l.walls && l.walls[k]) || l.wall;
   // What each stretch of the mountain is made of and what grows on it. The shader looks it up by where a point is, so
   // the far slopes and the rock grown near the climber are painted alike, and a border between stretches is blended.
   function paletteUniforms() {
@@ -19464,7 +19468,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const L = ORDER.map((id) => PA.PLACES[id].look);
     const one = (r) => new THREE.Vector4(r === 'slate' ? 1 : 0, r === 'sandstone' ? 1 : 0, r === 'limestone' ? 1 : 0, r === 'basalt' ? 1 : 0);
     return {
-      uPWall: { value: L.map((l) => C(l.wall)) }, uPSoil: { value: L.map((l) => C(l.soil)) }, uPGrass: { value: L.map((l) => C(l.grass)) },
+      uPWall: { value: L.map((l) => C(l.wall)) }, uPWall2: { value: L.map((l) => C(wallOf(l, 0))) }, uPWall3: { value: L.map((l) => C(wallOf(l, 1))) }, uPSoil: { value: L.map((l) => C(l.soil)) }, uPGrass: { value: L.map((l) => C(l.grass)) },
       uPAcc: { value: L.map((l) => C(l.accent)) }, uPFlower: { value: L.map((l) => C(l.flower)) },
       uPRock: { value: L.map((l) => one(l.rock)) },
       uPCov: { value: L.map((l) => new THREE.Vector4(l.moss || 0, l.snow || 0, l.sulfur || 0, l.wet || 0)) },
@@ -19481,7 +19485,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (a world of its own stretches paints with theirs)
     const L = (T.palette || ORDER).map((id) => PA.PLACES[id].look), C = (c, a) => c.setRGB(a[0], a[1], a[2], THREE.SRGBColorSpace);
     L.forEach((l, i) => {
-      C(U.uPWall.value[i], l.wall); C(U.uPSoil.value[i], l.soil); C(U.uPGrass.value[i], l.grass); C(U.uPAcc.value[i], l.accent); C(U.uPFlower.value[i], l.flower);
+      C(U.uPWall.value[i], l.wall); C(U.uPWall2.value[i], wallOf(l, 0)); C(U.uPWall3.value[i], wallOf(l, 1)); C(U.uPSoil.value[i], l.soil); C(U.uPGrass.value[i], l.grass); C(U.uPAcc.value[i], l.accent); C(U.uPFlower.value[i], l.flower);
       U.uPRock.value[i].set(l.rock === 'slate' ? 1 : 0, l.rock === 'sandstone' ? 1 : 0, l.rock === 'limestone' ? 1 : 0, l.rock === 'basalt' ? 1 : 0);
       U.uPCov.value[i].set(l.moss || 0, l.snow || 0, l.sulfur || 0, l.wet || 0); U.uPMore.value[i].set(l.flowers || 0, l.lichen || 0, 0, 0);
     });
@@ -19515,10 +19519,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const STONE = `
     varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;
     uniform float uTime, uIce, uWet, uFacet, uHatch, uDetail;
-    uniform vec3 uPWall[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
+    uniform vec3 uPWall[8]; uniform vec3 uPWall2[8]; uniform vec3 uPWall3[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
     uniform vec4 uPRock[8]; uniform vec4 uPCov[8]; uniform vec4 uPMore[8];
     uniform vec4 uPlace; uniform vec4 uTiers; uniform float uStartA;
     ${NOISE}
+    // (paWallY: how light the rock's sides are at this point, for the light to keep every top a clear step lighter; 0:
+    // not stone, no such rule)
+    float paWallY = 0.0;
     float paRough = 0.9; vec3 paEmit = vec3(0.0); float paH = 0.0; float paPx = 0.01; float paHi = 0.0; float paInkK = 1.0; vec2 paHUV = vec2(0.0);
     vec3 paBump(vec3 sp, vec3 sn, float h){
       vec3 sx = dFdx(sp), sy = dFdy(sp), r1 = cross(sy, sn), r2 = cross(sn, sx);
@@ -19560,8 +19567,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     float paBand(float x, float s){ float i = floor(x), fw = clamp(fwidth(x), 0.02, 1.0); return mix(paHash(vec2(i - 1.0, s)), paHash(vec2(i, s)), smoothstep(0.0, fw, fract(x))); }
 
     // wall: the rock; grass: what grows on rock and ground; soil: the ground; acc: the rock's one accent; flower: the ground's
-    struct PaPal { vec3 wall; vec3 soil; vec3 grass; vec3 acc; vec3 flower; vec4 rock; vec4 cov; vec4 more; };
-    #define PA_ADD(i, q) { float a_ = (q); o.wall += a_ * uPWall[i]; o.soil += a_ * uPSoil[i]; o.grass += a_ * uPGrass[i]; o.acc += a_ * uPAcc[i]; o.flower += a_ * uPFlower[i]; o.rock += a_ * uPRock[i]; o.cov += a_ * uPCov[i]; o.more += a_ * uPMore[i]; }
+    struct PaPal { vec3 wall; vec3 wall2; vec3 wall3; vec3 soil; vec3 grass; vec3 acc; vec3 flower; vec4 rock; vec4 cov; vec4 more; };
+    #define PA_ADD(i, q) { float a_ = (q); o.wall += a_ * uPWall[i]; o.wall2 += a_ * uPWall2[i]; o.wall3 += a_ * uPWall3[i]; o.soil += a_ * uPSoil[i]; o.grass += a_ * uPGrass[i]; o.acc += a_ * uPAcc[i]; o.flower += a_ * uPFlower[i]; o.rock += a_ * uPRock[i]; o.cov += a_ * uPCov[i]; o.more += a_ * uPMore[i]; }
     // t in thirds, the step chosen by d (0..1) so that, block by block, the thirds come out as often as t asks; k: how
     // far apart the blocks can be told (0: not at all, so t as it is)
     float paQ(float t, float d, float k){ return mix(t, clamp(floor(t * 3.0 + d) / 3.0, 0.0, 1.0), k); }
@@ -19569,7 +19576,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // blocks go over a few at a time: some all of one stretch, some a third or two thirds of the way to the next (d: the
     // block's own draw, k: how far apart blocks can be told from here)
     PaPal paPal(vec3 p, float d, float k){
-      PaPal o; o.wall = vec3(0.0); o.soil = vec3(0.0); o.grass = vec3(0.0); o.acc = vec3(0.0); o.flower = vec3(0.0); o.rock = vec4(0.0); o.cov = vec4(0.0); o.more = vec4(0.0);
+      PaPal o; o.wall = vec3(0.0); o.wall2 = vec3(0.0); o.wall3 = vec3(0.0); o.soil = vec3(0.0); o.grass = vec3(0.0); o.acc = vec3(0.0); o.flower = vec3(0.0); o.rock = vec4(0.0); o.cov = vec4(0.0); o.more = vec4(0.0);
       // (where the world has said which stretch the rock is of (vPaint, one more than its place), that one)
       if (vPaint > 0.5) { int i = int(vPaint - 0.5); PA_ADD(i, 1.0) return o; }
       float jit = (paN3(p * 0.035) - 0.5) * 10.0 + (paN3(p * 0.19 + 7.0) - 0.5) * 3.0;
@@ -19587,11 +19594,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // c made v times as bright and s times as rich: the one way a surface's colour is let vary, so its hue holds
     vec3 paTone(vec3 c, float v, float s){ float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return max(mix(vec3(l), c, s) * v, 0.0); }
 
+    // Rock, whatever it is made of, is kept light and quiet: its brightness drawn into a band from a middling grey to a
+    // pale one and its colour muted, so that the edges of its holds read by light and shade, and nothing of the rock's
+    // own darkness or colour hides them.
+    vec3 paQuiet(vec3 c){ float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return paTone(c, (0.15 + 0.68 * l) / max(l, 1e-3), 0.8); }
+
     // Every block of the mountain is one stone of one colour. Its shade is the stretch's own, moved a little: lighter or
     // darker, richer or duller, warmer (toward the stretch's earth) or cooler (toward grey), by drifts a few metres
     // across, so that a face reads as patches of kindred stones; and each block is moved a little more on its own, so no
     // two neighbours are quite alike. b: the block's centre; h: its own draws; k: how far apart blocks can be told
     void paBlockPal(inout PaPal L, vec3 b, vec4 h, float k){
+      // which of the stretch's rocks the block is of (wall, wall2, wall3): patches tens of metres across, and beds a
+      // few metres deep running through them, so the colour of the stone changes as a climber goes
+      float pa = paN3(b * vec3(0.024, 0.05, 0.024) + 13.0), pb = paN3(b * vec3(0.04, 0.16, 0.04) - 7.0);
+      L.wall = mix(mix(L.wall, L.wall2, smoothstep(0.44, 0.58, pa)), L.wall3, smoothstep(0.56, 0.68, pb));
       k *= 1.0 + 0.35 * uDetail;
       float n1 = paN3(b * 0.12 + 2.0), n2 = paN3(b * 0.45 + 9.0), n3 = paN3(b * 0.08 - 4.0);
       float v = 1.0 + k * (0.22 * (n1 - 0.5) + 0.1 * (n2 - 0.5) + 0.13 * (h.y - 0.5));
@@ -19599,7 +19615,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       float lean = k * clamp((n3 - 0.5) * 2.6 + (h.w - 0.5) * 0.7, -1.0, 1.0);
       vec3 warm = mix(L.wall, L.soil, 0.55), cool = paTone(L.wall, 1.02, 0.45);
       vec3 w = mix(L.wall, lean > 0.0 ? warm : cool, abs(lean) * 0.45);
-      L.wall = paTone(w, v, s);
+      L.wall = paQuiet(paTone(w, v, s));
       L.soil = paTone(L.soil, 1.0 + k * (0.14 * (n1 - 0.5) + 0.1 * (h.y - 0.5)), 1.0 + k * 0.2 * (h.z - 0.5));
       L.grass = paTone(L.grass, 1.0 + k * (0.12 * (n2 - 0.5) + mix(0.1, 0.04, uDetail) * (h.w - 0.5)), 1.0 + k * mix(0.24, 0.12, uDetail) * (n1 - 0.5));
     }
@@ -19836,6 +19852,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       vec4 rk = L.rock; float gr = clamp(1.0 - rk.x - rk.y - rk.z - rk.w, 0.0, 1.0);
       vec2 sc = paStoneSc(rk, top, bh.w);
       float jit = 0.85 - 0.35 * rk.w - 0.3 * rk.y, seed = 0.0;
+      // (on a face, where hands go, its stones are drawn quietly: so the edges of its holds are what stand out)
+      float fq = top > 0.5 ? 1.0 : 0.5;
       vec4 st = paStones(w, sc, jit, seed);
       float sv = paVisR(min(sc.x, sc.y) * 0.7), tv = paVisR(1.0 / PA_TX);
       vec3 W = L.wall;
@@ -19853,12 +19871,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       float mw = (0.011 + 0.008 * (rk.w + gr)) * (top > 0.5 ? 1.3 : 1.0), bw = mw + 0.026;
       float joint = step(st.x, mw), rim = step(st.x, bw) * (1.0 - joint);
       float ld = top > 0.5 ? dot(normalize(-st.zw + 1e-5), vec2(-0.6, 0.8)) : dot(normalize(-st.zw + 1e-5), vec2(-0.35, 0.94));
-      vec3 c = sc_ * (1.0 + rim * 0.15 * clamp(ld * 1.8, -1.0, 1.0));
+      vec3 c = sc_ * (1.0 + rim * 0.15 * fq * clamp(ld * 1.8, -1.0, 1.0));
       vec3 jc = paTone(W, 0.72, 1.05);
-      c = mix(c, jc, joint);
+      c = mix(c, jc, joint * fq);
       // cracks wandering across the stones, more of them in a block that is one slab
       float cn = paN3(q * vec3(1.3, 0.7, 1.3) + 21.0), cm = step(0.72 - (bh.w < 0.3 ? 0.22 : 0.0), paN3(q * 0.22 + 31.0));
-      c = mix(c, jc, step(abs(cn - 0.5), 0.013) * cm * paVisR(0.06));
+      c = mix(c, jc, step(abs(cn - 0.5), 0.013) * cm * paVisR(0.06) * fq);
       vec3 col = mix(W * 0.95, c, sv);
       // the texels: each a little lighter or darker, blotched at a hand's span, specked dark and light as the rock is
       float t1 = paTN(q, 0.5), t2 = paTH(q, 17.3), t3 = paTN(q, 41.9), blot = paN3(q * 6.0 + 3.0);
@@ -19866,15 +19884,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // a few specks, dark and pale, as the rock has them; kept off the joints and rims so a stone's shape stays clear
       float clear = (1.0 - rim) * (1.0 - joint);
       float dk = step(0.985 - 0.02 * gr - 0.01 * rk.w, t2) * tv * clear, lt = step(t2, 0.01 + 0.015 * gr + 0.01 * rk.z) * tv * clear;
-      col = mix(col, paTone(col, 0.72, 1.1), dk * 0.6);
-      col = mix(col, paTone(col, 1.2, 0.7), lt * 0.5);
+      col = mix(col, paTone(col, 0.72, 1.1), dk * 0.6 * fq);
+      col = mix(col, paTone(col, 1.2, 0.7), lt * 0.5 * fq);
       // granite's feldspar: warm crystals among the grey; slate's sheen: faint cool streaks along the plates
       col = mix(col, paTone(mix(col, L.soil, 0.35), 1.06, 1.15), step(0.72, t3) * gr * tv * 0.45);
       col = mix(col, paTone(col, 1.06, 0.7), step(0.88, paN3(vec3(q.x * 2.0, q.y * 40.0, q.z * 2.0))) * rk.x * (1.0 - top) * tv * 0.4);
       // the relief (smooth, so the light runs over each stone's face): stones domed, joints sunk
       vec4 sr = paStones(wr, sc, jit, seed);
-      h += (smoothstep(0.0, bw + 0.02, sr.x) * 0.012 - 0.004) * sv;
-      hi += 0.12 * rim * max(ld, 0.0) * sv;
+      h += (smoothstep(0.0, bw + 0.02, sr.x) * 0.012 - 0.004) * sv * fq;
+      hi += 0.12 * rim * max(ld, 0.0) * sv * fq;
       return col;
     }
     // moss of many greens, a texel at a time
@@ -19970,6 +19988,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
               vec3 PB = mix(P, bc, bk);
               PaPal L = paPal(PB, bh.x, bk);
               paBlockPal(L, bc, bh, bk);
+              paWallY = dot(L.wall, vec3(0.2126, 0.7152, 0.0722));
               float ao = vMisc.w > 1.5 ? vMisc.w - 2.0 : 1.0;
               ao = mix(1.0, ao, 0.35);
               // whether a block is earth or bare rock is the block's, not a blend
@@ -19984,9 +20003,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
               } else {
               if (topW < 0.999) { // a face: rock, or where it is only a step high, a bank of earth
                 float hr = 0.0, he = 0.0, ir = 0.0, ie = 0.0, mh;
+                // (where hands go, the face's own marks are drawn lightly and its lichen sparse and muted, so the
+                // edges of its holds are what stand out on it)
+                float ik = paInkK; paInkK *= 0.45;
                 vec3 r = paRock(P, PB, wuv, 0.0, L, hr, ir);
-                float lw = 0.9 * paLichen(P, wuv, L.more.y) * (1.0 - hold);
-                r = mix(r, L.acc * (0.92 + 0.16 * paN3(PB * 9.0)), lw); ir *= 1.0 - lw;
+                paInkK = ik; ir *= 0.6;
+                float lw = 0.25 * paLichen(P, wuv, L.more.y) * (1.0 - hold);
+                r = mix(r, mix(L.acc, r, 0.45) * (0.92 + 0.16 * paN3(PB * 9.0)), lw); ir *= 1.0 - lw;
                 float mw = paMoss(PB, moss * 0.3, 0.0); vec3 mc = paMossCol(PB, wuv, L, mh);
                 r = mix(r, mc, mw); ir = mix(ir, mh, mw); hr += mw * 0.01;
                 vec3 e = r;
@@ -20058,6 +20081,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
               float dj = min(min(gf.x, 1.0 - gf.x), min(gf.y, 1.0 - gf.y) * sy);
               float joint = paLine(dj, 0.012), lift = smoothstep(0.3, 0.42, paN3(P * 2.2 + 50.0));
               vec3 c = paTone(diffuseColor.rgb, mix(1.0, 0.92 + 0.16 * paHash(gi + 0.5), paVis(0.25)), mix(1.0, 0.85 + 0.3 * paHash(gi + 3.7), paVis(0.25)));
+              paWallY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
               c = paInk(c, joint * mix(0.45, 0.9, lift));
               c *= 1.0 - 0.15 * step(0.8, sh1) * (1.0 - flat_) * paVis(0.25);
               float ay = flat_ > 0.5 ? gf.y * 0.5 - 0.018 : (1.0 - gf.y) * 0.25 - 0.018;
@@ -24401,11 +24425,15 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
           vec3 shadeE = lv * mix(vec3(1.0), skyE / la, 0.3);
           float litK = mix(mix(0.8, 1.0, toward), 1.2, top), shadeK = mix(0.5 + 0.05 * dot(wn, sd), 0.7, top);
           float bumpK = 0.6;
+          float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           #ifdef PA_STONE
           // (Reforged: deeper shade, and the relief of every stone catching the sun)
           shadeK *= 1.0 - 0.1 * uDetail; bumpK += 0.8 * uDetail;
+          // (rock in shade is a light middling tone and the underside of a lip darker, so a hold reads as a pale top
+          // over a shadow against a quiet wall; and a side even in full sun stays well under a top, in sun or not)
+          shadeK *= 1.0 + 0.2 * (1.0 - top) * (1.0 - under) + 0.45 * top; turn *= 1.0 - 0.22 * under;
+          litK = mix(min(litK, mix(0.74, 0.84, toward)), litK, top);
           #endif
-          float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
           // what the bumps of the surface catch or lose of the sun, a little
           E *= 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun;
@@ -24413,6 +24441,12 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
           #ifdef PA_STONE
           // light strokes drawn into the detail: bright where the sun is on them, dimmer in shade
           fill = mix(fill, max(fill, al * litE * 1.32) + 0.02 * dot(litE, LWc), paHi * (0.3 + 0.7 * inSun));
+          // A top of stone is always a clear step lighter than any side of the rock round it could be, lit or not and
+          // whatever lies on it (earth, grass, moss): so whether one is looking at a top or a side is never in doubt.
+          // (what is lifted much is muted a little as it is lifted, so dark earth comes up pale, not garish)
+          float sideY = paWallY * dot(litE, LWc) * 0.84 * 1.15, fy = max(dot(fill, LWc), 1e-5);
+          float lift = mix(1.0, max(1.0, 1.3 * sideY / fy), top * step(1e-4, paWallY));
+          fill *= lift; fill = mix(vec3(dot(fill, LWc)), fill, 1.0 / (1.0 + 0.15 * (lift - 1.0)));
           // hatching laid over what the sun misses, a second set across it on undersides and shaded walls; the strokes
           // wander and break, and give way to the fill where they are too fine to see
           if (uHatch > 0.0) {
@@ -24424,7 +24458,9 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
             float l2 = paLine(abs(fract(a2) - 0.5) / (den * 1.25), hpw * 0.85) * smoothstep(0.3, 0.45, paN3(vWP * 2.2 + 9.0));
             float deep = max(under, sh_ * (1.0 - top) * smoothstep(0.45, 0.65, paN3(vWP * 0.35 + 2.0)));
             float hk = max(l1 * sh_, l2 * deep) * uHatch * paInkK * paVis(0.5 / den);
-            fill = mix(fill, fill * 0.42, hk);
+            // (lighter on a plain wall in shade than under a lip, which it darkens as the light would, and lightest on a
+            // top, which stays the step lighter than the walls it is kept)
+            fill = mix(fill, fill * mix(mix(0.42, 0.66, 1.0 - under), 0.8, top), hk);
           }
           #endif
           vec3 sunDD = al * sunE * bNL * sh;
@@ -24926,8 +24962,10 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
         // what the ink finds r pixels round here, looking four ways. 1/z is flat across any flat face, so where it bends
         // there is an edge of a block, and where it jumps, the outline of something in front of what lies behind.
         // x: the near side of a jump (an outline); y: an outer edge of a block; z: an inner corner
+        // (a crease running up the screen, a seam between two walls, is drawn lighter than one running across it, the
+        // lip of a ledge: so what a hand can take stands out of the wall it is on)
         vec3 inkAt(vec2 uv, float zc, float r){
-          vec3 E = vec3(0.0);
+          vec3 E = vec3(0.0); float across = 0.0, up = 0.0;
           for (int k = 0; k < 4; k++) {
             vec2 d = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(0.0, 1.0) : k == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071);
             vec2 o = d * r * uTexel;
@@ -24940,7 +24978,9 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
             E.x = max(E.x, smoothstep(0.05, 0.14, drop));
             E.y = max(E.y, cr * step(S, 0.0));
             E.z = max(E.z, cr * step(0.0, S));
+            if (k == 0) up = cr; else if (k == 1) across = cr;
           }
+          E.yz *= 1.0 - 0.4 * smoothstep(0.55, 0.85, up / (up + across + 1e-3));
           return E;
         }
         // how much nearer something stands r pixels round here (seen from what lies behind it)
