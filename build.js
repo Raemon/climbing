@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 const zs = fs.readdirSync(path.join(__dirname, 'src')).filter((f) => /^zones_.+\.js$/.test(f)).sort().map((f) => f.slice(0, -3));
-const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', ...zs, 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'rock', 'stream', 'region', 'hands', 'body', 'feel', 'snap', 'stall', 'life', 'ghostlight', 'render', 'audio', 'music', 'game'];
+const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', ...zs, 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'rock', 'stream', 'region', 'hands', 'body', 'feel', 'snap', 'stall', 'life', 'ghostlight', 'render', 'audio', 'music', 'game'];
 // recorded sounds (src/samples): carried in the page as base64, decoded by the music (music.js) when sound starts
 const sdir = path.join(__dirname, 'src', 'samples');
 const samples = fs.existsSync(sdir) ? fs.readdirSync(sdir).filter((f) => f.endsWith('.mp3')).sort().map((f) => JSON.stringify(f.slice(0, -4)) + ':' + JSON.stringify(fs.readFileSync(path.join(sdir, f)).toString('base64'))) : [];
