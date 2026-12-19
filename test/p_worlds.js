@@ -39,17 +39,20 @@ const url = (f) => 'file://' + path.join(ROOT, f);
 
   await page.goto(url('worlds.html'));
   const cards = await page.evaluate(() => [...document.querySelectorAll('.world')].map((c) => c.id + ':' + c.querySelector('.tag').textContent));
-  ok(cards.join() === 'w-fells:finished,w-haar:retired', 'the worlds page lists both: ' + cards);
-  ok(await page.evaluate(() => [...document.querySelectorAll('#w-haar a.pill')].map((a) => a.getAttribute('href')).slice(1).join() === 'index.html?world=haar&seed=1,index.html?world=haar&seed=2,index.html?world=haar&seed=3'), 'with links to play seeds 1, 2 and 3');
+  const ids = await page.evaluate(() => window.PA ? [] : [...document.querySelectorAll('.orow[id]')].map((r) => r.id.slice(2)));
+  ok(cards[0] === 'w-fells:finished' && cards[cards.length - 1] === 'w-haar:retired' && cards.length === ids.length && cards.length >= 2, 'the worlds page lists them all, the Fells first and the Haar last: ' + cards);
+  ok(await page.evaluate(() => [...document.querySelectorAll('.orow[id]')].every((r) => { const a = r.querySelector('.nm a'), p = r.querySelector('a.play'); return document.querySelector(a.getAttribute('href')) && /^index\.html\?world=\w+&seed=\d+$/.test(p.getAttribute('href')) && r.querySelectorAll('button[data-set]').length === 2; })), 'each has a row in the overview: a link to its card, Play, and the switch');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#w-haar a[data-at]')].map((a) => a.getAttribute('href')).join() === 'index.html?world=haar&seed=1&at=0.25,index.html?world=haar&seed=1&at=0.5,index.html?world=haar&seed=1&at=0.75'), 'and links to start a quarter, half and three quarters of the way up');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#w-haar a.pill')].map((a) => a.getAttribute('href')).slice(0, 3).join() === 'index.html?world=haar&seed=1,index.html?world=haar&seed=2,index.html?world=haar&seed=3'), 'with links to play seeds 1, 2 and 3');
   if (process.env.SHOTS) await page.screenshot({ path: path.join(ROOT, 'test', 'out', 'worlds_page.png'), fullPage: true });
-  await page.click('#w-haar button[data-set="finished"]');
+  await page.click('#o-haar button[data-set="finished"]');
   await page.click('#w-haar button[data-rate="4"]');
   const kept = await page.evaluate(() => JSON.parse(window.localStorage.getItem('onsight/worlds')));
   ok(kept.haar && kept.haar.status === 'finished' && kept.haar.rating === 4 && kept.haar.t, 'finished and 4 are kept: ' + JSON.stringify(kept));
-  ok(await page.evaluate(() => { const j = JSON.parse(document.getElementById('json').value); return j.worlds.length === 2 && j.worlds[1].status === 'finished' && j.worlds[1].was === 'retired' && decodeURIComponent(document.getElementById('issue').href).includes('"rating": 4'); }), 'and are in what is copied, and in the issue');
+  ok(await page.evaluate(() => { const j = JSON.parse(document.getElementById('json').value); return j.worlds.some((w) => w.id === 'haar' && w.status === 'finished' && w.was === 'retired') && decodeURIComponent(document.getElementById('issue').href).includes('"rating": 4'); }), 'and are in what is copied, and in the issue');
 
   await page.goto(url('index.html')); await game();
-  ok((await offered()).join() === 'fells,haar', 'the title now offers the Haar too: ' + (await offered()));
+  ok((await offered()).sort().join() === 'fells,haar', 'the title now offers the Haar too: ' + (await offered()));
   await page.click('#worlds button[data-world="haar"]');
   ok(await page.evaluate(() => window.PA.game.run.world === 'haar' && window.PA.game.set.world === 'haar'), 'and choosing it starts it');
   if (process.env.SHOTS) await shot('worlds_title2');

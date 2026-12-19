@@ -11,3 +11,4 @@ test/p_dbg*.js
 test/shot1.js
 .claude/worktrees/
 open-*.bin
+docs/worlds/

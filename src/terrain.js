@@ -94,6 +94,7 @@
     sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut - 2 * this.T.easy(x, z); }
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return 0;
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
       const sc = x * -nz + z * nx;
       const is = Math.floor(sc / sx), iy = Math.floor(y / sy);
@@ -106,14 +107,17 @@
     }
     // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
     seam(x, y, z) {
+      if (this.T.blank && this.T.blank(x, z)) return 0;
       if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
       const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
       return u - Math.floor(u) < 0.09 ? 1 : 0;
     }
+    // (T.blank: a world whose faces are blank but for breaks every so often has no hold of any kind between them)
     // insets: slots cut into the face, on a lattice of their own. The edge each leaves is as deep as a fingertip, half
     // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
     inset(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return null;
       const sp = this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
@@ -129,6 +133,7 @@
     // a fingertip edge to shuffle along. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width,
     // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return null;
       const sp = this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
@@ -175,7 +180,7 @@
       const r = new PA.RNG(PA.hashInt(this.seed, 5));
       this.dip = [r.range(-0.05, 0.05), r.range(-0.05, 0.05)];
       // (a world's sheet may lay its beds flatter, W.dip: on a broad island the full dip sets a tier's cliff a long way up or down the hill)
-      if (this.W && this.W.dip !== undefined) { this.dip[0] *= this.W.dip; this.dip[1] *= this.W.dip; }
+      if (this.W && this.W.dip != null) { this.dip[0] *= this.W.dip; this.dip[1] *= this.W.dip; }
       this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
@@ -581,14 +586,17 @@
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
       let px = st.x, pz = st.z, py = st.y, side = r.sign();
       for (let n = 0; n < FR.length; n++) {
-        const want = st.y + (S.y - st.y) * FR[n], dx = S.x - px, dz = S.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+        // (W.aim: where a world's way makes for from its nth mark, when not straight for the summit)
+        const aim = this.W && this.W.aim ? this.W.aim(this, n) : S;
+        const want = st.y + (S.y - st.y) * FR[n], dx = aim.x - px, dz = aim.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
         side = r.chance(0.7) ? -side : side;
         if (this.markSide) side = this.markSide(px, pz, dx, dz, want, side);
         let best = null, bs = -1e9;
         const found = [];
         // look for the best place near the height wanted; if there is none, settle for less
+        // (markWide: how far to one side of the line to the summit a mark may stand; a world may keep its way straighter)
         for (let k = 0; k < 1000; k++) {
-          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, 45 + 20 * lax) + r.range(-15, 15);
+          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, (this.markWide || 45) + 20 * lax) + r.range(-15, 15);
           const x = px + dx * t - uz * w, z = pz + dz * t + ux * w, g = this.heightG(x, z);
           if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < this.markDrop || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
           // room on the bench: the riser above well back, the edge below a few steps off
@@ -631,6 +639,9 @@
     // the way the marks set out, from the shore up through each of them to the summit: [[x, z], ...]
     route() {
       if (!this._route) this._route = [[this.start.x, this.start.z], ...this.marks.map((m) => [m.x, m.z]), [this.summit.x, this.summit.z]];
+      // (W.wayVia: a world whose way is not straight from mark to mark puts the points between)
+      if (!this._viaDone && this.W && this.W.wayVia) this._route = this.W.wayVia(this, this._route);
+      this._viaDone = true;
       return this._route;
     }
     // how far (x, z) is from that way

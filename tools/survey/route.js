@@ -3,13 +3,23 @@
 // face), within a corridor either side of the planned way up; its edges are moves, each with a kind, a cost in
 // seconds, and how far a miss falls. The shortest way by time, what it is made of, what it costs with each kind of
 // move taken away, where a wrong move is tempting, and the deadliest moves on it. One life: no edge is a fatal fall.
-//   node tools/survey/route.js <world> <seed> [out.png] [--r metres] [--json]
+// How far to trust it (test/t_route_moves.js drives a body over the moves of the ways it finds, the Fells 1013):
+// jumps, vaults, kicks, drops and a run along one wall and off it to a second hold up when driven, though a body
+// lands a wall run some metres short of where the survey puts it; climbing is from reading src/player.js (a hold up
+// to 0.82 m over the last is close, to 1.3 m far, further a throw, taken only where there is no way without) and the
+// borrowed hand-over-hand driver gets up few of the climbs, so a climb's seconds and whether it goes are the least
+// sure thing here. Stamina is not counted.
+// The result also has: bait (all of it; onLine: within 2 m of the way), baitCount, baitWorst; kills (the moves whose miss
+// kills), cautious (the way of one who takes no such move where there is another), decisions (where to stand and
+// look before each spell of a move that is not walking).
+//   node tools/survey/route.js <world> <seed> [out.png] [--r metres either side of the way: 30] [--ban kind,kind] [--json]
 'use strict';
 const fs = require('fs');
 const G = require('./gen');
 const { Image } = require('./png');
 
 const CELL = 0.5, MINW = 0.12;
+const THROW = 1 << 15; // (a throw from hold to hold: only where there is no way without one)
 const KINDS = ['walk', 'step', 'drop', 'vault', 'catch', 'kick', 'jump', 'climb', 'wallrun', 'crawl'];
 const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 const COLOUR = { walk: [150, 170, 120], step: [200, 190, 110], drop: [110, 150, 210], vault: [240, 160, 60], catch: [230, 100, 50], kick: [190, 40, 40], jump: [250, 220, 40], climb: [130, 90, 170], wallrun: [30, 170, 170], crawl: [120, 90, 60] };
@@ -197,7 +207,7 @@ function analyse(T, tiles, opts) {
         if (dy < -P.stun) break;
         if (!rim[b]) continue;
         // to land on it, or (higher) to catch its lip: the time in the air and the reach it needs
-        const land = dy <= 1.0, need = land ? D - CELL : D - 0.9;
+        const land = dy <= 0.9, need = land ? D - CELL : D - 0.9;
         if (!land && (FLAG[b] & 1)) continue;
         const tt = land ? airTime(dy) : Math.min(0.645, airTime(dy - P.lipOver));
         if (!land && (dy - P.lipOver > 1.15 || (Math.abs(di) > 1 && Math.abs(dj) > 1 && Math.min(Math.abs(di), Math.abs(dj)) * 1.75 > Math.max(Math.abs(di), Math.abs(dj))))) continue;
@@ -339,7 +349,7 @@ function analyse(T, tiles, opts) {
   Wd.buildLedges();
   tick('holds', t0);
   t0 = Date.now();
-  const HY = [], HCLS = [], HTOP = [], HKEY = [], hangAt = new Map(); // (hang node n is node NS + n)
+  const HY = [], HCLS = [], HTOP = [], HKEY = [], HPX = [], HPZ = [], hangAt = new Map(); // (hang node n is node NS + n)
   const DN = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const bx of Wd.boxes) {
     if (!bx.ledges) continue;
@@ -361,7 +371,7 @@ function analyse(T, tiles, opts) {
         const same = arr.find((h) => Math.abs(HY[h] - L.y) < 0.1);
         if (same !== undefined) { if (L.cls > HCLS[same]) HCLS[same] = L.cls; if (HTOP[same] < 0) HTOP[same] = top; continue; }
         arr.push(HY.length);
-        HY.push(L.y); HCLS.push(L.cls); HTOP.push(top); HKEY.push(key);
+        HY.push(L.y); HCLS.push(L.cls); HTOP.push(top); HKEY.push(key); HPX.push(L.alongZ ? L.e : t); HPZ.push(L.alongZ ? t : L.e);
         X.push((I0 + (ac % nx) + 0.5) * CELL); Y.push(L.y - 1.4); Z.push((J0 + ((ac / nx) | 0) + 0.5) * CELL);
       }
     }
@@ -393,11 +403,11 @@ function analyse(T, tiles, opts) {
       for (const h2 of arr) {
         if (h2 === h) continue;
         const dy = HY[h2] - y, side = (lat !== 0 || nor !== 0 ? 0.6 : 0), slow2 = HCLS[h2] === 0 ? 0.5 : HCLS[h2] === 1 ? 0.2 : 0;
-        if (dy > (opts.noThrow ? 1.3 : 2.4) || dy < -1.3) continue;
+        if (dy > (opts.reach || (opts.noThrow ? 1.3 : 2.4)) || dy < -1.3) continue;
         if (dy > 1.3 && (lat !== 0 || nor !== 0)) continue;
         if (dy >= 0) {
           const grade = dy <= 0.82 && nor <= 0 ? 0 : dy <= 1.3 ? 1 : 3;
-          E.add(n, NS + h2, (grade === 3 ? 8 : dy / 0.4 + 0.3 + grade * 0.6) + side + slow2, K.climb, up, 0, grade);
+          E.add(n, NS + h2, (grade === 3 ? 8 : dy / 0.4 + 0.3 + grade * 0.6) + side + slow2, K.climb, up, grade === 3 ? THROW : 0, grade);
         } else E.add(n, NS + h2, -dy / 1.2 + 0.3 + side + slow2, K.climb, up, 0, 0);
       }
     }
@@ -430,7 +440,7 @@ function analyse(T, tiles, opts) {
   const isGoal = new Uint8Array(N);
   for (const n of goals) isGoal[n] = 1;
   // shortest by time, without the kinds of move in `ban` (a mask); the goal reached first, the times, and the way back
-  const search = (ban) => {
+  const search = (ban, dear) => {
     const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
     const hk = [], hv = [];
     const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
@@ -448,13 +458,15 @@ function analyse(T, tiles, opts) {
       for (let q = adj[n]; q < adj[n + 1]; q++) {
         const e = order[q];
         if (E.mask[e] & ban) continue;
-        const d2 = d + E.cost[e], m = E.to[e];
+        const d2 = d + E.cost[e] + (dear && E.fall[e] >= P.kill ? dear : 0), m = E.to[e];
         if (d2 < dist[m]) { dist[m] = d2; prev[m] = e; push(d2, m); }
       }
     }
     return { goal, dist, prev };
   };
-  const S = search(opts.ban ? opts.ban.reduce((m, k) => m | (1 << K[k]), 0) : 0);
+  const banned = opts.ban ? opts.ban.reduce((m, k) => m | (1 << K[k]), 0) : 0;
+  let S = search(banned | THROW), throws = false;
+  if (S.goal < 0 && !opts.noThrow) { const S2 = search(banned); if (S2.goal >= 0) { S = S2; throws = true; } }
   // how far along the planned way a point is (metres from the start along it), and how far off it
   const cum = [0];
   for (let k = 0; k + 1 < rt.length; k++) cum.push(cum[k] + Math.hypot(rt[k + 1][0] - rt[k][0], rt[k + 1][1] - rt[k][1]));
@@ -500,18 +512,72 @@ function analyse(T, tiles, opts) {
   const edgeCount = {};
   for (let e = 0; e < M; e++) edgeCount[KINDS[E.kind[e]]] = (edgeCount[KINDS[E.kind[e]]] || 0) + 1;
   const result = {
-    reached: S.goal >= 0, seconds: round(seconds), metres: round(metres),
+    reached: S.goal >= 0, throws, seconds: round(seconds), metres: round(metres),
     start: start >= 0 ? [round(X[start]), round(Y[start]), round(Z[start])] : null,
     end: end >= 0 ? { at: [round(X[end]), round(Y[end]), round(Z[end])], stretch: T.placeAt(X[end], Y[end], Z[end]), along: round(along(X[end], Z[end])[0]), of: round(cum[cum.length - 1]) } : null,
     summit: [round(sm.x), round(sm.y), round(sm.z)],
     byKind, longestSame: longest && { kind: longest.kind, seconds: longest.seconds, stretch: longest.stretch, at: longest.at },
-    legs, without: {}, bait: [], deadliest: [],
+    legs, without: {}, bait: [], baitCount: { all: 0, onLine: 0, near: 0, kills: 0 }, baitWorst: [], deadliest: [],
     corridor: R, nodes: N, edges: edgeCount, clock,
   };
+  // decision points: for each spell of a move that is not walking, where the body stands about 3 m before it begins
+  // (on the ground it comes from, no further back than the end of the spell before), which way it then goes (toward
+  // where the spell begins, or along the spell where it stands at its foot), and the kind: for a view through the eye
+  result.decisions = [];
+  {
+    const idle = (k) => k === 'walk' || k === 'step';
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (idle(pts[i].kind) || (i > 0 && pts[i - 1].kind === pts[i].kind)) continue;
+      let j = i, k = i;
+      while (j > 0 && idle(pts[j - 1].kind) && pts[i].m - pts[j].m < 3) j--;
+      while (k + 1 < pts.length - 1 && pts[k + 1].kind === pts[i].kind) k++;
+      const st = pts[j], b = pts[i], en = pts[k + 1];
+      let dx = b.x - st.x, dz = b.z - st.z;
+      // (standing at its foot: the way the move itself goes; a climb straight up goes into the face)
+      if (Math.hypot(dx, dz) < 0.75) { dx = en.x - b.x; dz = en.z - b.z; }
+      if (Math.hypot(dx, dz) < 0.3 && b.e !== undefined && E.to[b.e] >= NS) { const d = DN[HKEY[E.to[b.e] - NS] & 3]; dx = -d[0]; dz = -d[1]; }
+      const l = Math.hypot(dx, dz) || 1;
+      // (and the way the move itself goes, begins to ends: moveYaw; for a climb straight up, the same as yaw)
+      let mx = en.x - b.x, mz = en.z - b.z;
+      if (Math.hypot(mx, mz) < 0.75) { mx = dx; mz = dz; }
+      result.decisions.push({ moveYaw: round(Math.atan2(-mx, -mz), 1000), kind: b.kind, stand: [round(st.x), round(st.y), round(st.z)], eye: [round(st.x), round(st.y + 1.62), round(st.z)], toward: [round(dx / l), round(dz / l)], yaw: round(Math.atan2(-dx, -dz), 1000), back: round(b.m - st.m), begins: [round(b.x), round(b.y), round(b.z)], ends: [round(en.x), round(en.y), round(en.z)], seconds: round(b.s), lasts: round(en.s - b.s), stretch: T.placeAt(b.x, b.y, b.z), fall: round(Math.max(...pts.slice(i, k + 1).map((q) => q.fall))) });
+    }
+  }
+  // the moves of a way whose miss kills (a fall of 9.5 m or more), each spell of them once: what, where, how far in
+  const killsOn = (edges) => {
+    const out = [];
+    let sec = 0, tot = 0, on = false;
+    for (const e of edges) tot += E.cost[e];
+    for (const e of edges) {
+      const a = E.from[e], k = E.fall[e] >= P.kill;
+      if (k && !on) out.push({ kind: KINDS[E.kind[e]], at: [round(X[a]), round(Y[a]), round(Z[a])], stretch: T.placeAt(X[a], Y[a], Z[a]), fall: round(E.fall[e]), seconds: round(sec), share: round(sec / (tot || 1)) });
+      else if (k) out[out.length - 1].fall = Math.max(out[out.length - 1].fall, round(E.fall[e]));
+      on = k; sec += E.cost[e];
+    }
+    return out;
+  };
+  result.kills = killsOn(pathEdges);
+  result.firstKill = result.kills[0] || null;
+  // the cautious way: a first-timer with one life takes no move whose miss kills where there is a way without it
+  // (each such move counted as costing 1000 s more); its true seconds and mix, and the killing moves even it must make
+  t0 = Date.now();
+  if (S.goal >= 0) {
+    const C = search(banned | (throws ? 0 : THROW), 1000), ce = [];
+    for (let n = C.goal; n >= 0 && C.prev[n] >= 0; n = E.from[C.prev[n]]) ce.push(C.prev[n]);
+    ce.reverse();
+    const by = {};
+    let sec = 0, met = 0;
+    for (const e of ce) { const a = E.from[e], b = E.to[e], k = KINDS[E.kind[e]]; by[k] = (by[k] || 0) + E.cost[e]; sec += E.cost[e]; met += Math.hypot(X[b] - X[a], Y[b] - Y[a], Z[b] - Z[a]); }
+    for (const k in by) by[k] = round(by[k]);
+    const kills = killsOn(ce);
+    result.cautious = { seconds: round(sec), metres: round(met), byKind: by, slower: round(sec - seconds), kills, deadly: kills.length, firstKill: kills[0] || null, line: ce.filter((e, i) => i % 4 === 0).map((e) => [round(X[E.from[e]]), round(Y[E.from[e]]), round(Z[E.from[e]])]) };
+  }
+  tick('cautious', t0);
   // the deadliest moves on the way: where a miss falls far enough to stun (3.6 m) or to kill (9.5 m)
   for (const L of legs) if (L.fall >= P.stun) result.deadliest.push({ kind: L.kind, at: L.from, stretch: L.stretch, fall: L.fall, kills: L.fall >= P.kill, m: round(L.m), y: L.from[1], seconds: L.at });
   result.deadliest.sort((p, q) => q.fall - p.fall);
   result.deadliest.length = Math.min(result.deadliest.length, 10);
+  result.deadly = result.deadliest;
 
   // bait: beside the way, an edge with a hole in front of it and ground beyond, the way going on over there, too far
   // to jump but near enough to tempt (0.8 to BAIT times a running jump's 3.9 m), where the true way is something else
@@ -562,7 +628,13 @@ function analyse(T, tiles, opts) {
         }
       }
     }
-    result.bait = [...found.values()].sort((p, q) => p.off - q.off || p.gap - q.gap).slice(0, opts.baits || 16).sort((p, q) => p.m - q.m);
+    // all of it, in the order met; each on the way's own line (within 2 m of it) or only near it; the worst few first
+    // in baitWorst: on the line before near it, a fall that kills before one that does not, then the deeper
+    result.bait = [...found.values()].sort((p, q) => p.m - q.m);
+    for (const b of result.bait) b.onLine = b.off <= 2;
+    const worse = (p, q) => q.onLine - p.onLine || q.kills - p.kills || q.depth - p.depth;
+    result.baitCount = { all: result.bait.length, onLine: result.bait.filter((b) => b.onLine).length, near: result.bait.filter((b) => !b.onLine).length, kills: result.bait.filter((b) => b.kills).length };
+    result.baitWorst = result.bait.slice().sort(worse).slice(0, opts.baits || 6);
   }
   tick('bait', t0);
 
@@ -570,13 +642,13 @@ function analyse(T, tiles, opts) {
   t0 = Date.now();
   if (S.goal >= 0) for (const k of KINDS) {
     if (!edgeCount[k]) continue;
-    const q = search(1 << K[k]);
+    const q = search((1 << K[k]) | (throws ? 0 : THROW));
     result.without[k] = q.goal >= 0 ? round(q.dist[q.goal]) : Infinity;
   }
   result.forced = Object.keys(result.without).filter((k) => result.without[k] === Infinity);
   tick('without', t0);
   Object.defineProperty(result, 'pts', { value: pts, enumerable: false });
-  Object.defineProperty(result, 'graph', { value: { world: Wd, NS, HY, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
+  Object.defineProperty(result, 'graph', { value: { world: Wd, NS, HY, HPX, HPZ, HKEY, DN, wallAt, tallAt, rim, I0, J0, nx, FLAG, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
   return result;
 }
 
@@ -613,11 +685,11 @@ function draw(result, title) {
   }
   im.text(4, bot + 14, 'BY METRE', grey); im.text(4, bot + 54, 'BY SECOND', grey);
   for (const d of result.deadliest || []) { const x = px(d.m), y = py(d.y); im.text(x - 2, y - 14, '!', [200, 20, 20], 2); }
-  for (const b of result.bait || []) { if (b.m === undefined) continue; const x = px(b.m), y = py(b.y); im.text(x - 4, y + 6, 'B', [20, 60, 200], 2); }
+  for (const b of result.bait || []) { if (b.m === undefined) continue; const x = px(b.m), y = py(b.y); if (b.onLine) im.text(x - 4, y + 6, 'B', [20, 60, 200], 2); else im.text(x - 2, y + 8, 'B', [130, 150, 210], 1); }
   // legend
   let x = L;
   for (const k of KINDS) { im.rect(x, H - 78, x + 14, H - 64, COLOUR[k]); x = im.text(x + 18, H - 75, k + ' ' + (result.byKind[k] || 0) + 'S', ink) + 16; }
-  im.text(L, H - 52, (result.reached ? 'SUMMIT REACHED' : 'NOT REACHED: STOPS IN ' + (result.end ? result.end.stretch + ' AT ' + result.end.along + ' OF ' + result.end.of + ' M' : '?')) + '   ' + result.seconds + ' S   ' + result.metres + ' M   ! DEADLY MISS   B BAIT', result.reached ? ink : [200, 30, 30]);
+  im.text(L, H - 52, (result.reached ? 'SUMMIT REACHED' : 'NOT REACHED: STOPS IN ' + (result.end ? result.end.stretch + ' AT ' + result.end.along + ' OF ' + result.end.of + ' M' : '?')) + '   ' + result.seconds + ' S   ' + result.metres + ' M   ! DEADLY MISS   B BAIT ON THE LINE (' + ((result.baitCount || {}).onLine || 0) + '), SMALL B NEAR IT (' + ((result.baitCount || {}).near || 0) + ')', result.reached ? ink : [200, 30, 30]);
   const forced = Object.entries(result.without || {}).map(([k, v]) => k + (v === Infinity ? ' FORCED' : ' +' + Math.round(v - result.seconds) + 'S')).join('  ');
   if (forced) im.text(L, H - 36, 'WITHOUT: ' + forced, ink);
   if (result.longestSame) im.text(L, H - 20, 'LONGEST WITHOUT A CHANGE: ' + result.longestSame.seconds + ' S OF ' + result.longestSame.kind + ' IN ' + result.longestSame.stretch, ink);
@@ -626,7 +698,7 @@ function draw(result, title) {
 
 const toJSON = (result) => JSON.stringify(result, (k, v) => (v === Infinity ? 'Infinity' : v), 1);
 
-module.exports = { analyse, draw, toJSON, KINDS, P };
+module.exports = { analyse, draw, toJSON, KINDS, COLOUR, P };
 
 if (require.main === module) {
   const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf('--' + n); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
@@ -638,7 +710,7 @@ if (require.main === module) {
   G.load();
   const T = G.make(world, +seed), tiles = new G.Tiles(T);
   const made = (Date.now() - t0) / 1000;
-  const res = analyse(T, tiles, { r: r ? +r : undefined, noThrow: !!process.env.NOTHROW, ban: ban ? ban.split(',') : null });
+  const res = analyse(T, tiles, { r: r ? +r : undefined, noThrow: !!process.env.NOTHROW, reach: +process.env.REACH || undefined, ban: ban ? ban.split(',') : null });
   res.clock.make = Math.round(made * 100) / 100;
   if (out) {
     const t1 = Date.now();
@@ -649,13 +721,16 @@ if (require.main === module) {
   res.clock.total = (Date.now() - t0) / 1000;
   if (json) console.log(toJSON(res));
   else {
-    console.log(world, seed, res.reached ? 'SUMMIT REACHED' : 'not reached: stops in ' + (res.end ? res.end.stretch + ', ' + res.end.along + ' of ' + res.end.of + ' m along the way, at height ' + res.end.at[1] + ' (summit ' + res.summit[1] + ')' : 'nowhere'));
+    console.log(world, seed, res.reached ? 'SUMMIT REACHED' + (res.throws ? ' (only with a throw from hold to hold)' : '') : 'not reached: stops in ' + (res.end ? res.end.stretch + ', ' + res.end.along + ' of ' + res.end.of + ' m along the way, at height ' + res.end.at[1] + ' (summit ' + res.summit[1] + ')' : 'nowhere'));
     console.log(' ', res.seconds, 's,', res.metres, 'm; seconds by kind', JSON.stringify(res.byKind));
     if (res.longestSame) console.log('  longest without a change of kind:', res.longestSame.seconds, 's of', res.longestSame.kind, 'in', res.longestSame.stretch);
     if (Object.keys(res.without).length) console.log('  without:', Object.entries(res.without).map(([k, v]) => k + ' ' + (v === Infinity ? 'no way (forced)' : v + ' s')).join(', '));
     for (const L of res.legs) if (L.kind !== 'walk' && L.kind !== 'step') console.log('   ', String(L.at).padStart(7), 's', L.kind.padEnd(8), (L.seconds + ' s').padStart(8), ('rise ' + L.rise).padStart(12), ('miss falls ' + L.fall).padStart(18), ' ', L.stretch, L.from.join(','), L.hard || '', L.runs ? 'walls ' + L.runs : '');
-    for (const b of res.bait) console.log('  bait:', JSON.stringify(b));
+    console.log('  bait:', res.baitCount.all, 'in all,', res.baitCount.onLine, 'on the line (within 2 m),', res.baitCount.near, 'near it;', res.baitCount.kills, 'over a fall that kills; the worst:');
+    for (const b of res.baitWorst) console.log('   ', b.onLine ? 'ON LINE' : 'near   ', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
+    console.log('  moves whose miss kills, on the fastest way:', res.kills.length, res.firstKill ? '(the first ' + Math.round(res.firstKill.share * 100) + '% in: a ' + res.firstKill.kind + ' in ' + res.firstKill.stretch + ' at ' + res.firstKill.at.join(',') + ')' : '');
+    if (res.cautious) console.log('  the cautious way:', res.cautious.seconds, 's (' + res.cautious.slower + ' s slower),', JSON.stringify(res.cautious.byKind), '; moves whose miss kills that it must still make:', res.cautious.deadly, res.cautious.firstKill ? '(the first ' + Math.round(res.cautious.firstKill.share * 100) + '% in: a ' + res.cautious.firstKill.kind + ' in ' + res.cautious.firstKill.stretch + ' at ' + res.cautious.firstKill.at.join(',') + ', falls ' + res.cautious.firstKill.fall + ')' : '');
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));
     console.log('  time:', Object.entries(res.clock).map(([k, v]) => k + ' ' + (+v).toFixed(1) + ' s').join(', '));
   }
