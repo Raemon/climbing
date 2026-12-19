@@ -25,6 +25,10 @@ CPU-bound batches (many seeds, many drafts, many renders) can go to several clou
 
 ## What the owner has said (their words; judge by these)
 
+The full checklist of what the owner has asked for, and nothing else, with where each stands, is `ASKS.md`. What follows here is the part a world-maker most needs.
+
+- The goal now: "get the fells to a point where it satisfies all the requirements I've asked for, and get one second world with a different set of mechanical introductions and aesthetic vibe to a finished polished quality."
+
 - "I want to see a lot of drafts and a lot of distinct variations on world design." Draft worlds and finished worlds; the game shows finished ones by default. Only the owner makes a world finished.
 - A round of work is ten whole worlds, all of them good, made quickly: not one stretch polished for hours.
 - One life is the rule to design around. Runs should be longer and more interesting than the Fells.
@@ -33,6 +37,8 @@ CPU-bound batches (many seeds, many drafts, many renders) can go to several clou
 - Asked whether a wall-run should start from a walk as well as a sprint: "I have no problem wall-running when the level design makes it obvious that's what I'm supposed to do. I don't think we should change the rule, just tweak world design such that it's more obvious." So the body's rules are not ours to change for this; the place is.
 - On the Fells' wall-runs: "the world needs to force a one-shot wall run before introducing two step, as well as making both more obvious." And: "There should be more crossways so there's not a long wandering if you miss it or fall. When you fall also, it should be easier to get back up to the preceding ledge so you can try again."
 - What every finished (non-draft) world must have: "the first couple zones introducing one forced mechanic at a time ... for each zone there might be some mechanics you can do optionally, but each of them should have one mechanic that you have to do in order to proceed. And subsequent zones deeper up the mountain, steeper up the mountain, should require combining mechanics: so like you might need to do a wall run and then jump to grab a ledge, or might need to do a lot of crouching to get through tunnels while interweaving that and climbing, instead of tunnels being a thing you briefly crouched through and then don't really engage with."
+- "There should not be any places where a ridge is very pointy and less than one meter wide. Right now some terraces and cliffs have little pointy parts at the top that the game lets you climb on, but feel unnatural." Allowed: a thin edge that is part of a larger flat ledge directly against a wall, as where it signals a wall-run.
+- "Cliffs should get harder to climb the further up the mountain you go. Cliffs shouldn't have too many places where you can rest an entire hand. The structure should be something like you move from safe section on the cliff to safe resting section on the cliff, and in between have to make some tough choices about where to grip without running out of stamina." Today it is "a ladder of easy handholds", a less interesting challenge and less realistic: "try on the margin to make cliffs look more like realistic cliffs."
 - The Haar (retired): set pieces "cobbled together kind of randomly, in a way that feels uncanny and lame"; "weird floating platforms or staircases throughout the mountain". Near term the worlds are wild country; built places come later and must make sense as places.
 
 ## A world is a sheet
