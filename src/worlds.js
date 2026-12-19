@@ -24,9 +24,27 @@
     ids() { return list.map((w) => w.id); },
     make(id, seed, era, opts) { return (by.get(id) || by.get(Worlds.default)).make(seed, era, opts); },
   };
+  // The Fells: the machinery's own defaults (TerrainC.prototype.W), and over them what the owner has asked of the Fells
+  // since (FELLS). Every draft starts from the defaults, not from this. (A change to FELLS changes the Fells and nothing
+  // else: bump FELLS_GEN with it, so that a run kept from before is not taken up on ground that has moved.)
+  const FELLS = {
+    // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
+    // both more obvious: set here, by whoever does that work)
+  };
+  const FELLS_GEN = 'fells-4';
+  class TerrainFells extends PA.TerrainC {}
+  TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
+  TerrainFells.GEN_VERSION = FELLS_GEN;
+  PA.TerrainFells = TerrainFells;
   Worlds.add({
-    id: 'fells', name: 'The Fells', status: 'finished', bake: [1013, 30], gen: PA.TerrainC.GEN_VERSION, make: (seed, era, opts) => new PA.TerrainC(seed, era, opts),
+    id: 'fells', name: 'The Fells', status: 'finished', bake: [1013, 30], gen: FELLS_GEN, make: (seed, era, opts) => new TerrainFells(seed, era, opts),
     blurb: 'Wild country laid out for parkour: seven kinds of rock, a cliff between each, a tree on the summit.',
+  });
+  // (the Fells as they were before the owner asked for them to change: the machinery's defaults alone. Kept to look
+  // back at, and because the fingerprints that guard the machinery every world is grown by are taken of it)
+  Worlds.add({
+    id: 'fells_before', name: 'The Fells, as they were', status: 'retired', gen: PA.TerrainC.GEN_VERSION, make: (seed, era, opts) => new PA.TerrainC(seed, era, opts),
+    blurb: 'The Fells before their wall-runs were taught one wall first: kept to look back at.',
   });
   Worlds.add({
     id: 'haar', name: 'The Haar', status: 'retired', gen: PA.TerrainD.GEN_VERSION, eras: true, plans: true, tower: true, make: (seed, era, opts) => new PA.TerrainD(seed, era, opts),

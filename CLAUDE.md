@@ -31,6 +31,8 @@ CPU-bound batches (many seeds, many drafts, many renders) can go to several clou
 - The Fells: "The structure is pretty good, but kind of boring. The gameplay is pretty similar all throughout", "the jumping focused ones aren't very interesting", "there isn't anywhere that leverages wall running".
 - A place built for wall-running "never gave me a point where it was really obvious that the thing I was supposed to do was wall run. I kept thinking I was supposed to jump and then failing."
 - Asked whether a wall-run should start from a walk as well as a sprint: "I have no problem wall-running when the level design makes it obvious that's what I'm supposed to do. I don't think we should change the rule, just tweak world design such that it's more obvious." So the body's rules are not ours to change for this; the place is.
+- On the Fells' wall-runs: "the world needs to force a one-shot wall run before introducing two step, as well as making both more obvious." And: "There should be more crossways so there's not a long wandering if you miss it or fall. When you fall also, it should be easier to get back up to the preceding ledge so you can try again."
+- What every finished (non-draft) world must have: "the first couple zones introducing one forced mechanic at a time ... for each zone there might be some mechanics you can do optionally, but each of them should have one mechanic that you have to do in order to proceed. And subsequent zones deeper up the mountain, steeper up the mountain, should require combining mechanics: so like you might need to do a wall run and then jump to grab a ledge, or might need to do a lot of crouching to get through tunnels while interweaving that and climbing, instead of tunnels being a thing you briefly crouched through and then don't really engage with."
 - The Haar (retired): set pieces "cobbled together kind of randomly, in a way that feels uncanny and lame"; "weird floating platforms or staircases throughout the mountain". Near term the worlds are wild country; built places come later and must make sense as places.
 
 ## A world is a sheet
@@ -53,7 +55,7 @@ node tools/survey/cleft.js <world> <seed> [n]                 # the same over th
 node tools/survey/drops.js <world> <seed>                     # every long drop of a way down, with a roll and without
 node tools/survey/photo.js <world> <seed> <x> <z> <dx> <dz>   # the REAL game photographed 9, 5 and 1.5 m before a place (~3 min; build first)
 node tools/survey/eyes.js <world> <seed> <x> <z> <dx> <dz>    # the survey's own frames of the same approach (seconds)
-node tools/survey/golden.js fells 1013        # must print 8d7c40689fb1a257 (and fells 7: 8dc0e74f595bb0d9) after ANY change to the machinery
+node tools/survey/golden.js fells_before 1013 # must print 8d7c40689fb1a257 (and fells_before 7: 8dc0e74f595bb0d9) after ANY change to the machinery
 ```
 
 Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating slab or a staircase that looks built. Read the picture, change one thing, run again.
@@ -82,6 +84,8 @@ What the marks cannot yet be trusted for (found by an independent review of the 
 - The seconds are the fastest way's, by a perfect player. `tools/survey/naive.js` drives bodies that only hold forward and jump (and one kind that also climbs straight up). Over a whole way they tell nothing (every one stops at the first cliff or wall-run, 2 to 25% up). Stood afresh before each spell of moves they do: the share of spells the runner passes is how little a world asks (the Cirque 82 to 88%, the Fells 35 to 48%). Trust its passes and its stops at wall-runs; its climber is crude, so a stop at a climb proves nothing.
 - No number here has been checked against the owner playing. When verdicts come back, hold each mark against them.
 
+- A finished world, zone by zone (the owner's rule above): each of the first two or three stretches has ONE move it forces (taking it away costs the way 30 s or more, or there is no way without it), each a different move, brought in one at a time; the stretches above force moves in COMBINATION (a wall-run into a catch, a crawl that comes out onto a climb), not one move after another with walking between.
+
 ## What good means, looked at
 
 - From the start, the island's outline says what kind of mountain it is, and no two worlds share an outline.
@@ -90,7 +94,7 @@ What the marks cannot yet be trusted for (found by an independent review of the 
 
 ## Rules
 
-- Keep the Fells' and the Haar's rock as it is: the fingerprints above must not change.
+- Keep the machinery's defaults and the Haar's rock as they are: the fingerprints above, taken of `fells_before` (the Fells as they were, the machinery's defaults alone) and of the Haar, must not change. The Fells themselves (`fells`) may change, but only as the owner asks: their own options are the `FELLS` block in `src/worlds.js`; bump `FELLS_GEN` with any change there.
 - Wall runs only work along faces that lie along the grid (±x or ±z), flat from knee to hip, standing 1.9 m or more over the ground the body left, entered in the air at a run; about 1.6 s, 7 to 11 m. See `src/player.js` `tryWallrun`.
 - A running jump clears about 3.9 m; a lip up to 3.15 m over the feet is caught and pulled over; a kick off a wall reaches a lip 4.0 m up; falls of 9.5 m and over kill.
 
