@@ -22,7 +22,8 @@ function pits(world, seed, n) {
       });
       for (const e of res.events) if (e.type !== 'step') ev.push(e.type);
       const over = along(pl) > p.len && pl.pos.y > p.y - 1.5 && pl.mode !== 'dead';
-      row[name] = (over ? 'over' : 'FELL') + ' ' + [...new Set(ev)].join(',');
+      row[name] = (over ? 'over' : pl.mode === 'dead' ? 'DEAD' : 'FELL') + ' ' + [...new Set(ev)].join(',');
+      if (pl.mode === 'dead') tally.deaths = (tally.deaths || 0) + 1;
       const c = tally[name] || (tally[name] = [0, 0]); c[over ? 0 : 1]++;
     }
     rows.push(row);
