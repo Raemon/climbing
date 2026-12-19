@@ -448,7 +448,7 @@
         for (let b = -3; b <= 3 && C; b++) for (let a = -3; a <= 3 && C; a++) {
           if (!a && !b) continue;
           const O = this.crossingRaw(i + a, j + b);
-          if (!O || pr(i + a, j + b, O) < pr(i, j, C)) continue;
+          if (!O || pr(i + a, j + b, O) < pr(i, j, C) || (C.line && O.line === C.line)) continue;
           const o = O.core, near = o.x0 < c.x1 + 1 && c.x0 < o.x1 + 1 && o.z0 < c.z1 + 1 && c.z0 < o.z1 + 1;
           if ((near || Math.hypot(O.x - C.x, O.z - C.z) < XS) && this.crossing(i + a, j + b)) C = null;
         }
@@ -469,6 +469,8 @@
       const h = PA.hashInt(PA.hashInt(i - 7703, j + 1201), this.seed + 0x7e7), u = (n) => PA.hash01(h, n);
       for (const P of this.wayOver()) {
         if (Math.floor(P.x / XG) !== i || Math.floor(P.z / XG) !== j) continue;
+        // (W.dykeLine: the dyke of the bench's line first, its face where the others of the bench have theirs)
+        if (P.line) { const C = this.crossingAt(P.x, P.z, P.sg, 0.7); if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; C.line = P.line; return C; } }
         for (const m of [0, 3, -3, 6, -6, 9, -9, 12, -12]) for (const sg of [1, -1]) {
           const C = this.crossingAt(P.x - P.uz * m, P.z + P.ux * m, sg, 0.7);
           if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
@@ -495,8 +497,17 @@
           const inF = this._fk === 'vents' && g[LAID] === 1;
           if (inF && !run) run = [x, z, x, z];
           else if (inF) { run[2] = x; run[3] = z; }
-          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1] }); run = null; }
+          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1], n: Math.floor(g[4]) }); run = null; }
         }
+      }
+      // (W.dykeLine: the fissures of one bench are crossed on one line of the grid, so that one dyke stands across the
+      // whole bench: each run of fissures of a bench the way goes over, taken up the same way of the grid, is moved
+      // along its fissure onto the line through the middle one)
+      if (this.W.dykeLine) for (let a = 0, b; a < out.length; a = b) {
+        const ax = (P) => (Math.abs(P.uz) > Math.abs(P.ux) ? 1 : 0), A = out[a], k = ax(A);
+        for (b = a + 1; b < out.length && out[b].n === A.n && ax(out[b]) === k; b++);
+        const M = out[(a + b - 1) >> 1], at = Math.round(k ? M.x : M.z), sg = PA.hash01(this.seed, 0x1d + A.n) < 0.5 ? 1 : -1;
+        for (let q = a; q < b; q++) { const P = out[q]; if (k) P.x = at; else P.z = at; P.sg = sg; P.line = A.n + ':' + k + ':' + at; }
       }
       return out;
     }
