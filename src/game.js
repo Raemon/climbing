@@ -35,10 +35,6 @@
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', walljump: 'wallJump', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
   // (the hints that come back at every crossing until the move is made: see the position hints)
   const AGAIN = { wallrun: 1, walljump: 1 };
-  // ?easyrun=1 in the address: a wall-run starts from a walk or a jump from a stand beside the wall (2.4 m/s, under a
-  // walk's pace) and not only from a run (3.6). For trying: with it a body that stops at a crossing's lip and then
-  // jumps, or that never sprints, gets over every crossing driven; without it, none. Off unless asked for.
-  try { if (new root.URLSearchParams(root.location.search).get('easyrun') === '1' && PA.TUNE) PA.TUNE.wrMinSpeed = 2.4; } catch (e) { /* no address to read */ }
   // (set once the island the build baked for a first visit has been climbed: it is not opened on again)
   const BAKED_KEY = 'onsight/baked/';
   // how far out the rock is shown in full, by the quality asked for (metres)
