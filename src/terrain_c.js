@@ -561,7 +561,7 @@
       const LB = (C.single && this.W.tbLandBy && this.W.tbLandBy[C.tier]) || 0;
       if (LB > 0 && p < C.pA && p >= C.pA - 0.5 && q >= C.qF - ((this.W.tbTongueBy && this.W.tbTongueBy[C.tier]) || this.W.dykeTongue) - 0.5 && q < C.qF + WALL_BACK) { out[0] = C.land; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; return out; }
       const y = this.finAt(C, q, p);
-      if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single) out[BARE] = DYKE; }
+      if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single || this.W.dykeFins) out[BARE] = DYKE; }
       return out;
     }
     // the top of a fin of the crossing C at (q along it, p across it toward the second fin), or -1e9 where none stands
@@ -698,7 +698,12 @@
       // side is set W.gap from its end, brought in or cut back; the landing is a little under the near side, with no
       // jump off the wall to lift a body)
       // (W.tbGapBy: the gap of each tier's crossings, where not W.gap)
-      const single = this.crossKind(g[4]) === 'single', wide = sF - sN, tierC = this.tierOf(g[4]), gapT = (this.W.tbGapBy && this.W.tbGapBy[tierC]) || this.W.gap;
+      // (W.dykeFirst: a tier's lowest bench is crossed by one wall, whatever the tier's kind, and its benches above as the
+      // tier's kind says; where the tier is a single bench, its first that many fissures: the one-wall run is met, and has
+      // to be made, before the two-wall crossing is)
+      const tierC = this.tierOf(g[4]), b0 = tierC > 0 ? this.zoneBand[tierC - 1] + 1 : 0, nb = tierC < this.zoneBand.length ? this.zoneBand[tierC] - b0 + 1 : 1;
+      const lowest = this.W.dykeFirst > 0 && Math.floor(g[4]) === b0 && (nb > 1 || k < this.W.dykeFirst);
+      const single = this.crossKind(g[4]) === 'single' || lowest, wide = sF - sN, gapT = (this.W.tbGapBy && this.W.tbGapBy[tierC]) || this.W.gap;
       if (wide < (single ? 5.5 : 7) || wide > 12.5) return why('width');
       if (single) sF = sN + TONGUE + gapT;
       const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
@@ -939,9 +944,10 @@
     peak: PEAK, rad: RAD, plan: null, profile: null, shoulder: 0.3, bearing: null, roll: 1, summitHalf: 160,
     bands: { band: [9.5, 13], tall: [13, 17], tallP: 0.25, riser: [6, 8], cliff: [9.5, 12], moreP: 0.5 },
     fields: [null, 'pillars', 'vents', null, null], land: null,
+    bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to

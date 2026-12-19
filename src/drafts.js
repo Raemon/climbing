@@ -263,7 +263,7 @@
   // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
   {
   draft({
-    id: 'table', name: 'The Table', gen: 5, seed: 3, guess: 6,
+    id: 'table', name: 'The Table', gen: 6, seed: 3, guess: 6,
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
     premise: 'A shore platform cut by clefts, a black dyke along each; sea cliffs all round; then a broad limestone tableland cut by fissures, a dyke across each, to a blockfield and a tor in the middle.',
     notes: [
@@ -283,7 +283,7 @@
     tiers: [[0, 'cistern'], [0.028, 'cistern'], [0.077, 'galleries', 'aviary'], [0.38, 'choir', 'aviary'],
       [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
     W: {
-      peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
+      bluntTops: true, peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, 'vents', null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
       tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 4.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -526,7 +526,15 @@
   draft({
     id: 'warren', name: 'The Warren', seed: 1, guess: 3, blurb: 'Blank cliffs with burrows through them: crawl in, climb inside the rock, crawl on.',
     premise: 'A mountain whose cliffs are blank, and the way up each is through it: a low cave in its foot, a crawl, a pot to stand in and a ledge to catch, another crawl, another ledge, and out on the bench above.',
-    notes: ['First try.'],
+    notes: [
+      'A mountain whose cliffs are blank, and the way up each one is a burrow through it (a new course, c_burrow, behind W.tunnelOnly): a low cave in the cliff\'s foot, a crawl in to a pot where a body can stand, a ledge a catch above, a crawl back over the first to a pot at the front, and so on up in switchbacks inside one block of the hill, until the last pot opens to the sky on the bench above.',
+      'The way is found on seeds 1, 2 and 3 with crawling forced (no way up without it): 223, 180 and 161 s. Crawling is 33, 29 and 31% of the time (73, 52 and 50 s); the climbs and catches between the crawls 29, 28 and 31% (64, 51 and 49 s). The Fells crawl for about 1%.',
+      'Inside a burrow the way reads crawl, climb, crawl, climb with no walking between: a tall cliff of 11 m takes four crawls and four climbs (seven changes), an ordinary riser two or three of each. Crawling first comes 11 s in.',
+      'Driven with the physics, crouch and W held, through every crawl of the way: 27 of 27, 20 of 20 and 20 of 20. The climbs between were not driven: whether a body pulls over a ledge into a hole 1.25 m high in the real game is not yet known.',
+      'What is wrong: between burrows the benches are ordinary walking (36 to 40% of the time), so it is burrow, walk, burrow. The pots and passages are square-cut and all alike; nothing inside says which way is on but the only hole. Short of 280 s. Other moves are absent: no wall-run, no leap.',
+      'The climbs inside are a catch of 2 to 3 m; the way-finder calls some of them hand-climbs and some jumps to a catch, by what holds the tile happens to cut.',
+      'Made in about forty minutes; four iterations.',
+    ],
     W: { tunnelOnly: true, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
   });
   }
