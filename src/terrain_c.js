@@ -308,7 +308,8 @@
         const first = !pits.length, len = 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), span = 12 + len + 6;
         let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
         for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
-        if (room && (first || r.chance(O.pitP))) {
+        const fifth = Math.min(4, Math.floor((5 * i) / N)), pitP = [0.35, 0.3, 1, 0.6, 1][fifth] * (O.pitP / 0.6), kickP = [0, 0.9, 0.15, 0.8, 0.5][fifth];
+        if (room && (first || r.chance(pitP))) {
           const i0 = i;
           level(12);
           pits.push({ t0: i / 2, t1: (i + len) / 2, y, deep: dp });
@@ -321,7 +322,7 @@
           heads.push(i / 2); y = snapH(y + Math.min(def, 8.5)); since = 0; level(8);
         } else if (def >= 2.4 && since >= 4) {
           // (a step a catch high, or a kick; where the hill has got far ahead, a headwall to climb by the hands)
-          y = snapH(y + (def >= 3.4 && r.chance(0.4) ? Math.min(def, 3.75) : Math.min(def, 3)));
+          y = snapH(y + (def >= 3.4 && r.chance(kickP) ? Math.min(def, 3.75) : Math.min(def, 3)));
           since = 0; level(4);
         } else if (def < -1) { y = snapH(y + Math.max(def, -3)); since = 0; level(4);
         } else if (ramp && def > 0.5) { y += 0.25; level(1); }
@@ -333,7 +334,7 @@
       const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, l = Math.abs((L.ax ? x : z) + 0.001 - L.c);
       if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return out;
       const i = Math.floor(t * 2), hw = L.half[i];
-      if (l < hw) { if (L.floor[i] < out[0]) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = L.pit[i] ? 0 : 1; } }
+      if (l < hw) { if (L.floor[i] < out[0] || hw < L.HW) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = L.pit[i] ? 0 : 1; out[BLK] = 0; } }
       else if (l < hw + 1 || hw < L.HW) { out[0] = qy(out[0]); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; }
       return out;
     }
