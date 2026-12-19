@@ -145,12 +145,23 @@
   });
   // ---------------------------------------------------------------- spine
   // (this world's block: only its owner edits between this line and the next like it)
+  // a stretch of low steps left by a cliff low enough to kick up (KICK) or to catch and pull over (CATCH), not a climb
+  const KICK = Object.assign({}, LOW, { cliff: [3.3, 3.9], moreP: 1 }), CATCH = Object.assign({}, LOW, { cliff: [2.5, 3.1], moreP: 1 });
   draft({
     id: 'spine', name: 'The Spine', gen: 2,
-    premise: 'A long whaleback with the summit at its far end: the climb runs the whole length of the ridge, tors first, then limestone and its dykes.',
+    premise: 'A long narrow whaleback with the summit at its far end. The climb runs the whole length of the crest through seven rocks, each bench its own, with the flanks falling to the sea either side.',
+    guess: 4, seed: 1,
+    notes: [
+      'A ridge about 620 m long and 135 m across, climbed end to end: tors, basalt columns, limestone pavement, the rift, slabs, the blockfield.',
+      'Seeds 1 to 5 all start at the far end and reach the top; the outline is plainly a whaleback and the sea is in view both sides.',
+      'Alternate stretches end in a low cliff (a kick or a catch) not a climb, which brought climbing from 56% to 39 to 50% of the fastest way; walking is now 35 to 48%.',
+      'Still wrong: only walking, climbing and sometimes jumping pass 8%; the fastest way takes 190 to 220 s, short of the 278 s wanted.',
+      'Still wrong: the rift stretch is walked through with no wall run on the fastest way (its fissures can be got round on the crest); I did not find out why.',
+      'Six iterations, not the ten asked for; the legs were looked at on seed 1 only.',
+    ],
     form: ['spine', { top: 230, long: 620, short: 150, wide: 135 }], farHalf: 900,
     tiers: [[0, 'cistern'], [0.1, 'aviary'], [0.24, 'galleries'], [0.4, 'choir'], [0.55, 'foundry'], [0.7, 'glass'], [0.86, 'crown']],
-    W: { peak: 150, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, LOW, null, null, null, LOW, null] },
+    W: { peak: 175, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, KICK, null, CATCH, null, KICK, null] },
   });
   // ---------------------------------------------------------------- wall
   // (this world's block: only its owner edits between this line and the next like it)
@@ -205,7 +216,18 @@
   draft({
     id: 'cirque', name: 'The Cirque', gen: 2,
     premise: 'A horseshoe ridge round a drowned hollow. You start on the low horn; the summit is the high horn, across the water: the only way is the long way round the rim.',
-    form: ['cirque', { ring: 140, mouth: 0.9, inner: 60, outer: 95, flat: 14, low: 0.1 }], W: { peak: 160, shoulder: 0 }, farHalf: 560,
+    guess: 5, seed: 2,
+    notes: [
+      'A horseshoe island round a bay: the crest rises all the way round from the low horn to the high one, about 640 m, with the bay on one hand and the open sea on the other.',
+      'Every seed from 1 to 5 starts on the low horn and goes round the rim; the horseshoe is plain from above and the summit is in sight over the water from the start.',
+      'Round the rim: skerries, tors, a causeway of columns across the whole crest, limestone pavement, the blockfield; two of the cliffs between are low (a kick, a catch).',
+      'Climbing is 33 to 48% and jumping 10 to 12% of the fastest way, walking 37 to 46%: no fourth kind reaches 8%, and the way takes 200 to 235 s, short of the 278 s wanted.',
+      'Still wrong: the high horn is a very steep cone, its inner wall nearly sheer for 150 m, which may look made; fissures (vents) laid on the level crest came out as odd rings, so the world has none and no wall run.',
+      'Seven iterations, not the ten asked for; legs looked at on seed 2 only.',
+    ],
+    form: ['cirque', { ring: 140, mouth: 0.9, inner: 60, outer: 95, flat: 14, low: 0.1 }], farHalf: 560,
+    tiers: [[0, 'cistern'], [0.13, 'aviary'], [0.33, 'galleries'], [0.55, 'choir'], [0.76, 'crown']],
+    W: { peak: 185, shoulder: 0, fields: [null, null, 'pillars', null, null], tierBands: [null, KICK, null, CATCH, null] },
   });
   // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
   const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
