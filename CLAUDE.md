@@ -49,6 +49,9 @@ node tools/survey/drive.js crossings <world> <seed> [n]       # a body driven ov
 node tools/survey/route.js <world> <seed> out.png             # the fastest way alone, with what each move kind costs if taken away
 node tools/survey/drive_way.js <world> <seed>                 # a body driven over EVERY wall-run crossing on the fastest way, three ways each (~1 min)
 node tools/survey/cleft.js <world> <seed> [n]                 # the same over the pits of a cleft
+node tools/survey/drops.js <world> <seed>                     # every long drop of a way down, with a roll and without
+node tools/survey/photo.js <world> <seed> <x> <z> <dx> <dz>   # the REAL game photographed 9, 5 and 1.5 m before a place (~3 min; build first)
+node tools/survey/eyes.js <world> <seed> <x> <z> <dx> <dz>    # the survey's own frames of the same approach (seconds)
 node tools/survey/golden.js fells 1013        # must print 8d7c40689fb1a257 (and fells 7: 8dc0e74f595bb0d9) after ANY change to the machinery
 ```
 
@@ -99,6 +102,9 @@ The worlds page (`worlds.html`, beside the game) lists every world with its make
 - The lead writes or revises the brief, then gives each world (or two) to a cloud worker of its own; a worker's loop is change, `sheet`, read the pictures, judge, again, a dozen times or more, pushing each betterment to its own branch.
 - Every worker merges the lead's branch and checks that the generator loads and the Fells' fingerprints hold BEFORE it pushes; the lead's merge is then a fast one. Two workers must never add a sheet option of the same name: prefix an option with what it is for.
 - What made a world different in the first round was a new formation (the dyke across a fissure, with its shelf), not a new outline or a turned option: ten outlines of the Fells' machinery came out as ten Fells. Spend a round's first effort on what the player does.
+- Once a world's own move works, lay it out as a course and not as one place many times: on the Table the crossings go teach, the same but longer, two in a row over a short pier, a run that drops to its landing, the long one over a deep pit (round 5; before it, thirteen copies of one crossing).
+- A world need not go up. The Long Drop starts on the summit and ends at the shore fire: the island is grown as any other and shown to the game and the survey the other way up by a Proxy in its own sheet's block, with no change to the game. The survey has no kind for a roll, so such a world is judged by `drops.js` and by the eye, not by the board.
+- The one big idea goes in the first brief. Sent as a second message it has reached workers twenty minutes late, because a worker reads its messages between turns.
 - The lead measures every world side by side after each merge (`board.js`), looks at the cards and at the real game at a few points of the best ones (`index.html?world=<id>&seed=<n>&at=0.5`), tells each owner where its world stands among the others, and publishes a preview.
 - Workers stop when they think they are done, not at the deadline they were given: watch their status, not only their branches.
 - A new round for an idle owner is a message to its session, not a new session: it keeps what it knows, and its first push has come within five to seven minutes.
