@@ -701,7 +701,7 @@
           H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
           SL[g] = o[8 + SH.lean]; SR[g] = o[8 + SH.rough]; SJ[g] = o[8 + SH.joint]; SF[g] = o[8 + SH.flute]; SB[g] = o[8 + SH.bump];
           const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
-          LD[g] = o[LAID]; BR[g] = o[BARE]; if (this.paintAt) PZ[g] = this.paintAt(x, z, o) + 1;
+          LD[g] = o[LAID]; BR[g] = Math.min(1, o[BARE]); if (this.paintAt) PZ[g] = this.paintAt(x, z, o) + 1;
           if (LD[g] === 1) { CW[g] = 0; CV[g] = 0; HC[g] = H[g] = o[0]; continue; }
           this.crevasse(x, z, o, CW, CV, g);
           if (SLB) this.slab(x, z, o, SLB, g * 7);

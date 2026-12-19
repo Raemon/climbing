@@ -267,6 +267,32 @@ async function main() {
     console.log(JSON.stringify({ file: f, ms: Date.now() - t0 }));
     return;
   }
+  if (cmd === 'crossing') {
+    // the n-th nearest crossing to the way: from behind, from overhead, and through the eye coming up to it
+    const S = open(a[0], +a[1] || 1), T = S.T, W = T.wayOver(), c = T.summit, X = T.crossingsIn(c.x - 800, c.z - 800, c.x + 800, c.z + 800);
+    const off = (C) => Math.min(...W.map((P) => Math.hypot(C.x - P.x, C.z - P.z)), 1e9), C = X.sort((p, q) => off(p) - off(q))[+a[2] || 0];
+    if (!C) { console.log(JSON.stringify({ crossings: X.length, fissuresOnWay: W.length })); return; }
+    const wx = (q, p) => (C.ax ? p * C.sg : q * C.sa), wz = (q, p) => (C.ax ? q * C.sa : p * C.sg), al = C.ax ? [0, C.sa] : [C.sa, 0], yaw = yawTo(al[0], al[1]);
+    const mx = wx((C.qN + C.qF) / 2, C.pA + 1), mz = wz((C.qN + C.qF) / 2, C.pA + 1), tiles = S.tiles.rect(mx - 30, mz - 30, mx + 30, mz + 30), sc = sceneOf(S, tiles), plain = sceneOf(S, tiles);
+    // (the eye comes up to the edge along the line a body would take, then looks down from the brink)
+    const edge = C.qN + (C.single ? 2 : 0), im = new Image(1500, 1010, PAPER), eyes = new Image(1500, 760, PAPER), back = [edge - 10, edge - 6.5, edge - 3.5, edge - 0.8, edge - 0.8], line = C.pA + (C.single ? 0.5 : 0.9);
+    sc.figure(wx(C.qN - 4.5, line), standY(S, wx(C.qN - 4.5, line), wz(C.qN - 4.5, line)), wz(C.qN - 4.5, line));
+    im.paste(R.image(R.draw(sc, new R.Camera({ w: 900, h: 600, at: [mx, C.rim, mz], yaw, pitch: -0.55, scale: 17 }))), 0, 30);
+    im.paste(R.image(R.draw(sc, new R.Camera({ w: 596, h: 600, at: [mx, 0, mz], yaw, pitch: -Math.PI / 2, scale: 13 }))), 904, 30);
+    back.forEach((q, k) => {
+      const x = wx(q, line), z = wz(q, line), sub = R.image(R.draw(plain, new R.Camera({ w: 296, h: 300, eye: [x, standY(S, x, z) + 1.65, z], yaw, pitch: k === 4 ? -0.6 : -0.14, fov: 74 })));
+      const big = R.image(R.draw(plain, new R.Camera({ w: 496, h: 376, eye: [x, standY(S, x, z) + 1.65, z], yaw, pitch: k === 4 ? -0.6 : -0.14, fov: 74 })));
+      eyes.paste(big, (k % 3) * 500, Math.floor(k / 3) * 380); eyes.text((k % 3) * 500 + 6, Math.floor(k / 3) * 380 + 6, String(k + 1), INK, 3, PAPER);
+      sub.text(4, 4, k === 4 ? 'AT THE EDGE, LOOKING DOWN' : (edge - q).toFixed(1) + ' M BEFORE THE EDGE', INK, 1, PAPER);
+      im.paste(sub, k * 300, 634);
+    });
+    // (the four views alone, numbered and nothing else said: for someone who has not been told what the place is for)
+    save(eyes, a[0] + '-' + S.seed + '-crossing' + (+a[2] || 0) + '-eyes');
+    im.rect(0, 0, 1500, 28, INK);
+    im.text(8, 7, S.world + ':' + S.seed + '  CROSSING ' + (+a[2] || 0) + ' (' + (C.single ? 'ONE WALL' : 'TWO WALLS') + ', ' + Math.round(off(C)) + ' M OFF THE WAY)  FROM BEHIND, FROM OVERHEAD, AND THROUGH THE EYE COMING UP TO IT', PAPER, 1);
+    console.log(JSON.stringify({ file: save(im, a[0] + '-' + S.seed + '-crossing' + (+a[2] || 0)), ms: Date.now() - t0, crossings: X.length, fissuresOnWay: W.length, off: Math.round(off(C)) }));
+    return;
+  }
   if (cmd === 'sheets') {
     const res = await fanOut(a.map((w) => { const [id, seed] = w.split(':'); return ['sheet', id, seed || '1']; }));
     for (const r of res) console.log(r.job.slice(1).join(':'), Math.round(r.ms / 1000) + ' s', r.code === 0 ? r.out.split('\n').pop().slice(0, 240) : 'FAILED ' + r.out.slice(-800));

@@ -57,7 +57,8 @@
 
   draft({
     id: 'dykes', name: 'The Dykes', premise: 'The Fells with every fissure crossed by one long wall: run along it and keep running.',
-    W: { crossing: 'single', vwide: 7 },
+    tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.33, 'galleries', 'foundry'], [0.55, 'glass'], [0.76, 'crown']],
+    W: { crossing: 'single', gap: 6, vwide: 7, vlip: 12, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries' },
   });
   draft({
     id: 'spine', name: 'The Spine', premise: 'A long whaleback with the summit at its far end: the climb runs the whole length of the ridge.',
