@@ -256,6 +256,7 @@ function sheet(S) {
     const cw = res.cautious || null, bc = res.baitCount || null;
     S.facts.way = { cautious: cw ? { seconds: Math.round(cw.seconds), deadly: cw.deadly } : null, baitOnLine: bc ? bc.onLine : null, baitNear: bc ? bc.near : null, reached: !!res.reached, seconds: Math.round(res.seconds || 0), metres: Math.round(res.metres || 0), by, forced: res.forced || [], bait: bc ? bc.onLine : (res.bait || []).filter((b) => b.off <= 2).length, deadly: (res.deadly || []).filter((d) => d.kills).length, longest: res.longestSame ? Math.round(res.longestSame.seconds) + ' s of ' + res.longestSame.kind : null, stops: res.reached ? null : res.end, ms: Date.now() - t0 };
     Object.assign(S.facts.way, acts(res.legs || [], res.seconds || 1, 5));
+    S.facts.way.zones = res.zonesLine || ''; S.facts.way.zoneRule = res.zoneRule || null;
     try { const Nv = require('./survey/naive'); S.facts.way.naive = Nv.line(Nv.naive(res)) + ' | ' + Nv.spellLine(Nv.spells(res)); } catch (e) { S.facts.way.naive = 'failed'; }
   } catch (e) { S.facts.way = { error: String(e && e.stack || e).slice(0, 300) }; }
   for (let i = 0; i + 1 < S.route.length; i++) legs.push(leg(S, i));
@@ -282,7 +283,7 @@ function brief(f) {
   const w = f.way || {}, by = w.by || {}, tot = Object.values(by).reduce((a, b) => a + b, 0) || 1;
   return 'top ' + Math.round(f.summit) + ' way ' + f.length + ' m cliffs ' + f.cliffs + ' | ' + (w.error ? 'ROUTE FAILED ' + w.error.slice(0, 120) : (w.reached ? 'reached' : 'NOT REACHED (stops ' + JSON.stringify(w.stops) + ')') + ' ' + w.seconds + ' s | '
     + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round((100 * v) / tot) + '%').join(' ') + ' | forced ' + (w.forced || []).join(',') + ' | bait ' + w.bait + ' deadly ' + w.deadly + ' | longest ' + w.longest
-    + (w.acts ? ' | fifths ' + w.acts.map((a) => a.lead + (a.second ? '+' + a.second : '')).join(' > ') + ' (' + w.acts.filter((a, i) => i && a.lead !== w.acts[i - 1].lead).length + ' changes) | first ' + Object.entries(w.first).map(([k, v]) => k + ' ' + v + ' s').join(', ') : '')) + (w.naive ? ' | naive ' + w.naive : '');
+    + (w.acts ? ' | fifths ' + w.acts.map((a) => a.lead + (a.second ? '+' + a.second : '')).join(' > ') + ' (' + w.acts.filter((a, i) => i && a.lead !== w.acts[i - 1].lead).length + ' changes) | first ' + Object.entries(w.first).map(([k, v]) => k + ' ' + v + ' s').join(', ') : '')) + (w.naive ? ' | naive ' + w.naive : '') + (w.zones ? ' | zones ' + w.zones + (w.zoneRule ? ' (first three forcing ' + w.zoneRule.firstForcing + '/' + w.zoneRule.firstOf + (w.zoneRule.allDifferent ? ', all different' : '') + '; combinations forced above ' + w.zoneRule.aboveCombo + '/' + w.zoneRule.aboveOf + ')' : '') : '');
 }
 function save(im, name) { fs.mkdirSync(OUT, { recursive: true }); const f = path.join(OUT, name + '.png'); fs.writeFileSync(f, im.png()); return f; }
 // run `node survey.js <args>` for each job on every core; resolves with each one's last line of output
