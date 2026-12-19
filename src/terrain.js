@@ -125,10 +125,11 @@
       // fingertip and of half-pad edges)
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
-      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
+      // (and there fewer, further apart up the crack, so they do not stand in rows)
+      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg ? 0.75 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
-      if ((h & 255) > 215) return null;
+      if ((h & 255) > (cg ? 175 : 215)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
