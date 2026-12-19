@@ -271,7 +271,8 @@ function analyse(T, tiles, opts) {
   // what the body meets in a column with its feet at y: 1 it lands (node), 2 it catches a lip (node), 3 it is stopped, 0 nothing
   const meet = (c, y, out) => {
     const f = floorY(c, y + 0.3);
-    if (f >= y - 0.05) { out.n = nodeIn(c, f, f); return out.n >= 0 ? 1 : 3; }
+    // (ground at the feet is landed on; ground a hand's breadth or more over them is a lip to be caught)
+    if (f >= y - 0.05) { out.n = nodeIn(c, f, f); return out.n < 0 ? 3 : f <= y + 0.1 ? 1 : (FLAG[out.n] & 1) ? 3 : 2; }
     if (free(c, y + 0.05, y + 1.7)) return 0;
     for (let n = cellStart[c]; n < cellStart[c + 1]; n++) if (Y[n] > y + 0.3 && Y[n] <= y + 2.0) { out.n = n; return (FLAG[n] & 1) || !free(c, Y[n], Y[n] + P.crouch) ? 3 : 2; }
     return 3;
