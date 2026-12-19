@@ -31,7 +31,7 @@
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
-    crag: { rest: [2, 4.5], gap: 0.3, lines: 2.2, dead: [0.15, 0.45], tips: [0.2, 0.6], half: [0.45, 0.4] },
+    crag: { rest: [1.6, 5], gap: 0.3, lines: 2.2, dead: [0.1, 0.5], tips: [0.05, 0.7], half: [0.35, 0.3] },
   };
   const FELLS_GEN = 'fells-5';
   class TerrainFells extends PA.TerrainC {}
