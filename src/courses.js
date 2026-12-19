@@ -758,28 +758,31 @@
       if (!F) return null;
       // (it goes up in switchbacks inside one block of the hill: a crawl in to a pot at the back, a ledge a catch up,
       // a crawl back over the first to a pot at the front, and so on; the last pot is open to the sky)
-      const { sF, hb, wt } = F, k = Math.max(2, Math.ceil((wt - hb) / 3)), rise = (wt - hb) / k, c = snap(r.range(2.5, 3.5));
-      if (rise > 3.05 || rise < 2) return no('burrow:rise');
+      const { sF, hb, wt } = F, k = Math.max(2, Math.ceil((wt - hb) / 2.4)), rise = (wt - hb) / k, c = snap(r.range(2.5, 3.5));
+      // (a ledge is caught from a stand in a pot: 2.65 m at the most, when the levels have been laid to the quarter metre)
+      if (rise > 2.4 || rise < 1.5) return no('burrow:rise');
       if (L.span(sF - 4, sF, -2.5, 2.5)[0] < hb - 2.5) return no('burrow:bench');
       const b0 = sF + 0.5, b1 = sF + 2, a0 = b1 + c, a1 = a0 + 1.5;
       if (L.span(sF + 0.5, a1 + 1, -1.5, 1.5)[1] > wt + 4) return no('burrow:deep');
       L.box(sF, a1 + 0.5, -2, 2, hb - 1, wt, ROCK);
       L.level(sF - 4, sF, -2.5, 2.5, hb);
       const open = Math.max(L.span(sF, a1 + 0.5, -1.5, 1.5)[1], wt) + 1.5;
+      // (the last pot is always the one at the back: where the levels are even in number, the first is the one at the front, just inside the mouth)
+      const flip = k % 2 === 0;
       for (let n = 0; n < k; n++) {
-        const y = qz(hb + n * rise), yn = n === k - 1 ? wt : qz(hb + (n + 1) * rise), far = n % 2 === 0, last = n === k - 1;
+        const y = qz(hb + n * rise), yn = n === k - 1 ? wt : qz(hb + (n + 1) * rise), far = (n % 2 === 0) !== flip, last = n === k - 1;
         // the crawl at this level (the first from the face itself, its mouth worn a little wider and taller)
-        L.box(n ? b1 : sF, a0, -0.5, 0.5, y, y + 1.25, AIR);
+        L.box(n ? b1 : sF, n || far ? a0 : b0, -0.5, 0.5, y, y + 1.25, AIR);
         if (n === 0) L.box(sF, sF + 0.5, -1, 1, y, y + 1.5, AIR);
         // the pot at its end: room to stand, the ledge of the next crawl a catch up
         const p0 = far ? a0 : b0, p1 = far ? a1 : b1;
         L.box(p0, p1, -1, 1, y - 0.5, y, ROCK);
         L.box(p0, p1, -1, 1, y, last ? open : yn + 1.5, AIR);
         // (the last ledge is the bench above, laid level where the next crawl would have been)
-        if (last) L.cut(far ? b1 : a0, far ? a0 : a1 + 1.5, -1, 1, wt);
+        if (last) L.cut(b1, a1 + 1, -1, 1, wt);
       }
       L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
-      return { ox: L.x, oz: L.z, sF, hb, wt, k, rise, out: a1 };
+      return { ox: L.x, oz: L.z, sF, hb, wt, k, rise, flip, b0, b1, a0, a1, out: a1 };
     },
   });
 
