@@ -73,11 +73,12 @@
   // (this world's block: only its owner edits between this line and the next like it)
   // (most benches a few strides deep and nearly level; now and then a broad one, with room for its land; the steps of
   // each stretch are of one kind: CATCH a lip caught from a jump, KICK one reached by a kick off the wall)
-  const CATCH = { riser: [2.3, 3.1] }, KICK = { riser: [3.55, 3.85] };
+  // (a riser stands a quarter to half a metre lower than asked once its lip is rounded)
+  const CATCH = { riser: [2.6, 3.3] }, KICK = { riser: [3.8, 4.05] };
   draft({
     id: 'stair', name: "The Giant's Stair", gen: 3,
     premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
-    W: { peak: 200, rad: 560, bands: { band: [3.3, 4.6], tall: [8, 11], tallP: 0.3, riser: [2.6, 3.9], cliff: [8, 9.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, null, KICK] }, farHalf: 720,
+    W: { peak: 210, rad: 590, bands: { band: [3.3, 4.6], tall: [7, 10], tallP: 0.2, riser: [2.6, 4.05], cliff: [8, 9.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, null, KICK] }, farHalf: 720,
   });
   // ---------------------------------------------------------------- spine
   // (this world's block: only its owner edits between this line and the next like it)
@@ -112,13 +113,13 @@
     profile: ['horn', { p: 1.9 }], farHalf: 680,
     tiers: [[0, 'cistern'], [0.1, 'foundry', 'choir'], [0.26, 'galleries', 'aviary'], [0.5, 'glass'], [0.74, 'crown']],
     W: {
-      peak: 175, rad: 500, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
+      peak: 195, rad: 480, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
       tierBands: [
-        { band: [3.6, 5], tall: [6, 9], riser: [2.3, 3.1], cliff: [4.5, 5.5], moreP: 1 },
-        { band: [3.6, 5], tall: [7, 10], riser: [2.6, 3.9], cliff: [6, 7], moreP: 1 },
-        { band: [5, 7], tall: [7, 9], riser: [3.55, 3.85], cliff: [8, 9.5], moreP: 1 },
-        { band: [5, 7], tall: [7, 9], riser: [3.55, 3.85], cliff: [10, 12], moreP: 1 },
-        { band: [12, 16], tall: [16, 18], riser: [6, 7.5] },
+        { band: [3.6, 5], tall: [6, 9], riser: CATCH.riser, cliff: [4.5, 5.5], moreP: 1 },
+        { band: [3.6, 5], tall: [7, 10], riser: [2.6, 4.05], cliff: [6, 7], moreP: 1 },
+        { band: [5, 7], tall: [7, 9], riser: KICK.riser, cliff: [8, 9.5], moreP: 1 },
+        { band: [5, 7], tall: [7, 9], riser: KICK.riser, cliff: [10, 12], moreP: 1 },
+        { band: [10, 13], tall: [13, 16], riser: [7, 9] },
       ],
     },
   });
