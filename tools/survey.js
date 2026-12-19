@@ -224,6 +224,23 @@ function moves(S) {
   im.text(8, 7, S.world + ':' + S.seed + '  WHAT A BODY SEES BEFORE EACH MOVE OF THE FASTEST WAY (EVERY MOVE THAT IS NOT A CLIMB, AND THE FIRST THREE CLIMBS; ' + take.length + ' OF ' + D.length + ')', PAPER, 1);
   return im;
 }
+// What a player feels as one kind of move: a catch and a kick are the same keys (run at the wall and jump): 'spring'.
+const FELT = { walk: 'walking', step: 'walking', catch: 'spring', kick: 'spring', vault: 'spring', drop: 'walking' };
+// The fastest way cut into n equal shares of its time: what each mostly asks (walking apart), and when each kind first comes.
+function acts(legs, total, n) {
+  const out = [], first = {};
+  for (let i = 0; i < n; i++) out.push({ by: {}, walking: 0 });
+  for (const L of legs) {
+    const kind = FELT[L.kind] || L.kind;
+    if (kind !== 'walking' && first[kind] === undefined) first[kind] = Math.round(L.at);
+    for (let i = 0; i < n; i++) {
+      const a = (i * total) / n, b = ((i + 1) * total) / n, sec = Math.min(b, L.at + L.seconds) - Math.max(a, L.at);
+      if (sec <= 0) continue;
+      if (kind === 'walking') out[i].walking += sec; else out[i].by[kind] = (out[i].by[kind] || 0) + sec;
+    }
+  }
+  return { first, acts: out.map((q) => { const e = Object.entries(q.by).sort((x, y) => y[1] - x[1]), all = e.reduce((t, x) => t + x[1], q.walking) || 1; return { lead: e.length ? e[0][0] : 'walking', share: e.length ? Math.round((100 * e[0][1]) / all) : 0, second: e[1] && e[1][1] / all >= 0.1 ? e[1][0] : null, walking: Math.round((100 * q.walking) / all) }; }) };
+}
 function sheet(S) {
   const c = card(S), legs = [];
   // the fastest way from the start to the summit, move by move (route.js), on the same tiles
@@ -238,6 +255,7 @@ function sheet(S) {
     S.decisions = res.decisions || [];
     const cw = res.cautious || null, bc = res.baitCount || null;
     S.facts.way = { cautious: cw ? { seconds: Math.round(cw.seconds), deadly: cw.deadly } : null, baitOnLine: bc ? bc.onLine : null, baitNear: bc ? bc.near : null, reached: !!res.reached, seconds: Math.round(res.seconds || 0), metres: Math.round(res.metres || 0), by, forced: res.forced || [], bait: bc ? bc.onLine : (res.bait || []).filter((b) => b.off <= 2).length, deadly: (res.deadly || []).filter((d) => d.kills).length, longest: res.longestSame ? Math.round(res.longestSame.seconds) + ' s of ' + res.longestSame.kind : null, stops: res.reached ? null : res.end, ms: Date.now() - t0 };
+    Object.assign(S.facts.way, acts(res.legs || [], res.seconds || 1, 5));
   } catch (e) { S.facts.way = { error: String(e && e.stack || e).slice(0, 300) }; }
   for (let i = 0; i + 1 < S.route.length; i++) legs.push(leg(S, i));
   return [c, way, ...legs].filter(Boolean);
@@ -262,7 +280,8 @@ function look(S, x, z, r, yaw) {
 function brief(f) {
   const w = f.way || {}, by = w.by || {}, tot = Object.values(by).reduce((a, b) => a + b, 0) || 1;
   return 'top ' + Math.round(f.summit) + ' way ' + f.length + ' m cliffs ' + f.cliffs + ' | ' + (w.error ? 'ROUTE FAILED ' + w.error.slice(0, 120) : (w.reached ? 'reached' : 'NOT REACHED (stops ' + JSON.stringify(w.stops) + ')') + ' ' + w.seconds + ' s | '
-    + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round((100 * v) / tot) + '%').join(' ') + ' | forced ' + (w.forced || []).join(',') + ' | bait ' + w.bait + ' deadly ' + w.deadly + ' | longest ' + w.longest);
+    + Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round((100 * v) / tot) + '%').join(' ') + ' | forced ' + (w.forced || []).join(',') + ' | bait ' + w.bait + ' deadly ' + w.deadly + ' | longest ' + w.longest
+    + (w.acts ? ' | fifths ' + w.acts.map((a) => a.lead + (a.second ? '+' + a.second : '')).join(' > ') + ' (' + w.acts.filter((a, i) => i && a.lead !== w.acts[i - 1].lead).length + ' changes) | first ' + Object.entries(w.first).map(([k, v]) => k + ' ' + v + ' s').join(', ') : ''));
 }
 function save(im, name) { fs.mkdirSync(OUT, { recursive: true }); const f = path.join(OUT, name + '.png'); fs.writeFileSync(f, im.png()); return f; }
 // run `node survey.js <args>` for each job on every core; resolves with each one's last line of output
