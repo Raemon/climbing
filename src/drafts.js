@@ -119,7 +119,8 @@
   const STEP = { cliff: [4, 4.4], moreP: 0 };
 
   // ---------------------------------------------------------------- dykes
-  // (this world's block: only its owner edits between this line and the next like it)
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
   draft({
     id: 'dykes', name: 'The Dykes', gen: 3,
     premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
@@ -132,8 +133,10 @@
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
     }, farHalf: 680,
   });
+  }
   // ---------------------------------------------------------------- stair
-  // (this world's block: only its owner edits between this line and the next like it)
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
   // (most benches a few strides deep and nearly level; now and then a broad one, with room for its land; the steps of
   // each stretch are of one kind: CATCH a lip caught from a jump, KICK one reached by a kick off the wall)
   // (a riser stands a quarter to half a metre lower than asked once its lip is rounded)
@@ -143,8 +146,10 @@
     premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
     W: { peak: 210, rad: 590, bands: { band: [3.3, 4.6], tall: [7, 10], tallP: 0.2, riser: [2.6, 4.05], cliff: [8, 9.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, null, KICK] }, farHalf: 720,
   });
+  }
   // ---------------------------------------------------------------- spine
-  // (this world's block: only its owner edits between this line and the next like it)
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
   // a stretch of low steps left by a cliff low enough to kick up (KICK) or to catch and pull over (CATCH), not a climb
   const KICK = Object.assign({}, LOW, { cliff: [3.3, 3.9], moreP: 1 }), CATCH = Object.assign({}, LOW, { cliff: [2.5, 3.1], moreP: 1 });
   draft({
@@ -163,8 +168,10 @@
     tiers: [[0, 'cistern'], [0.1, 'aviary'], [0.24, 'galleries'], [0.4, 'choir'], [0.55, 'foundry'], [0.7, 'glass'], [0.86, 'crown']],
     W: { peak: 175, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, KICK, null, CATCH, null, KICK, null] },
   });
+  }
   // ---------------------------------------------------------------- wall
-  // (this world's block: only its owner edits between this line and the next like it)
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
   draft({
     id: 'wall', name: 'The Wall', gen: 3, guess: 4, seed: 1,
     blurb: 'A great face of blank cliffs and ledges: link the breaks.',
@@ -181,8 +188,10 @@
     tiers: [[0, 'cistern'], [0.13, 'aviary'], [0.33, 'choir'], [0.55, 'glass'], [0.76, 'crown']],
     form: ['face', { near: 135, far: 430, wide: 300 }], W: { peak: 170, ledgeP: 1, tierBands: [{ cliff: [8, 9.2] }, { cliff: [8, 9.2] }, null, null, null], shoulder: 0, fields: [null, null, null, null, null], bands: { band: [8, 10.5], tall: [10.5, 13], riser: [6, 8.5] }, breaks: { every: 56, wide: 6, jit: 8, top: 50, v: wallV } },
   });
+  }
   // ---------------------------------------------------------------- table
-  // (this world's block: only its owner edits between this line and the next like it)
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
   draft({
     id: 'table', name: 'The Table', gen: 2,
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
@@ -194,8 +203,10 @@
       tierBands: [null, LOW, null, LOW, STEP, STEP, STEP, null],
     },
   });
+  }
   // ---------------------------------------------------------------- horn
-  // (this world's block: only its owner edits between this line and the next like it)
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
   draft({
     id: 'horn', name: 'The Horn', gen: 3,
     premise: 'Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.',
@@ -212,8 +223,10 @@
       ],
     },
   });
+  }
   // ---------------------------------------------------------------- cirque
-  // (this world's block: only its owner edits between this line and the next like it)
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
   draft({
     id: 'cirque', name: 'The Cirque', gen: 2,
     premise: 'A horseshoe ridge round a drowned hollow. You start on the low horn; the summit is the high horn, across the water: the only way is the long way round the rim.',
@@ -232,7 +245,9 @@
   });
   // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
   const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  }
   // ---------------------------------------------------------------- caldera
+  {
   draft({
     id: 'caldera', name: 'The Caldera',
     premise: 'A ring and a cone.',
@@ -240,7 +255,9 @@
     tiers: [[0, 'cistern'], [0.08, 'aviary'], [0.16, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
     W: { peak: 120, shoulder: 0, whole: true, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries', bands: STEP_CATCH, tierBands: [null, null, null, null, { riser: [5, 7] }] },
   });
+  }
   // ---------------------------------------------------------------- steps
+  {
   draft({
     id: 'steps', name: 'The Steps',
     premise: 'Three great steps.',
@@ -248,7 +265,9 @@
     tiers: [[0, 'cistern'], [0.194, 'galleries'], [0.493, 'foundry'], [0.79, 'choir'], [0.93, 'crown']],
     W: { peak: 105, rad: 560, shoulder: 0, whole: true, fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [11, 13], moreP: 0 } },
   });
+  }
   // ---------------------------------------------------------------- gorge
+  {
   draft({
     id: 'gorge', name: 'The Gorge',
     premise: 'A tableland cut by a gorge.',
@@ -257,4 +276,5 @@
     W: { peak: 125, rad: 560, shoulder: 0, whole: true, bearing: (T, a0, tries) => axis(T) + (a0 / TAU - 0.5) * 0.03 * tries, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
       fields: [null, 'pillars', 'vents', null, null], bands: STEP_CATCH, tierBands: [null, null, null, null, { riser: [5, 7] }] },
   });
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
