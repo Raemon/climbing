@@ -8,16 +8,18 @@ function pits(world, seed, n) {
   for (const p of P) {
     R.update(p.from[0], p.from[1], Infinity, 24);
     const yaw = Math.atan2(-p.dir[0], -p.dir[1]), row = { at: p.from.map((v) => Math.round(v)), len: p.len, deep: p.deep };
-    for (const [name, off, jump, hold] of [['run on', 0, false, true], ['run on by the left wall', -0.3, false, true], ['jump at the edge', 0, true, true], ['jump 1 m early', 0, 1, true], ['jump, W let go', 0, true, false]]) {
+    for (const [name, off, jump, hold, how] of [['run on', 0, false, true], ['run on by the left wall', -0.3, false, true], ['jump at the edge', 0, true, true], ['jump 1 m early', 0, 1, true], ['stop at the lip, then run and jump', 0, true, true, 'stop'], ['W held, no Shift', 0, false, true, 'walk'], ['jump, W let go', 0, true, false]]) {
       const pl = new PA.Player(R.world), x0 = p.from[0] - p.dir[0] * 5 + p.dir[1] * off, z0 = p.from[1] - p.dir[1] * 5 - p.dir[0] * off;
       pl.reset({ x: x0, y: R.groundAt(x0, z0) + 0.05, z: z0, yaw });
-      pl.vel.x = p.dir[0] * TU.runSpeed; pl.vel.z = p.dir[1] * TU.runSpeed; pl.momentum = 1;
-      let t0 = -1; const ev = [];
+      if (how !== 'walk') { pl.vel.x = p.dir[0] * TU.runSpeed; pl.vel.z = p.dir[1] * TU.runSpeed; pl.momentum = 1; }
+      let t0 = -1, halt = -1; const ev = [];
       const along = (b) => (b.pos.x - p.from[0]) * p.dir[0] + (b.pos.z - p.from[1]) * p.dir[1];
-      const res = H.run(pl, 6, (t, wn, b) => {
+      const res = H.run(pl, 8, (t, wn, b) => {
         const q = along(b);
         if (t0 < 0 && jump && q > -0.3 - (jump === 1 ? 1 : 0)) t0 = t;
-        wn.yaw = yaw; wn.pitch = 0; wn.mx = 0; wn.run = true; wn.mz = hold || t0 < 0 ? 1 : 0; wn.jump = t0 >= 0 && t - t0 < 0.15;
+        wn.yaw = yaw; wn.pitch = 0; wn.mx = 0; wn.run = how !== 'walk'; wn.mz = hold || t0 < 0 ? 1 : 0; wn.jump = t0 >= 0 && t - t0 < 0.15;
+        // (stop: come to a stand 1.5 m short of the lip, wait half a second, then run and jump at the lip)
+        if (how === 'stop') { if (halt < 0 && q > -1.5) halt = t; if (halt >= 0 && t - halt < 0.9) { wn.mz = 0; wn.jump = false; t0 = -1; } }
         if (b.mode === 'dead' || (b.onGround && q > p.len + 0.5) || b.pos.y < p.y - 2) return 'stop';
       });
       for (const e of res.events) if (e.type !== 'step') ev.push(e.type);
