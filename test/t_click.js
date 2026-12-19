@@ -231,5 +231,18 @@ PA.TUNE.misCatch = false;
   g = at(1.0);
   check('picking: looking at bare rock well away from any edge means nothing', !g, g && g.y);
 }
+{
+  // both hands free at a rail: each is marked on its own side of the spot looked at, leaving the other room beside it
+  // (and near an end of the rail, the room is left on the side there is some)
+  const at = (pl, x) => { run(pl, 0.1, (t, want, p) => { aimAt(p, want, x, 2.0, 0.12); }); return pl.hands.map((h) => pl.findGrip(h, true, true)); };
+  const pl = setup([2.0]);
+  let [l, r] = at(pl, 0);
+  check('both free at a rail: the left hand goes left of the spot looked at and the right right of it', !!l && !!r && l.x < -0.1 && r.x > 0.1 && r.x - l.x <= PA.TUNE.handGap + 0.01, [l && l.x, r && r.x]);
+  [l, r] = at(pl, 0.5);
+  check('near the right end, the left hand leaves the right room there', !!l && !!r && r.x - l.x >= PA.TUNE.handGap - 0.01 && r.x <= 0.56, [l && l.x, r && r.x]);
+  run(pl, 0.9, (t, want, p) => { aimAt(p, want, 0.5, 2.0, 0.12); want.grab[0] = t >= 0.1 && t < 0.15; want.grab[1] = t >= 0.4 && t < 0.45; });
+  const [hl, hr] = pl.hands;
+  check('and clicking both there, both take it, a hand\'s gap apart', hl.state === 'grip' && hr.state === 'grip' && hr.hold.x - hl.hold.x >= PA.TUNE.handGap - 0.03, st(pl).concat([hl.hold && hl.hold.x, hr.hold && hr.hold.x]));
+}
 console.log('fails', fails);
 process.exit(fails ? 1 : 0);

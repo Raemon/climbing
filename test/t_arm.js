@@ -345,7 +345,49 @@ function holdingHand() {
   return bad;
 }
 
+// a hand let go of out of sight comes to just inside the view, low on its own side, rather than resting unseen; and
+// with nothing to take, a hand sent out is held ready before the chest rather than out at arm's length
+function inSight() {
+  const holds = [];
+  for (let r = 0; r < 5; r++) for (let c = -3; c <= 3; c++) holds.push({ x: c * 0.45 + (r % 2) * 0.2, y: 1.7 + r * 0.42, w: 0.26, d: 0.12 });
+  const T = new Tally();
+  const ndc = (rig, k) => rig.hands.hands[k].hand.position.clone().project(rig.cam);
+  {
+    const rig = new Rig(wallWorld(holds, { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true }), pl = rig.pl;
+    click(rig, T, 0, -0.25, 2.14, 0.1, 0.6); click(rig, T, 1, 0.2, 2.14, 0.1, 0.6);
+    // looking down and off to the left, the right hand is let go and left alone (where it would rest is out of sight)
+    const look = () => rig.lookAt(-0.2, 1.5, 0.1);
+    watch(rig, T, 0.5, look);
+    watch(rig, T, 0.1, (t, want) => { look(); want.grab[1] = t < 0.05; });
+    let seen = 0, n = 0;
+    rig.run(1.2, look, (ms) => {
+      for (const m of ms) T.add('sight ' + label(m), m);
+      if (pl.hands[1].state !== 'free' || ++n <= 40) return;
+      const v = ndc(rig, 1);
+      if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1) seen++;
+    });
+    const ok = pl.hands[1].state === 'free' && n > 60 && seen > (n - 40) * 0.9;
+    console.log((ok ? 'ok   ' : 'FAIL ') + 'a hand let go out of sight comes into view (' + seen + ' of ' + (n - 40) + ' frames)');
+    if (!ok) fails++;
+  }
+  // standing, a hand sent out at the sky (nothing to take) is held ready before the chest
+  const rig = new Rig(wallWorld([], { top: 0.01 }), { x: 0, y: 0.05, z: 3, yaw: 0 }, { first: true }), pl = rig.pl;
+  let far = 0;
+  watch(rig, T, 0.3, (t, want) => { want.pitch = 0.3; });
+  watch(rig, T, 1.2, (t, want) => { want.grab[1] = t >= 0.1 && t < 0.15; }, 'ready');
+  rig.run(0.6, () => {}, (ms) => {
+    for (const m of ms) T.add('ready ' + label(m), m);
+    const S = rig.body.sh[1], W = rig.hands.hands[1].hand.position;
+    far = Math.max(far, Math.hypot(W.x - S.x, W.z - S.z));
+  });
+  const ok = pl.hands[1].armed && far < 0.4;
+  console.log((ok ? 'ok   ' : 'FAIL ') + 'a hand sent out at nothing is held ready, ' + far.toFixed(2) + ' m out from its shoulder');
+  if (!ok) fails++;
+  return T.report('a hand let go out of sight, and one held ready');
+}
+
 let bad = 0;
+bad += inSight();
 bad += holdingHand();
 bad += freeHand();
 bad += aimWaiting(false) + aimWaiting(true);

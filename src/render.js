@@ -1534,7 +1534,7 @@
 
       // the climber: the body first, then the arms from its shoulders
       const hc = { player: pl, eye: s.eye, yaw: s.yaw, pitch: s.pitch, bodyYaw: pl.bodyYaw, alpha: s.alpha, time: s.time, fwd: s.fwd, visible: s.handsVisible,
-        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body, feel: s.feel };
+        first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body, feel: s.feel, cam: this.camera };
       this.body.update(dt, hc);
       this.hands.update(dt, hc);
 

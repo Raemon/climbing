@@ -24,6 +24,8 @@ class Rig {
     this.inp = mkInput();
     this.want = { mx: 0, mz: 0, run: false, jump: false, crouch: false, grab: [false, false], yaw: spawn.yaw || 0, pitch: 0 };
     this.eye = V(); this.fwd = V(0, 0, -1); this.aim = V();
+    // the camera the arms keep an empty hand in sight of: at the eye, or standing back behind it (as aim, below)
+    this.cam = new THREE.PerspectiveCamera(74, 16 / 9, 0.05, 100); this.cam.rotation.order = 'YXZ';
     this.time = 0; this.first = opts.first !== false; this.events = []; this.feel = new PA.Feel();
   }
 
@@ -52,7 +54,8 @@ class Rig {
     // seen from behind: the camera stands off behind the eye (no rock to push it in, here)
     // (the camera behind carries only a fifth of the eye's feel, as in game.js)
     if (this.first) this.aim.copy(this.eye); else this.aim.set(this.eye.x - F.x * 0.8, this.eye.y - F.y * 0.8, this.eye.z - F.z * 0.8).addScaledVector(this.fwd, -2).add(V(Math.cos(yaw) * 0.36, 0.3, -Math.sin(yaw) * 0.36));
-    const c = { player: pl, eye: this.eye, yaw, pitch, bodyYaw: pl.bodyYaw, alpha: 1, time: this.time, fwd: this.fwd, visible: true, first: this.first, hideHead: false, aim: this.aim, body: this.body, feel: this.feel };
+    if (this.cam) { this.cam.position.copy(this.aim); this.cam.rotation.set(pitch, yaw, 0); this.cam.updateMatrixWorld(); }
+    const c = { player: pl, eye: this.eye, yaw, pitch, bodyYaw: pl.bodyYaw, alpha: 1, time: this.time, fwd: this.fwd, visible: true, first: this.first, hideHead: false, aim: this.aim, body: this.body, feel: this.feel, cam: this.cam };
     this.body.update(dt, c);
     this.hands.update(dt, c);
     return this.measure();
