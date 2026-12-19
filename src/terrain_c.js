@@ -97,6 +97,8 @@
       const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = (this.constructor.TIERS || Terrain.TIERS).slice(1).map((t) => t[0] * this.top);
       // (W.tierBands: what a tier's bands have of their own, by how many cliffs lie below)
       const B0 = this.W.bands, TB = this.W.tierBands;
+      // (W.dip: how much of the beds' own tilt this world keeps; on a tableland the tilt would crowd the bands to one side)
+      if (this.W.dip !== null && !this._dipSet) { this._dipSet = true; this.dip[0] *= this.W.dip; this.dip[1] *= this.W.dip; }
       let B = TB && TB[0] ? Object.assign({}, B0, TB[0]) : B0;
       this.zoneBand = [];
       let at = -7.6, k = 0, R = lerp(B.cliff[0], B.cliff[1], rb.range(0, 1)), more = rb.chance(B.moreP);
@@ -685,7 +687,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

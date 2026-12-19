@@ -82,7 +82,7 @@
   };
   // (no plan of its own: the climb starts due north, south, east or west of the top, or nearly, so the way up runs along the
   // grid and what lies across it (a dyke over a fissure) is met square)
-  FORMS.compass = () => ({ bearing: (T, a0, tries) => Math.round(a0 / (TAU / 4)) * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries) });
+  FORMS.compass = (o) => ({ bearing: (T, a0, tries) => Math.round(a0 / (TAU / 4)) * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries), reach: o.reach || 600 });
   // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
   const PROFILES = {
     // steep sides, then a broad top that rises gently to the summit
@@ -124,7 +124,7 @@
   const LOW = { riser: [2.6, 3.9], band: [5.5, 8], tall: [8, 10] };
   // (a tier of a tableland: one broad bench, left by a step that is a catch or a kick)
   // (a tier of steps each a kick off the wall or a catch, its own cliff short)
-  const KICKS = { riser: [3.3, 4.1], band: [6, 8], tall: [8, 10], cliff: [7, 8], moreP: 1 };
+  const KICKS = { riser: [3.2, 3.9], band: [6, 8], tall: [8, 10], cliff: [7, 8], moreP: 1 };
   const STEP = { cliff: [4, 4.4], moreP: 0 };
 
   // ---------------------------------------------------------------- dykes
@@ -223,14 +223,18 @@
   draft({
     id: 'table', name: 'The Table', gen: 2,
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
-    form: ['compass'], profile: ['table2', { rim: 0.3, lift: 0.76 }], farHalf: 560,
-    tiers: [[0, 'cistern'], [0.1, 'galleries', 'aviary'], [0.3, 'foundry', 'aviary'], [0.52, 'glass', 'aviary'], [0.745, 'choir'], [0.82, 'galleries', 'choir'], [0.89, 'choir'], [0.95, 'crown']],
+    form: ['compass', { reach: 1000 }], profile: ['table2', { rim: 0.3, lift: 0.74 }], farHalf: 800,
+    // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
+    // blockfield, fissures, tors on moor, fissures, the tor)
+    tiers: [[0, 'cistern'], [0.08, 'galleries', 'aviary'], [0.24, 'foundry', 'aviary'], [0.39, 'glass', 'aviary'], [0.56, 'choir', 'aviary'],
+      [0.725, 'choir'], [0.774, 'choir'], [0.824, 'crown', 'choir'], [0.852, 'choir'], [0.901, 'aviary', 'choir'], [0.929, 'choir'], [0.957, 'crown']],
     W: {
-      peak: 150, rad: 430, shoulder: 0, roll: 0.3, calm: [0.6, 0.74, 1], markWide: 10, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
-      fields: [null, null, null, null, 'vents', 'pillars', 'vents', null],
-      // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, and the
-      // rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
-      tierBands: [{ cliff: [6, 7] }, KICKS, { band: [14, 17], tall: [14, 17], cliff: [8.5, 9.4], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }), STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
+      peak: 180, rad: 600, shoulder: 0, roll: 0.3, calm: [0.6, 0.72, 1], markWide: 10, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+      fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null],
+      // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
+      // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
+      tierBands: [{ cliff: [6, 7], moreP: 0 }, KICKS, { band: [14, 17], tall: [14, 17], cliff: [8.5, 9.4], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
+        STEP, STEP, STEP, STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
     },
   });
   }
