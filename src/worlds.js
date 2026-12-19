@@ -39,7 +39,7 @@
     dykeFirst: 1, dykeRock: 'galleries', dykeTaper: 3.5, dykeTongue: 1.5, dykeBlank: true, dykeVein: 'glass', dykeLand: 2, dykeFins: true,
     gap: 8.25, tbTail: 4, tbCairnsOff: true,
   };
-  const FELLS_GEN = 'fells-6';
+  const FELLS_GEN = 'fells-7';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;

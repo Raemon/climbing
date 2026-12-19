@@ -739,9 +739,16 @@
       // higher of those two. The thin shelf against a wall is left: the wall stands over it.)
       if (this.W && this.W.bluntTops) {
         const q = (v) => Math.floor(v / YL + 1e-6) * YL;
+        // (all of a crossing's ground is left as it was laid, and two metres round it: its fins, shelf, lips and landing)
+        const keep = new Uint8Array(GG);
+        for (const C of this.crossingsIn ? this.crossingsIn(gx0 - 3, gz0 - 3, gx0 + GN * XZ + 3, gz0 + GN * XZ + 3) : []) {
+          const b = C.box, i0 = Math.max(0, Math.floor((b.x0 - 2 - gx0) / XZ)), i1 = Math.min(GN - 1, Math.ceil((b.x1 + 2 - gx0) / XZ)), j0 = Math.max(0, Math.floor((b.z0 - 2 - gz0) / XZ)), j1 = Math.min(GN - 1, Math.ceil((b.z1 + 2 - gz0) / XZ));
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) keep[j * GN + i] = 1;
+        }
         for (let pass = 0; pass < 3; pass++) {
           let cut = 0;
           for (let j = 1 + pass; j < GN - 1 - pass; j++) for (let i = 1 + pass; i < GN - 1 - pass; i++) {
+            if (keep[j * GN + i]) continue;
             const g = j * GN + i, y = q(H[g]), a = q(H[g - 1]), b = q(H[g + 1]), c = q(H[g - GN]), d = q(H[g + GN]);
             if (a > y + YL || b > y + YL || c > y + YL || d > y + YL) continue;
             const sx = a <= y - 1 && b <= y - 1, sz = c <= y - 1 && d <= y - 1;
