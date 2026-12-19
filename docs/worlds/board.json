@@ -47,25 +47,17 @@
    ]
   },
   "stair": {
-   "seed": 1,
-   "passed": 6,
+   "seed": 3,
+   "passed": 8,
    "of": 10,
    "fails": [
     {
-     "name": "as long as 1.5 x the Fells",
-     "why": "1.15x (243 s to 211)"
-    },
-    {
      "name": "four kinds at 8% or more",
-     "why": "3 (climb, jump, catch)"
-    },
-    {
-     "name": "its own move forced or 30 s to avoid",
-     "why": "kick +6 s"
+     "why": "3 (kick, climb, jump)"
     },
     {
      "name": "no bait on the line",
-     "why": "11 on the line, 18 near"
+     "why": "17 on the line, 18 near"
     }
    ]
   },
@@ -130,11 +122,11 @@
    "fails": [
     {
      "name": "four kinds at 8% or more",
-     "why": "3 (climb, wallrun, jump)"
+     "why": "3 (climb, jump, kick)"
     },
     {
      "name": "no bait on the line",
-     "why": "26 on the line, 28 near"
+     "why": "34 on the line, 33 near"
     }
    ]
   },
@@ -250,6 +242,29 @@
     {
      "name": "no deadly miss in the first third",
      "why": "first 23% in (wallrun, f_causeway); 3 in all, the cautious way 0"
+    }
+   ]
+  },
+  "cleft": {
+   "seed": 1,
+   "passed": 6,
+   "of": 10,
+   "fails": [
+    {
+     "name": "as long as 1.5 x the Fells",
+     "why": "1.25x (265 s to 211)"
+    },
+    {
+     "name": "four kinds at 8% or more",
+     "why": "3 (jump, kick, wallrun)"
+    },
+    {
+     "name": "no bait on the line",
+     "why": "25 on the line, 1 near"
+    },
+    {
+     "name": "no deadly miss in the first third",
+     "why": "first 7% in (wallrun, f_skerries); 10 in all, the cautious way 0"
     }
    ]
   }
