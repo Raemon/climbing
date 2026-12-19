@@ -75,10 +75,13 @@
   });
   // ---------------------------------------------------------------- stair
   // (this world's block: only its owner edits between this line and the next like it)
+  // (most benches a few strides deep and nearly level; now and then a broad one, with room for its land; the steps of
+  // each stretch are of one kind: CATCH a lip caught from a jump, KICK one reached by a kick off the wall)
+  const CATCH = { riser: [2.3, 3.1] }, KICK = { riser: [3.55, 3.85] };
   draft({
-    id: 'stair', name: "The Giant's Stair", gen: 2,
+    id: 'stair', name: "The Giant's Stair", gen: 3,
     premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
-    W: { bands: LOW },
+    W: { peak: 200, rad: 560, bands: { band: [3.3, 4.6], tall: [8, 11], tallP: 0.3, riser: [2.6, 3.9], cliff: [8, 9.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, null, KICK] }, farHalf: 720,
   });
   // ---------------------------------------------------------------- spine
   // (this world's block: only its owner edits between this line and the next like it)
@@ -112,10 +115,20 @@
   // ---------------------------------------------------------------- horn
   // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'horn', name: 'The Horn', gen: 2,
+    id: 'horn', name: 'The Horn', gen: 3,
     premise: 'Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.',
-    profile: ['horn', { p: 1.9 }], farHalf: 560,
-    W: { peak: 190, rad: 420, shoulder: 0, tierBands: [LOW, LOW, null, null, { riser: [7, 9], band: [10, 13] }] },
+    profile: ['horn', { p: 1.9 }], farHalf: 680,
+    tiers: [[0, 'cistern'], [0.1, 'foundry', 'choir'], [0.26, 'galleries', 'aviary'], [0.5, 'glass'], [0.74, 'crown']],
+    W: {
+      peak: 175, rad: 500, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
+      tierBands: [
+        { band: [3.6, 5], tall: [6, 9], riser: [2.3, 3.1], cliff: [4.5, 5.5], moreP: 1 },
+        { band: [3.6, 5], tall: [7, 10], riser: [2.6, 3.9], cliff: [6, 7], moreP: 1 },
+        { band: [5, 7], tall: [7, 9], riser: [3.55, 3.85], cliff: [8, 9.5], moreP: 1 },
+        { band: [5, 7], tall: [7, 9], riser: [3.55, 3.85], cliff: [10, 12], moreP: 1 },
+        { band: [12, 16], tall: [16, 18], riser: [6, 7.5] },
+      ],
+    },
   });
   // ---------------------------------------------------------------- cirque
   // (this world's block: only its owner edits between this line and the next like it)
