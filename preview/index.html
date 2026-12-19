@@ -18667,7 +18667,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // (no crevasses of the mountain's kind cut through either field)
     crevasse(x, z, o, CW, CV, g) {
-      if (o[LAID]) { CW[g] = 0; CV[g] = 0; return; }
+      // (W.crevasses false: a world whose sheet says so has none at all)
+      if (o[LAID] || this.W.crevasses === false) { CW[g] = 0; CV[g] = 0; return; }
       super.crevasse(x, z, o, CW, CV, g);
     }
 
@@ -18707,7 +18708,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
@@ -18825,7 +18826,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const r = this.pair;
       if (o[5] <= 2.5) { r[0] = r[1] = Infinity; return r; }
       const f = o[4] - Math.floor(o[4]), gu = Math.max(o[6], 1e-3);
-      r[0] = f / gu - FL; r[1] = (1 - f) / gu - FF;
+      // (W.landRoom [past a lip, before a foot]: a world of narrow benches may leave less)
+      const LR = this.T.W.landRoom;
+      r[0] = f / gu - (LR ? LR[0] : FL); r[1] = (1 - f) / gu - (LR ? LR[1] : FF);
       return r;
     }
     // how far (x, z) is past the room kept round the start, the summit and the waymarks
@@ -19632,19 +19635,18 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     guess: 3, seed: 3, blurb: 'A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.',
     notes: [
       'Sea cliffs, then a broad hillside of pale limestone cut by fissures, with a black dyke standing across each bench where the way goes; then columns, slabs and a blockfield to the top.',
-      'A crossing is now: dark steps up along the dyke to a level shelf over the fissure, an 8.5 m gap with turf far below, and a broad block of the same dark rock beyond and lower. Jumping alone falls in every time; running on along the wall gets over 4 times in 6 with no jump and 5 in 6 with one.',
+      'A crossing is now: dark steps up along the dyke to a level shelf over the fissure, a 7.5 m gap with turf far below, and a broad block of the same dark rock beyond and lower.',
+      'The jump a body will try, driven over 24 crossings (seeds 1 to 3, tools/survey/jumps.js): off the shelf with W held it gets over 24 of 24 pressed from 1 m early to the very edge, and 23 of 24 pressed 1.5 or 2 m early, the same aimed straight, 10 or 20 degrees toward the wall or away from it. With W let go at the jump none gets over. No fall kills (the deepest 8.5 m). A jump out on the turf away from the dyke falls in.',
       'Cold readers shown only the eye frames: before, none chose the wall-run; now one in three chooses it first and the other two second, all about 35% sure. None says plainly that there is a gap; the stepped shelf reads as stairs to climb, and the small holds on the dyke read as a climb.',
-      'Still wrong, and the main thing: wall-running is 3 to 4% of the way and costs little to avoid. On the broad upper benches the fissures come out narrow and broken (the bench is too level for the measure they are laid by), so the way hops them, a dozen jumps in a row.',
-      'A steeper hillside makes the fissures whole, but then seed 3 was left with a fissure and no crossing; that wants a crossing guaranteed on every fissure of the way first.',
-      'The fastest way is 217 to 257 s on seeds 1 to 3, short of 280; climbing 41 to 51%. The steps of the shelf look built; a body a stride out from the wall does not take the run at all.',
-      'By the board it passes only the summit, the spells, the count of its move and the first third; its mix of moves is 7 apart from the Fells (the same world with another outline). Eight iterations.',
+      'Still wrong, and the main thing: wall-running is 3 to 4% of the way and costs little to avoid. On the broad upper benches the fissures come out narrow and broken (the bench is too level for the measure they are laid by), so the way hops them, a dozen jumps in a row. A steeper hillside makes them whole but left seed 3 with a fissure and no crossing.',
+      'The fastest way is 217 to 258 s, short of 280; climbing 41 to 51%; the steps of the shelf look built. By the board it passes only the summit, the spells, the count of its move and the first third; its mix of moves is 7 apart from the Fells (the same world with another outline). Ten iterations.',
     ],
     premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
     tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.47, 'galleries', 'foundry'], [0.62, 'glass'], [0.8, 'crown']],
     // (sea cliffs, then a broad hillside of limestone rising gently inland: the dyke country; then the hill proper.
     // The climb starts along a way of the grid, since the dykes stand along it.)
     W: {
-      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 8.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 2.25, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true,
+      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true,
       profile: (b) => (b < 0.07 ? 0.13 * Math.pow(b / 0.07, 0.9) : b < 0.5 ? 0.13 + 0.33 * ((b - 0.07) / 0.43) : 0.46 + 0.54 * Math.pow((b - 0.5) / 0.5, 1.15)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
     }, farHalf: 680,
@@ -19656,21 +19658,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // (most benches a few strides deep and nearly level; now and then a broad one, with room for its land; the steps of
   // each stretch are of one kind: CATCH a lip caught from a jump, KICK one reached by a kick off the wall)
   // (a riser stands a quarter to half a metre lower than asked once its lip is rounded)
-  const CATCH = { riser: [2.6, 3.3], band: [3.4, 4] }, KICK = { riser: [3.8, 4.05], band: [4.1, 4.7] };
+  const CATCH = { riser: [2.3, 3], band: [3.1, 3.7] }, KICK = { riser: [3.95, 4.15], band: [4.2, 4.8] };
   draft({
     id: 'stair', name: "The Giant's Stair", gen: 3,
     premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
     blurb: 'Fifty low steps to the top: catch, run, kick, catch.', guess: 5, seed: 1,
     notes: [
-      'A tall stepped cone: about sixty risers of 2.5 to 4 m on level benches a few strides deep. The cliffs between the stretches are now only 5 to 6.5 m, so no pull is longer than 10 s.',
-      'Seeds 1 to 3: 216, 217 and 212 s. Leaving walking out, the way is kicks (10 to 23%), jumps to a lip (13 to 18%), climbing (13 to 14%) and catches (9 to 10%): four kinds on every seed. Before, it was 57% climbing with no kicks and 2% catches.',
-      'It is short: about 215 s, not 280, and 39 to 46% of that is the run across the benches between steps.',
-      'Catch and kick are not forced: a lip up to 3.3 m can also be reached as a hold from the ground at the same cost, so the survey finds a way without them for a few seconds more.',
-      'Wrong: the benches are bare turf, too narrow for any land, so every step is like the last but for its height; each stretch is all catches or all kicks.',
-      'Wrong: it looks like a flight of contour terraces all the way up, which may read as built; the first 100 m on the shore is only a walk; nothing asks for a wall run.',
-      'Eight iterations, sheet only: no machinery was changed. Not played by a driven body.',
+      "A tall stepped moor: about sixty risers of 2 to 4 m on level benches a few strides deep, and four cliffs of about 8 m between the stretches, the only long pulls.",
+      "Seeds 1 to 3: 243, 236 and 226 s. Climbing 20, 31, 15%; jumps to a lip 13, 12, 23%; kicks 7, 14, 16%; catches 8, 9, 6%; walking 44, 29, 36%. No deadly miss on any seed. Before: 57% climbing, no kicks.",
+      "The benches now carry land (columns, limestone pavement, blocks at the top) because this world lets it come nearer the risers; but many benches, most of all on the slabs, are still bare grass and a plain run.",
+      "The mix swings from seed to seed: no seed has all four of climb, jump, kick and catch at 8%, each misses one by a point or two. It is 230 to 245 s, not 280.",
+      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. A cold read failed: two fresh readers shown frames six metres before two catches, two kicks and two cliffs (seed 2) chose the kick for neither kick (they said climb, jump, catch), the catch for one catch of two, and climb for one cliff of two. The steps behind a wall stack up into one tall face and nothing gives its height.",
+      "Wrong: bait on the line (11, 3 and 6 places), mostly gaps among the columns and blocks; courses still cut squared pits into it here and there; nothing asks for a wall run.",
+      "Eleven iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
     ],
-    W: { peak: 232, rad: 520, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [5, 6.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
+    tiers: [[0, 'cistern'], [0.12, 'galleries', 'aviary'], [0.3, 'choir', 'foundry'], [0.52, 'glass'], [0.74, 'crown']],
+    W: { peak: 232, rad: 520, fields: [null, 'pillars', null, null, null], landRoom: [1.5, 2.25], crevasses: false, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
   });
   }
   // ---------------------------------------------------------------- spine
@@ -19684,16 +19687,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     premise: 'A long narrow whaleback with the summit at its far end. The climb runs the whole length of the crest through seven rocks, each bench its own, with the flanks falling to the sea either side.',
     guess: 4, seed: 1,
     notes: [
-      'A ridge about 135 m across and 500 to 640 m long, 240 m high, climbed end to end: tors, basalt columns, limestone pavement, the rift, slabs, the blockfield.',
-      'The tors and the slabs are runs of catch-high steps and the pavement a run of kick-high ones, so the way changes move every few seconds; the columns give the leaps.',
-      'On seeds 1 to 3 climbing is 31 to 47% of the fastest way, walking 31 to 41%, jumping 11 to 17%, catching and kicking 3 to 12% together; it takes 190 to 255 s.',
-      'Still wrong: no fourth kind of move reaches 8% on its own; seed 1 is still 47% climbing; the time is short of the 278 s wanted.',
-      "Still wrong: no wall run on the fastest way (the rift's fissures are got round on the crest); runs of even steps up a crest may look like a built stair, and I have not looked at them from the eye.",
-      'Ten iterations; legs looked at on seed 1 only, and not since the steps went in.',
+      'A ridge about 135 m across and 500 to 650 m long, 240 m high, climbed end to end: tors, basalt columns, limestone pavement, the rift, slabs, the blockfield.',
+      'Its own move is the kick: the tors, the pavement and the slabs are each a run of low scarps across the crest, every one a kick off the wall; from the eye they read as natural steps of rock, not a stair.',
+      'The mix over seeds 1 to 3: climbing 38%, kicking 11%, jumping 6%, walking 40%; 17 apart from the Fells and 15 from the Cirque. The way takes 199 to 264 s.',
+      'The board: summit reached, no spell over 30 s, kicks 9 to 12 times with a safe first miss; fails on length (1.0 to 1.4 times the Fells), on four kinds at 8% (two at best), on bait (4 to 15 on the line), and seed 1 is 48% climbing.',
+      'Still wrong: a kick is not forced (6 to 8 s to avoid); no wall run on the way; seed 3 has a deadly jump on the shore 2% in.',
+      'Twelve iterations; eye-level frames read on seed 3 for the first two legs only.',
     ],
     form: ['spine', { top: 230, long: 680, short: 150, wide: 135 }], farHalf: 900,
     tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.27, 'galleries'], [0.4, 'choir'], [0.61, 'foundry'], [0.72, 'glass'], [0.89, 'crown']],
-    W: { peak: 240, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, CATCH, { cliff: [7, 8], tallP: 0 }, KICK, { tallP: 0 }, CATCH, null] },
+    W: { peak: 240, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, KICK, { cliff: [7, 8], tallP: 0 }, KICK, { tallP: 0 }, KICK, null] },
   });
   }
   // ---------------------------------------------------------------- wall
@@ -19724,12 +19727,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
     notes: [
-      'A mesa in two acts: about 140 m of sea cliff in five tiers (a short cliff off the shore, steps to kick up, two long pulls, steps again, the rim cliff the tallest), then 500 m of nearly level limestone in broad steps to a small tor.',
-      'The table works best: four belts of fissures lie in plain arcs all round it, each crossed by black dykes met square from the way, with pavement and blockfield between and a kick-high step at each change; ten to twenty wall-runs on the fastest way, 7 to 10% of its time, forced on seed 3.',
-      'Seeds 1 to 3 reach the top in 273, 293 and 287 s, climbing 34 to 41%, no deadly miss; seeds 4 to 6 reached it too when the island was a tenth smaller. Seed 1 has four kinds of move at 8% or more; seeds 2 and 3 have three, with kicks and jumps at 6 to 8%.',
-      'Still wrong to the eye: from above the table is rings of straight trenches with walls in rows across them, which looks dug and built more than weathered, and the rings make the island a target; the dykes are all one size and stand at one spacing.',
-      'Still wrong in play: the wall is climbs and short pulls on ledges too narrow to move along, and is most of the first two minutes; a fall into a fissure is six metres, not deadly, but the way out is a climb; nothing on the survey shows whether a dyke reads as a wall to run at speed.',
-      'Fourteen iterations. The machinery took five new sheet options, each off by default: calm (level high ground), dip (the beds without tilt), markWide (a straighter way), allRound (fields on every side), landFull (land not in patches); and a rounder plan and an even-sloped profile in drafts.js.',
+      'A mesa in two acts: 140 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
+      'The table works best: four belts of fissures in plain arcs, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; ten to twenty wall-runs, the first over a drop that does not kill.',
+      'Seeds 1 to 3 reach the top in 273, 295 and 281 s (4 to 6 in 303, 311 and 287), climbing 36 to 45%, wall-runs 6 to 10%, no deadly miss; only seed 1 has four kinds of move at 8% or more.',
+      'The margin is thin: with fissures 8.5 m wide and not 7.75, seeds 5 and 6 stopped at one with no dyke in reach.',
+      'Wrong to the eye: from above the table is rings of straight trenches with walls in rows across them, which looks dug and built, and the rings make the island a target.',
+      'Wrong in play: the wall is still climbs and short pulls on ledges too narrow to move along, and it is most of the first two minutes.',
+      'Fifteen iterations; five new sheet options, each off by default (calm, dip, markWide, allRound, landFull), and a rounder plan and an even-sloped profile.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150 }], profile: ['table2', { rim: 0.24, lift: 0.7 }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
@@ -19737,7 +19741,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     tiers: [[0, 'cistern'], [0.075, 'galleries', 'aviary'], [0.225, 'foundry', 'aviary'], [0.37, 'glass', 'aviary'], [0.53, 'choir', 'aviary'],
       [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
     W: {
-      peak: 200, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 8.5, vlip: 12, dykeRock: 'galleries',
+      peak: 200, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries',
       fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
@@ -19788,15 +19792,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     notes: [
       'A horseshoe island round a bay: the crest rises all the way round from the low horn to the high one, about 600 m and 250 m up, the bay on one hand and the open sea on the other.',
       'Every seed from 1 to 5 starts on the low horn and goes round the rim; the horseshoe is plain from above and the summit is in sight over the water from the start.',
-      'Round the rim: tors in catch-high steps, a causeway of columns across the whole crest, pavement in kick-high steps, slabs, columns again, a blockfield in catch-high steps.',
-      'On seeds 1 to 3 climbing is 34 to 44% of the fastest way, walking 30 to 38%, jumping 8 to 13%, catching 6 to 7%, kicking 3 to 5%; it takes 233 to 292 s.',
-      'Still wrong: catching and kicking each fall just short of 8%; no wall run anywhere; only walking and climbing are forced.',
-      'Still wrong: the high horn is a very steep cone, its inner wall nearly sheer, which may look made; the runs of even steps have not been looked at from the eye.',
-      'Eleven iterations; legs looked at on seed 2 only, and not since the steps went in.',
+      'Its own moves are the leap and the catch: two causeways of columns lie across the whole crest, and the tors, pavement, slabs and blockfield between are runs of catch-high steps.',
+      'The mix over seeds 1 to 3: climbing 25%, jumping 17%, catching 7%, walking 47%; 31 apart from the Fells. The way takes 208 to 240 s.',
+      'The board: summit reached, no kind over 45%, no spell over 30 s, leaps 21 to 26 times with a safe first miss, no deadly miss; fails on length (1.0 to 1.2 times the Fells), on four kinds at 8% (two), on bait (5 to 10 on the line).',
+      'Still wrong: nearly half the fastest way is walking; a leap costs only 6 to 10 s to avoid; no wall run; the high horn is a very steep cone whose inner wall may look made.',
+      'Thirteen iterations; the catch-high steps have not been read from the eye on this world.',
     ],
     form: ['cirque', { ring: 140, mouth: 0.9, inner: 60, outer: 95, flat: 14, low: 0.1 }], farHalf: 560,
-    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.26, 'galleries'], [0.38, 'choir'], [0.6, 'glass'], [0.7, 'galleries'], [0.82, 'crown']],
-    W: { peak: 240, shoulder: 0, fields: [null, null, 'pillars', null, null, 'pillars', null], tierBands: [null, CATCH, { cliff: [7, 8] }, KICK, null, { cliff: [7, 8] }, CATCH] },
+    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.24, 'galleries'], [0.4, 'choir'], [0.56, 'galleries'], [0.7, 'glass'], [0.84, 'crown']],
+    W: { peak: 240, shoulder: 0, fields: [null, null, 'pillars', null, 'pillars', null, null], tierBands: [null, CATCH, { cliff: [7, 8], riser: [2.5, 3.1] }, CATCH, { cliff: [7, 8], riser: [2.5, 3.1] }, CATCH, CATCH] },
   });
   // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
   const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
@@ -19826,19 +19830,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // ---------------------------------------------------------------- steps
   {
   draft({
-    id: 'steps', name: 'The Steps', seed: 3, guess: 3, blurb: 'Three great walls and a broad terrace on each.',
-    premise: 'Three great walls, one inside the other, with a terrace two hundred metres broad on top of each: a field of columns on the first, fissures on the second, limestone pavement on the third.',
+    id: 'steps', name: 'The Steps', seed: 1, guess: 3, blurb: 'Three great walls and a broad terrace on each.',
+    premise: 'Three walls, one inside the other, with a broad terrace on top of each: limestone cut by fissures with a dyke across each on the first, lava fissures crossed fin to fin on the second, a dome of columns on the third.',
     notes: [
-      'The outline is its own: three dark rings of cliff, each wall seen whole from the terrace below it.',
-      'Each terrace asks for something the last did not, but the walls between are plain climbs of about ten metres, four of them.',
-      'Seeds 1, 2 and 3 reach the top in 199, 183 and 186 s: no longer than the Fells.',
-      'Climbing is 33 to 52% of the time (over the mark on seeds 1 and 2), walking 34 to 47%, jumping 10 to 13%.',
-      'The columns of the first terrace can mostly be walked over, and the fissures of the second are leapt at narrows more than run: wall-running is 1%.',
-      'Nine rounds of change. The weakest of the three: a table with two more rims.',
+      'The outline is its own: three dark rings of cliff, each wall seen whole from the terrace below it. But the island is so broad now that from the shore it lies low.',
+      'Each terrace asks for something the last did not: the one-wall run is met first, where a miss is a six-metre drop, and the two-fin crossing after it.',
+      'Seeds 1, 2 and 3 reach the top in 229, 219 and 212 s (the Fells: about 185): longer, not half as long again.',
+      'Climbing is 28 to 46% of the time, walking 38 to 53%, jumping 13 to 14%. The four walls are plain climbs of about ten metres.',
+      'On seed 1 doing without the leaps over the fissures costs 162 s, but the fastest way leaps them at narrows and hardly runs a wall (1%).',
+      'The shore terrace and the dome are long walks with little to do: 24 to 29 s without a change.',
+      'Eleven rounds of change. The weakest of the three: a table with two more rims.',
     ],
-    profile: ['steps', { n: 4, rise: 0.45, wall: 0.88, dome: 0.4 }], farHalf: 880,
-    tiers: [[0, 'cistern'], [0.21, 'galleries'], [0.505, 'foundry'], [0.8, 'choir'], [0.94, 'crown']],
-    W: { peak: 88, rad: 700, reach: 1000, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries', fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, null, RIFT, null, null] },
+    profile: ['steps', { n: 4, rise: 0.45, wall: 0.9, dome: 0.4 }], farHalf: 1040,
+    tiers: [[0, 'cistern'], [0.21, 'choir'], [0.505, 'foundry'], [0.8, 'galleries'], [0.94, 'crown']],
+    W: { peak: 88, rad: 860, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: [null, 'single', 'double', null, null], gap: 6.5, vwide: 8, vlip: 12, dykeRock: 'galleries', fields: [null, 'vents', 'vents', 'pillars', null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, RIFT, RIFT, null, null] },
   });
   }
   // ---------------------------------------------------------------- gorge
@@ -19847,24 +19852,24 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const POOLS = { band: [3.6, 5], tall: [5, 6.5], riser: [2.7, 3.1] };
   // (where the gorge lies: its middle line at u along the island's way; and the island's plan is laid over ground
   // that is warped (terrain_c.js base), so a place on the plan is found on the ground by undoing that)
-  const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 560, head: 0.5, w: 14, lean: 22, flare: 40, wind: 24, wave: 80 };
+  const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 560, head: 0.5, w: 14, lean: 22, flare: 40, wind: 40, wave: 70 };
   const gorgeMid = (u) => GORGE.wind * Math.sin(u / GORGE.wave);
   const warped = (T, x, z) => { const N = T.N; return [x + 60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7), z + 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6)]; };
   const onGround = (T, X, Z) => { let x = X, z = Z; for (let k = 0; k < 8; k++) { const w = warped(T, x, z); x += X - w[0]; z += Z - w[1]; } return [x, z]; };
   draft({
     id: 'gorge', name: 'The Gorge', seed: 2, guess: 4, blurb: 'In by the cove and up the gorge to its headwall.',
-    premise: 'A tableland with sea cliffs all round and one gorge cut into it. The climb starts in the cove at its mouth and goes up its floor between the walls, over columns and then boulders, to the headwall under the top.',
+    premise: 'A tableland with sea cliffs all round and one gorge cut into it. The climb starts in the cove at its mouth and goes up its floor between the walls, over black columns and then red ones, to the headwall under the top.',
     notes: [
       'The gorge shows from the start: a notch in the cliffs with a cove in it, and at eye level its two walls lead the way all the way up.',
       'The way is laid along the gorge, not across it: the marks stand on its floor (a new sheet option), and the fastest way goes up it for most of its length (on seed 1 it climbs out early onto the tableland).',
-      'Seeds 1, 2 and 3 reach the top in 215, 218 and 188 s: a little longer than the Fells, not half as long again.',
-      'Walking is 44 to 48% of the time and climbing 40 to 47%; jumping only 3 to 8%. The floor above the columns is too easy: long level reaches.',
+      'Seeds 1, 2 and 3 reach the top in 230, 226 and 208 s (the Fells: about 185): longer, not half as long again.',
+      'Walking is 43 to 44% of the time and climbing 41 to 47% (over the mark on seed 1); jumping only 7 to 9%. The upper floor is too easy: long level reaches, 27 s of walking without a change.',
       'Nothing here is done nowhere else. Fissures on the floor would not take a crossing (the gorge is too narrow for one), so there is no wall-running at all.',
       'Only two or three marks are found, where five are looked for.',
       'About twelve rounds of change, most of them spent getting the start into the cove and the marks onto the floor on every seed.',
     ],
     profile: ['gorge', GORGE], farHalf: 800,
-    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'aviary'], [0.45, 'choir'], [0.8, 'crown']],
+    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'foundry'], [0.45, 'choir'], [0.8, 'crown']],
     W: { peak: 125, rad: 620, reach: 1000, shoulder: 0, whole: true, dip: 0,
       // the climb starts in the gorge's mouth, and the marks stand on its floor or above its head
       bearing: (T, a0, tries) => {
@@ -19874,7 +19879,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return Math.atan2(p[1] - T.summit.z, p[0] - T.summit.x) + (a0 / TAU - 0.5) * 0.004 * tries;
       },
       markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
-      fields: [null, 'pillars', null, null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
+      fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
