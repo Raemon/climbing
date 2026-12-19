@@ -848,7 +848,8 @@
       const B = this.W.breaks, S = this.summit;
       if (!B || !S || Math.hypot(x - S.x, z - S.z) < (B.top || 0)) return NaN;
       if (n === undefined) n = Math.round(this.bandAt(x, z));
-      if (B.tiers && !B.tiers[this.tierOf(n - 0.5)]) return NaN;
+      // (B.cliffs: besides, the one cliff at the top of a stretch, by how many cliffs lie below it: the way into the stretch above)
+      if (B.tiers) { const tk = this.tierOf(n - 0.5); if (!B.tiers[tk] && !(B.cliffs && B.cliffs[tk] && this.zoneBand[tk] === n - 1)) return NaN; }
       const v = B.v ? B.v(this, x, z) : Math.atan2(z - S.z, x - S.x) * Math.hypot(x - S.x, z - S.z);
       return (v + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * (B.jit || 0)) / B.every;
     }
