@@ -25,20 +25,24 @@
   },
   "dykes": {
    "seed": 3,
-   "passed": 6,
+   "passed": 5,
    "of": 10,
    "fails": [
     {
      "name": "as long as 1.5 x the Fells",
-     "why": "1.32x (225 s to 171)"
+     "why": "1.31x (225 s to 171)"
     },
     {
      "name": "four kinds at 8% or more",
      "why": "2 (climb, wallrun)"
     },
     {
+     "name": "its own move forced or 30 s to avoid",
+     "why": "wallrun +16 s"
+    },
+    {
      "name": "no bait on the line",
-     "why": "23 on the line, 32 near"
+     "why": "26 on the line, 33 near"
     },
     {
      "name": "no deadly miss in the first third",
@@ -57,7 +61,7 @@
     },
     {
      "name": "no bait on the line",
-     "why": "17 on the line, 18 near"
+     "why": "16 on the line, 18 near"
     }
    ]
   },
@@ -126,7 +130,7 @@
     },
     {
      "name": "no bait on the line",
-     "why": "34 on the line, 33 near"
+     "why": "37 on the line, 45 near"
     }
    ]
   },
@@ -255,16 +259,16 @@
      "why": "1.25x (265 s to 211)"
     },
     {
+     "name": "no kind over 45%",
+     "why": "jump 49%"
+    },
+    {
      "name": "four kinds at 8% or more",
      "why": "3 (jump, kick, wallrun)"
     },
     {
      "name": "no bait on the line",
-     "why": "25 on the line, 1 near"
-    },
-    {
-     "name": "no deadly miss in the first third",
-     "why": "first 7% in (wallrun, f_skerries); 10 in all, the cautious way 0"
+     "why": "22 on the line, 3 near"
     }
    ]
   }
