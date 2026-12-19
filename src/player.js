@@ -329,6 +329,19 @@
     }
 
     // ------------------------------------------------------------ collision
+    // (where the body's box overlaps rock by a little at the height of its body, move it the least way along x or z, up to
+    // 6 cm, that frees it; where nothing so small frees it, leave it be)
+    unstick() {
+      const w = this.world, p = this.pos, hw = T.halfW, y0 = p.y + 0.05, y1 = p.y + this.height;
+      const stuck = (x, z) => w.blocked(x - hw, y0, z - hw, x + hw, y1, z + hw);
+      if (!stuck(p.x, p.z)) return false;
+      for (let d = 0.01; d <= 0.06 + 1e-9; d += 0.01) {
+        for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (!stuck(p.x + ax * d, p.z + az * d)) { p.x += ax * d; p.z += az * d; return true; }
+        }
+      }
+      return false;
+    }
     moveCollide(dx, dy, dz, allowStep, res) {
       const w = this.world, p = this.pos, hw = T.halfW, hit = this._hit;
       res.hx = res.hz = false; res.hy = 0; res.wx = res.wz = 0; res.box = null;
@@ -1063,6 +1076,9 @@
         this.eyeOff = this.eyeOffT = m.stand ? T.eyeStand : T.eyeCrouch; this.eyeV = 0;
         p.x = m.ex; p.z = m.ez; p.y = m.ey - this.eyeOff;
         v.y = 0;
+        // (a body set down a hair inside a wall beside it, as after a run along that wall ends in a catch, is moved out
+        // of it the least way that frees it: else every step after is blocked and it stands there for good)
+        this.unstick();
         const exit = pushing ? m.speedOut * m.go : 0;
         v.x = (m.ex - m.sx) / m.dist * exit; v.z = (m.ez - m.sz) / m.dist * exit;
         const left = m.t - m.dur, res = this._res || (this._res = {});
