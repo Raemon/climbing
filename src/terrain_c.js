@@ -544,6 +544,14 @@
           // landing's level, and is cut level into the far side behind: the same dark floor is seen to go on past the hole)
           const far = C.single && p >= C.pA && ((TG && q >= C.qF - TG && p < C.pA + (BY('tbLandBy', 0) ? TONGUE_W : TP ? (q < C.qF - TG / 2 ? 0.5 : 1) : this.W.dykeLand || TONGUE_W)) || (PR && qn >= PR[0] && qn < PR[0] + PR[1] && p < C.pA + 1));
           out[0] = on ? C.shelf : far ? C.land : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
+          // (W.crossSteps: a way back up, laid by the crossing in its own pit: against the near wall, clear of the shelf,
+          // blocks a metre and a quarter deep and two wide, each a catch over the last: one, half as high as the wall, where
+          // the pit is no deeper than four and a half metres; two, a third and two thirds of it, where it is deeper)
+          if (this.W.crossSteps && C.single && !on && !far && p >= C.pA + 2.5 && p < C.pA + 4.5) {
+            const d = C.rim - C.floor;
+            if (d > 2.5 && d <= 4.6) { if (qn < 1.25) out[0] = qy(C.floor + d / 2); }
+            else if (d > 4.6 && d < 9.3) { if (qn < 1.25) out[0] = qy(C.floor + (2 * d) / 3); else if (qn < 2.5) out[0] = qy(C.floor + d / 3); }
+          }
           // (W.dykeStep: a way back up: against the pit's near wall, clear of the run's own line, two steps, each a catch: from
           // the floor, from the first, and from the second onto the ground the run began on)
           if (this.W.dykeStep && !on && !far && C.rim - C.floor > 4 && qn < 3) {
@@ -650,7 +658,9 @@
           if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
         }
       }
-      for (let c = 0; c < 3; c++) {
+      // (W.crossTries: how many places in a cell off the way are tried, where not three: with more, nearly every cell a
+      // fissure passes through has its crossing, one about every twenty metres along it, so a miss is never a long walk)
+      for (let c = 0; c < (this.W.crossTries || 3); c++) {
         const C = this.crossingAt((i + 0.15 + 0.7 * u(10 + 2 * c)) * XG, (j + 0.15 + 0.7 * u(11 + 2 * c)) * XG, u(3) < 0.5 ? 1 : -1);
         if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; return C; }
       }
@@ -811,11 +821,19 @@
     cragOn() { return !!this.W.crag; }
     // (the foot of the riser (x, z) is on, and how hard it is, 0 to 1)
     cragFoot(x, z) {
-      const o = super.heightG(x, z, this._cf || (this._cf = new Float64Array(this._g.length))), U = o[4], f = U - Math.floor(U);
-      const base = 1 - f < f ? o[3] - o[5] * f : o[3] - o[5] * f - o[5], gl = Math.hypot(o[1], o[2]) || 1;
+      const o = super.heightG(x, z, this._cf || (this._cf = new Float64Array(this._g.length))), gl = Math.hypot(o[1], o[2]) || 1;
+      // (the riser nearest: the one that ends the band below the nearest whole band coordinate; its foot and its
+      // height as the bands were drawn, the same for every column of the face, above its lip and below)
+      const i = Math.max(0, Math.round(o[4]) - 1), base = this.B0[i] + this.BH[i] * this.BT[i];
       this._ct = clamp(base / this.summit.y, 0, 1) * (1 - this.easy(x, z));
       // (and how far along the face it is, as the cracks are counted)
       this._cs = (x * o[2] - z * o[1]) / gl;
+      // (and whether it is a riser at all: a face under 3.2 m by its band is cut with no seam or slot, only knobs)
+      // (nor is the rock of a field, a fissure's walls or a column's sides: those keep their knobs all over)
+      this._cr = this.BH[i] * (1 - this.BT[i]) >= 3.2 && !this.fieldAt(x, z, o[4]);
+      // (and whether the rock of its face can take slots: the tile cuts them only in a band whose own riser is 3.2 m
+      // or more, and the face's rock is the band above's; where it cannot, the knobs along a crack are many more)
+      this._cn = o[5] < 3.2;
       return base;
     }
     // (which crack a point sc along the face at height y is on or nearest, and how far from it: _ck, _cd)
@@ -826,14 +844,18 @@
     // a rest: where a crack meets a bedding plane, a pair of seams crag.wide across, one crag.pair over the other
     cragRest(x, y, z) {
       const G = this.W.crag, M = this.M, base = this.cragFoot(x, z), I = lerp(G.rest[0], G.rest[1], this._ct);
-      const L = (y - base + 0.4 * M.n2(x / 9 - 4, z / 9 + 2)) / I + 0.4, k = Math.floor(L), d = (L - k) * I;
+      if (!this._cr) return this.M.n2(x / 26 + 1.5, z / 26 + 3.25) >= 0.18 && ((y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7) % 1 < 0.09 && y > 0;
+      // (by the height itself, not from the foot: the ground rolls, and a seam does not roll with it)
+      const L = (y + 0.4 * M.n2(x / 9 - 4, z / 9 + 2)) / I + PA.hash01(this.seed, 811 + Math.round(base * 4)), k = Math.floor(L), d = (L - k) * I;
       if (!(d < 0.25 || (d >= G.pair && d < G.pair + 0.25))) return false;
-      this.crackAt(this._cs, base + (k - 0.4) * I);
+      this.crackAt(this._cs, y - d);
       return this._cd < G.wide / 2 && PA.hash01(PA.hashInt(this.seed, 9173 + this._ck * 131), k) >= G.gap;
     }
     cragCrack(x, y, z, sc) {
       const G = this.W.crag, M = this.M;
       this.cragFoot(x, z);
+      // (rock that is no riser has no bedding to rest on: its knobs are left as they lie, all over)
+      if (!this._cr) return false;
       const t = this._ct, dead = lerp(G.dead[0], G.dead[1], t) * 2 - 1;
       // (the cracks that go up, wandering; and the ones that slant across)
       this.crackAt(sc, y);
@@ -1019,7 +1041,7 @@
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, dykeStep: false, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, crossTries: 0, crossSteps: false, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
