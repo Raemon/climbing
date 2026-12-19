@@ -108,8 +108,17 @@
   // ---------------------------------------------------------------- table
   // (this world's block: only its owner edits between this line and the next like it)
   draft({
-    id: 'table', name: 'The Table', gen: 2,
+    id: 'table', name: 'The Table', gen: 3, seed: 3, guess: 5,
+    blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
+    notes: [
+      'A mesa in two acts: about 125 m of sea cliff in five tiers (a short cliff off the shore, steps to kick up, two long pulls, steps again, the rim cliff the tallest), then 450 m of nearly level limestone in broad steps to a small tor.',
+      'The table works best: four belts of fissures lie in plain arcs all round it, each crossed by black dykes met square from the way, with pavement and blockfield between and a kick-high step at each change; about ten wall-runs on the fastest way, 6 to 10% of its time, and going without them cost 52 s when measured on seed 1.',
+      'Seeds 1 to 3 reach the top in 246, 235 and 275 s (short of the 280 asked), climbing 31 to 43%, no deadly miss; only two or three kinds of move reach 8%, not four: the table is crossed fast, so the wall still weighs most.',
+      'Still wrong to the eye: from above the table is rings of straight trenches with walls in rows across them, which looks dug and built more than weathered; and the pavement and blockfield tiers are thirty metres of plain walking with little to leap.',
+      'Still wrong in play: the wall is climbs and short pulls with ledges too narrow to move along; a fall into a fissure is six metres, not deadly, but the way out is a climb; nothing on the survey shows whether the dykes read from the eye at speed.',
+      'Twelve iterations. The machinery took five new sheet options, each off by default: calm (level high ground), dip (the beds without tilt), markWide (a straighter way), allRound (fields on every side), and a rounder plan and even-sloped profile in drafts.js.',
+    ],
     form: ['compass', { rad: 600, round: [0.3, 0.72], reach: 1000 }], profile: ['table2', { rim: 0.24, lift: 0.7 }], farHalf: 800,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
     // blockfield, fissures, pavement, fissures, blockfield, fissures, the tor)
