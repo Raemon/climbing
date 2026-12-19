@@ -307,14 +307,13 @@
     tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.26, 'galleries'], [0.38, 'choir'], [0.6, 'glass'], [0.7, 'galleries'], [0.82, 'crown']],
     W: { peak: 240, shoulder: 0, fields: [null, null, 'pillars', null, null, 'pillars', null], tierBands: [null, CATCH, { cliff: [7, 8] }, KICK, null, { cliff: [7, 8] }, CATCH] },
   });
-  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
-  const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
   }
-  const CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
-  // (a tier of fissures: its risers tall enough that a fissure's crossing is laid, terrain_c.js crossingAt)
-  const RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
   // ---------------------------------------------------------------- caldera
   {
+  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
+  const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // (a tier of fissures: its risers tall enough that a fissure's crossing is laid, terrain_c.js crossingAt)
+  const STEP_RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
   draft({
     id: 'caldera', name: 'The Caldera', seed: 2, guess: 5, blurb: 'Over the rim, down into the crater, up the cone.',
     premise: 'A ring of high ground all the way round a sunken floor, and a cone standing in the middle of it. Up the outside, down into the crater, over its ring fissures by their dykes, and up the cone.',
@@ -325,15 +324,20 @@
       'Climbing is 37 to 42% of the time, walking 35 to 38%, jumping 15 to 18%; no fourth kind of move reaches 8%.',
       'The crater floor is three hundred metres of ring fissures: on seed 2 doing without the leaps costs 130 s. But the fastest way leaps them at narrows more often than it runs a dyke (wall-running is 1 to 3%).',
       'The cone is the dull part: ring on ring of low cliff, the same from foot to top.',
+      'The board counts 50 to 75 baits on the line, the most of any world: the crater is fissure after fissure, each looking jumpable where it is not. That is the owner\'s own complaint, and it is not mended.',
       'About twelve rounds of change, read from cards, sheets, a crossing and the legs at eye level. The island is broad (over a kilometre): not yet tried in the game itself.',
     ],
     form: ['caldera', { ring: 460, inner: 70, outer: 300, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 185 }], farHalf: 960,
     tiers: [[0, 'cistern'], [0.05, 'galleries'], [0.125, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
-    W: { peak: 112, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'pillars', 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, LOW, { riser: [5, 7] }] },
+    W: { peak: 112, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'pillars', 'vents', null, null], dykeRock: 'galleries', bands: STEP_CATCH, tierBands: [null, null, STEP_RIFT, LOW, { riser: [5, 7] }] },
   });
   }
   // ---------------------------------------------------------------- steps
   {
+  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
+  const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // (a tier of fissures: its risers tall enough that a fissure's crossing is laid, terrain_c.js crossingAt)
+  const STEP_RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
   draft({
     id: 'steps', name: 'The Steps', seed: 1, guess: 3, blurb: 'Three great walls and a broad terrace on each.',
     premise: 'Three walls, one inside the other, with a broad terrace on top of each: limestone cut by fissures with a dyke across each on the first, lava fissures crossed fin to fin on the second, a dome of columns on the third.',
@@ -344,15 +348,18 @@
       'Climbing is 28 to 46% of the time, walking 38 to 53%, jumping 13 to 14%. The four walls are plain climbs of about ten metres.',
       'On seed 1 doing without the leaps over the fissures costs 162 s, but the fastest way leaps them at narrows and hardly runs a wall (1%).',
       'The shore terrace and the dome are long walks with little to do: 24 to 29 s without a change.',
+      'The board counts 57 to 91 baits on the line, and finds its mix of moves the same as the Caldera\'s and the Gorge\'s: another outline, not another game.',
       'Eleven rounds of change. The weakest of the three: a table with two more rims.',
     ],
     profile: ['steps', { n: 4, rise: 0.45, wall: 0.9, dome: 0.4 }], farHalf: 1040,
     tiers: [[0, 'cistern'], [0.21, 'choir'], [0.505, 'foundry'], [0.8, 'galleries'], [0.94, 'crown']],
-    W: { peak: 88, rad: 860, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: [null, 'single', 'double', null, null], gap: 6.5, vwide: 8, vlip: 12, dykeRock: 'galleries', fields: [null, 'vents', 'vents', 'pillars', null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, RIFT, RIFT, null, null] },
+    W: { peak: 88, rad: 860, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: [null, 'single', 'double', null, null], gap: 6.5, vwide: 8, vlip: 12, dykeRock: 'galleries', fields: [null, 'vents', 'vents', 'pillars', null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, STEP_RIFT, STEP_RIFT, null, null] },
   });
   }
   // ---------------------------------------------------------------- gorge
   {
+  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
+  const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
   // (a stream bed: short level reaches, a catch up between each two)
   const POOLS = { band: [3.6, 5], tall: [5, 6.5], riser: [2.7, 3.1] };
   // (where the gorge lies: its middle line at u along the island's way; and the island's plan is laid over ground
@@ -370,7 +377,7 @@
       'Seeds 1, 2 and 3 reach the top in 230, 226 and 208 s (the Fells: about 185): longer, not half as long again.',
       'Walking is 43 to 44% of the time and climbing 41 to 47% (over the mark on seed 1); jumping only 7 to 9%. The upper floor is too easy: long level reaches, 27 s of walking without a change.',
       'Nothing here is done nowhere else. Fissures on the floor would not take a crossing (the gorge is too narrow for one), so there is no wall-running at all.',
-      'Only two or three marks are found, where five are looked for.',
+      'Only two or three marks are found, where five are looked for. The board: 13 to 23 baits on the line, and leaping costs only 4 to 9 s to avoid, so nothing of its own is forced.',
       'About twelve rounds of change, most of them spent getting the start into the cove and the marks onto the floor on every seed.',
     ],
     profile: ['gorge', GORGE], farHalf: 800,
@@ -384,7 +391,7 @@
         return Math.atan2(p[1] - T.summit.z, p[0] - T.summit.x) + (a0 / TAU - 0.5) * 0.004 * tries;
       },
       markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
-      fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
+      fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, STEP_CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
