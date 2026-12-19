@@ -107,9 +107,9 @@
     id: 'table', name: 'The Table', gen: 2,
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
     form: ['compass'], profile: ['table2', { rim: 0.3, lift: 0.76 }], farHalf: 560,
-    tiers: [[0, 'cistern'], [0.1, 'galleries', 'aviary'], [0.3, 'foundry', 'aviary'], [0.52, 'glass', 'aviary'], [0.72, 'choir'], [0.82, 'galleries', 'choir'], [0.89, 'choir'], [0.95, 'crown']],
+    tiers: [[0, 'cistern'], [0.1, 'galleries', 'aviary'], [0.3, 'foundry', 'aviary'], [0.52, 'glass', 'aviary'], [0.745, 'choir'], [0.82, 'galleries', 'choir'], [0.89, 'choir'], [0.95, 'crown']],
     W: {
-      peak: 150, rad: 430, shoulder: 0, roll: 0.3, calm: [0.6, 0.72, 0.9], markWide: 10, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+      peak: 150, rad: 430, shoulder: 0, roll: 0.3, calm: [0.6, 0.74, 1], markWide: 10, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
       fields: [null, null, null, null, 'vents', 'pillars', 'vents', null],
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, and the
       // rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
