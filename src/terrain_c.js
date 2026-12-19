@@ -78,7 +78,11 @@
       // (W.calm [from, to, by]: over the high ground, body from..to and above, the ridges and the small hills are turned down by
       // that share, so a tableland lies level and its bands run in plain lines)
       // (W.tbCalmLow [from, to]: the low ground too, body under from, lies calm: a shore platform)
-      const calm = W.calm ? (1 - W.calm[2] * smoothstep(W.calm[0], W.calm[1], body)) * (W.tbCalmLow ? smoothstep(W.tbCalmLow[0], W.tbCalmLow[1], body) : 1) : 1;
+      // (W.dykeCalm [a, b, c, d]: the ridges and small hills turned down over one band of height only, body a..b rising
+      // and c..d falling: a terrace whose fissures then run in plain lines, the mountain above and below as it was)
+      const calmB = W.dykeCalm ? 1 - smoothstep(W.dykeCalm[0], W.dykeCalm[1], body) * (1 - smoothstep(W.dykeCalm[2], W.dykeCalm[3], body)) : 1;
+      const calm0 = W.calm ? (1 - W.calm[2] * smoothstep(W.calm[0], W.calm[1], body)) * (W.tbCalmLow ? smoothstep(W.tbCalmLow[0], W.tbCalmLow[1], body) : 1) : 1;
+      const calm = calm0 * calmB;
       let h = W.peak * (body + sh * Math.min(1, body * 3)) * (calm === 1 ? 0.92 + 0.16 * ridge : 1 + calm * (0.16 * ridge - 0.08));
       // the hills: none on the beach nor on the summit's dome
       // (these bend the bands' lines, so the risers wander; the rolling of the benches themselves is roll's)
@@ -698,13 +702,14 @@
       // side is set W.gap from its end, brought in or cut back; the landing is a little under the near side, with no
       // jump off the wall to lift a body)
       // (W.tbGapBy: the gap of each tier's crossings, where not W.gap)
-      // (W.dykeFirst: a tier's lowest bench is crossed by one wall, whatever the tier's kind, and its benches above as the
-      // tier's kind says; where the tier is a single bench, its first that many fissures: the one-wall run is met, and has
-      // to be made, before the two-wall crossing is)
+      // (W.dykeFirst: the first that many fissures up every bench of a tier are crossed by one wall, whatever the tier's kind,
+      // and so are all of every bench but its topmost: the one-wall run is met, and has to be made, before the two-wall
+      // crossing is, whichever way a body comes)
       const tierC = this.tierOf(g[4]), b0 = tierC > 0 ? this.zoneBand[tierC - 1] + 1 : 0, nb = tierC < this.zoneBand.length ? this.zoneBand[tierC] - b0 + 1 : 1;
-      const lowest = this.W.dykeFirst > 0 && Math.floor(g[4]) === b0 && (nb > 1 || k < this.W.dykeFirst);
+      const lowest = this.W.dykeFirst > 0 && (k < this.W.dykeFirst || Math.floor(g[4]) < b0 + nb - 1);
       const single = this.crossKind(g[4]) === 'single' || lowest, wide = sF - sN, gapT = (this.W.tbGapBy && this.W.tbGapBy[tierC]) || this.W.gap;
-      if (wide < (single ? 5.5 : 7) || wide > 12.5) return why('width');
+      // (W.dykeWideMax: how wide a fissure a one-wall crossing may be laid over, where wider than the two-wall crossing's twelve and a half metres)
+      if (wide < (single ? 5.5 : 7) || wide > ((single && this.W.dykeWideMax) || 12.5)) return why('width');
       if (single) sF = sN + TONGUE + gapT;
       const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
       if (far - rim > 4.5 || far - rim < -3) return why('rise');
@@ -886,6 +891,22 @@
         const g = this._bk || (this._bk = new Float64Array(this._g.length));
         for (const [a, b] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) { const v = this.heightG(x + a, z + b, g)[BARE]; if (v === DYKE || v === VEIN) return true; }
       }
+      // (W.dykeFarBlank: the far wall of every fissure is blank too, so a body that drops in comes out only the way it went
+      // in, by the near wall: the one way over is a crossing)
+      if (this.W.dykeFarBlank && this.fieldsReady) {
+        const g = this._bk2 || (this._bk2 = new Float64Array(this._g.length)), o = super.heightG(x, z, g);
+        if (o[5] >= 4 && this.fieldAt(x, z, o[4]) === 'vents') {
+          const i0 = Math.floor(x / XG), j0 = Math.floor(z / XG);
+          for (let j = j0 - 2; j <= j0 + 2; j++) for (let i = i0 - 2; i <= i0 + 2; i++) {
+            const C = this.crossing(i, j);
+            if (!C || x < C.box.x0 || x > C.box.x1 || z < C.box.z0 || z > C.box.z1) continue;
+            const q = C.ax ? z * C.sa : x * C.sa;
+            if (q > C.qF - 2.5 && q < C.qF + 1.5) return true;
+          }
+          const u = this.benchAt(x, z, o)[0] - this.W.vlip;
+          if (u >= 0) { const w = this.ventWidth(x, z), a = u % this.W.dykePer; if (a > w * 0.45 && a < w + 2) return true; }
+        }
+      }
       const B = this.W.breaks;
       if (!B) return false;
       if (this.cleftHead(x, z)) return false;
@@ -898,7 +919,7 @@
     // way up, it pinches in to a narrows two to three metres across, a running jump or a jump to catch the far lip)
     ventWidth(x, z) {
       const M = this.M, w = this.W.vwide + M.n2(x / 37 + 5.1, z / 37 - 2.3), q = M.n2(x / 19 - 8.3, z / 19 + 4.6);
-      if (q <= 0.62 || !this.fieldsReady) return w;
+      if (q <= 0.62 || !this.fieldsReady || this.W.dykeNoNarrows) return w;
       const k = smoothstep(0.62, 0.72, q) * smoothstep(NW, NW + 10, this.offRoute(x, z));
       return k > 0 ? lerp(w, 2.5 + 0.5 * M.n2(x / 7 + 1.7, z / 7 - 3.1), k) : w;
     }
@@ -947,7 +968,7 @@
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
