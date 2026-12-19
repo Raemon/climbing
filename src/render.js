@@ -81,11 +81,15 @@
           vec3 shadeE = lv * mix(vec3(1.0), skyE / la, 0.3);
           float litK = mix(mix(0.8, 1.0, toward), 1.2, top), shadeK = mix(0.5 + 0.05 * dot(wn, sd), 0.7, top);
           float bumpK = 0.6;
+          float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           #ifdef PA_STONE
           // (Reforged: deeper shade, and the relief of every stone catching the sun)
           shadeK *= 1.0 - 0.1 * uDetail; bumpK += 0.8 * uDetail;
+          // (rock in shade is a light middling tone and the underside of a lip darker, so a hold reads as a pale top
+          // over a shadow against a quiet wall; and a side even in full sun stays well under a top, in sun or not)
+          shadeK *= 1.0 + 0.2 * (1.0 - top) * (1.0 - under) + 0.45 * top; turn *= 1.0 - 0.22 * under;
+          litK = mix(min(litK, mix(0.74, 0.84, toward)), litK, top);
           #endif
-          float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
           // what the bumps of the surface catch or lose of the sun, a little
           E *= 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun;
@@ -93,6 +97,12 @@
           #ifdef PA_STONE
           // light strokes drawn into the detail: bright where the sun is on them, dimmer in shade
           fill = mix(fill, max(fill, al * litE * 1.32) + 0.02 * dot(litE, LWc), paHi * (0.3 + 0.7 * inSun));
+          // A top of stone is always a clear step lighter than any side of the rock round it could be, lit or not and
+          // whatever lies on it (earth, grass, moss): so whether one is looking at a top or a side is never in doubt.
+          // (what is lifted much is muted a little as it is lifted, so dark earth comes up pale, not garish)
+          float sideY = paWallY * dot(litE, LWc) * 0.84 * 1.15, fy = max(dot(fill, LWc), 1e-5);
+          float lift = mix(1.0, max(1.0, 1.3 * sideY / fy), top * step(1e-4, paWallY));
+          fill *= lift; fill = mix(vec3(dot(fill, LWc)), fill, 1.0 / (1.0 + 0.15 * (lift - 1.0)));
           // hatching laid over what the sun misses, a second set across it on undersides and shaded walls; the strokes
           // wander and break, and give way to the fill where they are too fine to see
           if (uHatch > 0.0) {
@@ -104,7 +114,9 @@
             float l2 = paLine(abs(fract(a2) - 0.5) / (den * 1.25), hpw * 0.85) * smoothstep(0.3, 0.45, paN3(vWP * 2.2 + 9.0));
             float deep = max(under, sh_ * (1.0 - top) * smoothstep(0.45, 0.65, paN3(vWP * 0.35 + 2.0)));
             float hk = max(l1 * sh_, l2 * deep) * uHatch * paInkK * paVis(0.5 / den);
-            fill = mix(fill, fill * 0.42, hk);
+            // (lighter on a plain wall in shade than under a lip, which it darkens as the light would, and lightest on a
+            // top, which stays the step lighter than the walls it is kept)
+            fill = mix(fill, fill * mix(mix(0.42, 0.66, 1.0 - under), 0.8, top), hk);
           }
           #endif
           vec3 sunDD = al * sunE * bNL * sh;
@@ -606,8 +618,10 @@
         // what the ink finds r pixels round here, looking four ways. 1/z is flat across any flat face, so where it bends
         // there is an edge of a block, and where it jumps, the outline of something in front of what lies behind.
         // x: the near side of a jump (an outline); y: an outer edge of a block; z: an inner corner
+        // (a crease running up the screen, a seam between two walls, is drawn lighter than one running across it, the
+        // lip of a ledge: so what a hand can take stands out of the wall it is on)
         vec3 inkAt(vec2 uv, float zc, float r){
-          vec3 E = vec3(0.0);
+          vec3 E = vec3(0.0); float across = 0.0, up = 0.0;
           for (int k = 0; k < 4; k++) {
             vec2 d = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(0.0, 1.0) : k == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071);
             vec2 o = d * r * uTexel;
@@ -620,7 +634,9 @@
             E.x = max(E.x, smoothstep(0.05, 0.14, drop));
             E.y = max(E.y, cr * step(S, 0.0));
             E.z = max(E.z, cr * step(0.0, S));
+            if (k == 0) up = cr; else if (k == 1) across = cr;
           }
+          E.yz *= 1.0 - 0.4 * smoothstep(0.55, 0.85, up / (up + across + 1e-3));
           return E;
         }
         // how much nearer something stands r pixels round here (seen from what lies behind it)

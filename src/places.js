@@ -9,7 +9,8 @@
   // Ways on: low = the walked path (long, gentle, warm lamps and saffron flags). high = the direct line (short, severe, cold lamps).
   // hidden = nobody's path; nothing marks it.
   //
-  // look.rock: what the stone is made of — slate, sandstone, limestone, basalt, granite (shader detail)
+  // look.rock: what the stone is made of — slate, sandstone, limestone, basalt, granite (shader detail); look.walls: up
+  // to two more colours it comes in, in patches and beds (rock.js paBlockPal)
   // Each surface keeps to a main colour that only grows lighter, darker, duller or richer, a second where something grows
   // on it, and at most one accent: rock is wall, mossed in grass, spotted with accent lichen (or crusted with it, at the
   // vents); ground is soil, grassed in grass, with flowers in flower; cut stone is plat, mossed in grass.
@@ -259,7 +260,8 @@
   PLACES.h_S_hollows = Object.assign(sail(PLACES.h_hollows, { fog: 0.03, sunDir: [-0.55, 0.36, -0.75], sun: hex(0xf2e6c8), sunI: 0.95 }, { sea: 0.12, wind: 0.55, gust: 0.4, birds: 'song', insects: 0.3, creak: 0.15, tools: 0.35, bells: 0.08, echo: 0.6 }), { name: PLACES.h_hollows.name });
   PLACES.h_S_tower = Object.assign({}, PLACES.h_tower, { name: 'The Signal Tower', look: Object.assign({}, PLACES.h_tower.look, { sun: hex(0xf4ead0), sunDir: [-0.55, 0.3, -0.78], horizon: hex(0xe4e2da) }), audio: Object.assign({}, PLACES.h_tower.audio, { creak: 0.2 }) });
   // The Fells: the mountain's stretches by their own names, each of its own rock: the light and the sound of the day
-  // are the mountain's; the stone, what grows on it and what lives there their own. Nothing on them was built.
+  // are the mountain's; the stone, what grows on it and what lives there their own. Nothing on them was built. Each
+  // rock comes in three colours (wall and walls), in patches and beds across its stretch.
   const FELL = { cistern: 'f_skerries', galleries: 'f_causeway', aviary: 'f_tors', foundry: 'f_rift', choir: 'f_clints', glass: 'f_slabs', crown: 'f_blocks', summit: 'f_summit' };
   const fellWay = (W) => W && Object.assign({}, W, { to: FELL[W.to] || null });
   const fell = (id, name, o, au) => {
@@ -273,37 +275,37 @@
   Object.assign(PLACES, {
     // dark slate, yellow lichen above the tide, thrift
     f_skerries: fell('cistern', 'The Skerries', {
-      wall: hex(0x4a5560), plat: hex(0x56606a), hold: hex(0x6c7680), far: hex(0x4e5a62), rock: 'slate', moss: 0.35, grass: hex(0x6e8a4a), soil: hex(0x7a6e58),
+      wall: hex(0x4a5560), walls: [hex(0x6e5a4e), hex(0x55624a)], plat: hex(0x56606a), hold: hex(0x6c7680), far: hex(0x4e5a62), rock: 'slate', moss: 0.35, grass: hex(0x6e8a4a), soil: hex(0x7a6e58),
       accent: hex(0xe0b828), lichen: 0.55, flower: hex(0xe890b0), flowers: 0.35, wet: 0.8, motes: 'mist', moteCol: hex(0xe8eeee), birds: 'gull',
     }, { water: 0.3, sea: 0.8 }),
     // cool black basalt, orange lichen, turf and sea campion on the tops
     f_causeway: fell('galleries', 'The Causeway', {
-      wall: hex(0x34363c), plat: hex(0x3e4046), hold: hex(0x54565c), far: hex(0x3a3c44), rock: 'basalt', moss: 0.45, grass: hex(0x6a9a3c), soil: hex(0x4a3a2c),
+      wall: hex(0x34363c), walls: [hex(0x4e3830), hex(0x323e4a)], plat: hex(0x3e4046), hold: hex(0x54565c), far: hex(0x3a3c44), rock: 'basalt', moss: 0.45, grass: hex(0x6a9a3c), soil: hex(0x4a3a2c),
       accent: hex(0xe8782a), lichen: 0.6, flower: hex(0xf4f0e4), flowers: 0.3, motes: 'dust', birds: 'swift',
     }, { insects: 0.3 }),
     // brown gritstone on heather moor, a twisted rowan here and there
     f_tors: fell('aviary', 'The Tors', {
-      wall: hex(0xa88a62), plat: hex(0xb0946c), hold: hex(0xc4a880), far: hex(0x9a7e5a), rock: 'sandstone', moss: 0.3, grass: hex(0x7a5a5e), soil: hex(0x5a4230),
+      wall: hex(0xa88a62), walls: [hex(0xa07a78), hex(0x8e8e6c)], plat: hex(0xb0946c), hold: hex(0xc4a880), far: hex(0x9a7e5a), rock: 'sandstone', moss: 0.3, grass: hex(0x7a5a5e), soil: hex(0x5a4230),
       accent: hex(0xc8c45a), lichen: 0.35, flower: hex(0xb05ab0), flowers: 0.55, veg: 'dead', vegN: 0.12, motes: 'dust', moteCol: hex(0xfff0d8), birds: 'crow',
     }, { insects: 0.4, wind: 0.6 }),
     // red-brown weathered lava under grey-green moss, steaming
     f_rift: fell('foundry', 'The Rift', {
-      wall: hex(0x3a2c28), plat: hex(0x443430), hold: hex(0x5a4a44), far: hex(0x3c302c), rock: 'basalt', moss: 0.9, grass: hex(0x8a9a6a), soil: hex(0x5e3a2a),
+      wall: hex(0x3a2c28), walls: [hex(0x54422a), hex(0x30343a)], plat: hex(0x443430), hold: hex(0x5a4a44), far: hex(0x3c302c), rock: 'basalt', moss: 0.9, grass: hex(0x8a9a6a), soil: hex(0x5e3a2a),
       accent: hex(0xd0c040), lichen: 0.15, flower: hex(0xd0c040), flowers: 0.05, steam: 1, motes: 'ash', birds: 'none',
     }, { rumble: 0.5, hiss: 0.6 }),
     // pale limestone, ferns in the grikes, ash trees
     f_clints: fell('choir', 'The Clints', {
-      wall: hex(0xc4c2b8), plat: hex(0xcac8be), hold: hex(0xdad8ce), far: hex(0xb4b2aa), rock: 'limestone', moss: 0.35, grass: hex(0x5a9a3a), soil: hex(0x6a5a40),
+      wall: hex(0xc4c2b8), walls: [hex(0xcdbd9e), hex(0xa6b0b6)], plat: hex(0xcac8be), hold: hex(0xdad8ce), far: hex(0xb4b2aa), rock: 'limestone', moss: 0.35, grass: hex(0x5a9a3a), soil: hex(0x6a5a40),
       accent: hex(0x8a9a5a), lichen: 0.4, flower: hex(0xc03a8a), flowers: 0.25, veg: 'broadleaf', vegN: 0.22, motes: 'petal', moteCol: hex(0xffffff), birds: 'song', wet: 0.1,
     }, { insects: 0.5, water: 0.25 }),
     // pink granite polished by the ice, deer grass, snow in the hollows
     f_slabs: fell('glass', 'The Slabs', {
-      wall: hex(0xb09a92), plat: hex(0xb8a49c), hold: hex(0xc8b6ae), far: hex(0xa08c86), rock: 'granite', moss: 0.1, grass: hex(0xa89a5a), soil: hex(0x6a645e),
+      wall: hex(0xb09a92), walls: [hex(0x9ca4aa), hex(0xbca886)], plat: hex(0xb8a49c), hold: hex(0xc8b6ae), far: hex(0xa08c86), rock: 'granite', moss: 0.1, grass: hex(0xa89a5a), soil: hex(0x6a645e),
       accent: hex(0xc8d0b0), lichen: 0.25, flower: hex(0xf6f4ee), flowers: 0.2, snow: 0.45, wet: 0.3, birds: 'none',
     }),
     // mid-grey frost-broken granite crusted with yellow-green map lichen
     f_blocks: fell('crown', 'The Blockfield', {
-      wall: hex(0x6c6a66), plat: hex(0x76746e), hold: hex(0x8a8882), far: hex(0x66645e), rock: 'granite', moss: 0.05, grass: hex(0x9a8a50), soil: hex(0x5e5446),
+      wall: hex(0x6c6a66), walls: [hex(0x7e6c5c), hex(0x5c686e)], plat: hex(0x76746e), hold: hex(0x8a8882), far: hex(0x66645e), rock: 'granite', moss: 0.05, grass: hex(0x9a8a50), soil: hex(0x5e5446),
       accent: hex(0xb8d040), lichen: 0.75, flower: hex(0xf2efe0), flowers: 0.05, snow: 0.1, birds: 'crow',
     }),
     f_summit: fell('summit', 'The Summit'),
