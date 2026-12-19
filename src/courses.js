@@ -298,12 +298,13 @@
       // it will not fit anywhere on the site, something on the open ground instead
       const tried = new Set(), r2 = new PA.RNG(PA.hashInt(seed, 0xc0e1)), pick = (foot, again) => {
         const [fell, plain] = foot ? [FELL_FOOT, FOOT] : [FELL_OPEN, OPEN];
-        const all = Object.entries(fell[own] || plain[place] || plain.cistern), left = all.filter(([k]) => !tried.has(k));
+        // (W.tunnelOnly: at a riser's foot, nothing but burrows)
+        const all = foot && T.W && T.W.tunnelOnly ? [['burrow', 1]] : Object.entries(fell[own] || plain[place] || plain.cistern), left = all.filter(([k]) => !tried.has(k));
         const k = (again ? r2 : r).weighted(left.length ? left : all);
         tried.add(k);
         return k;
       };
-      let foot = T.heightG(cx, cz)[5] > 4.5 && r.chance(0.5), kind = pick(foot);
+      let foot = T.heightG(cx, cz)[5] > 4.5 && (r.chance(0.5) || !!(T.W && T.W.tunnelOnly)), kind = pick(foot);
       const memo = this.lie || (this.lie = new Map()), feet = foot ? this.risersIn(si, sj) : [];
       if (foot && !feet.length) { foot = false; kind = pick(false); }
       // (first where the way the marks set out passes, then anywhere on the site)
@@ -614,7 +615,7 @@
     // The riser a course is laid against, across [-half, half]: the plane of its face (s, from the course's origin;
     // where it stands furthest back, so that what stands out further is cut back to it), the bench at its foot and its
     // top; null if it is no plain riser there.
-    faceOf(L, half) {
+    faceOf(L, half, tall) {
       let back = -1e9, front = 1e9;
       const foot = [];
       for (let t = -half; t <= half; t += XZ) {
@@ -634,7 +635,7 @@
       }
       hb = qu(hb);
       const wt = qz(top);
-      if (wt - hb < 4.5 || wt - hb > 8) return no('face:height'); if (hb - hlo > 2) return no('face:foot'); if (tmax - top > 3) return no('face:top');
+      if (wt - hb < 4.5 || wt - hb > (tall || 8)) return no('face:height'); if (hb - hlo > 2) return no('face:foot'); if (tmax - top > 3) return no('face:top');
       return { sF, hb, wt };
     },
 
@@ -746,6 +747,39 @@
       L.level(s + XZ, s + 1.5, -1, 1, y);
       L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
       return { ox: L.x, oz: L.z, sF, hb, wt, crawl, out: s + XZ };
+    },
+
+    // A burrow (W.tunnelOnly): a way up through the riser that is crawled and climbed by turns. A low cave in its foot,
+    // a crawl in; a pot where a body can stand, with a ledge a catch above; on the ledge the passage goes on, low
+    // again, to the next pot; and so up, each crawl roofed by the hill, until the last pot opens to the sky and its
+    // ledge is the bench above.
+    c_burrow(L, r) {
+      const F = this.faceOf(L, 2.5, 13);
+      if (!F) return null;
+      // (it goes up in switchbacks inside one block of the hill: a crawl in to a pot at the back, a ledge a catch up,
+      // a crawl back over the first to a pot at the front, and so on; the last pot is open to the sky)
+      const { sF, hb, wt } = F, k = Math.max(2, Math.ceil((wt - hb) / 3)), rise = (wt - hb) / k, c = snap(r.range(2.5, 3.5));
+      if (rise > 3.05 || rise < 2) return no('burrow:rise');
+      if (L.span(sF - 4, sF, -2.5, 2.5)[0] < hb - 2.5) return no('burrow:bench');
+      const b0 = sF + 0.5, b1 = sF + 2, a0 = b1 + c, a1 = a0 + 1.5;
+      if (L.span(sF + 0.5, a1 + 1, -1.5, 1.5)[1] > wt + 4) return no('burrow:deep');
+      L.box(sF, a1 + 0.5, -2, 2, hb - 1, wt, ROCK);
+      L.level(sF - 4, sF, -2.5, 2.5, hb);
+      const open = Math.max(L.span(sF, a1 + 0.5, -1.5, 1.5)[1], wt) + 1.5;
+      for (let n = 0; n < k; n++) {
+        const y = qz(hb + n * rise), yn = n === k - 1 ? wt : qz(hb + (n + 1) * rise), far = n % 2 === 0, last = n === k - 1;
+        // the crawl at this level (the first from the face itself, its mouth worn a little wider and taller)
+        L.box(n ? b1 : sF, a0, -0.5, 0.5, y, y + 1.25, AIR);
+        if (n === 0) L.box(sF, sF + 0.5, -1, 1, y, y + 1.5, AIR);
+        // the pot at its end: room to stand, the ledge of the next crawl a catch up
+        const p0 = far ? a0 : b0, p1 = far ? a1 : b1;
+        L.box(p0, p1, -1, 1, y - 0.5, y, ROCK);
+        L.box(p0, p1, -1, 1, y, last ? open : yn + 1.5, AIR);
+        // (the last ledge is the bench above, laid level where the next crawl would have been)
+        if (last) L.cut(far ? b1 : a0, far ? a0 : a1 + 1.5, -1, 1, wt);
+      }
+      L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
+      return { ox: L.x, oz: L.z, sF, hb, wt, k, rise, out: a1 };
     },
   });
 

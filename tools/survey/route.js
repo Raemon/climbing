@@ -437,10 +437,11 @@ function analyse(T, tiles, opts) {
     const c = cellAt(sm.x + di * CELL, sm.z + dj * CELL);
     if (c >= 0 && Math.hypot(di, dj) <= 6) for (let n = cellStart[c]; n < cellStart[c + 1]; n++) if (Y[n] >= sm.y - 1.5) goals.push(n);
   }
+  let ZONE = null; // (the stretch each place is in, worked out when the zones are judged)
   const isGoal = new Uint8Array(N);
   for (const n of goals) isGoal[n] = 1;
   // shortest by time, without the kinds of move in `ban` (a mask); the goal reached first, the times, and the way back
-  const search = (ban, dear) => {
+  const search = (ban, dear, zb) => {
     const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
     const hk = [], hv = [];
     const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
@@ -458,6 +459,7 @@ function analyse(T, tiles, opts) {
       for (let q = adj[n]; q < adj[n + 1]; q++) {
         const e = order[q];
         if (E.mask[e] & ban) continue;
+        if (zb && (E.mask[e] & zb.mask) && ZONE[n] === zb.zone) continue;
         const d2 = d + E.cost[e] + (dear && E.fall[e] >= P.kill ? dear : 0), m = E.to[e];
         if (d2 < dist[m]) { dist[m] = d2; prev[m] = e; push(d2, m); }
       }
@@ -647,6 +649,87 @@ function analyse(T, tiles, opts) {
   }
   result.forced = Object.keys(result.without).filter((k) => result.without[k] === Infinity);
   tick('without', t0);
+
+  // ---------------------------------------------------------------------------------------------- zone by zone
+  // The owner's rule: the first zones each force one move, the zones above force moves in combination. For each
+  // stretch the way passes through and each kind of move it uses there (a catch, a kick and a vault are one kind,
+  // spring; walking, stepping and dropping are not kinds): what the way costs without that kind in that stretch
+  // only. And combinations: spells of two or more kinds with no walking between (or one move that is two: a jump to
+  // a lip, a wall run to a lip), and what the way costs if, in that stretch, every move must be walked away from
+  // before a move of another kind.
+  t0 = Date.now();
+  result.zones = []; result.zonesLine = '';
+  if (S.goal >= 0) {
+    const names = [], zid = new Map();
+    ZONE = new Int16Array(N);
+    for (let n = 0; n < N; n++) {
+      let yy = Y[n];
+      // (a place to hang is in the stretch its face stands in: the ground at its foot)
+      if (n >= NS) { const f = floorY(cellAt(X[n], Z[n]), Y[n] + 1.2); yy = f > -1e8 ? f : Y[n]; }
+      const nm = T.placeAt(X[n], yy, Z[n]); let z = zid.get(nm); if (z === undefined) { z = names.length; names.push(nm); zid.set(nm, z); } ZONE[n] = z; }
+    const CLS = ['', 'jump', 'climb', 'wallrun', 'crawl', 'spring'], SPRING = (1 << K.catch) | (1 << K.kick) | (1 << K.vault);
+    const CM = [0, 1 << K.jump, 1 << K.climb, 1 << K.wallrun, 1 << K.crawl, SPRING];
+    // the kinds an edge is, as bits of CLS
+    const clsOf = (e) => { const m = E.mask[e]; let c = 0; for (let q = 1; q < 6; q++) if (m & CM[q]) c |= 1 << q; return c; };
+    const one = (c) => { for (let q = 1; q < 6; q++) if (c === 1 << q) return q; return 0; };
+    const base = banned | (throws ? 0 : THROW);
+    // the way with no combination in a zone: a state is a place and the kind of the move that brought the body there
+    const noCombo = (zone) => {
+      const dist = new Float64Array(N * 6).fill(Infinity), hk = [], hv = [];
+      const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
+      const pop = () => { const v = hv[0], k = hk.pop(), w = hv.pop(), n = hk.length; if (n) { let i = 0; for (;;) { let q = 2 * i + 1; if (q >= n) break; if (q + 1 < n && hk[q + 1] < hk[q]) q++; if (hk[q] >= k) break; hk[i] = hk[q]; hv[i] = hv[q]; i = q; } hk[i] = k; hv[i] = w; } return v; };
+      dist[start * 6] = 0; push(0, start * 6);
+      while (hk.length) {
+        const d = hk[0], st = pop();
+        if (d > dist[st]) continue;
+        const n = (st / 6) | 0, last = st - n * 6;
+        if (isGoal[n]) return d;
+        const inZ = ZONE[n] === zone;
+        for (let q = adj[n]; q < adj[n + 1]; q++) {
+          const e = order[q];
+          if (E.mask[e] & base) continue;
+          const c = clsOf(e), o = one(c);
+          if (inZ && c && (!o || (last && last !== o))) continue;
+          const st2 = E.to[e] * 6 + (c ? o || last : 0), d2 = d + E.cost[e];
+          if (d2 < dist[st2]) { dist[st2] = d2; push(d2, st2); }
+        }
+      }
+      return Infinity;
+    };
+    // the way's zones in order, the seconds of each kind in each, and its spells
+    const zs = [];
+    let cur = null, spell = null;
+    for (const e of pathEdges) {
+      const a = E.from[e], z = ZONE[a], c = clsOf(e);
+      if (!cur || cur.z !== z) { if (cur && zs.length && zs.some((q) => q.z === z)) { cur = zs.find((q) => q.z === z); } else { cur = { z, stretch: names[z], seconds: 0, kinds: {}, combos: {} }; zs.push(cur); } }
+      cur.seconds += E.cost[e];
+      for (let q = 1; q < 6; q++) if (c & (1 << q)) cur.kinds[CLS[q]] = (cur.kinds[CLS[q]] || 0) + E.cost[e] / (one(c) ? 1 : 2);
+      if (!c) { if (E.kind[e] !== K.drop) spell = null; continue; }
+      if (!spell) spell = { zone: cur, seq: [] };
+      for (let q = 1; q < 6; q++) if ((c & (1 << q)) && spell.seq[spell.seq.length - 1] !== CLS[q]) { spell.seq.push(CLS[q]); if (spell.seq.length > 1) { const key = spell.seq.join('+'); if (spell.seq.length > 2) delete spell.zone.combos[spell.seq.slice(0, -1).join('+')]; spell.zone.combos[key] = (spell.zone.combos[key] || 0) + 1; } }
+    }
+    for (const zn of zs) {
+      const o = { stretch: zn.stretch, seconds: round(zn.seconds), kinds: {}, forced: [], combos: zn.combos, comboAvoid: null, comboForced: false };
+      for (const k of Object.keys(zn.kinds).sort((p, q) => zn.kinds[q] - zn.kinds[p])) {
+        const q = search(base, 0, { zone: zn.z, mask: CM[CLS.indexOf(k)] }), w = q.goal >= 0 ? round(q.dist[q.goal] - seconds) : Infinity;
+        o.kinds[k] = { seconds: round(zn.kinds[k]), avoid: w };
+        if (w === Infinity) o.forced.push(k);
+      }
+      if (Object.keys(zn.combos).length) { const d = noCombo(zn.z); o.comboAvoid = d === Infinity ? Infinity : round(d - seconds); o.comboForced = d === Infinity; }
+      result.zones.push(o);
+    }
+    // a line: zone kind! (forced) kind+12s (costs that to avoid, 10 s or more) (kind: used, cheap to avoid) | a+b! (a combination forced) a+b+9s
+    result.zonesLine = result.zones.map((o) => {
+      const ks = Object.keys(o.kinds), f = ks.filter((k) => o.kinds[k].avoid === Infinity).map((k) => k + '!'), dear = ks.filter((k) => o.kinds[k].avoid !== Infinity && o.kinds[k].avoid >= 10).map((k) => k + '+' + Math.round(o.kinds[k].avoid) + 's'), cheap = ks.filter((k) => o.kinds[k].avoid < 10);
+      const cb = Object.keys(o.combos).length && (o.comboForced || o.comboAvoid >= 5) ? ' ' + Object.keys(o.combos).sort((p, q) => o.combos[q] - o.combos[p]).slice(0, 2).join(' ') + (o.comboForced ? '!' : ' +' + Math.round(o.comboAvoid) + 's') : '';
+      return o.stretch + ' ' + ([...f, ...dear].join(' ') || '-') + (cheap.length ? ' (' + cheap.join(' ') + ')' : '') + cb;
+    }).join(' | ');
+    // the rule's count: of the first three zones, how many force a move, and are they all different; of the zones
+    // above, how many force a combination
+    const first = result.zones.slice(0, 3), above = result.zones.slice(3), lead = first.map((o) => o.forced[0]).filter(Boolean);
+    result.zoneRule = { firstForcing: lead.length, firstOf: first.length, firstMoves: first.map((o) => o.forced.join('/') || '-'), allDifferent: new Set(lead).size === lead.length && lead.length === first.length, oneEach: first.filter((o) => o.forced.length === 1).length, aboveCombo: above.filter((o) => o.comboForced).length, aboveOf: above.length };
+  }
+  tick('zones', t0);
   Object.defineProperty(result, 'pts', { value: pts, enumerable: false });
   Object.defineProperty(result, 'graph', { value: { world: Wd, NS, HY, HPX, HPZ, HKEY, DN, wallAt, tallAt, rim, I0, J0, nx, FLAG, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
   return result;
@@ -729,6 +812,8 @@ if (require.main === module) {
     console.log('  bait:', res.baitCount.all, 'in all,', res.baitCount.onLine, 'on the line (within 2 m),', res.baitCount.near, 'near it;', res.baitCount.kills, 'over a fall that kills; the worst:');
     for (const b of res.baitWorst) console.log('   ', b.onLine ? 'ON LINE' : 'near   ', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
+    if (res.zonesLine) console.log('  zones:', res.zonesLine);
+    if (res.zoneRule) console.log('  the rule: of the first', res.zoneRule.firstOf, 'zones', res.zoneRule.firstForcing, 'force a move (' + res.zoneRule.firstMoves.join(', ') + ')', res.zoneRule.allDifferent ? 'all different' : 'not all different', '; of the', res.zoneRule.aboveOf, 'above,', res.zoneRule.aboveCombo, 'force a combination');
     console.log('  moves whose miss kills, on the fastest way:', res.kills.length, res.firstKill ? '(the first ' + Math.round(res.firstKill.share * 100) + '% in: a ' + res.firstKill.kind + ' in ' + res.firstKill.stretch + ' at ' + res.firstKill.at.join(',') + ')' : '');
     if (res.cautious) console.log('  the cautious way:', res.cautious.seconds, 's (' + res.cautious.slower + ' s slower),', JSON.stringify(res.cautious.byKind), '; moves whose miss kills that it must still make:', res.cautious.deadly, res.cautious.firstKill ? '(the first ' + Math.round(res.cautious.firstKill.share * 100) + '% in: a ' + res.cautious.firstKill.kind + ' in ' + res.cautious.firstKill.stretch + ' at ' + res.cautious.firstKill.at.join(',') + ', falls ' + res.cautious.firstKill.fall + ')' : '');
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));
