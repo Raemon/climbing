@@ -1,0 +1,88 @@
+{
+ "world": "cleft",
+ "seed": 1,
+ "summit": 175.8,
+ "length": 523,
+ "marks": 4,
+ "cliffs": 23,
+ "climbed": 252,
+ "stretches": {
+  "f_skerries": 6.5,
+  "f_causeway": 209,
+  "f_rift": 102.5,
+  "f_slabs": 118,
+  "f_blocks": 73,
+  "f_summit": 14
+ },
+ "way": {
+  "cautious": {
+   "seconds": 179,
+   "deadly": 0
+  },
+  "baitOnLine": 12,
+  "baitNear": 3,
+  "reached": true,
+  "seconds": 177,
+  "metres": 641,
+  "by": {
+   "walk": 61,
+   "drop": 2,
+   "wallrun": 27,
+   "kick": 40,
+   "jump": 41,
+   "climb": 5,
+   "step": 2,
+   "vault": 1
+  },
+  "forced": [
+   "walk",
+   "catch",
+   "kick",
+   "wallrun"
+  ],
+  "bait": 12,
+  "deadly": 7,
+  "longest": "34 s of walk",
+  "stops": null,
+  "ms": 43592,
+  "first": {
+   "wallrun": 38,
+   "spring": 39,
+   "jump": 42,
+   "climb": 161
+  },
+  "acts": [
+   {
+    "lead": "walking",
+    "share": 0,
+    "second": null,
+    "walking": 100
+   },
+   {
+    "lead": "spring",
+    "share": 32,
+    "second": "jump",
+    "walking": 19
+   },
+   {
+    "lead": "jump",
+    "share": 32,
+    "second": "spring",
+    "walking": 16
+   },
+   {
+    "lead": "jump",
+    "share": 32,
+    "second": "wallrun",
+    "walking": 14
+   },
+   {
+    "lead": "spring",
+    "share": 27,
+    "second": "jump",
+    "walking": 31
+   }
+  ],
+  "naive": "A 39% (best 39%) stuck at kick, f_rift | B 36% (best 39%) dead at walk, f_causeway | 28 spells: A passes 15, only B 1, neither 12 (jump 3/5, kick 9/10)"
+ }
+}

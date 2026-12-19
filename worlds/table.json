@@ -1,51 +1,90 @@
 {
  "world": "table",
  "seed": 3,
- "summit": 212.3,
- "length": 751,
+ "summit": 210.4,
+ "length": 764,
  "marks": 5,
- "cliffs": 42,
- "climbed": 415,
+ "cliffs": 41,
+ "climbed": 380,
  "stretches": {
-  "f_skerries": 26.5,
-  "f_causeway": 41.5,
-  "f_rift": 43,
-  "f_slabs": 34.5,
-  "f_clints": 464,
-  "f_blocks": 90,
-  "f_tors": 11.5,
+  "f_skerries": 141.5,
+  "f_causeway": 44,
+  "f_rift": 49.5,
+  "f_slabs": 39.5,
+  "f_clints": 375,
+  "f_blocks": 75.5,
   "f_summit": 39.5
  },
  "way": {
   "cautious": {
-   "seconds": 300,
+   "seconds": 296,
    "deadly": 0
   },
-  "baitOnLine": 26,
-  "baitNear": 28,
+  "baitOnLine": 34,
+  "baitNear": 37,
   "reached": true,
-  "seconds": 296,
-  "metres": 1084,
+  "seconds": 293,
+  "metres": 1071,
   "by": {
-   "walk": 104,
-   "kick": 21,
-   "catch": 10,
-   "climb": 95,
-   "step": 7,
-   "jump": 24,
-   "vault": 7,
-   "wallrun": 26,
-   "drop": 2
+   "walk": 105,
+   "climb": 90,
+   "step": 6,
+   "wallrun": 23,
+   "jump": 28,
+   "kick": 27,
+   "vault": 6,
+   "catch": 7,
+   "crawl": 1
   },
   "forced": [
    "walk",
    "climb",
    "wallrun"
   ],
-  "bait": 26,
-  "deadly": 1,
-  "longest": "27 s of climb",
+  "bait": 34,
+  "deadly": 4,
+  "longest": "22 s of climb",
   "stops": null,
-  "ms": 53217
+  "ms": 68251,
+  "first": {
+   "climb": 6,
+   "wallrun": 14,
+   "jump": 17,
+   "spring": 19,
+   "crawl": 153
+  },
+  "acts": [
+   {
+    "lead": "climb",
+    "share": 22,
+    "second": "jump",
+    "walking": 41
+   },
+   {
+    "lead": "climb",
+    "share": 55,
+    "second": "spring",
+    "walking": 32
+   },
+   {
+    "lead": "climb",
+    "share": 41,
+    "second": "spring",
+    "walking": 31
+   },
+   {
+    "lead": "spring",
+    "share": 28,
+    "second": "jump",
+    "walking": 44
+   },
+   {
+    "lead": "climb",
+    "share": 36,
+    "second": null,
+    "walking": 41
+   }
+  ],
+  "naive": "A 4% (best 4%) stuck at climb, f_skerries | B 8% (best 8%) stuck at kick, f_skerries | 70 spells: A passes 32, only B 9, neither 29 (climb 6/10, wallrun 13/15, jump 5/24, kick 5/9)"
  }
 }

@@ -44,6 +44,45 @@
   "deadly": 1,
   "longest": "24 s of climb",
   "stops": null,
-  "ms": 61667
+  "ms": 90899,
+  "first": {
+   "climb": 8,
+   "jump": 29,
+   "wallrun": 57,
+   "spring": 71
+  },
+  "acts": [
+   {
+    "lead": "climb",
+    "share": 69,
+    "second": null,
+    "walking": 25
+   },
+   {
+    "lead": "climb",
+    "share": 34,
+    "second": "wallrun",
+    "walking": 48
+   },
+   {
+    "lead": "jump",
+    "share": 39,
+    "second": null,
+    "walking": 61
+   },
+   {
+    "lead": "climb",
+    "share": 48,
+    "second": "jump",
+    "walking": 34
+   },
+   {
+    "lead": "climb",
+    "share": 62,
+    "second": null,
+    "walking": 23
+   }
+  ],
+  "naive": "A 5% (best 5%) stuck at climb, f_skerries | B 4% (best 11%) stuck at walk, f_skerries | 57 spells: A passes 39, only B 7, neither 11 (climb 5/8, jump 1/41, wallrun 3/4, drop 1/1, kick 1/1)"
  }
 }
