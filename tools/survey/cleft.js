@@ -9,7 +9,7 @@ function pits(world, seed, n) {
     R.update(p.from[0], p.from[1], Infinity, 24);
     const yaw = Math.atan2(-p.dir[0], -p.dir[1]), row = { at: p.from.map((v) => Math.round(v)), len: p.len, deep: p.deep };
     for (const [name, off, jump, hold, how] of [['run on', 0, false, true], ['run on by the left wall', -0.3, false, true], ['jump at the edge', 0, true, true], ['jump 1 m early', 0, 1, true], ['stop at the lip, then run and jump', 0, true, true, 'stop'], ['W held, no Shift', 0, false, true, 'walk'], ['jump, W let go', 0, true, false]]) {
-      const pl = new PA.Player(R.world), x0 = p.from[0] - p.dir[0] * 5 + p.dir[1] * off, z0 = p.from[1] - p.dir[1] * 5 - p.dir[0] * off;
+      const B = p.line || p.from, pl = new PA.Player(R.world), x0 = B[0] - p.dir[0] * 5 + (p.line ? 0 : p.dir[1] * off), z0 = B[1] - p.dir[1] * 5 - (p.line ? 0 : p.dir[0] * off);
       pl.reset({ x: x0, y: R.groundAt(x0, z0) + 0.05, z: z0, yaw });
       if (how !== 'walk') { pl.vel.x = p.dir[0] * TU.runSpeed; pl.vel.z = p.dir[1] * TU.runSpeed; pl.momentum = 1; }
       let t0 = -1, halt = -1; const ev = [];
