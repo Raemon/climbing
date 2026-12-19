@@ -11,7 +11,7 @@ function setup(world, seed) {
 }
 // the crossings nearest the way up: a run along the wall (and for two walls, a leap to the second), and a jump alone
 function crossings(world, seed, n) {
-  const { PA, H, T, R, TU } = setup(world, seed), W = T.wayOver(), S = T.summit, X = T.crossingsIn(S.x - 700, S.z - 700, S.x + 700, S.z + 700), single = T.W.crossing === 'single';
+  const { PA, H, T, R, TU } = setup(world, seed), W = T.wayOver(), S = T.summit, X = T.crossingsIn(S.x - 700, S.z - 700, S.x + 700, S.z + 700);
   const offWay = (C) => Math.min(...W.map((P) => Math.hypot(C.x - P.x, C.z - P.z)), 1e9), out = { world, seed, fissuresOnWay: W.length, crossings: X.length, tried: [] };
   for (const C of [...X].sort((a, b) => offWay(a) - offWay(b)).slice(0, n || 4)) {
     R.update(C.x, C.z, Infinity, 24);
@@ -46,7 +46,8 @@ function crossings(world, seed, n) {
       return { over: q > C.qF && pl.pos.y > C.rim - 2.5, low: +low.toFixed(2), ev: res.events.map((e) => e.type).filter((e) => e !== 'step').join(',') };
     };
     const one = { at: [C.x, C.z], way: !!C.way, off: Math.round(offWay(C)), gap: +(C.qF - C.qN).toFixed(1), rim: C.rim, land: C.land, floor: C.floor, runs: {} };
-    if (single) {
+    // (each crossing by its own kind: a world may have one wall on one tier and two on another)
+    if (C.single) {
       one.runs['run on, hugging the wall'] = go(C.pA + 0.45, false, null, 0);
       one.runs['run on, a stride out'] = go(C.pA + 1.0, false, null, 0);
       one.runs['run and jump at the edge, by the wall'] = go(C.pA + 0.45, true, null, 0);
