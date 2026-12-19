@@ -177,14 +177,14 @@ for (const seed of SEEDS) {
     let differ = 0;
     for (let x = -420; x <= 420; x += 3) for (let z = -420; z <= 420; z += 3) {
       const o = T.heightG(x, z);
-      const kind = o[0] >= 3 && !T.fieldHere(x, z) && T.land.kindAt(x, z, o);
+      const kind = o[0] >= 3 && !T.fieldHere(x, z) && T.fellLand.kindAt(x, z, o);
       if (!kind) continue;
-      const s = (seen[kind] = seen[kind] || { n: 0, laid: 0 }), moved = Math.abs(o[0] - T.land.plain(x, z)[0]) > 0.01;
+      const s = (seen[kind] = seen[kind] || { n: 0, laid: 0 }), moved = Math.abs(o[0] - T.fellLand.plain(x, z)[0]) > 0.01;
       s.n++;
       if (!moved) continue;
       s.laid++;
       if (s.laid % 97 === 1 && again.height(x, z) !== o[0]) differ++;
-      if (Math.min(...T.land.pastRisers(o)) < -0.3) close[kind] = (close[kind] || 0) + 1;
+      if (Math.min(...T.fellLand.pastRisers(o)) < -0.3) close[kind] = (close[kind] || 0) + 1;
     }
     for (const k in WANT) if (!seen[k] || seen[k].laid / seen[k].n < WANT[k]) fail(seed + ': hardly any ' + k + ' (' + (seen[k] ? ((100 * seen[k].laid) / seen[k].n).toFixed(0) : 0) + '% of their stretch)');
     for (const k in close) fail(seed + ': the ' + k + ' come within the room left at a riser ' + close[k] + ' times');

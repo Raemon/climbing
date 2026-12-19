@@ -121,7 +121,7 @@
     // the highest the land of a stretch (fell_land.js) stands over a rectangle, where there is one: a cut clears it too
     landHi(s0, s1, t0, t1) {
       let hi = -1e9;
-      if (this.T.land) for (let s = s0 + XZ / 2; s < s1; s += XZ) for (let t = t0 + XZ / 2; t < t1; t += XZ) { const [x, z] = this.at(s, t); hi = Math.max(hi, this.T.height(x, z)); }
+      if (this.T.fellLand) for (let s = s0 + XZ / 2; s < s1; s += XZ) for (let t = t0 + XZ / 2; t < t1; t += XZ) { const [x, z] = this.at(s, t); hi = Math.max(hi, this.T.height(x, z)); }
       return hi;
     }
     level(s0, s1, t0, t1, h) { this.raise(s0, s1, t0, t1, h); this.cut(s0, s1, t0, t1, h); }
@@ -359,7 +359,7 @@
       const T = this.T, LAID = PA.Terrain.LAID;
       for (let x = b.x0; x <= b.x1 + 0.9; x += 1) for (let z = b.z0; z <= b.z1 + 0.9; z += 1) {
         const px = Math.min(x, b.x1), pz = Math.min(z, b.z1);
-        if (T.fieldHere(px, pz) && T.heightG(px, pz)[LAID] === 1) return true;
+        if (T.fieldHere && T.fieldHere(px, pz) && T.heightG(px, pz)[LAID] === 1) return true;
       }
       return false;
     },
@@ -393,7 +393,7 @@
       const bl = L.wob(0, 3, 2.5), br = L.wob(0, 3, 2.5), sl = (m, d) => (d > 0 ? snap(bl(m)) : 0), sr = (m, d) => (d > 0 ? snap(br(m)) : 0);
       L.each(-back, 0, (a, b, m) => { const d = Math.max(0, -m - 4.5), t0 = -half + sl(m, d), t1 = half - sr(m, d); L.cut(a, b, t0, t1, qz(rim + 0.5 * d)); L.raise(a, b, t0, t1, qu(rim - d)); });
       // (and the stairs on, on the Fells, filled where the land has sunk the ground under them)
-      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3), y = qz(rim + 0.25 + 0.75 * d); L.cut(a, b, -half + sl(m, d), half - sr(m, d), y); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); else if (L.T.land) L.raise(a, b, -half + sl(m, d), half - sr(m, d), y); });
+      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3), y = qz(rim + 0.25 + 0.75 * d); L.cut(a, b, -half + sl(m, d), half - sr(m, d), y); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); else if (L.T.ownRock) L.raise(a, b, -half + sl(m, d), half - sr(m, d), y); });
       // the slot: about four metres down, a way up out of it at the end away from the walls. Away from where a body
       // runs along a wall and leaps, its edges are worn back unevenly; rubble lies on its floor.
       // The way out is a path worn up a bank of broken rock that closes the slot's end.
@@ -544,7 +544,7 @@
       // (the gully's sides worn back unevenly)
       const eL = L.wob(0, 1.25, 2.5), eR = L.wob(0, 1.25, 2.5), wl = (m) => -half - 0.5 - snap(eL(m)), wr = (m) => half + 0.5 + snap(eR(m));
       // (on the Fells levelled, not only cut: where the land of a stretch has sunk the ground under the lane, it is filled)
-      L.each(0, end, (a, b, m) => (L.T.land ? L.level : L.cut).call(L, a, b, wl(m), wr(m), laneAt(a)));
+      L.each(0, end, (a, b, m) => (L.T.ownRock ? L.level : L.cut).call(L, a, b, wl(m), wr(m), laneAt(a)));
       let slabbed = false;
       for (const it of row) {
         if (it.wall) {

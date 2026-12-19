@@ -36,6 +36,11 @@
 
   // where on the mountain each stretch lies: by height (as a share of the summit's), and for two tiers, by flank
   const TIERS = [[0, 'cistern'], [0.13, 'galleries', 'aviary'], [0.33, 'foundry', 'choir'], [0.55, 'glass'], [0.76, 'crown']];
+  // the stretches in the order a world's palette lists them, and the shader knows them (rock.js paPal)
+  const ORDER = ['cistern', 'galleries', 'aviary', 'foundry', 'choir', 'glass', 'crown', 'summit'];
+  // a tier's second stretch is on the far side of the island from the start: past FAR_SIDE (the sine of the bearing
+  // from the summit, from the start's)
+  const FAR_SIDE = 0.25;
 
   // How the cliffs of each stretch are shaped. Every top is level for a way back from its lip, and what changes from
   // stretch to stretch is how far:
@@ -186,7 +191,7 @@
       // laid out, are found again from the columns: so they are the same whoever lays it out, and however: heightX's tape)
       this._paged = true; this._blkC = null;
       // (and so is whatever else a kind of mountain kept, worked out from ground asked for at points of its own)
-      if (this.paged) this.paged();
+      if (this.forgetLaidOut) this.forgetLaidOut();
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -649,10 +654,10 @@
       const f = y / this.top;
       let tier = TIERS[0];
       for (const t of TIERS) if (f >= t[0]) tier = t;
-      if (tier.length < 3) return tier[1];
-      const a = Math.atan2(z - S.z, x - S.x) - this.start.a;
-      return Math.sin(a) > 0.25 ? tier[2] : tier[1];
+      return tier.length > 2 && this.farSide(x, z) ? tier[2] : tier[1];
     }
+    // whether (x, z) is on the far side of the island from the start (see FAR_SIDE)
+    farSide(x, z) { const S = this.summit; return Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > FAR_SIDE; }
 
     // ------------------------------------------------------------ far terrain (heights only, coarse)
     farGrid(step, half) {
@@ -683,7 +688,7 @@
       // which of the world's stretches each column is painted as, one more than its place in the palette (0: by its height)
       const PZ = new Uint8Array(GG);
       // (what the land lays out over more than a tile, worked out first a piece at a time: the Fells' crossings)
-      if (this.warmLand) yield* this.warmLand(gx0, gz0, gx0 + GN * XZ, gz0 + GN * XZ);
+      if (this.warmCrossings) yield* this.warmCrossings(gx0, gz0, gx0 + GN * XZ, gz0 + GN * XZ);
       // where a world has risers that lean back as they rise (slab: TerrainD), how the nearest one does, per column
       const SLB = this.slabs ? new Float64Array(GG * 7) : null;
       // (a slice at most about 8 ms: high on a rescaled island each column costs more)
@@ -1495,6 +1500,6 @@
     return d <= E[0] ? 1 : d >= E[1] ? 0 : (E[1] - d) / (E[1] - E[0]);
   };
   Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
-  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES, BLK, LAID, UDIR, BARE });
+  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, ORDER, FAR_SIDE, SHAPES, BLK, LAID, UDIR, BARE });
   PA.Terrain = Terrain;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -178,7 +178,7 @@
   const K = { rock: 0, hold: 1, wood: 2, stone: 3, far: 4, glass: 5, rope: 6, plate: 7, iron: 8, brick: 9 };
   const ROCK = { slate: 0, sandstone: 1, limestone: 2, basalt: 3, granite: 4 };
   // the stretches, in the order the shader knows them (paPal)
-  const ORDER = ['cistern', 'galleries', 'aviary', 'foundry', 'choir', 'glass', 'crown', 'summit'];
+  const ORDER = PA.Terrain.ORDER;
 
   const NOISE = `
     float paHash(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
@@ -667,15 +667,17 @@
     }`;
 
   // per stretch (look) the same material: the stretch is found from where each point is. U: the shared uniforms
-  function stoneMaterial(U) {
+  // (paint: the geometry says which stretch each vertex is painted as, aPaint; without it, by height. A define, not a
+  // missing attribute read as 0: a disabled attribute reads whatever value was last set at its index)
+  function stoneMaterial(U, paint) {
     THREE = root.THREE;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 });
-    m.defines = { PA_STONE: '' };
+    m.defines = paint ? { PA_STONE: '', PA_PAINT: '' } : { PA_STONE: '' };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; attribute float aPaint; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;' + DISP)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; vPaint = aPaint; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;\n#ifdef PA_PAINT\nattribute float aPaint;\n#endif\n' + DISP)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;\n#ifdef PA_PAINT\nvPaint = aPaint;\n#else\nvPaint = 0.0;\n#endif\n');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + STONE)
         .replace('#include <color_fragment>', `#include <color_fragment>

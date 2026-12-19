@@ -16,6 +16,8 @@
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
+  // (GEN_VERSION: which version of the Haar's generator this is; TerrainC.GEN_VERSION is the Fells'. A change to
+  // TerrainC that reaches the Haar too bumps both)
   const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 18;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
@@ -133,14 +135,9 @@
       if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? h + 'town' : h + 'harbour';
       return iron && NAME[p] === 'h_hollows' ? h + 'hollows' : NAME[p] || p;
     }
-    // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
-    stretchAt(x, y, z) {
-      const S = this.summit;
-      if (!this.zoneBand || !S || !this.start) return super.stretchAt(x, y, z);
-      if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
-      const t = TIERS[Math.min(this.tierAt(x, z), TIERS.length - 1)];
-      return t.length > 2 && Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > 0.25 ? t[2] : t[1];
-    }
+    // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in (TerrainC.stretchAt, once
+    // the start is known)
+    stretchAt(x, y, z) { return this.start ? super.stretchAt(x, y, z) : Terrain.prototype.placeAt.call(this, x, y, z); }
     // which tier (x, z) is on: 0 the town, 1..6 T1..T6, 7 the summit's dome, by the stretch cliffs below it
     tierAt(x, z) { return this.tierOf(this.bandAt(x, z)); }
 
@@ -265,9 +262,12 @@
   // (the Haar's start is out at sea, and its first cliff is climbed by the town's roofs: its risers stay as hard as the Fells' were)
   TerrainD.prototype.easyR = null;
   TerrainD.prototype.summitPlace = 'h_summit';
-  // (the Haar's cliffs are the Fells' without each stretch's own rock)
+  // The Haar opts out of the Fells' own rock (TerrainC.ownRock): its stretches by its own names (NAME), its cliffs the
+  // Fells' without each stretch's rock, its rock painted by height as the mountain's, and no land on its benches (it
+  // never lays the fields: see findStart). t_haar checks these.
+  TerrainD.prototype.ownRock = false;
+  TerrainD.prototype.names = NAME;
   TerrainD.prototype.shapeV = TerrainC.PLAIN_SHAPE_V;
-  // (and its rock painted by height, as the mountain's)
   TerrainD.prototype.paintAt = null;
   // (the waymarks are lit: towers with fires and gates hung with lamps, to be seen through the mist)
   TerrainD.prototype.markKinds = ['tower', 'stele', 'tower', 'arch', 'tree'];
