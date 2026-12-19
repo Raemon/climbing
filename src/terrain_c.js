@@ -256,7 +256,8 @@
       if (!this.fields) return null;
       const k = this.tierOf(U);
       const kind = this.W.fields[k];
-      return !kind || this.farSide(x, z) ? null : kind;
+      // (W.allRound: this world's fields lie all round the island, not only on the side the climb goes up)
+      return !kind || (!this.W.allRound && this.farSide(x, z)) ? null : kind;
     }
 
     // The ground with the fields laid over it (the Terraces' columns and clefts, the Vents' fissures and fins, laid
@@ -658,7 +659,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, calm: null, markWide: 0, dip: null,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, calm: null, markWide: 0, dip: null, allRound: false,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
