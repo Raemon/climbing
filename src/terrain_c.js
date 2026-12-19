@@ -521,11 +521,15 @@
           // (W.dykeTaper: the shelf does not end in a square lip but pinches out along the wall over that many metres, a
           // metre and a half wide to half a metre and then nothing, the pit opening beside the body first: the way goes on
           // along the wall; and the far landing grows out of the wall the same way)
-          const TP = this.W.dykeTaper;
+          // (by the tier, where the sheet says: W.tbTaperBy and W.tbTongueBy, the taper and the far tongue of each tier's
+          // crossings; W.tbPierBy [from, long]: a pier of the dyke's rock standing in the pit beside the wall, that far past
+          // the near side and that long: a run, a landing, and a run again)
+          const BY = (k, d) => { const a = this.W[k]; return a && a[C.tier] ? a[C.tier] : d; };
+          const TP = BY('tbTaperBy', this.W.dykeTaper), TG = BY('tbTongueBy', this.W.dykeTongue), PR = BY('tbPierBy', null);
           const on = C.single && p >= C.pA && (TP ? qn < TP && p < C.pA + Math.ceil(3 * (1 - qn / TP)) / 2 : qn < TONGUE && p < C.pA + TONGUE_W + this.W.tbShelfWide);
           // (W.dykeTongue: the far landing stands that far out over the pit toward the eye, of the dyke's own rock at the
           // landing's level, and is cut level into the far side behind: the same dark floor is seen to go on past the hole)
-          const far = C.single && this.W.dykeTongue && q >= C.qF - this.W.dykeTongue && p >= C.pA && p < C.pA + (TP ? (q < C.qF - this.W.dykeTongue / 2 ? 0.5 : 1) : this.W.dykeLand || TONGUE_W);
+          const far = C.single && p >= C.pA && ((TG && q >= C.qF - TG && p < C.pA + (BY('tbLandBy', 0) ? TONGUE_W : TP ? (q < C.qF - TG / 2 ? 0.5 : 1) : this.W.dykeLand || TONGUE_W)) || (PR && qn >= PR[0] && qn < PR[0] + PR[1] && p < C.pA + 1));
           out[0] = on ? C.shelf : far ? C.land : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
           // (one wall: the fissure's floor there is bare rock, so it reads as a drop and not as a lawn)
           // (W.dykePitDark: the floor of the pit of the dyke's dark rock too: a hole, not a pale yard to drop into)
@@ -686,7 +690,7 @@
       // side is set W.gap from its end, brought in or cut back; the landing is a little under the near side, with no
       // jump off the wall to lift a body)
       // (W.tbGapBy: the gap of each tier's crossings, where not W.gap)
-      const single = this.crossKind(g[4]) === 'single', wide = sF - sN, gapT = (this.W.tbGapBy && this.W.tbGapBy[this.tierOf(g[4])]) || this.W.gap;
+      const single = this.crossKind(g[4]) === 'single', wide = sF - sN, tierC = this.tierOf(g[4]), gapT = (this.W.tbGapBy && this.W.tbGapBy[tierC]) || this.W.gap;
       if (wide < (single ? 5.5 : 7) || wide > 12.5) return why('width');
       if (single) sF = sN + TONGUE + gapT;
       const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
@@ -722,7 +726,7 @@
         return ax ? { x0: Math.min(pa, pb), x1: Math.max(pa, pb), z0: Math.min(qa, qb), z1: Math.max(qa, qb) } : { x0: Math.min(qa, qb), x1: Math.max(qa, qb), z0: Math.min(pa, pb), z1: Math.max(pa, pb) };
       };
       const box = rect(sN - (single ? WALL_BACK + 0.5 : 4 + FE), sF + (single ? WALL_BACK + 0.5 : 7)), core = rect(sN - 4 - FE, sF + 2.5);
-      const C = { single, x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, shelf: qy(rim + (this.W.dykeShelf || SHELF)), land: qy(single ? rim + SHELF - 0.75 : Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
+      const C = { single, x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, shelf: qy(rim + (this.W.dykeShelf || SHELF)), land: qy(single ? rim + SHELF - 0.75 + ((this.W.tbLandBy && this.W.tbLandBy[tierC]) || 0) : Math.min(far, rim + 1)), tier: tierC, floor: qy(H((sN + sF) / 2, 0)), box, core };
       // (and no waymark on or by ground it changes)
       const g2 = this._xm || (this._xm = new Float64Array(this._g.length));
       const moves = (px, pz) => { const h = this.fieldG(px, pz, g2)[0]; return Math.abs(this.finOne(C, px, pz, g2)[0] - h) > 0.25; };
@@ -898,7 +902,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to

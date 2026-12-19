@@ -37,7 +37,7 @@ function driveWay(world, seed, file) {
       const v0 = mode === 'walk' ? TU.walkSpeed : TU.runSpeed;
       pl.vel.x = al[0] * v0; pl.vel.z = al[1] * v0; pl.momentum = mode === 'walk' ? 0 : 1;
       let a0 = -1, s0 = -1, low = 1e9;
-      const res = H.run(pl, 5, (t, wn, b) => {
+      const res = H.run(pl, 7, (t, wn, b) => {
         const q = (C.ax ? b.pos.z : b.pos.x) * C.sa;
         wn.yaw = yaw; wn.pitch = 0; wn.mz = 1; wn.mx = 0; wn.run = mode !== 'walk'; wn.jump = false;
         low = Math.min(low, b.pos.y);
