@@ -12,13 +12,15 @@
   const { clamp, lerp, smoothstep } = PA;
   const Terrain = PA.Terrain, LAID = Terrain.LAID, UDIR = Terrain.UDIR, BARE = Terrain.BARE, BLK = Terrain.BLK;
   const PEAK = 115, RAD = 380;
-  // (the stretches in the order the shader knows them: rock.js ORDER)
-  const PAINT = { cistern: 0, galleries: 1, aviary: 2, foundry: 3, choir: 4, glass: 5, crown: 6, summit: 7 };
+  // (each stretch's place in the palette: Terrain.ORDER)
+  const PAINT = {};
+  Terrain.ORDER.forEach((id, i) => { PAINT[id] = i; });
   // The Terraces (the Causeway) are a field of basalt columns (the 'pillars' field: FellLand.columnOver) over clefts
-  // PDEEP deep: the lowest columns a kick up from a cleft, but not the bench. A strip PLIP wide is left whole at the top
-  // of each riser and PFOOT at the foot of the next; the clefts sink PSINK deeper before that, out of a kick's reach,
-  // so the way on is over the columns and not along the clefts. Nearer the risers than PNEAR (and PNEAR_FOOT) no column
-  // reaches. (All in metres along the bench.)
+  // PDEEP deep: the lowest columns a kick up from a cleft, but not the bench. The bench is left whole at the top of
+  // each riser and at the foot of the next, wherever the columns' middles lie within PLIP (PFOOT) and a little more
+  // (FellLand's CSTRIP) of it, with a cleft along it; the clefts sink PSINK deeper before the next riser, out of a
+  // kick's reach, so the way on is over the columns and not along the clefts. Nearer the risers than PNEAR (and
+  // PNEAR_FOOT) no column reaches. (All in metres along the bench.)
   const PDEEP = 3.25, PSINK = 1.5, PLIP = 3, PFOOT = 2.5, PNEAR = 1.5, PNEAR_FOOT = 1.2;
   // The Vents are cut by fissures along the benches, VDEEP deep and seven to nine metres wide (too wide to cross
   // but by running along a wall and leaping off it to another: the crossings, below), the first VLIP up from the lip
@@ -32,21 +34,22 @@
   // (the fissures pinch to narrows only NW or more from the way up, so the ones it crosses keep their crossings)
   const NW = 40;
   const snapH = (v) => Math.round(v * 2) / 2, qy = (v) => Math.floor(v / Terrain.YL) * Terrain.YL;
-  // A waymark in the Terraces stands on a stack of its own, broader than the rest (MESA across, within a lumpy edge),
-  // with the columns round it cleft from it.
-  const MESA = 5.5, EDGE = 30;
+  // A waymark in the Terraces stands on a stack of its own, broader than the rest (MESA across, within a lumpy edge
+  // reaching MESA_REACH at most), with the columns round it cleft from it.
+  const MESA = 5.5, MESA_LUMP = 0.08, MESA_REACH = MESA * (1 + MESA_LUMP), EDGE = 30;
   // (the bench's distances (benchAt) are measured on a grid BG apart, in BS steps each way)
   const BG = 3, BS = 8;
 
   // the stretches' cliffs are the mountain's, with smoother ground: wider level tops, the benches ramps (no terraces,
   // columns or jointed blocks), and fewer gullies, bumps, crevasses and boulders. The risers themselves are no kinder:
   // every one leans out, most of them further than the mountain's.
-  // And each stretch's faces are cut as its rock breaks. (ROCKS touches only the faces, never the ground, so the
-  // waymarks don't move.)
+  // And each stretch's faces are cut as its rock breaks. ROCKS may set only what the tile reads to cut a face (lean,
+  // rough, flute) and to roughen the voxels (bump): never what heightC lays the ground by, so the waymarks don't move.
   const ROCKS = {
     cistern: { rough: 1.15 }, galleries: { flute: 1.0, rough: 0.45 }, aviary: { rough: 0.7, bump: 0.5 }, foundry: { flute: 0.8, rough: 0.55 },
     choir: { flute: 0.35, rough: 0.9 }, glass: { rough: 0.3, lean: 0.75 }, crown: { rough: 1.25 },
   };
+  for (const k in ROCKS) for (const q in ROCKS[k]) if (!['lean', 'rough', 'flute', 'bump'].includes(q)) throw new Error('ROCKS.' + k + '.' + q + ' would move the ground');
   // (PLAIN_SHAPE_V: the same without each stretch's own rock, the Haar's)
   const SHAPE_V = {}, PLAIN_SHAPE_V = {};
   for (const k in Terrain.SHAPES) {
@@ -112,13 +115,13 @@
     placeAt(x, y, z) { const id = this.stretchAt(x, y, z); return this.names[id] || id; }
     stretchAt(x, y, z) {
       if (!this.zoneBand || !this.summit) return super.placeAt(x, y, z);
-      return this.stretchOf(x, z, this.bandAt(x, z), y);
+      return this.stretchOf(x, y, z, this.bandAt(x, z));
     }
-    // (the same where the band coordinate U is known)
-    stretchOf(x, z, U, y) {
-      const S = this.summit;
+    // (the same where the band coordinate U is known: by this world's tiers)
+    stretchOf(x, y, z, U) {
+      const S = this.summit, TIERS = this.constructor.TIERS;
       if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
-      const tier = Terrain.TIERS[Math.min(this.tierOf(U), Terrain.TIERS.length - 1)];
+      const tier = TIERS[Math.min(this.tierOf(U), TIERS.length - 1)];
       return tier.length > 2 && this.farSide(x, z) ? tier[2] : tier[1];
     }
     // which stretch's cliff the band coordinate U is above: 0 the shore, 1 above the first cliff, ...
@@ -128,9 +131,7 @@
       return k;
     }
     // which stretch the rock at (x, z) is painted as: its place in the palette (by its band, as its name and its land are)
-    paintAt(x, z, o) { return PAINT[this.stretchOf(x, z, o[4], o[0])]; }
-    // whether (x, z) is on the far side of the island from the fields (the Aviary's and the Choir's)
-    farSide(x, z) { const S = this.summit; return Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > 0.25; }
+    paintAt(x, z, o) { return PAINT[this.stretchOf(x, o[0], z, o[4])]; }
 
     // The climb starts on the beach, below the first cliff: where a bench comes down to the sea under it, the
     // mountain's way (the first ground three metres up) would set the start on the cliff's top. Nor is there a riser
@@ -161,7 +162,8 @@
       super.findStart(r);
       this.layFields();
     }
-    layFields() { this.fields = true; this.land = new PA.FellLand(this); }
+    // (the fields, and the land of the other stretches where this world has its own rock)
+    layFields() { this.fields = true; if (this.ownRock) this.fellLand = new PA.FellLand(this); }
 
     // The waymarks, as on the mountain, but in the Vents only where no fissure is within three metres (a tree and the
     // camp at its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
@@ -175,8 +177,9 @@
         if (this.marks.length > best.length) best = this.marks;
       }
       this.marks = best;
-      // (the crossings and the land are laid once the marks are set, kept clear of them)
-      this.marksSet = !!this.fields;
+      // The crossings, the narrows and the land are laid round the marks, so only once they are final: and before the
+      // first call to route(), which keeps the way it first finds.
+      this.fieldsReady = !!this.fields;
       const g = new Float64Array(this._g.length);
       this.mesas = [];
       for (const m of this.marks) {
@@ -184,10 +187,9 @@
         this.mesas.push({ x: m.x, z: m.z, top: Math.floor(g[0] / Terrain.YL) * Terrain.YL, ph: (m.n * 2.3) % 6.28, bare: 0 });
       }
       for (const m of this.marks) m.y = this.height(m.x, m.z);
-      if (this.land) this.land.on = true;
     }
     // (what was worked out from ground asked for at points of its own while the island was laid out is let go)
-    paged() { this._bn = null; if (this.land) this.land.forget(); }
+    forgetLaidOut() { this._bn = null; if (this.fellLand) this.fellLand.forget(); }
     // Below the Glass, each mark stands well inside the fields' side of the mountain (EDGE metres from where it gives
     // way to the Aviary's and the Choir's), so the way up keeps to the Terraces and the Vents and can't skirt them.
     markFits(x, z) {
@@ -204,7 +206,7 @@
     mesaOver(x, z) {
       for (const M of this.mesas || []) {
         const dx = x - M.x, dz = z - M.z;
-        if (Math.hypot(dx, dz) < MESA * (1 + 0.08 * Math.sin(3 * Math.atan2(dz, dx) + M.ph))) return M;
+        if (Math.hypot(dx, dz) < MESA * (1 + MESA_LUMP * Math.sin(3 * Math.atan2(dz, dx) + M.ph))) return M;
       }
       return null;
     }
@@ -216,16 +218,16 @@
       const L = Math.hypot(dx, dz) || 1, mx = px + dx / 2, mz = pz + dz / 2, at = (s) => this.fieldSide(mx - (dz / L) * s * 40, mz + (dx / L) * s * 40);
       return at(side) < EDGE && at(-side) > at(side) ? -side : side;
     }
-    // how far (x, z) is inside the fields' side (sin of its bearing from the start's ≤ ¼; see placeAt), in metres
+    // how far (x, z) is inside the fields' side (not the far side: Terrain.farSide), in metres
     // from the nearer of the two lines out from the summit where that side ends; less than 0 outside it
     fieldSide(x, z) {
       const S = this.summit, r = Math.hypot(x - S.x, z - S.z), a = Math.atan2(z - S.z, x - S.x) - this.start.a;
       let d = Infinity;
-      for (const e of [Math.asin(0.25), Math.PI - Math.asin(0.25)]) {
+      for (const e of [Math.asin(Terrain.FAR_SIDE), Math.PI - Math.asin(Terrain.FAR_SIDE)]) {
         const D = Math.atan2(Math.sin(a - e), Math.cos(a - e));
         d = Math.min(d, Math.abs(D) < Math.PI / 2 ? r * Math.abs(Math.sin(D)) : r);
       }
-      return Math.sin(a) > 0.25 ? -d : d;
+      return this.farSide(x, z) ? -d : d;
     }
 
     // the band coordinate at (x, z) (which the fields leave as it is: so worked out without them)
@@ -247,9 +249,11 @@
     heightG(x, z, out) {
       if (this._inBlk) return super.heightG(x, z, out);
       out = this.fieldG(x, z, out);
-      // (a crossing worked out for the first time asks for the ground elsewhere: _fk is this point's again after)
-      if (this._fk === 'vents' && this.marksSet) { const fk = this._fk; this.fins(x, z, out); this._fk = fk; }
-      else if (!this._fk && this.land) this.land.lay(x, z, out);
+      // (_fk: which field this point is in, for whoever reads it after; a crossing worked out for the first time asks
+      // for the ground elsewhere, so it is put back)
+      const fk = this._fk;
+      if (fk === 'vents' && this.fieldsReady) { this.fins(x, z, out); this._fk = fk; }
+      else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
       return out;
     }
     // (the same without the Vents' fins; _fk: the field it is in)
@@ -263,7 +267,7 @@
       if (kind === 'pillars') {
         const d = this.benchAt(x, z, out), dA = d[1];
         if (d[0] < PNEAR || dA < PNEAR_FOOT) return out;
-        const P = this.mesaOver(x, z) || this.land.columnOver(x, z);
+        const P = this.mesaOver(x, z) || this.fellLand.columnOver(x, z);
         if (P && P.strip) return out;
         if (P) { out[0] = P.top; out[1] = out[2] = 0; out[BARE] = P.bare; }
         // (a cleft's floor is under the boulders strewn on the bench: one lying in it would raise it within a kick of
@@ -533,10 +537,10 @@
     // (the crossings the ground in a rectangle could be laid by, worked out one at a time ahead of it, yielding after
     // each: first those of the cells round it whose crossings could reach it (see fins), with the cells those look at
     // to be kept (see crossing), and those the cells they look at look at, a few times over; then which are kept)
-    *warmLand(x0, z0, x1, z1) {
-      if (!this.marksSet) return;
+    *warmCrossings(x0, z0, x1, z1) {
+      if (!this.fieldsReady) return;
       const i0 = Math.floor(x0 / XG) - 2, i1 = Math.floor(x1 / XG) + 2, j0 = Math.floor(z0 / XG) - 2, j1 = Math.floor(z1 / XG) + 2;
-      const raw = this._xr || (this._xr = new Map()), kept = this._xc || (this._xc = new Map()), key = (i, j) => (i + 32768) * 65536 + (j + 32768);
+      const raw = this._xr || (this._xr = new Map()), kept = this._xc || (this._xc = new Map()), key = PA.cellKey;
       for (let j = j0 - 8; j <= j1 + 8; j++) for (let i = i0 - 8; i <= i1 + 8; i++) if (!raw.has(key(i, j))) { this.crossingRaw(i, j); yield; }
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!kept.has(key(i, j))) { this.crossing(i, j); yield; }
     }
@@ -552,7 +556,7 @@
 
     // where to say how the crossings in a rectangle are crossed: on the run up beside the first fin
     hintsIn(x0, z0, x1, z1) {
-      if (!this.marksSet) return [];
+      if (!this.fieldsReady) return [];
       return this.crossingsIn(x0 - 12, z0 - 12, x1 + 12, z1 + 12).map((C) => {
         const q = C.qN - 3.5, p = C.pA + FD / 2;
         return { x: C.ax ? p * C.sg : q * C.sa, z: C.ax ? q * C.sa : p * C.sg, y: C.rim + 1, r: 3.5, id: 'walljump' };
@@ -563,7 +567,7 @@
     // way up, it pinches in to a narrows two to three metres across, a running jump or a jump to catch the far lip)
     ventWidth(x, z) {
       const M = this.M, w = 8 + M.n2(x / 37 + 5.1, z / 37 - 2.3), q = M.n2(x / 19 - 8.3, z / 19 + 4.6);
-      if (q <= 0.62 || !this.marksSet) return w;
+      if (q <= 0.62 || !this.fieldsReady) return w;
       const k = smoothstep(0.62, 0.72, q) * smoothstep(NW, NW + 10, this.offRoute(x, z));
       return k > 0 ? lerp(w, 2.5 + 0.5 * M.n2(x / 7 + 1.7, z / 7 - 3.1), k) : w;
     }
@@ -615,12 +619,16 @@
   // are great trees.
   TerrainC.prototype.wild = true;
   TerrainC.prototype.markKinds = ['tree'];
-  // the Fells' stretches go by their own names and are painted with their own rock (places.js: FELL)
+  // the Fells' stretches go by their own names and have their own rock: each painted as its rock (places.js: FELL),
+  // its faces cut as its rock breaks, and its own land on its benches (fell_land.js). (TerrainD, the Haar, opts out
+  // of all of it: see the end of terrain_d.js.)
+  TerrainC.prototype.ownRock = true;
   TerrainC.prototype.names = PA.FELL;
-  TerrainC.prototype.palette = Object.values(PA.FELL);
+  TerrainC.prototype.palette = Terrain.ORDER.map((id) => PA.FELL[id]);
   TerrainC.prototype.summitPlace = PA.FELL.summit;
-  // (GEN_VERSION: which version of the Fells' generator this is; a run kept from another is not taken up again)
-  Object.assign(TerrainC, { GEN_VERSION: 1, PLAIN_SHAPE_V, PLIP, PFOOT, MESA, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
+  // (GEN_VERSION: which version of the Fells' generator this is; a run kept from another is not taken up again. The
+  // Haar has its own, TerrainD.GEN_VERSION: a change here that reaches the Haar too bumps both)
+  Object.assign(TerrainC, { GEN_VERSION: 2, PLAIN_SHAPE_V, PLIP, PFOOT, MESA_REACH, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
 
   PA.TerrainC = TerrainC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
