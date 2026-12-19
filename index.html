@@ -21334,6 +21334,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2, HEAD_CLEAR = 0.3, ELBOW_UP = 20;
   // how far out from the middle of the view (as a fraction of the way to its edge) an empty hand is brought to be seen
   const PEEK = 0.9;
+  // how far over the head a free hand may be staged for the next move, out to its own side of it
+  const STAGE = 0.2;
   // where on the view (+x: the hand's own side, +y: up) such a hand is looked for: low and out on its own side, or below
   const SIGHT = [[0.5, -0.75], [0.8, -0.8], [0.8, -0.4], [0.8, 0], [0.2, -0.8]];
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
@@ -21652,9 +21654,13 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       tp.x = S.x + rx * lat; tp.z = S.z + rz * lat; tp.y = S.y + Math.sign(dy) * Math.sqrt(Math.max(0, R * R - lat * lat));
     }
     // an empty hand out of sight is brought just inside the view, low on its own side, where a shoulder can put it
-    // without bringing it up by the head or nearer the rock (nx, nz: the face it keeps off; 0, 0 for none): so a hand
-    // let go of out of sight is seen to be free. Looking up, or away, there is no such place and it stays where it was.
-    inSight(B, S, s, nx, nz, tp) {
+    // without bringing it nearer the rock (nx, nz: the face it keeps off; 0, 0 for none): so a hand let go of out of
+    // sight is seen to be free. It stays well below the head, unless the climber is reading the next move (reading:
+    // there is a hold to go for): then, as a climber stages the free hand while looking up for the next hold, it may
+    // come up beside the head (no more than STAGE over it, and only out to its own side), which is the only place it
+    // can be seen from a face this close to the rock looking up. Where there is no such place (looking away, or up
+    // with nothing to go for) it stays where it was.
+    inSight(B, S, s, nx, nz, reading, tp) {
       const cam = this.view.cam;
       if (!cam) return;
       const P = cam.position, seen = (x) => {
@@ -21668,13 +21674,16 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       let best = Infinity;
       for (const [x, y] of SIGHT) {
         dir.set(s * x, y, 0.5).unproject(cam).sub(P).normalize();
-        let d = clamp(C.copy(tp).sub(P).dot(dir), 0.2, 1.2);
-        const dn = dir.x * nx + dir.z * nz;
-        if (dn < -1e-3) d = Math.min(d, ((tp.x - P.x) * nx + (tp.z - P.z) * nz) / dn);
-        C.copy(P).addScaledVector(dir, d);
-        if (d < 0.15 || C.distanceTo(S) > REACH * 0.97 || C.y > hp.y - 0.22 || C.distanceTo(hp) < HEAD_CLEAR) continue;
-        const k = C.distanceTo(tp);
-        if (k < best) { best = k; Q.copy(C); }
+        // (along it no nearer the rock than where it was)
+        const dn = dir.x * nx + dir.z * nz, dMax = dn < -1e-3 ? ((tp.x - P.x) * nx + (tp.z - P.z) * nz) / dn : 1.2;
+        for (let d = 0.2; d <= Math.min(dMax, 1.2); d += 0.05) {
+          C.copy(P).addScaledVector(dir, d);
+          if (C.distanceTo(S) > REACH * 0.97 || C.distanceTo(hp) < HEAD_CLEAR) continue;
+          const out = s * ((C.x - hp.x) * this.br.x + (C.z - hp.z) * this.br.z); // (out to its own side of the head)
+          if (C.y > hp.y - 0.22 && !(reading && out >= HEAD_CLEAR && C.y <= hp.y + STAGE)) continue;
+          const k = C.distanceTo(tp);
+          if (k < best) { best = k; Q.copy(C); }
+        }
       }
       if (best === Infinity) return;
       // and from there back toward where it was, to the edge of the view
@@ -21696,13 +21705,13 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const sway = Math.sin(this.breath * 1.1 + s * 2);
       tp.set(S.x + f.x * 0.26 - r.x * s * 0.07 + look.x * 0.08, S.y - 0.14 + look.y * 0.05 + sway * 0.008, S.z + f.z * 0.26 - r.z * s * 0.07 + look.z * 0.08);
       if (wall) this.offFace(S, wall.nx, wall.nz, wall.plane + 0.07, tp);
-      this.inSight(B, S, s, wall ? wall.nx : 0, wall ? wall.nz : 0, tp);
+      this.inSight(B, S, s, wall ? wall.nx : 0, wall ? wall.nz : 0, false, tp);
       this.raisedQuat(S, tp, f, s, tq);
       H.aim(POSES.ready, POSES.relaxed, 0.4 + 0.15 * sway);
     }
     // an empty hand at rest on the wall: by the rock a little below and out from its shoulder, the fingers toward it,
     // ready to go; and every few seconds down behind the hip into the chalk bag on the belt, and back
-    rest(H, B, S, s, wnx, wnz, wtx, wtz, plane, time, dt, tp, tq) {
+    rest(H, B, S, s, wnx, wnz, wtx, wtz, plane, reading, time, dt, tp, tq) {
       const w = this.w, y = S.y - 0.16, lx = S.x + wtx * s * 0.2, lz = S.z + wtz * s * 0.2;
       // the rock there, between the body and the holds: off the face, never further out than the chest
       const sn = S.x * wnx + S.z * wnz, hi = sn - 0.14, t = w ? w.raycast(lx + wnx * 0.1, y, lz + wnz * 0.1, -wnx, 0, -wnz) : 9;
@@ -21714,7 +21723,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.edgeQuat(this.wall, this.leanFor(this.wall, f, 1.0) + 0.15, this.rollFor(this.wall, f), tq);
       _a.set(0, 0, 0.165).applyQuaternion(tq);
       tp.set(ax + _a.x, y + _a.y + Math.sin(this.breath * 1.2 + s) * 0.006, az + _a.z);
-      this.inSight(B, S, s, wnx, wnz, tp);
+      this.inSight(B, S, s, wnx, wnz, reading, tp);
       // the chalk bag: from a second or two of rest, for two seconds in every six
       const t0 = s > 0 ? 1.9 : 1.2, want = B && H.restT > t0 && (H.restT - t0) % 6 < 2 ? 1 : 0;
       H.chalk = (H.chalk || 0) + (want - (H.chalk || 0)) * (1 - Math.exp(-5 * dt));
@@ -21869,6 +21878,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         };
         const baseQuat = (rollA, pitch, yawOff) => { tq.setFromEuler(_eu.set(pitch, c.yaw + yawOff, rollA, 'YXZ')); };
         if (H.lastState === 'grip' && h.state !== 'grip') H.stagger(0.014, true);
+        if (h.state !== 'free') H.restT = 0; // (how long it has rested counts from when it was last let go)
         if (!scr && H.plant) H.plant.ok = false;
 
         if (h.state === 'grip' && h.hold) {
@@ -21982,7 +21992,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           H.restT = h.armed ? 0 : (H.restT || 0) + dt;
           if (!H.restT) H.chalk = 0;
           if (!h.armed) {
-            this.rest(H, B, S, s, wnx, wnz, wtx, wtz, plane, time, dt, tp, tq);
+            this.rest(H, B, S, s, wnx, wnz, wtx, wtz, plane, !!h.pre, time, dt, tp, tq);
             om = 12; qRate = 10; carry = 1; elbowBack = H.chalk;
           } else {
             let t = pl.world.raycast(ao.x, ao.y, ao.z, Lk.x * 6, Lk.y * 6, Lk.z * 6);
