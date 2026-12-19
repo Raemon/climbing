@@ -100,7 +100,7 @@ for (const seed of SEEDS) {
   let t0 = Date.now();
   const R = new PA.Region(seed, 'fells'), T = R.T, Ru = T.ruins;
   // ------------------------------------------------------------ the land
-  const again = new PA.TerrainC(seed);
+  const again = new T.constructor(seed); // (the Fells' own class: its options are no longer the machinery's defaults)
   for (const [x, z] of [[0, 0], [T.start.x, T.start.z], [T.start.x * 0.5, T.start.z * 0.5]]) if (again.height(x, z) !== T.height(x, z)) fail(seed + ': not the same land from the same seed');
   if (T.summit.y < 100 || T.summit.y > 150) fail(seed + ': summit ' + T.summit.y.toFixed(1));
   if ((T.marks || []).length < 4) fail(seed + ': ' + (T.marks || []).length + ' waymarks');
