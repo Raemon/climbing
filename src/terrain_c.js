@@ -544,6 +544,12 @@
           // landing's level, and is cut level into the far side behind: the same dark floor is seen to go on past the hole)
           const far = C.single && p >= C.pA && ((TG && q >= C.qF - TG && p < C.pA + (BY('tbLandBy', 0) ? TONGUE_W : TP ? (q < C.qF - TG / 2 ? 0.5 : 1) : this.W.dykeLand || TONGUE_W)) || (PR && qn >= PR[0] && qn < PR[0] + PR[1] && p < C.pA + 1));
           out[0] = on ? C.shelf : far ? C.land : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
+          // (W.dykeStep: a way back up: against the pit's near wall, clear of the run's own line, two steps, each a catch: from
+          // the floor, from the first, and from the second onto the ground the run began on)
+          if (this.W.dykeStep && !on && !far && C.rim - C.floor > 4 && qn < 3) {
+            const p0 = C.pA + (C.single ? 2.5 : FD + 1), top = C.rim - 2.25;
+            if (p >= p0 && p < p0 + 2.5) out[0] = qy(qn < 1.5 ? top : C.floor + (top - C.floor) / 2);
+          }
           // (one wall: the fissure's floor there is bare rock, so it reads as a drop and not as a lawn)
           // (W.dykePitDark: the floor of the pit of the dyke's dark rock too: a hole, not a pale yard to drop into)
           if (C.single && (on || far || this.W.dykePitDark)) out[BARE] = DYKE;
@@ -1013,7 +1019,7 @@
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to

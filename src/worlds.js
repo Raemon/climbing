@@ -43,7 +43,7 @@
     // meets five or six of; the first three are crossed by one wall and the rest by two; no fissure pinches to a jump; and
     // the far wall of every one is blank, so a body that drops in climbs out only by the near wall and tries again.
     profile: (b) => (b < 0.27 ? (0.33 * b) / 0.27 : b < 0.62 ? 0.33 + (0.22 * (b - 0.27)) / 0.35 : 0.55 + (0.45 * (b - 0.62)) / 0.38),
-    dykeFarBlank: true, dykeNoNarrows: true,
+    dykeFarBlank: true, dykeNoNarrows: true, dykeStep: true,
     // (a one-wall crossing may be laid where a fissure runs on the slant; a rib between fissures as long as a shelf)
     dykeWideMax: 15, dykePer: 19,
     // (and the terrace's ground calm, the beds nearly level, so the fissures run in plain lines and keep their width)
