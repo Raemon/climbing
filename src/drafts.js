@@ -241,17 +241,17 @@
   // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
   {
   draft({
-    id: 'table', name: 'The Table', gen: 4, seed: 3, guess: 6,
+    id: 'table', name: 'The Table', gen: 5, seed: 3, guess: 6,
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
-    premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
+    premise: 'A shore platform cut by clefts, a black dyke along each; sea cliffs all round; then a broad limestone tableland cut by fissures, a dyke across each, to a blockfield and a tor in the middle.',
     notes: [
-      'A mesa in two acts: 150 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
-      'The table works best: four belts of fissures, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; twelve to sixteen wall-runs, forced on seeds 2 and 3 and 54 s to avoid on seed 1, a miss falling six or seven metres.',
-      'Off the way the fissures are now arcs that start and stop and only a fifth of the dykes stand, so from above it reads more as limestone country; within 45 m of the way they are still whole, evenly spaced and square.',
-      'The first two tiers of the wall are catch-high steps on broader ledges, with one cliff each, and the rim cliff is the long pull; no deadly miss before 44% of the way on seeds 1 to 3.',
-      'By the board, seeds 1 to 3: 268, 279 and 296 s, climbing 38, 36 and 32%; seed 3 passes 8 marks of 10, seeds 1 and 2 are short of half as long again as the Fells (1.27x and 1.41x).',
-      'Still failing on every seed: one to three kinds of move at 8% or more, not four (kicks, jumps and catches sit at 3 to 8%), and 26 to 29 baits on the line, nearly all the fissures themselves with the dyke beside them.',
-      'Nineteen iterations; not done: a cold read of the crossing by fresh readers, an early wall-run on the wall, dykes of differing length. Sheet options added, each off by default: calm, markWide, allRound, landFull, tbGaps, tbDykes.',
+      'A mesa in three acts: a raised shore platform crossed by shallow clefts with a dyke along each, 130 m of sea cliff in four tiers, then 440 m of nearly level limestone in broad steps to a small tor.',
+      'The first wall-run comes at 12, 14 and 14 s on seeds 1, 2 and 3, over a cleft 3.5 m deep whose plain jump from the shelf also lands; seeds 1 and 3 get two to four more on the shore, seed 2 only that one.',
+      'Driven with the game\'s physics over every dyke the fastest way crosses, three ways each (running on, a jump at the shelf\'s end, a jump 1.5 m early): 11 of 11, 7 of 7 and 15 of 15, all three ways.',
+      'A wayside cairn stood on a dyke\'s shelf on seed 2 and stopped a body dead: mended (tbCairnsOff). Still broken: one crossing 21 m off the way on seed 1, where a second dyke stands on the shelf.',
+      'By the board, seeds 1 to 3: 284, 271 and 293 s (1.34x, 1.37x and 1.71x the Fells); climbing 45, 37 and 31%; wall-run +53 s, +38 s and forced; 13, 7 and 16 times.',
+      'Still wrong: one to three kinds of move at 8% or more, not four; seeds 1 and 2 short of half as long again; a jump 18% in on seed 3 that kills if missed; near the way the fissures are still whole, parallel and square (ventsGrid made it worse).',
+      'Twenty-six iterations; the table\'s gaps go 5.5, 6, 6.5, 6.5 with height: wider than 6.5 was not tried driven after the cairn was found, so the last are not plainly unjumpable by width alone.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150, longest: true }], profile: ['table3', { pts: [[0, 0], [0.03, 0.035], [0.16, 0.085], [0.37, 0.7], [1, 1]] }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
