@@ -160,13 +160,15 @@
         while (d > 40 && this.height(S.x + dx * d, S.z + dz * d) < 1.8) d -= 0.5;
         const x = S.x + dx * (d - 1.5), z = S.z + dz * (d - 1.5);
         const y = at(x, z)[0], U = g[4], sl = Math.hypot(g[1], g[2]);
-        if (U >= first || (sl > 0.8 && tries < 36)) continue;
+        // (a world with a cleft starts where its axis meets the shore, whatever the shore is like there)
+        const must = !!this.W.cleft;
+        if (!must && (U >= first || (sl > 0.8 && tries < 36))) continue;
         let near = false;
         for (let k = 0; k < 16 && !near; k++) for (const rr of [3, 6]) {
           const h = at(x + rr * Math.cos((k * Math.PI) / 8), z + rr * Math.sin((k * Math.PI) / 8))[0];
           if (Math.floor(g[4]) !== Math.floor(U) || h - y > 3) near = true;
         }
-        if (near && tries < 36) continue;
+        if (near && tries < 36 && !must) continue;
         this.start = { x, z, y, a };
         this.pads.push({ x, z, y: Math.max(2.2, y), r: 4 });
         this.layFields();
@@ -291,7 +293,7 @@
       const c = Math.round(ax ? st.x : st.z), q0 = ax ? st.z : st.x, D = Math.abs(ax ? dz : dx), N = Math.max(0, Math.floor((D - (O.short || 14)) * 2));
       const g = new Float64Array(this._g.length), HW = O.wide / 2, SL = O.slot / 2;
       const at = (t, l) => (ax ? super.heightG(c + l, q0 + sa * t, g)[0] : super.heightG(q0 + sa * t, c + l, g)[0]);
-      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pits = [], heads = [];
+      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pit = new Uint8Array(N + 40), pits = [], heads = [];
       for (let i = 0; i < N + 40; i++) rim[i] = Math.min(at(i / 2, -HW - 1.5), at(i / 2, HW + 1.5), at(i / 2, 0));
       const deep = (i) => O.deep * smoothstep(0, 50, i / 2) * (1 - smoothstep(N / 2 - 45, N / 2 - 6, i / 2));
       const target = (i) => { let m = 1e9; for (let j = Math.max(0, i - 4); j <= Math.min(N + 39, i + 12); j++) m = Math.min(m, rim[j]); return m - deep(Math.min(i, N)); };
@@ -310,7 +312,7 @@
           const i0 = i;
           level(12);
           pits.push({ t0: i / 2, t1: (i + len) / 2, y, deep: dp });
-          for (let k = 0; k < len; k++, i++) floor[i] = y - (dp > 3 && k < 4 ? 3 : dp);
+          for (let k = 0; k < len; k++, i++) { floor[i] = y - (dp > 3 && k < 4 ? 3 : dp); pit[i] = 1; }
           level(6);
           for (let j = i0 - 2; j < i; j++) half[j] = SL;
           since = 0;
@@ -325,13 +327,13 @@
         } else if (ramp && def > 0.5) { y += 0.25; level(1); }
         else level(2);
       }
-      return (this._cl = { ax, sa, c, q0, N, floor, half, pits, heads, HW });
+      return (this._cl = { ax, sa, c, q0, N, floor, half, pit, pits, heads, HW });
     }
     cleftG(x, z, out) {
       const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, l = Math.abs((L.ax ? x : z) + 0.001 - L.c);
       if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return out;
       const i = Math.floor(t * 2), hw = L.half[i];
-      if (l < hw) { if (L.floor[i] < out[0]) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; } }
+      if (l < hw) { if (L.floor[i] < out[0]) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = L.pit[i] ? 0 : 1; } }
       else if (l < hw + 1 || hw < L.HW) { out[0] = qy(out[0]); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; }
       return out;
     }

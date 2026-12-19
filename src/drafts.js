@@ -406,13 +406,13 @@
     premise: 'A steep mountain split by one cleft along its whole height. The way is the floor of the cleft: steps of jammed rock, and pits where the floor is gone and the slot is a body wide: run on, along the wall.',
     notes: ['First carving.'],
     W: {
-      peak: 165, rad: 400, shoulder: 0, fields: [null, null, null, null, null],
-      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(520, 400, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
+      peak: 215, rad: 400, reach: 1100, shoulder: 0, fields: [null, null, null, null, null],
+      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(720, 600, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
       bearing: (T, a0, tries) => quarter(T) + Math.floor(tries / 12) * (Math.PI / 2),
       cleft: { wide: 5, slot: 1.5, deep: 9, pitP: 0.6, short: 14, heads: 0 },
       // (the hill outside is blank cliff with no break in it: the cleft is the way)
       breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 },
-    }, farHalf: 680,
+    }, farHalf: 900,
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
