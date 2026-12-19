@@ -1136,7 +1136,7 @@
       // (worked out already where the tile was grown by a worker, stream.js)
       g.setAttribute('aBevel', new THREE.BufferAttribute(M.bevel || (yield* PA.Rock.bevelIt(M.pos, M.nrm, 0.1, 0.025)), 3));
       g.computeBoundingSphere();
-      const mat = PA.Rock.stoneMaterial(U), group = new THREE.Group();
+      const mat = PA.Rock.stoneMaterial(U, !!M.paint), group = new THREE.Group();
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);

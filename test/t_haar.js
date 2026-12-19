@@ -42,6 +42,8 @@ for (const seed of SEEDS) {
   if (T.height(T.start.x, T.start.z) > -1) fail(seed + ': the start is not out at sea');
   if (!/shoals/.test(T.placeAt(T.start.x, T.start.y, T.start.z))) fail(seed + ': the start is not out on the sea (' + T.placeAt(T.start.x, T.start.y, T.start.z) + ')');
   if (T.placeAt(T.summit.x, T.summit.y + 1, T.summit.z) !== 'h_summit') fail(seed + ': the summit is not the summit');
+  // (the Haar opts out of the Fells' own rock: no land on its benches, its rock painted by height, its plain cliffs)
+  if (T.ownRock || T.fellLand || T.paintAt || T.shapeV !== PA.TerrainC.PLAIN_SHAPE_V) fail(seed + ": the Haar has the Fells' own rock");
   R.update(T.start.x, T.start.z, Infinity);
   const sy = R.groundAt(T.start.x, T.start.z);
   if (Math.abs(sy - T.start.y) > 0.05) fail(seed + ': the pier head is not under the start (' + sy + ')');

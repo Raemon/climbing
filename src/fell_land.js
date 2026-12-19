@@ -1,7 +1,9 @@
 // fell_land.js — the Fells' land: on each stretch's benches, the ground its own rock makes. TerrainC lays it over the
-// bench: the Causeway's basalt columns (columnOver, in its field) and, once the waymarks are set, the land of every other
-// stretch (lay). What it raises or cuts is laid exactly (out[LAID] 1), so a body reads its tops and gaps as any other.
-// Pure.
+// bench (T.fellLand): the Causeway's basalt columns (columnOver, in its field) and, once the fields are ready, the land of
+// every other stretch (lay). What it raises or cuts is laid exactly (out[LAID] 1), so a body reads its tops and gaps as
+// any other. Pure.
+// (Scratch: several methods return an array of their own (pastRisers, acrossStrike, near, jointsAt) that the next
+// call overwrites: read it before calling again. What `cached` keeps is safe to hold.)
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -13,10 +15,13 @@
   const LAND = { cistern: 'skerries', aviary: 'tors', choir: 'clints', glass: 'slabs', crown: 'blocks' };
   // the room it leaves at a riser: past the lip of the one below, and before the foot of the one above
   const FL = 3.5, FF = 3.25;
-  // pieces at most one to a cell of a grid S apart: those of a site, on their own land; loose blocks, anywhere asked
-  const SITE = { tor: { S: 22, land: 'tors', make: 'makeTor' }, shake: { S: 26, land: 'clints', make: 'makeShake' }, ice: { S: 16, land: 'slabs', make: 'makeIce' }, castle: { S: 38, land: 'blocks', make: 'makeCastle' } };
-  const LOOSE = { clit: { S: 3.2, make: 'makeClit' }, block: { S: 2.3, make: 'makeBlock' } };
-  const SALT = { tor: 0x7a1, clit: 0x7b2, shake: 0x7c3, ice: 0x7d4, block: 0x7e5, castle: 0x7f6, col: 0x9111, bed: 0x5e7, strip: 0xc1a, cluster: 0x31, cleft: 0x9e };
+  // Pieces at most one to a cell of a grid S apart, each grid with its own salt. A site's piece stands in the middle of
+  // its cell on its own land, made by make(cx, cz, g, u); a loose block anywhere asked, made by make(i, j, u).
+  const SITE = { tor: { S: 22, land: 'tors', make: 'makeTor', salt: 0x7a1 }, shake: { S: 26, land: 'clints', make: 'makeShake', salt: 0x7c3 }, ice: { S: 16, land: 'slabs', make: 'makeIce', salt: 0x7d4 }, castle: { S: 38, land: 'blocks', make: 'makeCastle', salt: 0x7f6 } };
+  const LOOSE = { clit: { S: 3.2, make: 'makeClit', salt: 0x7b2 }, block: { S: 2.3, make: 'makeBlock', salt: 0x7e5 } };
+  // (and the salts of what is not on such a grid)
+  const SALT = { col: 0x9111, bed: 0x5e7, strip: 0xc1a, cluster: 0x31, cleft: 0x9e };
+  const GRID = Object.assign({ col: { salt: SALT.col } }, SITE, LOOSE);
   // slate beds stood on end, one to every RIB metres across the strike
   const RIB = 3.6;
   // limestone joints: master joints JU apart; a grike's half width when shut, a foot wide, or two
@@ -24,23 +29,21 @@
   // the Causeway's columns: cells of a jittered hex grid CC apart; clefts CGAP wide between clusters; columns within
   // CSTRIP of the strips left whole at the risers are of the strips; a cluster's step and a column's own (CO, CSTEP)
   const CC = 3, CGAP = [1.25, 1.85], CSTRIP = 2.5, CO = [-0.75, -0.5, -0.25, 0, 0, 0.25, 0.5, 0.75], CSTEP = [-0.25, 0, 0, 0.25];
-  const STRIP = { strip: true };
 
   class FellLand {
     constructor(T) {
       this.T = T; this.seed = T.seed; this.N = T.N; this.M = T.M;
-      // (on once the waymarks are set: the land keeps clear of them)
-      this.on = false;
       const r = new PA.RNG(PA.hashInt(T.seed, 0xf0a));
       this.strike = r.range(0, Math.PI); this.joint = r.range(0, Math.PI);
-      this.kept = {}; this.nearby = {}; this.pair = [0, 0]; this.cand = []; this.dist = []; this.joints = {};
-      this.g = new Float64Array(T._g.length); this.g2 = new Float64Array(T._g.length);
-      // (a site's piece stands somewhere in the middle of its cell, and only on its own land)
+      this.kept = {}; this.nearby = {}; this.pair = [0, 0]; this.strikeAt = [0, 0]; this.cand = []; this.dist = []; this.joints = {};
+      // (scratch ground: one for whoever asks plain(), one for fit()'s look round a piece, one for each piece being made)
+      const G = () => new Float64Array(T._g.length);
+      this.g = G(); this.gFit = G(); this.gSite = G(); this.gCol = G();
       this.onSite = {};
       for (const name in SITE) {
         const P = SITE[name];
         this.onSite[name] = (i, j, u) => {
-          const cx = (i + 0.3 + 0.4 * u(1)) * P.S, cz = (j + 0.3 + 0.4 * u(2)) * P.S, g = this.plain(cx, cz);
+          const cx = (i + 0.3 + 0.4 * u(1)) * P.S, cz = (j + 0.3 + 0.4 * u(2)) * P.S, g = this.plain(cx, cz, this.gSite);
           return this.kindAt(cx, cz, g) === P.land ? this[P.make](cx, cz, g, u) : null;
         };
       }
@@ -48,7 +51,7 @@
 
     // ------------------------------------------------------------ laying it
     lay(x, z, o) {
-      const kind = this.on && LAND[this.T.stretchOf(x, z, o[4], o[0])];
+      const kind = this.kindAt(x, z, o);
       if (!kind) return o;
       const h = o[0];
       o[BARE] = -1;
@@ -60,13 +63,19 @@
       return o;
     }
     // which land (x, z) has (o: heightG there), or undefined
-    kindAt(x, z, o) { return LAND[this.T.stretchOf(x, z, o[4], o[0])]; }
-    // the ground at (x, z) without the land or the fields
-    plain(x, z, out) { return Terrain.prototype.heightG.call(this.T, x, z, out || this.g); }
+    kindAt(x, z, o) { return LAND[this.T.stretchOf(x, o[0], z, o[4])]; }
+    // the ground at (x, z) without the land or the fields (but with the boulders, whoever is asking)
+    plain(x, z, out) {
+      const T = this.T, was = T._inBlk;
+      T._inBlk = false;
+      const o = Terrain.prototype.heightG.call(T, x, z, out || this.g);
+      T._inBlk = was;
+      return o;
+    }
 
     // ------------------------------------------------------------ the room it leaves
     // how far (x, z) (o: heightG there) is past the room left at the risers: [above the lip, below the foot]. Measured
-    // by the band, as a body would walk it only roughly, but near enough for room. (Kept; Infinity off the risers.)
+    // by the band, as a body would walk it only roughly, but near enough for room. (Scratch; Infinity off the risers.)
     pastRisers(o) {
       const r = this.pair;
       if (o[5] <= 2.5) { r[0] = r[1] = Infinity; return r; }
@@ -92,7 +101,7 @@
     fit(x, z, g, r) {
       let p = this.pastRisers(g), room = Math.min(p[0], p[1]);
       for (let k = 0; k < 8; k++) {
-        p = this.pastRisers(this.plain(x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4), this.g2));
+        p = this.pastRisers(this.plain(x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4), this.gFit));
         room = Math.min(room, p[0] + r, p[1] + r);
       }
       const kind = this.kindAt(x, z, g), side = kind === 'tors' || kind === 'clints' ? -this.T.fieldSide(x, z) - 1 : Infinity;
@@ -110,14 +119,16 @@
       const M = this.kept[name] || (this.kept[name] = new Map()), key = cellKey(i, j);
       let v = M.get(key);
       if (v === undefined) {
-        const h = PA.hashInt(PA.hashInt(i + 3571, j - 7919), this.seed + SALT[name]);
+        // (let go of when there are very many: what make makes depends on the seed and the ground alone)
+        if (M.size > 200000) M.clear();
+        const h = PA.hashInt(PA.hashInt(i + 3571, j - 7919), this.seed + GRID[name].salt);
         M.set(key, (v = make.call(this, i, j, (n) => hash01(h, n)) || null));
       }
       return v;
     }
     // the piece of the cell (i, j) of the grid name, or null
     piece(name, i, j) { return this.cached(name, i, j, LOOSE[name] ? this[LOOSE[name].make] : this.onSite[name]); }
-    // the pieces of the grid name in the cells round (x, z) (kept: used before asking again)
+    // the pieces of the grid name in the cells round (x, z) (scratch)
     near(name, x, z) {
       const S = (SITE[name] || LOOSE[name]).S, i0 = Math.floor(x / S), j0 = Math.floor(z / S), out = this.nearby[name] || (this.nearby[name] = []);
       out.length = 0;
@@ -125,9 +136,9 @@
       return out;
     }
 
-    // A block: a rounded box (superellipse of power p) ax by az across (half widths), turned (c, s), its top flat. The
-    // top of it at (x, z), shrunk by sz, rounded over at its edge where it is round; -Infinity off it.
-    blockTop(B, x, z, sz) {
+    // A loose piece: a rounded box (superellipse of power p) ax by az across (half widths), turned (c, s), its top flat.
+    // The top of it at (x, z), shrunk by sz, rounded over at its edge where it is round; -Infinity off it.
+    pieceTop(B, x, z, sz) {
       const dx = x - B.x, dz = z - B.z, e = Math.pow(Math.abs(dx * B.c + dz * B.s) / (B.ax * sz), B.p) + Math.pow(Math.abs(-dx * B.s + dz * B.c) / (B.az * sz), B.p);
       return e > 1 ? -Infinity : e > 0.55 && B.p < 4 ? B.top - 0.25 : B.top;
     }
@@ -135,7 +146,7 @@
     // the highest of the loose blocks name at (x, z) that are there as dens (0..1) asks, or the ground h
     loose(name, x, z, h, dens) {
       let y = h;
-      for (const B of this.near(name, x, z)) if (B.k <= dens) y = Math.max(y, this.blockTop(B, x, z, 1));
+      for (const B of this.near(name, x, z)) if (B.k <= dens) y = Math.max(y, this.pieceTop(B, x, z, 1));
       return y;
     }
 
@@ -186,9 +197,9 @@
       const H = I * this.ribHeight(bed, sk[1]) * (0.55 + (0.45 * (q - off)) / w);
       return H < 0.3 ? h : Math.max(h, qy(h + H + 0.125));
     }
-    // where (x, z) is across the strike (warped a little) and along it (kept)
+    // where (x, z) is across the strike (warped a little) and along it (scratch)
     acrossStrike(x, z) {
-      const th = this.strike + 0.7 * this.N.n2(x / 170 - 2.1, z / 170 + 3.9), c = Math.cos(th), s = Math.sin(th), r = this.pair;
+      const th = this.strike + 0.7 * this.N.n2(x / 170 - 2.1, z / 170 + 3.9), c = Math.cos(th), s = Math.sin(th), r = this.strikeAt;
       r[0] = x * c + z * s + 4 * this.M.n2(x / 50 + 1.1, z / 50 - 7.7); r[1] = -x * s + z * c;
       return r;
     }
@@ -253,7 +264,7 @@
       if (R < (pot ? 1.6 : 2.2)) return null;
       return pot ? { x: cx, z: cz, R, pot, floor: qy(g[0]) - 2 } : { x: cx, z: cz, R, dep: R * (0.25 + 0.15 * u(6)) };
     }
-    // Which clint (x, z) is on, and whether it is in a grike instead (kept). The master joints run one way, JU apart;
+    // Which clint (x, z) is on, and whether it is in a grike instead (scratch). The master joints run one way, JU apart;
     // cross joints cut each strip between them at spacings of their own; each joint, in lengths of six metres, is shut,
     // a foot wide or two (more often shut where the pavement is big).
     jointsAt(x, z) {
@@ -285,7 +296,7 @@
     slabs(x, z, o, room) {
       let y = o[0], rock = 1;
       for (const F of this.near('ice', x, z)) {
-        const v = F.kind === 'erratic' ? this.blockTop(F, x, z, 1) : F.kind === 'mound' ? this.moundTop(F, x, z, o[0], room) : this.whalebackTop(F, x, z, o[0], room);
+        const v = F.kind === 'erratic' ? this.pieceTop(F, x, z, 1) : F.kind === 'mound' ? this.moundTop(F, x, z, o[0], room) : this.whalebackTop(F, x, z, o[0], room);
         if (v > y) { y = v; rock = F.kind === 'mound' ? 0 : F.kind === 'whaleback' ? 0.85 : 1; }
       }
       o[BARE] = rock;
@@ -334,7 +345,7 @@
       if (I < 0.15) return y;
       const steep = smoothstep(0.3, 0.6, Math.hypot(o[1], o[2])), sz = 1 - 0.4 * steep, dens = (0.3 + 0.6 * I) * (1 - 0.5 * steep);
       let best = -Infinity;
-      for (const B of this.near('block', x, z)) if (B.k <= dens) best = Math.max(best, this.blockTop(B, x, z, sz) - (1 - sz) * 0.5);
+      for (const B of this.near('block', x, z)) if (B.k <= dens) best = Math.max(best, this.pieceTop(B, x, z, sz) - (1 - sz) * 0.5);
       if (best > -Infinity) return Math.max(y, best);
       if (I <= 0.35 || y > o[0]) return y;
       o[BARE] = 0.3;
@@ -352,8 +363,9 @@
     }
 
     // ------------------------------------------------------------ the Causeway's columns
-    // The column (x, z) is on, STRIP (the bench as it lies), or null in a cleft: the nearest column, cleft from any
-    // neighbour of another cluster within half the cleft's width of the joint between them.
+    // The column (x, z) is on ({ top, bare }; { strip: true } where the bench is left as it lies; a waymark's mesa where
+    // it is of the mesa's cluster), or null in a cleft: the nearest column, cleft from any neighbour of another cluster
+    // within half the cleft's width of the joint between them.
     columnOver(x, z) {
       const row = CC * 0.866, j0 = Math.round(z / row), C = this.cand, D = this.dist;
       let n = 0, A = null, dA = Infinity;
@@ -367,21 +379,20 @@
       }
       const a = this.clusterOf(A);
       for (let k = 0; k < n; k++) if (C[k] !== A && this.clusterOf(C[k]) !== a && (D[k] - dA) / (2 * Math.hypot(C[k].x - A.x, C[k].z - A.z)) < this.cleftWidth(A, C[k]) / 2) return null;
-      if (A.strip) return STRIP;
-      return a === A.id ? A : { top: this.T.mesas[-2 - a].top, bare: 0 };
+      return a === A.id ? A : this.T.mesas[-2 - a];
     }
     // (a column by a waymark's mesa is of the mesa: worked out here, not kept with the column, since the mesas are
     // laid after the columns are first looked at)
     clusterOf(P) {
       const ms = this.T.mesas;
-      if (ms && !P.strip) for (let k = 0; k < ms.length; k++) if (Math.hypot(P.x - ms[k].x, P.z - ms[k].z) < TC.MESA * 1.08 + 1.2) return -2 - k;
+      if (ms && !P.strip) for (let k = 0; k < ms.length; k++) if (Math.hypot(P.x - ms[k].x, P.z - ms[k].z) < TC.MESA_REACH + 1.2) return -2 - k;
       return P.id;
     }
-    cleftWidth(A, B) { return CGAP[0] + (CGAP[1] - CGAP[0]) * hash01(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), SALT.cleft); }
+    cleftWidth(A, B) { return CGAP[0] + (CGAP[1] - CGAP[0]) * hash01(PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), 1); }
     // the column of hexagon (i, j): where it stands (truer where the causeway is regular), its cluster and its top
     makeCol(i, j, u) {
       const bx = (i + (j & 1) * 0.5) * CC, bz = j * CC * 0.866, skew = (0.1 + 0.32 * this.patch(bx, bz, 55, 6.6, -0.4, 0.4)) * CC;
-      const x = bx + skew * (2 * u(1) - 1), z = bz + skew * (2 * u(2) - 1), T = this.T, g = T.bed(x, z, this.g);
+      const x = bx + skew * (2 * u(1) - 1), z = bz + skew * (2 * u(2) - 1), T = this.T, g = T.bed(x, z, this.gCol);
       const P = { x, z, key: cellKey(i, j), id: -1, strip: true, top: 0, bare: 1 };
       if (g[5] < 4 || T.fieldAt(x, z, g[4]) !== 'pillars') return P;
       const d = T.benchAt(x, z, g);
@@ -410,7 +421,6 @@
     // (what was kept from ground asked for at points of its own, while the island was being laid out, is let go)
     forget() { this.kept = {}; }
   }
-  Object.assign(FellLand, { FL, FF, LAND });
 
   PA.FellLand = FellLand;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

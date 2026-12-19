@@ -47,7 +47,7 @@
   function writeSave(o) { try { root.localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage is a convenience */ } }
   // the run under way, kept as it goes (null: none)
   // (a run made by an older version of its world's generator is not taken up again: its world would not be the same)
-  const genOf = (world) => (world === 'haar' ? PA.GEN_VERSION : PA.TerrainC.GEN_VERSION);
+  const genOf = (world) => (world === 'haar' ? PA.TerrainD : PA.TerrainC).GEN_VERSION;
   function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) && r.gen === genOf(r.world) ? r : null; } catch (e) { return null; } }
   function writeRun(o) { try { if (o) root.localStorage.setItem(RUN, JSON.stringify(o)); else root.localStorage.removeItem(RUN); } catch (e) { /* as above */ } }
   const fmtTime = (s) => { const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
