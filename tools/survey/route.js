@@ -92,7 +92,7 @@ function buildGrid(list) {
 function analyse(T, tiles, opts) {
   opts = opts || {};
   const clock = {}, tick = (name, t0) => { clock[name] = (clock[name] || 0) + (Date.now() - t0) / 1000; };
-  const R = opts.r || 20, rt = T.route();
+  const R = opts.r || 30, rt = T.route(); // (40 m either side is 200 tiles, a minute of growing on its own)
   let t0 = Date.now();
   const grown = tiles.ms, list = tiles.along(rt, R);
   clock.tiles = (tiles.ms - grown) / 1000;
@@ -227,6 +227,107 @@ function analyse(T, tiles, opts) {
   }
   tick('jump', t0);
 
+  // ---- a run at a wall and a kick off it, to a lip too high to catch from a jump alone
+  t0 = Date.now();
+  for (let a = 0; a < NS; a++) {
+    if (HEAD[a] < P.stand) continue;
+    const c = CELLOF[a], i = c % nx, j = (c / nx) | 0, ya = Y[a];
+    for (let d = 0; d < 4; d++) {
+      const di = D8[d][0], dj = D8[d][1], i2 = i + di, j2 = j + dj;
+      if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= nz) continue;
+      const c2 = j2 * nx + i2;
+      for (let n = cellStart[c2 + 1] - 1; n >= cellStart[c2]; n--) {
+        const dy = Y[n] - ya;
+        if (dy <= P.catchTop) break;
+        if (dy > P.kickTop || (FLAG[n] & 1)) continue;
+        // (a wall to kick: rock in front from the knee to over the head)
+        if (free(c2, ya + 0.3, ya + 2.3) || !free(c, ya, Y[n] + P.crouch) || runUp(a, di, dj) < 1.5) continue;
+        E.add(a, n, 1.3 + 0.45 * dy, K.kick, behind(a, di, dj), 1 << K.catch);
+      }
+    }
+  }
+  tick('kick', t0);
+
+  // ---- running along a wall: off an edge beside a wall whose face lies along the grid, along it for up to 1.6 s,
+  // and (a jump off it) across to a second wall and along that; landing on the first ground the body meets
+  t0 = Date.now();
+  const inGrid = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && have[j * nx + i];
+  // rock beside the body at the knee and the hip, feet at y
+  const wallAt = (i, j, y) => inGrid(i, j) && !free(j * nx + i, y + 0.3, y + 0.45) && !free(j * nx + i, y + 0.85, y + 1.0);
+  // ... and standing 1.9 m over the ground the body left
+  const tallAt = (i, j, y, from) => { if (!wallAt(i, j, y)) return false; for (let q = y + 1.0; q < from + 1.9; q += 0.2) if (free(j * nx + i, q, q + 0.2)) return false; return true; };
+  const WV = 7.2, best = new Map();
+  const give = (a, b, t, fall, aux, mask) => { const o = best.get(b); if (!o || o[0] > t) best.set(b, [t, fall, aux, mask]); };
+  // what the body meets in a column with its feet at y: 1 it lands (node), 2 it catches a lip (node), 3 it is stopped, 0 nothing
+  const meet = (c, y, out) => {
+    const f = floorY(c, y + 0.3);
+    if (f >= y - 0.05) { out.n = nodeIn(c, f, f); return out.n >= 0 ? 1 : 3; }
+    if (free(c, y + 0.05, y + 1.7)) return 0;
+    for (let n = cellStart[c]; n < cellStart[c + 1]; n++) if (Y[n] > y + 0.3 && Y[n] <= y + 2.0) { out.n = n; return (FLAG[n] & 1) || !free(c, Y[n], Y[n] + P.crouch) ? 3 : 2; }
+    return 3;
+  };
+  const met = { n: -1 };
+  // a run along the wall on side (sx, sz) of the lane through column (i, j), going (ux, uz); then falling on
+  const runAlong = (a, i, j, ux, uz, sx, sz, y, vy, t, low, depth, runs) => {
+    const ya = Y[a], dt = CELL / WV;
+    let tr = 0, onWall = true;
+    for (let k = 0; k < 70; k++) {
+      i += ux; j += uz; t += dt; tr += dt;
+      if (!inGrid(i, j)) return;
+      if (onWall) { vy -= (tr < 0.9 ? 5 : 5 + 26 * (tr - 0.9)) * dt; if (tr > 1.6 || !(wallAt(i + sx, j + sz, y) || (free(j * nx + i + sz * nx + sx, y, y + 1.7) && wallAt(i + 2 * sx, j + 2 * sz, y)))) onWall = false; }
+      else vy -= P.g * dt;
+      y += vy * dt;
+      if (y < ya - 9 || vy < -19) return;
+      const c = j * nx + i, m = meet(c, y, met);
+      if (m === 3) return;
+      const f = floorY(c, y + 0.3);
+      if (f < low) low = f;
+      if (m) { give(a, met.n, t + (m === 2 ? 0.9 + 0.45 * (Y[met.n] - y) : 0.1) + (vy < -12.5 ? 0.6 : 0), ya - low, runs, m === 2 ? 1 << K.catch : 0); return; }
+      // a jump off the wall, looking along it or across to the other side
+      if (onWall && depth > 0 && tr >= 0.3) for (const [ca, sa] of [[0.894, 0.447], [0.73, 0.685]]) leap(a, (I0 + i + 0.5) * CELL, (J0 + j + 0.5) * CELL, ux * ca - sx * sa, uz * ca - sz * sa, ux, uz, -sx, -sz, y, t, low, runs);
+    }
+  };
+  // through the air off a wall, going (dx, dz): to land, or to take up a run along another wall on side (sx, sz)
+  const leap = (a, x, z, dx, dz, ux, uz, sx, sz, y, t, low, runs) => {
+    const ya = Y[a], dt = 0.25 / 7.0;
+    let vy = 6.6, c0 = cellAt(x, z);
+    for (let k = 0; k < 60; k++) {
+      x += dx * 0.25; z += dz * 0.25; t += dt; vy -= P.g * dt; y += vy * dt;
+      const c = cellAt(x, z);
+      if (c < 0 || !have[c] || y < ya - 9 || vy < -19) return;
+      if (c === c0) continue;
+      c0 = c;
+      const m = meet(c, y, met);
+      if (m === 3) return;
+      const f = floorY(c, y + 0.3);
+      if (f < low) low = f;
+      if (m) { give(a, met.n, t + (m === 2 ? 0.9 + 0.45 * (Y[met.n] - y) : 0.1) + (vy < -12.5 ? 0.6 : 0), ya - low, runs + 0.5, m === 2 ? 1 << K.catch : 0); return; }
+      const i = c % nx, j = (c / nx) | 0, from = Math.min(y, ya);
+      if (k * dt >= 0.18 && vy > -11 && (tallAt(i + sx, j + sz, y, from) || (free(c + sz * nx + sx, y, y + 1.7) && tallAt(i + 2 * sx, j + 2 * sz, y, from)))) {
+        runAlong(a, i, j, ux, uz, sx, sz, y, Math.min(3, Math.max(vy > -4 ? 2.6 : 1, vy * 0.4 + 1.3)), t, low, 0, runs + 1);
+        return;
+      }
+    }
+  };
+  for (let a = 0; a < NS; a++) {
+    if (!rim[a] || HEAD[a] < P.stand) continue;
+    const c = CELLOF[a], i = c % nx, j = (c / nx) | 0, ya = Y[a];
+    best.clear();
+    for (let d = 0; d < 4; d++) {
+      const ux = D8[d][0], uz = D8[d][1];
+      if (!inGrid(i + ux, j + uz) || floorY(c + uz * nx + ux, ya + 0.3) > ya - P.stepDown || !free(c + uz * nx + ux, ya, ya + 1.7)) continue;
+      for (const sg of [1, -1]) {
+        const sx = -uz * sg, sz = ux * sg;
+        // the wall: beside the first or second stride into the air, a stride off at most
+        if (!(tallAt(i + ux + sx, j + uz + sz, ya, ya) || tallAt(i + 2 * ux + sx, j + 2 * uz + sz, ya, ya) || (inGrid(i + ux + sx, j + uz + sz) && free(c + (uz + sz) * nx + ux + sx, ya, ya + 1.7) && (tallAt(i + ux + 2 * sx, j + uz + 2 * sz, ya, ya) || tallAt(i + 2 * ux + 2 * sx, j + 2 * uz + 2 * sz, ya, ya))))) continue;
+        if (runUp(a, ux, uz) < 1.0) continue;
+        runAlong(a, i, j, ux, uz, sx, sz, ya, 3.0, 0, ya, 1, 1);
+      }
+    }
+    for (const [b, o] of best) if (b !== a) E.add(a, b, o[0], K.wallrun, Math.min(99, o[1]), o[3], o[2]);
+  }
+  tick('wallrun', t0);
+
   // ---- climbing by holds: every top edge with air in front of it is a hold (src/world.js works them out); a place to
   // hang is a hold with a body's room in the column in front of it and nothing to stand on within reach under it
   t0 = Date.now();
@@ -353,7 +454,7 @@ function analyse(T, tiles, opts) {
     }
     return { goal, dist, prev };
   };
-  const S = search(0);
+  const S = search(opts.ban ? opts.ban.reduce((m, k) => m | (1 << K[k]), 0) : 0);
   // how far along the planned way a point is (metres from the start along it), and how far off it
   const cum = [0];
   for (let k = 0; k + 1 < rt.length; k++) cum.push(cum[k] + Math.hypot(rt[k + 1][0] - rt[k][0], rt[k + 1][1] - rt[k][1]));
@@ -383,9 +484,10 @@ function analyse(T, tiles, opts) {
     byKind[kind] = (byKind[kind] || 0) + E.cost[e];
     let L = legs[legs.length - 1];
     if (!L || L.kind !== kind) {
-      L = { kind, seconds: 0, metres: 0, from: [round(X[a]), round(Y[a]), round(Z[a])], to: null, rise: 0, stretch: T.placeAt(X[a], Y[a], Z[a]), fall: 0, at: round(seconds), moves: 0 };
+      L = { kind, seconds: 0, metres: 0, from: [round(X[a]), round(Y[a]), round(Z[a])], to: null, rise: 0, stretch: T.placeAt(X[a], Y[a], Z[a]), fall: 0, at: round(seconds), m: metres, moves: 0 };
       legs.push(L);
     }
+    if (kind === 'wallrun') L.runs = Math.max(L.runs || 0, E.aux[e]);
     L.seconds += E.cost[e]; L.metres += len; L.to = [round(X[b]), round(Y[b]), round(Z[b])]; L.rise = round(L.to[1] - L.from[1]); L.fall = Math.max(L.fall, round(E.fall[e])); L.moves++;
     if (kind === 'climb') L.hard = GRADE[Math.max(GRADE.indexOf(L.hard), E.aux[e])];
     pts.push({ x: X[a], y: Y[a], z: Z[a], kind, m: metres, s: seconds, fall: E.fall[e], e });
@@ -406,8 +508,75 @@ function analyse(T, tiles, opts) {
     legs, without: {}, bait: [], deadliest: [],
     corridor: R, nodes: N, edges: edgeCount, clock,
   };
+  // the deadliest moves on the way: where a miss falls far enough to stun (3.6 m) or to kill (9.5 m)
+  for (const L of legs) if (L.fall >= P.stun) result.deadliest.push({ kind: L.kind, at: L.from, stretch: L.stretch, fall: L.fall, kills: L.fall >= P.kill, m: round(L.m), y: L.from[1], seconds: L.at });
+  result.deadliest.sort((p, q) => q.fall - p.fall);
+  result.deadliest.length = Math.min(result.deadliest.length, 10);
+
+  // bait: beside the way, an edge with a hole in front of it and ground beyond, the way going on over there, too far
+  // to jump but near enough to tempt (0.8 to BAIT times a running jump's 3.9 m), where the true way is something else
+  t0 = Date.now();
+  if (pts.length > 1) {
+    const JUMP = 3.9, BAIT = opts.bait || 2.5, nearPt = new Int32Array(nx * nz).fill(-1), q = [];
+    for (let k = 0; k < pts.length; k++) { const c = cellAt(pts[k].x, pts[k].z); if (c >= 0 && nearPt[c] < 0) { nearPt[c] = k; q.push(c); } }
+    const ring = new Int32Array(nx * nz);
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h], i = c % nx, j = (c / nx) | 0;
+      if (ring[c] >= 16) continue;
+      for (const [di, dj] of D8) { const i2 = i + di, j2 = j + dj; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= nz) continue; const c2 = j2 * nx + i2; if (nearPt[c2] < 0) { nearPt[c2] = nearPt[c]; ring[c2] = ring[c] + 1; q.push(c2); } }
+    }
+    const found = new Map();
+    for (const c of q) {
+      if (ring[c] > 10) continue;
+      const i = c % nx, j = (c / nx) | 0;
+      for (let a = cellStart[c]; a < cellStart[c + 1]; a++) {
+        if (!rim[a] || HEAD[a] < P.stand || S.dist[a] === Infinity) continue;
+        const ya = Y[a], ka = nearPt[c];
+        if (Math.abs(ya - pts[ka].y) > 3) continue;
+        for (let d = 0; d < 4; d++) {
+          const ux = D8[d][0], uz = D8[d][1];
+          if (!inGrid(i + ux, j + uz)) continue;
+          let depth = ya - floorY(c + uz * nx + ux, ya + 0.3);
+          if (depth < 2) continue;
+          let b = -1, k = 2;
+          for (; k <= Math.ceil((BAIT * JUMP) / CELL) + 1; k++) {
+            if (!inGrid(i + ux * k, j + uz * k)) break;
+            const ck = (j + uz * k) * nx + i + ux * k, n = nodeIn(ck, ya - 1.5, ya + 1.0);
+            if (n >= 0 && HEAD[n] >= P.stand) { b = n; break; }
+            if (!free(ck, ya + 1.0, ya + 1.7)) break;
+            depth = Math.max(depth, ya - floorY(ck, ya + 0.3));
+          }
+          if (b < 0) continue;
+          const w = (k - 1) * CELL, kb = nearPt[CELLOF[b]];
+          if (w < 0.8 * JUMP || w > BAIT * JUMP || kb < 0 || kb <= ka || S.dist[b] === Infinity) continue;
+          // (not bait if a jump from here does get over)
+          let over = false;
+          for (let e2 = adj[a]; e2 < adj[a + 1] && !over; e2++) { const e = order[e2]; if ((E.kind[e] === K.jump) && Math.hypot(X[E.to[e]] - X[b], Z[E.to[e]] - Z[b]) <= 1.5) over = true; }
+          if (over) continue;
+          const kinds = {};
+          for (let k2 = ka; k2 < kb; k2++) if (pts[k2].kind !== 'walk' && pts[k2].kind !== 'step') kinds[pts[k2].kind] = 1;
+          const off = Math.hypot(X[a] - pts[ka].x, Z[a] - pts[ka].z), key = d + ':' + Math.round((ux ? Z[a] : X[a]) / 20) + ':' + Math.round((ux ? X[a] : Z[a]) / 3);
+          const o = found.get(key);
+          if (o) { o.edge += CELL; if (off >= o.off) continue; }
+          found.set(key, { at: [round(X[a]), round(ya), round(Z[a])], toward: [ux, uz], gap: w, ratio: round(w / JUMP), depth: round(depth), kills: depth >= P.kill, off: round(off), stretch: T.placeAt(X[a], ya, Z[a]), trueWay: Object.keys(kinds).length ? Object.keys(kinds) : ['walk round'], m: round(pts[ka].m), y: pts[ka].y, edge: (o ? o.edge : CELL) });
+        }
+      }
+    }
+    result.bait = [...found.values()].sort((p, q) => p.off - q.off || p.gap - q.gap).slice(0, opts.baits || 16).sort((p, q) => p.m - q.m);
+  }
+  tick('bait', t0);
+
+  // what the way costs with each kind of move taken away (Infinity: the world forces that move)
+  t0 = Date.now();
+  if (S.goal >= 0) for (const k of KINDS) {
+    if (!edgeCount[k]) continue;
+    const q = search(1 << K[k]);
+    result.without[k] = q.goal >= 0 ? round(q.dist[q.goal]) : Infinity;
+  }
+  result.forced = Object.keys(result.without).filter((k) => result.without[k] === Infinity);
+  tick('without', t0);
   Object.defineProperty(result, 'pts', { value: pts, enumerable: false });
-  Object.defineProperty(result, 'graph', { value: { X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
+  Object.defineProperty(result, 'graph', { value: { world: Wd, NS, HY, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
   return result;
 }
 
@@ -415,12 +584,12 @@ function analyse(T, tiles, opts) {
 // The way's height against its length, a strip under it coloured by the kind of move, the stretches named along the
 // top, bait (B) and deadly moves (!) marked.
 function draw(result, title) {
-  const W = 1500, H = 560, L = 60, Rm = 20, top = 70, bot = H - 130, pts = result.pts;
+  const W = 1500, H = 600, L = 60, Rm = 20, top = 70, bot = H - 170, pts = result.pts;
   const im = new Image(W, H, [248, 246, 240]);
   const ink = [40, 40, 40], grey = [150, 150, 150];
   im.text(10, 8, title, ink, 2);
   if (pts.length < 2) { im.text(10, 40, 'NO WAY FOUND', [200, 30, 30], 2); return im; }
-  const total = pts[pts.length - 1].m || 1;
+  const total = pts[pts.length - 1].m || 1, secs = pts[pts.length - 1].s || 1;
   let y0 = 1e9, y1 = -1e9;
   for (const p of pts) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   y1 = Math.max(y1, result.summit[1]); y0 = Math.floor(y0 / 10) * 10; y1 = Math.ceil(y1 / 10) * 10 || 10;
@@ -440,7 +609,9 @@ function draw(result, title) {
     const a = pts[i], b = pts[i + 1], c = COLOUR[a.kind];
     im.rect(px(a.m), bot + 8, Math.max(px(a.m) + 1, px(b.m)), bot + 28, c);
     im.line(px(a.m), py(a.y), px(b.m), py(b.y), c, 3);
+    im.rect(L + ((W - L - Rm) * a.s) / secs, bot + 48, Math.max(L + ((W - L - Rm) * a.s) / secs + 1, L + ((W - L - Rm) * b.s) / secs), bot + 68, c);
   }
+  im.text(4, bot + 14, 'BY METRE', grey); im.text(4, bot + 54, 'BY SECOND', grey);
   for (const d of result.deadliest || []) { const x = px(d.m), y = py(d.y); im.text(x - 2, y - 14, '!', [200, 20, 20], 2); }
   for (const b of result.bait || []) { if (b.m === undefined) continue; const x = px(b.m), y = py(b.y); im.text(x - 4, y + 6, 'B', [20, 60, 200], 2); }
   // legend
@@ -459,7 +630,7 @@ module.exports = { analyse, draw, toJSON, KINDS, P };
 
 if (require.main === module) {
   const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf('--' + n); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
-  const r = flag('r'), json = args.includes('--json');
+  const r = flag('r'), ban = flag('ban'), json = args.includes('--json');
   if (json) args.splice(args.indexOf('--json'), 1);
   const [world, seed, out] = args;
   if (!world || !seed) { console.log('usage: node tools/survey/route.js <world> <seed> [out.png] [--r metres] [--json]'); process.exit(2); }
@@ -467,7 +638,7 @@ if (require.main === module) {
   G.load();
   const T = G.make(world, +seed), tiles = new G.Tiles(T);
   const made = (Date.now() - t0) / 1000;
-  const res = analyse(T, tiles, { r: r ? +r : undefined, noThrow: !!process.env.NOTHROW });
+  const res = analyse(T, tiles, { r: r ? +r : undefined, noThrow: !!process.env.NOTHROW, ban: ban ? ban.split(',') : null });
   res.clock.make = Math.round(made * 100) / 100;
   if (out) {
     const t1 = Date.now();
@@ -482,7 +653,7 @@ if (require.main === module) {
     console.log(' ', res.seconds, 's,', res.metres, 'm; seconds by kind', JSON.stringify(res.byKind));
     if (res.longestSame) console.log('  longest without a change of kind:', res.longestSame.seconds, 's of', res.longestSame.kind, 'in', res.longestSame.stretch);
     if (Object.keys(res.without).length) console.log('  without:', Object.entries(res.without).map(([k, v]) => k + ' ' + (v === Infinity ? 'no way (forced)' : v + ' s')).join(', '));
-    for (const L of res.legs) if (L.kind !== 'walk' && L.kind !== 'step') console.log('   ', String(L.at).padStart(7), 's', L.kind.padEnd(8), (L.seconds + ' s').padStart(8), ('rise ' + L.rise).padStart(12), ('miss falls ' + L.fall).padStart(18), ' ', L.stretch, L.from.join(','), L.hard || '');
+    for (const L of res.legs) if (L.kind !== 'walk' && L.kind !== 'step') console.log('   ', String(L.at).padStart(7), 's', L.kind.padEnd(8), (L.seconds + ' s').padStart(8), ('rise ' + L.rise).padStart(12), ('miss falls ' + L.fall).padStart(18), ' ', L.stretch, L.from.join(','), L.hard || '', L.runs ? 'walls ' + L.runs : '');
     for (const b of res.bait) console.log('  bait:', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));
