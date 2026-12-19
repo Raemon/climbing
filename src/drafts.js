@@ -179,8 +179,25 @@
       "Wrong: bait on the line (11, 3 and 6 places), mostly gaps among the columns and blocks; courses still cut squared pits into it here and there; nothing asks for a wall run.",
       "Twelve iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
     ],
-    tiers: [[0, 'cistern'], [0.12, 'galleries', 'aviary'], [0.3, 'choir', 'foundry'], [0.52, 'glass'], [0.74, 'crown']],
-    W: { peak: 232, rad: 520, fields: [null, 'pillars', null, null, null], landRoom: [1.5, 2.25], crevasses: false, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
+    // (up from the shore: a broad belt of fissures, a black dyke across each; a flight of catches among the tors; kicks
+    // among the columns; broad limestone benches; a last flight of kicks set two strides apart. The belt is a shelf in
+    // the island's profile, and the climb starts along a way of the grid, since the dykes stand along it.)
+    tiers: [[0, 'cistern'], [0.05, 'foundry'], [0.13, 'aviary'], [0.36, 'galleries'], [0.6, 'choir'], [0.8, 'crown']],
+    W: {
+      peak: 232, rad: 620, shoulder: 0, whole: true, fields: [null, 'vents', null, 'pillars', null, null], landRoom: [1.5, 2.25], crevasses: false,
+      crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
+      profile: (b) => (b < 0.06 ? 0.05 * (b / 0.06) : b < 0.3 ? 0.05 + 0.08 * ((b - 0.06) / 0.24) : 0.13 + 0.87 * Math.pow((b - 0.3) / 0.7, 1.1)),
+      bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
+      bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 },
+      tierBands: [
+        { moreP: 0, cliff: [2.6, 3.1] },
+        { moreP: 0, cliff: [7.5, 8.5] },
+        Object.assign({ cliff: [2.6, 3.1] }, CATCH),
+        Object.assign({ cliff: [9, 10] }, KICK),
+        { band: [7, 9], tall: [9, 12], tallP: 0.4, riser: [2.6, 3.1], cliff: [3.9, 4.1] },
+        KICK,
+      ],
+    }, farHalf: 760,
   });
   }
   // ---------------------------------------------------------------- spine
