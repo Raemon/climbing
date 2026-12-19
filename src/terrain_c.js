@@ -149,7 +149,8 @@
       const at = (x, z) => this.heightG(x, z, g);
       for (let tries = 0; tries < 40; tries++) {
         const a0 = r.range(0, Math.PI * 2), a = this.W.bearing ? this.W.bearing(this, a0, tries) : a0, dx = Math.cos(a), dz = Math.sin(a);
-        let d = 40;
+        // (W.startFrom: how far out from the summit the shore is looked for from, where nearer water lies between)
+        let d = this.W.startFrom ? this.W.startFrom(this) : 40;
         const far = this.W.reach || 600;
         while (d < far && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
         if (d >= far) continue;

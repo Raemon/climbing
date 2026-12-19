@@ -579,7 +579,9 @@
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
       let px = st.x, pz = st.z, py = st.y, side = r.sign();
       for (let n = 0; n < FR.length; n++) {
-        const want = st.y + (S.y - st.y) * FR[n], dx = S.x - px, dz = S.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+        // (W.aim: where a world's way makes for from its nth mark, when not straight for the summit)
+        const aim = this.W && this.W.aim ? this.W.aim(this, n) : S;
+        const want = st.y + (S.y - st.y) * FR[n], dx = aim.x - px, dz = aim.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
         side = r.chance(0.7) ? -side : side;
         if (this.markSide) side = this.markSide(px, pz, dx, dz, want, side);
         let best = null, bs = -1e9;
@@ -629,6 +631,9 @@
     // the way the marks set out, from the shore up through each of them to the summit: [[x, z], ...]
     route() {
       if (!this._route) this._route = [[this.start.x, this.start.z], ...this.marks.map((m) => [m.x, m.z]), [this.summit.x, this.summit.z]];
+      // (W.wayVia: a world whose way is not straight from mark to mark puts the points between)
+      if (!this._viaDone && this.W && this.W.wayVia) this._route = this.W.wayVia(this, this._route);
+      this._viaDone = true;
       return this._route;
     }
     // how far (x, z) is from that way
