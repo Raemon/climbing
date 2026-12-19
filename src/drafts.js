@@ -167,6 +167,7 @@
   // (this world's block: only its owner edits between this line and the next like it)
   draft({
     id: 'wall', name: 'The Wall', gen: 3, guess: 4, seed: 1,
+    blurb: 'A great face of blank cliffs and ledges: link the breaks.',
     premise: 'One side of the mountain is a great face, cliff on cliff with ledges between. The cliffs are blank but for a break here and there: top out, read the cliff above, and go along the ledge to the next break.',
     notes: [
       'A straight-fronted face that looks along the grid: about a dozen cliffs, each with no hold on it but in breaks 6 m wide every 56 m, the breaks of each cliff set half way between those of the one below, so the way zigzags from ledge to ledge.',
