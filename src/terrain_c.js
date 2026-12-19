@@ -149,7 +149,7 @@
       const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, d = (L.ax ? x : z) + 0.001 - L.c, l = Math.abs(d);
       if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return -1;
       const i = Math.floor(t * 2), hw = L.half[i];
-      if (l < hw) return PAINT[L.pit[i] || L.pit[i - 1] ? O.paint[1] : O.paint[0]];
+      if (l < hw) return PAINT[L.pit[i] || (!O.taper && L.pit[i - 1]) || (L.led[i] < 90 && hw - d > L.led[i]) ? O.paint[1] : O.paint[0]];
       return l < hw + 1 && (L.pit[i] || L.pit[i + 1] || L.pit[i - 1]) ? PAINT[O.paint[0]] : -1;
     }
     paintAt(x, z, o) { const cp = this.cleftPaint(x, z); if (cp >= 0) return cp; return o[BARE] === DYKE && this.W.dykeRock ? PAINT[this.W.dykeRock] : PAINT[this.stretchOf(x, o[0], z, o[4])]; }
@@ -303,7 +303,7 @@
       const c = Math.round(ax ? st.x : st.z), q0 = ax ? st.z : st.x, D = Math.abs(ax ? dz : dx), N = Math.max(0, Math.floor((D - (O.short || 14)) * 2));
       const g = new Float64Array(this._g.length), HW = O.wide / 2, SL = O.slot / 2;
       const at = (t, l) => (ax ? super.heightG(c + l, q0 + sa * t, g)[0] : super.heightG(q0 + sa * t, c + l, g)[0]);
-      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pit = new Uint8Array(N + 40), pits = [], heads = [];
+      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pit = new Uint8Array(N + 40), led = new Float64Array(N + 40).fill(99), under = new Float64Array(N + 40), pits = [], heads = [];
       for (let i = 0; i < N + 40; i++) rim[i] = Math.min(at(i / 2, -HW - 1.5), at(i / 2, HW + 1.5), at(i / 2, 0));
       const deep = (i) => O.deep * smoothstep(0, 50, i / 2) * (1 - smoothstep(N / 2 - 45, N / 2 - 6, i / 2));
       const target = (i) => { let m = 1e9; for (let j = Math.max(0, i - 4); j <= Math.min(N + 39, i + 12); j++) m = Math.min(m, rim[j]); return m - deep(Math.min(i, N)); };
@@ -329,6 +329,13 @@
           y -= O.drop || 0;
           level(6);
           for (let j = i0 + lead - 14; j < i; j++) half[j] = SL;
+          // (O.taper: the floor pinches out along one wall before the pit, a ledge that narrows to nothing, and grows
+          // back out of the same wall beyond it: led is how wide the floor is from that wall, under what lies beside it)
+          if (O.taper) {
+            const p0 = i0 + lead, p1 = p0 + len;
+            for (let k = 0; k < 12; k++) { led[p0 - 12 + k] = Math.max(0.5, Math.round(lerp(2 * SL, 0.5, (k + 1) / 12) * 2) / 2); under[p0 - 12 + k] = y - dp; }
+            for (let k = 0; k < 6; k++) { led[p1 + k] = Math.max(0.5, Math.round(lerp(0.5, 2 * SL, (k + 1) / 6) * 2) / 2); under[p1 + k] = y - dp; }
+          }
           since = 0;
         } else if (def >= 6 && since >= 4 && heads.length < (O.heads || 0) && i > 120) {
           // (a headwall, climbed by the hands: its face is held, where the rest of the hill may be blank)
@@ -345,13 +352,13 @@
       for (let need = rim[N] - floor[N - 1], j = N - 4; need > 2.5 && j > N - 80; j -= 4, need -= 3) for (let k = j; k < N + 40; k++) floor[k] += 3;
       // (O.wander: away from the pits the cleft is as narrow as three metres and as wide as its full width, never long the same)
       if (O.wander) for (let j = 0; j < N + 40; j++) if (half[j] === HW) half[j] = Math.max(1.5, Math.round((1.5 + (HW - 1.5) * (0.5 + 0.5 * this.M.n2(j / 37 + 7.7, 3.3 + (this.seed % 97))) + 0.6 * this.M.n2(j / 5 + 1.1, 9.9)) * 2) / 2);
-      return (this._cl = { ax, sa, c, q0, N, floor, half, pit, pits, heads, HW });
+      return (this._cl = { ax, sa, c, q0, N, floor, half, pit, led, under, pits, heads, HW });
     }
     cleftG(x, z, out) {
       const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, l = Math.abs((L.ax ? x : z) + 0.001 - L.c);
       if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return out;
       const i = Math.floor(t * 2), hw = L.half[i];
-      if (l < hw) { if (L.floor[i] < out[0] || hw < L.HW) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = L.pit[i] && !this.W.cleft.paint ? 0 : 1; out[BLK] = 0; } }
+      if (l < hw) { const off = L.led[i] < 90 && hw - ((L.ax ? x : z) + 0.001 - L.c) > L.led[i]; if (L.floor[i] < out[0] || hw < L.HW) { out[0] = off ? L.under[i] : L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = L.pit[i] && !this.W.cleft.paint ? 0 : 1; out[BLK] = 0; if (off) this._cOff = true; } }
       else if (l < hw + 1 || hw < L.HW) { out[0] = qy(out[0]); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; }
       return out;
     }
@@ -364,7 +371,7 @@
     }
     easy(x, z) { return this.cleftHead(x, z) ? 1 : super.easy(x, z); }
     // (the pits of the cleft, each where it is in the world: for whoever drives a body over them)
-    cleftPits() { const L = this.cleftLine(), P = (t) => (L.ax ? [L.c, L.q0 + L.sa * t] : [L.q0 + L.sa * t, L.c]); return L.pits.map((p) => ({ from: P(p.t0), to: P(p.t1), y: p.y, deep: p.deep, len: p.t1 - p.t0, dir: L.ax ? [0, L.sa] : [L.sa, 0] })); }
+    cleftPits() { const L = this.cleftLine(), P = (t) => (L.ax ? [L.c, L.q0 + L.sa * t] : [L.q0 + L.sa * t, L.c]); const Q = (t, d) => (L.ax ? [L.c + d, L.q0 + L.sa * t] : [L.q0 + L.sa * t, L.c + d]), run = this.W.cleft.taper ? this.W.cleft.slot / 2 - 0.4 : 0; return L.pits.map((p) => ({ from: P(p.t0), to: P(p.t1), line: Q(p.t0, run), y: p.y, deep: p.deep, len: p.t1 - p.t0, dir: L.ax ? [0, L.sa] : [L.sa, 0] })); }
     route() { return this.W.cleft ? this._route || (this._route = [[this.start.x, this.start.z], [this.summit.x, this.summit.z]]) : super.route(); }
     // (the same without the Vents' fins; _fk: the field it is in)
     fieldG(x, z, out) {
