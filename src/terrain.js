@@ -125,10 +125,11 @@
       // fingertip and of half-pad edges)
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
-      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
+      // (and there fewer, further apart up the crack, so they do not stand in rows)
+      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg ? 0.75 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
-      if ((h & 255) > 215) return null;
+      if ((h & 255) > (cg ? 175 : 215)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
@@ -707,6 +708,7 @@
       // the shape of the cliffs (SHAPES): lean, roughness, blocks, flutes, and how uneven the ground is
       const SL = new Float32Array(GG), SR = new Float32Array(GG), SJ = new Float32Array(GG), SF = new Float32Array(GG), SB = new Float32Array(GG);
       const HC = new Float32Array(GG); // the height with no crevasse cut in it
+      let KEEP = null; // (bluntTops: the columns of a crossing's ground, left as laid)
       const BL = this.W && this.W.bluntTops ? new Float32Array(GG).fill(NaN) : null; // (bluntTops: what a pointed top is taken down to)
       const LD = new Uint8Array(GG); // where the top of the rock was laid exactly (1), or narrow tops kept (2)
       const BR = new Float32Array(GG); // how much of the top is bare rock, by what is laid there
@@ -740,7 +742,7 @@
       if (this.W && this.W.bluntTops) {
         const q = (v) => Math.floor(v / YL + 1e-6) * YL;
         // (all of a crossing's ground is left as it was laid, and two metres round it: its fins, shelf, lips and landing)
-        const keep = new Uint8Array(GG);
+        const keep = (KEEP = new Uint8Array(GG));
         for (const C of this.crossingsIn ? this.crossingsIn(gx0 - 3, gz0 - 3, gx0 + GN * XZ + 3, gz0 + GN * XZ + 3) : []) {
           const b = C.box, i0 = Math.max(0, Math.floor((b.x0 - 2 - gx0) / XZ)), i1 = Math.min(GN - 1, Math.ceil((b.x1 + 2 - gx0) / XZ)), j0 = Math.max(0, Math.floor((b.z0 - 2 - gz0) / XZ)), j1 = Math.min(GN - 1, Math.ceil((b.z1 + 2 - gz0) / XZ));
           for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) keep[j * GN + i] = 1;
@@ -959,6 +961,36 @@
         return v;
       };
       const solid = (ci, k, cj) => dv(ci, k, cj) > 0;
+      // (bluntTops, in the rock itself: the teeth the shaping of a face leaves on a cliff's lip or a terrace's top. A
+      // column whose highest rock stands a metre or more over the highest rock of the columns on both sides of it,
+      // along x or along z, with none of the four beside it standing over it, loses what stands over the higher of the
+      // two. Worked out from the rock as first shaped, one column out beyond the ring, so that two tiles say the same
+      // of the columns they share; nothing within a column of what was built, or of a crossing's ground, is touched.)
+      if (BL) {
+        const TW = TN + 4, TT = new Int32Array(TW * TW), nearR = new Uint8Array(TW * TW);
+        for (const R of this.ruinsIn(X0 - 4 * XZ, Z0 - 4 * XZ, X0 + TILE + 4 * XZ, Z0 + TILE + 4 * XZ)) {
+          if (!R.bb) continue;
+          const b = R.bb;
+          for (let cj = Math.max(-2, b.j0 - gj0 - 1); cj <= Math.min(TN + 1, b.j1 - gj0 + 1); cj++) for (let ci = Math.max(-2, b.i0 - gi0 - 1); ci <= Math.min(TN + 1, b.i1 - gi0 + 1); ci++) nearR[(cj + 2) * TW + ci + 2] = 1;
+        }
+        for (let cj = -2; cj <= TN + 1; cj++) for (let ci = -2; ci <= TN + 1; ci++) {
+          const g = G(ci, cj), k0 = Math.floor((lo[g] - 0.7) / YL) - 2;
+          let k = Math.ceil((hi[g] + 0.7) / YL) + 2;
+          while (k >= k0 && !(density(ci, k, cj) > 0)) k--;
+          TT[(cj + 2) * TW + ci + 2] = k;
+        }
+        const KM = Math.round(1 / YL);
+        for (let cj = -1; cj <= TN; cj++) for (let ci = -1; ci <= TN; ci++) {
+          const t = (cj + 2) * TW + ci + 2;
+          if (nearR[t] || nearR[t - 1] || nearR[t + 1] || nearR[t - TW] || nearR[t + TW] || (KEEP && KEEP[G(ci, cj)])) continue;
+          const y = TT[t], a = TT[t - 1], b = TT[t + 1], c2 = TT[t - TW], d = TT[t + TW];
+          if (a > y || b > y || c2 > y || d > y) continue;
+          const sx = a <= y - KM && b <= y - KM, sz = c2 <= y - KM && d <= y - KM;
+          if (!sx && !sz) continue;
+          const to = sx && sz ? Math.max(a, b, c2, d) : sx ? Math.max(a, b) : Math.max(c2, d), c = (cj + 1) * CN + (ci + 1);
+          for (let k = Math.max(kmin, to + 1); k <= Math.min(kmax, y); k++) D[c * NL + (k - kmin)] = -1;
+        }
+      }
       // which cells are cut stone (and which tone): 0 for the mountain's own rock
       const ruinV = (ci, k, cj) => (!anyRuin || k < kmin || k > kmax ? 0 : RO[((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)]);
       const ruin = (ci, k, cj) => ruinV(ci, k, cj) >= 4;

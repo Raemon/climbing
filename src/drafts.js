@@ -531,15 +531,15 @@
     id: 'warren', name: 'The Warren', seed: 1, guess: 3, blurb: 'Blank cliffs with burrows through them: crawl in, climb inside the rock, crawl on.',
     premise: 'A mountain whose cliffs are blank, and the way up each is through it: a low cave in its foot, a crawl, a pot to stand in and a ledge to catch, another crawl, another ledge, and out on the bench above.',
     notes: [
-      'A mountain whose cliffs are blank, and the way up each one is a burrow through it (a new course, c_burrow, behind W.tunnelOnly): a low cave in the cliff\'s foot, a crawl in to a pot where a body can stand, a ledge a catch above, a crawl back over the first to a pot at the front, and so on up in switchbacks inside one block of the hill, until the last pot opens to the sky on the bench above.',
-      'The way is found on seeds 1, 2 and 3 with crawling forced (no way up without it): 223, 180 and 161 s. Crawling is 33, 29 and 31% of the time (73, 52 and 50 s); the climbs and catches between the crawls 29, 28 and 31% (64, 51 and 49 s). The Fells crawl for about 1%.',
-      'Inside a burrow the way reads crawl, climb, crawl, climb with no walking between: a tall cliff of 11 m takes four crawls and four climbs (seven changes), an ordinary riser two or three of each. Crawling first comes 11 s in.',
-      'Driven with the physics, crouch and W held, through every crawl of the way: 27 of 27, 20 of 20 and 20 of 20. The climbs between were not driven: whether a body pulls over a ledge into a hole 1.25 m high in the real game is not yet known.',
-      'What is wrong: between burrows the benches are ordinary walking (36 to 40% of the time), so it is burrow, walk, burrow. The pots and passages are square-cut and all alike; nothing inside says which way is on but the only hole. Short of 280 s. Other moves are absent: no wall-run, no leap.',
-      'The climbs inside are a catch of 2 to 3 m; the way-finder calls some of them hand-climbs and some jumps to a catch, by what holds the tile happens to cut.',
-      'Made in about forty minutes; four iterations.',
+      'A mountain whose cliffs are blank, and the way up each one is a burrow through it (a course, c_burrow, behind W.tunnelOnly): a low hole at the cliff\'s foot, a crawl in to a pot where a body can stand, a ledge a catch above, a crawl back over the first to the next pot, and so on up in switchbacks inside one block of the hill, until the last pot opens to the sky on the bench above.',
+      'The way is found on seeds 1, 2 and 3 with crawling forced (no way up without it): 234, 175 and 159 s. Crawling is 35, 27 and 28% of the time; the climbs and catches between the crawls 31, 29 and 34%; walking 33 to 40%. Crawling first comes 11 s in. The Fells crawl for about 1%.',
+      'Inside a burrow the way reads crawl, climb, crawl, climb with no walking between: a cliff of 10 m takes five crawls and five climbs, an ordinary riser two or three of each.',
+      'Driven with the physics: every crawl of the way, crouch and W held, 32 of 32, 19 of 19, 19 of 19; and whole burrows, crawls and climbs both (in a pot the body stands, turns to the ledge and jumps with W held), 12 of 12 on each seed. A body does pull over a ledge into a hole 1.25 m high. No ledge is over 2.65 m: a catch from a stand fails above about 2.7.',
+      'The look: mouths of three kinds (a low arch worn wide at the floor, a hole beside a great boulder, a gap between two boulders), passages worn unevenly with low alcoves, pots with a corner left and a side hollowed. It is better than the square doorway it began as, and still plainly cut: flat roofs, right angles, every burrow the same plan.',
+      'Not had: a chimney climbed by the hands is behind W.tunnelChimney and off, because the walls it is cut in often take no holds and a seed is then stranded (seed 3 was). No crawl along a ledge over a drop. Between burrows the benches are plain walking. Short of 280 s; no wall-run, no leap.',
+      'For one zone of another world: tunnelOnly and breaks.tiers both take one yes or no a stretch. About ten iterations.',
     ],
-    W: { tunnelOnly: true, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
+    W: { tunnelOnly: true, tunnelChimney: 0, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

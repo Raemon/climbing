@@ -32,12 +32,25 @@
     // both more obvious: set here, by whoever does that work)
     bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
-    crag: { rest: [1.6, 5], gap: 0.3, lines: 2.2, dead: [0.1, 0.5], tips: [0.05, 0.7], half: [0.35, 0.3] },
+    crag: { rest: [1.3, 5.5], pair: 1.25, gap: 0.3, lines: 2.2, dead: [0.05, 0.5], tips: [0, 0.6], half: [0.2, 0.4], bare: [true, false, false, true, false] },
     // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
     // dark blank dyke, the far landing a tongue of it, a pale vein at its foot. The two-wall crossings come after, their
     // fins of the same dark blank rock. (No cairn on a shelf; a dyke's tail short of the next shelf.)
-    dykeFirst: 1, dykeRock: 'galleries', dykeTaper: 3.5, dykeTongue: 1.5, dykeBlank: true, dykeVein: 'glass', dykeLand: 2, dykeFins: true,
+    dykeFirst: 3, dykeRock: 'galleries', dykeTaper: 3.5, dykeTongue: 1.5, dykeBlank: true, dykeVein: 'glass', dykeLand: 2, dykeFins: true,
     gap: 8.25, tbTail: 4, tbCairnsOff: true,
+    // The owner's rule: each zone has one move without which there is no way on. The Rift's is the one-wall run, so the Rift is
+    // a broad terrace (the mountain's profile eased between a third and just over half its height) whose fissures the way
+    // meets five or six of; the first three are crossed by one wall and the rest by two; no fissure pinches to a jump; and
+    // the far wall of every one is blank, so a body that drops in climbs out only by the near wall and tries again.
+    profile: (b) => (b < 0.27 ? (0.33 * b) / 0.27 : b < 0.62 ? 0.33 + (0.22 * (b - 0.27)) / 0.35 : 0.55 + (0.45 * (b - 0.62)) / 0.38),
+    dykeFarBlank: true, dykeNoNarrows: true,
+    // (a one-wall crossing may be laid where a fissure runs on the slant; a rib between fissures as long as a shelf)
+    dykeWideMax: 15, dykePer: 19,
+    // (and the terrace's ground calm, the beds nearly level, so the fissures run in plain lines and keep their width)
+    dykeCalm: [0.3, 0.35, 0.53, 0.58], dip: 0.2,
+    // The Slabs, above the Rift, bring two moves together: their fissures are crossed by a one-wall run that ends in a catch,
+    // the landing two metres over the shelf.
+    fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 2, 0],
   };
   const FELLS_GEN = 'fells-7';
   class TerrainFells extends PA.TerrainC {}
