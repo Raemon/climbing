@@ -251,7 +251,7 @@
       fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
-      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [6, 7], moreP: 1 }, { band: [14, 17], tall: [14, 17], cliff: [7.5, 8.5], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
+      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [6, 7], moreP: 1 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [7.5, 8.5], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
         STEP, STEP, STEP, STEP, STEP, STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
     },
   });

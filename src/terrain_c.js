@@ -457,8 +457,8 @@
       let C = M.get(key);
       if (C !== undefined) return C;
       C = this.crossingRaw(i, j);
-      // (W.tbDykes: the share of the crossings off the way that stand: fewer than all, so the dykes are not in rows)
-      if (C && !C.way && this.W.tbDykes < 1 && PA.hash01(PA.hashInt(i * 7 + 3, j * 13 - 5), this.seed + 0x7bd) > this.W.tbDykes) C = null;
+      // (W.tbDykes: the share of the crossings more than forty-five metres off the way that stand: fewer than all, so the dykes are not in rows)
+      if (C && !C.way && this.W.tbDykes < 1 && this.offRoute(C.x, C.z) > 45 && PA.hash01(PA.hashInt(i * 7 + 3, j * 13 - 5), this.seed + 0x7bd) > this.W.tbDykes) C = null;
       if (C) {
         // (those where the way goes over come first)
         const pr = (a, b, O) => (O.way ? 2 ** 32 : 0) + PA.hashInt(PA.hashInt(a + 17, b - 31), this.seed + 0x5e5);
