@@ -75,12 +75,15 @@
       const ridge = N.ridged2(X / 150 + 3.1, Z / 150 + 8.4, 3);
       const body = W.profile ? W.profile(Math.max(0, 1 - t), this, X, Z) : Math.pow(Math.max(0, 1 - t), 1.15);
       const sx = X - this.sh[0], sz = Z - this.sh[1], sh = W.shoulder * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
-      let h = W.peak * (body + sh * Math.min(1, body * 3)) * (0.92 + 0.16 * ridge);
+      // (W.calm [from, to, by]: over the high ground, body from..to and above, the ridges and the small hills are turned down by
+      // that share, so a tableland lies level and its bands run in plain lines)
+      const calm = W.calm ? 1 - W.calm[2] * smoothstep(W.calm[0], W.calm[1], body) : 1;
+      let h = W.peak * (body + sh * Math.min(1, body * 3)) * (calm === 1 ? 0.92 + 0.16 * ridge : 1 + calm * (0.16 * ridge - 0.08));
       // the hills: none on the beach nor on the summit's dome
       // (these bend the bands' lines, so the risers wander; the rolling of the benches themselves is roll's)
-      const e = smoothstep(0.0, 0.1, 1 - t) * (1 - smoothstep(0.55, 0.85, body));
+      const e = smoothstep(0.0, 0.1, 1 - t) * (1 - smoothstep(0.55, 0.85, body)) * calm;
       if (e > 0) h += e * (3.5 * N.n2(x / 105 + 1.3, z / 105 - 7.9) + 1.2 * N.n2(x / 44 + 7.1, z / 44 - 3.3));
-      return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
+      return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) * calm - 9 * smoothstep(0.88, 1.2, t) + 1.5;
     }
 
     // The bands, bottom up, each ending in a riser of six to eight metres, taller than the mountain's (too tall to get
@@ -149,7 +152,8 @@
       const at = (x, z) => this.heightG(x, z, g);
       for (let tries = 0; tries < 40; tries++) {
         const a0 = r.range(0, Math.PI * 2), a = this.W.bearing ? this.W.bearing(this, a0, tries) : a0, dx = Math.cos(a), dz = Math.sin(a);
-        let d = 40;
+        // (W.startFrom: how far out from the summit the shore is looked for from, where nearer water lies between)
+        let d = this.W.startFrom ? this.W.startFrom(this) : 40;
         const far = this.W.reach || 600;
         while (d < far && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
         if (d >= far) continue;
@@ -177,6 +181,7 @@
     // The waymarks, as on the mountain, but in the Vents only where no fissure is within three metres (a tree and the
     // camp at its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
     findMarks(r) {
+      if (this.W.markWide) this.markWide = this.W.markWide;
       // (the Vents' ways over the fissures are laid once the marks are set, and kept clear of them; where fewer than
       // four are found, a few more tries, the most found kept)
       super.findMarks(r);
@@ -202,6 +207,8 @@
     // Below the Glass, each mark stands well inside the fields' side of the mountain (EDGE metres from where it gives
     // way to the Aviary's and the Choir's), so the way up keeps to the Terraces and the Vents and can't skirt them.
     markFits(x, z) {
+      // (W.markOk: where a world's sheet lets a mark stand)
+      if (this.W.markOk && !this.W.markOk(this, x, z)) return false;
       const g = this._mf || (this._mf = new Float64Array(this._g.length)), U = this.heightG(x, z, g)[4];
       if (this.fields && this.tierOf(U) <= 3 && this.fieldSide(x, z) < EDGE) return false;
       if (this.fieldAt(x, z, U) !== 'vents') return true;
@@ -230,6 +237,7 @@
     // how far (x, z) is inside the fields' side (not the far side: Terrain.farSide), in metres
     // from the nearer of the two lines out from the summit where that side ends; less than 0 outside it
     fieldSide(x, z) {
+      if (this.W.whole) return 1e9;
       const S = this.summit, r = Math.hypot(x - S.x, z - S.z), a = Math.atan2(z - S.z, x - S.x) - this.start.a;
       let d = Infinity;
       for (const e of [Math.asin(Terrain.FAR_SIDE), Math.PI - Math.asin(Terrain.FAR_SIDE)]) {
@@ -238,6 +246,9 @@
       }
       return this.farSide(x, z) ? -d : d;
     }
+
+    // (W.whole: the island has no far side: each tier's first stretch, and its field, go all the way round)
+    farSide(x, z) { return this.W.whole ? false : super.farSide(x, z); }
 
     // the band coordinate at (x, z) (which the fields leave as it is: so worked out without them)
     bandAt(x, z) { return super.heightG(x, z, this._pg || (this._pg = new Float64Array(this._g.length)))[4]; }
@@ -250,7 +261,8 @@
       if (!this.fields) return null;
       const k = this.tierOf(U);
       const kind = this.W.fields[k];
-      return !kind || this.farSide(x, z) ? null : kind;
+      // (W.allRound: this world's fields lie all round the island, not only on the side the climb goes up)
+      return !kind || (!this.W.allRound && this.farSide(x, z)) ? null : kind;
     }
 
     // The ground with the fields laid over it (the Terraces' columns and clefts, the Vents' fissures and fins, laid
@@ -291,7 +303,7 @@
         if (f / out[6] < VL && (1 - f) / out[6] < VL) return out;
         const d = this.benchAt(x, z, out), u = d[0] - VL;
         if (u < 0) return out;
-        const w = this.ventWidth(x, z), per = 9 + VRIB, k = Math.floor(u / per), a = u - k * per;
+        const w = this.ventWidth(x, z), per = this.W.vper, k = Math.floor(u / per), a = u - k * per;
         const ux = out[UDIR], uz = out[UDIR + 1], g2 = this._fg || (this._fg = new Float64Array(this._g.length));
         // (the fissure k is cut only where there is room for it and a ledge VFOOT wide past it, before the riser
         // above: judged at its near side, so that where the bench narrows it ends square, all its width at once)
@@ -391,11 +403,11 @@
           const on = C.single && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W;
           out[0] = on ? C.shelf : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
           // (one wall: the fissure's floor there is bare rock, so it reads as a drop and not as a lawn)
-          if (C.single) out[BARE] = on ? DYKE : 1;
+          if (C.single && (on || !this.W.pitTurf)) out[BARE] = on ? DYKE : 1;
         }
         else if (C.single) {
           // (one wall: a landing three metres deep beside it and no more; the far side beyond is as it lies)
-          if (p >= C.pA && p < C.pA + TONGUE_W && q < C.qF + WALL_BACK) { out[0] = Math.max(out[0], C.land); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+          if (p >= C.pA && p < C.pA + (this.W.landWide || TONGUE_W) && q < C.qF + WALL_BACK) { out[0] = Math.max(out[0], C.land); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
         } else {
           const st = C.land + Math.max(0, Math.ceil((q - C.qF - 2.5) * 2) / 2);
           out[0] = qy(out[0] > st || out[0] < C.land - 2 ? st : out[0]); out[1] = out[2] = 0; out[LAID] = 1;
@@ -404,7 +416,7 @@
       // (one wall: the foot of it bare rock a body wide, from where the wall begins to the ledge's end: the line to run)
       // (and that line a shelf of the wall's own rock, level, SHELF over the near side: a body on it sees down into the
       // fissure and across to the landing, and is within reach of the wall)
-      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { out[0] = Math.max(out[0], C.shelf); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { out[0] = Math.max(out[0], C.shelf - (this.W.shelfHigh && qn < -4 ? 0.5 * Math.ceil(-qn - 4) : 0)); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
       const y = this.finAt(C, q, p);
       if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single) out[BARE] = DYKE; }
       return out;
@@ -448,7 +460,7 @@
         for (let b = -3; b <= 3 && C; b++) for (let a = -3; a <= 3 && C; a++) {
           if (!a && !b) continue;
           const O = this.crossingRaw(i + a, j + b);
-          if (!O || pr(i + a, j + b, O) < pr(i, j, C)) continue;
+          if (!O || pr(i + a, j + b, O) < pr(i, j, C) || (C.line && O.line === C.line)) continue;
           const o = O.core, near = o.x0 < c.x1 + 1 && c.x0 < o.x1 + 1 && o.z0 < c.z1 + 1 && c.z0 < o.z1 + 1;
           if ((near || Math.hypot(O.x - C.x, O.z - C.z) < XS) && this.crossing(i + a, j + b)) C = null;
         }
@@ -469,6 +481,8 @@
       const h = PA.hashInt(PA.hashInt(i - 7703, j + 1201), this.seed + 0x7e7), u = (n) => PA.hash01(h, n);
       for (const P of this.wayOver()) {
         if (Math.floor(P.x / XG) !== i || Math.floor(P.z / XG) !== j) continue;
+        // (W.dykeLine: the dyke of the bench's line first, its face where the others of the bench have theirs)
+        if (P.line) { const C = this.crossingAt(P.x, P.z, P.sg, 0.7); if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; C.line = P.line; return C; } }
         for (const m of [0, 3, -3, 6, -6, 9, -9, 12, -12]) for (const sg of [1, -1]) {
           const C = this.crossingAt(P.x - P.uz * m, P.z + P.ux * m, sg, 0.7);
           if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
@@ -495,8 +509,17 @@
           const inF = this._fk === 'vents' && g[LAID] === 1;
           if (inF && !run) run = [x, z, x, z];
           else if (inF) { run[2] = x; run[3] = z; }
-          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1] }); run = null; }
+          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1], n: Math.floor(g[4]) }); run = null; }
         }
+      }
+      // (W.dykeLine: the fissures of one bench are crossed on one line of the grid, so that one dyke stands across the
+      // whole bench: each run of fissures of a bench the way goes over, taken up the same way of the grid, is moved
+      // along its fissure onto the line through the middle one)
+      if (this.W.dykeLine) for (let a = 0, b; a < out.length; a = b) {
+        const ax = (P) => (Math.abs(P.uz) > Math.abs(P.ux) ? 1 : 0), A = out[a], k = ax(A);
+        for (b = a + 1; b < out.length && out[b].n === A.n && ax(out[b]) === k; b++);
+        const M = out[(a + b - 1) >> 1], at = Math.round(k ? M.x : M.z), sg = PA.hash01(this.seed, 0x1d + A.n) < 0.5 ? 1 : -1;
+        for (let q = a; q < b; q++) { const P = out[q]; if (k) P.x = at; else P.z = at; P.sg = sg; P.line = A.n + ':' + k + ':' + at; }
       }
       return out;
     }
@@ -506,7 +529,7 @@
       this.fieldG(x, z, g);
       if (this._fk !== 'vents' || g[5] < 4) return null;
       // to the middle of the nearest fissure, up or down the bench
-      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = 9 + VRIB, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
+      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = this.W.vper, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
       const off = VL + k * per + w / 2 - d[0];
       if (Math.abs(off) > per) return why('off');
       x += g[UDIR] * off; z += g[UDIR + 1] * off;
@@ -560,7 +583,7 @@
         return ax ? { x0: Math.min(pa, pb), x1: Math.max(pa, pb), z0: Math.min(qa, qb), z1: Math.max(qa, qb) } : { x0: Math.min(qa, qb), x1: Math.max(qa, qb), z0: Math.min(pa, pb), z1: Math.max(pa, pb) };
       };
       const box = rect(sN - (single ? WALL_BACK + 0.5 : 4 + FE), sF + (single ? WALL_BACK + 0.5 : 7)), core = rect(sN - 4 - FE, sF + 2.5);
-      const C = { single, x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, shelf: qy(rim + SHELF), land: qy(single ? rim + SHELF - 0.75 : Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
+      const C = { single, x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, shelf: qy(rim + (this.W.shelfHigh || SHELF)), land: qy(single ? rim + SHELF - 0.75 : Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
       // (and no waymark on or by ground it changes)
       const g2 = this._xm || (this._xm = new Float64Array(this._g.length));
       const moves = (px, pz) => { const h = this.fieldG(px, pz, g2)[0]; return Math.abs(this.finOne(C, px, pz, g2)[0] - h) > 0.25; };
@@ -674,7 +697,12 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, ledgeP: 0,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false,
+    // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
+    // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
+    // shelfHigh: the shelf before the fissure that far over its near side, stepped down behind; vper: a fissure to
+    // every that many metres up the bench)
+    dykeLine: false, landWide: 0, pitTurf: false, shelfHigh: 0, vper: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

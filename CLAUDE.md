@@ -56,7 +56,8 @@ Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating 
 
 - The summit is reached on seeds 1, 2 and 3.
 - The fastest way takes at least half as long again as the Fells' (the Fells: about 185 s of perfect play).
-- No one kind of move is more than 45% of the time; at least four kinds have 8% or more each. (The Fells are about 60% climbing.)
+- No one kind of move is more than 45% of the time; at least four kinds other than walking have 8% or more each. Walking is dead time, not a kind of move. (The Fells are about 60% climbing, and so was every draft at first: a new outline with the Fells' mix is a reskin.)
+- A world's mix differs from the Fells' and from every other world's. `node tools/survey/board.js` holds every world against these marks.
 - The world's own move (what its premise promises) is forced, or costs 30 s or more to avoid, and comes at least four times, the first time where a miss does not kill.
 - No bait on the way: no gap that looks jumpable and is not, unless the true way over is plain to see from the approach.
 - No deadly miss in the first third of the way.
@@ -66,7 +67,7 @@ Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating 
 
 - From the start, the island's outline says what kind of mountain it is, and no two worlds share an outline.
 - Each stretch of the way asks for something the last did not.
-- A fresh reader shown only the eye-level frames of an approach says what to do. (Static flat frames cannot show a pit seen from below: use this to catch gross faults, not to tune.)
+- A fresh reader shown only the eye-level frames of an approach, and told nothing of what the place is for, says what to do, and chooses the move the place was made for. This test reproduced the owner's own mistake on the Fells' old crossing (the reader jumped), so when a new place fails it, the place is at fault, not the test.
 
 ## Rules
 

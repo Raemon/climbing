@@ -204,6 +204,26 @@ function leg(S, i, o) {
   return im;
 }
 function sceneOfNoFigures(S, tiles) { return sceneOf(S, tiles); }
+// What a body sees before each move of the fastest way: through the eye from about three metres before the move
+// begins, looking the way it then goes (route.js decisions). Every move that is not a climb, and the first few climbs;
+// twenty at most, in the order they come.
+function moves(S) {
+  const D = S.decisions || [], seen = {}, pick = [];
+  for (const d of D) { seen[d.kind] = (seen[d.kind] || 0) + 1; if (d.kind !== 'climb' || seen[d.kind] <= 3) pick.push(d); }
+  const step = Math.max(1, pick.length / 20), take = [];
+  for (let i = 0; i < pick.length && take.length < 20; i += step) take.push(pick[Math.floor(i)]);
+  if (!take.length) return null;
+  const E = 372, H = 290, cols = 4, rows = Math.ceil(take.length / cols), im = new Image(1500, 30 + rows * (H + 4), PAPER);
+  take.forEach((d, k) => {
+    const [x, y, z] = d.eye, tiles = S.tiles.rect(x - 34, z - 34, x + 34, z + 34), sc = sceneOf(S, tiles);
+    const sub = R.image(R.draw(sc, new R.Camera({ w: E, h: H, eye: [x, y, z], yaw: d.yaw, pitch: d.kind === 'climb' || d.kind === 'kick' || d.kind === 'catch' ? 0.12 : -0.12, fov: 74 })));
+    sub.text(4, 4, (k + 1) + '  ' + d.kind + '  AT ' + Math.round(d.seconds) + ' S  (' + (d.back || 0).toFixed(1) + ' M BEFORE IT)', INK, 1, PAPER);
+    im.paste(sub, (k % cols) * (E + 4), 30 + Math.floor(k / cols) * (H + 4));
+  });
+  im.rect(0, 0, 1500, 28, INK);
+  im.text(8, 7, S.world + ':' + S.seed + '  WHAT A BODY SEES BEFORE EACH MOVE OF THE FASTEST WAY (EVERY MOVE THAT IS NOT A CLIMB, AND THE FIRST THREE CLIMBS; ' + take.length + ' OF ' + D.length + ')', PAPER, 1);
+  return im;
+}
 function sheet(S) {
   const c = card(S), legs = [];
   // the fastest way from the start to the summit, move by move (route.js), on the same tiles
@@ -213,7 +233,9 @@ function sheet(S) {
     const res = Route.analyse(S.T, S.tiles, {});
     way = Route.draw(res, S.world + ':' + S.seed + '  THE FASTEST WAY UP, MOVE BY MOVE');
     const by = {}; for (const k in res.byKind || {}) if (res.byKind[k]) by[k] = Math.round(res.byKind[k]);
-    S.facts.way = { reached: !!res.reached, seconds: Math.round(res.seconds || 0), metres: Math.round(res.metres || 0), by, forced: res.forced || [], bait: (res.bait || []).filter((b) => b.off <= 2).length, deadly: (res.deadly || []).filter((d) => d.kills).length, longest: res.longestSame ? Math.round(res.longestSame.seconds) + ' s of ' + res.longestSame.kind : null, stops: res.reached ? null : res.end, ms: Date.now() - t0 };
+    S.decisions = res.decisions || [];
+    const cw = res.cautious || null, bc = res.baitCount || null;
+    S.facts.way = { cautious: cw ? { seconds: Math.round(cw.seconds), deadly: cw.deadly } : null, baitOnLine: bc ? bc.onLine : null, baitNear: bc ? bc.near : null, reached: !!res.reached, seconds: Math.round(res.seconds || 0), metres: Math.round(res.metres || 0), by, forced: res.forced || [], bait: bc ? bc.onLine : (res.bait || []).filter((b) => b.off <= 2).length, deadly: (res.deadly || []).filter((d) => d.kills).length, longest: res.longestSame ? Math.round(res.longestSame.seconds) + ' s of ' + res.longestSame.kind : null, stops: res.reached ? null : res.end, ms: Date.now() - t0 };
   } catch (e) { S.facts.way = { error: String(e && e.stack || e).slice(0, 300) }; }
   for (let i = 0; i + 1 < S.route.length; i++) legs.push(leg(S, i));
   return [c, way, ...legs].filter(Boolean);
@@ -270,11 +292,14 @@ async function main() {
     const parts = sheet(S), way = S.facts.way && !S.facts.way.error ? parts[1] : null, legs = parts.slice(way ? 2 : 1), files = [save(way ? stack([parts[0], way], 6) : parts[0], name + '-card')];
     // (a sheet is long: the legs two to a picture, so each can be read at its own size)
     for (let i = 0; i < legs.length; i += 2) files.push(save(stack(legs.slice(i, i + 2), 6), name + '-legs' + (i / 2 + 1)));
+    const mv = moves(S);
+    if (mv) files.push(save(mv, name + '-moves'));
     if (cmd === 'keep') {
       // (the card with the fastest way under it; the legs, one under another; and the numbers)
       const dir = process.env.KEEP_DIR || path.join(G.ROOT, 'docs', 'worlds'); fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, a[0] + '.png'), (way ? stack([parts[0], way], 6) : parts[0]).png()); fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(legs, 6).png());
+      fs.writeFileSync(path.join(dir, a[0] + '.png'), (way ? stack([parts[0], way], 6) : parts[0]).png()); if (process.env.SHEETS) fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(legs, 6).png());
       fs.writeFileSync(path.join(dir, a[0] + '.json'), JSON.stringify(S.facts, null, 1));
+      if (mv && process.env.SHEETS) fs.writeFileSync(path.join(dir, a[0] + '-moves.png'), mv.png());
     }
     fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify(S.facts, null, 1));
     if (!process.send && process.stdout.isTTY) console.log(brief(S.facts));
