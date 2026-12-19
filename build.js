@@ -40,7 +40,9 @@ const out = path.join(outDir, 'index.html');
 fs.writeFileSync(out, html);
 console.log(path.relative(__dirname, out), (html.length / 1024).toFixed(1) + ' KiB');
 // The worlds page (src/worlds_page.html): every world of the registry, with what its maker says of it, and its
-// pictures where the survey tools have made them (docs/worlds/<id>.png and <id>-sheet.png, copied to worlds/).
+// pictures where the survey tools have made them (docs/worlds/<id>.png and <id>-sheet.png, copied to worlds/), its
+// numbers (docs/worlds/<id>.json: the summit, the way's length, and the fastest way up it) and, where there is one, the
+// board of what each world passes and fails (docs/worlds/board.json).
 const pics = path.join(__dirname, 'docs', 'worlds'), wout = path.join(outDir, 'worlds');
 const have = fs.existsSync(pics) ? fs.readdirSync(pics).filter((f) => f.endsWith('.png')) : [];
 if (path.resolve(wout) !== path.resolve(pics)) {
@@ -48,7 +50,9 @@ if (path.resolve(wout) !== path.resolve(pics)) {
   if (have.length) fs.mkdirSync(wout, { recursive: true });
   for (const f of have) fs.copyFileSync(path.join(pics, f), path.join(wout, f));
 }
-const reg = { default: Worlds.default, worlds: Worlds.list.map((w) => ({ id: w.id, name: w.name, status: w.status, guess: w.guess, notes: w.notes, blurb: w.blurb, premise: w.premise, pic: have.includes(w.id + '.png'), sheet: have.includes(w.id + '-sheet.png') })) };
+const json = (f) => { try { return JSON.parse(fs.readFileSync(path.join(pics, f), 'utf8')); } catch (e) { return undefined; } };
+const facts = (id) => { const j = json(id + '.json'); return j && typeof j === 'object' ? { summit: j.summit, length: j.length, way: j.way } : undefined; };
+const reg = { default: Worlds.default, board: json('board.json'), worlds: Worlds.list.map((w) => ({ id: w.id, name: w.name, status: w.status, seed: w.seed, guess: w.guess, notes: w.notes, blurb: w.blurb, premise: w.premise, facts: facts(w.id), pic: have.includes(w.id + '.png'), sheet: have.includes(w.id + '-sheet.png') })) };
 const wpage = src('worlds_page.html').replace('/*__WORLDS__*/', () => JSON.stringify(reg).replace(/</g, '\\u003c'));
 fs.writeFileSync(path.join(outDir, 'worlds.html'), wpage);
 console.log(path.relative(__dirname, path.join(outDir, 'worlds.html')), (wpage.length / 1024).toFixed(1) + ' KiB', reg.worlds.length + ' worlds');
