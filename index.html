@@ -2883,7 +2883,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     *warm(x0, z0, x1, z1) {
       const m = 26, si0 = Math.floor((x0 - m) / SITE), si1 = Math.floor((x1 + m) / SITE), sj0 = Math.floor((z0 - m) / SITE), sj1 = Math.floor((z1 + m) / SITE);
       // (first what the land lays out over the ground all of those look at: the Fells' crossings)
-      if (this.T.warmLand) yield* this.T.warmLand(x0 - m - 7 * SITE, z0 - m - 7 * SITE, x1 + m + 7 * SITE, z1 + m + 7 * SITE);
+      if (this.T.warmCrossings) yield* this.T.warmCrossings(x0 - m - 7 * SITE, z0 - m - 7 * SITE, x1 + m + 7 * SITE, z1 + m + 7 * SITE);
       for (let si = si0 - 1; si <= si1 + 1; si++) for (let sj = sj0 - 1; sj <= sj1 + 1; sj++) if (!this.has('ledges', si, sj)) { yield* this.ledgeWarm(si, sj); yield; }
       if (this.T.courses) for (let si = si0 - 2; si <= si1 + 2; si++) for (let sj = sj0 - 2; sj <= sj1 + 2; sj++) yield* this.warmCourse(si, sj);
       for (let si = si0; si <= si1; si++) for (let sj = sj0; sj <= sj1; sj++) if (!this.has('sites', si, sj)) { if (this.ready) yield* this.ready(si, sj); this.site(si, sj); yield; }
@@ -15327,7 +15327,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // the highest the land of a stretch (fell_land.js) stands over a rectangle, where there is one: a cut clears it too
     landHi(s0, s1, t0, t1) {
       let hi = -1e9;
-      if (this.T.land) for (let s = s0 + XZ / 2; s < s1; s += XZ) for (let t = t0 + XZ / 2; t < t1; t += XZ) { const [x, z] = this.at(s, t); hi = Math.max(hi, this.T.height(x, z)); }
+      if (this.T.fellLand) for (let s = s0 + XZ / 2; s < s1; s += XZ) for (let t = t0 + XZ / 2; t < t1; t += XZ) { const [x, z] = this.at(s, t); hi = Math.max(hi, this.T.height(x, z)); }
       return hi;
     }
     level(s0, s1, t0, t1, h) { this.raise(s0, s1, t0, t1, h); this.cut(s0, s1, t0, t1, h); }
@@ -15565,7 +15565,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const T = this.T, LAID = PA.Terrain.LAID;
       for (let x = b.x0; x <= b.x1 + 0.9; x += 1) for (let z = b.z0; z <= b.z1 + 0.9; z += 1) {
         const px = Math.min(x, b.x1), pz = Math.min(z, b.z1);
-        if (T.fieldHere(px, pz) && T.heightG(px, pz)[LAID] === 1) return true;
+        if (T.fieldHere && T.fieldHere(px, pz) && T.heightG(px, pz)[LAID] === 1) return true;
       }
       return false;
     },
@@ -15599,7 +15599,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const bl = L.wob(0, 3, 2.5), br = L.wob(0, 3, 2.5), sl = (m, d) => (d > 0 ? snap(bl(m)) : 0), sr = (m, d) => (d > 0 ? snap(br(m)) : 0);
       L.each(-back, 0, (a, b, m) => { const d = Math.max(0, -m - 4.5), t0 = -half + sl(m, d), t1 = half - sr(m, d); L.cut(a, b, t0, t1, qz(rim + 0.5 * d)); L.raise(a, b, t0, t1, qu(rim - d)); });
       // (and the stairs on, on the Fells, filled where the land has sunk the ground under them)
-      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3), y = qz(rim + 0.25 + 0.75 * d); L.cut(a, b, -half + sl(m, d), half - sr(m, d), y); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); else if (L.T.land) L.raise(a, b, -half + sl(m, d), half - sr(m, d), y); });
+      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3), y = qz(rim + 0.25 + 0.75 * d); L.cut(a, b, -half + sl(m, d), half - sr(m, d), y); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); else if (L.T.ownRock) L.raise(a, b, -half + sl(m, d), half - sr(m, d), y); });
       // the slot: about four metres down, a way up out of it at the end away from the walls. Away from where a body
       // runs along a wall and leaps, its edges are worn back unevenly; rubble lies on its floor.
       // The way out is a path worn up a bank of broken rock that closes the slot's end.
@@ -15750,7 +15750,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (the gully's sides worn back unevenly)
       const eL = L.wob(0, 1.25, 2.5), eR = L.wob(0, 1.25, 2.5), wl = (m) => -half - 0.5 - snap(eL(m)), wr = (m) => half + 0.5 + snap(eR(m));
       // (on the Fells levelled, not only cut: where the land of a stretch has sunk the ground under the lane, it is filled)
-      L.each(0, end, (a, b, m) => (L.T.land ? L.level : L.cut).call(L, a, b, wl(m), wr(m), laneAt(a)));
+      L.each(0, end, (a, b, m) => (L.T.ownRock ? L.level : L.cut).call(L, a, b, wl(m), wr(m), laneAt(a)));
       let slabbed = false;
       for (const it of row) {
         if (it.wall) {
@@ -16442,6 +16442,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
   // where on the mountain each stretch lies: by height (as a share of the summit's), and for two tiers, by flank
   const TIERS = [[0, 'cistern'], [0.13, 'galleries', 'aviary'], [0.33, 'foundry', 'choir'], [0.55, 'glass'], [0.76, 'crown']];
+  // the stretches in the order a world's palette lists them, and the shader knows them (rock.js paPal)
+  const ORDER = ['cistern', 'galleries', 'aviary', 'foundry', 'choir', 'glass', 'crown', 'summit'];
+  // a tier's second stretch is on the far side of the island from the start: past FAR_SIDE (the sine of the bearing
+  // from the summit, from the start's)
+  const FAR_SIDE = 0.25;
 
   // How the cliffs of each stretch are shaped. Every top is level for a way back from its lip, and what changes from
   // stretch to stretch is how far:
@@ -16592,7 +16597,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // laid out, are found again from the columns: so they are the same whoever lays it out, and however: heightX's tape)
       this._paged = true; this._blkC = null;
       // (and so is whatever else a kind of mountain kept, worked out from ground asked for at points of its own)
-      if (this.paged) this.paged();
+      if (this.forgetLaidOut) this.forgetLaidOut();
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -17055,10 +17060,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const f = y / this.top;
       let tier = TIERS[0];
       for (const t of TIERS) if (f >= t[0]) tier = t;
-      if (tier.length < 3) return tier[1];
-      const a = Math.atan2(z - S.z, x - S.x) - this.start.a;
-      return Math.sin(a) > 0.25 ? tier[2] : tier[1];
+      return tier.length > 2 && this.farSide(x, z) ? tier[2] : tier[1];
     }
+    // whether (x, z) is on the far side of the island from the start (see FAR_SIDE)
+    farSide(x, z) { const S = this.summit; return Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > FAR_SIDE; }
 
     // ------------------------------------------------------------ far terrain (heights only, coarse)
     farGrid(step, half) {
@@ -17089,7 +17094,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // which of the world's stretches each column is painted as, one more than its place in the palette (0: by its height)
       const PZ = new Uint8Array(GG);
       // (what the land lays out over more than a tile, worked out first a piece at a time: the Fells' crossings)
-      if (this.warmLand) yield* this.warmLand(gx0, gz0, gx0 + GN * XZ, gz0 + GN * XZ);
+      if (this.warmCrossings) yield* this.warmCrossings(gx0, gz0, gx0 + GN * XZ, gz0 + GN * XZ);
       // where a world has risers that lean back as they rise (slab: TerrainD), how the nearest one does, per column
       const SLB = this.slabs ? new Float64Array(GG * 7) : null;
       // (a slice at most about 8 ms: high on a rescaled island each column costs more)
@@ -17901,7 +17906,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return d <= E[0] ? 1 : d >= E[1] ? 0 : (E[1] - d) / (E[1] - E[0]);
   };
   Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
-  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES, BLK, LAID, UDIR, BARE });
+  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, ORDER, FAR_SIDE, SHAPES, BLK, LAID, UDIR, BARE });
   PA.Terrain = Terrain;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
@@ -17919,13 +17924,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const { clamp, lerp, smoothstep } = PA;
   const Terrain = PA.Terrain, LAID = Terrain.LAID, UDIR = Terrain.UDIR, BARE = Terrain.BARE, BLK = Terrain.BLK;
   const PEAK = 115, RAD = 380;
-  // (the stretches in the order the shader knows them: rock.js ORDER)
-  const PAINT = { cistern: 0, galleries: 1, aviary: 2, foundry: 3, choir: 4, glass: 5, crown: 6, summit: 7 };
+  // (each stretch's place in the palette: Terrain.ORDER)
+  const PAINT = {};
+  Terrain.ORDER.forEach((id, i) => { PAINT[id] = i; });
   // The Terraces (the Causeway) are a field of basalt columns (the 'pillars' field: FellLand.columnOver) over clefts
-  // PDEEP deep: the lowest columns a kick up from a cleft, but not the bench. A strip PLIP wide is left whole at the top
-  // of each riser and PFOOT at the foot of the next; the clefts sink PSINK deeper before that, out of a kick's reach,
-  // so the way on is over the columns and not along the clefts. Nearer the risers than PNEAR (and PNEAR_FOOT) no column
-  // reaches. (All in metres along the bench.)
+  // PDEEP deep: the lowest columns a kick up from a cleft, but not the bench. The bench is left whole at the top of
+  // each riser and at the foot of the next, wherever the columns' middles lie within PLIP (PFOOT) and a little more
+  // (FellLand's CSTRIP) of it, with a cleft along it; the clefts sink PSINK deeper before the next riser, out of a
+  // kick's reach, so the way on is over the columns and not along the clefts. Nearer the risers than PNEAR (and
+  // PNEAR_FOOT) no column reaches. (All in metres along the bench.)
   const PDEEP = 3.25, PSINK = 1.5, PLIP = 3, PFOOT = 2.5, PNEAR = 1.5, PNEAR_FOOT = 1.2;
   // The Vents are cut by fissures along the benches, VDEEP deep and seven to nine metres wide (too wide to cross
   // but by running along a wall and leaping off it to another: the crossings, below), the first VLIP up from the lip
@@ -17939,21 +17946,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // (the fissures pinch to narrows only NW or more from the way up, so the ones it crosses keep their crossings)
   const NW = 40;
   const snapH = (v) => Math.round(v * 2) / 2, qy = (v) => Math.floor(v / Terrain.YL) * Terrain.YL;
-  // A waymark in the Terraces stands on a stack of its own, broader than the rest (MESA across, within a lumpy edge),
-  // with the columns round it cleft from it.
-  const MESA = 5.5, EDGE = 30;
+  // A waymark in the Terraces stands on a stack of its own, broader than the rest (MESA across, within a lumpy edge
+  // reaching MESA_REACH at most), with the columns round it cleft from it.
+  const MESA = 5.5, MESA_LUMP = 0.08, MESA_REACH = MESA * (1 + MESA_LUMP), EDGE = 30;
   // (the bench's distances (benchAt) are measured on a grid BG apart, in BS steps each way)
   const BG = 3, BS = 8;
 
   // the stretches' cliffs are the mountain's, with smoother ground: wider level tops, the benches ramps (no terraces,
   // columns or jointed blocks), and fewer gullies, bumps, crevasses and boulders. The risers themselves are no kinder:
   // every one leans out, most of them further than the mountain's.
-  // And each stretch's faces are cut as its rock breaks. (ROCKS touches only the faces, never the ground, so the
-  // waymarks don't move.)
+  // And each stretch's faces are cut as its rock breaks. ROCKS may set only what the tile reads to cut a face (lean,
+  // rough, flute) and to roughen the voxels (bump): never what heightC lays the ground by, so the waymarks don't move.
   const ROCKS = {
     cistern: { rough: 1.15 }, galleries: { flute: 1.0, rough: 0.45 }, aviary: { rough: 0.7, bump: 0.5 }, foundry: { flute: 0.8, rough: 0.55 },
     choir: { flute: 0.35, rough: 0.9 }, glass: { rough: 0.3, lean: 0.75 }, crown: { rough: 1.25 },
   };
+  for (const k in ROCKS) for (const q in ROCKS[k]) if (!['lean', 'rough', 'flute', 'bump'].includes(q)) throw new Error('ROCKS.' + k + '.' + q + ' would move the ground');
   // (PLAIN_SHAPE_V: the same without each stretch's own rock, the Haar's)
   const SHAPE_V = {}, PLAIN_SHAPE_V = {};
   for (const k in Terrain.SHAPES) {
@@ -18019,13 +18027,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     placeAt(x, y, z) { const id = this.stretchAt(x, y, z); return this.names[id] || id; }
     stretchAt(x, y, z) {
       if (!this.zoneBand || !this.summit) return super.placeAt(x, y, z);
-      return this.stretchOf(x, z, this.bandAt(x, z), y);
+      return this.stretchOf(x, y, z, this.bandAt(x, z));
     }
-    // (the same where the band coordinate U is known)
-    stretchOf(x, z, U, y) {
-      const S = this.summit;
+    // (the same where the band coordinate U is known: by this world's tiers)
+    stretchOf(x, y, z, U) {
+      const S = this.summit, TIERS = this.constructor.TIERS;
       if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
-      const tier = Terrain.TIERS[Math.min(this.tierOf(U), Terrain.TIERS.length - 1)];
+      const tier = TIERS[Math.min(this.tierOf(U), TIERS.length - 1)];
       return tier.length > 2 && this.farSide(x, z) ? tier[2] : tier[1];
     }
     // which stretch's cliff the band coordinate U is above: 0 the shore, 1 above the first cliff, ...
@@ -18035,9 +18043,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return k;
     }
     // which stretch the rock at (x, z) is painted as: its place in the palette (by its band, as its name and its land are)
-    paintAt(x, z, o) { return PAINT[this.stretchOf(x, z, o[4], o[0])]; }
-    // whether (x, z) is on the far side of the island from the fields (the Aviary's and the Choir's)
-    farSide(x, z) { const S = this.summit; return Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > 0.25; }
+    paintAt(x, z, o) { return PAINT[this.stretchOf(x, o[0], z, o[4])]; }
 
     // The climb starts on the beach, below the first cliff: where a bench comes down to the sea under it, the
     // mountain's way (the first ground three metres up) would set the start on the cliff's top. Nor is there a riser
@@ -18068,7 +18074,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       super.findStart(r);
       this.layFields();
     }
-    layFields() { this.fields = true; this.land = new PA.FellLand(this); }
+    // (the fields, and the land of the other stretches where this world has its own rock)
+    layFields() { this.fields = true; if (this.ownRock) this.fellLand = new PA.FellLand(this); }
 
     // The waymarks, as on the mountain, but in the Vents only where no fissure is within three metres (a tree and the
     // camp at its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
@@ -18082,8 +18089,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (this.marks.length > best.length) best = this.marks;
       }
       this.marks = best;
-      // (the crossings and the land are laid once the marks are set, kept clear of them)
-      this.marksSet = !!this.fields;
+      // The crossings, the narrows and the land are laid round the marks, so only once they are final: and before the
+      // first call to route(), which keeps the way it first finds.
+      this.fieldsReady = !!this.fields;
       const g = new Float64Array(this._g.length);
       this.mesas = [];
       for (const m of this.marks) {
@@ -18091,10 +18099,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.mesas.push({ x: m.x, z: m.z, top: Math.floor(g[0] / Terrain.YL) * Terrain.YL, ph: (m.n * 2.3) % 6.28, bare: 0 });
       }
       for (const m of this.marks) m.y = this.height(m.x, m.z);
-      if (this.land) this.land.on = true;
     }
     // (what was worked out from ground asked for at points of its own while the island was laid out is let go)
-    paged() { this._bn = null; if (this.land) this.land.forget(); }
+    forgetLaidOut() { this._bn = null; if (this.fellLand) this.fellLand.forget(); }
     // Below the Glass, each mark stands well inside the fields' side of the mountain (EDGE metres from where it gives
     // way to the Aviary's and the Choir's), so the way up keeps to the Terraces and the Vents and can't skirt them.
     markFits(x, z) {
@@ -18111,7 +18118,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     mesaOver(x, z) {
       for (const M of this.mesas || []) {
         const dx = x - M.x, dz = z - M.z;
-        if (Math.hypot(dx, dz) < MESA * (1 + 0.08 * Math.sin(3 * Math.atan2(dz, dx) + M.ph))) return M;
+        if (Math.hypot(dx, dz) < MESA * (1 + MESA_LUMP * Math.sin(3 * Math.atan2(dz, dx) + M.ph))) return M;
       }
       return null;
     }
@@ -18123,16 +18130,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const L = Math.hypot(dx, dz) || 1, mx = px + dx / 2, mz = pz + dz / 2, at = (s) => this.fieldSide(mx - (dz / L) * s * 40, mz + (dx / L) * s * 40);
       return at(side) < EDGE && at(-side) > at(side) ? -side : side;
     }
-    // how far (x, z) is inside the fields' side (sin of its bearing from the start's ≤ ¼; see placeAt), in metres
+    // how far (x, z) is inside the fields' side (not the far side: Terrain.farSide), in metres
     // from the nearer of the two lines out from the summit where that side ends; less than 0 outside it
     fieldSide(x, z) {
       const S = this.summit, r = Math.hypot(x - S.x, z - S.z), a = Math.atan2(z - S.z, x - S.x) - this.start.a;
       let d = Infinity;
-      for (const e of [Math.asin(0.25), Math.PI - Math.asin(0.25)]) {
+      for (const e of [Math.asin(Terrain.FAR_SIDE), Math.PI - Math.asin(Terrain.FAR_SIDE)]) {
         const D = Math.atan2(Math.sin(a - e), Math.cos(a - e));
         d = Math.min(d, Math.abs(D) < Math.PI / 2 ? r * Math.abs(Math.sin(D)) : r);
       }
-      return Math.sin(a) > 0.25 ? -d : d;
+      return this.farSide(x, z) ? -d : d;
     }
 
     // the band coordinate at (x, z) (which the fields leave as it is: so worked out without them)
@@ -18154,9 +18161,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     heightG(x, z, out) {
       if (this._inBlk) return super.heightG(x, z, out);
       out = this.fieldG(x, z, out);
-      // (a crossing worked out for the first time asks for the ground elsewhere: _fk is this point's again after)
-      if (this._fk === 'vents' && this.marksSet) { const fk = this._fk; this.fins(x, z, out); this._fk = fk; }
-      else if (!this._fk && this.land) this.land.lay(x, z, out);
+      // (_fk: which field this point is in, for whoever reads it after; a crossing worked out for the first time asks
+      // for the ground elsewhere, so it is put back)
+      const fk = this._fk;
+      if (fk === 'vents' && this.fieldsReady) { this.fins(x, z, out); this._fk = fk; }
+      else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
       return out;
     }
     // (the same without the Vents' fins; _fk: the field it is in)
@@ -18170,7 +18179,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (kind === 'pillars') {
         const d = this.benchAt(x, z, out), dA = d[1];
         if (d[0] < PNEAR || dA < PNEAR_FOOT) return out;
-        const P = this.mesaOver(x, z) || this.land.columnOver(x, z);
+        const P = this.mesaOver(x, z) || this.fellLand.columnOver(x, z);
         if (P && P.strip) return out;
         if (P) { out[0] = P.top; out[1] = out[2] = 0; out[BARE] = P.bare; }
         // (a cleft's floor is under the boulders strewn on the bench: one lying in it would raise it within a kick of
@@ -18440,10 +18449,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (the crossings the ground in a rectangle could be laid by, worked out one at a time ahead of it, yielding after
     // each: first those of the cells round it whose crossings could reach it (see fins), with the cells those look at
     // to be kept (see crossing), and those the cells they look at look at, a few times over; then which are kept)
-    *warmLand(x0, z0, x1, z1) {
-      if (!this.marksSet) return;
+    *warmCrossings(x0, z0, x1, z1) {
+      if (!this.fieldsReady) return;
       const i0 = Math.floor(x0 / XG) - 2, i1 = Math.floor(x1 / XG) + 2, j0 = Math.floor(z0 / XG) - 2, j1 = Math.floor(z1 / XG) + 2;
-      const raw = this._xr || (this._xr = new Map()), kept = this._xc || (this._xc = new Map()), key = (i, j) => (i + 32768) * 65536 + (j + 32768);
+      const raw = this._xr || (this._xr = new Map()), kept = this._xc || (this._xc = new Map()), key = PA.cellKey;
       for (let j = j0 - 8; j <= j1 + 8; j++) for (let i = i0 - 8; i <= i1 + 8; i++) if (!raw.has(key(i, j))) { this.crossingRaw(i, j); yield; }
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (!kept.has(key(i, j))) { this.crossing(i, j); yield; }
     }
@@ -18459,7 +18468,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // where to say how the crossings in a rectangle are crossed: on the run up beside the first fin
     hintsIn(x0, z0, x1, z1) {
-      if (!this.marksSet) return [];
+      if (!this.fieldsReady) return [];
       return this.crossingsIn(x0 - 12, z0 - 12, x1 + 12, z1 + 12).map((C) => {
         const q = C.qN - 3.5, p = C.pA + FD / 2;
         return { x: C.ax ? p * C.sg : q * C.sa, z: C.ax ? q * C.sa : p * C.sg, y: C.rim + 1, r: 3.5, id: 'walljump' };
@@ -18470,7 +18479,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // way up, it pinches in to a narrows two to three metres across, a running jump or a jump to catch the far lip)
     ventWidth(x, z) {
       const M = this.M, w = 8 + M.n2(x / 37 + 5.1, z / 37 - 2.3), q = M.n2(x / 19 - 8.3, z / 19 + 4.6);
-      if (q <= 0.62 || !this.marksSet) return w;
+      if (q <= 0.62 || !this.fieldsReady) return w;
       const k = smoothstep(0.62, 0.72, q) * smoothstep(NW, NW + 10, this.offRoute(x, z));
       return k > 0 ? lerp(w, 2.5 + 0.5 * M.n2(x / 7 + 1.7, z / 7 - 3.1), k) : w;
     }
@@ -18522,20 +18531,26 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // are great trees.
   TerrainC.prototype.wild = true;
   TerrainC.prototype.markKinds = ['tree'];
-  // the Fells' stretches go by their own names and are painted with their own rock (places.js: FELL)
+  // the Fells' stretches go by their own names and have their own rock: each painted as its rock (places.js: FELL),
+  // its faces cut as its rock breaks, and its own land on its benches (fell_land.js). (TerrainD, the Haar, opts out
+  // of all of it: see the end of terrain_d.js.)
+  TerrainC.prototype.ownRock = true;
   TerrainC.prototype.names = PA.FELL;
-  TerrainC.prototype.palette = Object.values(PA.FELL);
+  TerrainC.prototype.palette = Terrain.ORDER.map((id) => PA.FELL[id]);
   TerrainC.prototype.summitPlace = PA.FELL.summit;
-  // (GEN_VERSION: which version of the Fells' generator this is; a run kept from another is not taken up again)
-  Object.assign(TerrainC, { GEN_VERSION: 1, PLAIN_SHAPE_V, PLIP, PFOOT, MESA, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
+  // (GEN_VERSION: which version of the Fells' generator this is; a run kept from another is not taken up again. The
+  // Haar has its own, TerrainD.GEN_VERSION: a change here that reaches the Haar too bumps both)
+  Object.assign(TerrainC, { GEN_VERSION: 2, PLAIN_SHAPE_V, PLIP, PFOOT, MESA_REACH, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
 
   PA.TerrainC = TerrainC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // fell_land.js — the Fells' land: on each stretch's benches, the ground its own rock makes. TerrainC lays it over the
-// bench: the Causeway's basalt columns (columnOver, in its field) and, once the waymarks are set, the land of every other
-// stretch (lay). What it raises or cuts is laid exactly (out[LAID] 1), so a body reads its tops and gaps as any other.
-// Pure.
+// bench (T.fellLand): the Causeway's basalt columns (columnOver, in its field) and, once the fields are ready, the land of
+// every other stretch (lay). What it raises or cuts is laid exactly (out[LAID] 1), so a body reads its tops and gaps as
+// any other. Pure.
+// (Scratch: several methods return an array of their own (pastRisers, acrossStrike, near, jointsAt) that the next
+// call overwrites: read it before calling again. What `cached` keeps is safe to hold.)
 (function (root) {
   'use strict';
   const PA = root.PA;
@@ -18547,10 +18562,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const LAND = { cistern: 'skerries', aviary: 'tors', choir: 'clints', glass: 'slabs', crown: 'blocks' };
   // the room it leaves at a riser: past the lip of the one below, and before the foot of the one above
   const FL = 3.5, FF = 3.25;
-  // pieces at most one to a cell of a grid S apart: those of a site, on their own land; loose blocks, anywhere asked
-  const SITE = { tor: { S: 22, land: 'tors', make: 'makeTor' }, shake: { S: 26, land: 'clints', make: 'makeShake' }, ice: { S: 16, land: 'slabs', make: 'makeIce' }, castle: { S: 38, land: 'blocks', make: 'makeCastle' } };
-  const LOOSE = { clit: { S: 3.2, make: 'makeClit' }, block: { S: 2.3, make: 'makeBlock' } };
-  const SALT = { tor: 0x7a1, clit: 0x7b2, shake: 0x7c3, ice: 0x7d4, block: 0x7e5, castle: 0x7f6, col: 0x9111, bed: 0x5e7, strip: 0xc1a, cluster: 0x31, cleft: 0x9e };
+  // Pieces at most one to a cell of a grid S apart, each grid with its own salt. A site's piece stands in the middle of
+  // its cell on its own land, made by make(cx, cz, g, u); a loose block anywhere asked, made by make(i, j, u).
+  const SITE = { tor: { S: 22, land: 'tors', make: 'makeTor', salt: 0x7a1 }, shake: { S: 26, land: 'clints', make: 'makeShake', salt: 0x7c3 }, ice: { S: 16, land: 'slabs', make: 'makeIce', salt: 0x7d4 }, castle: { S: 38, land: 'blocks', make: 'makeCastle', salt: 0x7f6 } };
+  const LOOSE = { clit: { S: 3.2, make: 'makeClit', salt: 0x7b2 }, block: { S: 2.3, make: 'makeBlock', salt: 0x7e5 } };
+  // (and the salts of what is not on such a grid)
+  const SALT = { col: 0x9111, bed: 0x5e7, strip: 0xc1a, cluster: 0x31, cleft: 0x9e };
+  const GRID = Object.assign({ col: { salt: SALT.col } }, SITE, LOOSE);
   // slate beds stood on end, one to every RIB metres across the strike
   const RIB = 3.6;
   // limestone joints: master joints JU apart; a grike's half width when shut, a foot wide, or two
@@ -18558,23 +18576,21 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // the Causeway's columns: cells of a jittered hex grid CC apart; clefts CGAP wide between clusters; columns within
   // CSTRIP of the strips left whole at the risers are of the strips; a cluster's step and a column's own (CO, CSTEP)
   const CC = 3, CGAP = [1.25, 1.85], CSTRIP = 2.5, CO = [-0.75, -0.5, -0.25, 0, 0, 0.25, 0.5, 0.75], CSTEP = [-0.25, 0, 0, 0.25];
-  const STRIP = { strip: true };
 
   class FellLand {
     constructor(T) {
       this.T = T; this.seed = T.seed; this.N = T.N; this.M = T.M;
-      // (on once the waymarks are set: the land keeps clear of them)
-      this.on = false;
       const r = new PA.RNG(PA.hashInt(T.seed, 0xf0a));
       this.strike = r.range(0, Math.PI); this.joint = r.range(0, Math.PI);
-      this.kept = {}; this.nearby = {}; this.pair = [0, 0]; this.cand = []; this.dist = []; this.joints = {};
-      this.g = new Float64Array(T._g.length); this.g2 = new Float64Array(T._g.length);
-      // (a site's piece stands somewhere in the middle of its cell, and only on its own land)
+      this.kept = {}; this.nearby = {}; this.pair = [0, 0]; this.strikeAt = [0, 0]; this.cand = []; this.dist = []; this.joints = {};
+      // (scratch ground: one for whoever asks plain(), one for fit()'s look round a piece, one for each piece being made)
+      const G = () => new Float64Array(T._g.length);
+      this.g = G(); this.gFit = G(); this.gSite = G(); this.gCol = G();
       this.onSite = {};
       for (const name in SITE) {
         const P = SITE[name];
         this.onSite[name] = (i, j, u) => {
-          const cx = (i + 0.3 + 0.4 * u(1)) * P.S, cz = (j + 0.3 + 0.4 * u(2)) * P.S, g = this.plain(cx, cz);
+          const cx = (i + 0.3 + 0.4 * u(1)) * P.S, cz = (j + 0.3 + 0.4 * u(2)) * P.S, g = this.plain(cx, cz, this.gSite);
           return this.kindAt(cx, cz, g) === P.land ? this[P.make](cx, cz, g, u) : null;
         };
       }
@@ -18582,7 +18598,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // ------------------------------------------------------------ laying it
     lay(x, z, o) {
-      const kind = this.on && LAND[this.T.stretchOf(x, z, o[4], o[0])];
+      const kind = this.kindAt(x, z, o);
       if (!kind) return o;
       const h = o[0];
       o[BARE] = -1;
@@ -18594,13 +18610,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return o;
     }
     // which land (x, z) has (o: heightG there), or undefined
-    kindAt(x, z, o) { return LAND[this.T.stretchOf(x, z, o[4], o[0])]; }
-    // the ground at (x, z) without the land or the fields
-    plain(x, z, out) { return Terrain.prototype.heightG.call(this.T, x, z, out || this.g); }
+    kindAt(x, z, o) { return LAND[this.T.stretchOf(x, o[0], z, o[4])]; }
+    // the ground at (x, z) without the land or the fields (but with the boulders, whoever is asking)
+    plain(x, z, out) {
+      const T = this.T, was = T._inBlk;
+      T._inBlk = false;
+      const o = Terrain.prototype.heightG.call(T, x, z, out || this.g);
+      T._inBlk = was;
+      return o;
+    }
 
     // ------------------------------------------------------------ the room it leaves
     // how far (x, z) (o: heightG there) is past the room left at the risers: [above the lip, below the foot]. Measured
-    // by the band, as a body would walk it only roughly, but near enough for room. (Kept; Infinity off the risers.)
+    // by the band, as a body would walk it only roughly, but near enough for room. (Scratch; Infinity off the risers.)
     pastRisers(o) {
       const r = this.pair;
       if (o[5] <= 2.5) { r[0] = r[1] = Infinity; return r; }
@@ -18626,7 +18648,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     fit(x, z, g, r) {
       let p = this.pastRisers(g), room = Math.min(p[0], p[1]);
       for (let k = 0; k < 8; k++) {
-        p = this.pastRisers(this.plain(x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4), this.g2));
+        p = this.pastRisers(this.plain(x + r * Math.cos((k * Math.PI) / 4), z + r * Math.sin((k * Math.PI) / 4), this.gFit));
         room = Math.min(room, p[0] + r, p[1] + r);
       }
       const kind = this.kindAt(x, z, g), side = kind === 'tors' || kind === 'clints' ? -this.T.fieldSide(x, z) - 1 : Infinity;
@@ -18644,14 +18666,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const M = this.kept[name] || (this.kept[name] = new Map()), key = cellKey(i, j);
       let v = M.get(key);
       if (v === undefined) {
-        const h = PA.hashInt(PA.hashInt(i + 3571, j - 7919), this.seed + SALT[name]);
+        // (let go of when there are very many: what make makes depends on the seed and the ground alone)
+        if (M.size > 200000) M.clear();
+        const h = PA.hashInt(PA.hashInt(i + 3571, j - 7919), this.seed + GRID[name].salt);
         M.set(key, (v = make.call(this, i, j, (n) => hash01(h, n)) || null));
       }
       return v;
     }
     // the piece of the cell (i, j) of the grid name, or null
     piece(name, i, j) { return this.cached(name, i, j, LOOSE[name] ? this[LOOSE[name].make] : this.onSite[name]); }
-    // the pieces of the grid name in the cells round (x, z) (kept: used before asking again)
+    // the pieces of the grid name in the cells round (x, z) (scratch)
     near(name, x, z) {
       const S = (SITE[name] || LOOSE[name]).S, i0 = Math.floor(x / S), j0 = Math.floor(z / S), out = this.nearby[name] || (this.nearby[name] = []);
       out.length = 0;
@@ -18659,9 +18683,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return out;
     }
 
-    // A block: a rounded box (superellipse of power p) ax by az across (half widths), turned (c, s), its top flat. The
-    // top of it at (x, z), shrunk by sz, rounded over at its edge where it is round; -Infinity off it.
-    blockTop(B, x, z, sz) {
+    // A loose piece: a rounded box (superellipse of power p) ax by az across (half widths), turned (c, s), its top flat.
+    // The top of it at (x, z), shrunk by sz, rounded over at its edge where it is round; -Infinity off it.
+    pieceTop(B, x, z, sz) {
       const dx = x - B.x, dz = z - B.z, e = Math.pow(Math.abs(dx * B.c + dz * B.s) / (B.ax * sz), B.p) + Math.pow(Math.abs(-dx * B.s + dz * B.c) / (B.az * sz), B.p);
       return e > 1 ? -Infinity : e > 0.55 && B.p < 4 ? B.top - 0.25 : B.top;
     }
@@ -18669,7 +18693,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // the highest of the loose blocks name at (x, z) that are there as dens (0..1) asks, or the ground h
     loose(name, x, z, h, dens) {
       let y = h;
-      for (const B of this.near(name, x, z)) if (B.k <= dens) y = Math.max(y, this.blockTop(B, x, z, 1));
+      for (const B of this.near(name, x, z)) if (B.k <= dens) y = Math.max(y, this.pieceTop(B, x, z, 1));
       return y;
     }
 
@@ -18720,9 +18744,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const H = I * this.ribHeight(bed, sk[1]) * (0.55 + (0.45 * (q - off)) / w);
       return H < 0.3 ? h : Math.max(h, qy(h + H + 0.125));
     }
-    // where (x, z) is across the strike (warped a little) and along it (kept)
+    // where (x, z) is across the strike (warped a little) and along it (scratch)
     acrossStrike(x, z) {
-      const th = this.strike + 0.7 * this.N.n2(x / 170 - 2.1, z / 170 + 3.9), c = Math.cos(th), s = Math.sin(th), r = this.pair;
+      const th = this.strike + 0.7 * this.N.n2(x / 170 - 2.1, z / 170 + 3.9), c = Math.cos(th), s = Math.sin(th), r = this.strikeAt;
       r[0] = x * c + z * s + 4 * this.M.n2(x / 50 + 1.1, z / 50 - 7.7); r[1] = -x * s + z * c;
       return r;
     }
@@ -18787,7 +18811,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (R < (pot ? 1.6 : 2.2)) return null;
       return pot ? { x: cx, z: cz, R, pot, floor: qy(g[0]) - 2 } : { x: cx, z: cz, R, dep: R * (0.25 + 0.15 * u(6)) };
     }
-    // Which clint (x, z) is on, and whether it is in a grike instead (kept). The master joints run one way, JU apart;
+    // Which clint (x, z) is on, and whether it is in a grike instead (scratch). The master joints run one way, JU apart;
     // cross joints cut each strip between them at spacings of their own; each joint, in lengths of six metres, is shut,
     // a foot wide or two (more often shut where the pavement is big).
     jointsAt(x, z) {
@@ -18819,7 +18843,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     slabs(x, z, o, room) {
       let y = o[0], rock = 1;
       for (const F of this.near('ice', x, z)) {
-        const v = F.kind === 'erratic' ? this.blockTop(F, x, z, 1) : F.kind === 'mound' ? this.moundTop(F, x, z, o[0], room) : this.whalebackTop(F, x, z, o[0], room);
+        const v = F.kind === 'erratic' ? this.pieceTop(F, x, z, 1) : F.kind === 'mound' ? this.moundTop(F, x, z, o[0], room) : this.whalebackTop(F, x, z, o[0], room);
         if (v > y) { y = v; rock = F.kind === 'mound' ? 0 : F.kind === 'whaleback' ? 0.85 : 1; }
       }
       o[BARE] = rock;
@@ -18868,7 +18892,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (I < 0.15) return y;
       const steep = smoothstep(0.3, 0.6, Math.hypot(o[1], o[2])), sz = 1 - 0.4 * steep, dens = (0.3 + 0.6 * I) * (1 - 0.5 * steep);
       let best = -Infinity;
-      for (const B of this.near('block', x, z)) if (B.k <= dens) best = Math.max(best, this.blockTop(B, x, z, sz) - (1 - sz) * 0.5);
+      for (const B of this.near('block', x, z)) if (B.k <= dens) best = Math.max(best, this.pieceTop(B, x, z, sz) - (1 - sz) * 0.5);
       if (best > -Infinity) return Math.max(y, best);
       if (I <= 0.35 || y > o[0]) return y;
       o[BARE] = 0.3;
@@ -18886,8 +18910,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
 
     // ------------------------------------------------------------ the Causeway's columns
-    // The column (x, z) is on, STRIP (the bench as it lies), or null in a cleft: the nearest column, cleft from any
-    // neighbour of another cluster within half the cleft's width of the joint between them.
+    // The column (x, z) is on ({ top, bare }; { strip: true } where the bench is left as it lies; a waymark's mesa where
+    // it is of the mesa's cluster), or null in a cleft: the nearest column, cleft from any neighbour of another cluster
+    // within half the cleft's width of the joint between them.
     columnOver(x, z) {
       const row = CC * 0.866, j0 = Math.round(z / row), C = this.cand, D = this.dist;
       let n = 0, A = null, dA = Infinity;
@@ -18901,21 +18926,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
       const a = this.clusterOf(A);
       for (let k = 0; k < n; k++) if (C[k] !== A && this.clusterOf(C[k]) !== a && (D[k] - dA) / (2 * Math.hypot(C[k].x - A.x, C[k].z - A.z)) < this.cleftWidth(A, C[k]) / 2) return null;
-      if (A.strip) return STRIP;
-      return a === A.id ? A : { top: this.T.mesas[-2 - a].top, bare: 0 };
+      return a === A.id ? A : this.T.mesas[-2 - a];
     }
     // (a column by a waymark's mesa is of the mesa: worked out here, not kept with the column, since the mesas are
     // laid after the columns are first looked at)
     clusterOf(P) {
       const ms = this.T.mesas;
-      if (ms && !P.strip) for (let k = 0; k < ms.length; k++) if (Math.hypot(P.x - ms[k].x, P.z - ms[k].z) < TC.MESA * 1.08 + 1.2) return -2 - k;
+      if (ms && !P.strip) for (let k = 0; k < ms.length; k++) if (Math.hypot(P.x - ms[k].x, P.z - ms[k].z) < TC.MESA_REACH + 1.2) return -2 - k;
       return P.id;
     }
-    cleftWidth(A, B) { return CGAP[0] + (CGAP[1] - CGAP[0]) * hash01(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), SALT.cleft); }
+    cleftWidth(A, B) { return CGAP[0] + (CGAP[1] - CGAP[0]) * hash01(PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), 1); }
     // the column of hexagon (i, j): where it stands (truer where the causeway is regular), its cluster and its top
     makeCol(i, j, u) {
       const bx = (i + (j & 1) * 0.5) * CC, bz = j * CC * 0.866, skew = (0.1 + 0.32 * this.patch(bx, bz, 55, 6.6, -0.4, 0.4)) * CC;
-      const x = bx + skew * (2 * u(1) - 1), z = bz + skew * (2 * u(2) - 1), T = this.T, g = T.bed(x, z, this.g);
+      const x = bx + skew * (2 * u(1) - 1), z = bz + skew * (2 * u(2) - 1), T = this.T, g = T.bed(x, z, this.gCol);
       const P = { x, z, key: cellKey(i, j), id: -1, strip: true, top: 0, bare: 1 };
       if (g[5] < 4 || T.fieldAt(x, z, g[4]) !== 'pillars') return P;
       const d = T.benchAt(x, z, g);
@@ -18944,7 +18968,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (what was kept from ground asked for at points of its own, while the island was being laid out, is let go)
     forget() { this.kept = {}; }
   }
-  Object.assign(FellLand, { FL, FF, LAND });
 
   PA.FellLand = FellLand;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -18967,6 +18990,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // the Haar's tiers (town, T1..T6) by the height they start at over SUMMIT, each with the Fells' stretch it is laid as;
   // every tier but the town's ends in a stretch cliff with its lip at the next tier's start (LIPS), the last at the summit
   const SUMMIT = 200, TIERS = [[0, 'cistern'], [0.17, 'galleries', 'aviary'], [0.31, 'foundry', 'choir'], [0.45, 'foundry', 'choir'], [0.59, 'glass'], [0.73, 'crown'], [0.87, 'crown']];
+  // (GEN_VERSION: which version of the Haar's generator this is; TerrainC.GEN_VERSION is the Fells'. A change to
+  // TerrainC that reaches the Haar too bumps both)
   const LIPS = [62, 90, 116, 146, 174, 200], GEN_VERSION = 18;
   const SECTORS = ['L', 'C', 'R'];
   // (how far across from the C sector's line the L and R sectors' run, in metres, per tier; the lift's knee and blend)
@@ -19084,14 +19109,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (iron && p === 'cistern') return this.harbour.F && this.harbour.F.s(x, z) > 14 ? h + 'town' : h + 'harbour';
       return iron && NAME[p] === 'h_hollows' ? h + 'hollows' : NAME[p] || p;
     }
-    // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
-    stretchAt(x, y, z) {
-      const S = this.summit;
-      if (!this.zoneBand || !S || !this.start) return super.stretchAt(x, y, z);
-      if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
-      const t = TIERS[Math.min(this.tierAt(x, z), TIERS.length - 1)];
-      return t.length > 2 && Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > 0.25 ? t[2] : t[1];
-    }
+    // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in (TerrainC.stretchAt, once
+    // the start is known)
+    stretchAt(x, y, z) { return this.start ? super.stretchAt(x, y, z) : Terrain.prototype.placeAt.call(this, x, y, z); }
     // which tier (x, z) is on: 0 the town, 1..6 T1..T6, 7 the summit's dome, by the stretch cliffs below it
     tierAt(x, z) { return this.tierOf(this.bandAt(x, z)); }
 
@@ -19216,9 +19236,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // (the Haar's start is out at sea, and its first cliff is climbed by the town's roofs: its risers stay as hard as the Fells' were)
   TerrainD.prototype.easyR = null;
   TerrainD.prototype.summitPlace = 'h_summit';
-  // (the Haar's cliffs are the Fells' without each stretch's own rock)
+  // The Haar opts out of the Fells' own rock (TerrainC.ownRock): its stretches by its own names (NAME), its cliffs the
+  // Fells' without each stretch's rock, its rock painted by height as the mountain's, and no land on its benches (it
+  // never lays the fields: see findStart). t_haar checks these.
+  TerrainD.prototype.ownRock = false;
+  TerrainD.prototype.names = NAME;
   TerrainD.prototype.shapeV = TerrainC.PLAIN_SHAPE_V;
-  // (and its rock painted by height, as the mountain's)
   TerrainD.prototype.paintAt = null;
   // (the waymarks are lit: towers with fires and gates hung with lamps, to be seen through the mist)
   TerrainD.prototype.markKinds = ['tower', 'stele', 'tower', 'arch', 'tree'];
@@ -19410,7 +19433,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   const K = { rock: 0, hold: 1, wood: 2, stone: 3, far: 4, glass: 5, rope: 6, plate: 7, iron: 8, brick: 9 };
   const ROCK = { slate: 0, sandstone: 1, limestone: 2, basalt: 3, granite: 4 };
   // the stretches, in the order the shader knows them (paPal)
-  const ORDER = ['cistern', 'galleries', 'aviary', 'foundry', 'choir', 'glass', 'crown', 'summit'];
+  const ORDER = PA.Terrain.ORDER;
 
   const NOISE = `
     float paHash(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
@@ -19899,15 +19922,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }`;
 
   // per stretch (look) the same material: the stretch is found from where each point is. U: the shared uniforms
-  function stoneMaterial(U) {
+  // (paint: the geometry says which stretch each vertex is painted as, aPaint; without it, by height. A define, not a
+  // missing attribute read as 0: a disabled attribute reads whatever value was last set at its index)
+  function stoneMaterial(U, paint) {
     THREE = root.THREE;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 });
-    m.defines = { PA_STONE: '' };
+    m.defines = paint ? { PA_STONE: '', PA_PAINT: '' } : { PA_STONE: '' };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; attribute float aPaint; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;' + DISP)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; vPaint = aPaint; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;\n#ifdef PA_PAINT\nattribute float aPaint;\n#endif\n' + DISP)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;\n#ifdef PA_PAINT\nvPaint = aPaint;\n#else\nvPaint = 0.0;\n#endif\n');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + STONE)
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -23275,7 +23300,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fells":{"url":"open-fells-800cafce12.bin","seed":1013}};
+globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fells":{"url":"open-fells-a93a0f46f6.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -25352,7 +25377,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
       // (worked out already where the tile was grown by a worker, stream.js)
       g.setAttribute('aBevel', new THREE.BufferAttribute(M.bevel || (yield* PA.Rock.bevelIt(M.pos, M.nrm, 0.1, 0.025)), 3));
       g.computeBoundingSphere();
-      const mat = PA.Rock.stoneMaterial(U), group = new THREE.Group();
+      const mat = PA.Rock.stoneMaterial(U, !!M.paint), group = new THREE.Group();
       const mesh = new THREE.Mesh(g, mat);
       mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);
@@ -27445,7 +27470,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
   function writeSave(o) { try { root.localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage is a convenience */ } }
   // the run under way, kept as it goes (null: none)
   // (a run made by an older version of its world's generator is not taken up again: its world would not be the same)
-  const genOf = (world) => (world === 'haar' ? PA.GEN_VERSION : PA.TerrainC.GEN_VERSION);
+  const genOf = (world) => (world === 'haar' ? PA.TerrainD : PA.TerrainC).GEN_VERSION;
   function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) && r.gen === genOf(r.world) ? r : null; } catch (e) { return null; } }
   function writeRun(o) { try { if (o) root.localStorage.setItem(RUN, JSON.stringify(o)); else root.localStorage.removeItem(RUN); } catch (e) { /* as above */ } }
   const fmtTime = (s) => { const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
