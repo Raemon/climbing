@@ -263,7 +263,7 @@
   // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
   {
   draft({
-    id: 'table', name: 'The Table', gen: 5, seed: 3, guess: 6,
+    id: 'table', name: 'The Table', gen: 6, seed: 3, guess: 6,
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
     premise: 'A shore platform cut by clefts, a black dyke along each; sea cliffs all round; then a broad limestone tableland cut by fissures, a dyke across each, to a blockfield and a tor in the middle.',
     notes: [
@@ -281,14 +281,14 @@
     tiers: [[0, 'cistern'], [0.028, 'cistern'], [0.077, 'galleries', 'aviary'], [0.38, 'choir', 'aviary'],
       [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
     W: {
-      peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
+      bluntTops: true, peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, 'vents', null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
-      tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 3.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0],
+      tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 4.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       // (the belts as a course in the move: the shore teaches; the first belt the same, longer; the second two runs in a row
       // over a pier; the third a run that ends in a catch; the fourth the long one over the deepest pit that does not kill)
       tbTaperBy: [0, 3.5, 0, 0, 0, 2.5, 0, 3, 0, 3, 0, 3, 0], tbTongueBy: [0, 1.5, 0, 0, 0, 1, 0, 0.75, 0, 1.5, 0, 0.5, 0],
-      tbPierBy: [0, 0, 0, 0, 0, 0, 0, [5.5, 2.25], 0, 0, 0, 0, 0], tbLandBy: [0, 0, 0, 0, 0, 0, 0, 0, 0, -2, 0, 0, 0], tbGapBy: [0, 8.25, 0, 0, 0, 8.25, 0, 8.25, 0, 8.25, 0, 8.25, 0],
+      tbPierBy: [0, 0, 0, 0, 0, 0, 0, [5.5, 2.25], 0, 0, 0, 0, 0], tbLandBy: [0, 0, 0, 0, 0, 2.5, 0, 0, 0, -2, 0, 0, 0], tbGapBy: [0, 8.25, 0, 0, 0, 8.25, 0, 8.25, 0, 8.25, 0, 8.25, 0],
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
       tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [5, 6], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }),

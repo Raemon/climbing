@@ -781,7 +781,7 @@ function draw(result, title) {
 
 const toJSON = (result) => JSON.stringify(result, (k, v) => (v === Infinity ? 'Infinity' : v), 1);
 
-module.exports = { analyse, draw, toJSON, KINDS, COLOUR, P };
+module.exports = { analyse, draw, toJSON, buildGrid, KINDS, COLOUR, P };
 
 if (require.main === module) {
   const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf('--' + n); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
