@@ -555,6 +555,11 @@
       // (W.dykeVein: a pale vein, of the rock named, along the foot of the wall on the shelf and on again on the landing: a
       // line for the eye to follow over the gap)
       if (C.single && this.W.dykeVein && out[BARE] === DYKE && p >= C.pA && p < C.pA + (this.W.dykeVeinWide || 0.5) && qn >= -WALL_BACK && q < C.qF + WALL_BACK && out[0] > C.floor + 1) out[BARE] = VEIN;
+      // (W.tbLandBy over nought, a landing raised above the shelf, the run ending in a catch: beside that landing the
+      // dyke's face stands half a metre back, at the landing's level. A body pulled up onto the landing is set down as near
+      // the wall as it ran, which is a hair nearer than it can stand, and could not take a step: so no wall there.)
+      const LB = (C.single && this.W.tbLandBy && this.W.tbLandBy[C.tier]) || 0;
+      if (LB > 0 && p < C.pA && p >= C.pA - 0.5 && q >= C.qF - ((this.W.tbTongueBy && this.W.tbTongueBy[C.tier]) || this.W.dykeTongue) - 0.5 && q < C.qF + WALL_BACK) { out[0] = C.land; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; return out; }
       const y = this.finAt(C, q, p);
       if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single || this.W.dykeFins) out[BARE] = DYKE; }
       return out;
