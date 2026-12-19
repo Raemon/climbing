@@ -3,7 +3,7 @@
 // class growing out of the rock by themselves; tiles that meet flush. The Region is the saved tiles of seed 1013
 // (test/fixtures); more seeds grow the island as it is now.
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 const fixtures = require('./fixtures/make');
 const N = +process.argv[2] || 1;

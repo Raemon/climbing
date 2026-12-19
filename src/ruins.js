@@ -885,13 +885,7 @@
     // more often near the way the marks set out, and each stretch of the mountain has its own.
     scene(si, sj, seed, out) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0x5ce)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
-      let near = 1e9;
-      const rt = T.route ? T.route() : [];
-      for (let i = 0; i + 1 < rt.length; i++) {
-        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-        const t = clamp(((cx - ax) * dx + (cz - az) * dz) / L2, 0, 1);
-        near = Math.min(near, Math.hypot(cx - ax - dx * t, cz - az - dz * t));
-      }
+      const near = T.route ? T.offRoute(cx, cz) : 1e9;
       if (!r.chance(near < 30 ? 0.6 : 0.25)) return;
       const place = T.stretchAt(cx, T.height(cx, cz), cz), W = T.wild ? WILD_SCENES : SCENES[place] || SCENES.cistern;
       const kind = r.weighted(Object.entries(W)), foot = RISER_SCENES.has(kind);

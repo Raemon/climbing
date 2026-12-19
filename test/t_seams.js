@@ -12,7 +12,7 @@
 // Default: three seeds, one in each era; FULL=1: ten.
 // usage: node test/t_seams.js [seeds]   FULL=1
 require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require('../src/' + f + '.js');
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d']) require('../src/' + f + '.js');
 const PA = globalThis.PA, XZ = 0.5, YL = 0.25, SITE = 24;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : process.env.FULL ? [2107666102, 1450175261, 1971249454, 218135269, 646398856, 562088394, 1001553405, 930131314, 659503094, 729032993] : [2107666102, 1971249454, 659503094];
 let fails = 0;

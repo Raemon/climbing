@@ -8,7 +8,7 @@
 // zones are given only cruxes their builders make, so each builds the verb it is given and forks differ in built verbs.
 // usage: node test/t_graph.js [seeds]    FULL=1 for 200 islands, 200 random islands and 1000 draws
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'haar_graph', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'haar_graph', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, HG = PA.HaarGraph, FULL = !!process.env.FULL;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : FULL ? Array.from({ length: 200 }, (_, i) => i + 1) : [1013, 2026, 7];
 const DRAWS = FULL ? 1000 : 80, rr = new PA.RNG(0x5eed5), RAND = Array.from({ length: FULL ? 200 : 4 }, () => (rr.next() * 0x7fffffff) | 0);

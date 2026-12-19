@@ -1129,6 +1129,8 @@
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(M.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aMisc', new THREE.BufferAttribute(misc, 4));
+      // (which stretch the rock is painted as, where the world says: paPal)
+      if (M.paint) g.setAttribute('aPaint', new THREE.BufferAttribute(M.paint, 1));
       yield;
       // the edges blunted, as far as the style asks (uBevel)
       // (worked out already where the tile was grown by a worker, stream.js)

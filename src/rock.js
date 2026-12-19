@@ -243,7 +243,7 @@
   // Every mark below is fixed to the world at its own size. One too small to see from here gives way to its own average
   // colour (paVis), so the rock keeps its colour and look as the climber comes nearer and only gains detail.
   const STONE = `
-    varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;
+    varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;
     uniform float uTime, uIce, uWet, uFacet, uHatch, uDetail;
     uniform vec3 uPWall[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
     uniform vec4 uPRock[8]; uniform vec4 uPCov[8]; uniform vec4 uPMore[8];
@@ -300,6 +300,8 @@
     // block's own draw, k: how far apart blocks can be told from here)
     PaPal paPal(vec3 p, float d, float k){
       PaPal o; o.wall = vec3(0.0); o.soil = vec3(0.0); o.grass = vec3(0.0); o.acc = vec3(0.0); o.flower = vec3(0.0); o.rock = vec4(0.0); o.cov = vec4(0.0); o.more = vec4(0.0);
+      // (where the world has said which stretch the rock is of (vPaint, one more than its place), that one)
+      if (vPaint > 0.5) { int i = int(vPaint - 0.5); PA_ADD(i, 1.0) return o; }
       float jit = (paN3(p * 0.035) - 0.5) * 10.0 + (paN3(p * 0.19 + 7.0) - 0.5) * 3.0;
       float tp = max(uPlace.w, 1.0), f = (p.y + jit) / tp, e = mix(2.0, 7.0, k) / tp;
       float t1 = paQ(smoothstep(uTiers.x - e, uTiers.x + e, f), d, k), t2 = paQ(smoothstep(uTiers.y - e, uTiers.y + e, f), d, k);
@@ -672,8 +674,8 @@
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN;' + DISP)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; attribute float aPaint; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;' + DISP)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; vPaint = aPaint; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + STONE)
         .replace('#include <color_fragment>', `#include <color_fragment>

@@ -38,6 +38,22 @@
     glass: { terraces: 2, adit: 2, blocks: 2 },
     crown: { terraces: 2, adit: 1, blocks: 3 },
   };
+  // (on the Fells, by place, what each stretch's rock makes: geos and sea caves on the shore, boulder stairs among the
+  // tors, caves in the limestone, steps the ice cut on the slabs, blocks on the blockfield)
+  const FELL_OPEN = {
+    f_skerries: { channel: 3, hurdles: 3, gallery: 2, culvert: 2 },
+    f_tors: { gallery: 3, hurdles: 2, channel: 2, culvert: 1 },
+    f_clints: { channel: 3, culvert: 3, gallery: 2, hurdles: 1 },
+    f_slabs: { gallery: 2, channel: 3, hurdles: 2, culvert: 1 },
+    f_blocks: { gallery: 3, hurdles: 2, channel: 2, culvert: 1 },
+  };
+  const FELL_FOOT = {
+    f_skerries: { terraces: 2, blocks: 2, adit: 2 },
+    f_tors: { blocks: 4, terraces: 1, adit: 1 },
+    f_clints: { adit: 4, terraces: 2, blocks: 1 },
+    f_slabs: { terraces: 3, blocks: 2, adit: 1 },
+    f_blocks: { blocks: 4, terraces: 2, adit: 1 },
+  };
   // (how far a course may reach past its own site: no further than halfway into the next, so that only those next to
   // each other can run into each other)
   const SPILL = 12;
@@ -52,8 +68,7 @@
       const [x, z] = this.at(s, t), k = (Math.round(x * 4) + 8192) * 16384 + Math.round(z * 4) + 8192;
       let h = this.memo.get(k);
       if (h === undefined) {
-        const T = this.T, was = T._inBlk;
-        T._inBlk = true; h = T.height(x, z); T._inBlk = was;
+        h = this.T.bed(x, z)[0];
         if (this.memo.size > 400000) this.memo.clear();
         this.memo.set(k, h);
       }
@@ -102,7 +117,13 @@
     }
     // rock filled up to h; the air above h cleared; both
     raise(s0, s1, t0, t1, h) { this.box(s0, s1, t0, t1, Math.min(this.span(s0, s1, t0, t1)[0], h) - 2, h, ROCK); }
-    cut(s0, s1, t0, t1, h) { this.box(s0, s1, t0, t1, h, Math.max(this.span(s0, s1, t0, t1)[1], h) + 5, AIR); }
+    cut(s0, s1, t0, t1, h) { this.box(s0, s1, t0, t1, h, Math.max(this.span(s0, s1, t0, t1)[1], this.landHi(s0, s1, t0, t1), h) + 5, AIR); }
+    // the highest the land of a stretch (fell_land.js) stands over a rectangle, where there is one: a cut clears it too
+    landHi(s0, s1, t0, t1) {
+      let hi = -1e9;
+      if (this.T.land) for (let s = s0 + XZ / 2; s < s1; s += XZ) for (let t = t0 + XZ / 2; t < t1; t += XZ) { const [x, z] = this.at(s, t); hi = Math.max(hi, this.T.height(x, z)); }
+      return hi;
+    }
     level(s0, s1, t0, t1, h) { this.raise(s0, s1, t0, t1, h); this.cut(s0, s1, t0, t1, h); }
     // whether a riser (or anything as sheer) runs through a rectangle: a step of more than two metres between any two
     // points of it a cell apart
@@ -199,16 +220,7 @@
     },
 
     // how far (x, z) is from the way the marks set out
-    offRoute(x, z) {
-      const rt = this.T.route ? this.T.route() : [];
-      let near = 1e9;
-      for (let i = 0; i + 1 < rt.length; i++) {
-        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-        const t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1);
-        near = Math.min(near, Math.hypot(x - ax - dx * t, z - az - dz * t));
-      }
-      return near;
-    },
+    offRoute(x, z) { return this.T.route ? this.T.offRoute(x, z) : 1e9; },
 
     // where the way the marks set out passes nearest the middle of a site, if it passes through it
     routeIn(si, sj) {
@@ -275,9 +287,9 @@
     course(si, sj, seed) { const it = this.courseG(si, sj, seed); for (;;) { const s = it.next(); if (s.done) return s.value; } },
     *courseG(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
-      const place = T.stretchAt(cx, T.height(cx, cz), cz);
+      const cy = T.height(cx, cz), place = T.stretchAt(cx, cy, cz), own = T.placeAt(cx, cy, cz);
       if (place === 'summit') return null;
-      // (nor in the Fells' fields: the Terraces' pillars and the Vents' fissures are course enough)
+      // (nor in the Fells' fields: the Terraces' columns and the Vents' fissures are course enough)
       if (T.fieldAt && T.fieldAt(cx, cz, T.heightG(cx, cz)[4])) return no('field');
       // (a site the way up passes through always tries for one)
       const on = this.routeIn(si, sj);
@@ -285,7 +297,8 @@
       // what is wanted here is chosen first: against a riser if the site is on a bench under one, half the time; if
       // it will not fit anywhere on the site, something on the open ground instead
       const tried = new Set(), r2 = new PA.RNG(PA.hashInt(seed, 0xc0e1)), pick = (foot, again) => {
-        const all = Object.entries((foot ? FOOT : OPEN)[place] || (foot ? FOOT : OPEN).cistern), left = all.filter(([k]) => !tried.has(k));
+        const [fell, plain] = foot ? [FELL_FOOT, FOOT] : [FELL_OPEN, OPEN];
+        const all = Object.entries(fell[own] || plain[place] || plain.cistern), left = all.filter(([k]) => !tried.has(k));
         const k = (again ? r2 : r).weighted(left.length ? left : all);
         tried.add(k);
         return k;
@@ -340,10 +353,14 @@
       return null;
     },
 
-    // whether any of a box is over ground the land has laid exactly (a pillar or the gap round it, or a fissure)
+    // whether any of a box is over ground a field has laid exactly (a column or a cleft, or a fissure); a stretch's
+    // land is cut through like the hill
     overField(b) {
       const T = this.T, LAID = PA.Terrain.LAID;
-      for (let x = b.x0; x <= b.x1 + 0.9; x += 1) for (let z = b.z0; z <= b.z1 + 0.9; z += 1) if (T.heightG(Math.min(x, b.x1), Math.min(z, b.z1))[LAID] === 1) return true;
+      for (let x = b.x0; x <= b.x1 + 0.9; x += 1) for (let z = b.z0; z <= b.z1 + 0.9; z += 1) {
+        const px = Math.min(x, b.x1), pz = Math.min(z, b.z1);
+        if (T.fieldHere(px, pz) && T.heightG(px, pz)[LAID] === 1) return true;
+      }
       return false;
     },
 
@@ -375,7 +392,8 @@
       // (the stairs worn narrower here and there, their sides ragged: a way worn through the hill, not a flight)
       const bl = L.wob(0, 3, 2.5), br = L.wob(0, 3, 2.5), sl = (m, d) => (d > 0 ? snap(bl(m)) : 0), sr = (m, d) => (d > 0 ? snap(br(m)) : 0);
       L.each(-back, 0, (a, b, m) => { const d = Math.max(0, -m - 4.5), t0 = -half + sl(m, d), t1 = half - sr(m, d); L.cut(a, b, t0, t1, qz(rim + 0.5 * d)); L.raise(a, b, t0, t1, qu(rim - d)); });
-      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3); L.cut(a, b, -half + sl(m, d), half - sr(m, d), qz(rim + 0.25 + 0.75 * d)); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); });
+      // (and the stairs on, on the Fells, filled where the land has sunk the ground under them)
+      L.each(w, w + fwd, (a, b, m) => { const d = Math.max(0, m - w - 3), y = qz(rim + 0.25 + 0.75 * d); L.cut(a, b, -half + sl(m, d), half - sr(m, d), y); if (d === 0) L.raise(a, b, -half, half, rim + 0.25); else if (L.T.land) L.raise(a, b, -half + sl(m, d), half - sr(m, d), y); });
       // the slot: about four metres down, a way up out of it at the end away from the walls. Away from where a body
       // runs along a wall and leaps, its edges are worn back unevenly; rubble lies on its floor.
       // The way out is a path worn up a bank of broken rock that closes the slot's end.
@@ -525,7 +543,8 @@
       if (hi - Math.min(...steps) > 4 + (end * 0.45)) return no('hurdles:hump');
       // (the gully's sides worn back unevenly)
       const eL = L.wob(0, 1.25, 2.5), eR = L.wob(0, 1.25, 2.5), wl = (m) => -half - 0.5 - snap(eL(m)), wr = (m) => half + 0.5 + snap(eR(m));
-      L.each(0, end, (a, b, m) => L.cut(a, b, wl(m), wr(m), laneAt(a)));
+      // (on the Fells levelled, not only cut: where the land of a stretch has sunk the ground under the lane, it is filled)
+      L.each(0, end, (a, b, m) => (L.T.land ? L.level : L.cut).call(L, a, b, wl(m), wr(m), laneAt(a)));
       let slabbed = false;
       for (const it of row) {
         if (it.wall) {

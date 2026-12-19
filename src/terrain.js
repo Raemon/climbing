@@ -58,12 +58,16 @@
     crown: { lean: 0.9, rough: 1.0, cap: 1.75, fine: 0.15, gully: 0.3, step: 1, sh: 1.1, cols: 0, joint: 0, flute: 0, bump: 0.3, crev: 1.0, blk: 0.6 },
   };
   const SHAPE_KEYS = ['lean', 'rough', 'cap', 'fine', 'gully', 'step', 'sh', 'cols', 'joint', 'flute', 'bump', 'crev', 'blk'];
-  // (the last of what heightG gives out: 0 for the mountain's own ground; 1 where a kind of mountain made after this
-  // one has laid the top of the rock exactly (out[0], flat, with sheer sides, nothing worn off it); 2 where it has
-  // kept narrow tops on purpose, so they are not taken down as spires)
-  const LAID = 9 + SHAPE_KEYS.length;
+  // (after the shape, whether the ground there is a boulder's top (BLK); then LAID: 0 for the mountain's own ground; 1
+  // where a kind of mountain made after this one has laid the top of the rock exactly (out[0], flat, with sheer sides,
+  // nothing worn off it, its slope given as 0); 2 where it has kept narrow tops on purpose, so they are not taken down
+  // as spires)
+  const BLK = 8 + SHAPE_KEYS.length;
+  const LAID = BLK + 1;
   // (and after it, the way the bands rise there, a unit step [x, z])
   const UDIR = LAID + 1;
+  // (and how much of the top is bare rock, where what is laid over the ground says so: 0 as the ground is)
+  const BARE = UDIR + 2;
   const SH = {}; SHAPE_KEYS.forEach((k, i) => { SH[k] = i; });
   const SHAPE_V = {}; for (const k in SHAPES) SHAPE_V[k] = SHAPE_KEYS.map((q) => SHAPES[k][q]);
   // The blocks strewn on the benches, one at most to a cell of a grid this wide, each a box laid along the grid with a
@@ -168,7 +172,7 @@
       this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
-      this._g = new Float64Array(12 + SHAPE_KEYS.length); this._sp = new Float64Array(SHAPE_KEYS.length);
+      this._g = new Float64Array(BARE + 1); this._sp = new Float64Array(SHAPE_KEYS.length);
       { const t = Terrain.TAPE; Terrain.TAPE = null; this._tape = t === 'rec' ? { v: new Float64Array(1 << 18), i: 0, depth: 0, play: false } : t ? { v: t, i: 0, depth: 0, play: true } : null; }
       // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
       // bands of the terraces fall where the terraces are
@@ -181,6 +185,8 @@
       // (and the boulders' tops found so far, from ground asked at points of its own while the mountain was still being
       // laid out, are found again from the columns: so they are the same whoever lays it out, and however: heightX's tape)
       this._paged = true; this._blkC = null;
+      // (and so is whatever else a kind of mountain kept, worked out from ground asked for at points of its own)
+      if (this.paged) this.paged();
       this.C = new Cliff(this);
       this.ruins = PA.Ruins ? new PA.Ruins(this) : null;
     }
@@ -494,10 +500,11 @@
       // what a tile needs to cut the risers itself: the height before terracing, the band coordinate, the drop
       out[3] = lerp(h0, py, pw); out[4] = U; out[5] = drop; out[6] = gU; out[7] = bh;
       for (let k = 0; k < sp.length; k++) out[8 + k] = sp[k];
-      out[8 + sp.length] = blk;
+      out[BLK] = blk;
       out[LAID] = 0;
       const dl = Math.hypot(dfx, dfz) || 1;
       out[UDIR] = dfx / dl; out[UDIR + 1] = dfz / dl;
+      out[BARE] = 0;
       return out;
     }
     height(x, z) { return this.heightG(x, z)[0]; }
@@ -618,6 +625,22 @@
       if (!this._route) this._route = [[this.start.x, this.start.z], ...this.marks.map((m) => [m.x, m.z]), [this.summit.x, this.summit.z]];
       return this._route;
     }
+    // how far (x, z) is from that way
+    offRoute(x, z) {
+      const rt = this.route();
+      let near = 1e9;
+      for (let i = 0; i + 1 < rt.length; i++) {
+        const [ax, az] = rt[i], [bx, bz] = rt[i + 1], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        near = Math.min(near, Math.hypot(x - ax - dx * t, z - az - dz * t));
+      }
+      return near;
+    }
+    // the ground at (x, z) as it lies under the boulders strewn on it (and under anything else laid over it)
+    bed(x, z, out) {
+      const was = this._inBlk;
+      this._inBlk = true;
+      try { return this.heightG(x, z, out || this._gb || (this._gb = new Float64Array(this._g.length))); } finally { this._inBlk = was; }
+    }
 
     // ------------------------------------------------------------ places
     placeAt(x, y, z) {
@@ -656,6 +679,9 @@
       const SL = new Float32Array(GG), SR = new Float32Array(GG), SJ = new Float32Array(GG), SF = new Float32Array(GG), SB = new Float32Array(GG);
       const HC = new Float32Array(GG); // the height with no crevasse cut in it
       const LD = new Uint8Array(GG); // where the top of the rock was laid exactly (1), or narrow tops kept (2)
+      const BR = new Float32Array(GG); // how much of the top is bare rock, by what is laid there
+      // which of the world's stretches each column is painted as, one more than its place in the palette (0: by its height)
+      const PZ = new Uint8Array(GG);
       // (what the land lays out over more than a tile, worked out first a piece at a time: the Fells' crossings)
       if (this.warmLand) yield* this.warmLand(gx0, gz0, gx0 + GN * XZ, gz0 + GN * XZ);
       // where a world has risers that lean back as they rise (slab: TerrainD), how the nearest one does, per column
@@ -669,7 +695,7 @@
           H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
           SL[g] = o[8 + SH.lean]; SR[g] = o[8 + SH.rough]; SJ[g] = o[8 + SH.joint]; SF[g] = o[8 + SH.flute]; SB[g] = o[8 + SH.bump];
           const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
-          LD[g] = o[LAID];
+          LD[g] = o[LAID]; BR[g] = o[BARE]; if (this.paintAt) PZ[g] = this.paintAt(x, z, o) + 1;
           if (LD[g] === 1) { CW[g] = 0; CV[g] = 0; HC[g] = H[g] = o[0]; continue; }
           this.crevasse(x, z, o, CW, CV, g);
           if (SLB) this.slab(x, z, o, SLB, g * 7);
@@ -1165,12 +1191,12 @@
 
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
       // and with each face, how much it is earth rather than bare rock (0..255)
-      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), curMat = 0, curEarth = 0;
+      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), pz = new Uint8Array(cap), curMat = 0, curEarth = 0, curPaint = 0;
       const tops = [], nubRanges = [];
       const grow = () => {
         cap *= 2;
-        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap);
-        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); e.set(ea); pos = p; nrm = n; shade = sh; mt = m; ea = e;
+        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap), z = new Uint8Array(cap);
+        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); e.set(ea); z.set(pz); pos = p; nrm = n; shade = sh; mt = m; ea = e; pz = z;
       };
       // per column, how much it is earth: a bench or gentle hillside is, steep hillside and a crevasse's walls are not,
       // and the face of a riser (wherever it has been pushed in or out to) is rock even where it steps back cell by cell
@@ -1180,7 +1206,7 @@
         const sl = Math.hypot(H[g + 2] - H[g - 2], H[g + 2 * GN] - H[g - 2 * GN]) / (4 * XZ);
         const crev = CW[g] > 0 && Math.abs(f - 0.5) < (CW[g] + 0.6) * GU[g] ? 1 : 0;
         const c = (cj + 1) * CN + ci + 1;
-        ET[c] = (1 - smoothstep(0.9, 1.8, sl)) * (1 - crev);
+        ET[c] = (1 - smoothstep(0.9, 1.8, sl)) * (1 - crev) * (1 - BR[g]);
         ES[c] = ET[c] * (DR[g] >= 3.2 ? smoothstep(1.2, 2.8, near) : 1);
       }
       // a riser no taller than a step or two is a bank of earth, a tall one is rock
@@ -1224,7 +1250,7 @@
           const q = ord[t], i3 = nv * 3;
           pos[i3] = QV[q * 3]; pos[i3 + 1] = QV[q * 3 + 1]; pos[i3 + 2] = QV[q * 3 + 2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = ax === 1 ? sg : 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          mt[nv] = curMat; ea[nv] = curEarth; shade[nv++] = QS[q];
+          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = QS[q];
         }
       };
       const rectDiff = cutRect;
@@ -1243,7 +1269,7 @@
             const xc = X0 + (ci + 0.5) * XZ, zc = Z0 + (cj + 0.5) * XZ;
             // beds read as bands of slightly different stone
             const bed = Math.floor(yb * 0.95 + 1.6 * M.n2(xc / 23, zc / 23) + 0.25 * M.n2(xc / 4.1, zc / 4.1));
-            curMat = matOf(ci, k, cj);
+            curMat = matOf(ci, k, cj); curPaint = PZ[G(ci, cj)];
             // cut stone in courses, each block a little different
             const tint = curMat >= MAT0 ? 1 : curMat >= 1 ? 0.86 + 0.22 * ((PA.hashInt(k * 31 + ((ci + tx * TN + ((k & 1) ? 1 : 0)) >> 1) * 7, (cj + tz * TN) >> 1) & 255) / 255) : 0.9 + 0.2 * ((PA.hashInt(bed, 911) & 255) / 255);
             const nt = notchAt(ci, k, cj);
@@ -1334,7 +1360,7 @@
       if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), nubRanges },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), paint: this.paintAt ? pz.slice(0, nv) : null, nubRanges },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
@@ -1469,6 +1495,6 @@
     return d <= E[0] ? 1 : d >= E[1] ? 0 : (E[1] - d) / (E[1] - E[0]);
   };
   Terrain.shapeVector = (o) => SHAPE_KEYS.map((q) => o[q]);
-  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES, LAID, UDIR });
+  Object.assign(Terrain, { XZ, YL, TILE, TN, BOTTOM, TIERS, SHAPES, BLK, LAID, UDIR, BARE });
   PA.Terrain = Terrain;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

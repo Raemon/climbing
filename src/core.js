@@ -34,6 +34,10 @@
     h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
     return (h ^ (h >>> 16)) >>> 0;
   }
+  // the n-th draw of the hash h, 0..1
+  const hash01 = (h, n) => (hashInt(h, n) >>> 0) / 4294967296;
+  // one number for the cell (i, j) of a grid, to key a Map by
+  const cellKey = (i, j) => (i + 32768) * 65536 + (j + 32768);
   function hashStr(s) {
     let h = 2166136261;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -78,5 +82,5 @@
     return (a + (b - a) * u) * 2 - 1;
   }
 
-  Object.assign(PA, { clamp, lerp, smoothstep, damp, angDiff, easeOutCubic, easeInOut, RNG, hashInt, hashStr, spring, noise1 });
+  Object.assign(PA, { clamp, lerp, smoothstep, damp, angDiff, easeOutCubic, easeInOut, RNG, hashInt, hash01, cellKey, hashStr, spring, noise1 });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

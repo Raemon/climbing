@@ -4,7 +4,7 @@
 const path = require('path');
 const { PA } = require('./harness');
 const fixtures = require('./fixtures/make');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 let fails = 0;
 for (const [seed, frac] of [[1013, 0.2]]) {
   const R = fixtures.region('room'), W = R.world, st = R.T.start, sm = R.T.summit;
