@@ -436,24 +436,24 @@
     id: 'cleft', name: 'The Cleft', seed: 1, guess: 3, blurb: 'One dark slot splits the mountain from the shore to the top, and the way goes up inside it.',
     premise: 'A steep mountain split by one cleft along its whole height. The way is the floor of the cleft: steps of jammed rock, and pits where the floor is gone and the slot is a body wide: run on, along the wall.',
     notes: [
-      'One slot along the grid from the shore to within a few metres of the top, five metres wide, its walls the blank hill cut sheer. The way is its floor: steps a catch or a kick high, and pits six metres long where the slot pinches to a body\'s width, so a body that runs on runs along a wall.',
-      'The way is found on seeds 1, 2 and 3 with the wall-run forced (no way up without it): 15 to 21 runs a seed, the first within the first tenth of the way. Wall-running is 13 to 16% of the time, kicks 23 to 29%, jumps to a catch 27 to 37%; there is almost no climbing by the hands.',
-      'Driven with the physics over all 50 pits of the three seeds: running on with W held gets over 46; a jump at the edge 47; a jump a metre early 47; a jump with W let go 0. A pit is 4.5 to 6 m deep (the first 3 m) with a step out at its near end only. One driven body died at one pit of seed 1, and I have not found why.',
-      'Cold readers shown only the eye frames of the first pit: all three said run forward and jump onto the block at the end; two named the wall-run second. They read the far floor as a block, not the near floor as gone. What they would do does get over.',
-      'Still wrong: the fastest way is 195 to 245 s, short of 280. Headwalls to climb by the hands would not take holds, so there are none. Every fifth is laid a little differently but it is one mix throughout: no chambers, no pit with a step up beyond it by design. Steps come in flights that look built. The slot is dark grey on dark grey.',
-      'On the card the slot shows as one dark line straight up the mountain from the start to the top. The hill outside is blank on purpose and is only scenery. Not played in the page.',
-      'By the board its mix is 65 apart from the Fells (walking 23, jump 32, kick 26, wall-run 15, climb 2); it fails on length, on four kinds at 8% (it has three), on bait, and on a deadly miss in the first third (the way-finder counts every wall-run as one; no driven fall into a pit killed but the one above). Machinery: the sheet option cleft. About fifteen iterations in an hour.',
+      'One slot along the grid from the shore to within a few metres of the top, five metres wide, its walls the blank hill cut sheer; on the card it is one dark line straight up the mountain. The way is its floor: steps a catch or a kick high, and pits six metres long where the slot pinches to a body\'s width, so a body that runs on runs along a wall.',
+      'The way is found on seeds 1, 2 and 3 with the wall-run forced (no way up without it): 265, 214 and 261 s; wall-running 21, 14 and 17% of the time, kicks 23 to 33%, jumps to a catch 21 to 29%, almost no climbing by the hands. The first wall-run comes 10, 30 and 23 s in.',
+      'Driven with the physics over all 67 pits of the three seeds: running on with W held gets over 66; a jump at the edge 65; a jump a metre early 66; a jump with W let go 0. No driven fall killed. A pit is 4.5 to 6 m deep (the first 3 m), its only step out at the near end.',
+      'The slot must pinch to 1.5 m at a pit: at 2.5 m or more a body in the middle is out of reach of either wall and none got over (0 of 35). So the pit cannot be had at the cleft\'s full width without a change to the body\'s reach.',
+      'Cold readers shown only the eye frames of the first pit, twice, three each time: none names the wall-run first. They say run forward and jump at the block at the end (sure 3, 3 and 4 of 10): the far floor reads as a block, the hole is not seen. What they would do does get over.',
+      'Still wrong: short of 280 s. No headwalls: the faces I cut take almost no holds. No chambers; steps come in flights that look built; the slot is one width with straight edges and grey on grey. The way-finder calls each wall-run a deadly miss (its leap between walls reads a wall column as bottomless); the real fall is the depth of the pit.',
+      'By the board (before the last lengthening) its mix was 65 apart from the Fells; it failed on length, on four kinds at 8% (it has three) and on bait. Not played in the page. About eighteen iterations.',
     ],
     W: {
-      peak: 215, rad: 400, reach: 1100, shoulder: 0, fields: [null, null, null, null, null],
-      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(720, 600, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
+      peak: 215, rad: 400, reach: 1300, shoulder: 0, fields: [null, null, null, null, null],
+      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(860, 730, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
       bearing: (T, a0, tries) => quarter(T) + Math.floor(tries / 12) * (Math.PI / 2),
       cleft: { wide: 5, slot: 1.5, deep: 9, pitP: 0.6, short: 14, heads: 0 },
       // (no waymark stands in the cleft or on its brink)
       markOk: (T, x, z) => Math.abs(Math.round(quarter(T) / (Math.PI / 2)) % 2 ? x - T.summit.x : z - T.summit.z) > 9,
       // (the hill outside is blank cliff with no break in it: the cleft is the way)
       breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 },
-    }, farHalf: 900,
+    }, farHalf: 1040,
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -306,17 +306,17 @@
         const def = target(i + 6) - y;
         if (i % 80 < 2) ramp = r.chance(0.5) && !!O.ramps;
         // a pit: six metres of level floor in the slot, the pit, three metres beyond; where the walls stand four metres or more over it all
-        const first = !pits.length, len = 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), span = 12 + len + 6;
+        const first = !pits.length, len = 12, dp = first ? 3 : 4.5 + 0.5 * r.int(0, 3), lead = first ? 24 : 12, span = lead + len + 6;
         let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
         for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
         const fifth = Math.min(4, Math.floor((5 * i) / N)), pitP = [0.35, 0.3, 1, 0.6, 1][fifth] * (O.pitP / 0.6), kickP = [0, 0.9, 0.15, 0.8, 0.5][fifth];
         if (room && (first || r.chance(pitP))) {
           const i0 = i;
-          level(12);
+          level(lead);
           pits.push({ t0: i / 2, t1: (i + len) / 2, y, deep: dp });
           for (let k = 0; k < len; k++, i++) { floor[i] = y - (dp > 3 && k < 4 ? 3 : dp); pit[i] = 1; }
           level(6);
-          for (let j = i0 - 2; j < i; j++) half[j] = SL;
+          for (let j = i0 + lead - 14; j < i; j++) half[j] = SL;
           since = 0;
         } else if (def >= 6 && since >= 4 && heads.length < (O.heads || 0) && i > 120) {
           // (a headwall, climbed by the hands: its face is held, where the rest of the hill may be blank)
