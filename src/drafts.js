@@ -165,6 +165,8 @@
     // The climb starts along a way of the grid, since the dykes stand along it.)
     W: {
       peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
+      // (the Table's fourth round: the shelf pinches out along the wall, so there is no lip to stop at)
+      dykeTaper: 3.5, dykeTongue: 1.5, dykeVein: 'glass',
       profile: (b) => (b < 0.07 ? 0.13 * Math.pow(b / 0.07, 0.9) : b < 0.5 ? 0.13 + 0.33 * ((b - 0.07) / 0.43) : 0.46 + 0.54 * Math.pow((b - 0.5) / 0.5, 1.15)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
     }, farHalf: 680,
@@ -198,6 +200,8 @@
     W: {
       peak: 262, rad: 620, shoulder: 0, whole: true, fields: [null, 'vents', null, 'pillars', 'vents', null], landRoom: [1.5, 2.25], crevasses: false,
       crossing: 'single', gap: 5.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 17, vwide: 8, vlip: 10, dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
+      // (the Table's fourth round: the shelf pinches out along the wall, so there is no lip to stop at)
+      dykeTaper: 3.5, dykeTongue: 1.5, dykeVein: 'glass',
       profile: (b) => (b < 0.06 ? 0.05 * (b / 0.06) : b < 0.26 ? 0.05 + 0.08 * ((b - 0.06) / 0.2) : b < 0.62 ? 0.13 + 0.45 * ((b - 0.26) / 0.36) : b < 0.78 ? 0.58 + 0.07 * ((b - 0.62) / 0.16) : 0.65 + 0.35 * ((b - 0.78) / 0.22)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
       bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 },
