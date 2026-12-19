@@ -9,6 +9,9 @@
 // to 0.82 m over the last is close, to 1.3 m far, further a throw, taken only where there is no way without) and the
 // borrowed hand-over-hand driver gets up few of the climbs, so a climb's seconds and whether it goes are the least
 // sure thing here. Stamina is not counted.
+// The result also has: bait (all of it; onLine: within 2 m of the way), baitCount, baitWorst; kills (the moves whose miss
+// kills), cautious (the way of one who takes no such move where there is another), decisions (where to stand and
+// look before each spell of a move that is not walking).
 //   node tools/survey/route.js <world> <seed> [out.png] [--r metres either side of the way: 30] [--ban kind,kind] [--json]
 'use strict';
 const fs = require('fs');
@@ -437,7 +440,7 @@ function analyse(T, tiles, opts) {
   const isGoal = new Uint8Array(N);
   for (const n of goals) isGoal[n] = 1;
   // shortest by time, without the kinds of move in `ban` (a mask); the goal reached first, the times, and the way back
-  const search = (ban) => {
+  const search = (ban, dear) => {
     const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
     const hk = [], hv = [];
     const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
@@ -455,7 +458,7 @@ function analyse(T, tiles, opts) {
       for (let q = adj[n]; q < adj[n + 1]; q++) {
         const e = order[q];
         if (E.mask[e] & ban) continue;
-        const d2 = d + E.cost[e], m = E.to[e];
+        const d2 = d + E.cost[e] + (dear && E.fall[e] >= P.kill ? dear : 0), m = E.to[e];
         if (d2 < dist[m]) { dist[m] = d2; prev[m] = e; push(d2, m); }
       }
     }
@@ -517,10 +520,64 @@ function analyse(T, tiles, opts) {
     legs, without: {}, bait: [], baitCount: { all: 0, onLine: 0, near: 0, kills: 0 }, baitWorst: [], deadliest: [],
     corridor: R, nodes: N, edges: edgeCount, clock,
   };
+  // decision points: for each spell of a move that is not walking, where the body stands about 3 m before it begins
+  // (on the ground it comes from, no further back than the end of the spell before), which way it then goes (toward
+  // where the spell begins, or along the spell where it stands at its foot), and the kind: for a view through the eye
+  result.decisions = [];
+  {
+    const idle = (k) => k === 'walk' || k === 'step';
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (idle(pts[i].kind) || (i > 0 && pts[i - 1].kind === pts[i].kind)) continue;
+      let j = i, k = i;
+      while (j > 0 && idle(pts[j - 1].kind) && pts[i].m - pts[j].m < 3) j--;
+      while (k + 1 < pts.length - 1 && pts[k + 1].kind === pts[i].kind) k++;
+      const st = pts[j], b = pts[i], en = pts[k + 1];
+      let dx = b.x - st.x, dz = b.z - st.z;
+      // (standing at its foot: the way the move itself goes; a climb straight up goes into the face)
+      if (Math.hypot(dx, dz) < 0.75) { dx = en.x - b.x; dz = en.z - b.z; }
+      if (Math.hypot(dx, dz) < 0.3 && b.e !== undefined && E.to[b.e] >= NS) { const d = DN[HKEY[E.to[b.e] - NS] & 3]; dx = -d[0]; dz = -d[1]; }
+      const l = Math.hypot(dx, dz) || 1;
+      // (and the way the move itself goes, begins to ends: moveYaw; for a climb straight up, the same as yaw)
+      let mx = en.x - b.x, mz = en.z - b.z;
+      if (Math.hypot(mx, mz) < 0.75) { mx = dx; mz = dz; }
+      result.decisions.push({ moveYaw: round(Math.atan2(-mx, -mz), 1000), kind: b.kind, stand: [round(st.x), round(st.y), round(st.z)], eye: [round(st.x), round(st.y + 1.62), round(st.z)], toward: [round(dx / l), round(dz / l)], yaw: round(Math.atan2(-dx, -dz), 1000), back: round(b.m - st.m), begins: [round(b.x), round(b.y), round(b.z)], ends: [round(en.x), round(en.y), round(en.z)], seconds: round(b.s), lasts: round(en.s - b.s), stretch: T.placeAt(b.x, b.y, b.z), fall: round(Math.max(...pts.slice(i, k + 1).map((q) => q.fall))) });
+    }
+  }
+  // the moves of a way whose miss kills (a fall of 9.5 m or more), each spell of them once: what, where, how far in
+  const killsOn = (edges) => {
+    const out = [];
+    let sec = 0, tot = 0, on = false;
+    for (const e of edges) tot += E.cost[e];
+    for (const e of edges) {
+      const a = E.from[e], k = E.fall[e] >= P.kill;
+      if (k && !on) out.push({ kind: KINDS[E.kind[e]], at: [round(X[a]), round(Y[a]), round(Z[a])], stretch: T.placeAt(X[a], Y[a], Z[a]), fall: round(E.fall[e]), seconds: round(sec), share: round(sec / (tot || 1)) });
+      else if (k) out[out.length - 1].fall = Math.max(out[out.length - 1].fall, round(E.fall[e]));
+      on = k; sec += E.cost[e];
+    }
+    return out;
+  };
+  result.kills = killsOn(pathEdges);
+  result.firstKill = result.kills[0] || null;
+  // the cautious way: a first-timer with one life takes no move whose miss kills where there is a way without it
+  // (each such move counted as costing 1000 s more); its true seconds and mix, and the killing moves even it must make
+  t0 = Date.now();
+  if (S.goal >= 0) {
+    const C = search(banned | (throws ? 0 : THROW), 1000), ce = [];
+    for (let n = C.goal; n >= 0 && C.prev[n] >= 0; n = E.from[C.prev[n]]) ce.push(C.prev[n]);
+    ce.reverse();
+    const by = {};
+    let sec = 0, met = 0;
+    for (const e of ce) { const a = E.from[e], b = E.to[e], k = KINDS[E.kind[e]]; by[k] = (by[k] || 0) + E.cost[e]; sec += E.cost[e]; met += Math.hypot(X[b] - X[a], Y[b] - Y[a], Z[b] - Z[a]); }
+    for (const k in by) by[k] = round(by[k]);
+    const kills = killsOn(ce);
+    result.cautious = { seconds: round(sec), metres: round(met), byKind: by, slower: round(sec - seconds), kills, deadly: kills.length, firstKill: kills[0] || null, line: ce.filter((e, i) => i % 4 === 0).map((e) => [round(X[E.from[e]]), round(Y[E.from[e]]), round(Z[E.from[e]])]) };
+  }
+  tick('cautious', t0);
   // the deadliest moves on the way: where a miss falls far enough to stun (3.6 m) or to kill (9.5 m)
   for (const L of legs) if (L.fall >= P.stun) result.deadliest.push({ kind: L.kind, at: L.from, stretch: L.stretch, fall: L.fall, kills: L.fall >= P.kill, m: round(L.m), y: L.from[1], seconds: L.at });
   result.deadliest.sort((p, q) => q.fall - p.fall);
   result.deadliest.length = Math.min(result.deadliest.length, 10);
+  result.deadly = result.deadliest;
 
   // bait: beside the way, an edge with a hole in front of it and ground beyond, the way going on over there, too far
   // to jump but near enough to tempt (0.8 to BAIT times a running jump's 3.9 m), where the true way is something else
@@ -672,6 +729,8 @@ if (require.main === module) {
     console.log('  bait:', res.baitCount.all, 'in all,', res.baitCount.onLine, 'on the line (within 2 m),', res.baitCount.near, 'near it;', res.baitCount.kills, 'over a fall that kills; the worst:');
     for (const b of res.baitWorst) console.log('   ', b.onLine ? 'ON LINE' : 'near   ', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
+    console.log('  moves whose miss kills, on the fastest way:', res.kills.length, res.firstKill ? '(the first ' + Math.round(res.firstKill.share * 100) + '% in: a ' + res.firstKill.kind + ' in ' + res.firstKill.stretch + ' at ' + res.firstKill.at.join(',') + ')' : '');
+    if (res.cautious) console.log('  the cautious way:', res.cautious.seconds, 's (' + res.cautious.slower + ' s slower),', JSON.stringify(res.cautious.byKind), '; moves whose miss kills that it must still make:', res.cautious.deadly, res.cautious.firstKill ? '(the first ' + Math.round(res.cautious.firstKill.share * 100) + '% in: a ' + res.cautious.firstKill.kind + ' in ' + res.cautious.firstKill.stretch + ' at ' + res.cautious.firstKill.at.join(',') + ', falls ' + res.cautious.firstKill.fall + ')' : '');
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));
     console.log('  time:', Object.entries(res.clock).map(([k, v]) => k + ' ' + (+v).toFixed(1) + ' s').join(', '));
   }
