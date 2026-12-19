@@ -518,4 +518,14 @@
   const grow = w.make;
   w.make = (seed, era, opts) => down(grow(seed, era, opts));
   }
+  // ---------------------------------------------------------------- warren
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  draft({
+    id: 'warren', name: 'The Warren', seed: 1, guess: 3, blurb: 'Blank cliffs with burrows through them: crawl in, climb inside the rock, crawl on.',
+    premise: 'A mountain whose cliffs are blank, and the way up each is through it: a low cave in its foot, a crawl, a pot to stand in and a ledge to catch, another crawl, another ledge, and out on the bench above.',
+    notes: ['First try.'],
+    W: { tunnelOnly: true, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
+  });
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
