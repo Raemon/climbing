@@ -144,23 +144,40 @@
   const RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
   // ---------------------------------------------------------------- caldera
   draft({
-    id: 'caldera', name: 'The Caldera',
-    premise: 'A ring and a cone.',
+    id: 'caldera', name: 'The Caldera', seed: 1, guess: 5, blurb: 'Over the rim, down into the crater, up the cone.',
+    premise: 'A ring of high ground all the way round a sunken floor, and a cone standing in the middle of it. Up the outside, down into the crater, over its ring fissures by their dykes, and up the cone.',
+    notes: [
+      'From the shore it is a long low wall with a peak behind it; from the rim the cone stands across a floor of fissures, so the way on is plain.',
+      'The only draft whose way goes down: about 30 m off the rim, by drops and one cliff short enough to survive.',
+      'Seeds 1, 2 and 3 reach the top in 238, 245 and 209 s (the Fells: about 185): longer, but not half as long again.',
+      'Climbing is 39 to 47% of the time, walking 34 to 38%, jumping 11 to 18%; no fourth kind of move reaches 8%.',
+      'The fastest way leaps the ring fissures at narrows more often than it runs a dyke (wall-running is 1 to 2%): the dykes stand by the marked way, but nothing forces them.',
+      'The cone is the dull part: ring on ring of low cliff, the same from foot to top.',
+      'About ten rounds of change, read from cards, sheets, a crossing and the legs at eye level.',
+    ],
     form: ['caldera', { ring: 400, inner: 70, outer: 170, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 200 }], farHalf: 800,
     tiers: [[0, 'cistern'], [0.05, 'galleries'], [0.125, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
     W: { peak: 112, reach: 900, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'pillars', 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, LOW, { riser: [5, 7] }] },
   });
   // ---------------------------------------------------------------- steps
   draft({
-    id: 'steps', name: 'The Steps',
-    premise: 'Three great steps.',
+    id: 'steps', name: 'The Steps', seed: 3, guess: 3, blurb: 'Three great walls and a broad terrace on each.',
+    premise: 'Three great walls, one inside the other, with a terrace two hundred metres broad on top of each: a field of columns on the first, fissures on the second, limestone pavement on the third.',
+    notes: [
+      'The outline is its own: three dark rings of cliff, each wall seen whole from the terrace below it.',
+      'Each terrace asks for something the last did not, but the walls between are plain climbs of about ten metres, four of them.',
+      'Seeds 1, 2 and 3 reach the top in 199, 183 and 186 s: no longer than the Fells.',
+      'Climbing is 33 to 52% of the time (over the mark on seeds 1 and 2), walking 34 to 47%, jumping 10 to 13%.',
+      'The columns of the first terrace can mostly be walked over, and the fissures of the second are leapt at narrows more than run: wall-running is 1%.',
+      'Nine rounds of change. The weakest of the three: a table with two more rims.',
+    ],
     profile: ['steps', { n: 4, rise: 0.45, wall: 0.88, dome: 0.4 }], farHalf: 880,
     tiers: [[0, 'cistern'], [0.21, 'galleries'], [0.505, 'foundry'], [0.8, 'choir'], [0.94, 'crown']],
-    W: { peak: 88, rad: 700, reach: 1000, shoulder: 0, whole: true, dip: 0, fields: [null, 'pillars', 'vents', 'pillars', null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, null, RIFT, null, null] },
+    W: { peak: 88, rad: 700, reach: 1000, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries', fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, null, RIFT, null, null] },
   });
   // ---------------------------------------------------------------- gorge
   // (a stream bed: short level reaches, a catch up between each two)
-  const POOLS = { band: [3.2, 4.6], tall: [4.6, 6], riser: [2.1, 2.9] };
+  const POOLS = { band: [3.6, 5], tall: [5, 6.5], riser: [2.7, 3.1] };
   // (where the gorge lies: its middle line at u along the island's way; and the island's plan is laid over ground
   // that is warped (terrain_c.js base), so a place on the plan is found on the ground by undoing that)
   const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 560, head: 0.5, w: 14, lean: 22, flare: 40, wind: 24, wave: 80 };
@@ -168,10 +185,19 @@
   const warped = (T, x, z) => { const N = T.N; return [x + 60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7), z + 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6)]; };
   const onGround = (T, X, Z) => { let x = X, z = Z; for (let k = 0; k < 8; k++) { const w = warped(T, x, z); x += X - w[0]; z += Z - w[1]; } return [x, z]; };
   draft({
-    id: 'gorge', name: 'The Gorge',
-    premise: 'A tableland cut by a gorge.',
+    id: 'gorge', name: 'The Gorge', seed: 2, guess: 4, blurb: 'In by the cove and up the gorge to its headwall.',
+    premise: 'A tableland with sea cliffs all round and one gorge cut into it. The climb starts in the cove at its mouth and goes up its floor between the walls, over columns and then boulders, to the headwall under the top.',
+    notes: [
+      'The gorge shows from the start: a notch in the cliffs with a cove in it, and at eye level its two walls lead the way all the way up.',
+      'The way is laid along the gorge, not across it: the marks stand on its floor (a new sheet option), and the fastest way goes up it for most of its length (on seed 1 it climbs out early onto the tableland).',
+      'Seeds 1, 2 and 3 reach the top in 215, 218 and 188 s: a little longer than the Fells, not half as long again.',
+      'Walking is 44 to 48% of the time and climbing 40 to 47%; jumping only 3 to 8%. The floor above the columns is too easy: long level reaches.',
+      'Nothing here is done nowhere else. Fissures on the floor would not take a crossing (the gorge is too narrow for one), so there is no wall-running at all.',
+      'Only two or three marks are found, where five are looked for.',
+      'About twelve rounds of change, most of them spent getting the start into the cove and the marks onto the floor on every seed.',
+    ],
     profile: ['gorge', GORGE], farHalf: 800,
-    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'foundry'], [0.45, 'choir'], [0.8, 'crown']],
+    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'aviary'], [0.45, 'choir'], [0.8, 'crown']],
     W: { peak: 125, rad: 620, reach: 1000, shoulder: 0, whole: true, dip: 0,
       // the climb starts in the gorge's mouth, and the marks stand on its floor or above its head
       bearing: (T, a0, tries) => {
@@ -181,6 +207,6 @@
         return Math.atan2(p[1] - T.summit.z, p[0] - T.summit.x) + (a0 / TAU - 0.5) * 0.004 * tries;
       },
       markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
-      fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
+      fields: [null, 'pillars', null, null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
