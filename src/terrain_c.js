@@ -263,6 +263,7 @@
       // for the ground elsewhere, so it is put back)
       const fk = this._fk;
       if (fk === 'vents' && this.fieldsReady) { this.fins(x, z, out); this._fk = fk; }
+      else if (!fk && this.W.breaks && this.W.breaks.bay && this.fieldsReady && this.bay(x, z, out)) return out;
       else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
       return out;
     }
@@ -599,7 +600,7 @@
       }).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
     }
 
-    // W.breaks: what the cliffs are. null: a climb everywhere (the Fells). Or { every, wide, jit, top, tiers, v }:
+    // W.breaks: what the cliffs are. null: a climb everywhere (the Fells). Or { every, wide, jit, top, tiers, v, bay }:
     // the faces are blank (no pocket, seam, slot or knob) but for breaks `wide` across, one to every `every` metres
     // along the face, the breaks of each riser set half way between those of the riser below (give or take jit): so
     // the way up is to top out, go along the ledge to the next break, and go on. tiers: which stretches' risers are
@@ -607,13 +608,71 @@
     // over, as they curve too tightly there for a break to be near. v(T, x, z): how far along the faces a point is
     // (if not given: round the summit).
     // (how far along its riser's run of breaks (x, z) is: a whole number at the middle of a break; NaN where there are none)
-    breakQ(x, z) {
+    breakQ(x, z, n) {
       const B = this.W.breaks, S = this.summit;
       if (!B || !S || Math.hypot(x - S.x, z - S.z) < (B.top || 0)) return NaN;
-      const n = Math.round(this.bandAt(x, z));
+      if (n === undefined) n = Math.round(this.bandAt(x, z));
       if (B.tiers && !B.tiers[this.tierOf(n - 0.5)]) return NaN;
       const v = B.v ? B.v(this, x, z) : Math.atan2(z - S.z, x - S.x) * Math.hypot(x - S.x, z - S.z);
       return (v + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * (B.jit || 0)) / B.every;
+    }
+    // W.breaks.bay: half way between a riser's breaks and those of the riser below, the ledge at its foot has fallen
+    // away into a bay B.bay metres long, and the riser behind it stands as one flat face along the grid, from RUN
+    // before the bay to RUN beyond it, with the ledge level beside it at both ends: whoever goes from one break to the
+    // next runs the face across. Only where B.v runs along the grid and the riser with it. Laid exactly (LAID 1).
+    // (the bay of riser n nearest (x, z), found once: where its face is, the ledge's height, the face's top; or null)
+    bayOf(x, z, n) {
+      const B = this.W.breaks, v = B.v(this, x, z), ex = B.v(this, x + 1, z) - v, ez = B.v(this, x, z + 1) - v;
+      if (Math.abs(Math.abs(ex) + Math.abs(ez) - 1) > 1e-6 || Math.abs(ex * ez) > 1e-6) return null;
+      const q = this.breakQ(x, z, n);
+      if (q !== q) return null;
+      const k = Math.round((q - 0.25) * 2), vc = v - (q - 0.25 - k / 2) * B.every, key = n * 4096 + k;
+      const M = this._bays || (this._bays = new Map());
+      if (M.has(key)) return M.get(key);
+      // (u: across the faces; the point with v = vc + a and u = u is P(a, u))
+      const u0 = Math.round((x * -ez + z * ex) * 2) / 2, P = (a, u) => [ex * (vc + a) - ez * u, ez * (vc + a) + ex * u];
+      const half = B.bay / 2, RUN = 3.5, g = this._bg || (this._bg = new Float64Array(this._g.length));
+      const U = (a, u) => { const p = P(a, u); return super.heightG(p[0], p[1], g)[4]; }, H = (a, u) => { const p = P(a, u); return super.heightG(p[0], p[1], g)[0]; };
+      // which way is up the face, and where riser n's lip is all along the run: the face is laid where it stands furthest back
+      const up = U(0, u0 + 6) > U(0, u0 - 6) ? 1 : -1;
+      let back = -1e9, front = 1e9;
+      for (let a = -half - RUN; a <= half + RUN; a += 0.5) {
+        let b = -14;
+        while (b <= 14 && U(a, u0 + up * b) < n) b += 0.5;
+        if (b <= -14 || b > 14) return null;
+        back = Math.max(back, b); front = Math.min(front, b);
+      }
+      let S = null;
+      const plane = u0 + up * back;
+      let hb = -1e9, top = 1e9, tmax = -1e9;
+      for (let a = -half - RUN; a <= half + RUN; a += 0.5) {
+        const t = H(a, plane + up * 1);
+        top = Math.min(top, t); tmax = Math.max(tmax, t);
+        if (Math.abs(a) > half) hb = Math.max(hb, H(a, plane - up * (back - front + 1)));
+      }
+      hb = snapH(hb); top = qy(top);
+      const p0 = P(0, plane);
+      // (not where the riser wanders more than a few metres, nor where it is low, nor by a waymark, the start or the top)
+      if (back - front <= 8 && top - hb >= 5 && tmax - top <= 6 && !this.marks.some((m) => Math.hypot(m.x - p0[0], m.z - p0[1]) < 16) && Math.hypot(this.start.x - p0[0], this.start.z - p0[1]) > 30)
+        S = { vc, plane, up, ex, ez, hb, top, floor: hb - 5.5, half, wide: Math.max(2, back - front + 0.5) };
+      M.set(key, S);
+      return S;
+    }
+    bay(x, z, out) {
+      const B = this.W.breaks, n0 = Math.floor(out[4]), RUN = 3.5;
+      for (let n = n0; n <= n0 + 1; n++) {
+        const S = this.bayOf(x, z, n);
+        if (!S) continue;
+        const a = B.v(this, x, z) - S.vc, b = (S.plane - (x * -S.ez + z * S.ex)) * S.up;
+        if (Math.abs(a) > S.half + RUN || b < -2 || b > 14) continue;
+        if (b < 0) out[0] = S.top;
+        else if (Math.abs(a) < S.half) { if (out[0] <= S.floor) continue; out[0] = S.floor; }
+        else if (b < S.wide) out[0] = S.hb;
+        else continue;
+        out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1;
+        return true;
+      }
+      return false;
     }
     blank(x, z) {
       const B = this.W.breaks;
