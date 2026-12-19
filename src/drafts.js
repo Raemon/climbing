@@ -35,6 +35,15 @@
       },
       bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.25, summitHalf: o.ring + 80, reach: o.ring * 2 + o.outer + 200,
     }),
+    // a ring of high ground all the way round a hollow, and a cone standing in the middle of it higher than the ring
+    caldera: (o) => ({
+      plan: (T, X, Z, lobe) => {
+        const r = Math.hypot(X, Z), d = r - o.ring * lerp(1, lobe, 0.4);
+        const rim = d < 0 ? Math.max(o.floor, o.rimH * (1 + d / o.inner)) : o.rimH * (1 - d / o.outer);
+        return 1 - Math.max(rim, 1 - r / o.cone, r < o.ring ? o.floor + o.apron * (1 - r / o.ring) : 0);
+      },
+      summitHalf: 100, reach: o.ring + o.outer + 250,
+    }),
   };
   // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
   const PROFILES = {
@@ -42,6 +51,15 @@
     table: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5)),
     // easy low ground steepening all the way to a sharp top
     horn: (o) => (b) => Math.pow(b, o.p),
+    // a few great steps: each a broad terrace rising a little, then a wall; the last a low dome
+    steps: (o) => (b) => { const q = Math.min(b, 0.9999) * o.n, k = Math.floor(q), f = q - k; return (k + (k === o.n - 1 ? o.dome * f : o.rise * f + (1 - o.rise) * smoothstep(o.wall, 1, f))) / (o.n - 1 + o.dome); },
+    // a tableland with one gorge cut into it from the shore to a headwall under the top: its floor rises from the sea to
+    // o.head (a share of the top) over o.len, o.w wide at the bottom, the walls standing back o.lean more at the brink
+    gorge: (o) => (b, T, X, Z) => {
+      const u = along(T, X, Z), v = Math.abs(across(T, X, Z) - (o.wind || 0) * Math.sin(u / o.wave)), tab = b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5);
+      const g = (1 - smoothstep(o.w, o.w + o.lean, v)) * smoothstep(o.at - 14, o.at + 6, u), floor = Math.min(tab, o.head * clamp(1 - (u - o.at) / o.len, 0, 1));
+      return lerp(tab, floor, g);
+    },
   };
 
   // ------------------------------------------------------------ a sheet made into a world
@@ -115,5 +133,32 @@
     id: 'cirque', name: 'The Cirque', gen: 2,
     premise: 'A horseshoe of high ground round a hollow: up the outside, then the long way round the rim to the top.',
     form: ['cirque', { ring: 250, inner: 150, outer: 230, floor: 0.82, mouth: 0.12 }], W: { peak: 160, shoulder: 0 }, farHalf: 720,
+  });
+  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
+  const CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // ---------------------------------------------------------------- caldera
+  draft({
+    id: 'caldera', name: 'The Caldera',
+    premise: 'A ring and a cone.',
+    form: ['caldera', { ring: 330, inner: 70, outer: 190, rimH: 0.5, floor: 0.22, apron: 0.08, cone: 230 }], farHalf: 760,
+    tiers: [[0, 'cistern'], [0.08, 'aviary'], [0.16, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
+    W: { peak: 120, shoulder: 0, whole: true, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, null, null, { riser: [5, 7] }] },
+  });
+  // ---------------------------------------------------------------- steps
+  draft({
+    id: 'steps', name: 'The Steps',
+    premise: 'Three great steps.',
+    profile: ['steps', { n: 4, rise: 0.3, wall: 0.8, dome: 0.35 }], farHalf: 700,
+    tiers: [[0, 'cistern'], [0.194, 'galleries'], [0.493, 'foundry'], [0.79, 'choir'], [0.93, 'crown']],
+    W: { peak: 105, rad: 560, shoulder: 0, whole: true, fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [11, 13], moreP: 0 } },
+  });
+  // ---------------------------------------------------------------- gorge
+  draft({
+    id: 'gorge', name: 'The Gorge',
+    premise: 'A tableland cut by a gorge.',
+    profile: ['gorge', { rim: 0.2, lift: 0.62, at: 60, len: 500, head: 0.5, w: 14, lean: 22, wind: 45, wave: 70 }], farHalf: 720,
+    tiers: [[0, 'cistern'], [0.1, 'galleries'], [0.25, 'foundry'], [0.45, 'choir'], [0.8, 'crown']],
+    W: { peak: 125, rad: 560, shoulder: 0, whole: true, bearing: (T, a0, tries) => axis(T) + (a0 / TAU - 0.5) * 0.03 * tries, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+      fields: [null, 'pillars', 'vents', null, null], bands: CATCH, tierBands: [null, null, null, null, { riser: [5, 7] }] },
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
