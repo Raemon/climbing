@@ -248,6 +248,9 @@ ul.notes li { margin-top: 4px; }
     r.appendChild(own);
     [1, 2, 3].forEach(function (n) { if (n !== seedOf(w)) r.appendChild(play(w, n, 'Seed ' + n)); });
     r.appendChild(rnd);
+    // (the same seed with a wall-run that starts from a walk or a standing jump beside the wall: ?easyrun=1, see game.js)
+    var easy = play(w, seedOf(w), 'Seed ' + seedOf(w) + ', forgiving wall-run'); easy.href += '&easyrun=1'; easy.title = 'A wall-run starts from a walk or a jump from a stand beside the wall, not only from a sprint';
+    r.appendChild(easy);
     if (w.sheet) { var sh = el('a', 'small', 'Its sheet'); sh.href = 'worlds/' + w.id + '-sheet.png'; r.appendChild(sh); }
     c.appendChild(r);
     r = el('div', 'row');

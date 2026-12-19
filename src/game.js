@@ -33,6 +33,12 @@
     crossL: MS('l') + MS('l'), crossR: MS('r') + MS('r'), // (a hold across the other hand: the same button again takes it)
   };
   const TEACH = { leap: 'jump', grip: 'grab', holds: 'grab', shuffle: 'grab', wallrun: 'wallrunStart', walljump: 'wallJump', crouch: 'slideStart', roll: 'roll', catch: 'grab', kick: 'kick', throw: 'dyno', bar: 'grab' };
+  // (the hints that come back at every crossing until the move is made: see the position hints)
+  const AGAIN = { wallrun: 1, walljump: 1 };
+  // ?easyrun=1 in the address: a wall-run starts from a walk or a jump from a stand beside the wall (2.4 m/s, under a
+  // walk's pace) and not only from a run (3.6). For trying: with it a body that stops at a crossing's lip and then
+  // jumps, or that never sprints, gets over every crossing driven; without it, none. Off unless asked for.
+  try { if (new root.URLSearchParams(root.location.search).get('easyrun') === '1' && PA.TUNE) PA.TUNE.wrMinSpeed = 2.4; } catch (e) { /* no address to read */ }
   // (set once the island the build baked for a first visit has been climbed: it is not opened on again)
   const BAKED_KEY = 'onsight/baked/';
   // how far out the rock is shown in full, by the quality asked for (metres)
@@ -100,7 +106,7 @@
       this.fx = { dip: { x: 0, v: 0 }, roll: { x: 0, v: 0 }, fov: { x: 0, v: 0 }, pit: { x: 0, v: 0 }, shake: 0, ab: 0, pulse: 0 };
       this.eye = new root.THREE.Vector3(); this.fwd = new root.THREE.Vector3(0, 0, -1); this.camEye = new root.THREE.Vector3();
       this.feel = new PA.Feel();
-      this.hintId = null; this.hintUntil = 0; this.hintMin = 0; this.shown = {};
+      this.hintId = null; this.hintUntil = 0; this.hintMin = 0; this.shown = {}; this.hintAgain = {};
       this.marks = [null, null]; this.cand = [null, null];
       this.slow = 0; this.slowN = 0;
       this.fade = 1; this.fadeCol = [0, 0, 0];
@@ -516,7 +522,7 @@
     unhint() { if (this.hintId) { $('hint').classList.remove('on'); this.hintId = null; } }
     learn(what) {
       const L = this.meta.learned;
-      for (const id in TEACH) if (TEACH[id] === what && (this.hintId === id || this.shown[id])) { L[id] = (L[id] || 0) + 1; if (this.hintId === id && this.clock > this.hintMin) this.hintUntil = Math.min(this.hintUntil, this.clock + 1.2); }
+      for (const id in TEACH) if (TEACH[id] === what && (this.hintId === id || this.shown[id])) { L[id] = (L[id] || 0) + 1; if (AGAIN[id]) this.shown[id] = 2; if (this.hintId === id && this.clock > this.hintMin) this.hintUntil = Math.min(this.hintUntil, this.clock + 1.2); }
     }
 
     // ---------------------------------------------------------------- sim
@@ -1077,8 +1083,11 @@
         // position hints
         if (pl.mode === 'loco' && this.clock > this.hintUntil - 0.5) {
           for (const hn of this.chunk.hints) {
-            if (this.shown[hn.id] || (this.meta.learned[hn.id] || 0) >= 3) continue;
-            if (Math.hypot(pl.pos.x - hn.x, pl.pos.z - hn.z) < hn.r && Math.abs(pl.pos.y + 1 - hn.y) < 1.6) { this.shown[hn.id] = 1; this.hint(hn.id, 8); break; }
+            // (a hint is shown once a run; but the two that teach a crossing come back at each crossing, a quarter
+            // minute apart at the least, until the move they teach has been made this run: shown[id] 2)
+            const again = AGAIN[hn.id] && this.shown[hn.id] === 1 && this.clock > (this.hintAgain[hn.id] || 0);
+            if ((this.shown[hn.id] && !again) || (this.meta.learned[hn.id] || 0) >= 3) continue;
+            if (Math.hypot(pl.pos.x - hn.x, pl.pos.z - hn.z) < hn.r && Math.abs(pl.pos.y + 1 - hn.y) < 1.6) { this.shown[hn.id] = 1; this.hintAgain[hn.id] = this.clock + 15; this.hint(hn.id, 8); break; }
           }
         }
         if (this.hintId && this.clock > this.hintUntil) this.unhint();
