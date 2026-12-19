@@ -2,7 +2,7 @@
 // For each world and seed, the fastest way up (route.js) and one line: pass or fail at each threshold, with the
 // number, and what fails. Then how much the worlds' mixes of moves differ from the Fells' and from each other: two
 // worlds whose mixes are nearly the same are the same world with another outline. The same as JSON and as a picture.
-//   node tools/survey/board.js [world[:seed] ...]     (default: every draft and the Fells, seeds 1 to 3)
+//   node tools/survey/board.js [world[:seed] ...] [--seeds 1013,7,1,2,3]    (default: every draft and the Fells, seeds 1 to 3)
 // Each world and seed is a process of its own, as many at once as there are cores (about a minute each: the default
 // 33 take 9 minutes on four cores). --redraw draws the picture again from the JSON.
 'use strict';
@@ -134,10 +134,12 @@ async function main() {
   const PA = G.load(), args = process.argv.slice(2);
   if (args[0] === '--one') { console.log(MARK + JSON.stringify(one(args[1], +args[2]))); return; }
   if (args[0] === '--redraw') { const b = JSON.parse(fs.readFileSync(path.join(OUT, 'board.json'), 'utf8')); fs.writeFileSync(path.join(OUT, 'board.png'), draw(b.rows, b.mixes).png()); return; }
+  let SEEDS = [1, 2, 3];
+  { const i = args.indexOf('--seeds'); if (i >= 0) { SEEDS = args[i + 1].split(',').map(Number); args.splice(i, 2); } }
   const t0 = Date.now(), jobs = [];
   const add = (w, s) => { if (!jobs.some((j) => j[0] === w && j[1] === s)) jobs.push([w, s]); };
-  if (args.length) for (const a of args) { const [w, s] = a.split(':'); for (const q of s ? [+s] : [1, 2, 3]) add(w, q); }
-  else for (const w of PA.Worlds.list) if (w.id === 'fells' || w.status === 'draft') for (const s of [1, 2, 3]) add(w.id, s);
+  if (args.length) for (const a of args) { const [w, s] = a.split(':'); for (const q of s ? [+s] : SEEDS) add(w, q); }
+  else for (const w of PA.Worlds.list) if (w.id === 'fells' || w.status === 'draft') for (const s of SEEDS) add(w.id, s);
   // (the Fells on every seed asked for: what the others are measured against)
   for (const s of [...new Set(jobs.map((j) => j[1]))]) add('fells', s);
   jobs.sort((a, b) => (a[0] === 'fells' ? -1 : 0) - (b[0] === 'fells' ? -1 : 0));
@@ -163,6 +165,28 @@ async function main() {
   // the owner's rule, zone by zone: the first three zones each force one move, all different; the zones above force combinations
   console.log('\nzone by zone. kind! no way THROUGH that zone without it (in from below, out above, not leaving it); kind~Ns what the whole way costs without it in that zone (far: no way at all); 2! / 3! a pair / a triple of moves forced through it; [2xN 3xN] the pairs and triples the fastest way makes there (moves joined by under a second of walking). 1ST3: first three zones forcing a move / all different; PAIR, TRIPLE: zones above the third that force one; WORLD: kinds with no way to the summit without them:');
   for (const r of rows) if (r.zoneRule) console.log((r.world + ':' + r.seed).padEnd(16) + ('1ST3 ' + r.zoneRule.firstForcing + '/' + r.zoneRule.firstOf + (r.zoneRule.allDifferent ? ' different' : ' same/none')).padEnd(22) + ('PAIR ' + r.zoneRule.aboveCombo + '/' + r.zoneRule.aboveOf + ' TRIPLE ' + (r.zoneRule.aboveTriple || 0) + '/' + r.zoneRule.aboveOf).padEnd(22) + ('WORLD ' + ((r.zoneRule.forcedWorld || []).join(',') || '-')).padEnd(28) + r.zonesLine);
+  // required, over the seeds: for each world and zone, on how many of its seeds each move is forced through the zone
+  // (the owner: "pretty likely on average" that a check must be passed, not a guarantee), and a pair of moves
+  const over = {};
+  for (const r of rows) {
+    if (!r.zones) continue;
+    const w = (over[r.world] = over[r.world] || { seeds: 0, zones: {}, order: [], world: {} });
+    w.seeds++;
+    for (const k of (r.zoneRule && r.zoneRule.forcedWorld) || []) w.world[k] = (w.world[k] || 0) + 1;
+    for (const z of r.zones) {
+      if (!w.zones[z.stretch]) { w.zones[z.stretch] = { on: 0, through: {}, pair: 0, triple: 0 }; w.order.push(z.stretch); }
+      const o = w.zones[z.stretch];
+      o.on++;
+      for (const k of z.through || []) o.through[k] = (o.through[k] || 0) + 1;
+      if (z.pairForced) o.pair++;
+      if (z.tripleForced) o.triple++;
+    }
+  }
+  console.log('\nrequired, over the seeds (kind! n/m: forced through that zone on n of the m seeds run; 2! a pair forced; WORLD: no way to the summit without it):');
+  for (const id of Object.keys(over)) {
+    const w = over[id];
+    console.log(id.padEnd(14) + w.order.map((zn) => { const o = w.zones[zn], ks = Object.entries(o.through).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + '! ' + n + '/' + w.seeds); if (o.pair) ks.push('2! ' + o.pair + '/' + w.seeds); if (o.triple) ks.push('3! ' + o.triple + '/' + w.seeds); return zn.replace(/^f_/, '') + ' ' + (ks.join(', ') || '-') + (o.on < w.seeds ? ' (on the way on ' + o.on + ')' : ''); }).join(' | ') + ' || WORLD ' + (Object.entries(w.world).map(([k, n]) => k + ' ' + n + '/' + w.seeds).join(', ') || '-'));
+  }
   // spell by spell: a fresh body before each run of moves that are not walking
   console.log('\nspell by spell (a fresh naive body stood before each spell of the way that is not walking): how many A passes (it asks only for running and jumping), only B (climbing), neither (something read), and the kinds neither passes:');
   for (const r of rows) if (r.asks) console.log((r.world + ':' + r.seed).padEnd(12) + String(r.asks.n).padStart(3) + ' spells  A ' + (Math.round((100 * r.asks.A) / (r.asks.n || 1)) + '%').padStart(4) + '  only B ' + (Math.round((100 * r.asks.onlyB) / (r.asks.n || 1)) + '%').padStart(4) + '  neither ' + (Math.round((100 * r.asks.neither) / (r.asks.n || 1)) + '%').padStart(4) + '   ' + Object.entries(r.asks.byKind).filter(([, b]) => b.neither).map(([k, b]) => k + ' ' + b.neither + '/' + b.n).join(', '));
@@ -181,7 +205,7 @@ async function main() {
   console.log('each world\'s mix: ' + ids.map((id) => id + ' ' + ['walking', ...KINDS].filter((k) => mix[id][k] >= 0.005).map((k) => k + ' ' + Math.round(mix[id][k] * 100)).join('/')).join('; '));
   fs.mkdirSync(OUT, { recursive: true });
   const mixes = { ids, d, mix, same };
-  fs.writeFileSync(path.join(OUT, 'board.json'), JSON.stringify({ rows, mixes, took: (Date.now() - t0) / 1000 }, null, 1));
+  fs.writeFileSync(path.join(OUT, 'board.json'), JSON.stringify({ rows, mixes, requiredOverSeeds: over, took: (Date.now() - t0) / 1000 }, null, 1));
   fs.writeFileSync(path.join(OUT, 'board.png'), draw(rows, mixes).png());
   console.log('\n' + path.join(OUT, 'board.json') + '\n' + path.join(OUT, 'board.png') + '\n' + ((Date.now() - t0) / 1000).toFixed(0) + ' s');
 }
