@@ -277,8 +277,62 @@
       if (fk === 'vents' && this.fieldsReady) { this.fins(x, z, out); this._fk = fk; }
       else if (!fk && this.W.breaks && this.W.breaks.bay && this.fieldsReady && this.bay(x, z, out)) return out;
       else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
+      if (this.W.cleft && this.fieldsReady) this.cleftG(x, z, out);
       return out;
     }
+    // W.cleft: a slot cut along the grid from the start toward the summit, and the way goes up inside it. Its floor
+    // is laid along it (cleftLine): level stretches, steps a catch or a kick high where the hill has got ahead of it,
+    // and pits where the floor is gone and the slot pinches to a body's width, so a body that runs on runs along
+    // a wall. Its walls are the hill either side, cut sheer on the grid.
+    cleftLine() {
+      if (this._cl) return this._cl;
+      const O = this.W.cleft, S = this.summit, st = this.start, dx = S.x - st.x, dz = S.z - st.z, ax = Math.abs(dx) > Math.abs(dz) ? 0 : 1, sa = Math.sign(ax ? dz : dx);
+      const c = Math.round(ax ? st.x : st.z), q0 = ax ? st.z : st.x, D = Math.abs(ax ? dz : dx), N = Math.max(0, Math.floor((D - (O.short || 14)) * 2));
+      const g = new Float64Array(this._g.length), HW = O.wide / 2, SL = O.slot / 2;
+      const at = (t, l) => (ax ? super.heightG(c + l, q0 + sa * t, g)[0] : super.heightG(q0 + sa * t, c + l, g)[0]);
+      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pits = [];
+      for (let i = 0; i < N + 40; i++) rim[i] = Math.min(at(i / 2, -HW - 1.5), at(i / 2, HW + 1.5), at(i / 2, 0));
+      const deep = (i) => O.deep * smoothstep(0, 50, i / 2) * (1 - smoothstep(N / 2 - 45, N / 2 - 6, i / 2));
+      const target = (i) => { let m = 1e9; for (let j = Math.max(0, i - 4); j <= Math.min(N + 39, i + 12); j++) m = Math.min(m, rim[j]); return m - deep(Math.min(i, N)); };
+      const r = new PA.RNG(PA.hashInt(this.seed, 0xc1ef));
+      let y = snapH(Math.max(st.y, 2)), i = 10, since = 0, ramp = false;
+      for (let j = 0; j < 10; j++) floor[j] = 1e9;
+      const level = (n) => { for (let k = 0; k < n && i < N + 40; k++, i++) floor[i] = y; since += n; };
+      while (i < N) {
+        const def = target(i + 6) - y;
+        if (i % 80 < 2) ramp = r.chance(0.5);
+        // a pit: six metres of level floor in the slot, the pit, three metres beyond; where the walls stand four metres or more over it all
+        const first = !pits.length, len = first ? 10 : 12 + r.int(0, 2), dp = first ? 3 : 4 + 0.5 * r.int(0, 4), span = 12 + len + 6;
+        let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
+        for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
+        if (room && (first || r.chance(O.pitP))) {
+          const i0 = i;
+          level(12);
+          pits.push({ t0: i / 2, t1: (i + len) / 2, y, deep: dp });
+          for (let k = 0; k < len; k++, i++) floor[i] = y - (dp > 3 && k >= len - 2 ? 3 : dp);
+          level(6);
+          for (let j = i0 - 2; j < i; j++) half[j] = SL;
+          since = 0;
+        } else if (def >= 2.4 && since >= 4) {
+          // (a step a catch high, or a kick; where the hill has got far ahead, a headwall to climb by the hands)
+          y = snapH(y + (def >= 6.5 ? Math.min(def, 9) : def >= 3.4 && r.chance(0.4) ? Math.min(def, 3.75) : Math.min(def, 3)));
+          since = 0; level(4);
+        } else if (ramp && def > 0.5) { y += 0.25; level(1); }
+        else level(2);
+      }
+      return (this._cl = { ax, sa, c, q0, N, floor, half, pits, HW });
+    }
+    cleftG(x, z, out) {
+      const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, l = Math.abs((L.ax ? x : z) + 0.001 - L.c);
+      if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return out;
+      const i = Math.floor(t * 2), hw = L.half[i];
+      if (l < hw) { if (L.floor[i] < out[0]) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; } }
+      else if (l < hw + 1 || hw < L.HW) { out[0] = qy(out[0]); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; }
+      return out;
+    }
+    // (the pits of the cleft, each where it is in the world: for whoever drives a body over them)
+    cleftPits() { const L = this.cleftLine(), P = (t) => (L.ax ? [L.c, L.q0 + L.sa * t] : [L.q0 + L.sa * t, L.c]); return L.pits.map((p) => ({ from: P(p.t0), to: P(p.t1), y: p.y, deep: p.deep, len: p.t1 - p.t0, dir: L.ax ? [0, L.sa] : [L.sa, 0] })); }
+    route() { return this.W.cleft ? this._route || (this._route = [[this.start.x, this.start.z], [this.summit.x, this.summit.z]]) : super.route(); }
     // (the same without the Vents' fins; _fk: the field it is in)
     fieldG(x, z, out) {
       out = super.heightG(x, z, out);
@@ -786,7 +840,8 @@
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
-    dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    // cleft: { wide, slot, deep, pitP, short }: see cleftLine
+    cleft: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

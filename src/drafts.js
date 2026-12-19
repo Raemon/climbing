@@ -413,4 +413,21 @@
       fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, STEP_CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
   });
   }
+  // ---------------------------------------------------------------- cleft
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  // (the cleft lies along the grid: the steep side of the island faces a quarter of the compass, drawn by the seed)
+  const quarter = (T) => Math.floor(PA.hash01(T.seed, 913) * 4) * (Math.PI / 2);
+  draft({
+    id: 'cleft', name: 'The Cleft', seed: 1, guess: 3, blurb: 'One dark slot splits the mountain from the shore to the top, and the way goes up inside it.',
+    premise: 'A steep mountain split by one cleft along its whole height. The way is the floor of the cleft: steps of jammed rock, and pits where the floor is gone and the slot is a body wide: run on, along the wall.',
+    notes: ['First carving.'],
+    W: {
+      peak: 150, rad: 400, shoulder: 0, fields: [null, null, null, null, null],
+      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(430, 300, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
+      bearing: (T, a0, tries) => quarter(T) + (tries % 2 ? 1 : -1) * 0.02 * Math.floor(tries / 2),
+      cleft: { wide: 5, slot: 1.5, deep: 9, pitP: 0.6, short: 14 },
+    }, farHalf: 560,
+  });
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
