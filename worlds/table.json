@@ -4,8 +4,8 @@
  "summit": 211.6,
  "length": 777,
  "marks": 4,
- "cliffs": 39,
- "climbed": 376,
+ "cliffs": 42,
+ "climbed": 391,
  "stretches": {
   "f_skerries": 142.5,
   "f_causeway": 89,
@@ -15,52 +15,52 @@
  },
  "way": {
   "cautious": {
-   "seconds": 275,
+   "seconds": 277,
    "deadly": 0
   },
-  "baitOnLine": 34,
-  "baitNear": 33,
+  "baitOnLine": 37,
+  "baitNear": 45,
   "reached": true,
-  "seconds": 275,
-  "metres": 1013,
+  "seconds": 277,
+  "metres": 1045,
   "by": {
-   "walk": 104,
-   "climb": 83,
-   "wallrun": 17,
-   "step": 7,
-   "jump": 25,
-   "kick": 25,
-   "vault": 5,
-   "catch": 8,
-   "drop": 1
+   "walk": 103,
+   "step": 8,
+   "climb": 76,
+   "wallrun": 21,
+   "vault": 6,
+   "jump": 32,
+   "kick": 28,
+   "drop": 1,
+   "catch": 2
   },
   "forced": [
    "walk",
    "climb"
   ],
-  "bait": 34,
+  "bait": 37,
   "deadly": 0,
   "longest": "26 s of climb",
   "stops": null,
-  "ms": 57527,
+  "ms": 71677,
   "first": {
    "climb": 6,
-   "wallrun": 16,
-   "jump": 18,
-   "spring": 20
+   "wallrun": 15,
+   "spring": 19,
+   "jump": 23
   },
   "acts": [
    {
-    "lead": "climb",
-    "share": 17,
-    "second": "jump",
-    "walking": 42
+    "lead": "jump",
+    "share": 18,
+    "second": "spring",
+    "walking": 44
    },
    {
-    "lead": "spring",
-    "share": 27,
-    "second": "climb",
-    "walking": 46
+    "lead": "climb",
+    "share": 30,
+    "second": "spring",
+    "walking": 45
    },
    {
     "lead": "climb",
@@ -69,18 +69,18 @@
     "walking": 26
    },
    {
-    "lead": "climb",
-    "share": 14,
-    "second": "spring",
-    "walking": 50
+    "lead": "spring",
+    "share": 20,
+    "second": "jump",
+    "walking": 46
    },
    {
     "lead": "climb",
-    "share": 35,
+    "share": 27,
     "second": "jump",
-    "walking": 39
+    "walking": 42
    }
   ],
-  "naive": "A 4% (best 4%) stuck at climb, f_skerries | B 3% (best 6%) stuck at walk, f_skerries | 62 spells: A passes 34, only B 9, neither 19 (climb 3/10, wallrun 10/12, jump 2/20, kick 4/8)"
+  "naive": "A 4% (best 4%) stuck at climb, f_skerries | B 4% (best 8%) stuck at climb, f_skerries | 64 spells: A passes 32, only B 12, neither 20 (climb 4/9, wallrun 10/13, jump 3/24, kick 3/9)"
  }
 }
