@@ -404,7 +404,10 @@
         if (this.W.tbSkip && PA.hash01(PA.hashInt(k * 31 + 7, this.tierOf(U) * 17 + 3), this.seed + 0x7b5) < this.W.tbSkip) return out;
         // (W.tbGaps: the fissures are not whole rings but arcs that start and stop, each ring its own; whole within forty-five
         // metres of the way up, so it is still crossed and not walked round)
-        if (this.W.tbGaps !== null && this.fieldsReady && this.M.n2(x / 55 + k * 13.7 + 3.1, z / 55 - k * 7.3) - (1 - smoothstep(45, 80, this.offRoute(x, z))) > this.W.tbGaps) return out;
+        // (W.tbWholeBy: by tier, how far off the way its fissures stay whole, [from, to] metres, where not 45 to 80: a tier
+        // whose crossing must not be walked round keeps them whole all the way)
+        const WB = this.W.tbWholeBy && this.W.tbWholeBy[this.tierOf(U)];
+        if (this.W.tbGaps !== null && this.fieldsReady && this.M.n2(x / 55 + k * 13.7 + 3.1, z / 55 - k * 7.3) - (1 - smoothstep(WB ? WB[0] : 45, WB ? WB[1] : 80, this.offRoute(x, z))) > this.W.tbGaps) return out;
         const ux = out[UDIR], uz = out[UDIR + 1], g2 = this._fg || (this._fg = new Float64Array(this._g.length));
         // (the fissure k is cut only where there is room for it and a ledge VFOOT wide past it, before the riser
         // above: judged at its near side, so that where the bench narrows it ends square, all its width at once)
@@ -907,7 +910,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
