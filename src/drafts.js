@@ -110,7 +110,7 @@
   draft({
     id: 'table', name: 'The Table', gen: 2,
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
-    form: ['compass', { rad: 600, round: [0.3, 0.72], reach: 1000 }], profile: ['table2', { rim: 0.3, lift: 0.74 }], farHalf: 800,
+    form: ['compass', { rad: 600, round: [0.3, 0.72], reach: 1000 }], profile: ['table2', { rim: 0.24, lift: 0.74 }], farHalf: 800,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
     // blockfield, fissures, pavement, fissures, blockfield, the tor)
     tiers: [[0, 'cistern'], [0.08, 'galleries', 'aviary'], [0.24, 'foundry', 'aviary'], [0.39, 'glass', 'aviary'], [0.56, 'choir', 'aviary'],
