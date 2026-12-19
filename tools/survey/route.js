@@ -3,13 +3,20 @@
 // face), within a corridor either side of the planned way up; its edges are moves, each with a kind, a cost in
 // seconds, and how far a miss falls. The shortest way by time, what it is made of, what it costs with each kind of
 // move taken away, where a wrong move is tempting, and the deadliest moves on it. One life: no edge is a fatal fall.
-//   node tools/survey/route.js <world> <seed> [out.png] [--r metres] [--json]
+// How far to trust it (test/t_route_moves.js drives a body over the moves of the ways it finds, the Fells 1013):
+// jumps, vaults, kicks, drops and a run along one wall and off it to a second hold up when driven, though a body
+// lands a wall run some metres short of where the survey puts it; climbing is from reading src/player.js (a hold up
+// to 0.82 m over the last is close, to 1.3 m far, further a throw, taken only where there is no way without) and the
+// borrowed hand-over-hand driver gets up few of the climbs, so a climb's seconds and whether it goes are the least
+// sure thing here. Stamina is not counted.
+//   node tools/survey/route.js <world> <seed> [out.png] [--r metres either side of the way: 30] [--ban kind,kind] [--json]
 'use strict';
 const fs = require('fs');
 const G = require('./gen');
 const { Image } = require('./png');
 
 const CELL = 0.5, MINW = 0.12;
+const THROW = 1 << 15; // (a throw from hold to hold: only where there is no way without one)
 const KINDS = ['walk', 'step', 'drop', 'vault', 'catch', 'kick', 'jump', 'climb', 'wallrun', 'crawl'];
 const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
 const COLOUR = { walk: [150, 170, 120], step: [200, 190, 110], drop: [110, 150, 210], vault: [240, 160, 60], catch: [230, 100, 50], kick: [190, 40, 40], jump: [250, 220, 40], climb: [130, 90, 170], wallrun: [30, 170, 170], crawl: [120, 90, 60] };
@@ -197,7 +204,7 @@ function analyse(T, tiles, opts) {
         if (dy < -P.stun) break;
         if (!rim[b]) continue;
         // to land on it, or (higher) to catch its lip: the time in the air and the reach it needs
-        const land = dy <= 1.0, need = land ? D - CELL : D - 0.9;
+        const land = dy <= 0.9, need = land ? D - CELL : D - 0.9;
         if (!land && (FLAG[b] & 1)) continue;
         const tt = land ? airTime(dy) : Math.min(0.645, airTime(dy - P.lipOver));
         if (!land && (dy - P.lipOver > 1.15 || (Math.abs(di) > 1 && Math.abs(dj) > 1 && Math.min(Math.abs(di), Math.abs(dj)) * 1.75 > Math.max(Math.abs(di), Math.abs(dj))))) continue;
@@ -339,7 +346,7 @@ function analyse(T, tiles, opts) {
   Wd.buildLedges();
   tick('holds', t0);
   t0 = Date.now();
-  const HY = [], HCLS = [], HTOP = [], HKEY = [], hangAt = new Map(); // (hang node n is node NS + n)
+  const HY = [], HCLS = [], HTOP = [], HKEY = [], HPX = [], HPZ = [], hangAt = new Map(); // (hang node n is node NS + n)
   const DN = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const bx of Wd.boxes) {
     if (!bx.ledges) continue;
@@ -361,7 +368,7 @@ function analyse(T, tiles, opts) {
         const same = arr.find((h) => Math.abs(HY[h] - L.y) < 0.1);
         if (same !== undefined) { if (L.cls > HCLS[same]) HCLS[same] = L.cls; if (HTOP[same] < 0) HTOP[same] = top; continue; }
         arr.push(HY.length);
-        HY.push(L.y); HCLS.push(L.cls); HTOP.push(top); HKEY.push(key);
+        HY.push(L.y); HCLS.push(L.cls); HTOP.push(top); HKEY.push(key); HPX.push(L.alongZ ? L.e : t); HPZ.push(L.alongZ ? t : L.e);
         X.push((I0 + (ac % nx) + 0.5) * CELL); Y.push(L.y - 1.4); Z.push((J0 + ((ac / nx) | 0) + 0.5) * CELL);
       }
     }
@@ -393,11 +400,11 @@ function analyse(T, tiles, opts) {
       for (const h2 of arr) {
         if (h2 === h) continue;
         const dy = HY[h2] - y, side = (lat !== 0 || nor !== 0 ? 0.6 : 0), slow2 = HCLS[h2] === 0 ? 0.5 : HCLS[h2] === 1 ? 0.2 : 0;
-        if (dy > (opts.noThrow ? 1.3 : 2.4) || dy < -1.3) continue;
+        if (dy > (opts.reach || (opts.noThrow ? 1.3 : 2.4)) || dy < -1.3) continue;
         if (dy > 1.3 && (lat !== 0 || nor !== 0)) continue;
         if (dy >= 0) {
           const grade = dy <= 0.82 && nor <= 0 ? 0 : dy <= 1.3 ? 1 : 3;
-          E.add(n, NS + h2, (grade === 3 ? 8 : dy / 0.4 + 0.3 + grade * 0.6) + side + slow2, K.climb, up, 0, grade);
+          E.add(n, NS + h2, (grade === 3 ? 8 : dy / 0.4 + 0.3 + grade * 0.6) + side + slow2, K.climb, up, grade === 3 ? THROW : 0, grade);
         } else E.add(n, NS + h2, -dy / 1.2 + 0.3 + side + slow2, K.climb, up, 0, 0);
       }
     }
@@ -454,7 +461,9 @@ function analyse(T, tiles, opts) {
     }
     return { goal, dist, prev };
   };
-  const S = search(opts.ban ? opts.ban.reduce((m, k) => m | (1 << K[k]), 0) : 0);
+  const banned = opts.ban ? opts.ban.reduce((m, k) => m | (1 << K[k]), 0) : 0;
+  let S = search(banned | THROW), throws = false;
+  if (S.goal < 0 && !opts.noThrow) { const S2 = search(banned); if (S2.goal >= 0) { S = S2; throws = true; } }
   // how far along the planned way a point is (metres from the start along it), and how far off it
   const cum = [0];
   for (let k = 0; k + 1 < rt.length; k++) cum.push(cum[k] + Math.hypot(rt[k + 1][0] - rt[k][0], rt[k + 1][1] - rt[k][1]));
@@ -500,7 +509,7 @@ function analyse(T, tiles, opts) {
   const edgeCount = {};
   for (let e = 0; e < M; e++) edgeCount[KINDS[E.kind[e]]] = (edgeCount[KINDS[E.kind[e]]] || 0) + 1;
   const result = {
-    reached: S.goal >= 0, seconds: round(seconds), metres: round(metres),
+    reached: S.goal >= 0, throws, seconds: round(seconds), metres: round(metres),
     start: start >= 0 ? [round(X[start]), round(Y[start]), round(Z[start])] : null,
     end: end >= 0 ? { at: [round(X[end]), round(Y[end]), round(Z[end])], stretch: T.placeAt(X[end], Y[end], Z[end]), along: round(along(X[end], Z[end])[0]), of: round(cum[cum.length - 1]) } : null,
     summit: [round(sm.x), round(sm.y), round(sm.z)],
@@ -570,13 +579,13 @@ function analyse(T, tiles, opts) {
   t0 = Date.now();
   if (S.goal >= 0) for (const k of KINDS) {
     if (!edgeCount[k]) continue;
-    const q = search(1 << K[k]);
+    const q = search((1 << K[k]) | (throws ? 0 : THROW));
     result.without[k] = q.goal >= 0 ? round(q.dist[q.goal]) : Infinity;
   }
   result.forced = Object.keys(result.without).filter((k) => result.without[k] === Infinity);
   tick('without', t0);
   Object.defineProperty(result, 'pts', { value: pts, enumerable: false });
-  Object.defineProperty(result, 'graph', { value: { world: Wd, NS, HY, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
+  Object.defineProperty(result, 'graph', { value: { world: Wd, NS, HY, HPX, HPZ, HKEY, DN, wallAt, tallAt, rim, I0, J0, nx, FLAG, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
   return result;
 }
 
@@ -638,7 +647,7 @@ if (require.main === module) {
   G.load();
   const T = G.make(world, +seed), tiles = new G.Tiles(T);
   const made = (Date.now() - t0) / 1000;
-  const res = analyse(T, tiles, { r: r ? +r : undefined, noThrow: !!process.env.NOTHROW, ban: ban ? ban.split(',') : null });
+  const res = analyse(T, tiles, { r: r ? +r : undefined, noThrow: !!process.env.NOTHROW, reach: +process.env.REACH || undefined, ban: ban ? ban.split(',') : null });
   res.clock.make = Math.round(made * 100) / 100;
   if (out) {
     const t1 = Date.now();
@@ -649,7 +658,7 @@ if (require.main === module) {
   res.clock.total = (Date.now() - t0) / 1000;
   if (json) console.log(toJSON(res));
   else {
-    console.log(world, seed, res.reached ? 'SUMMIT REACHED' : 'not reached: stops in ' + (res.end ? res.end.stretch + ', ' + res.end.along + ' of ' + res.end.of + ' m along the way, at height ' + res.end.at[1] + ' (summit ' + res.summit[1] + ')' : 'nowhere'));
+    console.log(world, seed, res.reached ? 'SUMMIT REACHED' + (res.throws ? ' (only with a throw from hold to hold)' : '') : 'not reached: stops in ' + (res.end ? res.end.stretch + ', ' + res.end.along + ' of ' + res.end.of + ' m along the way, at height ' + res.end.at[1] + ' (summit ' + res.summit[1] + ')' : 'nowhere'));
     console.log(' ', res.seconds, 's,', res.metres, 'm; seconds by kind', JSON.stringify(res.byKind));
     if (res.longestSame) console.log('  longest without a change of kind:', res.longestSame.seconds, 's of', res.longestSame.kind, 'in', res.longestSame.stretch);
     if (Object.keys(res.without).length) console.log('  without:', Object.entries(res.without).map(([k, v]) => k + ' ' + (v === Infinity ? 'no way (forced)' : v + ' s')).join(', '));
