@@ -17,24 +17,55 @@
     // a long back with the top near one end: the climb starts at the far end and goes the whole length of it
     spine: (o) => ({
       plan: (T, X, Z, lobe) => { const u = along(T, X, Z) - o.top, v = across(T, X, Z); return Math.hypot(u < 0 ? u / o.long : u / o.short, v / o.wide) / lobe; },
-      bearing: (T, a0, tries) => axis(T) + Math.PI + (a0 / TAU - 0.5) * (0.3 + 0.06 * tries), summitHalf: o.top + 120, reach: o.top + o.long + 200,
+      bearing: (T, a0, tries) => axis(T) + Math.PI + (a0 / TAU - 0.5) * (0.16 + 0.012 * tries), summitHalf: o.top + 120, reach: o.top + o.long + 200,
     }),
     // one side steep and near, the others long and easy: the climb goes straight up the steep side
     face: (o) => ({
       plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(axis(T)) + Z * Math.sin(axis(T))) / r; return r / (lerp(o.far, o.near, smoothstep(-0.2, 0.9, c)) * lobe); },
       bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.5,
     }),
-    // a crescent of high ground round a hollow open to the sea: in by the mouth, over the floor, up the headwall
-    cirque: (o) => ({
-      plan: (T, X, Z, lobe) => {
-        const r = Math.hypot(X, Z) + 1e-6, a = Math.atan2(Z, X) - axis(T), c = Math.cos(a);
-        // (how far round from the mouth, 0 in it to 1 at the back; the crest stands o.ring out from the middle)
-        const round = smoothstep(o.mouth, o.mouth + 0.45, 1 - c), d = r - o.ring;
-        const crest = d < 0 ? Math.min(-d / o.inner, o.floor) : d / o.outer;
-        return lerp(Math.max(0.9, r / (o.ring + o.outer)), crest, round) / lerp(1, lobe, 0.5);
-      },
-      bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.25, summitHalf: o.ring + 80, reach: o.ring * 2 + o.outer + 200,
-    }),
+    // a horseshoe ridge round a drowned hollow, open to the sea: the crest rises all the way round from the low horn,
+    // where the climb starts, to the high horn across the mouth from it (ring: the crest's radius; mouth: half the
+    // mouth's angle; flat: half the width of its level top; inner, outer: how far the ground runs in and out from that; low: the low horn's share of the top)
+    cirque: (o) => {
+      const span = TAU - 2 * o.mouth, chord = 2 * o.ring * Math.sin(o.mouth);
+      // (the plan's warp at a point: terrain_c.js base)
+      const warp = (T, x, z) => { const N = T.N; return [60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7), 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6)]; };
+      // the crest's point f of the way round (0 the low horn, 1 the high one), in the world (the warp undone)
+      const onCrest = (T, f) => {
+        const th = axis(T) + o.mouth + (1 - f) * span, X = o.ring * Math.cos(th), Z = o.ring * Math.sin(th);
+        let x = X, z = Z;
+        for (let i = 0; i < 2; i++) { const w = warp(T, x, z); x = X - w[0]; z = Z - w[1]; }
+        return { x, z };
+      };
+      // and how far round a point of the world is
+      const roundOf = (T, x, z) => { const w = warp(T, x, z); let th = Math.atan2(z + w[1], x + w[0]) - axis(T); th -= TAU * Math.floor(th / TAU); return clamp(1 - (th - o.mouth) / span, 0, 1); };
+      return {
+        plan: (T, X, Z, lobe) => {
+          let th = Math.atan2(Z, X) - axis(T);
+          th -= TAU * Math.floor(th / TAU);
+          const r = Math.hypot(X, Z), f = clamp(1 - (th - o.mouth) / span, 0, 1), w = lerp(o.inner, o.outer, smoothstep(-20, 20, r - o.ring)) * lerp(1, lobe, 0.5);
+          let d = Math.abs(r - o.ring);
+          if (th < o.mouth || th > TAU - o.mouth) { const e = axis(T) + (th < Math.PI ? o.mouth : -o.mouth); d = Math.hypot(X - o.ring * Math.cos(e), Z - o.ring * Math.sin(e)); }
+          return 1 - (o.low + (1 - o.low) * Math.min(1, f / 0.93)) * Math.max(0, 1 - Math.max(0, d - o.flat) / w);
+        },
+        // the start: out past the low horn, on the line from the summit over the mouth to it
+        bearing: (T, a0, tries) => { const A = onCrest(T, 0.02), S = T.summit; return Math.atan2(A.z - S.z, A.x - S.x) + (a0 / TAU - 0.5) * (0.06 + 0.02 * tries); },
+        startFrom: (T) => { const A = onCrest(T, 0.02); return Math.hypot(A.x - T.summit.x, A.z - T.summit.z) - 6; }, reach: chord + 320, summitHalf: o.ring + 110,
+        // each waymark is looked for along the crest, not on the line over the water to the summit
+        aim: (T, n) => onCrest(T, Math.min(1, [0.15, 0.31, 0.47, 0.63, 0.79][n] + 0.14)),
+        // and where two marks stand far apart round the rim, the way between them keeps to the crest
+        wayVia: (T, pts) => {
+          const out = [pts[0]];
+          for (let i = 0; i + 1 < pts.length; i++) {
+            const fa = roundOf(T, pts[i][0], pts[i][1]), fb = roundOf(T, pts[i + 1][0], pts[i + 1][1]), n = Math.ceil((fb - fa) / 0.17);
+            for (let k = 1; k < n; k++) { const p = onCrest(T, fa + ((fb - fa) * k) / n); out.push([p.x, p.z]); }
+            out.push(pts[i + 1]);
+          }
+          return out;
+        },
+      };
+    },
   };
   // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
   const PROFILES = {
@@ -88,9 +119,9 @@
   draft({
     id: 'spine', name: 'The Spine', gen: 2,
     premise: 'A long whaleback with the summit at its far end: the climb runs the whole length of the ridge, tors first, then limestone and its dykes.',
-    form: ['spine', { top: 230, long: 620, short: 200, wide: 230 }], farHalf: 900,
-    tiers: [[0, 'cistern'], [0.13, 'aviary', 'galleries'], [0.33, 'choir', 'foundry'], [0.55, 'glass'], [0.76, 'crown']],
-    W: { peak: 150, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries' },
+    form: ['spine', { top: 230, long: 620, short: 150, wide: 135 }], farHalf: 900,
+    tiers: [[0, 'cistern'], [0.1, 'aviary'], [0.24, 'galleries'], [0.4, 'choir'], [0.55, 'foundry'], [0.7, 'glass'], [0.86, 'crown']],
+    W: { peak: 150, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, LOW, null, null, null, LOW, null] },
   });
   // ---------------------------------------------------------------- wall
   // (this world's block: only its owner edits between this line and the next like it)
@@ -134,7 +165,7 @@
   // (this world's block: only its owner edits between this line and the next like it)
   draft({
     id: 'cirque', name: 'The Cirque', gen: 2,
-    premise: 'A horseshoe of high ground round a hollow: up the outside, then the long way round the rim to the top.',
-    form: ['cirque', { ring: 250, inner: 150, outer: 230, floor: 0.82, mouth: 0.12 }], W: { peak: 160, shoulder: 0 }, farHalf: 720,
+    premise: 'A horseshoe ridge round a drowned hollow. You start on the low horn; the summit is the high horn, across the water: the only way is the long way round the rim.',
+    form: ['cirque', { ring: 140, mouth: 0.9, inner: 60, outer: 95, flat: 14, low: 0.1 }], W: { peak: 160, shoulder: 0 }, farHalf: 560,
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
