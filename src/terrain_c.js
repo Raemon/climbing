@@ -303,7 +303,7 @@
         if (f / out[6] < VL && (1 - f) / out[6] < VL) return out;
         const d = this.benchAt(x, z, out), u = d[0] - VL;
         if (u < 0) return out;
-        const w = this.ventWidth(x, z), per = this.W.vper, k = Math.floor(u / per), a = u - k * per;
+        const w = this.ventWidth(x, z), per = this.W.dykePer, k = Math.floor(u / per), a = u - k * per;
         const ux = out[UDIR], uz = out[UDIR + 1], g2 = this._fg || (this._fg = new Float64Array(this._g.length));
         // (the fissure k is cut only where there is room for it and a ledge VFOOT wide past it, before the riser
         // above: judged at its near side, so that where the bench narrows it ends square, all its width at once)
@@ -403,11 +403,11 @@
           const on = C.single && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W;
           out[0] = on ? C.shelf : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
           // (one wall: the fissure's floor there is bare rock, so it reads as a drop and not as a lawn)
-          if (C.single && (on || !this.W.pitTurf)) out[BARE] = on ? DYKE : 1;
+          if (C.single && (on || !this.W.dykePitTurf)) out[BARE] = on ? DYKE : 1;
         }
         else if (C.single) {
           // (one wall: a landing three metres deep beside it and no more; the far side beyond is as it lies)
-          if (p >= C.pA && p < C.pA + (this.W.landWide || TONGUE_W) && q < C.qF + WALL_BACK) { out[0] = Math.max(out[0], C.land); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+          if (p >= C.pA && p < C.pA + (this.W.dykeLand || TONGUE_W) && q < C.qF + WALL_BACK) { out[0] = Math.max(out[0], C.land); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
         } else {
           const st = C.land + Math.max(0, Math.ceil((q - C.qF - 2.5) * 2) / 2);
           out[0] = qy(out[0] > st || out[0] < C.land - 2 ? st : out[0]); out[1] = out[2] = 0; out[LAID] = 1;
@@ -416,7 +416,7 @@
       // (one wall: the foot of it bare rock a body wide, from where the wall begins to the ledge's end: the line to run)
       // (and that line a shelf of the wall's own rock, level, SHELF over the near side: a body on it sees down into the
       // fissure and across to the landing, and is within reach of the wall)
-      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { out[0] = Math.max(out[0], C.shelf - (this.W.shelfHigh && qn < -4 ? 0.5 * Math.ceil(-qn - 4) : 0)); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { out[0] = Math.max(out[0], C.shelf - (this.W.dykeShelf && qn < -4 ? 0.5 * Math.ceil(-qn - 4) : 0)); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
       const y = this.finAt(C, q, p);
       if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single) out[BARE] = DYKE; }
       return out;
@@ -529,7 +529,7 @@
       this.fieldG(x, z, g);
       if (this._fk !== 'vents' || g[5] < 4) return null;
       // to the middle of the nearest fissure, up or down the bench
-      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = this.W.vper, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
+      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = this.W.dykePer, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
       const off = VL + k * per + w / 2 - d[0];
       if (Math.abs(off) > per) return why('off');
       x += g[UDIR] * off; z += g[UDIR + 1] * off;
@@ -583,7 +583,7 @@
         return ax ? { x0: Math.min(pa, pb), x1: Math.max(pa, pb), z0: Math.min(qa, qb), z1: Math.max(qa, qb) } : { x0: Math.min(qa, qb), x1: Math.max(qa, qb), z0: Math.min(pa, pb), z1: Math.max(pa, pb) };
       };
       const box = rect(sN - (single ? WALL_BACK + 0.5 : 4 + FE), sF + (single ? WALL_BACK + 0.5 : 7)), core = rect(sN - 4 - FE, sF + 2.5);
-      const C = { single, x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, shelf: qy(rim + (this.W.shelfHigh || SHELF)), land: qy(single ? rim + SHELF - 0.75 : Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
+      const C = { single, x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, shelf: qy(rim + (this.W.dykeShelf || SHELF)), land: qy(single ? rim + SHELF - 0.75 : Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
       // (and no waymark on or by ground it changes)
       const g2 = this._xm || (this._xm = new Float64Array(this._g.length));
       const moves = (px, pz) => { const h = this.fieldG(px, pz, g2)[0]; return Math.abs(this.finOne(C, px, pz, g2)[0] - h) > 0.25; };
@@ -700,9 +700,9 @@
     vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
-    // shelfHigh: the shelf before the fissure that far over its near side, stepped down behind; vper: a fissure to
+    // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
-    dykeLine: false, landWide: 0, pitTurf: false, shelfHigh: 0, vper: 9 + VRIB,
+    dykeLine: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

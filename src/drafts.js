@@ -138,7 +138,7 @@
   {
   draft({
     id: 'dykes', name: 'The Dykes', gen: 3,
-    guess: 4, seed: 3, blurb: 'A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.',
+    guess: 3, seed: 3, blurb: 'A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.',
     notes: [
       'Sea cliffs, then a broad hillside of pale limestone cut by fissures, with a black dyke standing across each bench where the way goes; then columns, slabs and a blockfield to the top.',
       'A crossing is now: dark steps up along the dyke to a level shelf over the fissure, an 8.5 m gap with turf far below, and a broad block of the same dark rock beyond and lower. Jumping alone falls in every time; running on along the wall gets over 4 times in 6 with no jump and 5 in 6 with one.',
@@ -146,14 +146,14 @@
       'Still wrong, and the main thing: wall-running is 3 to 4% of the way and costs little to avoid. On the broad upper benches the fissures come out narrow and broken (the bench is too level for the measure they are laid by), so the way hops them, a dozen jumps in a row.',
       'A steeper hillside makes the fissures whole, but then seed 3 was left with a fissure and no crossing; that wants a crossing guaranteed on every fissure of the way first.',
       'The fastest way is 217 to 257 s on seeds 1 to 3, short of 280; climbing 41 to 51%. The steps of the shelf look built; a body a stride out from the wall does not take the run at all.',
-      'Eight iterations.',
+      'By the board it passes only the summit, the spells, the count of its move and the first third; its mix of moves is 7 apart from the Fells (the same world with another outline). Eight iterations.',
     ],
     premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
     tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.47, 'galleries', 'foundry'], [0.62, 'glass'], [0.8, 'crown']],
     // (sea cliffs, then a broad hillside of limestone rising gently inland: the dyke country; then the hill proper.
     // The climb starts along a way of the grid, since the dykes stand along it.)
     W: {
-      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 8.5, landWide: 2.75, pitTurf: true, shelfHigh: 2.25, vper: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true,
+      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 8.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 2.25, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true,
       profile: (b) => (b < 0.07 ? 0.13 * Math.pow(b / 0.07, 0.9) : b < 0.5 ? 0.13 + 0.33 * ((b - 0.07) / 0.43) : 0.46 + 0.54 * Math.pow((b - 0.5) / 0.5, 1.15)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
     }, farHalf: 680,
