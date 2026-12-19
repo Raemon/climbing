@@ -861,6 +861,12 @@
         if (g.h < 2.5 || g.drop < 3 || g.crev.hw > 0 || g.above < 3.5 || g.below < 1.5) continue;
         x = snap(x); z = snap(z);
         if (T.nearPad(x, z, 6) || this.nearMark(x, z, 8)) continue;
+        // (W.tbCairnsOff: no cairn on or within two metres of ground laid exactly: a dyke's shelf, its fissure, its landing)
+        if (T.W && T.W.tbCairnsOff) {
+          let laid = false;
+          for (let a = -2; a <= 2 && !laid; a++) for (let b = -2; b <= 2 && !laid; b++) if (T.heightG(x + a, z + b)[PA.Terrain.LAID] === 1) laid = true;
+          if (laid) continue;
+        }
         const D = new Draft(T, PA.hashInt(seed, 0xca2 + tries), x, z);
         this.cairn(D, x, z, true);
         const R = D.finish();
