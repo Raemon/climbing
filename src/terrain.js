@@ -95,6 +95,8 @@
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z)) return 0;
+      // (a crag has no pockets: its whole-hand holds are its bedding planes, the seams)
+      if (this.T.cragOn && this.T.cragOn()) return 0;
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
       const sc = x * -nz + z * nx;
       const is = Math.floor(sc / sx), iy = Math.floor(y / sy);
@@ -108,6 +110,7 @@
     // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
     seam(x, y, z) {
       if (this.T.blank && this.T.blank(x, z)) return 0;
+      if (this.T.cragOn && this.T.cragOn()) return this.T.cragRest(x, y, z) ? 1 : 0;
       if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
       const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
       return u - Math.floor(u) < 0.09 ? 1 : 0;
@@ -118,13 +121,18 @@
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
     inset(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z)) return null;
-      const sp = this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
+      // (on a crag: only along its cracks, and no deeper than the height allows: cg[0] and cg[1] are the shares of
+      // fingertip and of half-pad edges)
+      const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
+      if (cg === null) return null;
+      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
       if ((h & 255) > 215) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
+      if (cg) return { dd: q < 256 * cg[0] ? 0.028 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.15, w: ((h >>> 3) & 3) === 0 ? 0.075 : 0.16 + 0.26 * (((h >>> 12) & 15) / 15), off: sc - ps };
       return { dd: q < 100 ? 0.028 : q < 190 ? 0.065 : 0.15, w: ((h >>> 3) & 3) === 0 ? 0.075 : 0.16 + 0.26 * (((h >>> 12) & 15) / 15), off: sc - ps };
     }
     // nubs: knobs and flakes that stand out of the face, on a lattice of their own. Each juts out as far as a
@@ -134,7 +142,9 @@
     // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z)) return null;
-      const sp = this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
+      const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
+      if (cg === null) return null;
+      const sp = !cg && this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
       if ((h & 255) > 90) return null;
@@ -143,7 +153,7 @@
       const q = (h >>> 24) & 255, g = PA.hashInt(h, 0x6c8e9cf5), top = 0.6 + 0.25 * (((g >>> 20) & 7) / 7);
       if ((g & 7) === 0) return { dd: q < 128 ? 0.03 : 0.05, w: 0.3 + 0.14 * (((g >>> 12) & 15) / 15), h: 0.045 + 0.02 * (((g >>> 6) & 3) / 3), top, off: sc - ps };
       return {
-        dd: q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((g >>> 12) & 15) / 15),
+        dd: cg ? (q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11) : q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((g >>> 12) & 15) / 15),
         h: 0.07 + 0.07 * (((g >>> 6) & 3) / 3), top, off: sc - ps,
       };
     }

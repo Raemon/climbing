@@ -767,6 +767,32 @@
       }).concat(pits).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
     }
 
+    // W.crag: cliffs that are a climb to be read (null: holds scattered all over, as they were). A face has no pockets.
+    // Its whole-hand holds are its bedding planes: seams a hand deep along the face, one to every crag.rest metres of
+    // height (the first figure at the foot of the mountain, the second at its top), each petering out here and there
+    // along the face (crag.gap of it), so one line up has a rest where the next has none. Between them, edges and
+    // knobs only along cracks: lines up the face about crag.lines apart that wander, each dying out and coming back
+    // as it rises, more of it dead the higher (crag.dead, foot and top); and the edges shallower the higher:
+    // crag.tips and crag.half are the shares that take only the fingertips and only half the pads (foot and top).
+    // Round the start (easy) every face is as at the foot of the mountain.
+    cragOn() { return !!this.W.crag; }
+    cragT(x, y, z) { return clamp(y / this.summit.y, 0, 1) * (1 - this.easy(x, z)); }
+    cragRest(x, y, z) {
+      const G = this.W.crag, top = this.summit.y, a = G.rest[0], b = G.rest[1] - a, M = this.M;
+      const yy = Math.max(0, y + 0.6 * M.n2(x / 9 - 4, z / 9 + 2)) * (1 - 0.5 * this.easy(x, z)), I = a + b * yy / top, L = Math.log(I) * top / b;
+      const f = L - Math.floor(L);
+      if (f * I >= 0.25) return false;
+      return M.n2(x / 7 + Math.floor(L) * 5.3, z / 7 - Math.floor(L) * 2.9) > G.gap * 2 - 1;
+    }
+    cragCrack(x, y, z, sc) {
+      const G = this.W.crag, M = this.M, t = this.cragT(x, y, z);
+      const u = sc / G.lines + 0.3 * M.n2(sc / 9 + 3.3, y / 3.5 - 1.7), k = Math.round(u);
+      if (Math.abs(u - k) * G.lines > 0.4) return null;
+      if (M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) < lerp(G.dead[0], G.dead[1], t) * 2 - 1) return null;
+      const o = this._cg || (this._cg = [0, 0]);
+      o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t);
+      return o;
+    }
     // W.breaks: what the cliffs are. null: a climb everywhere (the Fells). Or { every, wide, jit, top, tiers, v, bay }:
     // the faces are blank (no pocket, seam, slot or knob) but for breaks `wide` across, one to every `every` metres
     // along the face, the breaks of each riser set half way between those of the riser below (give or take jit): so
@@ -907,7 +933,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
