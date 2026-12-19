@@ -434,7 +434,7 @@
       // (one wall: the foot of it bare rock a body wide, from where the wall begins to the ledge's end: the line to run)
       // (and that line a shelf of the wall's own rock, level, SHELF over the near side: a body on it sees down into the
       // fissure and across to the landing, and is within reach of the wall)
-      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { out[0] = Math.max(out[0], C.shelf - (this.W.dykeShelf && qn < -4 ? 0.5 * Math.ceil(-qn - 4) : 0)); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { if (!this.W.dykeShelf || qn >= -6) out[0] = Math.max(out[0], C.shelf); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
       const y = this.finAt(C, q, p);
       if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single) out[BARE] = DYKE; }
       return out;
