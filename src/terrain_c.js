@@ -234,6 +234,7 @@
     // how far (x, z) is inside the fields' side (not the far side: Terrain.farSide), in metres
     // from the nearer of the two lines out from the summit where that side ends; less than 0 outside it
     fieldSide(x, z) {
+      if (this.W.whole) return 1e9;
       const S = this.summit, r = Math.hypot(x - S.x, z - S.z), a = Math.atan2(z - S.z, x - S.x) - this.start.a;
       let d = Infinity;
       for (const e of [Math.asin(Terrain.FAR_SIDE), Math.PI - Math.asin(Terrain.FAR_SIDE)]) {
@@ -242,6 +243,9 @@
       }
       return this.farSide(x, z) ? -d : d;
     }
+
+    // (W.whole: the island has no far side: each tier's first stretch, and its field, go all the way round)
+    farSide(x, z) { return this.W.whole ? false : super.farSide(x, z); }
 
     // the band coordinate at (x, z) (which the fields leave as it is: so worked out without them)
     bandAt(x, z) { return super.heightG(x, z, this._pg || (this._pg = new Float64Array(this._g.length)))[4]; }
@@ -678,7 +682,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
