@@ -167,26 +167,26 @@
   // (a riser stands a quarter to half a metre lower than asked once its lip is rounded)
   const CATCH = { riser: [2.3, 3], band: [3.1, 3.7] }, KICK = { riser: [3.95, 4.15], band: [4.2, 4.8] };
   draft({
-    id: 'stair', name: "The Giant's Stair", gen: 3,
-    premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
-    blurb: 'Fifty low steps to the top: catch, run, kick, catch.', guess: 5, seed: 1,
+    id: 'stair', name: "The Giant's Stair", gen: 4,
+    premise: 'A mountain of low steps, each a catch or a kick off the wall, broken by two belts of fissures that are crossed by running along a black dyke.',
+    blurb: 'Low steps to catch and kick up, and two belts of fissures to run the dykes across.', guess: 6, seed: 3,
     notes: [
-      "A tall stepped moor: about sixty risers of 2 to 4 m on level benches a few strides deep, and four cliffs of about 8 m between the stretches, the only long pulls.",
-      "Seeds 1 to 3: 243, 236 and 226 s. Climbing 20, 31, 15%; jumps to a lip 13, 12, 23%; kicks 7, 14, 16%; catches 8, 9, 6%; walking 44, 29, 36%. No deadly miss on any seed. Before: 57% climbing, no kicks.",
-      "The benches now carry land (columns, limestone pavement, blocks at the top) because this world lets it come nearer the risers; but many benches, most of all on the slabs, are still bare grass and a plain run.",
-      "The mix swings from seed to seed: no seed has all four of climb, jump, kick and catch at 8%, each misses one by a point or two. It is 230 to 245 s, not 280.",
-      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. Two cold reads failed. Fresh readers shown frames six metres before a move (seed 2): with catches, kicks and 8 m cliffs, no kick wall was read as a kick (0 of 4), catches 2 of 4, cliffs 2 of 4. A second try with catch-high steps only, sloping grass benches and 9 m cliffs was worse (catches 2 of 9, cliffs 5 of 9) and was put back. Readers say nothing gives scale and the top edge is not seen; the steps behind a wall stack into one tall face.",
-      "Wrong: bait on the line (11, 3 and 6 places), mostly gaps among the columns and blocks; courses still cut squared pits into it here and there; nothing asks for a wall run.",
-      "Twelve iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
+      "Six stretches, no two neighbours alike: the shore; a belt of fissures, a black dyke across each (wall-runs, from about 20 m up, a quarter-minute in, over falls that do not kill); a flight of catches among the tors; kicks among the columns; a second belt of fissures; a last steep flight of kicks two strides apart. Three 8 to 10 m cliffs are the only long pulls.",
+      "Seeds 1 to 3: 307, 248 and 286 s. Walking 31, 37, 33%; climbing 25, 6, 16%; kicks 12, 34, 28%; jumps 19, 16, 11%; wall-running 2, 2, 7%; catches 6, 2, 3%. Before this round: 243, 236, 226 s with no wall-run anywhere.",
+      "Seed 3 is the one to show: nine wall-runs in two belts, forced (no way without them), kicks cost 33 s to avoid. On seeds 1 and 2 the fastest way gets round most of the dykes (wall-running 2%, a few seconds to avoid), and seed 2 is short of 280 s.",
+      "Wrong: the last flight is about twenty-five kicks in a row, and a catch and a kick are the same keys, so the upper half is one move. Catches are under 8% on every seed.",
+      "Wrong: from above the belts are rows of parallel ribs all round the island, which may look combed or built; bait on the line went up (14, 18, 21 places, mostly at the fissures and among the columns), and there are again one to three deadly misses a seed (it had none).",
+      "Tried and undone: a flatter first belt halved the bait but the way then skipped the dykes (no wall-run on seed 1, not forced on seed 3); belts' tiers set wider than their shelves made more walking. The first wall-run comes 8% of the way in and by the board its miss kills on seed 3. Not done this round: no cold read of the new stair (the two earlier ones failed: readers could not tell a kick wall from a cliff), the crossings were not driven with a body, and the board's line for seed 2 fails on length.",
+      "Sixteen iterations. Sheet options added to the machinery in earlier rounds: landRoom, crevasses; the dykes are the Dykes' owner's machinery. The Fells' fingerprints are unchanged.",
     ],
     // (up from the shore: a broad belt of fissures, a black dyke across each; a flight of catches among the tors; kicks
-    // among the columns; broad limestone benches; a last flight of kicks set two strides apart. The belt is a shelf in
+    // among the columns; a second belt of fissures; a last flight of kicks set two strides apart. Each belt is a shelf in
     // the island's profile, and the climb starts along a way of the grid, since the dykes stand along it.)
-    tiers: [[0, 'cistern'], [0.05, 'foundry'], [0.13, 'aviary'], [0.36, 'galleries'], [0.6, 'choir'], [0.8, 'crown']],
+    tiers: [[0, 'cistern'], [0.05, 'foundry'], [0.13, 'aviary'], [0.36, 'galleries'], [0.58, 'foundry'], [0.65, 'glass']],
     W: {
-      peak: 232, rad: 620, shoulder: 0, whole: true, fields: [null, 'vents', null, 'pillars', null, null], landRoom: [1.5, 2.25], crevasses: false,
-      crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
-      profile: (b) => (b < 0.06 ? 0.05 * (b / 0.06) : b < 0.3 ? 0.05 + 0.08 * ((b - 0.06) / 0.24) : 0.13 + 0.87 * Math.pow((b - 0.3) / 0.7, 1.1)),
+      peak: 262, rad: 620, shoulder: 0, whole: true, fields: [null, 'vents', null, 'pillars', 'vents', null], landRoom: [1.5, 2.25], crevasses: false,
+      crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 17, vwide: 10, vlip: 10, dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
+      profile: (b) => (b < 0.06 ? 0.05 * (b / 0.06) : b < 0.26 ? 0.05 + 0.08 * ((b - 0.06) / 0.2) : b < 0.62 ? 0.13 + 0.45 * ((b - 0.26) / 0.36) : b < 0.78 ? 0.58 + 0.07 * ((b - 0.62) / 0.16) : 0.65 + 0.35 * ((b - 0.78) / 0.22)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
       bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 },
       tierBands: [
@@ -194,7 +194,7 @@
         { moreP: 0, cliff: [7.5, 8.5] },
         Object.assign({ cliff: [2.6, 3.1] }, CATCH),
         Object.assign({ cliff: [9, 10] }, KICK),
-        { band: [7, 9], tall: [9, 12], tallP: 0.4, riser: [2.6, 3.1], cliff: [3.9, 4.1] },
+        { moreP: 0, cliff: [3.9, 4.1] },
         KICK,
       ],
     }, farHalf: 760,
