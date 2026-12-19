@@ -97,8 +97,6 @@
       const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = (this.constructor.TIERS || Terrain.TIERS).slice(1).map((t) => t[0] * this.top);
       // (W.tierBands: what a tier's bands have of their own, by how many cliffs lie below)
       const B0 = this.W.bands, TB = this.W.tierBands;
-      // (W.dip: how much of the beds' own tilt this world keeps; on a tableland the tilt would crowd the bands to one side)
-      if (this.W.dip !== null && !this._dipSet) { this._dipSet = true; this.dip[0] *= this.W.dip; this.dip[1] *= this.W.dip; }
       let B = TB && TB[0] ? Object.assign({}, B0, TB[0]) : B0;
       this.zoneBand = [];
       let at = -7.6, k = 0, R = lerp(B.cliff[0], B.cliff[1], rb.range(0, 1)), more = rb.chance(B.moreP);

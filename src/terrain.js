@@ -180,7 +180,7 @@
       const r = new PA.RNG(PA.hashInt(this.seed, 5));
       this.dip = [r.range(-0.05, 0.05), r.range(-0.05, 0.05)];
       // (a world's sheet may lay its beds flatter, W.dip: on a broad island the full dip sets a tier's cliff a long way up or down the hill)
-      if (this.W && this.W.dip !== undefined) { this.dip[0] *= this.W.dip; this.dip[1] *= this.W.dip; }
+      if (this.W && this.W.dip != null) { this.dip[0] *= this.W.dip; this.dip[1] *= this.W.dip; }
       this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
