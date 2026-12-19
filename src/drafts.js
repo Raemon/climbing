@@ -78,7 +78,17 @@
   draft({
     id: 'stair', name: "The Giant's Stair", gen: 3,
     premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
-    W: { peak: 210, rad: 590, bands: { band: [3.3, 4.6], tall: [7, 10], tallP: 0.2, riser: [2.6, 4.05], cliff: [8, 9.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, null, KICK] }, farHalf: 720,
+    blurb: 'Fifty low steps to the top: catch, run, kick, catch.', guess: 5, seed: 1,
+    notes: [
+      'A tall stepped cone: about fifty risers of 2.5 to 4 m on benches a few strides deep, and four cliffs of 9 to 10 m between the stretches.',
+      'Seeds 1 to 3 reach the summit in 290, 269 and 266 s; climbing is 29 to 44% of it, kicks 10 to 19%, jumps 9 to 19%, walking about 30%. Seeds 2 and 3 are short of 280 s.',
+      'Each stretch has steps of one kind (lips caught from a jump low down, kicks off the wall in the Rift and the Blockfield), so the top is ten kicks in a row: fast, but all alike.',
+      'Wrong: the benches are bare turf. They are too narrow for any land (it keeps 3.5 m off every lip), so nothing lies between one step and the next but a run.',
+      'Wrong: it looks like a flight of contour terraces all the way up, which may read as built; and the first 100 m on the shore is only a walk.',
+      'Catches are counted low (3 to 5%) because most lips are caught from a running jump, which the survey calls a jump. Wall runs are not asked for anywhere but one fissure.',
+      'Six iterations, sheet only: no machinery was changed. Not played by a driven body.',
+    ],
+    W: { peak: 232, rad: 640, bands: { band: [3.3, 4.6], tall: [7, 10], tallP: 0.2, riser: [2.6, 4.05], cliff: [9, 10.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, null, KICK] }, farHalf: 720,
   });
   // ---------------------------------------------------------------- spine
   // (this world's block: only its owner edits between this line and the next like it)
@@ -110,10 +120,20 @@
   draft({
     id: 'horn', name: 'The Horn', gen: 3,
     premise: 'Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.',
-    profile: ['horn', { p: 1.9 }], farHalf: 680,
+    profile: ['horn', { p: 1.9 }], farHalf: 680, guess: 4, seed: 1,
+    blurb: 'Open low country steepening to a sharp peak.',
+    notes: [
+      'Flat low country rising to a sharp peak about 215 m up: low catches on the shore, fissures and mixed steps in the Rift, kicks among the columns and on the slabs, then risers of 7 to 9 m on the Blockfield.',
+      'The summit is now reached on seeds 1 to 3 (254, 198 and 237 s). It was not reached because the fissures lay on the steep middle tier, where there is no room for a crossing; they are moved down to the gentle second tier. The machinery still lets a fissure be cut where no crossing fits.',
+      'Climbing is 46, 39 and 41%, walking 29 to 36%, kicks 8 to 14%; jumps and catches are under 8%, so only three kinds of move carry it, and every seed is short of 280 s.',
+      'The outline is the best thing about it: from the start the peak stands clear over open ground, unlike any other world.',
+      'Wrong: the walk in is 100 m of nothing, and the low country is mostly walking between far-apart steps; the fissures are crossed once, so wall-running is not taught.',
+      'Wrong: the top is three or four long pulls with benches between, not a face; deadly falls come only there, which is as meant.',
+      'Five iterations, sheet only. The pictures of its upper legs were not read closely.',
+    ],
     tiers: [[0, 'cistern'], [0.1, 'foundry', 'choir'], [0.26, 'galleries', 'aviary'], [0.5, 'glass'], [0.74, 'crown']],
     W: {
-      peak: 195, rad: 480, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
+      peak: 215, rad: 520, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
       tierBands: [
         { band: [3.6, 5], tall: [6, 9], riser: CATCH.riser, cliff: [4.5, 5.5], moreP: 1 },
         { band: [3.6, 5], tall: [7, 10], riser: [2.6, 4.05], cliff: [6, 7], moreP: 1 },
