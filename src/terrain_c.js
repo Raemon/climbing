@@ -508,10 +508,14 @@
         if (q < C.qN) { if (out[0] < C.rim - 2) { out[0] = qy(C.rim); out[1] = out[2] = 0; out[LAID] = 1; } }
         else if (q < C.qF) {
           // (the ledge along the one wall: a body on it is within reach of the wall, and its end is where the run begins)
-          const on = C.single && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W + this.W.tbShelfWide;
+          // (W.dykeTaper: the shelf does not end in a square lip but pinches out along the wall over that many metres, a
+          // metre and a half wide to half a metre and then nothing, the pit opening beside the body first: the way goes on
+          // along the wall; and the far landing grows out of the wall the same way)
+          const TP = this.W.dykeTaper;
+          const on = C.single && p >= C.pA && (TP ? qn < TP && p < C.pA + Math.ceil(3 * (1 - qn / TP)) / 2 : qn < TONGUE && p < C.pA + TONGUE_W + this.W.tbShelfWide);
           // (W.dykeTongue: the far landing stands that far out over the pit toward the eye, of the dyke's own rock at the
           // landing's level, and is cut level into the far side behind: the same dark floor is seen to go on past the hole)
-          const far = C.single && this.W.dykeTongue && q >= C.qF - this.W.dykeTongue && p >= C.pA && p < C.pA + (this.W.dykeLand || TONGUE_W);
+          const far = C.single && this.W.dykeTongue && q >= C.qF - this.W.dykeTongue && p >= C.pA && p < C.pA + (TP ? (q < C.qF - this.W.dykeTongue / 2 ? 0.5 : 1) : this.W.dykeLand || TONGUE_W);
           out[0] = on ? C.shelf : far ? C.land : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
           // (one wall: the fissure's floor there is bare rock, so it reads as a drop and not as a lawn)
           // (W.dykePitDark: the floor of the pit of the dyke's dark rock too: a hole, not a pale yard to drop into)
@@ -530,7 +534,7 @@
       // (and that line a shelf of the wall's own rock, level, SHELF over the near side: a body on it sees down into the
       // fissure and across to the landing, and is within reach of the wall)
       // (W.tbShelfWide: the shelf that much wider, so what the face of its side step is roughened into stands clear of the line a body runs)
-      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W + this.W.tbShelfWide) { if (!this.W.dykeShelf || qn >= -6) out[0] = Math.max(out[0], C.shelf); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+      if (C.single && qn >= -WALL_BACK && qn < (this.W.dykeTaper ? 0 : TONGUE) && p >= C.pA && p < C.pA + (this.W.dykeTaper ? 1.5 : TONGUE_W + this.W.tbShelfWide)) { if (!this.W.dykeShelf || qn >= -6) out[0] = Math.max(out[0], C.shelf); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
       // (W.dykeVein: a pale vein, of the rock named, along the foot of the wall on the shelf and on again on the landing: a
       // line for the eye to follow over the gap)
       if (C.single && this.W.dykeVein && out[BARE] === DYKE && p >= C.pA && p < C.pA + (this.W.dykeVeinWide || 0.5) && qn >= -WALL_BACK && q < C.qF + WALL_BACK && out[0] > C.floor + 1) out[BARE] = VEIN;
@@ -884,7 +888,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
