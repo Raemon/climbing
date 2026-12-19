@@ -5,7 +5,7 @@
 // node test/fixtures/make.js [name,...]   grows them again from the live island (each ≤200 KB)
 const path = require('path'), fs = require('fs'), zlib = require('zlib');
 const { PA } = require('../harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'region']) require(path.join(__dirname, '..', '..', 'src', f + '.js'));
 const Q = 1024, TILE = PA.Terrain.TILE;
 const file = (name) => path.join(__dirname, name + '.json.gz');
 const along = (T, f, o) => { o = o || T.start; return [o.x + (T.summit.x - o.x) * f, o.z + (T.summit.z - o.z) * f]; };
@@ -29,7 +29,7 @@ const RECIPES = {
 };
 
 function make(name) {
-  const rc = RECIPES[name], R = new PA.Region(rc.seed), T = R.T, grown = new Map(), out = {}, tile = T.tile.bind(T);
+  const rc = RECIPES[name], R = new PA.Region(rc.seed, 'haar'), T = R.T, grown = new Map(), out = {}, tile = T.tile.bind(T);
   T.tile = function* (tx, tz) { const r = yield* tile(tx, tz); grown.set(tx + ',' + tz, r); return r; };
   rc.run(R, out);
   const q = (v) => Math.round(v * Q), pt = (p) => p && { x: p.x, y: p.y, z: p.z };

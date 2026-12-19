@@ -1,4 +1,4 @@
-// build.js — fold the sources into one page.
+// build.js — fold the sources into one page, and write the worlds page beside it.
 'use strict';
 const fs = require('fs'), path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
@@ -12,15 +12,18 @@ const GEN = "\n/*GEN_END*/\nglobalThis.PA.GEN = globalThis.document && document.
 // `node build.js` writes index.html here; `node build.js dist` writes it into dist/ (what gets deployed)
 const outDir = path.join(__dirname, process.argv[2] || '.');
 fs.mkdirSync(outDir, { recursive: true });
-// The start the page opens on the first time it is ever opened, baked now (tools/bake.js) for one seed of each island
-// and put beside the page, gzipped: the page is told its name and seed (PA.BAKE). NOBAKE=1 leaves it out (the page then
-// starts a first visit as it always did).
-const BAKES = { haar: [2026, 40], fells: [1013, 30] }, baked = {};
+// The worlds there are (src/worlds.js, src/drafts.js), read by loading the generator here as tools/bake.js does.
+const { bake, load } = require('./tools/bake.js'), GEN_ORDER = order.slice(0, order.indexOf('hands')), Worlds = load(GEN_ORDER).Worlds;
+// The start the page opens on the first time it is ever opened, baked now (tools/bake.js) for one seed of each world
+// whose record asks for it (bake: [seed, metres]) and put beside the page, gzipped: the page is told its name and
+// seed (PA.BAKE). NOBAKE=1 leaves it out (the page then starts a first visit as it always did).
+const BAKES = {}, baked = {};
+for (const w of Worlds.list) if (w.bake) BAKES[w.id] = w.bake;
 for (const f of fs.readdirSync(outDir)) if (/^open-\w+-[0-9a-f]+\.bin$/.test(f)) fs.unlinkSync(path.join(outDir, f));
 if (!process.env.NOBAKE) {
-  const zlib = require('zlib'), crypto = require('crypto'), { bake } = require('./tools/bake.js');
+  const zlib = require('zlib'), crypto = require('crypto');
   for (const w in BAKES) {
-    const raw = bake(order.slice(0, order.indexOf('hands')), w, BAKES[w][0], BAKES[w][1]), gz = zlib.gzipSync(raw, { level: 9 });
+    const raw = bake(GEN_ORDER, w, BAKES[w][0], BAKES[w][1]), gz = zlib.gzipSync(raw, { level: 9 });
     const name = 'open-' + w + '-' + crypto.createHash('sha1').update(gz).digest('hex').slice(0, 10) + '.bin';
     fs.writeFileSync(path.join(outDir, name), gz);
     baked[w] = { url: name, seed: BAKES[w][0] };
@@ -36,3 +39,16 @@ const html = src('shell.html').replace(TAG, () => '<script>\n' + three + '\n</sc
 const out = path.join(outDir, 'index.html');
 fs.writeFileSync(out, html);
 console.log(path.relative(__dirname, out), (html.length / 1024).toFixed(1) + ' KiB');
+// The worlds page (src/worlds_page.html): every world of the registry, with what its maker says of it, and its
+// pictures where the survey tools have made them (docs/worlds/<id>.png and <id>-sheet.png, copied to worlds/).
+const pics = path.join(__dirname, 'docs', 'worlds'), wout = path.join(outDir, 'worlds');
+const have = fs.existsSync(pics) ? fs.readdirSync(pics).filter((f) => f.endsWith('.png')) : [];
+if (path.resolve(wout) !== path.resolve(pics)) {
+  if (fs.existsSync(wout)) for (const f of fs.readdirSync(wout)) if (f.endsWith('.png')) fs.unlinkSync(path.join(wout, f));
+  if (have.length) fs.mkdirSync(wout, { recursive: true });
+  for (const f of have) fs.copyFileSync(path.join(pics, f), path.join(wout, f));
+}
+const reg = { default: Worlds.default, worlds: Worlds.list.map((w) => ({ id: w.id, name: w.name, status: w.status, guess: w.guess, notes: w.notes, blurb: w.blurb, premise: w.premise, pic: have.includes(w.id + '.png'), sheet: have.includes(w.id + '-sheet.png') })) };
+const wpage = src('worlds_page.html').replace('/*__WORLDS__*/', () => JSON.stringify(reg).replace(/</g, '\\u003c'));
+fs.writeFileSync(path.join(outDir, 'worlds.html'), wpage);
+console.log(path.relative(__dirname, path.join(outDir, 'worlds.html')), (wpage.length / 1024).toFixed(1) + ' KiB', reg.worlds.length + ' worlds');

@@ -1,6 +1,8 @@
 node_modules/
 dist/
 /index.html
+/worlds.html
+/worlds/
 test/out/
 .vercel/
 test/dbg.js

@@ -66,6 +66,9 @@ h1 { margin: 0 0 0 -0.04em; font-family: var(--disp); font-weight: 500; font-siz
 #s-title .ms { width: 20px; height: 30px; margin-bottom: 0.6vw; color: var(--dim); }
 #s-title .ms .L { animation: blink 1.6s ease-in-out infinite; }
 #worlds { position: absolute; top: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
+#worlds { align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 70vw; }
+#all-worlds { margin-left: 6px; color: var(--dim); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; text-decoration: none; border-bottom: 1px solid var(--faint); padding-bottom: 2px; }
+#all-worlds:hover, #all-worlds:focus-visible { color: #ffe7bd; border-color: var(--gold); outline: none; }
 #runs { position: absolute; bottom: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
 #runs[hidden] { display: none; }
 #worlds button, #runs button { appearance: none; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(236, 229, 214, 0.3); background: rgba(7, 8, 11, 0.35); color: var(--dim); font-family: var(--sans); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
@@ -151,7 +154,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     <h1>Onsight</h1>
     <span id="title-era"></span>
     <span id="title-cue"></span>
-    <div id="worlds" role="group" aria-label="World"><button data-world="haar">Haar</button><button data-world="fells">Fells</button></div>
+    <div id="worlds" role="group" aria-label="World"><a id="all-worlds" href="worlds.html">All worlds</a></div>
     <div id="runs" role="group" aria-label="Run" hidden><button class="prime" id="b-continue">Continue</button><button id="b-new">New run</button></div>
   </section>
 

@@ -12,7 +12,7 @@
   function workerMain() {
     let T = null;
     const PA = self.PA, post = (m, tr) => self.postMessage(m, tr || []);
-    const make = (d) => new (d.world === 'fells' ? PA.TerrainC : PA.TerrainD)(d.seed, d.era);
+    const make = (d) => PA.Worlds.make(d.world, d.seed, d.era);
     // a planned job's work, as it comes in parts from the planner
     function plan(port) {
       const parts = new Map();

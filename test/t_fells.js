@@ -24,7 +24,7 @@
 // usage: node test/t_fells.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'terrain', 'terrain_c', 'fell_land', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE, LAID = PA.Terrain.LAID;
 const FC = 20, XNEAR = 30;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];

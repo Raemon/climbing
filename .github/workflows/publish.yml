@@ -1,4 +1,5 @@
 # Every push to main is tested, built, and published to the gh-pages branch, which GitHub Pages serves.
+# Run by hand on another branch, it publishes that branch's build to gh-pages:/preview/ and leaves the rest alone.
 name: Publish
 
 on:
@@ -23,14 +24,27 @@ jobs:
           node-version: 22
       - run: npm test
       - run: node build.js dist
-      - name: Push the page to gh-pages
+      # (all of dist/: index.html, worlds.html, worlds/ and the baked starts, open-*.bin. What an older build left of
+      # those is taken away first. From main it goes to the root, and preview/ is left as it is; from any other ref it
+      # goes to preview/, and the root is left as it is.)
+      - name: Push the pages to gh-pages
         run: |
           git fetch --depth=1 origin gh-pages
           git worktree add --detach pages FETCH_HEAD
-          cp dist/index.html pages/index.html
           touch pages/.nojekyll
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            rm -f pages/open-*.bin
+            rm -rf pages/worlds
+            cp -r dist/. pages/
+            what="Publish ${GITHUB_SHA::7}"
+          else
+            rm -rf pages/preview
+            mkdir -p pages/preview
+            cp -r dist/. pages/preview/
+            what="Preview ${GITHUB_SHA::7} of ${GITHUB_REF_NAME}"
+          fi
           cd pages
-          git add index.html .nojekyll
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then git add -A -- . ':(exclude)preview'; else git add -A -- preview .nojekyll; fi
           if git diff --cached --quiet; then echo "Nothing new to publish"; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Publish ${GITHUB_SHA::7}"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "$what"
           git push origin HEAD:gh-pages

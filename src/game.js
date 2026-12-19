@@ -47,8 +47,27 @@
   function writeSave(o) { try { root.localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage is a convenience */ } }
   // the run under way, kept as it goes (null: none)
   // (a run made by an older version of its world's generator is not taken up again: its world would not be the same)
-  const genOf = (world) => (world === 'haar' ? PA.TerrainD : PA.TerrainC).GEN_VERSION;
-  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) && r.gen === genOf(r.world) ? r : null; } catch (e) { return null; } }
+  const genOf = (world) => (PA.Worlds.get(world) || {}).gen;
+  // what the owner has said of each world on the worlds page (worlds.html): { [id]: { status, rating, note, t } }.
+  // A world is finished or a draft as said there, else as its record says (worlds.js); the title offers the finished.
+  const VERDICTS = 'onsight/worlds';
+  function statusOf(id) {
+    let v = null;
+    try { v = (JSON.parse(root.localStorage.getItem(VERDICTS)) || {})[id]; } catch (e) { /* none said */ }
+    const w = PA.Worlds.get(id);
+    return v && (v.status === 'finished' || v.status === 'draft') ? v.status : w ? w.status : null;
+  }
+  // (what the address asks for: ?world=<id>&seed=<n>&at=<0..1>, a run of that world for trying it, worlds.html)
+  function asked() {
+    try {
+      const q = new root.URLSearchParams(root.location.search), w = q.get('world');
+      if (!w || !PA.Worlds.get(w)) return null;
+      const s = q.get('seed'), at = q.get('at');
+      return { world: w, seed: s !== null && s !== '' && isFinite(+s) ? Math.floor(+s) >>> 0 : (Math.random() * 0x7fffffff) | 0, at: at !== null && at !== '' && isFinite(+at) ? Math.max(0, Math.min(1, +at)) : null };
+    } catch (e) { return null; }
+  }
+  const eraFor = (world, seed) => ((PA.Worlds.get(world) || {}).eras && PA.eraOf ? PA.eraOf(seed) : null);
+  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.Worlds.get(r.world) && r.gen === genOf(r.world) ? r : null; } catch (e) { return null; } }
   function writeRun(o) { try { if (o) root.localStorage.setItem(RUN, JSON.stringify(o)); else root.localStorage.removeItem(RUN); } catch (e) { /* as above */ } }
   const fmtTime = (s) => { const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
   const spring = (s, target, omega, zeta, dt) => PA.spring(s, target, omega, zeta, dt);
@@ -59,9 +78,12 @@
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.perfOn = !!(root.location && /[?&]perf\b/.test(root.location.search || ''));
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'haar' }, saved.set || {});
-      // (the Mountain and the Tablelands are gone: a climber who last chose one of them comes to the Haar)
-      if (!{ haar: 1, fells: 1 }[this.set.world]) this.set.world = 'haar';
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: PA.Worlds.default }, saved.set || {});
+      // (a climber who last chose a world that is gone, or no longer finished, comes to the usual one)
+      if (statusOf(this.set.world) !== 'finished') this.set.world = PA.Worlds.default;
+      // (a run asked for by the address is its own: the run kept from another day is left as it was, and so is this one)
+      this.asked = asked();
+      this.saved = this.asked ? null : loadRun();
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style });
@@ -81,11 +103,11 @@
       this.slow = 0; this.slowN = 0;
       this.fade = 1; this.fadeCol = [0, 0, 0];
       // a run left part way up is taken up again where it was, unless a new one is asked for
-      this.saved = loadRun();
       this.ui();
       this.bind();
       this.resize();
-      if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
+      if (this.asked) this.newRun(this.asked.seed, undefined, this.asked.world);
+      else if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
       this.fadeTo = 0;
       this.frame = this.frame.bind(this);
       // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
@@ -107,29 +129,31 @@
 
     // the run as it stands, to go on with after the page is closed: the climber exactly, and the rest of the run
     keep() {
-      if (!(this.state === 'play' || this.state === 'pause') || this.player.mode === 'dead' || !this.region.settled || this.resume) return null;
+      if (!(this.state === 'play' || this.state === 'pause') || this.player.mode === 'dead' || !this.region.settled || this.resume || this.asked) return null;
       const r = this.run, o = { seed: r.seed, world: r.world, gen: genOf(r.world), n: r.n, path: r.path, t: r.t, alt: r.alt, yaw: this.yaw, pitch: this.pitch, shown: this.shown, player: this.player.snapshot() };
       writeRun(o);
       return o;
     }
-    forget() { writeRun(null); this.saved = null; this.syncRuns(); }
+    forget() { if (!this.asked) writeRun(null); this.saved = null; this.syncRuns(); }
 
     // ---------------------------------------------------------------- run
     // world: which kind of mountain (the one chosen on the title screen unless named)
     // resume: a kept run to take up again (see keep)
+    // (the world chosen on the title; or, on a page whose address asked for one, that one, climb after climb)
+    worldNow() { return this.asked ? this.asked.world : this.set.world; }
     newRun(seed, from, world, resume) {
       // (the island made ready while the last climb's end was on the screen, prepare(), if this is the climb it was for)
       let pre = this.next; this.next = null;
-      if (pre && (seed !== undefined || resume || (world || this.set.world) !== pre.world || this.forceEra)) { if (pre.reg.pool) pre.reg.pool.drop(); pre = null; }
+      if (pre && (seed !== undefined || resume || (world || this.worldNow()) !== pre.world || this.forceEra)) { if (pre.reg.pool) pre.reg.pool.drop(); pre = null; }
       // (or what was kept from another day of the island the page opens on, or of where a climb was left: snap.js)
       let snap = this.snap; this.snap = null;
-      if (snap && (pre || this.forceEra || snap.world !== (world || this.set.world) || (resume ? snap.kind !== 'resume' || snap.seed !== resume.seed : snap.kind !== 'open' || seed !== undefined))) snap = null;
-      this.run = { seed: pre ? pre.seed : snap ? snap.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
+      if (snap && (pre || this.forceEra || snap.world !== (world || this.worldNow()) || (resume ? snap.kind !== 'resume' || snap.seed !== resume.seed : snap.kind !== 'open' || seed !== undefined))) snap = null;
+      this.run = { seed: pre ? pre.seed : snap ? snap.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.worldNow(), n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
       // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
-      this.run.era = this.run.world === 'haar' && PA.eraOf ? this.forceEra || PA.eraOf(this.run.seed) : null;
+      this.run.era = eraFor(this.run.world, this.run.seed) ? this.forceEra || PA.eraOf(this.run.seed) : null;
       const te = root.document && root.document.getElementById('title-era');
-      if (te) te.textContent = this.run.era ? 'The Haar · ' + PA.era(this.run.era).name : '';
+      if (te) te.textContent = this.run.era ? PA.Worlds.get(this.run.world).name + ' · ' + PA.era(this.run.era).name : '';
       this.resume = resume || null;
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
@@ -141,6 +165,17 @@
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
+      // (or part of the way up, where the address asked: that far along the way from the start through the waymarks
+      // to the summit, facing on up it)
+      const A = this.asked;
+      if (!resume && !pre && A && A.at !== null && A.seed === this.run.seed && A.world === this.run.world && reg.T.route) {
+        const rt = reg.T.route(), len = rt.slice(1).map((b, i) => Math.hypot(b[0] - rt[i][0], b[1] - rt[i][1]));
+        let d = A.at * len.reduce((a, b) => a + b, 0), i = 0;
+        while (i < len.length - 1 && d > len[i]) d -= len[i++];
+        const a = rt[i], b = rt[i + 1], k = len[i] ? Math.min(1, d / len[i]) : 0, x = a[0] + (b[0] - a[0]) * k, z = a[1] + (b[1] - a[1]) * k;
+        Object.assign(reg.spawn, { x, z }); if (len[i]) reg.spawn.yaw = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]));
+        reg.here.place = reg.placeAt(x, reg.T.height(x, z), z);
+      }
       // (how far out the rock is shown in full, by the quality asked for)
       reg.reach = REACH[this.set.quality] || 64;
       this.R.setTerrain(reg.T); this.R.tower = reg.tower;
@@ -151,7 +186,7 @@
       if (snap) { reg.eager = true; reg.restore(snap); PA.Snap.rest(snap.kind, snap.seed).then((r) => { if (r && this.region === reg) reg.restore(r); }); }
       // (the island a fresh page shows is kept for the next time, once its start stands: keepOpen)
       // (not one opened from what this machine had kept of it: that is kept already)
-      reg.keepAs = pre || resume || (snap && !snap.baked) ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
+      reg.keepAs = pre || resume || this.asked || (snap && !snap.baked) ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -257,11 +292,14 @@
       $('title-cue').innerHTML = MS('l'); $('cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
       // which world to climb: kept between visits, and shown behind the title at once
-      const worlds = [...document.querySelectorAll('#worlds button')], syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === S.world)); };
+      const wbox = $('worlds'), all = $('all-worlds');
+      for (const w of PA.Worlds.list) if (statusOf(w.id) === 'finished') { const b = document.createElement('button'); b.dataset.world = w.id; b.textContent = w.name.replace(/^The /, ''); wbox.insertBefore(b, all); }
+      if (all) all.addEventListener('click', (e) => e.stopPropagation());
+      const worlds = [...wbox.querySelectorAll('button')], syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === S.world)); };
       for (const b of worlds) b.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (S.world === b.dataset.world) return;
-        S.world = b.dataset.world; syncWorld(); this.save();
+        if (S.world === b.dataset.world && !this.asked) return;
+        this.asked = null; S.world = b.dataset.world; syncWorld(); this.save();
         if (this.state === 'title') this.newRun();
       });
       syncWorld();
@@ -595,12 +633,12 @@
     prepare() {
       if (this.next || this.state !== 'over' || !PA.GEN || !root.Worker) return;
       if (this.region.pool) this.region.pool.drop();
-      const seed = (Math.random() * 0x7fffffff) | 0, world = this.set.world, era = world === 'haar' && PA.eraOf ? PA.eraOf(seed) : null;
+      const seed = (Math.random() * 0x7fffffff) | 0, world = this.worldNow(), era = eraFor(world, seed);
       const reg = new PA.Region(seed, world, { era: era || undefined, remote: PA.GEN });
       if (!(reg.pool && reg.pool.live)) return;
       reg.reach = REACH[this.set.quality] || 64;
       reg.begin(false, true);
-      reg.keepAs = { kind: 'open', seed, world };
+      reg.keepAs = this.asked ? null : { kind: 'open', seed, world };
       this.next = { seed, world, reg };
     }
     // An island's start kept (snap.js) once it stands out to 44 m, or ten seconds after it could first be stood on: the
@@ -1092,8 +1130,10 @@
   // already)
   const baked = () => {
     try {
-      const w = (loadSave().set || {}).world || 'haar', B = PA.BAKE && PA.BAKE[w];
-      if (!root.document || !B || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
+      let w = (loadSave().set || {}).world;
+      if (statusOf(w) !== 'finished') w = PA.Worlds.default;
+      const B = PA.BAKE && PA.BAKE[w];
+      if (!root.document || !B || asked() || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
       return root.fetch(B.url).then((r) => { if (!r.ok) throw new Error('no baked start'); return new root.Response(r.body.pipeThrough(new root.DecompressionStream('gzip'))).arrayBuffer(); }).then((buf) => PA.Snap.decode(buf)).catch(() => null);
     } catch (e) { return null; }
   };

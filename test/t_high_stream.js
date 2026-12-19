@@ -9,7 +9,7 @@
 // usage: node test/t_high_stream.js [seeds]
 require('./harness');
 const runUp = require('./run_up');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) { try { require('../src/' + f + '.js'); } catch (e) { if (!/Cannot find module/.test(e.message)) throw e; } }
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'region']) { try { require('../src/' + f + '.js'); } catch (e) { if (!/Cannot find module/.test(e.message)) throw e; } }
 const PA = globalThis.PA;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
 let fails = 0;

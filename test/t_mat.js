@@ -5,7 +5,7 @@
 // usage: node test/t_mat.js
 const path = require('path');
 const { run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, Draft = PA.Ruins.Draft, STONE = PA.Ruins.STONE;
 let fails = 0;
 const fail = (m) => { console.log('FAIL: ' + m); fails++; };
