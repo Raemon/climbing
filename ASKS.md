@@ -28,6 +28,8 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
    is:") '''+Q+''' Not yet. (Which moves count as "each mechanic" has not been settled with the owner; the lead reads it
    as the moves the game has: climbing by the hands, leaping a gap, the catch or kick to a lip, the wall-run, the
    two-wall run, crawling; and perhaps the roll.)
+5b. **How to get there (23:20):** '''+Q+''' So: build each zone deliberately of its feature,
+   across the zone, and judge "required" on average over seeds, not as a proof on every one.
 6. **Zones higher and steeper up force mechanics in combination**: "a wall run and then jump to grab a ledge", or "a
    lot of crouching to get through tunnels while interweaving that and climbing, instead of tunnels being a thing you
    briefly crouched through and then don't really engage with". (22:04) Not yet.

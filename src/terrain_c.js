@@ -552,6 +552,12 @@
             if (d > 2.5 && d <= 4.6) { if (qn < 1.25) out[0] = qy(C.floor + d / 2); }
             else if (d > 4.6 && d < 9.3) { if (qn < 1.25) out[0] = qy(C.floor + (2 * d) / 3); else if (qn < 2.5) out[0] = qy(C.floor + d / 3); }
           }
+          // (W.dykeStep: a way back up: against the pit's near wall, clear of the run's own line, two steps, each a catch: from
+          // the floor, from the first, and from the second onto the ground the run began on)
+          if (this.W.dykeStep && !on && !far && C.rim - C.floor > 4 && qn < 3) {
+            const p0 = C.pA + (C.single ? 2.5 : FD + 1), top = C.rim - 2.25;
+            if (p >= p0 && p < p0 + 2.5) out[0] = qy(qn < 1.5 ? top : C.floor + (top - C.floor) / 2);
+          }
           // (one wall: the fissure's floor there is bare rock, so it reads as a drop and not as a lawn)
           // (W.dykePitDark: the floor of the pit of the dyke's dark rock too: a hole, not a pale yard to drop into)
           if (C.single && (on || far || this.W.dykePitDark)) out[BARE] = DYKE;
@@ -864,7 +870,8 @@
       const B = this.W.breaks, S = this.summit;
       if (!B || !S || Math.hypot(x - S.x, z - S.z) < (B.top || 0)) return NaN;
       if (n === undefined) n = Math.round(this.bandAt(x, z));
-      if (B.tiers && !B.tiers[this.tierOf(n - 0.5)]) return NaN;
+      // (B.cliffs: besides, the one cliff at the top of a stretch, by how many cliffs lie below it: the way into the stretch above)
+      if (B.tiers) { const tk = this.tierOf(n - 0.5); if (!B.tiers[tk] && !(B.cliffs && B.cliffs[tk] && this.zoneBand[tk] === n - 1)) return NaN; }
       const v = B.v ? B.v(this, x, z) : Math.atan2(z - S.z, x - S.x) * Math.hypot(x - S.x, z - S.z);
       return (v + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * (B.jit || 0)) / B.every;
     }
@@ -1022,7 +1029,7 @@
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, crossTries: 0, crossSteps: false, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, crossTries: 0, crossSteps: false, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
