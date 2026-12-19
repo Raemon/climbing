@@ -2,7 +2,7 @@
 
 A climbing game, played through the climber's eyes or from just behind them. Each run is generated from a seed, you get one life, and every route ends at the same summit.
 
-There are two islands, chosen on the title screen. **The Haar** (the default) starts on a pier out at sea in thick fog: you cross the shoals by jumping, vaulting and running along sea walls, climb a fishing town's rooftops to the top of the first cliff, and go on up through a layer of cloud into clear air and a fire on the summit. **The Fells** are wild country laid out for parkour. Nothing on either is laid out hold by hold: the holds are whatever edges the rock happens to have, and the way up is wherever you find one.
+There are several worlds. The title screen offers the finished ones; the rest are drafts, or retired, and are reached from the worlds page (see Controls). **The Fells** (the default) are wild country laid out for parkour. **The Haar** (retired) starts on a pier out at sea in thick fog: you cross the shoals by jumping, vaulting and running along sea walls, climb a fishing town's rooftops to the top of the first cliff, and go on up through a layer of cloud into clear air and a fire on the summit. Nothing on any of them is laid out hold by hold: the holds are whatever edges the rock happens to have, and the way up is wherever you find one.
 
 ### How the rock is made
 
@@ -98,7 +98,13 @@ Play it at https://raemon.github.io/climbing/
 | Map | Tab |
 | Pause | P (and P again to carry on) |
 
-On the title screen, the buttons at the top right choose the world: **Haar** (the default) or **Fells**. The choice is kept with the other settings and used for every new run.
+On the title screen, the buttons at the top right choose the world. There is one for each finished world (today only the **Fells**, the default). The choice is kept with the other settings and used for every new run.
+
+Beside them, **All worlds** opens the worlds page (`worlds.html`). It lists every world: the finished ones, then the drafts with the ones their maker thinks best first, then the retired. Each has its maker's guess at how good it is out of 10, what it is trying to be, a picture where one has been made, and links to play it on a new seed or on seeds 1, 2 and 3. There you can call a world finished or a draft, rate it from 1 to 5 and leave a line about it. This is kept in the browser (`localStorage`, under `onsight/worlds`), and the title screen offers whatever you have called finished. **Copy verdicts** copies all of it as JSON to paste to whoever is working on the worlds, and a link beside it opens a GitHub issue with the same.
+
+A world can also be asked for in the address: `index.html?world=<id>&seed=<n>` starts a new run of that world on that seed, whatever its status. Adding `&at=<0 to 1>` starts that fraction of the way along the way up, from the start through the waymarks to the summit. A run started this way does not change the chosen world and is not kept; a run kept from before is left as it was.
+
+The worlds are listed in one place, `src/worlds.js` (and the drafts in `src/drafts.js`): each has an id, a name, a status (`finished`, `draft` or `retired`) and a way to make its terrain. The page, its workers, the build and the tests all read that list.
 
 A run is kept as you go, every few seconds and whenever the page is hidden or closed: the climber exactly as they were (where, how fast, which way, what each hand holds, how tired and how cold) and the run's time and path. Open the page again and the title offers **Continue**, which takes the run up exactly there, or **New run**, which throws it away. Dying or reaching the fire ends the run and forgets it.
 
@@ -124,11 +130,11 @@ How long a hand lasts depends on what it is holding. From quickest to slowest to
 node build.js
 ```
 
-This folds `src/` into a single `index.html`. There are no dependencies to install; three.js is loaded from a CDN at runtime.
+This folds `src/` into a single `index.html`, and writes `worlds.html` beside it from `src/worlds_page.html` and the list of worlds. Pictures of the worlds in `docs/worlds/` are copied to `worlds/`. For each world whose record asks for it (`bake: [seed, metres]`, today the Fells) the start a first visit opens on is made now and written as `open-<id>-<hash>.bin`; `NOBAKE=1` leaves that out. `node build.js dist` writes all of it into `dist/`. There are no dependencies to install.
 
 ## Publishing
 
-GitHub Pages serves the `gh-pages` branch, which holds only the built `index.html`. Every push to `main` runs `npm test`, builds the page and publishes it there (`.github/workflows/publish.yml`); a failing test stops the publish. It can also be run by hand from the Actions tab. `vercel.json` describes the same build for Vercel: `node build.js dist`, served from `dist/`.
+GitHub Pages serves the `gh-pages` branch, which holds what the build writes: `index.html`, `worlds.html`, `worlds/` and the `open-*.bin` files. Every push to `main` runs `npm test`, builds into `dist/` and publishes all of it there (`.github/workflows/publish.yml`), taking away the last build's `open-*.bin` and `worlds/` first; a failing test stops the publish. It can also be run by hand from the Actions tab. Run by hand on a branch other than `main`, it publishes that branch's build under `preview/` on the same site and leaves the rest untouched. `vercel.json` describes the same build for Vercel: `node build.js dist`, served from `dist/`.
 
 ## Layout
 

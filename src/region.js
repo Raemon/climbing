@@ -16,22 +16,22 @@
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
 
-  // the islands there are to climb: the Haar and the Fells
-  const WORLDS = { haar: () => PA.TerrainD, fells: () => PA.TerrainC };
 
   class Region {
     // (opts.T: a terrain already made, such as a test's saved tiles)
     constructor(seed, kind, opts) {
       this.seed = seed >>> 0;
-      this.kind = WORLDS[kind] ? kind : 'haar';
+      // (the worlds there are to climb: worlds.js. One not known is the usual one)
+      this.kind = PA.Worlds.get(kind) ? kind : PA.Worlds.default;
+      const W = PA.Worlds.get(this.kind);
       // (with workers to be had, the terrain here leaves its landmarks and tower for one of them to bring: adopt())
       const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
       // (and is laid out from the tape of another day's laying out, opts.tape, or keeps one: terrain.js heightX)
       // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js: started
       // first, so that they lay their terrain out while this one is laid out here)
-      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy, planned: !!opts.planned }) : null;
+      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: !!W.plans, lazy, planned: !!opts.planned }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
-      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
+      this.T = (opts && opts.T) || W.make(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
       // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
       this.known = opts && opts.known ? opts.known : null;
       PA.Terrain.TAPE = null;
@@ -88,7 +88,7 @@
       // (a run already begun: they are raised now)
       if (this.begun) for (const c of this.lands) { this.chunks.push(c); this.log.push({ raised: c }); }
       // the tower on the summit (tower.js): streamed by height; the climb is won at its top, and the fire burns at its foot
-      this.tower = PA.TowerStreamer && this.kind === 'haar' ? new PA.TowerStreamer(this) : null;
+      this.tower = PA.TowerStreamer && PA.Worlds.get(this.kind).tower ? new PA.TowerStreamer(this) : null;
       if (this.tower) { const f = this.tower.foot; this.beacon.lamp = { x: f.x, y: f.y + 2.2, z: f.z }; this.beacon.dirty = true; }
       this.fresh = true;
     }
@@ -451,5 +451,4 @@
   };
   Region.RING = { size: RING, step: RSTEP, far: RFAR };
   PA.Region = Region;
-  PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

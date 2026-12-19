@@ -25,7 +25,7 @@
     make(id, seed, era, opts) { return (by.get(id) || by.get(Worlds.default)).make(seed, era, opts); },
   };
   Worlds.add({
-    id: 'fells', name: 'The Fells', status: 'finished', gen: PA.TerrainC.GEN_VERSION, make: (seed, era, opts) => new PA.TerrainC(seed, era, opts),
+    id: 'fells', name: 'The Fells', status: 'finished', bake: [1013, 30], gen: PA.TerrainC.GEN_VERSION, make: (seed, era, opts) => new PA.TerrainC(seed, era, opts),
     blurb: 'Wild country laid out for parkour: seven kinds of rock, a cliff between each, a tree on the summit.',
   });
   Worlds.add({

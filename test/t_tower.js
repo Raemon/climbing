@@ -8,7 +8,7 @@
 // usage: node test/t_tower.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run, aimAt } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'prims', 'zcheck', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'tower', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'prims', 'zcheck', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'tower', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE, TW = PA.Tower, B = TW.BANDS;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
 const VERBOSE = !!process.env.VERBOSE;

@@ -4,11 +4,11 @@
 'use strict';
 const path = require('path');
 const { run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 
 function findHangSpot(seed, accept) {
-  const R = new PA.Region(seed), T = R.T, st = T.start, out = [];
+  const R = new PA.Region(seed, 'haar'), T = R.T, st = T.start, out = [];
   for (let i = 0; i < 600; i++) {
     const x = st.x + Math.sin(i * 7.1) * (4 + i * 0.05), z = st.z + Math.cos(i * 5.3) * (4 + i * 0.05);
     try { R.update(x, z, Infinity); } catch (e) { continue; }
@@ -36,7 +36,7 @@ function findHangSpot(seed, accept) {
 }
 // a place where walking straight uphill climbs steeply (but is still a walk, with no hands needed)
 function findScrambleSpot(seed) {
-  const R = new PA.Region(seed), T = R.T, st = T.start;
+  const R = new PA.Region(seed, 'haar'), T = R.T, st = T.start;
   for (let i = 0; i < 3000; i++) {
     const x = st.x + Math.sin(i * 7.1) * (4 + i * 0.03), z = st.z + Math.cos(i * 5.3) * (4 + i * 0.03);
     const o = T.heightG(x, z), gl = Math.hypot(o[1], o[2]);

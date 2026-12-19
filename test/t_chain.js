@@ -4,7 +4,7 @@
 // along every seam kept exactly as if the whole world had been worked out at once. On the saved tiles of seed 977
 // (test/fixtures); more seeds, LIVE=1 or END grow the island as it is now.
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 const fixtures = require('./fixtures/make');
 const N = +process.argv[2] || 1, END = +process.env.END || 0.25, LIVE = !!process.env.LIVE || END > 0.25;
@@ -13,7 +13,7 @@ let fails = 0;
 const sig = (W) => W.ledges.map((L) => [L.y, L.e, L.lo, L.hi, L.cls, L.nx, L.nz].map((v) => v.toFixed(3)).join(',')).sort().join('|');
 
 for (let s = 1; s <= N; s++) {
-  const R = s === 1 && !LIVE ? fixtures.region('chain') : new PA.Region(s * 977), T = R.T, S = T.summit, st = T.start;
+  const R = s === 1 && !LIVE ? fixtures.region('chain') : new PA.Region(s * 977, 'haar'), T = R.T, S = T.summit, st = T.start;
   R.begin(true);
   let worst = 0, most = 0, steps = 0;
   for (let f = 0.05; f <= END + 1e-4; f += 0.05) {
