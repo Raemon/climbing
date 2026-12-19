@@ -183,12 +183,13 @@
     blurb: 'Low steps to catch and kick up, and two belts of fissures to run the dykes across.', guess: 6, seed: 3,
     notes: [
       "Six stretches, no two neighbours alike: the shore; a belt of fissures, a black dyke across each (wall-runs, from about 20 m up, a quarter-minute in, over falls that do not kill); a flight of catches among the tors; kicks among the columns; a second belt of fissures; a last steep flight of kicks two strides apart. Three 8 to 10 m cliffs are the only long pulls.",
-      "Seeds 1 to 3: 307, 248 and 286 s. Walking 31, 37, 33%; climbing 25, 6, 16%; kicks 12, 34, 28%; jumps 19, 16, 11%; wall-running 2, 2, 7%; catches 6, 2, 3%. Before this round: 243, 236, 226 s with no wall-run anywhere.",
-      "Seed 3 is the one to show: nine wall-runs in two belts, forced (no way without them), kicks cost 33 s to avoid. On seeds 1 and 2 the fastest way gets round most of the dykes (wall-running 2%, a few seconds to avoid), and seed 2 is short of 280 s.",
-      "Wrong: the last flight is about twenty-five kicks in a row, and a catch and a kick are the same keys, so the upper half is one move. Catches are under 8% on every seed.",
-      "Wrong: from above the belts are rows of parallel ribs all round the island, which may look combed or built; bait on the line went up (14, 18, 21 places, mostly at the fissures and among the columns), and there are again one to three deadly misses a seed (it had none).",
-      "Tried and undone: a flatter first belt halved the bait but the way then skipped the dykes (no wall-run on seed 1, not forced on seed 3); belts' tiers set wider than their shelves made more walking. The first wall-run comes 8% of the way in and by the board its miss kills on seed 3. Driven with the game's physics (drive.js crossings, twelve a seed): on seeds 2 and 3 a body that runs on along the dyke gets over every crossing on the way (6 of 6, 7 of 7); a stride out from the wall, or a jump alone, never does; the deepest fall is 6.3 m, so none kills. On seed 1 the way meets one crossing only, and the body fails it. Also tried and undone: starting the first belt's tier lower mended that crossing but left seed 1 with one, and cost seed 3 its length. Not done: no cold read of the new stair (the two earlier ones failed: readers could not tell a kick wall from a cliff).",
-      "Sixteen iterations. Sheet options added to the machinery in earlier rounds: landRoom, crevasses; the dykes are the Dykes' owner's machinery. The Fells' fingerprints are unchanged.",
+      "Seeds 1 to 3: 295, 237 and 265 s. Walking 30, 40, 33%; climbing 26, 5, 14%; kicks 10, 32, 31%; jumps 17, 13, 11%; wall-running 1, 3, 7%; catches 11, 6, 2%. Before this round: 243, 236, 226 s with no wall-run anywhere.",
+      "Driven with the game's physics (drive_way.js: every crossing on the fastest way, run on, jump at the shelf's end, jump early): seed 2 passes 5 of 5 and seed 3 passes 11 of 11, every way. Seed 1 meets two crossings and fails one (at 84, 451: its landing stands 0.4 m over the shelf and the body never takes the wall). Seed 3 is the one to show.",
+      "The gap at a dyke is 5.5 m (it was 7.5). With the wider gap seed 3 was 286 s and its wall-run forced, but there were fewer crossings (8) and the lead asked for easier ones; now no seed has the wall-run forced, and seeds 2 and 3 are short of 280 s.",
+      "Wrong: the last flight is about twenty-five kicks in a row, and a catch and a kick are the same keys, so the upper half is one move (on seed 2 three fifths of the way running). On seed 1 the first wall-run comes a minute in and the way is led by climbing at first.",
+      "Wrong: from above the belts are rows of parallel ribs all round the island, which may look combed or built; bait on the line 13, 15, 24 places; seed 3 has four deadly misses (seeds 1 and 2 none).",
+      "Tried and undone: a flatter first belt (the way skipped the dykes); belts' tiers set wider or lower than their shelves (more walking, or seed 3 shorter). Not done: no cold read of the new stair or its first crossing (the two earlier reads failed: readers could not tell a kick wall from a cliff).",
+      "Eighteen iterations. Sheet options added to the machinery in earlier rounds: landRoom, crevasses; the dykes are the Dykes' owner's machinery. The Fells' fingerprints are unchanged.",
     ],
     // (up from the shore: a broad belt of fissures, a black dyke across each; a flight of catches among the tors; kicks
     // among the columns; a second belt of fissures; a last flight of kicks set two strides apart. Each belt is a shelf in
@@ -196,7 +197,7 @@
     tiers: [[0, 'cistern'], [0.05, 'foundry'], [0.13, 'aviary'], [0.36, 'galleries'], [0.58, 'foundry'], [0.65, 'glass']],
     W: {
       peak: 262, rad: 620, shoulder: 0, whole: true, fields: [null, 'vents', null, 'pillars', 'vents', null], landRoom: [1.5, 2.25], crevasses: false,
-      crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 17, vwide: 10, vlip: 10, dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
+      crossing: 'single', gap: 5.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 17, vwide: 8, vlip: 10, dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
       profile: (b) => (b < 0.06 ? 0.05 * (b / 0.06) : b < 0.26 ? 0.05 + 0.08 * ((b - 0.06) / 0.2) : b < 0.62 ? 0.13 + 0.45 * ((b - 0.26) / 0.36) : b < 0.78 ? 0.58 + 0.07 * ((b - 0.62) / 0.16) : 0.65 + 0.35 * ((b - 0.78) / 0.22)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
       bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 },
@@ -436,13 +437,13 @@
     premise: 'A steep mountain split by one cleft along its whole height. The way is the floor of the cleft: steps of jammed rock, and pits where the floor is gone and the slot is a body wide: run on, along the wall.',
     notes: ['First carving.'],
     W: {
-      peak: 165, rad: 400, shoulder: 0, fields: [null, null, null, null, null],
-      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(520, 400, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
+      peak: 215, rad: 400, reach: 1100, shoulder: 0, fields: [null, null, null, null, null],
+      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(720, 600, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
       bearing: (T, a0, tries) => quarter(T) + Math.floor(tries / 12) * (Math.PI / 2),
       cleft: { wide: 5, slot: 1.5, deep: 9, pitP: 0.6, short: 14, heads: 0 },
       // (the hill outside is blank cliff with no break in it: the cleft is the way)
       breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 },
-    }, farHalf: 680,
+    }, farHalf: 900,
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
