@@ -42,6 +42,8 @@
     table: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5)),
     // easy low ground steepening all the way to a sharp top
     horn: (o) => (b) => Math.pow(b, o.p),
+    // sea cliffs to a rim (their upper part the steeper), then a top that rises evenly, by the same little all the way in
+    table2: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, o.p || 1) : o.lift + (1 - o.lift) * ((b - o.rim) / (1 - o.rim))),
   };
 
   // ------------------------------------------------------------ a sheet made into a world
@@ -60,6 +62,8 @@
   // share of the summit, the stretch on the side the climb goes up, the stretch on the far side]. fields: what the near
   // side of each tier has in place of its land: 'pillars' (columns to leap between), 'vents' (fissures to cross), null.
   const LOW = { riser: [2.6, 3.9], band: [5.5, 8], tall: [8, 10] };
+  // (a tier of a tableland: one broad bench, left by a step that is a catch or a kick)
+  const STEP = { cliff: [4, 4.4], moreP: 0 };
 
   // ---------------------------------------------------------------- dykes
   // (this world's block: only its owner edits between this line and the next like it)
@@ -97,9 +101,13 @@
   draft({
     id: 'table', name: 'The Table', gen: 2,
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
-    profile: ['table', { rim: 0.3, lift: 0.78 }], farHalf: 560,
-    tiers: [[0, 'cistern'], [0.2, 'galleries', 'aviary'], [0.5, 'foundry', 'aviary'], [0.79, 'choir'], [0.9, 'crown']],
-    W: { peak: 150, rad: 430, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, null, 'vents', null], dykeRock: 'galleries' },
+    profile: ['table2', { rim: 0.3, lift: 0.76 }], farHalf: 560,
+    tiers: [[0, 'cistern'], [0.1, 'galleries', 'aviary'], [0.3, 'foundry', 'aviary'], [0.52, 'glass', 'aviary'], [0.72, 'choir'], [0.82, 'galleries', 'choir'], [0.89, 'choir'], [0.95, 'crown']],
+    W: {
+      peak: 150, rad: 430, shoulder: 0, roll: 0.3, calm: [0.72, 0.8, 0.85], crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+      fields: [null, null, null, null, 'vents', 'pillars', 'vents', null],
+      tierBands: [null, LOW, null, LOW, STEP, STEP, STEP, null],
+    },
   });
   // ---------------------------------------------------------------- horn
   // (this world's block: only its owner edits between this line and the next like it)
