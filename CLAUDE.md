@@ -63,6 +63,14 @@ Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating 
 - No deadly miss in the first third of the way.
 - Nothing floats; nothing looks built that is not meant to (squared pits, flights of stairs, walls in rows).
 
+What the marks cannot yet be trusted for (found by an independent review of the first round; mend these before leaning on them):
+
+- They are not calibrated: the Fells themselves fail four or five of them. Use the board to compare worlds, not as a gate.
+- Bait as counted includes every fissure with a dyke beside it, where the jump a body tries from the shelf succeeds.
+- A "catch" and a "kick" are the same keys to a player (run at the wall and jump): a mix that differs only in those is not a difference the player feels. Climbing by the hands, leaping a gap, running a wall and crawling are.
+- The seconds are the fastest way's, by a perfect player. A cheap truer test of sameness, not yet built: a body that only holds forward and jumps; how far up it gets is how little the world asks.
+- No number here has been checked against the owner playing. When verdicts come back, hold each mark against them.
+
 ## What good means, looked at
 
 - From the start, the island's outline says what kind of mountain it is, and no two worlds share an outline.
@@ -83,5 +91,7 @@ The worlds page (`worlds.html`, beside the game) lists every world with its make
 
 - The lead writes or revises the brief, then gives each world (or two) to a cloud worker of its own; a worker's loop is change, `sheet`, read the pictures, judge, again, a dozen times or more, pushing each betterment to its own branch.
 - Every worker merges the lead's branch and checks that the generator loads and the Fells' fingerprints hold BEFORE it pushes; the lead's merge is then a fast one. Two workers must never add a sheet option of the same name: prefix an option with what it is for.
+- What made a world different in the first round was a new formation (the dyke across a fissure, with its shelf), not a new outline or a turned option: ten outlines of the Fells' machinery came out as ten Fells. Spend a round's first effort on what the player does.
 - The lead measures every world side by side after each merge (`board.js`), looks at the cards and at the real game at a few points of the best ones (`index.html?world=<id>&seed=<n>&at=0.5`), tells each owner where its world stands among the others, and publishes a preview.
+- Workers stop when they think they are done, not at the deadline they were given: watch their status, not only their branches.
 - Every half hour or so a fresh agent is shown the lead's timed log and asked only where time is being lost; and once a round another, shown the goals and the results, is asked whether the whole thing makes sense. Both have been right about things the lead could not see.
