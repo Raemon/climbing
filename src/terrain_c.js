@@ -599,16 +599,27 @@
       }).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
     }
 
-    // W.breaks: the faces are blank (no pocket, seam, slot or knob) but for breaks B.wide across, one to every B.every
-    // metres along B.v (a coordinate the sheet gives, across the way up), the breaks of each riser set half way between
-    // those of the riser below: so the way up a face is to top out, walk the ledge to the next break, and go on. Within
-    // B.top of the summit the faces are held all over, as they curve too tightly there for a break to be near
+    // W.breaks: what the cliffs are. null: a climb everywhere (the Fells). Or { every, wide, jit, top, tiers, v }:
+    // the faces are blank (no pocket, seam, slot or knob) but for breaks `wide` across, one to every `every` metres
+    // along the face, the breaks of each riser set half way between those of the riser below (give or take jit): so
+    // the way up is to top out, go along the ledge to the next break, and go on. tiers: which stretches' risers are
+    // so (by how many cliffs lie below; all of them if not given). Within `top` of the summit the faces are held all
+    // over, as they curve too tightly there for a break to be near. v(T, x, z): how far along the faces a point is
+    // (if not given: round the summit).
+    // (how far along its riser's run of breaks (x, z) is: a whole number at the middle of a break; NaN where there are none)
+    breakQ(x, z) {
+      const B = this.W.breaks, S = this.summit;
+      if (!B || !S || Math.hypot(x - S.x, z - S.z) < (B.top || 0)) return NaN;
+      const n = Math.round(this.bandAt(x, z));
+      if (B.tiers && !B.tiers[this.tierOf(n - 0.5)]) return NaN;
+      const v = B.v ? B.v(this, x, z) : Math.atan2(z - S.z, x - S.x) * Math.hypot(x - S.x, z - S.z);
+      return (v + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * (B.jit || 0)) / B.every;
+    }
     blank(x, z) {
       const B = this.W.breaks;
-      const S = this.summit;
-      if (!B || (S && Math.hypot(x - S.x, z - S.z) < B.top)) return false;
-      const n = Math.round(this.bandAt(x, z)), q = (B.v(this, x, z) + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * B.jit) / B.every;
-      return Math.abs(q - Math.round(q)) * B.every > B.wide / 2;
+      if (!B) return false;
+      const q = this.breakQ(x, z);
+      return q === q && Math.abs(q - Math.round(q)) * B.every > B.wide / 2;
     }
     // how the fissures of the tier with the band coordinate U are crossed: W.crossing, one kind for all or one a tier
     crossKind(U) { const c = this.W.crossing; return typeof c === 'string' ? c : c[this.tierOf(U)] || 'double'; }
