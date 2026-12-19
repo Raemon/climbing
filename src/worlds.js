@@ -30,8 +30,13 @@
   const FELLS = {
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
+    // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
+    // dark blank dyke, the far landing a tongue of it, a pale vein at its foot. The two-wall crossings come after, their
+    // fins of the same dark blank rock. (No cairn on a shelf; a dyke's tail short of the next shelf.)
+    dykeFirst: 1, dykeRock: 'galleries', dykeTaper: 3.5, dykeTongue: 1.5, dykeBlank: true, dykeVein: 'glass', dykeLand: 2, dykeFins: true,
+    gap: 8.25, tbTail: 4, tbCairnsOff: true,
   };
-  const FELLS_GEN = 'fells-4';
+  const FELLS_GEN = 'fells-5';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
