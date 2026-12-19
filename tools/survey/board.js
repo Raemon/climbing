@@ -7,7 +7,7 @@
 // 33 take 9 minutes on four cores). --redraw draws the picture again from the JSON.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os');
-const G = require('./gen'), Route = require('./route');
+const G = require('./gen'), Route = require('./route'), Naive = require('./naive');
 const { Image } = require('./png');
 const OUT = path.join(G.ROOT, 'test', 'out', 'survey');
 const WALKING = { walk: 1, step: 1 }; // (dead time, not a kind of move)
@@ -25,11 +25,15 @@ function one(world, seed) {
     const kind = WALKING[L.kind] ? 'walking' : L.kind, q = spells[spells.length - 1];
     if (q && q.kind === kind) { q.seconds += L.seconds; q.fall = Math.max(q.fall, L.fall); } else spells.push({ kind, seconds: L.seconds, fall: L.fall, at: L.from, stretch: L.stretch });
   }
+  // the player who has learnt one trick (naive.js): A runs and jumps, B also climbs straight up
+  let nv = null;
+  try { nv = Naive.naive(res); } catch (e) { nv = null; }
   const without = {};
   for (const k in res.without) without[k] = res.without[k] === Infinity ? 'Infinity' : res.without[k];
   return {
     world, seed, reached: res.reached, throws: res.throws, seconds: res.seconds, metres: res.metres, byKind: res.byKind, spells, without,
     bait: res.baitCount, baitWorst: res.baitWorst.filter((b) => b.onLine).slice(0, 3), kills: res.kills, cautious: res.cautious && { seconds: res.cautious.seconds, deadly: res.cautious.deadly, firstKill: res.cautious.firstKill },
+    naive: nv && { A: nv.A, B: nv.B, line: Naive.line(nv) },
     stops: res.reached ? null : res.end, took: (Date.now() - t0) / 1000,
   };
 }
@@ -95,6 +99,7 @@ function draw(rows, mixes) {
   for (const k of ['walking', ...KINDS]) { im.rect(x, 34, x + 12, 46, k === 'walking' ? [205, 203, 195] : Route.COLOUR[k]); x = im.text(x + 16, 37, k, ink) + 14; }
   const ids = rows.find((r) => r.j) ? rows.find((r) => r.j).j.marks.map((q) => q.id) : [];
   ids.forEach((id, i) => im.text(MX + i * 26 + 6, 46, id, grey));
+  im.text(MX + ids.length * 26 + 62, 46, 'NAIVE BODIES: WAY REACHED, STOPPED BY', grey);
   rows.forEach((r, n) => {
     const y = top + n * RH;
     im.text(10, y + 6, r.world + ':' + r.seed, ink);
@@ -104,6 +109,7 @@ function draw(rows, mixes) {
     im.text(BX + BW + 6, y + 6, Math.round(r.seconds) + ' S', ink);
     r.j.marks.forEach((q, i) => { im.rect(MX + i * 26, y + 2, MX + i * 26 + 20, y + RH - 4, q.ok === null ? [215, 213, 205] : q.ok ? good : bad); im.text(MX + i * 26 + 7, y + 6, q.id, [255, 255, 255]); });
     im.text(MX + ids.length * 26 + 10, y + 6, r.j.own ? r.j.own + (r.j.ownNamed ? '' : '?') : '', grey);
+    if (r.naive) im.text(MX + ids.length * 26 + 62, y + 6, 'A ' + Math.round(r.naive.A.median * 100) + '% ' + (r.naive.A.stoppedBy || '') + '  B ' + Math.round(r.naive.B.median * 100) + '% ' + (r.naive.B.stoppedBy || ''), ink);
   });
   let y = top + rows.length * RH + 10;
   const key = rows.find((r) => r.j);
@@ -144,6 +150,10 @@ async function main() {
     if (!r.j) { console.log((r.world + ':' + r.seed).padEnd(12) + 'ROUTE FAILED ' + r.error); continue; }
     console.log((r.world + ':' + r.seed).padEnd(12) + r.j.marks.map((q) => (q.ok === null ? '-' : q.ok ? '+' : 'X')).join(' ') + '  ' + (Math.round(r.j.walking * 100) + '%').padStart(5) + '    ' + (r.j.marks.filter((q) => q.ok === false).map((q) => q.name + ': ' + q.num).join(' | ') || 'nothing'));
   }
+  // what the player who has learnt one trick reaches: A runs and jumps, B also climbs straight up (median of eight)
+  console.log('\nthe naive bodies (share of the way reached, median of eight, best in brackets; what stopped the median one):');
+  const nb = (o) => (Math.round(o.median * 100) + '%').padStart(4) + (' (' + Math.round(o.best * 100) + '%)').padEnd(7) + ' ' + (o.medianSeconds + ' s').padStart(5) + ' ' + (o.stoppedBy === 'summit' ? 'summit' : o.end + ' at ' + o.stoppedBy + ', ' + o.stretch).padEnd(30);
+  for (const r of rows) if (r.naive) console.log((r.world + ':' + r.seed).padEnd(12) + 'A ' + nb(r.naive.A) + ' B ' + nb(r.naive.B));
   const key = rows.find((r) => r.j);
   if (key) console.log('\n' + key.j.marks.map((q) => q.id + ' ' + q.name).join('; ') + '. + passes, X fails, - not measured (the Fells against themselves).');
   for (const r of rows) if (r.j) console.log((r.world + ':' + r.seed).padEnd(12) + r.j.marks.map((q) => q.id + ' ' + q.num).join(' | '));
