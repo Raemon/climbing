@@ -158,21 +158,21 @@
   // (most benches a few strides deep and nearly level; now and then a broad one, with room for its land; the steps of
   // each stretch are of one kind: CATCH a lip caught from a jump, KICK one reached by a kick off the wall)
   // (a riser stands a quarter to half a metre lower than asked once its lip is rounded)
-  const CATCH = { riser: [2.6, 3.3] }, KICK = { riser: [3.8, 4.05] };
+  const CATCH = { riser: [2.6, 3.3], band: [3.4, 4] }, KICK = { riser: [3.8, 4.05], band: [4.1, 4.7] };
   draft({
     id: 'stair', name: "The Giant's Stair", gen: 3,
     premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
     blurb: 'Fifty low steps to the top: catch, run, kick, catch.', guess: 5, seed: 1,
     notes: [
-      'A tall stepped cone: about fifty risers of 2.5 to 4 m on benches a few strides deep, and four cliffs of 9 to 10 m between the stretches.',
-      'Seeds 1 to 3 reach the summit in 290, 269 and 266 s; climbing is 29 to 44% of it, kicks 10 to 19%, jumps 9 to 19%, walking about 30%. Seeds 2 and 3 are short of 280 s.',
-      'Each stretch has steps of one kind (lips caught from a jump low down, kicks off the wall in the Rift and the Blockfield), so the top is ten kicks in a row: fast, but all alike.',
-      'Wrong: the benches are bare turf. They are too narrow for any land (it keeps 3.5 m off every lip), so nothing lies between one step and the next but a run.',
-      'Wrong: it looks like a flight of contour terraces all the way up, which may read as built; and the first 100 m on the shore is only a walk.',
-      'Catches are counted low (3 to 5%) because most lips are caught from a running jump, which the survey calls a jump. Wall runs are not asked for anywhere but one fissure.',
-      'Six iterations, sheet only: no machinery was changed. Not played by a driven body.',
+      'A tall stepped cone: about sixty risers of 2.5 to 4 m on level benches a few strides deep. The cliffs between the stretches are now only 5 to 6.5 m, so no pull is longer than 10 s.',
+      'Seeds 1 to 3: 216, 217 and 212 s. Leaving walking out, the way is kicks (10 to 23%), jumps to a lip (13 to 18%), climbing (13 to 14%) and catches (9 to 10%): four kinds on every seed. Before, it was 57% climbing with no kicks and 2% catches.',
+      'It is short: about 215 s, not 280, and 39 to 46% of that is the run across the benches between steps.',
+      'Catch and kick are not forced: a lip up to 3.3 m can also be reached as a hold from the ground at the same cost, so the survey finds a way without them for a few seconds more.',
+      'Wrong: the benches are bare turf, too narrow for any land, so every step is like the last but for its height; each stretch is all catches or all kicks.',
+      'Wrong: it looks like a flight of contour terraces all the way up, which may read as built; the first 100 m on the shore is only a walk; nothing asks for a wall run.',
+      'Eight iterations, sheet only: no machinery was changed. Not played by a driven body.',
     ],
-    W: { peak: 232, rad: 640, bands: { band: [3.3, 4.6], tall: [7, 10], tallP: 0.2, riser: [2.6, 4.05], cliff: [9, 10.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, null, KICK] }, farHalf: 720,
+    W: { peak: 232, rad: 520, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [5, 6.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
   });
   }
   // ---------------------------------------------------------------- spine
@@ -244,22 +244,22 @@
     profile: ['horn', { p: 1.9 }], farHalf: 680, guess: 4, seed: 1,
     blurb: 'Open low country steepening to a sharp peak.',
     notes: [
-      'Flat low country rising to a sharp peak about 215 m up: low catches on the shore, fissures and mixed steps in the Rift, kicks among the columns and on the slabs, then risers of 7 to 9 m on the Blockfield.',
-      'The summit is now reached on seeds 1 to 3 (254, 198 and 237 s). It was not reached because the fissures lay on the steep middle tier, where there is no room for a crossing; they are moved down to the gentle second tier. The machinery still lets a fissure be cut where no crossing fits.',
-      'Climbing is 46, 39 and 41%, walking 29 to 36%, kicks 8 to 14%; jumps and catches are under 8%, so only three kinds of move carry it, and every seed is short of 280 s.',
-      'The outline is the best thing about it: from the start the peak stands clear over open ground, unlike any other world.',
-      'Wrong: the walk in is 100 m of nothing, and the low country is mostly walking between far-apart steps; the fissures are crossed once, so wall-running is not taught.',
-      'Wrong: the top is three or four long pulls with benches between, not a face; deadly falls come only there, which is as meant.',
-      'Five iterations, sheet only. The pictures of its upper legs were not read closely.',
+      'Flat low country rising to a sharp peak about 220 m up: low catches on the shore and among the fissures, kicks among the columns and on the slabs, then risers of 7 to 9 m on the Blockfield.',
+      'The summit is reached on seeds 1 to 3 (258, 203 and 259 s). It was not reached because the fissures lay on the steep middle tier, and the way stopped among them; they are moved down to the gentle second tier. What in the machinery blocks the way there was not found.',
+      'Climbing is 35, 45 and 39%, walking 30 to 33%. Seed 1 has jumps 13% and kicks 12%; seed 3 kicks 16%; seed 2 only jumps 10%. Catches are 3 to 5% everywhere, so no seed has four kinds of move at 8%.',
+      'The outline is the best thing about it: from the start the peak stands clear over open ground.',
+      'Wrong: the walk in is 100 m of nothing; the fissures are crossed once at most, so wall-running is not taught; the mix changes a lot from seed to seed.',
+      'Wrong: the top is three or four long pulls with benches between, not a face. Every seed is short of 280 s.',
+      'Seven iterations, sheet only. The pictures of its upper legs were not read closely.',
     ],
     tiers: [[0, 'cistern'], [0.1, 'foundry', 'choir'], [0.26, 'galleries', 'aviary'], [0.5, 'glass'], [0.74, 'crown']],
     W: {
-      peak: 215, rad: 520, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
+      peak: 215, rad: 460, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
       tierBands: [
-        { band: [3.6, 5], tall: [6, 9], riser: CATCH.riser, cliff: [4.5, 5.5], moreP: 1 },
-        { band: [3.6, 5], tall: [7, 10], riser: [2.6, 4.05], cliff: [6, 7], moreP: 1 },
-        { band: [5, 7], tall: [7, 9], riser: KICK.riser, cliff: [8, 9.5], moreP: 1 },
-        { band: [5, 7], tall: [7, 9], riser: KICK.riser, cliff: [10, 12], moreP: 1 },
+        { band: [3.4, 4], tall: [6, 9], tallP: 0.1, riser: CATCH.riser, cliff: [4.5, 5.5], moreP: 1 },
+        { band: [3.4, 4], tall: [7, 10], tallP: 0.1, riser: CATCH.riser, cliff: [6, 7], moreP: 1 },
+        { band: [4.1, 4.8], tall: [7, 9], tallP: 0.1, riser: KICK.riser, cliff: [8, 9.5], moreP: 1 },
+        { band: [4.1, 4.8], tall: [7, 9], tallP: 0.1, riser: KICK.riser, cliff: [8, 9.5], moreP: 1 },
         { band: [10, 13], tall: [13, 16], riser: [7, 9] },
       ],
     },
