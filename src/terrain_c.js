@@ -46,8 +46,8 @@
   // And each stretch's faces are cut as its rock breaks. ROCKS may set only what the tile reads to cut a face (lean,
   // rough, flute) and to roughen the voxels (bump): never what heightC lays the ground by, so the waymarks don't move.
   const ROCKS = {
-    cistern: { rough: 1.15 }, galleries: { flute: 1.0, rough: 0.45 }, aviary: { rough: 0.7, bump: 0.5 }, foundry: { flute: 0.8, rough: 0.55 },
-    choir: { flute: 0.35, rough: 0.9 }, glass: { rough: 0.3, lean: 0.75 }, crown: { rough: 1.25 },
+    cistern: { rough: 1.15 }, galleries: { flute: 0.6, rough: 0.45 }, aviary: { rough: 0.7, bump: 0.5 }, foundry: { flute: 0.5, rough: 0.55 },
+    choir: { flute: 0.2, rough: 0.9 }, glass: { rough: 0.3, lean: 0.75 }, crown: { rough: 1.25 },
   };
   for (const k in ROCKS) for (const q in ROCKS[k]) if (!['lean', 'rough', 'flute', 'bump'].includes(q)) throw new Error('ROCKS.' + k + '.' + q + ' would move the ground');
   // (PLAIN_SHAPE_V: the same without each stretch's own rock, the Haar's)
@@ -628,7 +628,7 @@
   TerrainC.prototype.summitPlace = PA.FELL.summit;
   // (GEN_VERSION: which version of the Fells' generator this is; a run kept from another is not taken up again. The
   // Haar has its own, TerrainD.GEN_VERSION: a change here that reaches the Haar too bumps both)
-  Object.assign(TerrainC, { GEN_VERSION: 2, PLAIN_SHAPE_V, PLIP, PFOOT, MESA_REACH, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
+  Object.assign(TerrainC, { GEN_VERSION: 3, PLAIN_SHAPE_V, PLIP, PFOOT, MESA_REACH, XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS: Terrain.TIERS });
 
   PA.TerrainC = TerrainC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
