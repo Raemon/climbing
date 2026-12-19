@@ -19,7 +19,7 @@
 * { box-sizing: border-box; }
 html { background: var(--ink); }
 body { margin: 0; background: radial-gradient(120% 60% at 50% 0, #171a22, var(--ink)) no-repeat var(--ink); color: var(--bone); font-family: var(--sans); font-weight: 300; font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-main { max-width: 820px; margin: 0 auto; padding: clamp(20px, 5vw, 56px) 16px 80px; }
+main { max-width: 900px; margin: 0 auto; padding: clamp(20px, 5vw, 56px) 16px 80px; }
 header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 20px; }
 h1 { margin: 0; font-family: var(--disp); font-weight: 500; font-size: clamp(40px, 9vw, 68px); letter-spacing: 0.14em; text-transform: uppercase; line-height: 1; }
 h2 { margin: 44px 0 12px; font-family: var(--sans); font-weight: 400; font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--dim); }
@@ -27,7 +27,7 @@ h3 { margin: 0; font-family: var(--disp); font-weight: 500; font-size: 30px; let
 p { margin: 8px 0 0; }
 a { color: var(--bone); text-decoration: none; border-bottom: 1px solid var(--faint); }
 a:hover, a:focus-visible { color: #ffe7bd; border-color: var(--gold); outline: none; }
-.lede { color: var(--dim); max-width: 60ch; }
+.lede { color: var(--dim); max-width: 86ch; font-size: 15px; }
 .small, .tag, .pill, label { font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--dim); font-weight: 400; }
 .world { margin-top: 14px; padding: 18px; border: 1px solid rgba(236, 229, 214, 0.16); border-radius: 14px; background: rgba(236, 229, 214, 0.03); }
 .world.fin { border-color: rgba(214, 168, 94, 0.5); }
@@ -50,6 +50,44 @@ input[type=text]:focus { outline: none; border-color: var(--gold); }
 #said { color: var(--dim); font-size: 14px; min-height: 1.5em; }
 textarea { width: 100%; height: 140px; margin-top: 10px; padding: 10px; border-radius: 8px; border: 1px solid var(--faint); background: rgba(7, 8, 11, 0.5); color: var(--bone); font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
 textarea[hidden] { display: none; }
+.world .pic { max-width: 520px; }
+ul.notes { margin: 8px 0 0; padding-left: 1.2em; }
+ul.notes li { margin-top: 4px; }
+.facts { color: var(--dim); font-size: 14px; }
+/* the overview: a row a world */
+#over { margin-top: 16px; border-top: 1px solid rgba(236, 229, 214, 0.16); }
+.orow { display: grid; grid-template-columns: minmax(0, 1.5fr) 56px 44px minmax(0, 1.6fr) auto auto; align-items: center; gap: 2px 12px; padding: 4px; border-bottom: 1px solid rgba(236, 229, 214, 0.16); }
+.orow.fin { background: rgba(214, 168, 94, 0.07); }
+.orow.ret { opacity: 0.6; }
+.orow .nm { min-width: 0; }
+.orow .nm a { font-family: var(--disp); font-weight: 500; font-size: 20px; letter-spacing: 0.06em; text-transform: uppercase; border: 0; }
+.orow .nm .tag { margin-left: 8px; font-size: 10px; }
+.orow .g { font-family: var(--disp); font-size: 28px; line-height: 1; text-align: right; }
+.ohead div:nth-child(2) { text-align: right; }
+.orow .g small { font-size: 12px; color: var(--dim); }
+.orow .g.none { color: var(--faint); }
+.orow .mine { font-family: var(--disp); font-size: 18px; color: #ffe7bd; white-space: nowrap; }
+.orow .way { min-width: 0; font-size: 12px; color: var(--dim); }
+.orow .way b { font-weight: 400; color: var(--bone); }
+.orow .way .no { color: var(--red); }
+.orow .fails { grid-column: 1 / -1; font-size: 12px; color: var(--red); }
+.bar { display: flex; height: 8px; margin-top: 3px; border-radius: 2px; overflow: hidden; background: rgba(236, 229, 214, 0.1); }
+.bar i { display: block; height: 100%; }
+.orow .pill { padding: 5px 10px; font-size: 10px; letter-spacing: 0.18em; }
+.orow .sw { display: flex; gap: 4px; }
+#legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 12px; color: var(--dim); }
+#legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.ohead { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); padding: 6px 4px; }
+.ohead.orow { border-bottom: 1px solid var(--faint); }
+@media (max-width: 640px) {
+  .orow { grid-template-columns: minmax(0, 1fr) 2.6em 2em auto; padding: 5px 4px; }
+  .orow .way { grid-column: 1 / 4; grid-row: 2; }
+  .orow .sw { grid-column: 4; grid-row: 2; justify-content: flex-end; }
+  .orow .play { grid-column: 4; grid-row: 1; justify-self: end; }
+  .orow .g { font-size: 26px; }
+  .orow .sw .pill { padding: 6px 7px; letter-spacing: 0.08em; }
+  .ohead { display: none; }
+}
 </style>
 </head>
 <body>
@@ -58,7 +96,9 @@ textarea[hidden] { display: none; }
     <h1>Worlds</h1>
     <a class="small" href="index.html">Back to the game</a>
   </header>
-  <p class="lede">Every world there is: the finished ones the game offers, and the drafts beside them. Play any of them, say whether it is finished or still a draft, rate it, and leave a line. What you say is kept in this browser; the game's title screen offers the worlds you have called finished.</p>
+  <p class="lede">Every world there is: the finished ones the game offers, and the drafts beside them. The large number is its maker's guess at how good it is, out of 10. What you say of each is kept in this browser, and the title screen offers the worlds you have called finished.</p>
+  <div id="over"></div>
+  <div id="legend"></div>
   <div id="list"></div>
   <h2>Your verdicts</h2>
   <div class="row">
@@ -72,8 +112,11 @@ textarea[hidden] { display: none; }
 <script>
 (function () {
   'use strict';
-  var REG = {"default":"fells","worlds":[{"id":"fells","name":"The Fells","status":"finished","blurb":"Wild country laid out for parkour: seven kinds of rock, a cliff between each, a tree on the summit.","pic":true,"sheet":true},{"id":"haar","name":"The Haar","status":"retired","blurb":"A pier in the fog, a fishing town, and built places up a mountain to a tower. Retired: kept to look back at.","pic":true,"sheet":true},{"id":"dykes","name":"The Dykes","status":"draft","blurb":"Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.","premise":"Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.","pic":true,"sheet":true},{"id":"stair","name":"The Giant's Stair","status":"draft","blurb":"A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.","premise":"A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.","pic":true,"sheet":true},{"id":"spine","name":"The Spine","status":"draft","blurb":"A long whaleback with the summit at its far end: the climb runs the whole length of the ridge, tors first, then limestone and its dykes.","premise":"A long whaleback with the summit at its far end: the climb runs the whole length of the ridge, tors first, then limestone and its dykes.","pic":true,"sheet":true},{"id":"wall","name":"The Wall","status":"draft","blurb":"One side of the mountain is a great face, cliff on cliff with ledges between: the climb goes straight up it. Climbing all the way.","premise":"One side of the mountain is a great face, cliff on cliff with ledges between: the climb goes straight up it. Climbing all the way.","pic":true,"sheet":true},{"id":"table","name":"The Table","status":"draft","blurb":"Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.","premise":"Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.","pic":true,"sheet":true},{"id":"horn","name":"The Horn","status":"draft","blurb":"Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.","premise":"Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.","pic":true,"sheet":true},{"id":"cirque","name":"The Cirque","status":"draft","blurb":"A horseshoe of high ground round a hollow: up the outside, then the long way round the rim to the top.","premise":"A horseshoe of high ground round a hollow: up the outside, then the long way round the rim to the top.","pic":true,"sheet":true}]};
+  var REG = {"default":"fells","worlds":[{"id":"fells","name":"The Fells","status":"finished","blurb":"Wild country laid out for parkour: seven kinds of rock, a cliff between each, a tree on the summit.","facts":{"summit":128.3,"length":457,"way":{"cautious":{"seconds":211,"deadly":1},"baitOnLine":22,"baitNear":34,"reached":true,"seconds":211,"metres":599,"by":{"walk":68,"wallrun":4,"step":6,"catch":4,"climb":114,"jump":8,"kick":3,"crawl":3,"vault":1},"forced":["walk","climb"],"bait":22,"deadly":1,"longest":"29 s of climb","stops":null,"ms":55644}},"pic":true,"sheet":false},{"id":"haar","name":"The Haar","status":"retired","blurb":"A pier in the fog, a fishing town, and built places up a mountain to a tower. Retired: kept to look back at.","facts":{"summit":202.2,"length":547,"way":{"cautious":null,"baitOnLine":7,"baitNear":6,"reached":false,"seconds":152,"metres":758,"by":{"walk":95,"climb":10,"drop":2,"step":13,"jump":20,"vault":5,"catch":2,"kick":6},"forced":[],"bait":7,"deadly":3,"longest":"23 s of walk","stops":{"at":[-47.75,109.75,-4.25],"stretch":"h_heights","along":547,"of":547},"ms":117007}},"pic":true,"sheet":false},{"id":"dykes","name":"The Dykes","status":"draft","seed":3,"guess":4,"notes":["Sea cliffs, then a broad hillside of pale limestone cut by fissures, with a black dyke standing across each bench where the way goes; then columns, slabs and a blockfield to the top.","The fissures of a bench are crossed on one line, so one long dyke runs up the bench with a dark shelf along its foot; the climb starts along the grid so the dykes lie along the way. The fastest way is 225 to 283 s on seeds 1 to 3.","Still wrong, and the main thing: wall-running is only 2 to 4% of the way and costs 12 to 20 s to avoid. On the broad upper benches the fissures come out narrow and broken (the bench is too level for the measure they are laid by), so the way hops them, a dozen jumps in a row.","A steeper hillside makes the fissures whole, but then a seed is left with a fissure and no crossing (seed 3 could not be got up); that wants a crossing guaranteed on every fissure of the way before it is tried again.","Not done: the pit either side of a crossing is still squared; the shelf is still a step up at its back end; the run that falls short with no jump pressed was not looked into. Climbing is 43 to 51%, seed 2 is short of 280 s.","Five iterations, about 75 minutes."],"blurb":"A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.","premise":"Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.","facts":{"summit":152.1,"length":573,"way":{"cautious":{"seconds":275,"deadly":0},"baitOnLine":58,"baitNear":81,"reached":true,"seconds":264,"metres":881,"by":{"walk":99,"climb":115,"jump":29,"wallrun":8,"vault":3,"catch":2,"step":3,"kick":3,"crawl":3},"forced":["walk","climb"],"bait":58,"deadly":3,"longest":"26 s of climb","stops":null,"ms":74477}},"pic":true,"sheet":false},{"id":"stair","name":"The Giant's Stair","status":"draft","seed":1,"guess":5,"notes":["A tall stepped cone: about fifty risers of 2.5 to 4 m on benches a few strides deep, and four cliffs of 9 to 10 m between the stretches.","Seeds 1 to 3 reach the summit in 290, 269 and 266 s; climbing is 29 to 44% of it, kicks 10 to 19%, jumps 9 to 19%, walking about 30%. Seeds 2 and 3 are short of 280 s.","Each stretch has steps of one kind (lips caught from a jump low down, kicks off the wall in the Rift and the Blockfield), so the top is ten kicks in a row: fast, but all alike.","Wrong: the benches are bare turf. They are too narrow for any land (it keeps 3.5 m off every lip), so nothing lies between one step and the next but a run.","Wrong: it looks like a flight of contour terraces all the way up, which may read as built; and the first 100 m on the shore is only a walk.","Catches are counted low (3 to 5%) because most lips are caught from a running jump, which the survey calls a jump. Wall runs are not asked for anywhere but one fissure.","Six iterations, sheet only: no machinery was changed. Not played by a driven body."],"blurb":"Fifty low steps to the top: catch, run, kick, catch.","premise":"A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.","facts":{"summit":271.1,"length":692,"way":{"cautious":{"seconds":291,"deadly":0},"baitOnLine":9,"baitNear":16,"reached":true,"seconds":291,"metres":820,"by":{"walk":90,"step":3,"vault":4,"jump":24,"climb":101,"catch":12,"kick":55,"wallrun":2},"forced":["walk","climb"],"bait":9,"deadly":1,"longest":"26 s of climb","stops":null,"ms":65189}},"pic":true,"sheet":false},{"id":"spine","name":"The Spine","status":"draft","seed":1,"guess":4,"notes":["A ridge about 620 m long and 135 m across, climbed end to end: tors, basalt columns, limestone pavement, the rift, slabs, the blockfield.","Seeds 1 to 5 all start at the far end and reach the top; the outline is plainly a whaleback and the sea is in view both sides.","Alternate stretches end in a low cliff (a kick or a catch) not a climb, which brought climbing from 56% to 39 to 50% of the fastest way; walking is now 35 to 48%.","Still wrong: only walking, climbing and sometimes jumping pass 8%; the fastest way takes 190 to 220 s, short of the 278 s wanted.","Still wrong: the rift stretch is walked through with no wall run on the fastest way (its fissures can be got round on the crest); I did not find out why.","Six iterations, not the ten asked for; the legs were looked at on seed 1 only."],"blurb":"A long narrow whaleback with the summit at its far end. The climb runs the whole length of the crest through seven rocks, each bench its own, with the flanks falling to the sea either side.","facts":{"summit":178,"length":511,"way":{"cautious":{"seconds":220,"deadly":0},"baitOnLine":8,"baitNear":16,"reached":true,"seconds":219,"metres":651,"by":{"walk":76,"jump":15,"step":8,"climb":109,"catch":2,"kick":6,"vault":1,"crawl":3},"forced":["walk","climb"],"bait":8,"deadly":4,"longest":"25 s of climb","stops":null,"ms":70634}},"pic":true,"sheet":false},{"id":"wall","name":"The Wall","status":"draft","seed":1,"guess":4,"notes":["A straight-fronted face that looks along the grid: about a dozen cliffs, each with no hold on it but in breaks 6 m wide every 56 m, the breaks of each cliff set half way between those of the one below, so the way zigzags from ledge to ledge.","What works: the breaks show from a ledge as patches of pocketed rock on a smooth cliff, the way is about 400 m where it was 380 m going straight up, and no fall on the first two stretches is far enough to kill.","What is wrong: it is still 62 to 73% hand-climbing and the fastest way is 200 to 212 s, not 280: a climb is slow and a run along a ledge is quick, so the ledges are a small share of the time.","The ledges do too little. Broken ledges to wall-run are on every site that will take one, but only one or two fall on the way (seed 1 has two, none forced: 8 s to go round); nothing narrows, leans out or makes a body crouch.","It looks uneven: some ledges are three metres wide and bare, and here and there a bench is a moor sixty metres deep that is a walk and not a wall; a broken ledge is a square notch.","Not done: breaks of other kinds (a stair of blocks, a corner to kick up) and a notch placed between each break and the next, which would force the wall-run.","Eight iterations, seeds 1 to 3 each time."],"blurb":"A great face of blank cliffs and ledges: link the breaks.","premise":"One side of the mountain is a great face, cliff on cliff with ledges between. The cliffs are blank but for a break here and there: top out, read the cliff above, and go along the ledge to the next break.","facts":{"summit":180.6,"length":285,"way":{"cautious":{"seconds":207,"deadly":1},"baitOnLine":1,"baitNear":11,"reached":true,"seconds":200,"metres":407,"by":{"walk":36,"step":13,"jump":6,"climb":135,"kick":3,"wallrun":2,"vault":4,"catch":2},"forced":["walk","climb"],"bait":1,"deadly":4,"longest":"29 s of climb","stops":null,"ms":46884}},"pic":true,"sheet":false},{"id":"table","name":"The Table","status":"draft","blurb":"Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.","facts":{"summit":178.7,"length":602,"way":{"cautious":{"seconds":242,"deadly":0},"baitOnLine":14,"baitNear":23,"reached":true,"seconds":232,"metres":796,"by":{"walk":86,"step":4,"jump":16,"climb":81,"vault":3,"crawl":2,"catch":6,"kick":18,"wallrun":15},"forced":["walk","climb","wallrun"],"bait":14,"deadly":5,"longest":"24 s of climb","stops":null,"ms":58223}},"pic":true,"sheet":false},{"id":"horn","name":"The Horn","status":"draft","seed":1,"guess":4,"notes":["Flat low country rising to a sharp peak about 215 m up: low catches on the shore, fissures and mixed steps in the Rift, kicks among the columns and on the slabs, then risers of 7 to 9 m on the Blockfield.","The summit is now reached on seeds 1 to 3 (254, 198 and 237 s). It was not reached because the fissures lay on the steep middle tier, where there is no room for a crossing; they are moved down to the gentle second tier. The machinery still lets a fissure be cut where no crossing fits.","Climbing is 46, 39 and 41%, walking 29 to 36%, kicks 8 to 14%; jumps and catches are under 8%, so only three kinds of move carry it, and every seed is short of 280 s.","The outline is the best thing about it: from the start the peak stands clear over open ground, unlike any other world.","Wrong: the walk in is 100 m of nothing, and the low country is mostly walking between far-apart steps; the fissures are crossed once, so wall-running is not taught.","Wrong: the top is three or four long pulls with benches between, not a face; deadly falls come only there, which is as meant.","Five iterations, sheet only. The pictures of its upper legs were not read closely."],"blurb":"Open low country steepening to a sharp peak.","premise":"Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.","facts":{"summit":227,"length":478,"way":{"cautious":{"seconds":258,"deadly":0},"baitOnLine":9,"baitNear":14,"reached":true,"seconds":257,"metres":699,"by":{"walk":77,"jump":16,"step":4,"climb":117,"crawl":2,"catch":13,"vault":5,"wallrun":2,"kick":21},"forced":["walk","climb"],"bait":9,"deadly":4,"longest":"20 s of climb","stops":null,"ms":48712}},"pic":true,"sheet":false},{"id":"cirque","name":"The Cirque","status":"draft","seed":2,"guess":5,"notes":["A horseshoe island round a bay: the crest rises all the way round from the low horn to the high one, about 640 m, with the bay on one hand and the open sea on the other.","Every seed from 1 to 5 starts on the low horn and goes round the rim; the horseshoe is plain from above and the summit is in sight over the water from the start.","Round the rim: skerries, tors, a causeway of columns across the whole crest, limestone pavement, the blockfield; two of the cliffs between are low (a kick, a catch).","Climbing is 33 to 48% and jumping 10 to 12% of the fastest way, walking 37 to 46%: no fourth kind reaches 8%, and the way takes 200 to 235 s, short of the 278 s wanted.","Still wrong: the high horn is a very steep cone, its inner wall nearly sheer for 150 m, which may look made; fissures (vents) laid on the level crest came out as odd rings, so the world has none and no wall run.","Seven iterations, not the ten asked for; legs looked at on seed 2 only."],"blurb":"A horseshoe ridge round a drowned hollow. You start on the low horn; the summit is the high horn, across the water: the only way is the long way round the rim.","facts":{"summit":186.4,"length":630,"way":{"cautious":{"seconds":280,"deadly":1},"baitOnLine":12,"baitNear":24,"reached":true,"seconds":278,"metres":803,"by":{"walk":96,"step":7,"jump":17,"kick":3,"climb":152,"vault":2},"forced":["walk","climb"],"bait":12,"deadly":5,"longest":"28 s of climb","stops":null,"ms":89539}},"pic":true,"sheet":false},{"id":"caldera","name":"The Caldera","status":"draft","blurb":"A ring and a cone.","facts":{"summit":116.4,"length":489,"way":{"cautious":{"seconds":208,"deadly":0},"baitOnLine":26,"baitNear":52,"reached":true,"seconds":206,"metres":662,"by":{"walk":75,"climb":99,"wallrun":3,"step":2,"vault":3,"catch":2,"jump":13,"drop":2,"kick":6},"forced":["walk","climb"],"bait":26,"deadly":3,"longest":"20 s of climb","stops":null,"ms":60068}},"pic":true,"sheet":false},{"id":"steps","name":"The Steps","status":"draft","blurb":"Three great steps.","facts":{"summit":95.1,"length":469,"way":{"cautious":{"seconds":181,"deadly":0},"baitOnLine":47,"baitNear":60,"reached":true,"seconds":181,"metres":552,"by":{"walk":63,"step":5,"jump":16,"climb":94,"wallrun":3,"vault":1},"forced":["walk","climb"],"bait":47,"deadly":1,"longest":"26 s of climb","stops":null,"ms":52729}},"pic":true,"sheet":false},{"id":"gorge","name":"The Gorge","status":"draft","blurb":"A tableland cut by a gorge.","facts":{"summit":135.2,"length":619,"way":{"cautious":{"seconds":222,"deadly":0},"baitOnLine":28,"baitNear":47,"reached":true,"seconds":210,"metres":757,"by":{"walk":99,"climb":88,"vault":5,"jump":11,"step":7},"forced":["walk","climb"],"bait":28,"deadly":5,"longest":"28 s of climb","stops":null,"ms":69790}},"pic":true,"sheet":false}]};
   var KEY = 'onsight/worlds', $ = function (id) { return document.getElementById(id); };
+  // the kinds of move on a way up, and their colours (tools/survey/route.js COLOUR)
+  var COLOUR = { walk: [150, 170, 120], step: [200, 190, 110], drop: [110, 150, 210], vault: [240, 160, 60], catch: [230, 100, 50], kick: [190, 40, 40], jump: [250, 220, 40], climb: [130, 90, 170], wallrun: [30, 170, 170], crawl: [120, 90, 60] };
+  var rgb = function (k) { return 'rgb(' + (COLOUR[k] || [128, 128, 128]).join(',') + ')'; };
   function load() { try { var v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
   var V = load();
   function keep() { try { localStorage.setItem(KEY, JSON.stringify(V)); } catch (e) { say('This browser would not keep that.'); } }
@@ -89,10 +132,70 @@ textarea[hidden] { display: none; }
     keep();
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-  function play(w, seed, text) {
-    var a = el('a', 'pill', text);
-    a.href = 'index.html?world=' + encodeURIComponent(w.id) + '&seed=' + seed;
-    return a;
+  function href(w, seed, at) { return 'index.html?world=' + encodeURIComponent(w.id) + '&seed=' + seed + (at ? '&at=' + at : ''); }
+  // (the seed a world is best seen on, where its record gives one)
+  function seedOf(w) { return typeof w.seed === 'number' ? w.seed : 1; }
+  function play(w, seed, text, at) { var a = el('a', 'pill', text); a.href = href(w, seed, at); return a; }
+  function time(s) { return Math.floor(s / 60) + ':' + ('0' + Math.round(s % 60)).slice(-2); }
+  // the Finished / Draft switch (said again as its record has it: nothing of yours to keep)
+  function sw(w, into) {
+    var s = status(w);
+    ['finished', 'draft'].forEach(function (k) {
+      var b = el('button', 'pill', k);
+      b.setAttribute('aria-pressed', String(s === k)); b.dataset.set = k;
+      b.addEventListener('click', function () { put(w.id, 'status', k === w.status ? undefined : k); draw(); say(w.name + ' is ' + k + '.'); });
+      into.appendChild(b);
+    });
+  }
+  // what a board of passes and fails (docs/worlds/board.json) says a world fails, however it is laid out
+  function fails(id) {
+    var B = REG.board, e = null;
+    if (!B || typeof B !== 'object') return [];
+    var L = Array.isArray(B) ? B : Array.isArray(B.worlds) ? B.worlds : null;
+    if (L) e = L.filter(function (x) { return x && x.id === id; })[0]; else e = (B.worlds && B.worlds[id]) || B[id];
+    if (!e) return [];
+    var name = function (x) { return typeof x === 'string' ? x : x && (x.name || x.id || x.check || x.what) ? String(x.name || x.id || x.check || x.what) + (x.why ? ' (' + x.why + ')' : '') : null; };
+    var f = Array.isArray(e) ? e : e.fails || e.failed || e.fail;
+    if (Array.isArray(f)) return f.map(name).filter(Boolean);
+    var c = e.checks || e.results, out = [];
+    if (Array.isArray(c)) c.forEach(function (x) { if (x && (x.pass === false || x.ok === false)) { var n = name(x); if (n) out.push(n); } });
+    else if (c && typeof c === 'object') Object.keys(c).forEach(function (k) { var x = c[k]; if (x === false || (x && (x.pass === false || x.ok === false))) out.push(k + (x && x.why ? ' (' + x.why + ')' : '')); });
+    return out;
+  }
+  // a way's seconds by kind of move, as a bar
+  function bar(by) {
+    var b = el('div', 'bar'), ks = Object.keys(by || {}).filter(function (k) { return by[k] > 0; }), tot = ks.reduce(function (a, k) { return a + by[k]; }, 0);
+    ks.sort(function (x, y) { return by[y] - by[x]; }).forEach(function (k) {
+      var i = el('i'); i.style.width = (100 * by[k]) / tot + '%'; i.style.background = rgb(k); i.title = k + ' ' + Math.round((100 * by[k]) / tot) + '%'; b.appendChild(i); seen[k] = true;
+    });
+    b.setAttribute('role', 'img'); b.setAttribute('aria-label', ks.map(function (k) { return k + ' ' + Math.round((100 * by[k]) / tot) + '%'; }).join(', '));
+    return tot ? b : null;
+  }
+  var seen = {};
+  function wayText(w, into) {
+    var f = w.facts, y = f && f.way;
+    if (!y) return false;
+    if (y.error) { into.appendChild(el('span', 'no', 'No way found')); return true; }
+    into.appendChild(el(y.reached ? 'b' : 'span', y.reached ? '' : 'no', y.reached ? 'Summit reached' : 'Summit not reached'));
+    if (y.seconds) into.appendChild(document.createTextNode(' · ' + time(y.seconds)));
+    return true;
+  }
+  function row(w) {
+    var s = status(w), m = mine(w.id), r = el('div', 'orow' + (s === 'finished' ? ' fin' : s === 'retired' ? ' ret' : ''));
+    r.id = 'o-' + w.id;
+    var n = el('div', 'nm'), a = el('a', '', w.name.replace(/^The /, '')); a.href = '#w-' + w.id; a.title = w.blurb || '';
+    n.appendChild(a); n.appendChild(el('span', 'tag' + (s === 'finished' ? ' fin' : '') + (s !== w.status ? ' changed' : ''), s)); r.appendChild(n);
+    var g = el('div', 'g' + (typeof w.guess === 'number' ? '' : ' none'), typeof w.guess === 'number' ? String(w.guess) : '–');
+    g.title = "Its maker's guess, out of 10"; r.appendChild(g);
+    var mi = el('div', 'mine', m.rating ? '★' + m.rating : ''); if (m.rating) mi.title = 'Your rating, out of 5'; r.appendChild(mi);
+    var y = el('div', 'way');
+    if (wayText(w, y)) { var b = bar(w.facts.way.by); if (b) y.appendChild(b); }
+    r.appendChild(y);
+    var p = play(w, seedOf(w), 'Play'); p.className += ' prime play'; r.appendChild(p);
+    var x = el('div', 'sw'); sw(w, x); r.appendChild(x);
+    var f = fails(w.id);
+    if (f.length) r.appendChild(el('div', 'fails', 'Fails: ' + f.slice(0, 6).join(', ') + (f.length > 6 ? ' and ' + (f.length - 6) + ' more' : '')));
+    return r;
   }
   function card(w) {
     var s = status(w), c = el('section', 'world' + (s === 'finished' ? ' fin' : '')), m = mine(w.id);
@@ -104,31 +207,47 @@ textarea[hidden] { display: none; }
     c.appendChild(h);
     if (w.blurb) c.appendChild(el('p', '', w.blurb));
     if (w.premise) c.appendChild(el('p', 'premise', w.premise));
-    if (w.notes) c.appendChild(el('p', 'notes', (typeof w.guess === 'number' ? 'Why ' + w.guess + ': ' : '') + w.notes));
+    var notes = Array.isArray(w.notes) ? w.notes : w.notes ? [w.notes] : [];
+    if (notes.length) { var ul = el('ul', 'notes'); notes.forEach(function (t) { ul.appendChild(el('li', '', String(t))); }); c.appendChild(ul); }
+    var f = w.facts, fp = el('p', 'facts');
+    if (f) {
+      var bits = [];
+      if (typeof f.summit === 'number') bits.push('Summit ' + Math.round(f.summit) + ' m');
+      if (typeof f.length === 'number') bits.push('way ' + Math.round(f.length) + ' m');
+      if (f.way && !f.way.error) {
+        if (f.way.forced && f.way.forced.length) bits.push('forced: ' + f.way.forced.join(', '));
+        if (f.way.bait) bits.push('bait ' + f.way.bait);
+        if (f.way.deadly) bits.push('deadly misses ' + f.way.deadly);
+        if (f.way.longest) bits.push('longest without a change ' + (typeof f.way.longest === 'object' ? f.way.longest.seconds + ' s of ' + f.way.longest.kind : f.way.longest));
+      }
+      var sp = el('span'); if (wayText(w, sp)) { fp.appendChild(sp); if (bits.length) fp.appendChild(document.createTextNode(' · ')); }
+      fp.appendChild(document.createTextNode(bits.join(' · ')));
+      if (fp.textContent) c.appendChild(fp);
+    }
+    var fl = fails(w.id);
+    if (fl.length) c.appendChild(el('p', 'facts', 'Fails: ' + fl.join(', ')));
     if (w.pic) {
       var a = el('a', 'pic'), i = el('img');
-      i.src = 'worlds/' + w.id + '.png'; i.alt = w.name + ', seen from outside'; i.loading = 'lazy';
-      a.href = w.sheet ? 'worlds/' + w.id + '-sheet.png' : i.src; a.appendChild(i); c.appendChild(a);
+      i.src = 'worlds/' + w.id + '.png'; i.alt = w.name + ', seen from outside'; i.loading = 'lazy'; i.decoding = 'async';
+      a.href = i.src; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Open the full picture'; a.appendChild(i); c.appendChild(a);
     }
     var r = el('div', 'row');
     r.appendChild(el('span', 'small', 'Play'));
-    var rnd = play(w, 0, 'A new seed');
-    rnd.className += ' prime';
-    rnd.addEventListener('click', function () { rnd.href = 'index.html?world=' + encodeURIComponent(w.id) + '&seed=' + (1 + Math.floor(Math.random() * 0x7ffffffe)); });
-    rnd.dispatchEvent(new Event('click'));
+    var rnd = play(w, 0, 'A new seed'), fresh = function () { rnd.href = href(w, 1 + Math.floor(Math.random() * 0x7ffffffe)); };
+    rnd.addEventListener('click', fresh); fresh();
+    var own = play(w, seedOf(w), 'Seed ' + seedOf(w)); own.className += ' prime';
+    r.appendChild(own);
+    [1, 2, 3].forEach(function (n) { if (n !== seedOf(w)) r.appendChild(play(w, n, 'Seed ' + n)); });
     r.appendChild(rnd);
-    [1, 2, 3].forEach(function (n) { r.appendChild(play(w, n, 'Seed ' + n)); });
     if (w.sheet) { var sh = el('a', 'small', 'Its sheet'); sh.href = 'worlds/' + w.id + '-sheet.png'; r.appendChild(sh); }
     c.appendChild(r);
     r = el('div', 'row');
+    r.appendChild(el('span', 'small', 'Start'));
+    [['0.25', 'A quarter up'], ['0.5', 'Half way'], ['0.75', 'Three quarters']].forEach(function (x) { var p = play(w, seedOf(w), x[1], x[0]); p.dataset.at = x[0]; r.appendChild(p); });
+    c.appendChild(r);
+    r = el('div', 'row');
     r.appendChild(el('span', 'small', 'It is'));
-    ['finished', 'draft'].forEach(function (k) {
-      var b = el('button', 'pill', k);
-      b.setAttribute('aria-pressed', String(s === k)); b.dataset.set = k;
-      // (said again as its record has it: nothing of yours to keep)
-      b.addEventListener('click', function () { put(w.id, 'status', k === w.status ? undefined : k); draw(); say(w.name + ' is ' + k + '.'); });
-      r.appendChild(b);
-    });
+    sw(w, r);
     c.appendChild(r);
     r = el('div', 'row');
     r.appendChild(el('span', 'small', 'Rating'));
@@ -148,16 +267,22 @@ textarea[hidden] { display: none; }
   }
   var RANK = { finished: 0, draft: 1, retired: 2 };
   function draw() {
-    var L = $('list'), y = window.scrollY;
-    L.textContent = '';
+    var L = $('list'), O = $('over'), G = $('legend'), y = window.scrollY;
+    L.textContent = ''; O.textContent = ''; G.textContent = ''; seen = {};
     var ws = REG.worlds.map(function (w, i) { return { w: w, i: i, s: status(w) }; }).sort(function (a, b) {
-      return (RANK[a.s] - RANK[b.s]) || ((b.w.guess || 0) - (a.w.guess || 0)) || (a.i - b.i);
+      return (RANK[a.s] - RANK[b.s]) || ((typeof b.w.guess === 'number' ? b.w.guess : -1) - (typeof a.w.guess === 'number' ? a.w.guess : -1)) || (a.i - b.i);
     });
+    var hd = el('div', 'orow ohead');
+    ['World', 'Guess', 'You', 'The fastest way up', '', ''].forEach(function (t) { hd.appendChild(el('div', '', t)); });
+    O.appendChild(hd);
     var last = null, NAMES = { finished: 'Finished', draft: 'Drafts', retired: 'Retired' };
     ws.forEach(function (x) {
+      O.appendChild(row(x.w));
       if (x.s !== last) { L.appendChild(el('h2', '', NAMES[x.s])); last = x.s; }
       L.appendChild(card(x.w));
     });
+    // (the kinds of move named once, those that any bar shows)
+    Object.keys(COLOUR).forEach(function (k) { if (!seen[k]) return; var s = el('span'), i = el('i'); i.style.background = rgb(k); s.appendChild(i); s.appendChild(document.createTextNode(k)); G.appendChild(s); });
     window.scrollTo(0, y);
     sync();
   }
