@@ -12,6 +12,8 @@
   // (X, Z) along and across that way
   const along = (T, X, Z) => X * Math.cos(axis(T)) + Z * Math.sin(axis(T)), across = (T, X, Z) => -X * Math.sin(axis(T)) + Z * Math.cos(axis(T));
 
+  // (the Wall's: the nearest way of the grid to that angle, and how far across it a point lies)
+  const square = (T) => Math.round(axis(T) / (TAU / 4)) * (TAU / 4), wallV = (T, X, Z) => -X * Math.sin(square(T)) + Z * Math.cos(square(T));
   // ------------------------------------------------------------ forms: an island's plan, and where the climb starts
   const FORMS = {
     // a long back with the top near one end: the climb starts at the far end and goes the whole length of it
@@ -21,8 +23,10 @@
     }),
     // one side steep and near, the others long and easy: the climb goes straight up the steep side
     face: (o) => ({
-      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(axis(T)) + Z * Math.sin(axis(T))) / r; return r / (lerp(o.far, o.near, smoothstep(-0.2, 0.9, c)) * lobe); },
-      bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.5,
+      // (the face looks along the grid, and its front is nearly straight: so its cliffs run along the grid for a long
+      // way either side of the climb, and a body can run along them)
+      plan: (T, X, Z, lobe) => { const u = X * Math.cos(square(T)) + Z * Math.sin(square(T)), v = wallV(T, X, Z) / o.wide; return (u > 0 ? Math.pow(Math.pow(u / o.near, 4) + v * v * v * v, 0.25) : Math.hypot(u / o.far, v)) / lobe; },
+      bearing: (T, a0) => square(T) + (a0 / TAU - 0.5) * 0.3,
     }),
     // a crescent of high ground round a hollow open to the sea: in by the mouth, over the floor, up the headwall
     cirque: (o) => ({
@@ -90,7 +94,8 @@
   draft({
     id: 'wall', name: 'The Wall', gen: 2,
     premise: 'One side of the mountain is a great face, cliff on cliff with ledges between: the climb goes straight up it. Climbing all the way.',
-    form: ['face', { near: 190, far: 430 }], W: { peak: 170, shoulder: 0, fields: [null, null, null, null, null], bands: { band: [8, 10.5], tall: [10.5, 13], riser: [6, 8.5] }, breaks: { every: 44, wide: 6, jit: 8, v: across } },
+    tiers: [[0, 'cistern'], [0.13, 'aviary'], [0.33, 'choir'], [0.55, 'glass'], [0.76, 'crown']],
+    form: ['face', { near: 135, far: 430, wide: 300 }], W: { peak: 170, ledgeP: 1, shoulder: 0, fields: [null, null, null, null, null], bands: { band: [8, 10.5], tall: [10.5, 13], riser: [6, 8.5] }, breaks: { every: 56, wide: 6, jit: 8, top: 50, v: wallV } },
   });
   // ---------------------------------------------------------------- table
   // (this world's block: only its owner edits between this line and the next like it)

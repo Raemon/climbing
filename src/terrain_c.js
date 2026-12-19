@@ -601,10 +601,12 @@
 
     // W.breaks: the faces are blank (no pocket, seam, slot or knob) but for breaks B.wide across, one to every B.every
     // metres along B.v (a coordinate the sheet gives, across the way up), the breaks of each riser set half way between
-    // those of the riser below: so the way up a face is to top out, walk the ledge to the next break, and go on
+    // those of the riser below: so the way up a face is to top out, walk the ledge to the next break, and go on. Within
+    // B.top of the summit the faces are held all over, as they curve too tightly there for a break to be near
     blank(x, z) {
       const B = this.W.breaks;
-      if (!B) return false;
+      const S = this.summit;
+      if (!B || (S && Math.hypot(x - S.x, z - S.z) < B.top)) return false;
       const n = Math.round(this.bandAt(x, z)), q = (B.v(this, x, z) + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * B.jit) / B.every;
       return Math.abs(q - Math.round(q)) * B.every > B.wide / 2;
     }
@@ -661,7 +663,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, ledgeP: 0,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
