@@ -5,7 +5,7 @@
  "length": 628,
  "marks": 4,
  "cliffs": 33,
- "climbed": 374,
+ "climbed": 378,
  "stretches": {
   "f_skerries": 24.5,
   "f_clints": 257.5,
@@ -42,7 +42,7 @@
   "deadly": 4,
   "longest": "27 s of climb",
   "stops": null,
-  "ms": 86421,
+  "ms": 69127,
   "first": {
    "climb": 5,
    "jump": 33,

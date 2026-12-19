@@ -1,88 +1,88 @@
 {
  "world": "cleft",
  "seed": 1,
- "summit": 175.8,
- "length": 523,
- "marks": 4,
- "cliffs": 23,
- "climbed": 252,
+ "summit": 229.5,
+ "length": 687,
+ "marks": 5,
+ "cliffs": 29,
+ "climbed": 360,
  "stretches": {
-  "f_skerries": 6.5,
-  "f_causeway": 209,
-  "f_rift": 102.5,
-  "f_slabs": 118,
-  "f_blocks": 73,
-  "f_summit": 14
+  "f_skerries": 191,
+  "f_causeway": 117,
+  "f_rift": 123.5,
+  "f_slabs": 162,
+  "f_blocks": 85.5,
+  "f_summit": 8
  },
  "way": {
   "cautious": {
-   "seconds": 179,
+   "seconds": 268,
    "deadly": 0
   },
-  "baitOnLine": 12,
-  "baitNear": 3,
+  "baitOnLine": 25,
+  "baitNear": 1,
   "reached": true,
-  "seconds": 177,
-  "metres": 641,
+  "seconds": 265,
+  "metres": 838,
   "by": {
-   "walk": 61,
-   "drop": 2,
-   "wallrun": 27,
-   "kick": 40,
-   "jump": 41,
-   "climb": 5,
+   "walk": 53,
+   "vault": 5,
    "step": 2,
-   "vault": 1
+   "jump": 76,
+   "wallrun": 57,
+   "kick": 62,
+   "climb": 11
   },
   "forced": [
    "walk",
    "catch",
    "kick",
+   "climb",
    "wallrun"
   ],
-  "bait": 12,
-  "deadly": 7,
-  "longest": "34 s of walk",
+  "bait": 25,
+  "deadly": 10,
+  "longest": "11 s of climb",
   "stops": null,
-  "ms": 43592,
+  "ms": 38640,
   "first": {
-   "wallrun": 38,
-   "spring": 39,
-   "jump": 42,
-   "climb": 161
+   "spring": 1,
+   "jump": 3,
+   "wallrun": 10,
+   "climb": 249
   },
   "acts": [
    {
-    "lead": "walking",
-    "share": 0,
-    "second": null,
-    "walking": 100
-   },
-   {
-    "lead": "spring",
-    "share": 32,
-    "second": "jump",
-    "walking": 19
-   },
-   {
-    "lead": "jump",
-    "share": 32,
-    "second": "spring",
-    "walking": 16
-   },
-   {
-    "lead": "jump",
-    "share": 32,
-    "second": "wallrun",
-    "walking": 14
-   },
-   {
-    "lead": "spring",
+    "lead": "wallrun",
     "share": 27,
     "second": "jump",
-    "walking": 31
+    "walking": 26
+   },
+   {
+    "lead": "spring",
+    "share": 43,
+    "second": "wallrun",
+    "walking": 21
+   },
+   {
+    "lead": "jump",
+    "share": 42,
+    "second": "spring",
+    "walking": 18
+   },
+   {
+    "lead": "wallrun",
+    "share": 29,
+    "second": "spring",
+    "walking": 25
+   },
+   {
+    "lead": "jump",
+    "share": 35,
+    "second": "climb",
+    "walking": 14
    }
   ],
-  "naive": "A 39% (best 39%) stuck at kick, f_rift | B 36% (best 39%) dead at walk, f_causeway | 28 spells: A passes 15, only B 1, neither 12 (jump 3/5, kick 9/10)"
+  "naive": "A 3% (best 18%) dead at wallrun, f_skerries | B 2% (best 18%) stuck at jump, f_skerries | 63 spells: A passes 42, only B 1, neither 20 (jump 2/17, kick 18/19)"
  }
 }
