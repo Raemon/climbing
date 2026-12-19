@@ -168,15 +168,15 @@ function cursor() {
   click(rig, T, 0, -0.25, 2.03, 0.1, 0.6); click(rig, T, 1, 0.25, 2.03, 0.1, 0.6);
   watch(rig, T, 0.4, (t, want) => { rig.lookAt(0.25, 2.03, 0.1); want.grab[1] = t > 0.2 && t < 0.25; });
   // hanging, a hold looked at is the one a click would give, but the hand does not go up to it until then: it waits
-  // low, no higher than its shoulder
+  // low, or (to be seen, looking up) staged beside the head, out to its side and no higher than a little over it
   const waits = (name, k, o) => {
     watch(rig, T, 0.7, () => { rig.lookAt(o.x, o.y + 0.03, 0.1); });
-    const pre = pl.hands[k].pre, H = rig.hands.hands[k], W = H.hand.position, S = rig.body.sh[k];
-    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && W.y <= S.y + 0.01;
-    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify([pre && [pre.x, pre.y], W.y - S.y])));
+    const pre = pl.hands[k].pre, H = rig.hands.hands[k], W = H.hand.position, hd = rig.body.head.position, d = Math.hypot(W.x - o.x, W.y - o.y);
+    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && d > 0.25 && W.y <= hd.y + 0.21;
+    console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify([pre && [pre.x, pre.y], d, W.y - hd.y])));
     if (!ok) fails++;
   };
-  waits('hanging: the freed right hand is set on the hold looked at, and waits low', 1, holds[2]);
+  waits('hanging: the freed right hand is set on the hold looked at, and waits short of it', 1, holds[2]);
   waits('hanging: and on the next one looked at', 1, holds[3]);
   click(rig, T, 1, 0.8, 2.33, 0.1, 0.6);
   const h = pl.hands[1], ok = h.state === 'grip' && Math.abs(h.hold.x - 0.8) < 0.14 && Math.abs(h.hold.y - 2.3) < 0.01;
@@ -369,6 +369,21 @@ function inSight() {
     const ok = pl.hands[1].state === 'free' && n > 60 && seen > (n - 40) * 0.9;
     console.log((ok ? 'ok   ' : 'FAIL ') + 'a hand let go out of sight comes into view (' + seen + ' of ' + (n - 40) + ' frames)');
     if (!ok) fails++;
+    // looking up the wall for the next hold, it is staged beside the head, out to its own side, where it is seen
+    // (put back on and let go again, so it is not off to the chalk bag meanwhile)
+    click(rig, T, 1, 0.2, 2.14, 0.1, 0.4);
+    watch(rig, T, 0.1, (t, want) => { rig.lookAt(0.3, 2.55, 0.1); want.grab[1] = t < 0.05; });
+    let up = 0, m = 0, low = 9, out = 9;
+    rig.run(0.9, () => rig.lookAt(0.3, 2.55, 0.1), (ms) => {
+      for (const q of ms) T.add('stage ' + label(q), q);
+      if (++m <= 30 || (rig.hands.hands[1].chalk || 0) > 0.01) return;
+      const v = ndc(rig, 1), W = rig.hands.hands[1].hand.position, hd = rig.body.head.position;
+      if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1) up++;
+      low = Math.min(low, hd.y + 0.21 - W.y); out = Math.min(out, (W.x - hd.x) * Math.cos(pl.bodyYaw) - (W.z - hd.z) * Math.sin(pl.bodyYaw));
+    });
+    const ok2 = m > 40 && up > (m - 30) * 0.8 && low >= 0 && out >= 0.28;
+    console.log((ok2 ? 'ok   ' : 'FAIL ') + 'looking up for the next hold, it is staged in view beside the head (' + up + ' of ' + (m - 30) + ' frames, out to its side ' + out.toFixed(2) + ' m)');
+    if (!ok2) fails++;
   }
   // standing, a hand sent out at the sky (nothing to take) is held ready before the chest
   const rig = new Rig(wallWorld([], { top: 0.01 }), { x: 0, y: 0.05, z: 3, yaw: 0 }, { first: true }), pl = rig.pl;
