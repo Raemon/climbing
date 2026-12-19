@@ -193,16 +193,16 @@
     premise: 'A long narrow whaleback with the summit at its far end. The climb runs the whole length of the crest through seven rocks, each bench its own, with the flanks falling to the sea either side.',
     guess: 4, seed: 1,
     notes: [
-      'A ridge about 135 m across and 500 to 640 m long, 240 m high, climbed end to end: tors, basalt columns, limestone pavement, the rift, slabs, the blockfield.',
-      'The tors and the slabs are runs of catch-high steps and the pavement a run of kick-high ones, so the way changes move every few seconds; the columns give the leaps.',
-      'On seeds 1 to 3 climbing is 31 to 47% of the fastest way, walking 31 to 41%, jumping 11 to 17%, catching and kicking 3 to 12% together; it takes 190 to 255 s.',
-      'Still wrong: no fourth kind of move reaches 8% on its own; seed 1 is still 47% climbing; the time is short of the 278 s wanted.',
-      "Still wrong: no wall run on the fastest way (the rift's fissures are got round on the crest); runs of even steps up a crest may look like a built stair, and I have not looked at them from the eye.",
-      'Ten iterations; legs looked at on seed 1 only, and not since the steps went in.',
+      'A ridge about 135 m across and 500 to 650 m long, 240 m high, climbed end to end: tors, basalt columns, limestone pavement, the rift, slabs, the blockfield.',
+      'Its own move is the kick: the tors, the pavement and the slabs are each a run of low scarps across the crest, every one a kick off the wall; from the eye they read as natural steps of rock, not a stair.',
+      'The mix over seeds 1 to 3: climbing 38%, kicking 11%, jumping 6%, walking 40%; 17 apart from the Fells and 15 from the Cirque. The way takes 199 to 264 s.',
+      'The board: summit reached, no spell over 30 s, kicks 9 to 12 times with a safe first miss; fails on length (1.0 to 1.4 times the Fells), on four kinds at 8% (two at best), on bait (4 to 15 on the line), and seed 1 is 48% climbing.',
+      'Still wrong: a kick is not forced (6 to 8 s to avoid); no wall run on the way; seed 3 has a deadly jump on the shore 2% in.',
+      'Twelve iterations; eye-level frames read on seed 3 for the first two legs only.',
     ],
     form: ['spine', { top: 230, long: 680, short: 150, wide: 135 }], farHalf: 900,
     tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.27, 'galleries'], [0.4, 'choir'], [0.61, 'foundry'], [0.72, 'glass'], [0.89, 'crown']],
-    W: { peak: 240, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, CATCH, { cliff: [7, 8], tallP: 0 }, KICK, { tallP: 0 }, CATCH, null] },
+    W: { peak: 240, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, KICK, { cliff: [7, 8], tallP: 0 }, KICK, { tallP: 0 }, KICK, null] },
   });
   }
   // ---------------------------------------------------------------- wall
@@ -288,15 +288,15 @@
     notes: [
       'A horseshoe island round a bay: the crest rises all the way round from the low horn to the high one, about 600 m and 250 m up, the bay on one hand and the open sea on the other.',
       'Every seed from 1 to 5 starts on the low horn and goes round the rim; the horseshoe is plain from above and the summit is in sight over the water from the start.',
-      'Round the rim: tors in catch-high steps, a causeway of columns across the whole crest, pavement in kick-high steps, slabs, columns again, a blockfield in catch-high steps.',
-      'On seeds 1 to 3 climbing is 34 to 44% of the fastest way, walking 30 to 38%, jumping 8 to 13%, catching 6 to 7%, kicking 3 to 5%; it takes 233 to 292 s.',
-      'Still wrong: catching and kicking each fall just short of 8%; no wall run anywhere; only walking and climbing are forced.',
-      'Still wrong: the high horn is a very steep cone, its inner wall nearly sheer, which may look made; the runs of even steps have not been looked at from the eye.',
-      'Eleven iterations; legs looked at on seed 2 only, and not since the steps went in.',
+      'Its own moves are the leap and the catch: two causeways of columns lie across the whole crest, and the tors, pavement, slabs and blockfield between are runs of catch-high steps.',
+      'The mix over seeds 1 to 3: climbing 25%, jumping 17%, catching 7%, walking 47%; 31 apart from the Fells. The way takes 208 to 240 s.',
+      'The board: summit reached, no kind over 45%, no spell over 30 s, leaps 21 to 26 times with a safe first miss, no deadly miss; fails on length (1.0 to 1.2 times the Fells), on four kinds at 8% (two), on bait (5 to 10 on the line).',
+      'Still wrong: nearly half the fastest way is walking; a leap costs only 6 to 10 s to avoid; no wall run; the high horn is a very steep cone whose inner wall may look made.',
+      'Thirteen iterations; the catch-high steps have not been read from the eye on this world.',
     ],
     form: ['cirque', { ring: 140, mouth: 0.9, inner: 60, outer: 95, flat: 14, low: 0.1 }], farHalf: 560,
-    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.26, 'galleries'], [0.38, 'choir'], [0.6, 'glass'], [0.7, 'galleries'], [0.82, 'crown']],
-    W: { peak: 240, shoulder: 0, fields: [null, null, 'pillars', null, null, 'pillars', null], tierBands: [null, CATCH, { cliff: [7, 8] }, KICK, null, { cliff: [7, 8] }, CATCH] },
+    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.24, 'galleries'], [0.4, 'choir'], [0.56, 'galleries'], [0.7, 'glass'], [0.84, 'crown']],
+    W: { peak: 240, shoulder: 0, fields: [null, null, 'pillars', null, 'pillars', null, null], tierBands: [null, CATCH, { cliff: [7, 8], riser: [2.5, 3.1] }, CATCH, { cliff: [7, 8], riser: [2.5, 3.1] }, CATCH, CATCH] },
   });
   // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
   const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
