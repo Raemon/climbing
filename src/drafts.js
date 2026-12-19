@@ -152,7 +152,7 @@
     // (sea cliffs, then a broad hillside of limestone rising gently inland: the dyke country; then the hill proper.
     // The climb starts along a way of the grid, since the dykes stand along it.)
     W: {
-      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true,
+      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
       profile: (b) => (b < 0.07 ? 0.13 * Math.pow(b / 0.07, 0.9) : b < 0.5 ? 0.13 + 0.33 * ((b - 0.07) / 0.43) : 0.46 + 0.54 * Math.pow((b - 0.5) / 0.5, 1.15)),
       bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
     }, farHalf: 680,
