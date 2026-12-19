@@ -96,8 +96,12 @@
     // a tableland with one gorge cut into it from the shore to a headwall under the top: its floor rises from the sea to
     // o.head (a share of the top) over o.len, o.w wide at the bottom, the walls standing back o.lean more at the brink
     gorge: (o) => (b, T, X, Z) => {
-      const u = along(T, X, Z), v = Math.abs(across(T, X, Z) - (o.wind || 0) * Math.sin(u / o.wave)), tab = b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5);
-      const g = (1 - smoothstep(o.w, o.w + o.lean, v)) * smoothstep(o.at - 14, o.at + 6, u), floor = Math.min(tab, o.head * clamp(1 - (u - o.at) / o.len, 0, 1));
+      // (the gorge lies along the grid, one of four ways, so that walls across it can be run along)
+      if (T._ax === undefined) T._ax = Math.floor(PA.hash01(T.seed, 911) * 4) * (Math.PI / 2);
+      const u = along(T, X, Z), a = across(T, X, Z), v = Math.abs(a - (o.wind || 0) * Math.sin(u / o.wave)), q = (u - o.at) / o.len;
+      // (the tableland, with a knoll over the gorge's head for its top; the gorge opening to a cove at its mouth)
+      const tab = (b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5) * 0.55) + 0.45 * (1 - o.lift) * Math.exp(-((u - o.at + 60) * (u - o.at + 60) + a * a) / 5000) * smoothstep(o.rim, o.rim * 2, b);
+      const w = o.w + o.flare * smoothstep(0.7, 1, q), g = (1 - smoothstep(w, w + o.lean, v)) * smoothstep(o.at - 14, o.at + 6, u), floor = Math.min(tab, o.head * clamp(1 - q, 0, 1));
       return lerp(tab, floor, g);
     },
   };
@@ -264,6 +268,9 @@
   // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
   const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
   }
+  const CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // (a tier of fissures: its risers tall enough that a fissure's crossing is laid, terrain_c.js crossingAt)
+  const RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
   // ---------------------------------------------------------------- caldera
   {
   const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
@@ -273,6 +280,9 @@
     form: ['caldera', { ring: 330, inner: 70, outer: 190, rimH: 0.5, floor: 0.22, apron: 0.08, cone: 230 }], farHalf: 760,
     tiers: [[0, 'cistern'], [0.08, 'aviary'], [0.16, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
     W: { peak: 120, shoulder: 0, whole: true, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries', bands: STEP_CATCH, tierBands: [null, null, null, null, { riser: [5, 7] }] },
+    form: ['caldera', { ring: 330, inner: 70, outer: 190, rimH: 0.52, floor: 0.22, apron: 0.08, cone: 230 }], farHalf: 760,
+    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.115, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
+    W: { peak: 110, shoulder: 0, whole: true, dip: 0.3, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, null, null] },
   });
   }
   // ---------------------------------------------------------------- steps
@@ -280,21 +290,37 @@
   draft({
     id: 'steps', name: 'The Steps',
     premise: 'Three great steps.',
-    profile: ['steps', { n: 4, rise: 0.3, wall: 0.8, dome: 0.35 }], farHalf: 700,
-    tiers: [[0, 'cistern'], [0.194, 'galleries'], [0.493, 'foundry'], [0.79, 'choir'], [0.93, 'crown']],
-    W: { peak: 105, rad: 560, shoulder: 0, whole: true, fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [11, 13], moreP: 0 } },
+    profile: ['steps', { n: 4, rise: 0.4, wall: 0.82, dome: 0.35 }], farHalf: 700,
+    tiers: [[0, 'cistern'], [0.209, 'galleries'], [0.507, 'foundry'], [0.806, 'choir'], [0.94, 'crown']],
+    W: { peak: 100, rad: 560, shoulder: 0, whole: true, dip: 0.3, fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [10, 12], moreP: 0 } },
   });
   }
   // ---------------------------------------------------------------- gorge
   {
   const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // (where the gorge lies: its middle line at u along the island's way; and the island's plan is laid over ground
+  // that is warped (terrain_c.js base), so a place on the plan is found on the ground by undoing that)
+  const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 500, head: 0.5, w: 14, lean: 22, flare: 40, wind: 24, wave: 80 };
+  const gorgeMid = (u) => GORGE.wind * Math.sin(u / GORGE.wave);
+  const warped = (T, x, z) => { const N = T.N; return [x + 60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7), z + 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6)]; };
+  const onGround = (T, X, Z) => { let x = X, z = Z; for (let k = 0; k < 8; k++) { const w = warped(T, x, z); x += X - w[0]; z += Z - w[1]; } return [x, z]; };
   draft({
     id: 'gorge', name: 'The Gorge',
     premise: 'A tableland cut by a gorge.',
-    profile: ['gorge', { rim: 0.2, lift: 0.62, at: 60, len: 500, head: 0.5, w: 14, lean: 22, wind: 45, wave: 70 }], farHalf: 720,
+    profile: ['gorge', GORGE], farHalf: 720,
     tiers: [[0, 'cistern'], [0.1, 'galleries'], [0.25, 'foundry'], [0.45, 'choir'], [0.8, 'crown']],
     W: { peak: 125, rad: 560, shoulder: 0, whole: true, bearing: (T, a0, tries) => axis(T) + (a0 / TAU - 0.5) * 0.03 * tries, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
       fields: [null, 'pillars', 'vents', null, null], bands: STEP_CATCH, tierBands: [null, null, null, null, { riser: [5, 7] }] },
+    W: { peak: 125, rad: 560, reach: 900, shoulder: 0, whole: true, dip: 0.3, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+      // the climb starts in the gorge's mouth, and the marks stand on its floor or above its head
+      bearing: (T, a0, tries) => {
+        const c = Math.cos(axis(T)), s = Math.sin(axis(T));
+        let p = null;
+        for (let u = GORGE.at + GORGE.len + 250; u > GORGE.at; u -= 4) { const v = gorgeMid(u); p = onGround(T, u * c - v * s, u * s + v * c); if (T.height(p[0], p[1]) > 2.6) break; }
+        return Math.atan2(p[1] - T.summit.z, p[0] - T.summit.x) + (a0 / TAU - 0.5) * 0.004 * tries;
+      },
+      markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
+      fields: [null, 'pillars', 'vents', null, null], bands: CATCH, tierBands: [null, null, RIFT, null, null] },
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
