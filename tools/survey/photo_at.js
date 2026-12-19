@@ -17,7 +17,7 @@ const pts = P.map((s) => { const q = s.split(','); return { p: q.slice(0, 3).map
       const D = window.PA.debug, g = window.PA.game; g.region.update(o.p[0], o.p[2], Infinity); g.drain(true); D.tp(o.p[0], o.p[1] + 0.05, o.p[2]); g.yaw = o.yaw; g.pitch = -0.05;
       const pl = g.player || g.pl || g.body; let how = 'stand';
       if (o.crouch && pl && pl.setCrouch) { pl.setCrouch(true, 0); how = 'crouch'; }
-      D.step(o.crouch ? 2 : 30); if (!o.crouch) { D.settle(); D.step(4); } g.unhint && g.unhint();
+      D.step(o.crouch ? 24 : 30); if (!o.crouch) { D.settle(); D.step(4); } g.unhint && g.unhint();
       return [how, pl ? [pl.pos.x, pl.pos.y, pl.pos.z].map((v) => Math.round(v * 10) / 10).join(',') : '?'];
     }, [pts[i]]);
     const file = path.join(ROOT, 'test', 'out', 'survey', world + '-' + seed + '-at-' + name + '-' + i + '.png');
