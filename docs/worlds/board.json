@@ -25,20 +25,24 @@
   },
   "dykes": {
    "seed": 3,
-   "passed": 7,
+   "passed": 6,
    "of": 10,
    "fails": [
     {
      "name": "as long as 1.5 x the Fells",
-     "why": "1.38x (236 s to 171)"
+     "why": "1.32x (225 s to 171)"
     },
     {
      "name": "four kinds at 8% or more",
-     "why": "2 (climb, jump)"
+     "why": "2 (climb, wallrun)"
     },
     {
      "name": "no bait on the line",
-     "why": "36 on the line, 82 near"
+     "why": "23 on the line, 32 near"
+    },
+    {
+     "name": "no deadly miss in the first third",
+     "why": "first 22% in (wallrun, f_clints); 4 in all, the cautious way 0"
     }
    ]
   },
@@ -57,7 +61,7 @@
     },
     {
      "name": "its own move forced or 30 s to avoid",
-     "why": "jump +13 s"
+     "why": "kick +6 s"
     },
     {
      "name": "no bait on the line",
@@ -94,7 +98,7 @@
   },
   "wall": {
    "seed": 1,
-   "passed": 3,
+   "passed": 5,
    "of": 10,
    "fails": [
     {
@@ -110,14 +114,6 @@
      "why": "1 (climb)"
     },
     {
-     "name": "its own move forced or 30 s to avoid",
-     "why": "kick +12 s"
-    },
-    {
-     "name": "its own move met four times",
-     "why": "2 times"
-    },
-    {
      "name": "no bait on the line",
      "why": "1 on the line, 10 near"
     },
@@ -129,20 +125,16 @@
   },
   "table": {
    "seed": 3,
-   "passed": 7,
+   "passed": 8,
    "of": 10,
    "fails": [
     {
      "name": "four kinds at 8% or more",
-     "why": "2 (climb, wallrun)"
+     "why": "3 (climb, wallrun, jump)"
     },
     {
      "name": "no bait on the line",
-     "why": "33 on the line, 46 near"
-    },
-    {
-     "name": "no deadly miss in the first third",
-     "why": "first 13% in (jump, f_rift); 5 in all, the cautious way 0"
+     "why": "26 on the line, 28 near"
     }
    ]
   },
@@ -161,7 +153,7 @@
     },
     {
      "name": "its own move forced or 30 s to avoid",
-     "why": "jump +12 s"
+     "why": "kick +12 s"
     },
     {
      "name": "no bait on the line",
