@@ -290,14 +290,15 @@
       const cy = T.height(cx, cz), place = T.stretchAt(cx, cy, cz), own = T.placeAt(cx, cy, cz);
       if (place === 'summit') return null;
       // (nor in the Fells' fields: the Terraces' columns and the Vents' fissures are course enough)
-      if (T.fieldAt && T.fieldAt(cx, cz, T.heightG(cx, cz)[4])) return no('field');
+      // (W.tunnelOnly: true, or one yes or no to a stretch by how many cliffs lie below it: there, at a riser's foot, nothing but burrows)
+      // (a site that reaches into such a stretch counts: the cliff at the stretch's foot is in the sites below it)
+      const tun = T.W && T.W.tunnelOnly, tunnel = tun === true || !!(tun && T.tierOf && [0, 1, 2, 3, 4, 5, 6, 7, 8].some((q) => tun[T.tierOf(T.heightG(cx + ((q % 3) - 1) * SITE * 0.5, cz + (Math.floor(q / 3) - 1) * SITE * 0.5)[4])]));
+      if (!tunnel && T.fieldAt && T.fieldAt(cx, cz, T.heightG(cx, cz)[4])) return no('field');
       // (a site the way up passes through always tries for one)
       const on = this.routeIn(si, sj);
       if (!on && !r.chance(this.offRoute(cx, cz) < 36 ? 0.9 : 0.6)) return no('chance');
       // what is wanted here is chosen first: against a riser if the site is on a bench under one, half the time; if
       // it will not fit anywhere on the site, something on the open ground instead
-      // (W.tunnelOnly: true, or one yes or no to a stretch by how many cliffs lie below it: there, at a riser's foot, nothing but burrows)
-      const tun = T.W && T.W.tunnelOnly, tunnel = tun === true || !!(tun && T.tierOf && tun[T.tierOf(T.heightG(cx, cz)[4])]);
       const tried = new Set(), r2 = new PA.RNG(PA.hashInt(seed, 0xc0e1)), pick = (foot, again) => {
         const [fell, plain] = foot ? [FELL_FOOT, FOOT] : [FELL_OPEN, OPEN];
         const all = foot && tunnel ? [['burrow', 1]] : Object.entries(fell[own] || plain[place] || plain.cistern), left = all.filter(([k]) => !tried.has(k));

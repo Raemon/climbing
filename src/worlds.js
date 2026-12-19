@@ -43,7 +43,7 @@
     // meets five or six of; the first three are crossed by one wall and the rest by two; no fissure pinches to a jump; and
     // the far wall of every one is blank, so a body that drops in climbs out only by the near wall and tries again.
     profile: (b) => (b < 0.27 ? (0.33 * b) / 0.27 : b < 0.62 ? 0.33 + (0.22 * (b - 0.27)) / 0.35 : 0.55 + (0.45 * (b - 0.62)) / 0.38),
-    dykeFarBlank: true, dykeNoNarrows: true,
+    dykeFarBlank: true, dykeNoNarrows: true, dykeStep: true,
     // (a one-wall crossing may be laid where a fissure runs on the slant; a rib between fissures as long as a shelf)
     dykeWideMax: 15, dykePer: 19,
     // (and the terrace's ground calm, the beds nearly level, so the fissures run in plain lines and keep their width)
@@ -51,6 +51,11 @@
     // The Slabs, above the Rift, bring two moves together: their fissures are crossed by a one-wall run that ends in a catch,
     // the landing two metres over the shelf.
     fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 2, 0],
+    // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
+    // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
+    // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
+    tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 4, pit: 6, land: 2 },
+    breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5, tiers: [false, false, false, false, true], cliffs: [false, false, false, true, false] },
   };
   const FELLS_GEN = 'fells-9';
   class TerrainFells extends PA.TerrainC {}
