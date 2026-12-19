@@ -299,6 +299,7 @@
         out[LAID] = 1;
       } else {
         // (by the distances measured down and up the bench: the band coordinate alone is no measure of metres)
+        if (this.W.ventsGrid) return this.gridVents(x, z, out);
         const f = U - Math.floor(U);
         const VL = this.W.vlip;
         if (f / out[6] < VL && (1 - f) / out[6] < VL) return out;
@@ -333,6 +334,22 @@
           out[1] += ds * ux; out[2] += ds * uz;
         }
       }
+      return out;
+    }
+    // (W.ventsGrid: the fissures laid by plain distance along the way of the grid nearest the climb, not by the bench:
+    // on a level bench the distance up the bench is no measure at all, and the fissures came out broken. Each runs
+    // straight across the climb, wandering a little, whole from side to side of the field, through the risers too.)
+    ventAxis() { if (!this._va) { const dx = this.summit.x - this.start.x, dz = this.summit.z - this.start.z; this._va = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; } return this._va; }
+    ventU(x, z) { const A = this.ventAxis(); return (x - this.start.x) * A[0] + (z - this.start.z) * A[1] + 4 * this.M.n2(x / 70 + 3.3, z / 70 - 1.1); }
+    gridVents(x, z, out) {
+      const A = this.ventAxis(), per = this.W.dykePer, w = this.ventWidth(x, z), u = this.ventU(x, z), a = u - Math.floor(u / per) * per;
+      const g2 = this._fg || (this._fg = new Float64Array(this._g.length));
+      const near = () => super.heightG(x - A[0] * (a + 0.5), z - A[1] * (a + 0.5), g2)[0];
+      if (a < w) { out[0] = near() - VDEEP; out[1] = out[2] = 0; out[LAID] = 1; return out; }
+      const r0 = a - w;
+      if (r0 >= VRAMP) return out;
+      const nr = near(), nf = super.heightG(x - A[0] * r0, z - A[1] * r0, g2)[0], dn = Math.max(0, nf - nr - 1.5), q = r0 / VRAMP;
+      if (dn > 0) { out[0] -= dn * (1 - q * q * (3 - 2 * q)); const ds = (dn * 6 * q * (1 - q)) / VRAMP; out[1] += ds * A[0]; out[2] += ds * A[1]; }
       return out;
     }
     // How far (x, z) is from the lip of the riser below, down the bench, and from the foot of the riser above, up it,
@@ -420,7 +437,7 @@
       // (one wall: the foot of it bare rock a body wide, from where the wall begins to the ledge's end: the line to run)
       // (and that line a shelf of the wall's own rock, level, SHELF over the near side: a body on it sees down into the
       // fissure and across to the landing, and is within reach of the wall)
-      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { out[0] = Math.max(out[0], C.shelf - (this.W.dykeShelf && qn < -4 ? 0.5 * Math.ceil(-qn - 4) : 0)); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { if (!this.W.dykeShelf || qn >= -6) out[0] = Math.max(out[0], C.shelf); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
       const y = this.finAt(C, q, p);
       if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single) out[BARE] = DYKE; }
       return out;
@@ -515,7 +532,7 @@
           const inF = this._fk === 'vents' && g[LAID] === 1;
           if (inF && !run) run = [x, z, x, z];
           else if (inF) { run[2] = x; run[3] = z; }
-          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1], n: Math.floor(g[4]) }); run = null; }
+          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2, GA = this.W.ventsGrid ? this.ventAxis() : null; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: GA ? GA[0] : g[UDIR], uz: GA ? GA[1] : g[UDIR + 1], n: Math.floor(g[4]) }); run = null; }
         }
       }
       // (W.dykeLine: the fissures of one bench are crossed on one line of the grid, so that one dyke stands across the
@@ -536,13 +553,15 @@
       if (this._fk !== 'vents' || g[5] < 4) return null;
       // to the middle of the nearest fissure, up or down the bench
       const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = this.W.dykePer, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
-      const off = VL + k * per + w / 2 - d[0];
+      // (W.ventsGrid: by the grid's measure, along its way)
+      const GA = this.W.ventsGrid ? this.ventAxis() : null, gu = GA ? this.ventU(x, z) : 0;
+      const off = GA ? Math.round((gu - w / 2) / per) * per + w / 2 - gu : VL + k * per + w / 2 - d[0];
       if (Math.abs(off) > per) return why('off');
-      x += g[UDIR] * off; z += g[UDIR + 1] * off;
+      x += (GA ? GA[0] : g[UDIR]) * off; z += (GA ? GA[1] : g[UDIR + 1]) * off;
       this.fieldG(x, z, g);
       if (this._fk !== 'vents' || g[LAID] !== 1) return why('none');
       // along the way of the grid nearest the way up the bench
-      const ux = g[UDIR], uz = g[UDIR + 1], ax = Math.abs(uz) > Math.abs(ux) ? 1 : 0, sa = Math.sign(ax ? uz : ux);
+      const ux = GA ? GA[0] : g[UDIR], uz = GA ? GA[1] : g[UDIR + 1], ax = Math.abs(uz) > Math.abs(ux) ? 1 : 0, sa = Math.sign(ax ? uz : ux);
       if (Math.max(Math.abs(ux), Math.abs(uz)) < (cos || 0.8)) return why('skew');
       x = Math.round(x * 2) / 2; z = Math.round(z * 2) / 2;
       const at = (s, t) => (ax ? [x + t * sg, z + s * sa] : [x + s * sa, z + t * sg]);
@@ -767,7 +786,7 @@
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
-    dykeLine: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

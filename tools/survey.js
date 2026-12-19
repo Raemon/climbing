@@ -230,6 +230,8 @@ function sheet(S) {
   const Route = require('./survey/route'), t0 = Date.now();
   let way = null;
   try {
+    // (a retired world is not measured: the way's moves are the Fells' machinery's, and the Haar's built places are not)
+    if (S.W && S.W.status === 'retired') throw new Error('retired: not measured');
     const res = Route.analyse(S.T, S.tiles, {});
     way = Route.draw(res, S.world + ':' + S.seed + '  THE FASTEST WAY UP, MOVE BY MOVE');
     const by = {}; for (const k in res.byKind || {}) if (res.byKind[k]) by[k] = Math.round(res.byKind[k]);
