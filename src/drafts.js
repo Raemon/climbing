@@ -161,19 +161,20 @@
   });
   // ---------------------------------------------------------------- steps
   draft({
-    id: 'steps', name: 'The Steps', seed: 3, guess: 3, blurb: 'Three great walls and a broad terrace on each.',
-    premise: 'Three great walls, one inside the other, with a terrace two hundred metres broad on top of each: a field of columns on the first, fissures on the second, limestone pavement on the third.',
+    id: 'steps', name: 'The Steps', seed: 1, guess: 3, blurb: 'Three great walls and a broad terrace on each.',
+    premise: 'Three walls, one inside the other, with a broad terrace on top of each: limestone cut by fissures with a dyke across each on the first, lava fissures crossed fin to fin on the second, a dome of columns on the third.',
     notes: [
-      'The outline is its own: three dark rings of cliff, each wall seen whole from the terrace below it.',
-      'Each terrace asks for something the last did not, but the walls between are plain climbs of about ten metres, four of them.',
-      'Seeds 1, 2 and 3 reach the top in 199, 183 and 186 s: no longer than the Fells.',
-      'Climbing is 33 to 52% of the time (over the mark on seeds 1 and 2), walking 34 to 47%, jumping 10 to 13%.',
-      'The columns of the first terrace can mostly be walked over, and the fissures of the second are leapt at narrows more than run: wall-running is 1%.',
-      'Nine rounds of change. The weakest of the three: a table with two more rims.',
+      'The outline is its own: three dark rings of cliff, each wall seen whole from the terrace below it. But the island is so broad now that from the shore it lies low.',
+      'Each terrace asks for something the last did not: the one-wall run is met first, where a miss is a six-metre drop, and the two-fin crossing after it.',
+      'Seeds 1, 2 and 3 reach the top in 229, 219 and 212 s (the Fells: about 185): longer, not half as long again.',
+      'Climbing is 28 to 46% of the time, walking 38 to 53%, jumping 13 to 14%. The four walls are plain climbs of about ten metres.',
+      'On seed 1 doing without the leaps over the fissures costs 162 s, but the fastest way leaps them at narrows and hardly runs a wall (1%).',
+      'The shore terrace and the dome are long walks with little to do: 24 to 29 s without a change.',
+      'Eleven rounds of change. The weakest of the three: a table with two more rims.',
     ],
-    profile: ['steps', { n: 4, rise: 0.45, wall: 0.88, dome: 0.4 }], farHalf: 880,
-    tiers: [[0, 'cistern'], [0.21, 'galleries'], [0.505, 'foundry'], [0.8, 'choir'], [0.94, 'crown']],
-    W: { peak: 88, rad: 700, reach: 1000, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries', fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, null, RIFT, null, null] },
+    profile: ['steps', { n: 4, rise: 0.45, wall: 0.9, dome: 0.4 }], farHalf: 1040,
+    tiers: [[0, 'cistern'], [0.21, 'choir'], [0.505, 'foundry'], [0.8, 'galleries'], [0.94, 'crown']],
+    W: { peak: 88, rad: 860, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: [null, 'single', 'double', null, null], gap: 6.5, vwide: 8, vlip: 12, dykeRock: 'galleries', fields: [null, 'vents', 'vents', 'pillars', null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, RIFT, RIFT, null, null] },
   });
   // ---------------------------------------------------------------- gorge
   // (a stream bed: short level reaches, a catch up between each two)
