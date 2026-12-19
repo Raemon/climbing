@@ -267,6 +267,13 @@ for (const seed of SEEDS) {
       const q = (C.ax ? pl.pos.z : pl.pos.x) * C.sa;
       return { over: q > C.qF && pl.pos.y > C.rim - 2.5, res };
     };
+    // (a crossing of one wall, the Rift's first since the owner asked for a one-wall run before the two-wall crossing: a
+    // run along the wall with a jump at the shelf's end gets over, and a jump alone away from the wall does not)
+    if (C.single) {
+      const r = go(C.pA + 0.45, null, 0); if (r) log('a run along the one wall', r.over, r.res);
+      const j = go(C.pA + 2.9, null, 0); if (j) log('a jump alone', !j.over, j.res);
+      continue;
+    }
     for (const k of [0.5, 1, 1.8]) for (const th of [0.6, 0.85]) {
       const r = go(C.pA + 0.55, C.qN + 4 - k, th);
       if (r) log('a run along the first fin and a leap off it to the second', r.over, r.res);
