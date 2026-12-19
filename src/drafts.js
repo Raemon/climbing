@@ -144,20 +144,20 @@
   const RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
   // ---------------------------------------------------------------- caldera
   draft({
-    id: 'caldera', name: 'The Caldera', seed: 1, guess: 5, blurb: 'Over the rim, down into the crater, up the cone.',
+    id: 'caldera', name: 'The Caldera', seed: 2, guess: 5, blurb: 'Over the rim, down into the crater, up the cone.',
     premise: 'A ring of high ground all the way round a sunken floor, and a cone standing in the middle of it. Up the outside, down into the crater, over its ring fissures by their dykes, and up the cone.',
     notes: [
       'From the shore it is a long low wall with a peak behind it; from the rim the cone stands across a floor of fissures, so the way on is plain.',
       'The only draft whose way goes down: about 30 m off the rim, by drops and one cliff short enough to survive.',
-      'Seeds 1, 2 and 3 reach the top in 238, 245 and 209 s (the Fells: about 185): longer, but not half as long again.',
-      'Climbing is 39 to 47% of the time, walking 34 to 38%, jumping 11 to 18%; no fourth kind of move reaches 8%.',
-      'The fastest way leaps the ring fissures at narrows more often than it runs a dyke (wall-running is 1 to 2%): the dykes stand by the marked way, but nothing forces them.',
+      'Seeds 1, 2 and 3 reach the top in 260, 275 and 241 s (the Fells: about 185): close to half as long again, not quite there.',
+      'Climbing is 37 to 42% of the time, walking 35 to 38%, jumping 15 to 18%; no fourth kind of move reaches 8%.',
+      'The crater floor is three hundred metres of ring fissures: on seed 2 doing without the leaps costs 130 s. But the fastest way leaps them at narrows more often than it runs a dyke (wall-running is 1 to 3%).',
       'The cone is the dull part: ring on ring of low cliff, the same from foot to top.',
-      'About ten rounds of change, read from cards, sheets, a crossing and the legs at eye level.',
+      'About twelve rounds of change, read from cards, sheets, a crossing and the legs at eye level. The island is broad (over a kilometre): not yet tried in the game itself.',
     ],
-    form: ['caldera', { ring: 400, inner: 70, outer: 170, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 200 }], farHalf: 800,
+    form: ['caldera', { ring: 460, inner: 70, outer: 300, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 185 }], farHalf: 960,
     tiers: [[0, 'cistern'], [0.05, 'galleries'], [0.125, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
-    W: { peak: 112, reach: 900, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'pillars', 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, LOW, { riser: [5, 7] }] },
+    W: { peak: 112, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'pillars', 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, LOW, { riser: [5, 7] }] },
   });
   // ---------------------------------------------------------------- steps
   draft({
