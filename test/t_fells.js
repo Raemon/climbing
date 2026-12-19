@@ -174,7 +174,9 @@ for (const seed of SEEDS) {
   // On a grid over the island above the beach: each land covers a share of its stretch, is the same from the seed,
   // and stays out of the room it leaves at every riser.
   {
-    const WANT = { skerries: 0.04, tors: 0.04, clints: 0.08, slabs: 0.06, blocks: 0.1 }, seen = {}, close = {};
+    // Where a world's fields go the whole way round their tiers (allRound), the tors, clints and slabs are
+    // fissures and columns and no longer land of their own: only the shore's and the top's land is asked for.
+    const WANT = T.W.allRound ? { skerries: 0.04, blocks: 0.1 } : { skerries: 0.04, tors: 0.04, clints: 0.08, slabs: 0.06, blocks: 0.1 }, seen = {}, close = {};
     let differ = 0;
     for (let x = -420; x <= 420; x += 3) for (let z = -420; z <= 420; z += 3) {
       const o = T.heightG(x, z);
