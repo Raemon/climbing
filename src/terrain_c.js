@@ -913,7 +913,7 @@
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
-    cleft: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    cleft: null, tunnelOnly: false, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
