@@ -617,6 +617,9 @@
     // where it stands furthest back, so that what stands out further is cut back to it), the bench at its foot and its
     // top; null if it is no plain riser there.
     faceOf(L, half, tall) {
+      // (none in a stretch whose cliffs are to be climbed by the hands: W.crag.bare)
+      const W = this.T.W;
+      if (W && W.crag && W.crag.bare && W.crag.bare[this.T.tierOf(this.T.bandAt(L.x, L.z))]) return no('face:bare');
       let back = -1e9, front = 1e9;
       const foot = [];
       for (let t = -half; t <= half; t += XZ) {
