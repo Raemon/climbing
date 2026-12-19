@@ -227,6 +227,82 @@ function analyse(T, tiles, opts) {
   }
   tick('jump', t0);
 
+  // ---- climbing by holds: every top edge with air in front of it is a hold (src/world.js works them out); a place to
+  // hang is a hold with a body's room in the column in front of it and nothing to stand on within reach under it
+  t0 = Date.now();
+  const PA = G.load(), Wd = new PA.World();
+  for (const t of list) {
+    for (const s of t.boxes) Wd.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { noLedge: s.noLedge, slab: s.slab });
+    for (const e of t.extras || []) Wd.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides });
+  }
+  Wd.buildLedges();
+  tick('holds', t0);
+  t0 = Date.now();
+  const HY = [], HCLS = [], HTOP = [], HKEY = [], hangAt = new Map(); // (hang node n is node NS + n)
+  const DN = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const bx of Wd.boxes) {
+    if (!bx.ledges) continue;
+    for (const L of bx.ledges) {
+      const d = L.nx > 0 ? 0 : L.nx < 0 ? 1 : L.nz > 0 ? 2 : 3;
+      for (let k = Math.floor(L.lo / CELL); k <= Math.floor((L.hi - 1e-6) / CELL); k++) {
+        const ta = Math.max(L.lo, k * CELL), tb = Math.min(L.hi, (k + 1) * CELL);
+        if (tb - ta < 0.05) continue;
+        const t = (ta + tb) / 2, ax = L.alongZ ? L.e + L.nx * 0.25 : t, az = L.alongZ ? t : L.e + L.nz * 0.25;
+        const ac = cellAt(ax, az);
+        if (ac < 0 || !have[ac]) continue;
+        const f = floorY(ac, L.y - 0.3);
+        if (L.y - f < 1.25 || !free(ac, Math.max(f, L.y - 1.3), L.y + 0.1)) continue;
+        const key = ac * 4 + d;
+        let arr = hangAt.get(key);
+        if (!arr) hangAt.set(key, (arr = []));
+        let top = -1;
+        if (!bx.thin) { const tc = cellAt(L.alongZ ? L.e - L.nx * 0.25 : t, L.alongZ ? t : L.e - L.nz * 0.25); if (tc >= 0) top = nodeIn(tc, L.y - 0.05, L.y + 0.3); }
+        const same = arr.find((h) => Math.abs(HY[h] - L.y) < 0.1);
+        if (same !== undefined) { if (L.cls > HCLS[same]) HCLS[same] = L.cls; if (HTOP[same] < 0) HTOP[same] = top; continue; }
+        arr.push(HY.length);
+        HY.push(L.y); HCLS.push(L.cls); HTOP.push(top); HKEY.push(key);
+        X.push((I0 + (ac % nx) + 0.5) * CELL); Y.push(L.y - 1.4); Z.push((J0 + ((ac / nx) | 0) + 0.5) * CELL);
+      }
+    }
+  }
+  const GRADE = ['holds close', 'holds far', 'blank foot', 'a throw'];
+  for (let h = 0; h < HY.length; h++) {
+    const key = HKEY[h], ac = (key / 4) | 0, d = key & 3, y = HY[h], n = NS + h, i = ac % nx, j = (ac / nx) | 0;
+    const f = floorY(ac, y - 0.3), up = Math.max(0, y - 1.4 - f), slow = HCLS[h] === 0 ? 0.5 : HCLS[h] === 1 ? 0.2 : 0;
+    // from the ground under it (a jump for it where the foot of the face is blank), and back down to it
+    const s = nodeIn(ac, y - 3.3, y - 1.25);
+    if (s >= 0 && Math.abs(Y[s] - f) < 0.01 && HEAD[s] >= P.stand) {
+      const blank = y - Y[s] > 2.3;
+      E.add(s, n, (blank ? 1.0 : 0.7) + slow, K.climb, behind(s, -DN[d][0], -DN[d][1]), 0, blank ? 2 : 0);
+      E.add(n, s, 0.5 + fallTime(up), K.climb, up);
+    } else if (f > -1e8 && up > 0.6 && up < P.kill - 0.5) {
+      // (or let go and fall to whatever is under it)
+      const s2 = nodeIn(ac, f, f);
+      if (s2 >= 0) E.add(n, s2, 0.4 + fallTime(up) + (up > P.stun ? 0.6 : 0), K.drop, up);
+    }
+    // over the top onto the rock the hold is the edge of, and back down off it onto the hold
+    if (HTOP[h] >= 0) { E.add(n, HTOP[h], 1.3, K.climb, up); E.add(HTOP[h], n, 1.5 + slow, K.climb, up + 1.4); }
+    // hand over hand: to the holds over, under and beside it on the same face
+    const tx = -DN[d][1], tz = DN[d][0];
+    for (let lat = -1; lat <= 1; lat++) for (let nor = -1; nor <= 1; nor++) {
+      const i2 = i + tx * lat + DN[d][0] * nor, j2 = j + tz * lat + DN[d][1] * nor;
+      if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= nz) continue;
+      const arr = hangAt.get((j2 * nx + i2) * 4 + d);
+      if (!arr) continue;
+      for (const h2 of arr) {
+        if (h2 === h) continue;
+        const dy = HY[h2] - y, side = (lat !== 0 || nor !== 0 ? 0.6 : 0), slow2 = HCLS[h2] === 0 ? 0.5 : HCLS[h2] === 1 ? 0.2 : 0;
+        if (dy > (opts.noThrow ? 1.3 : 2.4) || dy < -1.3) continue;
+        if (dy > 1.3 && (lat !== 0 || nor !== 0)) continue;
+        if (dy >= 0) {
+          const grade = dy <= 0.82 && nor <= 0 ? 0 : dy <= 1.3 ? 1 : 3;
+          E.add(n, NS + h2, (grade === 3 ? 8 : dy / 0.4 + 0.3 + grade * 0.6) + side + slow2, K.climb, up, 0, grade);
+        } else E.add(n, NS + h2, -dy / 1.2 + 0.3 + side + slow2, K.climb, up, 0, 0);
+      }
+    }
+  }
+  tick('climb', t0);
+
   // ---------------------------------------------------------------------------------------------- the way
   t0 = Date.now();
   const N = Y.length, M = E.n;
@@ -311,6 +387,7 @@ function analyse(T, tiles, opts) {
       legs.push(L);
     }
     L.seconds += E.cost[e]; L.metres += len; L.to = [round(X[b]), round(Y[b]), round(Z[b])]; L.rise = round(L.to[1] - L.from[1]); L.fall = Math.max(L.fall, round(E.fall[e])); L.moves++;
+    if (kind === 'climb') L.hard = GRADE[Math.max(GRADE.indexOf(L.hard), E.aux[e])];
     pts.push({ x: X[a], y: Y[a], z: Z[a], kind, m: metres, s: seconds, fall: E.fall[e], e });
     seconds += E.cost[e]; metres += len;
   }
@@ -390,7 +467,7 @@ if (require.main === module) {
   G.load();
   const T = G.make(world, +seed), tiles = new G.Tiles(T);
   const made = (Date.now() - t0) / 1000;
-  const res = analyse(T, tiles, { r: r ? +r : undefined });
+  const res = analyse(T, tiles, { r: r ? +r : undefined, noThrow: !!process.env.NOTHROW });
   res.clock.make = Math.round(made * 100) / 100;
   if (out) {
     const t1 = Date.now();
@@ -405,7 +482,7 @@ if (require.main === module) {
     console.log(' ', res.seconds, 's,', res.metres, 'm; seconds by kind', JSON.stringify(res.byKind));
     if (res.longestSame) console.log('  longest without a change of kind:', res.longestSame.seconds, 's of', res.longestSame.kind, 'in', res.longestSame.stretch);
     if (Object.keys(res.without).length) console.log('  without:', Object.entries(res.without).map(([k, v]) => k + ' ' + (v === Infinity ? 'no way (forced)' : v + ' s')).join(', '));
-    for (const L of res.legs) if (L.kind !== 'walk' && L.kind !== 'step') console.log('   ', String(L.at).padStart(7), 's', L.kind.padEnd(8), (L.seconds + ' s').padStart(8), ('rise ' + L.rise).padStart(12), ('miss falls ' + L.fall).padStart(18), ' ', L.stretch, L.from.join(','));
+    for (const L of res.legs) if (L.kind !== 'walk' && L.kind !== 'step') console.log('   ', String(L.at).padStart(7), 's', L.kind.padEnd(8), (L.seconds + ' s').padStart(8), ('rise ' + L.rise).padStart(12), ('miss falls ' + L.fall).padStart(18), ' ', L.stretch, L.from.join(','), L.hard || '');
     for (const b of res.bait) console.log('  bait:', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));
