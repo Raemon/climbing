@@ -158,21 +158,22 @@
   // (most benches a few strides deep and nearly level; now and then a broad one, with room for its land; the steps of
   // each stretch are of one kind: CATCH a lip caught from a jump, KICK one reached by a kick off the wall)
   // (a riser stands a quarter to half a metre lower than asked once its lip is rounded)
-  const CATCH = { riser: [2.6, 3.3], band: [3.4, 4] }, KICK = { riser: [3.8, 4.05], band: [4.1, 4.7] };
+  const CATCH = { riser: [2.3, 3], band: [3.1, 3.7] }, KICK = { riser: [3.95, 4.15], band: [4.2, 4.8] };
   draft({
     id: 'stair', name: "The Giant's Stair", gen: 3,
     premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
     blurb: 'Fifty low steps to the top: catch, run, kick, catch.', guess: 5, seed: 1,
     notes: [
-      'A tall stepped cone: about sixty risers of 2.5 to 4 m on level benches a few strides deep. The cliffs between the stretches are now only 5 to 6.5 m, so no pull is longer than 10 s.',
-      'Seeds 1 to 3: 216, 217 and 212 s. Leaving walking out, the way is kicks (10 to 23%), jumps to a lip (13 to 18%), climbing (13 to 14%) and catches (9 to 10%): four kinds on every seed. Before, it was 57% climbing with no kicks and 2% catches.',
-      'It is short: about 215 s, not 280, and 39 to 46% of that is the run across the benches between steps.',
-      'Catch and kick are not forced: a lip up to 3.3 m can also be reached as a hold from the ground at the same cost, so the survey finds a way without them for a few seconds more.',
-      'Wrong: the benches are bare turf, too narrow for any land, so every step is like the last but for its height; each stretch is all catches or all kicks.',
-      'Wrong: it looks like a flight of contour terraces all the way up, which may read as built; the first 100 m on the shore is only a walk; nothing asks for a wall run.',
-      'Eight iterations, sheet only: no machinery was changed. Not played by a driven body.',
+      "A tall stepped moor: about sixty risers of 2 to 4 m on level benches a few strides deep, and four cliffs of about 8 m between the stretches, the only long pulls.",
+      "Seeds 1 to 3: 243, 236 and 226 s. Climbing 20, 31, 15%; jumps to a lip 13, 12, 23%; kicks 7, 14, 16%; catches 8, 9, 6%; walking 44, 29, 36%. No deadly miss on any seed. Before: 57% climbing, no kicks.",
+      "The benches now carry land (columns, limestone pavement, blocks at the top) because this world lets it come nearer the risers; but many benches, most of all on the slabs, are still bare grass and a plain run.",
+      "The mix swings from seed to seed: no seed has all four of climb, jump, kick and catch at 8%, each misses one by a point or two. It is 230 to 245 s, not 280.",
+      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. From three metres back a catch wall, a kick wall and a cliff look much alike; no cold read has been done.",
+      "Wrong: bait on the line (11, 3 and 6 places), mostly gaps among the columns and blocks; courses still cut squared pits into it here and there; nothing asks for a wall run.",
+      "Eleven iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
     ],
-    W: { peak: 232, rad: 520, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [5, 6.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
+    tiers: [[0, 'cistern'], [0.12, 'galleries', 'aviary'], [0.3, 'choir', 'foundry'], [0.52, 'glass'], [0.74, 'crown']],
+    W: { peak: 232, rad: 520, fields: [null, 'pillars', null, null, null], landRoom: [1.5, 2.25], crevasses: false, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
   });
   }
   // ---------------------------------------------------------------- spine

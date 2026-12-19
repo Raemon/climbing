@@ -645,7 +645,8 @@
 
     // (no crevasses of the mountain's kind cut through either field)
     crevasse(x, z, o, CW, CV, g) {
-      if (o[LAID]) { CW[g] = 0; CV[g] = 0; return; }
+      // (W.crevasses false: a world whose sheet says so has none at all)
+      if (o[LAID] || this.W.crevasses === false) { CW[g] = 0; CV[g] = 0; return; }
       super.crevasse(x, z, o, CW, CV, g);
     }
 
@@ -685,7 +686,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, landRoom: null, crevasses: true,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
