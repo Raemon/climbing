@@ -259,17 +259,17 @@
   // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
   {
   draft({
-    id: 'table', name: 'The Table', gen: 4, seed: 3, guess: 6,
+    id: 'table', name: 'The Table', gen: 5, seed: 3, guess: 6,
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
-    premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
+    premise: 'A shore platform cut by clefts, a black dyke along each; sea cliffs all round; then a broad limestone tableland cut by fissures, a dyke across each, to a blockfield and a tor in the middle.',
     notes: [
-      'A mesa in two acts: 150 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
-      'The table works best: four belts of fissures, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; twelve to sixteen wall-runs, forced on seeds 2 and 3 and 54 s to avoid on seed 1, a miss falling six or seven metres.',
-      'Off the way the fissures are now arcs that start and stop and only a fifth of the dykes stand, so from above it reads more as limestone country; within 45 m of the way they are still whole, evenly spaced and square.',
-      'The first two tiers of the wall are catch-high steps on broader ledges, with one cliff each, and the rim cliff is the long pull; no deadly miss before 44% of the way on seeds 1 to 3.',
-      'By the board, seeds 1 to 3: 268, 279 and 296 s, climbing 38, 36 and 32%; seed 3 passes 8 marks of 10, seeds 1 and 2 are short of half as long again as the Fells (1.27x and 1.41x).',
-      'Still failing on every seed: one to three kinds of move at 8% or more, not four (kicks, jumps and catches sit at 3 to 8%), and 26 to 29 baits on the line, nearly all the fissures themselves with the dyke beside them.',
-      'Nineteen iterations; not done: a cold read of the crossing by fresh readers, an early wall-run on the wall, dykes of differing length. Sheet options added, each off by default: calm, markWide, allRound, landFull, tbGaps, tbDykes.',
+      'A mesa in three acts: a raised shore platform crossed by shallow clefts with a dyke along each, 130 m of sea cliff in four tiers, then 440 m of nearly level limestone in broad steps to a small tor.',
+      'The first wall-run comes at 12, 14 and 14 s on seeds 1, 2 and 3, over a cleft 3.5 m deep whose plain jump from the shelf also lands; seeds 1 and 3 get two to four more on the shore, seed 2 only that one.',
+      'Driven with the game\'s physics over every dyke the fastest way crosses, three ways each (running on, a jump at the shelf\'s end, a jump 1.5 m early): 11 of 11, 7 of 7 and 15 of 15, all three ways.',
+      'A wayside cairn stood on a dyke\'s shelf on seed 2 and stopped a body dead: mended (tbCairnsOff). Still broken: one crossing 21 m off the way on seed 1, where a second dyke stands on the shelf.',
+      'By the board, seeds 1 to 3: 284, 271 and 293 s (1.34x, 1.37x and 1.71x the Fells); climbing 45, 37 and 31%; wall-run +53 s, +38 s and forced; 13, 7 and 16 times.',
+      'Still wrong: one to three kinds of move at 8% or more, not four; seeds 1 and 2 short of half as long again; a jump 18% in on seed 3 that kills if missed; near the way the fissures are still whole, parallel and square (ventsGrid made it worse).',
+      'Twenty-six iterations; the table\'s gaps go 5.5, 6, 6.5, 6.5 with height: wider than 6.5 was not tried driven after the cairn was found, so the last are not plainly unjumpable by width alone.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150, longest: true }], profile: ['table3', { pts: [[0, 0], [0.03, 0.035], [0.16, 0.085], [0.37, 0.7], [1, 1]] }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
@@ -280,7 +280,7 @@
       peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, 'vents', null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
-      tbSkip: 0.15, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 3.5], tbGapBy: [0, 4.75, 0, 0, 0, 0, 0, 5.5, 0, 6.25, 0, 7, 0, 7.5, 0],
+      tbSkip: 0.15, tbCairnsOff: true, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 3.5], tbGapBy: [0, 4.75, 0, 0, 0, 0, 0, 5.5, 0, 6, 0, 6.5, 0, 6.5, 0],
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
       tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [6, 7], moreP: 1 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [7.5, 8.5], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
@@ -437,13 +437,13 @@
     premise: 'A steep mountain split by one cleft along its whole height. The way is the floor of the cleft: steps of jammed rock, and pits where the floor is gone and the slot is a body wide: run on, along the wall.',
     notes: ['First carving.'],
     W: {
-      peak: 165, rad: 400, shoulder: 0, fields: [null, null, null, null, null],
-      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(520, 400, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
+      peak: 215, rad: 400, reach: 1100, shoulder: 0, fields: [null, null, null, null, null],
+      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(720, 600, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
       bearing: (T, a0, tries) => quarter(T) + Math.floor(tries / 12) * (Math.PI / 2),
       cleft: { wide: 5, slot: 1.5, deep: 9, pitP: 0.6, short: 14, heads: 0 },
       // (the hill outside is blank cliff with no break in it: the cleft is the way)
       breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 },
-    }, farHalf: 680,
+    }, farHalf: 900,
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
