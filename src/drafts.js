@@ -460,4 +460,58 @@
     }, farHalf: 1040,
   });
   }
+  // ---------------------------------------------------------------- descent
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  // A way DOWN. The island is grown as any other (its bands, fields and marks laid from a shore start up to the summit),
+  // and then shown to whoever asks from outside (the game, the survey) the other way up: the start is the summit, the
+  // fire to reach is on the shore, the way runs from the top down. Inside, the machinery still sees its own summit.
+  const down = (T) => {
+    const bound = new Map(), S = T.summit, st = T.start;
+    const start = { x: S.x, z: S.z, y: T.top, a: st.a + Math.PI }, goal = { x: st.x, z: st.z, y: st.y - 0.3 };
+    return new Proxy(T, {
+      get(t, k) {
+        if (k === 'summit') return goal;
+        if (k === 'start') return start;
+        if (k === 'route') return () => t.route().slice().reverse();
+        const v = t[k];
+        if (typeof v !== 'function' || k === 'constructor') return v;
+        let f = bound.get(k);
+        if (!f || f.of !== v) { f = v.bind(t); f.of = v; bound.set(k, f); }
+        return f;
+      },
+      set(t, k, v) { t[k] = v; return true; },
+    });
+  };
+  // (tiers from the shore up, so from the top down the way meets them last to first: easy steps to run down; drops of
+  // five or six metres off broad benches, to be rolled out of (a missed roll stuns); a cliff; the columns; taller drops;
+  // a cliff a roll alone survives, or a down-climb; the shore)
+  const w = draft({
+    id: 'descent', name: 'The Long Drop', gen: 2,
+    premise: 'You start on the summit with the shore in sight below: the way is down, a drop and a run at a time, and a roll out of the long ones.',
+    blurb: 'From the summit down to the sea: drop, run, roll.', guess: 3, seed: 1,
+    notes: [
+      "A way DOWN: the body is put on the summit (about 310 m) and the fire to reach is on the shore. The island is grown as any other and shown to the game and the survey the other way up (a Proxy round the terrain, in this world's block: no change to the game's start or finish). Checked in the built game: the body stands on the top, standing at the shore fire wins.",
+      "From the top: low steps to bound down; then drops of five to six metres off broad benches, to be rolled out of; a low step onto the columns; then drops of six to eight metres; two cliffs of about ten metres; the shore.",
+      "Driven with the game's physics (tools/survey/drops.js: every long drop of the fastest way, once pressing Ctrl a fifth of a second before landing, once not). Seed 1: 15 long drops, the roll saves the body from a stun at 12, nobody dies either way, the first such drop is 10 s in and a missed roll there stuns. Seed 3: the roll saves at 10, a rolling body never dies, a body that does not roll dies twice late on (82 s and 113 s of 131).",
+      "Seed 2 is at fault: at 35 s (a quarter of the way) a 6 m drop lands on a ledge too shallow to stop on and the body goes over a second drop: it dies with or without a roll. A blind double drop; not mended. Show seed 1.",
+      "The fastest way is 126, 131 and 131 s: short of three minutes. By the survey it is 54 to 58% running across benches, 20% drops and 20% leaps down; the survey has no kind for a roll and counts every fifth as 'jump', so its mix says little here.",
+      "Wrong: the first frame shows sky and far ranges, not the shore below: the summit is a broad flat top and hides the mountain. Nothing asks for a slide; no dyke crossing was tried going downhill; the benches are mostly bare. A sharper peak was tried and undone (drops overshot onto the next drop).",
+      "Four iterations in fifty minutes. New tools: drops.js, spawn.js. No machinery was changed.",
+    ],
+    W: {
+      peak: 290, rad: 600, shoulder: 0, crevasses: false, landRoom: [6, 3.25], fields: [null, null, 'pillars', null, null],
+      bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 3.3], cliff: [6.5, 8], moreP: 1 },
+      tierBands: [
+        { band: [9, 12], tall: [12, 14], riser: [6.2, 8], cliff: [9.4, 10.2] },
+        { band: [9, 12], tall: [12, 14], riser: [6.2, 8], cliff: [9.4, 10.2] },
+        { band: [3.4, 4], riser: [2.6, 3.3], cliff: [2.6, 3.3] },
+        { band: [8, 11], tall: [11, 13], riser: [4.8, 6.4], cliff: [5, 6] },
+        { band: [3.4, 4], riser: [2.6, 3.3] },
+      ],
+    }, farHalf: 1100,
+  });
+  const grow = w.make;
+  w.make = (seed, era, opts) => down(grow(seed, era, opts));
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
