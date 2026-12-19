@@ -229,17 +229,17 @@
   // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
   {
   draft({
-    id: 'table', name: 'The Table', gen: 3, seed: 3, guess: 5,
+    id: 'table', name: 'The Table', gen: 4, seed: 3, guess: 6,
     blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
     notes: [
-      'A mesa in two acts: 140 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
-      'The table works best: four belts of fissures in plain arcs, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; ten to twenty wall-runs, the first over a drop that does not kill.',
-      'Seeds 1 to 3 reach the top in 273, 295 and 281 s (4 to 6 in 303, 311 and 287), climbing 36 to 45%, wall-runs 6 to 10%, no deadly miss; only seed 1 has four kinds of move at 8% or more.',
-      'The margin is thin: with fissures 8.5 m wide and not 7.75, seeds 5 and 6 stopped at one with no dyke in reach.',
-      'Wrong to the eye: from above the table is rings of straight trenches with walls in rows across them, which looks dug and built, and the rings make the island a target.',
-      'Wrong in play: the wall is still climbs and short pulls on ledges too narrow to move along, and it is most of the first two minutes.',
-      'Fifteen iterations; five new sheet options, each off by default (calm, dip, markWide, allRound, landFull), and a rounder plan and an even-sloped profile.',
+      'A mesa in two acts: 150 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
+      'The table works best: four belts of fissures, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; twelve to sixteen wall-runs, forced on seeds 2 and 3 and 54 s to avoid on seed 1, a miss falling six or seven metres.',
+      'Off the way the fissures are now arcs that start and stop and only a fifth of the dykes stand, so from above it reads more as limestone country; within 45 m of the way they are still whole, evenly spaced and square.',
+      'The first two tiers of the wall are catch-high steps on broader ledges, with one cliff each, and the rim cliff is the long pull; no deadly miss before 44% of the way on seeds 1 to 3.',
+      'By the board, seeds 1 to 3: 268, 279 and 296 s, climbing 38, 36 and 32%; seed 3 passes 8 marks of 10, seeds 1 and 2 are short of half as long again as the Fells (1.27x and 1.41x).',
+      'Still failing on every seed: one to three kinds of move at 8% or more, not four (kicks, jumps and catches sit at 3 to 8%), and 26 to 29 baits on the line, nearly all the fissures themselves with the dyke beside them.',
+      'Nineteen iterations; not done: a cold read of the crossing by fresh readers, an early wall-run on the wall, dykes of differing length. Sheet options added, each off by default: calm, markWide, allRound, landFull, tbGaps, tbDykes.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150 }], profile: ['table2', { rim: 0.24, lift: 0.7 }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
@@ -247,7 +247,7 @@
     tiers: [[0, 'cistern'], [0.075, 'galleries', 'aviary'], [0.225, 'foundry', 'aviary'], [0.37, 'glass', 'aviary'], [0.53, 'choir', 'aviary'],
       [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
     W: {
-      peak: 200, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
+      peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
