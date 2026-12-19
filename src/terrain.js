@@ -94,6 +94,7 @@
     sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut - 2 * this.T.easy(x, z); }
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return 0;
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
       const sc = x * -nz + z * nx;
       const is = Math.floor(sc / sx), iy = Math.floor(y / sy);
@@ -106,14 +107,17 @@
     }
     // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
     seam(x, y, z) {
+      if (this.T.blank && this.T.blank(x, z)) return 0;
       if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
       const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
       return u - Math.floor(u) < 0.09 ? 1 : 0;
     }
+    // (T.blank: a world whose faces are blank but for breaks every so often has no hold of any kind between them)
     // insets: slots cut into the face, on a lattice of their own. The edge each leaves is as deep as a fingertip, half
     // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
     inset(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return null;
       const sp = this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
@@ -129,6 +133,7 @@
     // a fingertip edge to shuffle along. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width,
     // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return null;
       const sp = this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);

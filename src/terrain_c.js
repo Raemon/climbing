@@ -599,6 +599,15 @@
       }).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
     }
 
+    // W.breaks: the faces are blank (no pocket, seam, slot or knob) but for breaks B.wide across, one to every B.every
+    // metres along B.v (a coordinate the sheet gives, across the way up), the breaks of each riser set half way between
+    // those of the riser below: so the way up a face is to top out, walk the ledge to the next break, and go on
+    blank(x, z) {
+      const B = this.W.breaks;
+      if (!B) return false;
+      const n = Math.round(this.bandAt(x, z)), q = (B.v(this, x, z) + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * B.jit) / B.every;
+      return Math.abs(q - Math.round(q)) * B.every > B.wide / 2;
+    }
     // how the fissures of the tier with the band coordinate U are crossed: W.crossing, one kind for all or one a tier
     crossKind(U) { const c = this.W.crossing; return typeof c === 'string' ? c : c[this.tierOf(U)] || 'double'; }
     // (a fissure's width where it passes (x, z): seven to nine metres, wandering along it; and here and there, off the
@@ -652,7 +661,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

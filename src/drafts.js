@@ -90,7 +90,7 @@
   draft({
     id: 'wall', name: 'The Wall', gen: 2,
     premise: 'One side of the mountain is a great face, cliff on cliff with ledges between: the climb goes straight up it. Climbing all the way.',
-    form: ['face', { near: 190, far: 430 }], W: { peak: 170, shoulder: 0, fields: [null, null, null, null, null], bands: { band: [8, 10.5], tall: [10.5, 13], riser: [6, 8.5] } },
+    form: ['face', { near: 190, far: 430 }], W: { peak: 170, shoulder: 0, fields: [null, null, null, null, null], bands: { band: [8, 10.5], tall: [10.5, 13], riser: [6, 8.5] }, breaks: { every: 44, wide: 6, jit: 8, v: across } },
   });
   // ---------------------------------------------------------------- table
   // (this world's block: only its owner edits between this line and the next like it)
