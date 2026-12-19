@@ -1,5 +1,82 @@
-// drafts.js — the draft worlds: each a sheet of what it is, laid over the Fells' machinery. Pure.
+// drafts.js — the draft worlds: each a sheet of what it is, laid over the Fells' machinery (terrain_c.js W). Pure.
+// A sheet says what kind of mountain the world is (its premise), the island's form and size, how its bands lie, and
+// what each tier's ground is. Nothing in a sheet places a single rock: a fault seen in one world is mended in the
+// machinery, and every world is grown again.
 (function (root) {
   'use strict';
-  // (none yet)
+  const PA = root.PA;
+  const { clamp, lerp, smoothstep } = PA;
+  const TAU = Math.PI * 2;
+  // the way a world's island lies, drawn once per seed: an angle
+  const axis = (T) => (T._ax !== undefined ? T._ax : (T._ax = PA.hash01(T.seed, 911) * TAU));
+  // (X, Z) along and across that way
+  const along = (T, X, Z) => X * Math.cos(axis(T)) + Z * Math.sin(axis(T)), across = (T, X, Z) => -X * Math.sin(axis(T)) + Z * Math.cos(axis(T));
+
+  // ------------------------------------------------------------ forms: an island's plan, and where the climb starts
+  const FORMS = {
+    // a long back with the top near one end: the climb starts at the far end and goes the whole length of it
+    spine: (o) => ({
+      plan: (T, X, Z, lobe) => { const u = along(T, X, Z) - o.top, v = across(T, X, Z); return Math.hypot(u < 0 ? u / o.long : u / o.short, v / o.wide) / lobe; },
+      bearing: (T, a0) => axis(T) + Math.PI + (a0 / TAU - 0.5) * 0.3, summitHalf: o.top + 120, reach: o.top + o.long + 200,
+    }),
+    // one side steep and near, the others long and easy: the climb goes straight up the steep side
+    face: (o) => ({
+      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(axis(T)) + Z * Math.sin(axis(T))) / r; return r / (lerp(o.far, o.near, smoothstep(-0.2, 0.9, c)) * lobe); },
+      bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.5,
+    }),
+    // a crescent of high ground round a hollow open to the sea: in by the mouth, over the floor, up the headwall
+    cirque: (o) => ({
+      plan: (T, X, Z, lobe) => {
+        const r = Math.hypot(X, Z) + 1e-6, a = Math.atan2(Z, X) - axis(T), c = Math.cos(a);
+        // (how far round from the mouth, 0 in it to 1 at the back; the crest stands o.ring out from the middle)
+        const round = smoothstep(o.mouth, o.mouth + 0.45, 1 - c), d = r - o.ring;
+        const crest = d < 0 ? Math.min(-d / o.inner, o.floor) : d / o.outer;
+        return lerp(Math.max(0.9, r / (o.ring + o.outer)), crest, round) / lerp(1, lobe, 0.5);
+      },
+      bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.25, summitHalf: o.ring + 80, reach: o.ring * 2 + o.outer + 200,
+    }),
+  };
+  // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
+  const PROFILES = {
+    // steep sides, then a broad top that rises gently to the summit
+    table: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5)),
+    // easy low ground steepening all the way to a sharp top
+    horn: (o) => (b) => Math.pow(b, o.p),
+  };
+
+  // ------------------------------------------------------------ a sheet made into a world
+  function draft(s) {
+    const base = PA.TerrainC.prototype.W, C = class extends PA.TerrainC {};
+    const form = s.form ? FORMS[s.form[0]](s.form[1] || {}) : {}, profile = s.profile ? { profile: PROFILES[s.profile[0]](s.profile[1] || {}) } : {};
+    C.prototype.W = Object.assign({}, base, form, profile, s.W, { bands: Object.assign({}, base.bands, s.W && s.W.bands) });
+    if (s.tiers) { C.TIERS = s.tiers; C.prototype.shapeTiers = s.tiers; }
+    if (s.farHalf) C.prototype.farHalf = s.farHalf;
+    C.GEN_VERSION = 'draft-' + s.id + '-' + (s.gen || 1);
+    return PA.Worlds.add({ id: s.id, name: s.name, status: s.status || 'draft', gen: C.GEN_VERSION, make: (seed, era, opts) => new C(seed, era, opts), blurb: s.blurb, premise: s.premise, guess: s.guess, notes: s.notes, sheet: s });
+  }
+
+  draft({
+    id: 'dykes', name: 'The Dykes', premise: 'The Fells with every fissure crossed by one long wall: run along it and keep running.',
+    W: { crossing: 'single', vwide: 7 },
+  });
+  draft({
+    id: 'spine', name: 'The Spine', premise: 'A long whaleback with the summit at its far end: the climb runs the whole length of the ridge.',
+    form: ['spine', { top: 230, long: 620, short: 200, wide: 230 }], W: { peak: 150, shoulder: 0 }, farHalf: 900,
+  });
+  draft({
+    id: 'wall', name: 'The Wall', premise: 'One side of the mountain is a great face, cliff on cliff with narrow ledges between; the climb goes straight up it.',
+    form: ['face', { near: 190, far: 430 }], W: { peak: 170, shoulder: 0 },
+  });
+  draft({
+    id: 'table', name: 'The Table', premise: 'Sea cliffs all round, then a broad tableland to cross to a tor in the middle.',
+    profile: ['table', { rim: 0.3, lift: 0.62 }], W: { peak: 140, rad: 430, shoulder: 0 }, farHalf: 560,
+  });
+  draft({
+    id: 'horn', name: 'The Horn', premise: 'Low open country that steepens all the way to a sharp peak.',
+    profile: ['horn', { p: 1.9 }], W: { peak: 190, rad: 420, shoulder: 0 }, farHalf: 560,
+  });
+  draft({
+    id: 'cirque', name: 'The Cirque', premise: 'A horseshoe of high ground round a hollow: in by the mouth, across the floor, up the headwall to the rim.',
+    form: ['cirque', { ring: 250, inner: 150, outer: 230, floor: 0.82, mouth: 0.12 }], W: { peak: 160, shoulder: 0 }, farHalf: 720,
+  });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

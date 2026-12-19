@@ -96,7 +96,8 @@ class Scene {
 // the colours a stretch's rock, grass and soil are drawn in: its own, drawn toward a pale grey so shape reads first
 function rockOf(look) {
   const m = (c, to, k) => c.map((v, i) => Math.round(v * 255 * (1 - k) + to[i] * k));
-  return [m(look.wall, [206, 202, 194], 0.5), m(look.grass, [150, 176, 120], 0.45), m(look.soil, [150, 130, 104], 0.4)];
+  const rock = m(look.wall, [206, 202, 194], 0.5), lum = 0.3 * rock[0] + 0.59 * rock[1] + 0.11 * rock[2], lift = lum < 165 ? 165 / lum : 1;
+  return [rock.map((v) => Math.min(255, Math.round(v * lift))), m(look.grass, [150, 176, 120], 0.45), m(look.soil, [150, 130, 104], 0.4)];
 }
 // what was built, by material (ruins.js MAT): plate, iron, brick, glass, lime, turf
 const BUILT = [[168, 166, 160], [96, 78, 66], [158, 92, 72], [140, 176, 196], [226, 222, 210], [120, 160, 96]];

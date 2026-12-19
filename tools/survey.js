@@ -1,0 +1,290 @@
+// survey.js — a world looked at without the game: pictures and numbers of a whole island, made in seconds, to judge
+// a draft by and to hold many drafts side by side. No browser, no dependencies.
+//
+//   node tools/survey.js card  <world> <seed>      the island's outline, its ground along the way up, a map (seconds)
+//   node tools/survey.js sheet <world> <seed>      the card, then each leg of the way up from the side and through the eye
+//   node tools/survey.js wall  <world[:seed]>...   a card of each, grown side by side on every core, on one picture
+//   node tools/survey.js look  <world> <seed> <x> <z> [r] [yaw]   the rock round a place: from above, from the side, through the eye
+//   node tools/survey.js keep  <world> <seed>      the card and sheet written where the worlds page shows them (docs/worlds)
+//
+// Pictures go to test/out/survey/ unless OUT is set.
+'use strict';
+const path = require('path'), fs = require('fs'), os = require('os');
+const G = require('./survey/gen'), R = require('./survey/raster'), { Image } = require('./survey/png');
+const OUT = process.env.OUT || path.join(G.ROOT, 'test', 'out', 'survey');
+const INK = [40, 38, 36], PAPER = [244, 242, 234], WAY = [214, 60, 40];
+
+// ------------------------------------------------------------ what is known of a world before any rock is grown
+function open(world, seed) {
+  const PA = G.load(), t0 = Date.now(), T = G.make(world, seed), W = PA.Worlds.get(world);
+  const pal = (T.palette || ['cistern']).map((id) => R.rockOf(PA.PLACES[id].look)), names = (T.palette || []).map((id) => PA.PLACES[id].name);
+  const S = { PA, T, W, world, seed, pal, names, tiles: new G.Tiles(T), ms: { open: Date.now() - t0 } };
+  S.route = T.route().map((p) => p.slice());
+  // the way up, a point every half metre: [x, z, ground, metres along, which leg]
+  const way = [];
+  let along = 0;
+  for (let i = 0; i + 1 < S.route.length; i++) {
+    const [ax, az] = S.route[i], [bx, bz] = S.route[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 0.5));
+    for (let k = 0; k < n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; way.push([x, z, T.height(x, z), along + (L * k) / n, i]); }
+    along += L;
+  }
+  S.way = way; S.length = along;
+  return S;
+}
+// the ground on a coarse grid about the summit: height, and which stretch each point is painted as
+function coarse(S, half, step) {
+  const T = S.T, c = T.summit, n = Math.floor((2 * half) / step) + 1, x0 = c.x - half, z0 = c.z - half, h = new Float32Array(n * n), p = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = x0 + i * step, z = z0 + j * step, o = T.heightG(x, z);
+    h[j * n + i] = o[0]; p[j * n + i] = T.paintAt ? T.paintAt(x, z, o) : 0;
+  }
+  return { n, x0, z0, step, h, p };
+}
+const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+// the coarse ground as triangles: rock where it is steep, grass where it is not, the sea below; skip(x, z): left out
+function addCoarse(sc, S, C, o) {
+  o = o || {};
+  const { n, x0, z0, step, h, p } = C, drop = o.drop || 0, sun = R.SUN;
+  for (let j = 0; j + 1 < n; j++) for (let i = 0; i + 1 < n; i++) {
+    const x = x0 + i * step, z = z0 + j * step;
+    if (o.skip && o.skip(x + step / 2, z + step / 2)) continue;
+    const a = h[j * n + i], b = h[j * n + i + 1], c = h[(j + 1) * n + i], d = h[(j + 1) * n + i + 1];
+    if (Math.max(a, b, c, d) < -1.5) continue;
+    const P = S.pal[Math.min(S.pal.length - 1, p[j * n + i])] || S.pal[0];
+    for (const [u, v, w] of [[[x, a, z], [x, c, z + step], [x + step, b, z]], [[x + step, b, z], [x, c, z + step], [x + step, d, z + step]]]) {
+      const ex = v[0] - u[0], ey = v[1] - u[1], ez = v[2] - u[2], fx = w[0] - u[0], fy = w[1] - u[1], fz = w[2] - u[2];
+      let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      const steep = 1 - Math.min(1, Math.max(0, (ny - 0.72) / 0.2)), lit = 0.55 + 0.45 * Math.max(0, nx * sun[0] + ny * sun[1] + nz * sun[2]);
+      const sea = Math.max(u[1], v[1], w[1]) < 0.3, col = sea ? [150, 172, 186] : mix(P[1], P[0], steep).map((q) => q * lit * (steep > 0.5 ? 0.86 : 1));
+      sc.tri([u[0], u[1] - drop, u[2]], [v[0], v[1] - drop, v[2]], [w[0], w[1] - drop, w[2]], col, sea ? 30 : steep > 0.5 ? 31 : 32);
+    }
+  }
+}
+// the way up drawn over a picture: a line through the points, a dot and a number at each mark
+function drawWay(im, cam, S, o) {
+  o = o || {};
+  let prev = null;
+  for (let k = 0; k < S.way.length; k += o.every || 4) {
+    const w = S.way[k], q = cam.project(w[0], w[2] + 1, w[1]);
+    if (q && prev) im.line(prev[0], prev[1], q[0], q[1], WAY, o.t || 2);
+    prev = q;
+  }
+  S.route.forEach((p, i) => {
+    const q = cam.project(p[0], S.T.height(p[0], p[1]) + 1, p[1]);
+    if (!q) return;
+    im.disc(q[0], q[1], 5, PAPER); im.disc(q[0], q[1], 3.5, WAY);
+    im.text(q[0] + 7, q[1] - 4, i === 0 ? 'START' : i === S.route.length - 1 ? 'TOP' : String(i), INK, 1, PAPER);
+  });
+}
+const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
+
+// ------------------------------------------------------------ the card
+// the island from the side it is climbed from, to scale: what kind of mountain is this
+function outline(S, C, w, h) {
+  const T = S.T, c = T.summit, st = T.start, sc = new R.Scene();
+  addCoarse(sc, S, C);
+  // (from the right of the way up, so the way runs left to right as in the profile; the whole island in view)
+  const dx = c.x - st.x, dz = c.z - st.z, L = Math.hypot(dx, dz), yaw = yawTo(-dz, dx), half = (C.n - 1) * C.step * 0.5;
+  const cam = new R.Camera({ w, h, at: [c.x - (dx / L) * Math.min(half - 60, L) * 0.5, c.y * 0.4, c.z - (dz / L) * Math.min(half - 60, L) * 0.5], yaw, pitch: -0.16, scale: w / Math.max(L + 420, 2 * half * 0.75) });
+  const F = R.draw(sc, cam, { shadow: false }), im = R.image(F);
+  drawWay(im, cam, S, { every: 8 });
+  return im;
+}
+// the side of the island the way goes up, from above and behind the start
+function flank(S, C, w, h) {
+  const T = S.T, c = T.summit, st = T.start, sc = new R.Scene();
+  addCoarse(sc, S, C);
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of S.route) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  const yaw = yawTo(c.x - st.x, c.z - st.z), span = Math.max(x1 - x0, z1 - z0) + 90;
+  const cam = new R.Camera({ w, h, at: [(x0 + x1) / 2, c.y * 0.5, (z0 + z1) / 2], yaw, pitch: -0.62, scale: Math.min(w, h * 1.25) / span });
+  const im = R.image(R.draw(sc, cam, { shadow: false }));
+  drawWay(im, cam, S);
+  return im;
+}
+// the island from straight above, with the stretches named
+function map(S, C, w) {
+  const T = S.T, c = T.summit, sc = new R.Scene();
+  addCoarse(sc, S, C);
+  const half = (C.n - 1) * C.step * 0.5, cam = new R.Camera({ w, h: w, at: [c.x, 0, c.z], yaw: 0, pitch: -Math.PI / 2, scale: w / (2 * half) });
+  const im = R.image(R.draw(sc, cam, { shadow: false }));
+  drawWay(im, cam, S, { every: 8 });
+  im.line(12, w - 14, 12 + cam.k * 100, w - 14, INK, 2); im.text(12, w - 30, '100 M', INK, 1);
+  return im;
+}
+// the ground along the way up, to scale, each stretch in its colour
+function profile(S, w, h) {
+  const im = new Image(w, h, PAPER), T = S.T, top = Math.max(T.summit.y, ...S.way.map((p) => p[2])) + 6, L = S.length, pad = 26;
+  const k = Math.min((w - 2 * pad) / L, (h - 2 * pad) / top), X = (d) => pad + d * k, Y = (y) => h - pad - y * k;
+  for (let y = 0; y <= top; y += 25) { im.line(pad, Y(y), w - pad, Y(y), [214, 210, 200], 1); im.text(2, Y(y) - 3, String(y), [130, 126, 120], 1); }
+  let last = null;
+  for (const p of S.way) {
+    const id = T.placeAt(p[0], p[2], p[1]), i = Math.max(0, (T.palette || []).indexOf(id)), col = S.pal[i][0].map((q) => q * 0.78), x = Math.round(X(p[3]));
+    im.rect(x, Y(p[2]), x + Math.max(1, Math.ceil(k * 0.5)), Y(0) + 1, col);
+    if (id !== last) { im.line(x, Y(p[2]) - 4, x, Y(p[2]) - 30, INK, 1); im.text(x + 3, Math.max(4, Y(p[2]) - 30), S.PA.PLACES[id] ? S.PA.PLACES[id].name.replace(/^The /, '') : id, INK, 1, PAPER); last = id; }
+  }
+  S.route.forEach((p, i) => { if (i && i < S.route.length - 1) { const d = S.way.find((q) => q[4] === i)[3]; im.disc(X(d), Y(T.height(p[0], p[1])) - 6, 3, WAY); im.text(X(d) - 2, Y(T.height(p[0], p[1])) - 20, String(i), WAY, 1); } });
+  im.text(pad, h - 12, 'THE WAY UP, ' + Math.round(L) + ' M ALONG AND ' + Math.round(T.summit.y) + ' M UP, TO SCALE', INK, 1);
+  return im;
+}
+// numbers that can be had from the ground alone
+function facts(S) {
+  const T = S.T, w = S.way, by = {};
+  let climb = 0, cliffs = 0, run = 0;
+  // (a cliff on the way: the ground rising more than three metres in two)
+  for (let i = 4; i < w.length; i++) { const d = w[i][2] - w[i - 4][2]; if (d > 3) { if (!run) cliffs++; run = 8; } else if (run) run--; if (w[i][2] > w[i - 1][2]) climb += w[i][2] - w[i - 1][2]; }
+  for (const p of w) { const id = T.placeAt(p[0], p[2], p[1]); by[id] = (by[id] || 0) + 0.5; }
+  return { world: S.world, seed: S.seed, summit: +T.summit.y.toFixed(1), length: Math.round(S.length), marks: T.marks.length, cliffs, climbed: Math.round(climb), stretches: by };
+}
+// the card small, for holding many worlds side by side: the outline, the map, the ground along the way
+function thumb(S) {
+  const C = S.coarse, W = 748, im = new Image(W, 356, PAPER), f = S.facts;
+  im.paste(outline(S, C, 470, 150), 0, 26); im.paste(profile(S, 470, 176), 0, 180); im.paste(map(S, C, 274), 474, 26);
+  im.rect(0, 0, W, 24, INK);
+  im.text(6, 5, S.world + ':' + S.seed, PAPER, 2);
+  im.text(250, 9, 'TOP ' + Math.round(f.summit) + '  WAY ' + f.length + ' M  CLIFFS ' + f.cliffs + '  MARKS ' + f.marks, PAPER, 1);
+  im.text(478, 306, (S.W && S.W.premise ? S.W.premise : '').slice(0, 44), INK, 1); im.text(478, 318, (S.W && S.W.premise ? S.W.premise : '').slice(44, 88), INK, 1); im.text(478, 330, (S.W && S.W.premise ? S.W.premise : '').slice(88, 132), INK, 1);
+  return im;
+}
+function card(S) {
+  // (the whole island: as far as its far ground is drawn in the game, or past the start if that is further)
+  const t0 = Date.now(), half = Math.max(S.T.farHalf || 480, Math.hypot(S.T.start.x - S.T.summit.x, S.T.start.z - S.T.summit.z) + 150), C = (S.coarse = coarse(S, half, Math.max(5, Math.round(half / 90))));
+  S.ms.coarse = Date.now() - t0;
+  const W = 1500, im = new Image(W, 860, PAPER), f = (S.facts = facts(S));
+  im.paste(outline(S, C, 900, 250), 0, 40); im.paste(flank(S, C, 900, 560), 0, 296); im.paste(map(S, C, 594), 906, 40); im.paste(profile(S, 594, 216), 906, 640);
+  im.rect(0, 0, W, 36, INK);
+  im.text(10, 10, (S.W ? S.W.name : S.world) + '  ' + S.world + ':' + S.seed + '   ' + (S.W ? S.W.status : ''), PAPER, 2);
+  im.text(700, 14, 'TOP ' + f.summit + ' M   WAY ' + f.length + ' M   CLIFFS ON IT ' + f.cliffs + '   MARKS ' + f.marks + '   ' + (S.ms.open + S.ms.coarse) + ' MS', PAPER, 1);
+  return im;
+}
+
+// ------------------------------------------------------------ the sheet: each leg of the way, in the rock itself
+function sceneOf(S, tiles) {
+  const sc = new R.Scene(); sc.rock = S.pal;
+  const have = new Set();
+  for (const t of tiles) { sc.addTile(t); have.add(t.tx + ',' + t.tz); }
+  // (the far ground stands in where no tile was grown, a little low so it never shows through the rock)
+  if (S.coarse) addCoarse(sc, S, S.coarse, { drop: 2.5, skip: (x, z) => have.has(Math.floor(x / 16) + ',' + Math.floor(z / 16)) });
+  return sc;
+}
+// the top of the rock at (x, z), from the tiles
+function standY(S, x, z) {
+  const t = S.tiles.get(Math.floor(x / 16), Math.floor(z / 16));
+  let best = -1e9;
+  for (const b of t.boxes) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && b.y1 > best) best = b.y1;
+  return best > -1e8 ? best : S.T.height(x, z);
+}
+function leg(S, i, o) {
+  o = o || {};
+  const [ax, az] = S.route[i], [bx, bz] = S.route[i + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, r = o.r || 26;
+  const t0 = Date.now(), tiles = S.tiles.along([[ax, az], [bx, bz]], r), sc = sceneOf(S, tiles);
+  const ms = Date.now() - t0, ay = standY(S, ax, az), by = standY(S, bx, bz);
+  sc.figure(ax, ay, az); sc.figure(bx, by, bz, [60, 110, 214]);
+  for (let d = 10; d < L - 5; d += 10) { const x = ax + dx * d, z = az + dz * d; sc.figure(x, standY(S, x, z), z, [240, 170, 40]); }
+  // from the right of the way, looking across it and down: the way runs left to right
+  const W = 1500, side = new R.Camera({ w: W, h: 420, at: [(ax + bx) / 2, (ay + by) / 2, (az + bz) / 2], yaw: yawTo(-dz, dx), pitch: -0.5, scale: Math.min(11, (W - 60) / (L + 30)) });
+  const top = new R.Camera({ w: W, h: 300, at: [(ax + bx) / 2, 0, (az + bz) / 2], yaw: yawTo(-dz, dx), pitch: -Math.PI / 2, scale: Math.min(11, (W - 60) / (L + 30)) });
+  const im = new Image(W, 420 + 300 + 4 + 290 + 30, PAPER);
+  im.paste(R.image(R.draw(sc, side)), 0, 30); im.paste(R.image(R.draw(sc, top)), 0, 454);
+  // through the eye, at four places along the leg, looking on along the way
+  const E = 372, eyes = o.eyes || [0, 0.3, 0.6, 0.85];
+  eyes.forEach((f, k) => {
+    const x = ax + dx * L * f, z = az + dz * L * f, y = standY(S, x, z);
+    const eye = new R.Camera({ w: E, h: 290, eye: [x, y + 1.65, z], yaw: yawTo(dx, dz), pitch: 0.12, fov: 74 });
+    const sub = R.image(R.draw(sceneOfNoFigures(S, tiles), eye));
+    sub.text(4, 4, Math.round(L * f) + ' M ALONG, LOOKING ON', INK, 1, PAPER);
+    im.paste(sub, k * (E + 4), 758);
+  });
+  const from = S.T.placeAt(ax, ay, az), to = S.T.placeAt(bx, by, bz), nm = (id) => (S.PA.PLACES[id] ? S.PA.PLACES[id].name : id);
+  im.rect(0, 0, W, 28, INK);
+  im.text(8, 7, 'LEG ' + (i + 1) + '  ' + (i === 0 ? 'START' : 'MARK ' + i) + ' TO ' + (i + 2 === S.route.length ? 'TOP' : 'MARK ' + (i + 1)) + '   ' + Math.round(L) + ' M ALONG, ' + Math.round(by - ay) + ' M UP   ' + nm(from) + (to !== from ? ' TO ' + nm(to) : '') + '   FIGURES EVERY 10 M (RED START, BLUE END)   ' + tiles.length + ' TILES ' + ms + ' MS', PAPER, 1);
+  return im;
+}
+function sceneOfNoFigures(S, tiles) { return sceneOf(S, tiles); }
+function sheet(S) {
+  const c = card(S), legs = [];
+  for (let i = 0; i + 1 < S.route.length; i++) legs.push(leg(S, i));
+  return [c, ...legs];
+}
+// the rock round a place
+function look(S, x, z, r, yaw) {
+  r = r || 30;
+  const tiles = S.tiles.rect(x - r, z - r, x + r, z + r), sc = sceneOf(S, tiles), y = standY(S, x, z);
+  if (yaw === undefined) yaw = yawTo(S.T.summit.x - x, S.T.summit.z - z);
+  const W = 1500, im = new Image(W, 1010, PAPER), eyeSc = sceneOf(S, tiles);
+  sc.figure(x, y, z);
+  im.paste(R.image(R.draw(sc, new R.Camera({ w: 900, h: 600, at: [x, y, z], yaw, pitch: -0.6, scale: 430 / r }))), 0, 30);
+  im.paste(R.image(R.draw(sc, new R.Camera({ w: 596, h: 600, at: [x, 0, z], yaw, pitch: -Math.PI / 2, scale: 290 / r }))), 904, 30);
+  [-0.9, 0, 0.9].forEach((a, k) => im.paste(R.image(R.draw(eyeSc, new R.Camera({ w: 498, h: 376, eye: [x, y + 1.65, z], yaw: yaw + a, pitch: process.env.PITCH === undefined ? 0.1 : +process.env.PITCH, fov: 74 }))), k * 501, 634));
+  im.rect(0, 0, W, 28, INK);
+  im.text(8, 7, S.world + ':' + S.seed + '  AT ' + Math.round(x) + ', ' + Math.round(y) + ', ' + Math.round(z) + '  ' + S.T.placeAt(x, y, z) + '   ABOVE: FROM BEHIND AND FROM OVERHEAD (' + 2 * r + ' M ACROSS); BELOW: THROUGH THE EYE, LEFT, AHEAD, RIGHT', PAPER, 1);
+  return im;
+}
+
+// ------------------------------------------------------------ many at once
+function save(im, name) { fs.mkdirSync(OUT, { recursive: true }); const f = path.join(OUT, name + '.png'); fs.writeFileSync(f, im.png()); return f; }
+// run `node survey.js <args>` for each job on every core; resolves with each one's last line of output
+function fanOut(jobs) {
+  const { spawn } = require('child_process'), n = Math.max(1, os.cpus().length), out = new Array(jobs.length);
+  let next = 0;
+  const one = () => new Promise((res) => {
+    const i = next++;
+    if (i >= jobs.length) return res();
+    const t0 = Date.now(), c = spawn(process.execPath, [__filename, ...jobs[i]], { env: process.env });
+    let s = '';
+    c.stdout.on('data', (d) => (s += d)); c.stderr.on('data', (d) => (s += d));
+    c.on('close', (code) => { out[i] = { job: jobs[i], code, ms: Date.now() - t0, out: s.trim() }; res(one()); });
+  });
+  return Promise.all(Array.from({ length: n }, one)).then(() => out);
+}
+function stack(ims, gap) {
+  const w = Math.max(...ims.map((i) => i.w)), h = ims.reduce((s, i) => s + i.h + (gap || 0), 0), im = new Image(w, h, PAPER);
+  let y = 0;
+  for (const i of ims) { im.paste(i, 0, y); y += i.h + (gap || 0); }
+  return im;
+}
+
+async function main() {
+  const [cmd, ...a] = process.argv.slice(2), t0 = Date.now();
+  if (cmd === 'card' || cmd === 'sheet' || cmd === 'keep') {
+    const S = open(a[0], +a[1] || 1), name = a[0] + '-' + S.seed;
+    if (cmd === 'card') { const f = save(card(S), name + '-card'); fs.mkdirSync(path.join(OUT, 'raw'), { recursive: true }); fs.writeFileSync(path.join(OUT, 'raw', name + '.rgb'), thumb(S).raw()); console.log(JSON.stringify(Object.assign(S.facts, { ms: Date.now() - t0, file: f }))); return; }
+    const parts = sheet(S), files = [save(parts[0], name + '-card')];
+    // (a sheet is long: the legs two to a picture, so each can be read at its own size)
+    for (let i = 1; i < parts.length; i += 2) files.push(save(stack(parts.slice(i, i + 2), 6), name + '-legs' + ((i + 1) / 2)));
+    if (cmd === 'keep') {
+      const dir = path.join(G.ROOT, 'docs', 'worlds'); fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, a[0] + '.png'), parts[0].png()); fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(parts, 6).png());
+    }
+    console.log(JSON.stringify(Object.assign(S.facts, { ms: Date.now() - t0, tiles: S.tiles.map.size, tileMs: S.tiles.ms, files })));
+    return;
+  }
+  if (cmd === 'look') {
+    const S = open(a[0], +a[1] || 1);
+    S.coarse = coarse(S, 300, 6);
+    const f = save(look(S, +a[2], +a[3], +a[4] || 30, a[5] === undefined ? undefined : +a[5]), a[0] + '-' + S.seed + '-look-' + Math.round(+a[2]) + '_' + Math.round(+a[3]));
+    console.log(JSON.stringify({ file: f, ms: Date.now() - t0 }));
+    return;
+  }
+  if (cmd === 'sheets') {
+    const res = await fanOut(a.map((w) => { const [id, seed] = w.split(':'); return ['sheet', id, seed || '1']; }));
+    for (const r of res) console.log(r.job.slice(1).join(':'), Math.round(r.ms / 1000) + ' s', r.code === 0 ? r.out.split('\n').pop().slice(0, 240) : 'FAILED ' + r.out.slice(-800));
+    console.log('sheets of ' + res.length + ' in ' + (Date.now() - t0) + ' ms');
+    return;
+  }
+  if (cmd === 'wall') {
+    const jobs = a.map((w) => { const [id, seed] = w.split(':'); return ['card', id, seed || '1']; }), res = await fanOut(jobs);
+    for (const r of res) console.log(r.job.slice(1).join(':'), r.code === 0 ? r.out.split('\n').pop() : 'FAILED ' + r.out.slice(-600));
+    // (the cards small, two across, on one picture)
+    const th = res.filter((r) => r.code === 0).map((r) => Image.fromRaw(fs.readFileSync(path.join(OUT, 'raw', r.job[1] + '-' + r.job[2] + '.rgb'))));
+    const rows = [];
+    for (let i = 0; i < th.length; i += 2) { const row = new Image(1500, 360, PAPER); row.paste(th[i], 0, 0); if (th[i + 1]) row.paste(th[i + 1], 752, 0); rows.push(row); }
+    for (let i = 0; i < rows.length; i += 4) console.log('wall picture ' + save(stack(rows.slice(i, i + 4)), (process.env.NAME || 'wall') + (i ? '-' + (i / 4 + 1) : '')));
+    console.log('wall of ' + jobs.length + ' in ' + (Date.now() - t0) + ' ms');
+    return;
+  }
+  console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(0, 11).join('\n'));
+}
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { open, card, sheet, leg, look, coarse, facts };

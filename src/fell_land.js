@@ -63,7 +63,7 @@
       return o;
     }
     // which land (x, z) has (o: heightG there), or undefined
-    kindAt(x, z, o) { return LAND[this.T.stretchOf(x, o[0], z, o[4])]; }
+    kindAt(x, z, o) { return (this.T.W.land || LAND)[this.T.stretchOf(x, o[0], z, o[4])]; }
     // the ground at (x, z) without the land or the fields (but with the boulders, whoever is asking)
     plain(x, z, out) {
       const T = this.T, was = T._inBlk;

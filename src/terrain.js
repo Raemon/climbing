@@ -219,7 +219,7 @@
 
     // How the cliffs are shaped about (x, z) at height h: SHAPES, blended across the edges of the stretches
     shapeAt(x, h, z) {
-      const o = this._sp, t = h / this.top, S = this.summit, st = this.start, SV = this.shapeV;
+      const o = this._sp, t = h / this.top, S = this.summit, st = this.start, SV = this.shapeV, TIERS = this.shapeTiers || Terrain.TIERS;
       const fl = S && st ? smoothstep(0.12, 0.38, Math.sin(Math.atan2(z - S.z, x - S.x) - st.a)) : 0;
       o.fill(0);
       let prev = 1;
@@ -539,7 +539,8 @@
 
     findSummit() {
       let best = -1e9, bx = 0, bz = 0;
-      for (let x = -160; x <= 160; x += 6) for (let z = -160; z <= 160; z += 6) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
+      const half = (this.W && this.W.summitHalf) || 160;
+      for (let x = -half; x <= half; x += 6) for (let z = -half; z <= half; z += 6) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
       const cx = bx, cz = bz;
       for (let x = cx - 6; x <= cx + 6; x += 1) for (let z = cz - 6; z <= cz + 6; z += 1) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
       this.summit = { x: bx, z: bz, y: best - 1.2 };

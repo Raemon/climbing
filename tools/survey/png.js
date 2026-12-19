@@ -56,6 +56,9 @@ class Image {
     }
   }
   png() { return encode(this.w, this.h, this.rgb); }
+  // as bytes another process can take back in without reading a PNG: width, height, then the pixels
+  raw() { const b = Buffer.alloc(8 + this.rgb.length); b.writeUInt32LE(this.w, 0); b.writeUInt32LE(this.h, 4); Buffer.from(this.rgb.buffer, this.rgb.byteOffset, this.rgb.length).copy(b, 8); return b; }
+  static fromRaw(b) { const im = new Image(b.readUInt32LE(0), b.readUInt32LE(4)); im.rgb.set(b.subarray(8)); return im; }
 }
 
 // 5 x 7, a row to a number (bit 16 is the left column)
