@@ -536,10 +536,10 @@
       'Inside a burrow the way reads crawl, climb, crawl, climb with no walking between: a cliff of 10 m takes five crawls and five climbs, an ordinary riser two or three of each.',
       'Driven with the physics: every crawl of the way, crouch and W held, 32 of 32, 19 of 19, 19 of 19; and whole burrows, crawls and climbs both (in a pot the body stands, turns to the ledge and jumps with W held), 12 of 12 on each seed. A body does pull over a ledge into a hole 1.25 m high. No ledge is over 2.65 m: a catch from a stand fails above about 2.7.',
       'The look: mouths of three kinds (a low arch worn wide at the floor, a hole beside a great boulder, a gap between two boulders), passages worn unevenly with low alcoves, pots with a corner left and a side hollowed. It is better than the square doorway it began as, and still plainly cut: flat roofs, right angles, every burrow the same plan.',
-      'Not had: a chimney climbed by the hands is behind W.tunnelChimney and off, because the walls it is cut in often take no holds and a seed is then stranded (seed 3 was). No crawl along a ledge over a drop. Between burrows the benches are plain walking. Short of 280 s; no wall-run, no leap.',
-      'For one zone of another world: tunnelOnly and breaks.tiers both take one yes or no a stretch. About ten iterations.',
+      'A run-out (W.tunnelRun) on the burrows where the bench above has room, 15 m: the last level walks up out of the rock by steps between two fins, sprints four metres, runs the wall over a six-metre pit and kicks up onto a lip 2.5 m higher. Driven whole, burrow and run-out in one go: every burrow near the way gets a body out (39 of 39, 17 of 17, 24 of 24), 11 of them with a run-out. It fits only 2, 6 and 3 burrows a seed and the fastest way does not take one. Not had: a chimney climbed by the hands (behind W.tunnelChimney, off: its walls often take no holds and seed 3 was stranded); a crawl along a ledge over a drop. Between burrows the benches are plain walking. Short of 280 s.',
+      'For one zone of another world: tunnelOnly and breaks.tiers both take one yes or no a stretch. About sixteen iterations.',
     ],
-    W: { tunnelOnly: true, tunnelChimney: 0, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
+    W: { tunnelOnly: true, tunnelChimney: 0, tunnelRun: { run: 4, pit: 6, land: 2 }, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

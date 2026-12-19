@@ -18,16 +18,23 @@ function run(world, seed, n) {
     const res = H.run(pl, 14 * C.k + 6, (t, wn, p) => {
       const s = S(p.pos.x, p.pos.z), lvl = p.pos.y > C.wt - 0.35 ? C.k : Math.max(0, C.ys.filter((v) => v <= p.pos.y + 0.35).length - 1), fwd = (lvl % 2 === 0) !== !!C.flip, entering = lvl === 0 && C.flip;
       top = Math.max(top, p.pos.y);
-      if (p.mode === 'dead' || (lvl >= C.k && p.onGround)) return 'stop';
+      if (p.mode === 'dead') return 'stop';
+      // (a burrow with a run-out: out of the last crawl standing, then sprint with W held to beyond the pit and up on the lip)
+      if (C.runout && (lvl >= C.k - 1) && s > C.a0 - 0.3) {
+        wn.yaw = yawF; wn.pitch = 0; wn.mx = 0; wn.mz = 1; wn.crouch = false; wn.run = s > C.r0 - 0.5; wn.jump = false;
+        if ((s > C.q1 + 0.5 && p.pos.y > C.wt + 2 && p.onGround) || p.pos.y < C.wt - 3.5) return 'stop';
+        return;
+      }
+      if (!C.runout && lvl >= C.k && p.onGround) return 'stop';
       const inPot = entering ? s > C.b0 + 0.3 : fwd ? s > C.a0 + 0.35 : s < C.b1 - 0.35;
       wn.pitch = 0; wn.mx = 0; wn.mz = 1; wn.run = false;
       if (inPot) { wn.yaw = fwd ? yawB : yawF; wn.crouch = false; wn.jump = p.onGround && t - jt > 0.5; if (wn.jump) jt = t; }
       else { wn.yaw = entering || fwd ? yawF : yawB; wn.crouch = true; wn.jump = false; }
     });
-    const out = pl.pos.y > C.wt - 0.4 && pl.mode !== 'dead';
-    rows.push({ chimney: !!C.chimney, at: [Math.round(C.x), Math.round(C.z)], off: Math.round(Ru.offRoute(C.x, C.z)), high: +(C.wt - C.hb).toFixed(1), levels: C.k, out, reached: +(top - C.hb).toFixed(1), ev: [...new Set(res.events.map((e) => e.type).filter((e) => e !== 'step'))].join(',') });
+    const out = pl.mode !== 'dead' && (C.runout ? S(pl.pos.x, pl.pos.z) > C.q1 && pl.pos.y > C.wt + 2 : pl.pos.y > C.wt - 0.4);
+    rows.push({ runout: !!C.runout, endS: +S(pl.pos.x, pl.pos.z).toFixed(1), endY: +(pl.pos.y - C.hb).toFixed(1), plan: C.runout ? [C.a0, C.r0, C.q0, C.q1, C.e1, +(C.wt - C.hb).toFixed(1)] : null, chimney: !!C.chimney, at: [Math.round(C.x), Math.round(C.z)], off: Math.round(Ru.offRoute(C.x, C.z)), high: +(C.wt - C.hb).toFixed(1), levels: C.k, out, reached: +(top - C.hb).toFixed(1), ev: [...new Set(res.events.map((e) => e.type).filter((e) => e !== 'step'))].join(',') });
   }
   const plain = rows.filter((r) => !r.chimney); return { world, seed, burrows: list.length, tried: plain.length, out: plain.filter((r) => r.out).length, chimneys: rows.length - plain.length, rows };
 }
-if (require.main === module) { const [world, seed, n] = process.argv.slice(2), r = run(world, +seed || 1, +n || 0); console.log(JSON.stringify({ seed: r.seed, burrows: r.burrows, tried: r.tried, out: r.out, chimneysNotDriven: r.chimneys })); for (const o of r.rows.slice(0, 8)) console.log(' ', JSON.stringify(o)); }
+if (require.main === module) { const [world, seed, n] = process.argv.slice(2), r = run(world, +seed || 1, +n || 0); const ro = r.rows.filter((q) => q.runout); console.log(JSON.stringify({ seed: r.seed, burrows: r.burrows, tried: r.tried, out: r.out, runouts: ro.length, runoutsOut: ro.filter((q) => q.out).length })); for (const o of r.rows.slice(0, 8)) console.log(' ', JSON.stringify(o)); }
 module.exports = { run };
