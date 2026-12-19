@@ -1,0 +1,81 @@
+{
+ "world": "descent",
+ "seed": 2,
+ "summit": 2,
+ "length": 615,
+ "marks": 5,
+ "cliffs": 1,
+ "climbed": 44,
+ "stretches": {
+  "f_summit": 9.5,
+  "f_blocks": 141.5,
+  "f_slabs": 110.5,
+  "f_rift": 125,
+  "f_causeway": 105.5,
+  "f_skerries": 123.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 136,
+   "deadly": 0
+  },
+  "baitOnLine": 5,
+  "baitNear": 5,
+  "reached": true,
+  "seconds": 135,
+  "metres": 780,
+  "by": {
+   "walk": 73,
+   "step": 4,
+   "jump": 29,
+   "drop": 26,
+   "climb": 3
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 5,
+  "deadly": 2,
+  "longest": "6 s of walk",
+  "stops": null,
+  "ms": 39566,
+  "first": {
+   "jump": 2,
+   "climb": 80
+  },
+  "acts": [
+   {
+    "lead": "jump",
+    "share": 39,
+    "second": null,
+    "walking": 61
+   },
+   {
+    "lead": "jump",
+    "share": 8,
+    "second": null,
+    "walking": 92
+   },
+   {
+    "lead": "jump",
+    "share": 39,
+    "second": null,
+    "walking": 55
+   },
+   {
+    "lead": "jump",
+    "share": 11,
+    "second": null,
+    "walking": 89
+   },
+   {
+    "lead": "jump",
+    "share": 11,
+    "second": null,
+    "walking": 83
+   }
+  ],
+  "naive": "A 62% (best 62%) dead at walk, f_causeway | B 11% (best 62%) stuck at jump, f_blocks | 36 spells: A passes 35, only B 1, neither 0 ()"
+ }
+}

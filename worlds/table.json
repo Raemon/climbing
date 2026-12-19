@@ -18,31 +18,32 @@
    "seconds": 277,
    "deadly": 0
   },
-  "baitOnLine": 33,
+  "baitOnLine": 30,
   "baitNear": 46,
   "reached": true,
   "seconds": 277,
-  "metres": 1042,
+  "metres": 1029,
   "by": {
-   "walk": 101,
+   "walk": 100,
    "step": 8,
-   "climb": 76,
+   "climb": 80,
    "wallrun": 23,
    "vault": 5,
-   "jump": 32,
+   "jump": 29,
    "kick": 28,
    "drop": 1,
    "catch": 2
   },
   "forced": [
    "walk",
-   "climb"
+   "climb",
+   "wallrun"
   ],
-  "bait": 33,
+  "bait": 30,
   "deadly": 1,
   "longest": "26 s of climb",
   "stops": null,
-  "ms": 77569,
+  "ms": 68401,
   "first": {
    "climb": 6,
    "wallrun": 15,
@@ -64,23 +65,23 @@
    },
    {
     "lead": "climb",
-    "share": 59,
+    "share": 60,
     "second": null,
     "walking": 23
    },
    {
     "lead": "spring",
-    "share": 20,
+    "share": 21,
     "second": "jump",
     "walking": 46
    },
    {
     "lead": "climb",
-    "share": 27,
+    "share": 35,
     "second": "jump",
-    "walking": 42
+    "walking": 40
    }
   ],
-  "naive": "A 4% (best 4%) stuck at climb, f_skerries | B 4% (best 8%) stuck at climb, f_skerries | 64 spells: A passes 30, only B 12, neither 22 (climb 4/9, wallrun 12/14, jump 3/24, kick 3/9)"
+  "naive": "A 4% (best 4%) stuck at climb, f_skerries | B 4% (best 5%) stuck at climb, f_skerries | 63 spells: A passes 29, only B 11, neither 23 (climb 4/9, wallrun 12/14, jump 3/23, kick 4/9)"
  }
 }

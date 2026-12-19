@@ -42,7 +42,7 @@
   "deadly": 0,
   "longest": "16 s of climb",
   "stops": null,
-  "ms": 81337,
+  "ms": 85390,
   "first": {
    "spring": 1,
    "jump": 20,
@@ -81,6 +81,6 @@
     "walking": 23
    }
   ],
-  "naive": "A 8% (best 9%) stuck at catch, f_skerries | B 9% (best 12%) stuck at walk, f_rift | 68 spells: A passes 30, only B 24, neither 14 (kick 8/28, wallrun 3/8, climb 3/5)"
+  "naive": "A 8% (best 9%) stuck at catch, f_skerries | B 9% (best 12%) stuck at walk, f_rift | 68 spells: A passes 30, only B 26, neither 12 (kick 7/28, wallrun 3/8, climb 2/5)"
  }
 }
