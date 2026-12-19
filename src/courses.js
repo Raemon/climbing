@@ -769,9 +769,15 @@
       L.level(sF - 4, sF, -2.5, 2.5, hb);
       const open = Math.max(L.span(sF, a1 + 0.5, -1.5, 1.5)[1], wt) + 1.5;
       // (the last pot is always the one at the back: where the levels are even in number, the first is the one at the front, just inside the mouth)
-      const flip = k % 2 === 0, rough = L.rough(), mouth = Math.floor(rough.f() * 3);
-      for (let n = 0; n < k; n++) {
-        const y = qz(hb + n * rise), yn = n === k - 1 ? wt : qz(hb + (n + 1) * rise), far = (n % 2 === 0) !== flip, last = n === k - 1;
+      const rough = L.rough(), mouth = Math.floor(rough.f() * 3), ys = [];
+      for (let n = 0; n < k; n++) ys.push(qz(hb + n * rise));
+      // (W.tunnelChimney: so often, where there are three levels or more, one is left out and the pot below it is a
+      // chimney: a shaft a metre wide and two levels high, climbed by the hands between its walls)
+      const chim = this.T.W && this.T.W.tunnelChimney && k >= 3 && rough.f() < this.T.W.tunnelChimney ? 1 + Math.floor(rough.f() * (k - 1)) : -1;
+      if (chim > 0) ys.splice(chim, 1);
+      const M = ys.length, flip = M % 2 === 0;
+      for (let n = 0; n < M; n++) {
+        const y = ys[n], yn = n === M - 1 ? wt : ys[n + 1], far = (n % 2 === 0) !== flip, last = n === M - 1, tall = yn - y > 3;
         // the crawl at this level (the first from the face itself, its mouth worn a little wider and taller)
         const c0 = n ? b1 : sF, c1 = n || far ? a0 : b0;
         L.box(c0, c1, -0.5, 0.5, y, y + 1.25, AIR);
@@ -785,21 +791,22 @@
         // the pot at its end: room to stand, the ledge of the next crawl a catch up
         const p0 = far ? a0 : b0, p1 = far ? a1 : b1;
         L.box(p0, p1, -1, 1, y - 0.5, y, ROCK);
-        L.box(p0, p1, -1, 1, y, last ? open : yn + 1.5, AIR);
+        if (tall) { L.box(p0, p1, -1, 1, y, y + 2, AIR); L.box(p0, p1, -0.5, 0.5, y + 2, last ? open : yn + 1.5, AIR); }
+        else L.box(p0, p1, -1, 1, y, last ? open : yn + 1.5, AIR);
         // (not square: one back corner left as rock, and the side away from it hollowed further, lower down)
         const side = rough.f() < 0.5 ? 1 : -1, back = far ? p1 - 0.5 : p0;
-        L.box(back, back + 0.5, side > 0 ? 0.5 : -1, side > 0 ? 1 : -0.5, y, last ? open : yn + 1.5, ROCK);
+        L.box(back, back + 0.5, side > 0 ? 0.5 : -1, side > 0 ? 1 : -0.5, y, tall ? y + 2 : last ? open : yn + 1.5, ROCK);
         L.box(p0, p1, side > 0 ? -1.5 : 1, side > 0 ? -1 : 1.5, y, y + 1 + 0.25 * Math.floor(rough.f() * 4), AIR);
         // (the last ledge is the bench above, laid level where the next crawl would have been)
         if (last) L.cut(b1, a1 + 1, -1, 1, wt);
       }
-      // the mouth, one of three: a low arch worn wide at the floor; a slot under a block that leans out of the face; a
-      // gap between two boulders of unlike size that lie against it
+      // the mouth, one of three: a low arch worn wide at the floor; a hole beside one great boulder that lies against the face; a
+      // gap between two boulders of unlike size
       if (mouth === 0) { L.box(sF, sF + 0.5, -1.5, 1.5, hb, hb + 0.5, AIR); L.box(sF, sF + 0.5, -1, 1, hb + 0.5, hb + 1, AIR); L.box(sF, sF + 1, -0.5, 0.5, hb + 1.25, hb + 1.5, AIR); }
-      else if (mouth === 1) { L.rock(sF - 1, sF, -1.5, 1, hb + 1.5, hb + 2.75); L.rock(sF - 1.5, sF - 1, -1, 0.5, hb + 1.75, hb + 2.5); L.rock(sF - 0.5, sF, -2, -1.5, hb + 1.5, hb + 2.25); }
+      else if (mouth === 1) { L.rock(sF - 2, sF, 0.5, 2.5, hb, hb + 2.5); L.rock(sF - 2.5, sF - 2, 1, 2, hb, hb + 1.5); L.rock(sF - 1, sF, -1.5, -0.5, hb, hb + 0.75); }
       else { L.rock(sF - 1.5, sF, -2.5, -0.5, hb, hb + 2.25); L.rock(sF - 2, sF - 1.5, -2, -1, hb, hb + 1.25); L.rock(sF - 1, sF, 0.5, 2, hb, hb + 1.5); L.rock(sF - 1, sF - 0.5, 2, 2.5, hb, hb + 0.75); }
       L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
-      return { ox: L.x, oz: L.z, sF, hb, wt, k, rise, flip, mouth, b0, b1, a0, a1, out: a1 };
+      return { ox: L.x, oz: L.z, sF, hb, wt, k: M, rise, ys, chimney: chim > 0, flip, mouth, b0, b1, a0, a1, out: a1 };
     },
   });
 
