@@ -270,10 +270,13 @@
       'A mesa in three acts: a raised shore platform crossed by shallow clefts with a dyke along each, 130 m of sea cliff in two tiers (steps to spring up, then the rim\'s long pull), then 440 m of nearly level limestone in broad steps to a small tor.',
       'The belts are a course in the wall-run, each asking something the last did not: the shore teaches over a cleft 3.5 m deep; the first belt on the table is the same but longer (6.75 m clear); the second is two runs in a row over a pier 2.25 m long; the third a run that drops two metres to its landing; the fourth the long one over a pit 7.5 m deep.',
       'Every seed\'s fastest way goes over every one of the five. Driven over all of them (13, 9 and 13 crossings on seeds 1, 2, 3): running on, a jump at the end, a jump 1.5 m early, and stopping where the shelf pinches out then jumping from a stand all get over at every one. Walking without Shift falls in at every one.',
-      'Could not be had: a run that ends in a catch (the landing 1.75 m up failed two crossings of nine, running on and stop-then-jump: after the pull-up the body stands pressed to the wall and does not go on; taking the holds off the dyke did not mend it, so the cause is not known), and the tor gained by a run along its foot (not tried).',
-      'Seeds 1 to 3: 246, 268 and 277 s, under the 280 asked; climbing 32, 32 and 27%; the first wall-run at 12, 15 and 15 s; wall-run forced on seeds 1 and 2.',
+      'A run that ENDS IN A CATCH is now had (round 6): the landing stands 1.75 m over the shelf, and beside it the dyke\'s face stands half a metre back. Before, the body pulled up onto the landing was set down 5 mm inside the wall it had run along (the wall-run carries it nearer than a standing body fits) and could not take a step; that was the two failures of nine. The first belt on the table is made of these; every seed\'s way runs two. Still not tried: the tor gained by a run along its foot.',
+      'Seeds 1 to 3 (round 6, with blunt tops): 247, 259 and 280 s (280 asked); climbing 29, 31 and 28%; the first wall-run at 8, 9 and 17 s, before the first hand-climb (16 to 52 s) on every seed; wall-run and climb forced overall on all three. Driven four ways: 12 of 12, 9 of 9 and 11 of 11 crossings; walking without Shift falls in at every one.',
+      'Zone by zone, by the sheet\'s zones line: the beach step is now a catch (it was a 5 m hand-climb, the first move of the world). The shore: its clefts are 4.75 m deep (past a kick: a miss is a light stun and a 10 s hand-climb out) and whole all round; going without its wall-runs costs 15, 11 and 26 s, so it is NOT forced there, and on seeds 1 and 2 the 6 to 7 m cliff off the shore platform is still a forced hand-climb before the sea wall. The sea wall\'s first tier: springs, not forced (a lip to 3.3 m can be reached as a hold at the same cost). The rim: the long hand-climb, forced. The table: wall-runs forced; the zones line counts no combination as forced (0 of 2 or 3), though the catch, the pier and the drop are on the way.',
+      'The cliffs to be read (crag) are NOT on the Table: with the Fells\' values the rim\'s 11 to 13 m cliff could not be got up on seeds 2 and 3 (the way stopped at 140 to 145 m). The rim still shows a ladder of notched holds in its photograph. Blunt tops are on.',
+      'Tried and undone in round 6: lower steps off the shore platform and up the first tier (the way then missed the shore\'s clefts and seed 1 did not reach the top). Seed 2\'s way has no pier crossing and three wall-run legs at no crossing: not looked into.',
       'Fresh readers of photographs of the first crossing (three each, six versions, round 4): none was ever surer than 4 of 10, and at most one in three named the wall-run first on the version kept. The game shows the keys there (Shift+W, Space, W held) until the first wall-run is made; the readers were not shown that.',
-      'Still wrong: three kinds of move at 8% or more at best, not four; near the way the fissures are whole, parallel and square. The dykes\' faces are now blank, with no holds to say climb (dykeBlank). Forty iterations.',
+      'Still wrong: three kinds of move at 8% or more at best, not four; near the way the fissures are whole, parallel and square. The dykes\' faces are now blank, with no holds to say climb (dykeBlank). Forty iterations by its first owner, seven by its second.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150, longest: true }], profile: ['table3', { pts: [[0, 0], [0.03, 0.035], [0.16, 0.085], [0.37, 0.7], [1, 1]] }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
@@ -284,14 +287,17 @@
       bluntTops: true, peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, 'vents', null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
-      tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 4.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], // (as every finished world: no pointed tops under a metre across. Not crag, the cliffs to be read: with the Fells' values
+      // the rim's 11 to 13 m cliff could not be got up on seeds 2 and 3)
+      bluntTops: true,
+      tbDeepBy: [0, 4.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       // (the belts as a course in the move: the shore teaches; the first belt the same, longer; the second two runs in a row
       // over a pier; the third a run that ends in a catch; the fourth the long one over the deepest pit that does not kill)
       tbTaperBy: [0, 3.5, 0, 0, 0, 2.5, 0, 3, 0, 3, 0, 3, 0], tbTongueBy: [0, 1.5, 0, 0, 0, 1, 0, 0.75, 0, 1.5, 0, 0.5, 0],
       tbPierBy: [0, 0, 0, 0, 0, 0, 0, [5.5, 2.25], 0, 0, 0, 0, 0], tbLandBy: [0, 0, 0, 0, 0, 2.5, 0, 0, 0, -2, 0, 0, 0], tbGapBy: [0, 8.25, 0, 0, 0, 8.25, 0, 8.25, 0, 8.25, 0, 8.25, 0],
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
-      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [5, 6], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }),
+      tierBands: [{ cliff: [2.8, 3.2], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [5, 6], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }),
         STEP, STEP, STEP, STEP, STEP, STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
     },
   });
@@ -525,15 +531,15 @@
     id: 'warren', name: 'The Warren', seed: 1, guess: 3, blurb: 'Blank cliffs with burrows through them: crawl in, climb inside the rock, crawl on.',
     premise: 'A mountain whose cliffs are blank, and the way up each is through it: a low cave in its foot, a crawl, a pot to stand in and a ledge to catch, another crawl, another ledge, and out on the bench above.',
     notes: [
-      'A mountain whose cliffs are blank, and the way up each one is a burrow through it (a new course, c_burrow, behind W.tunnelOnly): a low cave in the cliff\'s foot, a crawl in to a pot where a body can stand, a ledge a catch above, a crawl back over the first to a pot at the front, and so on up in switchbacks inside one block of the hill, until the last pot opens to the sky on the bench above.',
-      'The way is found on seeds 1, 2 and 3 with crawling forced (no way up without it): 223, 180 and 161 s. Crawling is 33, 29 and 31% of the time (73, 52 and 50 s); the climbs and catches between the crawls 29, 28 and 31% (64, 51 and 49 s). The Fells crawl for about 1%.',
-      'Inside a burrow the way reads crawl, climb, crawl, climb with no walking between: a tall cliff of 11 m takes four crawls and four climbs (seven changes), an ordinary riser two or three of each. Crawling first comes 11 s in.',
-      'Driven with the physics, crouch and W held, through every crawl of the way: 27 of 27, 20 of 20 and 20 of 20. The climbs between were not driven: whether a body pulls over a ledge into a hole 1.25 m high in the real game is not yet known.',
-      'What is wrong: between burrows the benches are ordinary walking (36 to 40% of the time), so it is burrow, walk, burrow. The pots and passages are square-cut and all alike; nothing inside says which way is on but the only hole. Short of 280 s. Other moves are absent: no wall-run, no leap.',
-      'The climbs inside are a catch of 2 to 3 m; the way-finder calls some of them hand-climbs and some jumps to a catch, by what holds the tile happens to cut.',
-      'Made in about forty minutes; four iterations.',
+      'A mountain whose cliffs are blank, and the way up each one is a burrow through it (a course, c_burrow, behind W.tunnelOnly): a low hole at the cliff\'s foot, a crawl in to a pot where a body can stand, a ledge a catch above, a crawl back over the first to the next pot, and so on up in switchbacks inside one block of the hill, until the last pot opens to the sky on the bench above.',
+      'The way is found on seeds 1, 2 and 3 with crawling forced (no way up without it): 234, 175 and 159 s. Crawling is 35, 27 and 28% of the time; the climbs and catches between the crawls 31, 29 and 34%; walking 33 to 40%. Crawling first comes 11 s in. The Fells crawl for about 1%.',
+      'Inside a burrow the way reads crawl, climb, crawl, climb with no walking between: a cliff of 10 m takes five crawls and five climbs, an ordinary riser two or three of each.',
+      'Driven with the physics: every crawl of the way, crouch and W held, 32 of 32, 19 of 19, 19 of 19; and whole burrows, crawls and climbs both (in a pot the body stands, turns to the ledge and jumps with W held), 12 of 12 on each seed. A body does pull over a ledge into a hole 1.25 m high. No ledge is over 2.65 m: a catch from a stand fails above about 2.7.',
+      'The look: mouths of three kinds (a low arch worn wide at the floor, a hole beside a great boulder, a gap between two boulders), passages worn unevenly with low alcoves, pots with a corner left and a side hollowed. It is better than the square doorway it began as, and still plainly cut: flat roofs, right angles, every burrow the same plan.',
+      'Not had: a chimney climbed by the hands is behind W.tunnelChimney and off, because the walls it is cut in often take no holds and a seed is then stranded (seed 3 was). No crawl along a ledge over a drop. Between burrows the benches are plain walking. Short of 280 s; no wall-run, no leap.',
+      'For one zone of another world: tunnelOnly and breaks.tiers both take one yes or no a stretch. About ten iterations.',
     ],
-    W: { tunnelOnly: true, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
+    W: { tunnelOnly: true, tunnelChimney: 0, fields: [null, null, null, null, null], breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5 } },
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

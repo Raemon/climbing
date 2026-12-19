@@ -12,7 +12,7 @@
 const G = require('./gen'), Route = require('./route');
 // (the drain a second: the hands' strain by class, feet on a middling hold, and the pull, less what two hands on get
 // back: set against a driven body, which came up 12 m of the Fells in 25 s with half its stamina)
-const STRAIN = [0.085, 0.048, 0.026], TWO = 1.5, FEET = 0.42, PULL = 0.004, THROW = 0.14, REGEN = 0.027;
+const STRAIN = [0.085, 0.048, 0.026], TWO = 1.5, FEET = 0.42, PULL = 0.004, THROW = 0.14, REGEN = 0.027, STAND = 0.34;
 
 // A body with the game's own physics sent up one cliff of the fastest way (as naive.js's B: forward held, looking up,
 // the lower hand sent up again and again). careful: with both hands on whole-hand holds and its feet on the rock, or
@@ -88,6 +88,19 @@ function cliffs(world, seed) {
     return c;
   };
   const rest = (n) => n < NS || classOf(n) >= 2;
+  // (a rest where the feet stand: rock a hand deep under the hold, a leg's length down: there the breath comes back as on the ground)
+  const stood = new Map();
+  const stands = (n) => {
+    if (n < NS) return true;
+    let v = stood.get(n);
+    if (v === undefined) {
+      v = false;
+      const h = n - NS;
+      for (const L of W.ledgesNear(HPX[h], HPZ[h], 0.4, buf, HY[h] - 1.9, HY[h] - 1.1)) if (!L.box.thin && L.cls === 2 && L.y >= HY[h] - 1.9 && L.y <= HY[h] - 1.1 && Math.hypot((L.alongZ ? L.e : (L.lo + L.hi) / 2) - HPX[h], (L.alongZ ? (L.lo + L.hi) / 2 : L.e) - HPZ[h]) < 0.7) v = true;
+      stood.set(n, v);
+    }
+    return v;
+  };
   // what an edge of the climb takes out of a body
   const drain = (e) => {
     const a = E.from[e], b = E.to[e];
@@ -119,7 +132,7 @@ function cliffs(world, seed) {
           for (let k = 1; k < open.length; k++) if (best.get(open[k]) > best.get(open[q])) q = k;
           const n = open.splice(q, 1)[0], sn = best.get(n);
           if (n < NS && n !== a && Y[n] >= Y[b] - 0.6) return { s: sn, waited: wait.get(n) };
-          const r = stops && rest(n), from = r ? 1 : sn, w = wait.get(n) + (r && n !== a ? (1 - sn) / REGEN : 0);
+          const r = stops && rest(n), from = r ? 1 : sn, w = wait.get(n) + (r && n !== a ? (1 - sn) / (stands(n) ? STAND : REGEN) : 0);
           for (let p = adj[n]; p < adj[n + 1]; p++) {
             const e = order[p], m = E.to[e];
             if (E.kind[e] !== CL || Y[m] < Y[a] - 0.5 || Y[m] > Y[b] + 1.5 || Math.hypot(X[m] - X[a], Z[m] - Z[a]) > 12) continue;

@@ -786,27 +786,41 @@
     }
 
     // W.crag: cliffs that are a climb to be read (null: holds scattered all over, as they were). A face has no pockets.
-    // Its whole-hand holds are its bedding planes: seams a hand deep along the face, one to every crag.rest metres of
-    // height (the first figure at the foot of the mountain, the second at its top), each petering out here and there
-    // along the face (crag.gap of it), so one line up has a rest where the next has none. Between them, edges and
-    // knobs only along cracks: lines up the face about crag.lines apart that wander, each dying out and coming back
-    // as it rises, more of it dead the higher (crag.dead, foot and top); and the edges shallower the higher:
-    // crag.tips and crag.half are the shares that take only the fingertips and only half the pads (foot and top).
-    // Round the start (easy) every face is as at the foot of the mountain.
+    // Its whole-hand holds are its bedding planes: seams a hand deep along the face, one to every crag.rest metres up
+    // from the cliff's foot, and with each a second crag.pair over it, so a body with its hands in the upper has its
+    // feet on the lower and gets its breath back fast; each pair peters out here and there along the face (crag.gap
+    // of it), so one line up has a rest where the next has none. Between them, edges and knobs only along cracks:
+    // lines up the face about crag.lines apart that wander, and others that slant across them, each dying out and
+    // coming back, more of it dead the harder the cliff (crag.dead); and the edges shallower: crag.tips and crag.half
+    // are the shares that take only the fingertips and only half the pads. Each of rest, dead, tips and half is two
+    // figures: for a cliff whose foot is at the foot of the mountain, and for one at its top. How hard a cliff is goes
+    // by how high its foot stands, not by how tall it is; round the start (easy) every cliff is as at the foot.
+    // crag.bare: the stretches (by cliffs below) where no climbing tree stands against a riser (ruins.js).
     cragOn() { return !!this.W.crag; }
-    cragT(x, y, z) { return clamp(y / this.summit.y, 0, 1) * (1 - this.easy(x, z)); }
+    // (the foot of the riser (x, z) is on, and how hard it is, 0 to 1)
+    cragFoot(x, z) {
+      const o = super.heightG(x, z, this._cf || (this._cf = new Float64Array(this._g.length))), U = o[4], f = U - Math.floor(U);
+      this._ct = clamp((1 - f < f ? o[3] - o[5] * f : o[3] - o[5] * f - o[5]) / this.summit.y, 0, 1) * (1 - this.easy(x, z));
+      return 1 - f < f ? o[3] - o[5] * f : o[3] - o[5] * f - o[5];
+    }
     cragRest(x, y, z) {
-      const G = this.W.crag, top = this.summit.y, a = G.rest[0], b = G.rest[1] - a, M = this.M;
-      const yy = Math.max(0, y + 0.6 * M.n2(x / 9 - 4, z / 9 + 2)) * (1 - 0.5 * this.easy(x, z)), I = a + b * yy / top, L = Math.log(I) * top / b;
-      const f = L - Math.floor(L);
-      if (f * I >= 0.25) return false;
-      return M.n2(x / 7 + Math.floor(L) * 5.3, z / 7 - Math.floor(L) * 2.9) > G.gap * 2 - 1;
+      const G = this.W.crag, M = this.M, base = this.cragFoot(x, z), I = lerp(G.rest[0], G.rest[1], this._ct);
+      const L = (y - base + 0.4 * M.n2(x / 9 - 4, z / 9 + 2)) / I + 0.4, k = Math.floor(L), d = (L - k) * I;
+      if (!(d < 0.25 || (d >= G.pair && d < G.pair + 0.25))) return false;
+      return M.n2(x / 7 + k * 5.3, z / 7 - k * 2.9) > G.gap * 2 - 1;
     }
     cragCrack(x, y, z, sc) {
-      const G = this.W.crag, M = this.M, t = this.cragT(x, y, z);
-      const u = sc / G.lines + 0.3 * M.n2(sc / 9 + 3.3, y / 3.5 - 1.7), k = Math.round(u);
-      if (Math.abs(u - k) * G.lines > 0.4) return null;
-      if (M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) < lerp(G.dead[0], G.dead[1], t) * 2 - 1) return null;
+      const G = this.W.crag, M = this.M;
+      this.cragFoot(x, z);
+      const t = this._ct, dead = lerp(G.dead[0], G.dead[1], t) * 2 - 1;
+      // (the cracks that go up, wandering; and the ones that slant across)
+      const u = sc / G.lines + 0.55 * M.n2(sc / 11 + 3.3, y / 2.5 - 1.7), k = Math.round(u);
+      let on = Math.abs(u - k) * G.lines < 0.36 && M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) >= dead;
+      if (!on) {
+        const w = (sc + 0.7 * y) / (G.lines * 1.7) + 0.3 * M.n2(sc / 6 - 8.1, y / 6 + 2.2), q = Math.round(w);
+        on = Math.abs(w - q) * G.lines * 1.7 < 0.25 && M.n2(q * 2.37 - 4.5, sc / 4 + q * 1.9) >= dead + 0.25;
+      }
+      if (!on) return null;
       const o = this._cg || (this._cg = [0, 0]);
       o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t);
       return o;
@@ -974,7 +988,7 @@
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
-    cleft: null, tunnelOnly: false, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    cleft: null, tunnelOnly: false, tunnelChimney: 0, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

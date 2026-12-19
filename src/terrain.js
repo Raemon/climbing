@@ -125,10 +125,11 @@
       // fingertip and of half-pad edges)
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
-      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
+      // (and there fewer, further apart up the crack, so they do not stand in rows)
+      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg ? 0.75 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
-      if ((h & 255) > 215) return null;
+      if ((h & 255) > (cg ? 175 : 215)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
@@ -739,9 +740,16 @@
       // higher of those two. The thin shelf against a wall is left: the wall stands over it.)
       if (this.W && this.W.bluntTops) {
         const q = (v) => Math.floor(v / YL + 1e-6) * YL;
+        // (all of a crossing's ground is left as it was laid, and two metres round it: its fins, shelf, lips and landing)
+        const keep = new Uint8Array(GG);
+        for (const C of this.crossingsIn ? this.crossingsIn(gx0 - 3, gz0 - 3, gx0 + GN * XZ + 3, gz0 + GN * XZ + 3) : []) {
+          const b = C.box, i0 = Math.max(0, Math.floor((b.x0 - 2 - gx0) / XZ)), i1 = Math.min(GN - 1, Math.ceil((b.x1 + 2 - gx0) / XZ)), j0 = Math.max(0, Math.floor((b.z0 - 2 - gz0) / XZ)), j1 = Math.min(GN - 1, Math.ceil((b.z1 + 2 - gz0) / XZ));
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) keep[j * GN + i] = 1;
+        }
         for (let pass = 0; pass < 3; pass++) {
           let cut = 0;
           for (let j = 1 + pass; j < GN - 1 - pass; j++) for (let i = 1 + pass; i < GN - 1 - pass; i++) {
+            if (keep[j * GN + i]) continue;
             const g = j * GN + i, y = q(H[g]), a = q(H[g - 1]), b = q(H[g + 1]), c = q(H[g - GN]), d = q(H[g + GN]);
             if (a > y + YL || b > y + YL || c > y + YL || d > y + YL) continue;
             const sx = a <= y - 1 && b <= y - 1, sz = c <= y - 1 && d <= y - 1;

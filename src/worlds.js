@@ -32,7 +32,7 @@
     // both more obvious: set here, by whoever does that work)
     bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
-    crag: { rest: [1.6, 5], gap: 0.3, lines: 2.2, dead: [0.1, 0.5], tips: [0.05, 0.7], half: [0.35, 0.3] },
+    crag: { rest: [1.3, 5.5], pair: 1.25, gap: 0.3, lines: 2.2, dead: [0.05, 0.5], tips: [0, 0.6], half: [0.2, 0.4], bare: [true, false, false, true, false] },
     // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
     // dark blank dyke, the far landing a tongue of it, a pale vein at its foot. The two-wall crossings come after, their
     // fins of the same dark blank rock. (No cairn on a shelf; a dyke's tail short of the next shelf.)

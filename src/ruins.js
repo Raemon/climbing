@@ -356,6 +356,8 @@
     tree(D, g) {
       const T = this.T, r = D.r;
       if (g.above < 1.1 || g.above > 2.2) return false;
+      // (none in a stretch whose cliffs are to be climbed by the hands: W.crag.bare)
+      if (T.W && T.W.crag && T.W.crag.bare && T.W.crag.bare[T.tierOf(T.bandAt(D.x, D.z))]) return false;
       D.kind = 'climbing tree';
       const x = snap(D.x) + 0.25, z = snap(D.z) + 0.25, y0 = T.height(x, z), top = y0 + g.drop + r.range(0.6, 1.6), tw = r.pick([0.25, 0.3, 0.35]);
       D.extras.push({ x0: x - tw, x1: x + tw, y0: y0 - 1, y1: top, z0: z - tw, z1: z + tw, kind: 'trunk', thin: false });
