@@ -273,7 +273,7 @@ async function main() {
     if (cmd === 'keep') {
       // (the card with the fastest way under it; the legs, one under another; and the numbers)
       const dir = process.env.KEEP_DIR || path.join(G.ROOT, 'docs', 'worlds'); fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, a[0] + '.png'), (way ? stack([parts[0], way], 6) : parts[0]).png()); fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(legs, 6).png());
+      fs.writeFileSync(path.join(dir, a[0] + '.png'), (way ? stack([parts[0], way], 6) : parts[0]).png()); if (process.env.SHEETS) fs.writeFileSync(path.join(dir, a[0] + '-sheet.png'), stack(legs, 6).png());
       fs.writeFileSync(path.join(dir, a[0] + '.json'), JSON.stringify(S.facts, null, 1));
     }
     fs.writeFileSync(path.join(OUT, name + '.json'), JSON.stringify(S.facts, null, 1));
