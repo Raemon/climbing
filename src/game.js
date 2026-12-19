@@ -55,7 +55,9 @@
     let v = null;
     try { v = (JSON.parse(root.localStorage.getItem(VERDICTS)) || {})[id]; } catch (e) { /* none said */ }
     const w = PA.Worlds.get(id);
-    return v && (v.status === 'finished' || v.status === 'draft') ? v.status : w ? w.status : null;
+    // (a world that is gone has no status, whatever was once said of it)
+    if (!w) return null;
+    return v && (v.status === 'finished' || v.status === 'draft') ? v.status : w.status;
   }
   // (what the address asks for: ?world=<id>&seed=<n>&at=<0..1>, a run of that world for trying it, worlds.html)
   function asked() {
@@ -108,6 +110,7 @@
       this.resize();
       if (this.asked) this.newRun(this.asked.seed, undefined, this.asked.world);
       else if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
+      this.syncWorld();
       this.fadeTo = 0;
       this.frame = this.frame.bind(this);
       // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
@@ -295,12 +298,16 @@
       const wbox = $('worlds'), all = $('all-worlds');
       for (const w of PA.Worlds.list) if (statusOf(w.id) === 'finished') { const b = document.createElement('button'); b.dataset.world = w.id; b.textContent = w.name.replace(/^The /, ''); wbox.insertBefore(b, all); }
       if (all) all.addEventListener('click', (e) => e.stopPropagation());
-      const worlds = [...wbox.querySelectorAll('button')], syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === S.world)); };
+      const worlds = [...wbox.querySelectorAll('button')], syncWorld = (this.syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === (this.run ? this.run.world : S.world))); });
+      // (the button lit is the world behind the title: a kept run's, or one the address asked for, may not be the chosen one)
       for (const b of worlds) b.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (S.world === b.dataset.world && !this.asked) return;
-        this.asked = null; S.world = b.dataset.world; syncWorld(); this.save();
+        if (this.run.world === b.dataset.world && S.world === b.dataset.world && !this.asked) return;
+        // (leaving a run the address asked for: the run kept from another day is offered again, not written over)
+        if (this.asked) { this.asked = null; this.saved = loadRun(); this.syncRuns(); }
+        S.world = b.dataset.world; this.save();
         if (this.state === 'title') this.newRun();
+        syncWorld();
       });
       syncWorld();
       // a run left part way up: go on with it, or start afresh
