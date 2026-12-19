@@ -16,10 +16,16 @@ const url = (f) => 'file://' + path.join(ROOT, f);
   ok(await page.evaluate(() => document.getElementById('all-worlds').getAttribute('href') === 'worlds.html' && window.PA.game.run.world === 'fells'), 'a link to all the worlds, and the Fells behind the title');
   if (process.env.SHOTS) await shot('worlds_title');
 
+  // (a run kept from another day, as the page would have left it)
+  const KEPT = await page.evaluate(() => { const r = JSON.stringify({ seed: 5, world: 'fells', gen: window.PA.Worlds.get('fells').gen, n: 1, path: [], t: 0, alt: 0, yaw: 0, pitch: 0, player: { pos: { x: 0, y: 0, z: 0 } } }); window.localStorage.setItem('onsight/run', r); return r; });
   await page.goto(url('index.html') + '?world=haar&seed=3'); await game();
   ok(await page.evaluate(() => { const g = window.PA.game; return g.run.world === 'haar' && g.run.seed === 3 && g.region.kind === 'haar' && g.set.world === 'fells'; }), '?world=haar&seed=3 starts the Haar on seed 3, the chosen world still the Fells');
   await settled();
   ok(await page.evaluate(() => { const g = window.PA.game; return !!(g.region.pool && g.region.pool.live) && !!g.region.tower; }), 'grown by its workers, with its tower');
+
+  ok(await page.evaluate(() => document.getElementById('runs').hidden && document.querySelector('#worlds button[aria-pressed="true"]') === null), 'no kept run is offered there, and no world is lit');
+  await page.click('#worlds button[data-world="fells"]');
+  ok(await page.evaluate((kept) => { const g = window.PA.game; return g.run.world === 'fells' && !g.asked && !document.getElementById('runs').hidden && window.localStorage.getItem('onsight/run') === kept && document.querySelector('#worlds button[aria-pressed="true"]').dataset.world === 'fells'; }, KEPT), 'choosing the Fells there leaves the address\'s run, and offers the kept run again');
 
   await page.goto(url('index.html') + '?world=fells&seed=2&at=0.5'); await game(); await settled();
   await page.evaluate(() => { window.PA.debug.begin(); window.PA.debug.step(30); });
@@ -35,7 +41,7 @@ const url = (f) => 'file://' + path.join(ROOT, f);
   });
   ok(Math.abs(at.frac - 0.5) < 0.03 && at.fromStart > 20 && Math.abs(at.y - at.ground) < 1.5 && at.mode !== 'dead' && at.seed === 2, '&at=0.5 stands the climber half way along the way up, on the ground: ' + JSON.stringify(at));
   if (process.env.SHOTS) await shot('worlds_at');
-  ok(await page.evaluate(() => { window.PA.game.keep(); return window.localStorage.getItem('onsight/run') === null; }), 'a run asked for by the address is not kept');
+  ok(await page.evaluate((kept) => { window.PA.game.keep(); return window.localStorage.getItem('onsight/run') === kept; }, KEPT), 'a run asked for by the address is not kept, and the kept run is as it was');
 
   await page.goto(url('worlds.html'));
   const cards = await page.evaluate(() => [...document.querySelectorAll('.world')].map((c) => c.id + ':' + c.querySelector('.tag').textContent));
@@ -46,12 +52,19 @@ const url = (f) => 'file://' + path.join(ROOT, f);
   ok(await page.evaluate(() => [...document.querySelectorAll('#w-haar a.pill')].map((a) => a.getAttribute('href')).slice(0, 3).join() === 'index.html?world=haar&seed=1,index.html?world=haar&seed=2,index.html?world=haar&seed=3'), 'with links to play seeds 1, 2 and 3');
   if (process.env.SHOTS) await page.screenshot({ path: path.join(ROOT, 'test', 'out', 'worlds_page.png'), fullPage: true });
   await page.click('#o-haar button[data-set="finished"]');
+  await page.click('#o-haar button[data-set="finished"]');
+  ok(await page.evaluate(() => document.querySelector('#o-haar .tag').textContent === 'retired' && window.localStorage.getItem('onsight/worlds') === '{}'), 'the lit button pressed again puts a world back as its record has it');
+  await page.click('#o-haar button[data-set="finished"]');
+  // (a world that is gone, once called finished and chosen: the game must come to the usual one; and no kept run)
+  await page.evaluate(() => { const v = JSON.parse(window.localStorage.getItem('onsight/worlds')); v.gone = { status: 'finished' }; window.localStorage.setItem('onsight/worlds', JSON.stringify(v)); window.localStorage.setItem('onsight/1', JSON.stringify({ set: { world: 'gone' } })); window.localStorage.removeItem('onsight/run'); });
+  await page.goto(url('worlds.html'));
   await page.click('#w-haar button[data-rate="4"]');
   const kept = await page.evaluate(() => JSON.parse(window.localStorage.getItem('onsight/worlds')));
   ok(kept.haar && kept.haar.status === 'finished' && kept.haar.rating === 4 && kept.haar.t, 'finished and 4 are kept: ' + JSON.stringify(kept));
-  ok(await page.evaluate(() => { const j = JSON.parse(document.getElementById('json').value); return j.worlds.some((w) => w.id === 'haar' && w.status === 'finished' && w.was === 'retired') && decodeURIComponent(document.getElementById('issue').href).includes('"rating": 4'); }), 'and are in what is copied, and in the issue');
+  ok(await page.evaluate(() => { const j = JSON.parse(document.getElementById('json').value); return j.worlds.some((w) => w.id === 'haar' && w.status === 'finished' && w.was === 'retired') && decodeURIComponent(document.getElementById('issue').href).includes('"rating":4'); }), 'and are in what is copied, and in the issue');
 
   await page.goto(url('index.html')); await game();
+  ok(await page.evaluate(() => window.PA.game.set.world === 'fells' && window.PA.game.run.world === 'fells'), 'a chosen world that is gone comes to the Fells');
   ok((await offered()).sort().join() === 'fells,haar', 'the title now offers the Haar too: ' + (await offered()));
   await page.click('#worlds button[data-world="haar"]');
   ok(await page.evaluate(() => window.PA.game.run.world === 'haar' && window.PA.game.set.world === 'haar'), 'and choosing it starts it');

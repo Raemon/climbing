@@ -71,6 +71,7 @@ ul.notes li { margin-top: 4px; }
 .orow .way b { font-weight: 400; color: var(--bone); }
 .orow .way .no { color: var(--red); }
 .orow .fails { grid-column: 1 / -1; font-size: 12px; color: var(--red); }
+.orow .fails.none { color: var(--dim); }
 .bar { display: flex; height: 8px; margin-top: 3px; border-radius: 2px; overflow: hidden; background: rgba(236, 229, 214, 0.1); }
 .bar i { display: block; height: 100%; }
 .orow .pill { padding: 5px 10px; font-size: 10px; letter-spacing: 0.18em; }
@@ -119,7 +120,7 @@ ul.notes li { margin-top: 4px; }
   var rgb = function (k) { return 'rgb(' + (COLOUR[k] || [128, 128, 128]).join(',') + ')'; };
   function load() { try { var v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
   var V = load();
-  function keep() { try { localStorage.setItem(KEY, JSON.stringify(V)); } catch (e) { say('This browser would not keep that.'); } }
+  function keep() { try { localStorage.setItem(KEY, JSON.stringify(V)); return true; } catch (e) { say('This browser would not keep that.'); return false; } }
   function say(t) { $('said').textContent = t; }
   function mine(id) { return V[id] || {}; }
   // finished or draft as said here, else as the world's record says
@@ -129,30 +130,36 @@ ul.notes li { margin-top: 4px; }
     if (v === undefined || v === '' || v === null) delete o[k]; else o[k] = v;
     o.t = new Date().toISOString();
     if (!('status' in o) && !('rating' in o) && !('note' in o)) delete V[id];
-    keep();
+    return keep();
   }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
   function href(w, seed, at) { return 'index.html?world=' + encodeURIComponent(w.id) + '&seed=' + seed + (at ? '&at=' + at : ''); }
   // (the seed a world is best seen on, where its record gives one)
   function seedOf(w) { return typeof w.seed === 'number' ? w.seed : 1; }
   function play(w, seed, text, at) { var a = el('a', 'pill', text); a.href = href(w, seed, at); return a; }
-  function time(s) { return Math.floor(s / 60) + ':' + ('0' + Math.round(s % 60)).slice(-2); }
-  // the Finished / Draft switch (said again as its record has it: nothing of yours to keep)
+  function time(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  // the Finished / Draft switch (said again as its record has it, or the lit one pressed again: nothing of yours to
+  // keep, and the world is as its record says)
   function sw(w, into) {
     var s = status(w);
     ['finished', 'draft'].forEach(function (k) {
       var b = el('button', 'pill', k);
       b.setAttribute('aria-pressed', String(s === k)); b.dataset.set = k;
-      b.addEventListener('click', function () { put(w.id, 'status', k === w.status ? undefined : k); draw(); say(w.name + ' is ' + k + '.'); });
+      b.addEventListener('click', function () { var ok = put(w.id, 'status', k === w.status || k === s ? undefined : k); draw(); if (ok) say(w.name + ' is ' + status(w) + '.'); });
       into.appendChild(b);
     });
   }
   // what a board of passes and fails (docs/worlds/board.json) says a world fails, however it is laid out
-  function fails(id) {
+  function board(id) {
     var B = REG.board, e = null;
-    if (!B || typeof B !== 'object') return [];
+    if (!B || typeof B !== 'object') return null;
     var L = Array.isArray(B) ? B : Array.isArray(B.worlds) ? B.worlds : null;
     if (L) e = L.filter(function (x) { return x && x.id === id; })[0]; else e = (B.worlds && B.worlds[id]) || B[id];
+    return e || null;
+  }
+  function passed(id) { var e = board(id); return e && typeof e.passed === 'number' && typeof e.of === 'number' ? 'Passed ' + e.passed + ' of ' + e.of : ''; }
+  function fails(id) {
+    var e = board(id);
     if (!e) return [];
     var name = function (x) { return typeof x === 'string' ? x : x && (x.name || x.id || x.check || x.what) ? String(x.name || x.id || x.check || x.what) + (x.why ? ' (' + x.why + ')' : '') : null; };
     var f = Array.isArray(e) ? e : e.fails || e.failed || e.fail;
@@ -193,8 +200,8 @@ ul.notes li { margin-top: 4px; }
     r.appendChild(y);
     var p = play(w, seedOf(w), 'Play'); p.className += ' prime play'; r.appendChild(p);
     var x = el('div', 'sw'); sw(w, x); r.appendChild(x);
-    var f = fails(w.id);
-    if (f.length) r.appendChild(el('div', 'fails', 'Fails: ' + f.slice(0, 6).join(', ') + (f.length > 6 ? ' and ' + (f.length - 6) + ' more' : '')));
+    var f = fails(w.id), ps = passed(w.id);
+    if (f.length || ps) r.appendChild(el('div', 'fails' + (f.length ? '' : ' none'), (ps ? ps + (f.length ? '. ' : '') : '') + (f.length ? 'Fails: ' + f.slice(0, 6).join(', ') + (f.length > 6 ? ' and ' + (f.length - 6) + ' more' : '') : '')));
     return r;
   }
   function card(w) {
@@ -225,10 +232,12 @@ ul.notes li { margin-top: 4px; }
       if (fp.textContent) c.appendChild(fp);
     }
     var fl = fails(w.id);
-    if (fl.length) c.appendChild(el('p', 'facts', 'Fails: ' + fl.join(', ')));
+    if (fl.length || passed(w.id)) c.appendChild(el('p', 'facts', (passed(w.id) ? passed(w.id) + (fl.length ? '. ' : '') : '') + (fl.length ? 'Fails: ' + fl.join(', ') : '')));
     if (w.pic) {
       var a = el('a', 'pic'), i = el('img');
       i.src = 'worlds/' + w.id + '.png'; i.alt = w.name + ', seen from outside'; i.loading = 'lazy'; i.decoding = 'async';
+      // (its size said, so the page does not move as pictures come)
+      if (Array.isArray(w.pic)) { i.width = w.pic[0]; i.height = w.pic[1]; }
       a.href = i.src; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Open the full picture'; a.appendChild(i); c.appendChild(a);
     }
     var r = el('div', 'row');
@@ -300,7 +309,9 @@ ul.notes li { margin-top: 4px; }
   function sync() {
     var j = verdicts();
     $('json').value = j;
-    $('issue').href = 'https://github.com/Raemon/climbing/issues/new?title=' + encodeURIComponent('World verdicts') + '&body=' + encodeURIComponent('```json\n' + j + '\n```');
+    // (the issue carries only what was said here, a line a world: an address has not room for much)
+    var said = REG.worlds.filter(function (w) { return V[w.id]; }).map(function (w) { var m = mine(w.id), o = { id: w.id, status: status(w) }; if (m.rating) o.rating = m.rating; if (m.note) o.note = m.note.slice(0, 200); return JSON.stringify(o); });
+    $('issue').href = 'https://github.com/Raemon/climbing/issues/new?title=' + encodeURIComponent('World verdicts') + '&body=' + encodeURIComponent('```json\n[' + said.join(',\n') + ']\n```');
   }
   $('copy').addEventListener('click', function () {
     var j = verdicts(), t = $('json');
@@ -308,7 +319,7 @@ ul.notes li { margin-top: 4px; }
     var done = function () { say('Copied.'); }, hand = function () { t.focus(); t.select(); try { if (document.execCommand('copy')) return done(); } catch (e) { /* by hand, then */ } say('Select the text below and copy it.'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(j).then(done, hand); else hand();
   });
-  $('clear').addEventListener('click', function () { if (!window.confirm('Forget every status, rating and note you have given here?')) return; V = {}; keep(); draw(); say('Forgotten.'); });
+  $('clear').addEventListener('click', function () { if (!window.confirm('Forget every status, rating and note you have given here?')) return; V = {}; var ok = keep(); draw(); if (ok) say('Forgotten.'); });
   window.addEventListener('storage', function (e) { if (e.key === KEY) { V = load(); draw(); } });
   draw();
 })();

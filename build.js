@@ -44,15 +44,20 @@ console.log(path.relative(__dirname, out), (html.length / 1024).toFixed(1) + ' K
 // numbers (docs/worlds/<id>.json: the summit, the way's length, and the fastest way up it) and, where there is one, the
 // board of what each world passes and fails (docs/worlds/board.json).
 const pics = path.join(__dirname, 'docs', 'worlds'), wout = path.join(outDir, 'worlds');
-const have = fs.existsSync(pics) ? fs.readdirSync(pics).filter((f) => f.endsWith('.png')) : [];
+// (only those of worlds there are; each world's numbers go beside its pictures, so a later build whose survey fails
+// can fall back on what is published: publish.yml)
+const mineOf = (f) => Worlds.get(f.replace(/(-sheet)?\.(png|json)$/, ''));
+const have = fs.existsSync(pics) ? fs.readdirSync(pics).filter((f) => /\.(png|json)$/.test(f) && mineOf(f)) : [];
+// (a picture's size, from its header, for the page to keep its place before it has come)
+const sizeOf = (f) => { try { const b = fs.readFileSync(path.join(pics, f)); return b.length > 24 && b.toString('latin1', 12, 16) === 'IHDR' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : true; } catch (e) { return true; } };
 if (path.resolve(wout) !== path.resolve(pics)) {
-  if (fs.existsSync(wout)) for (const f of fs.readdirSync(wout)) if (f.endsWith('.png')) fs.unlinkSync(path.join(wout, f));
+  if (fs.existsSync(wout)) for (const f of fs.readdirSync(wout)) if (/\.(png|json)$/.test(f)) fs.unlinkSync(path.join(wout, f));
   if (have.length) fs.mkdirSync(wout, { recursive: true });
   for (const f of have) fs.copyFileSync(path.join(pics, f), path.join(wout, f));
 }
 const json = (f) => { try { return JSON.parse(fs.readFileSync(path.join(pics, f), 'utf8')); } catch (e) { return undefined; } };
 const facts = (id) => { const j = json(id + '.json'); return j && typeof j === 'object' ? { summit: j.summit, length: j.length, way: j.way } : undefined; };
-const reg = { default: Worlds.default, board: json('board.json'), worlds: Worlds.list.map((w) => ({ id: w.id, name: w.name, status: w.status, seed: w.seed, guess: w.guess, notes: w.notes, blurb: w.blurb, premise: w.premise, facts: facts(w.id), pic: have.includes(w.id + '.png'), sheet: have.includes(w.id + '-sheet.png') })) };
+const reg = { default: Worlds.default, board: json('board.json'), worlds: Worlds.list.map((w) => ({ id: w.id, name: w.name, status: w.status, seed: w.seed, guess: w.guess, notes: w.notes, blurb: w.blurb, premise: w.premise, facts: facts(w.id), pic: have.includes(w.id + '.png') && sizeOf(w.id + '.png'), sheet: have.includes(w.id + '-sheet.png') })) };
 const wpage = src('worlds_page.html').replace('/*__WORLDS__*/', () => JSON.stringify(reg).replace(/</g, '\\u003c'));
 fs.writeFileSync(path.join(outDir, 'worlds.html'), wpage);
 console.log(path.relative(__dirname, path.join(outDir, 'worlds.html')), (wpage.length / 1024).toFixed(1) + ' KiB', reg.worlds.length + ' worlds');
