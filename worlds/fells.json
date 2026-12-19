@@ -1,0 +1,48 @@
+{
+ "world": "fells",
+ "seed": 1,
+ "summit": 128.3,
+ "length": 457,
+ "marks": 4,
+ "cliffs": 15,
+ "climbed": 219,
+ "stretches": {
+  "f_skerries": 65,
+  "f_causeway": 63.5,
+  "f_rift": 105.5,
+  "f_slabs": 52.5,
+  "f_blocks": 148,
+  "f_summit": 22.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 211,
+   "deadly": 1
+  },
+  "baitOnLine": 22,
+  "baitNear": 34,
+  "reached": true,
+  "seconds": 211,
+  "metres": 599,
+  "by": {
+   "walk": 68,
+   "wallrun": 4,
+   "step": 6,
+   "catch": 4,
+   "climb": 114,
+   "jump": 8,
+   "kick": 3,
+   "crawl": 3,
+   "vault": 1
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 22,
+  "deadly": 1,
+  "longest": "29 s of climb",
+  "stops": null,
+  "ms": 44791
+ }
+}

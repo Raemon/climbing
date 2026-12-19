@@ -66,6 +66,9 @@ h1 { margin: 0 0 0 -0.04em; font-family: var(--disp); font-weight: 500; font-siz
 #s-title .ms { width: 20px; height: 30px; margin-bottom: 0.6vw; color: var(--dim); }
 #s-title .ms .L { animation: blink 1.6s ease-in-out infinite; }
 #worlds { position: absolute; top: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
+#worlds { align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 70vw; }
+#all-worlds { margin-left: 6px; color: var(--dim); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; text-decoration: none; border-bottom: 1px solid var(--faint); padding-bottom: 2px; }
+#all-worlds:hover, #all-worlds:focus-visible { color: #ffe7bd; border-color: var(--gold); outline: none; }
 #runs { position: absolute; bottom: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
 #runs[hidden] { display: none; }
 #worlds button, #runs button { appearance: none; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(236, 229, 214, 0.3); background: rgba(7, 8, 11, 0.35); color: var(--dim); font-family: var(--sans); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
@@ -151,7 +154,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
     <h1>Onsight</h1>
     <span id="title-era"></span>
     <span id="title-cue"></span>
-    <div id="worlds" role="group" aria-label="World"><button data-world="haar">Haar</button><button data-world="fells">Fells</button></div>
+    <div id="worlds" role="group" aria-label="World"><a id="all-worlds" href="worlds.html">All worlds</a></div>
     <div id="runs" role="group" aria-label="Run" hidden><button class="prime" id="b-continue">Continue</button><button id="b-new">New run</button></div>
   </section>
 
@@ -3502,7 +3505,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     *ledgeG(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0x1ed6e)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const place = T.summit ? T.stretchAt(cx, T.height(cx, cz), cz) : 'cistern';
-      if (!r.chance(LEDGES[place] || 0.4)) return null;
+      // (W.ledgeP: a world's sheet may say how often, for every stretch alike)
+      if (!r.chance((T.W && T.W.ledgeP) || LEDGES[place] || 0.4)) return null;
       let tq = Date.now();
       for (let tries = 0; tries < 40; tries++) {
         if (Date.now() - tq > 8) { yield; tq = Date.now(); }
@@ -16521,6 +16525,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut - 2 * this.T.easy(x, z); }
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return 0;
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
       const sc = x * -nz + z * nx;
       const is = Math.floor(sc / sx), iy = Math.floor(y / sy);
@@ -16533,14 +16538,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
     seam(x, y, z) {
+      if (this.T.blank && this.T.blank(x, z)) return 0;
       if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
       const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
       return u - Math.floor(u) < 0.09 ? 1 : 0;
     }
+    // (T.blank: a world whose faces are blank but for breaks every so often has no hold of any kind between them)
     // insets: slots cut into the face, on a lattice of their own. The edge each leaves is as deep as a fingertip, half
     // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
     inset(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return null;
       const sp = this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
@@ -16556,6 +16564,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // a fingertip edge to shuffle along. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width,
     // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
+      if (this.T.blank && this.T.blank(x, z)) return null;
       const sp = this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
@@ -16601,6 +16610,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.M = new PA.Noise(PA.hashInt(this.seed, 77));
       const r = new PA.RNG(PA.hashInt(this.seed, 5));
       this.dip = [r.range(-0.05, 0.05), r.range(-0.05, 0.05)];
+      // (a world's sheet may lay its beds flatter, W.dip: on a broad island the full dip sets a tier's cliff a long way up or down the hill)
+      if (this.W && this.W.dip != null) { this.dip[0] *= this.W.dip; this.dip[1] *= this.W.dip; }
       this.B0 = new Float64Array(80); this.BH = new Float64Array(80); this.BT = new Float64Array(80);
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
@@ -16646,7 +16657,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // How the cliffs are shaped about (x, z) at height h: SHAPES, blended across the edges of the stretches
     shapeAt(x, h, z) {
-      const o = this._sp, t = h / this.top, S = this.summit, st = this.start, SV = this.shapeV;
+      const o = this._sp, t = h / this.top, S = this.summit, st = this.start, SV = this.shapeV, TIERS = this.shapeTiers || Terrain.TIERS;
       const fl = S && st ? smoothstep(0.12, 0.38, Math.sin(Math.atan2(z - S.z, x - S.x) - st.a)) : 0;
       o.fill(0);
       let prev = 1;
@@ -16966,7 +16977,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     findSummit() {
       let best = -1e9, bx = 0, bz = 0;
-      for (let x = -160; x <= 160; x += 6) for (let z = -160; z <= 160; z += 6) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
+      const half = (this.W && this.W.summitHalf) || 160;
+      for (let x = -half; x <= half; x += 6) for (let z = -half; z <= half; z += 6) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
       const cx = bx, cz = bz;
       for (let x = cx - 6; x <= cx + 6; x += 1) for (let z = cz - 6; z <= cz + 6; z += 1) { const h = this.height(x, z); if (h > best) { best = h; bx = x; bz = z; } }
       this.summit = { x: bx, z: bz, y: best - 1.2 };
@@ -17005,14 +17017,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
       let px = st.x, pz = st.z, py = st.y, side = r.sign();
       for (let n = 0; n < FR.length; n++) {
-        const want = st.y + (S.y - st.y) * FR[n], dx = S.x - px, dz = S.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+        // (W.aim: where a world's way makes for from its nth mark, when not straight for the summit)
+        const aim = this.W && this.W.aim ? this.W.aim(this, n) : S;
+        const want = st.y + (S.y - st.y) * FR[n], dx = aim.x - px, dz = aim.z - pz, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
         side = r.chance(0.7) ? -side : side;
         if (this.markSide) side = this.markSide(px, pz, dx, dz, want, side);
         let best = null, bs = -1e9;
         const found = [];
         // look for the best place near the height wanted; if there is none, settle for less
+        // (markWide: how far to one side of the line to the summit a mark may stand; a world may keep its way straighter)
         for (let k = 0; k < 1000; k++) {
-          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, 45 + 20 * lax) + r.range(-15, 15);
+          const lax = k >= 400 ? 1 : 0, t = r.range(0.05, 0.95), w = side * r.range(0, (this.markWide || 45) + 20 * lax) + r.range(-15, 15);
           const x = px + dx * t - uz * w, z = pz + dz * t + ux * w, g = this.heightG(x, z);
           if (Math.abs(g[0] - want) > 25 + 20 * lax || g[0] < py + 15 || g[5] < this.markDrop || Math.hypot(g[1], g[2]) > 0.6 + 0.4 * lax || this.nearPad(x, z, 16)) continue;
           // room on the bench: the riser above well back, the edge below a few steps off
@@ -17055,6 +17070,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // the way the marks set out, from the shore up through each of them to the summit: [[x, z], ...]
     route() {
       if (!this._route) this._route = [[this.start.x, this.start.z], ...this.marks.map((m) => [m.x, m.z]), [this.summit.x, this.summit.z]];
+      // (W.wayVia: a world whose way is not straight from mark to mark puts the points between)
+      if (!this._viaDone && this.W && this.W.wayVia) this._route = this.W.wayVia(this, this._route);
+      this._viaDone = true;
       return this._route;
     }
     // how far (x, z) is from that way
@@ -17127,7 +17145,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           H0[g] = o[3]; UU[g] = o[4]; DR[g] = o[5]; GU[g] = Math.max(1e-3, o[6]); BB[g] = o[7];
           SL[g] = o[8 + SH.lean]; SR[g] = o[8 + SH.rough]; SJ[g] = o[8 + SH.joint]; SF[g] = o[8 + SH.flute]; SB[g] = o[8 + SH.bump];
           const gl = Math.hypot(o[1], o[2]) || 1; NX[g] = -o[1] / gl; NZ[g] = -o[2] / gl;
-          LD[g] = o[LAID]; BR[g] = o[BARE]; if (this.paintAt) PZ[g] = this.paintAt(x, z, o) + 1;
+          LD[g] = o[LAID]; BR[g] = Math.min(1, o[BARE]); if (this.paintAt) PZ[g] = this.paintAt(x, z, o) + 1;
           if (LD[g] === 1) { CW[g] = 0; CV[g] = 0; HC[g] = H[g] = o[0]; continue; }
           this.crevasse(x, z, o, CW, CV, g);
           if (SLB) this.slab(x, z, o, SLB, g * 7);
@@ -17963,7 +17981,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // (the crossings: one to a cell of a grid XG across at most, none within XS of another nor the ground it squares
   // near another's; fins FD apart, the second tapering over FE; the fissure squared XW out beyond the face of each, far
   // enough that nothing there is a wall to run along straight off the back of a fin)
-  const XG = 18, XS = 12, FD = 3.5, FE = 2, XW = 3.5;
+  const XG = 18, XS = 12, FD = 3.5, FE = 2, XW = 3.5, TONGUE = 2, TONGUE_W = 1.25, WALL_BACK = 9, SHELF = 1.25, DYKE = 2;
   // (the fissures pinch to narrows only NW or more from the way up, so the ones it crosses keep their crossings)
   const NW = 40;
   const snapH = (v) => Math.round(v * 2) / 2, qy = (v) => Math.floor(v / Terrain.YL) * Terrain.YL;
@@ -18002,16 +18020,21 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const wz = 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6);
       const X = x + wx, Z = z + wz, r = Math.sqrt(X * X + Z * Z) + 1e-6;
       const lobe = 1 + 0.24 * N.n2((X / r) * 1.4 + 5.5, (Z / r) * 1.4 - 2.5) + 0.1 * N.n2((X / r) * 3.1 - 9.2, (Z / r) * 3.1 + 4.4);
-      const t = r / (RAD * lobe);
+      // (a world's sheet may give the island another plan (how far out a point is, 0 at the top to 1 at the shore) and
+      // another profile (how high it stands for how far in it is): W.plan, W.profile; the Fells have the cone's)
+      const W = this.W, t = W.plan ? W.plan(this, X, Z, lobe) : r / (W.rad * lobe);
       const ridge = N.ridged2(X / 150 + 3.1, Z / 150 + 8.4, 3);
-      const body = Math.pow(Math.max(0, 1 - t), 1.15);
-      const sx = X - this.sh[0], sz = Z - this.sh[1], sh = 0.3 * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
-      let h = PEAK * (body + sh * Math.min(1, body * 3)) * (0.92 + 0.16 * ridge);
+      const body = W.profile ? W.profile(Math.max(0, 1 - t), this, X, Z) : Math.pow(Math.max(0, 1 - t), 1.15);
+      const sx = X - this.sh[0], sz = Z - this.sh[1], sh = W.shoulder * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
+      // (W.calm [from, to, by]: over the high ground, body from..to and above, the ridges and the small hills are turned down by
+      // that share, so a tableland lies level and its bands run in plain lines)
+      const calm = W.calm ? 1 - W.calm[2] * smoothstep(W.calm[0], W.calm[1], body) : 1;
+      let h = W.peak * (body + sh * Math.min(1, body * 3)) * (calm === 1 ? 0.92 + 0.16 * ridge : 1 + calm * (0.16 * ridge - 0.08));
       // the hills: none on the beach nor on the summit's dome
       // (these bend the bands' lines, so the risers wander; the rolling of the benches themselves is roll's)
-      const e = smoothstep(0.0, 0.1, 1 - t) * (1 - smoothstep(0.55, 0.85, body));
+      const e = smoothstep(0.0, 0.1, 1 - t) * (1 - smoothstep(0.55, 0.85, body)) * calm;
       if (e > 0) h += e * (3.5 * N.n2(x / 105 + 1.3, z / 105 - 7.9) + 1.2 * N.n2(x / 44 + 7.1, z / 44 - 3.3));
-      return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) - 9 * smoothstep(0.88, 1.2, t) + 1.5;
+      return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) * calm - 9 * smoothstep(0.88, 1.2, t) + 1.5;
     }
 
     // The bands, bottom up, each ending in a riser of six to eight metres, taller than the mountain's (too tall to get
@@ -18022,19 +18045,24 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // below that, with a bench between; the others are one long bench under their cliff. (zoneBand: the bands whose
     // risers are those cliffs.)
     bands() {
-      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = Terrain.TIERS.slice(1).map((t) => t[0] * this.top);
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = (this.constructor.TIERS || Terrain.TIERS).slice(1).map((t) => t[0] * this.top);
+      // (W.tierBands: what a tier's bands have of their own, by how many cliffs lie below)
+      const B0 = this.W.bands, TB = this.W.tierBands;
+      let B = TB && TB[0] ? Object.assign({}, B0, TB[0]) : B0;
       this.zoneBand = [];
-      let at = -7.6, k = 0, R = lerp(9.5, 12, rb.range(0, 1)), more = rb.chance(0.5);
+      let at = -7.6, k = 0, R = lerp(B.cliff[0], B.cliff[1], rb.range(0, 1)), more = rb.chance(B.moreP);
       for (let i = 0; i < 80; i++) {
-        const r1 = rb.range(0, 1), r2 = rb.range(0, 1), tall = rb.chance(0.25);
+        const r1 = rb.range(0, 1), r2 = rb.range(0, 1), tall = rb.chance(B.tallP);
         let bh, bt;
         if (i === 0) { bh = 7.6; bt = 0.1; }
         else {
-          bh = tall ? lerp(13, 17, r1) : lerp(9.5, 13, r1);
-          let rise = lerp(6, 8, r2);
+          bh = tall ? lerp(B.tall[0], B.tall[1], r1) : lerp(B.band[0], B.band[1], r1);
+          let rise = lerp(B.riser[0], B.riser[1], r2);
           if (k < edges.length && (!more || at + bh > edges[k] - R / 2 - 3.5)) {
             bh = edges[k] + R / 2 - at; rise = R;
-            this.zoneBand.push(i); k++; R = lerp(9.5, 12, rb.range(0, 1)); more = rb.chance(0.5);
+            this.zoneBand.push(i); k++;
+            if (TB) B = TB[k] ? Object.assign({}, B0, TB[k]) : B0;
+            R = lerp(B.cliff[0], B.cliff[1], rb.range(0, 1)); more = rb.chance(B.moreP);
           }
           bt = 1 - rise / bh;
         }
@@ -18064,7 +18092,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return k;
     }
     // which stretch the rock at (x, z) is painted as: its place in the palette (by its band, as its name and its land are)
-    paintAt(x, z, o) { return PAINT[this.stretchOf(x, o[0], z, o[4])]; }
+    // (a dyke, the wall of a one-wall crossing and the shelf along it, is of a rock of its own where the world's sheet names one)
+    paintAt(x, z, o) { return o[BARE] === DYKE && this.W.dykeRock ? PAINT[this.W.dykeRock] : PAINT[this.stretchOf(x, o[0], z, o[4])]; }
 
     // The climb starts on the beach, below the first cliff: where a bench comes down to the sea under it, the
     // mountain's way (the first ground three metres up) would set the start on the cliff's top. Nor is there a riser
@@ -18073,10 +18102,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const S = this.summit, first = this.zoneBand[0] + 1, g = new Float64Array(this._g.length);
       const at = (x, z) => this.heightG(x, z, g);
       for (let tries = 0; tries < 40; tries++) {
-        const a = r.range(0, Math.PI * 2), dx = Math.cos(a), dz = Math.sin(a);
-        let d = 40;
-        while (d < 600 && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
-        if (d >= 600) continue;
+        const a0 = r.range(0, Math.PI * 2), a = this.W.bearing ? this.W.bearing(this, a0, tries) : a0, dx = Math.cos(a), dz = Math.sin(a);
+        // (W.startFrom: how far out from the summit the shore is looked for from, where nearer water lies between)
+        let d = this.W.startFrom ? this.W.startFrom(this) : 40;
+        const far = this.W.reach || 600;
+        while (d < far && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
+        if (d >= far) continue;
         while (d > 40 && this.height(S.x + dx * d, S.z + dz * d) < 1.8) d -= 0.5;
         const x = S.x + dx * (d - 1.5), z = S.z + dz * (d - 1.5);
         const y = at(x, z)[0], U = g[4], sl = Math.hypot(g[1], g[2]);
@@ -18101,6 +18132,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // The waymarks, as on the mountain, but in the Vents only where no fissure is within three metres (a tree and the
     // camp at its foot fit on a rib), and in the Terraces each on a stack of its own (mesas), at the height of the ground there.
     findMarks(r) {
+      if (this.W.markWide) this.markWide = this.W.markWide;
       // (the Vents' ways over the fissures are laid once the marks are set, and kept clear of them; where fewer than
       // four are found, a few more tries, the most found kept)
       super.findMarks(r);
@@ -18126,6 +18158,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // Below the Glass, each mark stands well inside the fields' side of the mountain (EDGE metres from where it gives
     // way to the Aviary's and the Choir's), so the way up keeps to the Terraces and the Vents and can't skirt them.
     markFits(x, z) {
+      // (W.markOk: where a world's sheet lets a mark stand)
+      if (this.W.markOk && !this.W.markOk(this, x, z)) return false;
       const g = this._mf || (this._mf = new Float64Array(this._g.length)), U = this.heightG(x, z, g)[4];
       if (this.fields && this.tierOf(U) <= 3 && this.fieldSide(x, z) < EDGE) return false;
       if (this.fieldAt(x, z, U) !== 'vents') return true;
@@ -18154,6 +18188,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // how far (x, z) is inside the fields' side (not the far side: Terrain.farSide), in metres
     // from the nearer of the two lines out from the summit where that side ends; less than 0 outside it
     fieldSide(x, z) {
+      if (this.W.whole) return 1e9;
       const S = this.summit, r = Math.hypot(x - S.x, z - S.z), a = Math.atan2(z - S.z, x - S.x) - this.start.a;
       let d = Infinity;
       for (const e of [Math.asin(Terrain.FAR_SIDE), Math.PI - Math.asin(Terrain.FAR_SIDE)]) {
@@ -18162,6 +18197,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
       return this.farSide(x, z) ? -d : d;
     }
+
+    // (W.whole: the island has no far side: each tier's first stretch, and its field, go all the way round)
+    farSide(x, z) { return this.W.whole ? false : super.farSide(x, z); }
 
     // the band coordinate at (x, z) (which the fields leave as it is: so worked out without them)
     bandAt(x, z) { return super.heightG(x, z, this._pg || (this._pg = new Float64Array(this._g.length)))[4]; }
@@ -18173,7 +18211,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     fieldAt(x, z, U) {
       if (!this.fields) return null;
       const k = this.tierOf(U);
-      return (k !== 1 && k !== 2) || this.farSide(x, z) ? null : k === 1 ? 'pillars' : 'vents';
+      const kind = this.W.fields[k];
+      // (W.allRound: this world's fields lie all round the island, not only on the side the climb goes up)
+      return !kind || (!this.W.allRound && this.farSide(x, z)) ? null : kind;
     }
 
     // The ground with the fields laid over it (the Terraces' columns and clefts, the Vents' fissures and fins, laid
@@ -18186,6 +18226,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // for the ground elsewhere, so it is put back)
       const fk = this._fk;
       if (fk === 'vents' && this.fieldsReady) { this.fins(x, z, out); this._fk = fk; }
+      else if (!fk && this.W.breaks && this.W.breaks.bay && this.fieldsReady && this.bay(x, z, out)) return out;
       else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
       return out;
     }
@@ -18209,11 +18250,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         out[LAID] = 1;
       } else {
         // (by the distances measured down and up the bench: the band coordinate alone is no measure of metres)
+        if (this.W.ventsGrid) return this.gridVents(x, z, out);
         const f = U - Math.floor(U);
-        if (f / out[6] < VLIP && (1 - f) / out[6] < VLIP) return out;
-        const d = this.benchAt(x, z, out), u = d[0] - VLIP;
+        const VL = this.W.vlip;
+        if (f / out[6] < VL && (1 - f) / out[6] < VL) return out;
+        const d = this.benchAt(x, z, out), u = d[0] - VL;
         if (u < 0) return out;
-        const w = this.ventWidth(x, z), per = 9 + VRIB, k = Math.floor(u / per), a = u - k * per;
+        const w = this.ventWidth(x, z), per = this.W.dykePer, k = Math.floor(u / per), a = u - k * per;
+        // (W.tbGaps: the fissures are not whole rings but arcs that start and stop, each ring its own; whole within forty-five
+        // metres of the way up, so it is still crossed and not walked round)
+        if (this.W.tbGaps !== null && this.fieldsReady && this.M.n2(x / 55 + k * 13.7 + 3.1, z / 55 - k * 7.3) - (1 - smoothstep(45, 80, this.offRoute(x, z))) > this.W.tbGaps) return out;
         const ux = out[UDIR], uz = out[UDIR + 1], g2 = this._fg || (this._fg = new Float64Array(this._g.length));
         // (the fissure k is cut only where there is room for it and a ledge VFOOT wide past it, before the riser
         // above: judged at its near side, so that where the bench narrows it ends square, all its width at once)
@@ -18239,6 +18285,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           out[1] += ds * ux; out[2] += ds * uz;
         }
       }
+      return out;
+    }
+    // (W.ventsGrid: the fissures laid by plain distance along the way of the grid nearest the climb, not by the bench:
+    // on a level bench the distance up the bench is no measure at all, and the fissures came out broken. Each runs
+    // straight across the climb, wandering a little, whole from side to side of the field, through the risers too.)
+    ventAxis() { if (!this._va) { const dx = this.summit.x - this.start.x, dz = this.summit.z - this.start.z; this._va = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; } return this._va; }
+    ventU(x, z) { const A = this.ventAxis(); return (x - this.start.x) * A[0] + (z - this.start.z) * A[1] + 4 * this.M.n2(x / 70 + 3.3, z / 70 - 1.1); }
+    gridVents(x, z, out) {
+      const A = this.ventAxis(), per = this.W.dykePer, w = this.ventWidth(x, z), u = this.ventU(x, z), a = u - Math.floor(u / per) * per;
+      const g2 = this._fg || (this._fg = new Float64Array(this._g.length));
+      const near = () => super.heightG(x - A[0] * (a + 0.5), z - A[1] * (a + 0.5), g2)[0];
+      if (a < w) { out[0] = near() - VDEEP; out[1] = out[2] = 0; out[LAID] = 1; return out; }
+      const r0 = a - w;
+      if (r0 >= VRAMP) return out;
+      const nr = near(), nf = super.heightG(x - A[0] * r0, z - A[1] * r0, g2)[0], dn = Math.max(0, nf - nr - 1.5), q = r0 / VRAMP;
+      if (dn > 0) { out[0] -= dn * (1 - q * q * (3 - 2 * q)); const ds = (dn * 6 * q * (1 - q)) / VRAMP; out[1] += ds * A[0]; out[2] += ds * A[1]; }
       return out;
     }
     // How far (x, z) is from the lip of the riser below, down the bench, and from the foot of the riser above, up it,
@@ -18308,20 +18370,40 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
       if (qn >= -3 && q < C.qF + 7 && p >= C.pA - XW && p < C.pA + FD + XW) {
         if (q < C.qN) { if (out[0] < C.rim - 2) { out[0] = qy(C.rim); out[1] = out[2] = 0; out[LAID] = 1; } }
-        else if (q < C.qF) { out[0] = C.floor; out[1] = out[2] = 0; out[LAID] = 1; }
-        else {
+        else if (q < C.qF) {
+          // (the ledge along the one wall: a body on it is within reach of the wall, and its end is where the run begins)
+          const on = C.single && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W;
+          out[0] = on ? C.shelf : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
+          // (one wall: the fissure's floor there is bare rock, so it reads as a drop and not as a lawn)
+          if (C.single && (on || !this.W.dykePitTurf)) out[BARE] = on ? DYKE : 1;
+        }
+        else if (C.single) {
+          // (one wall: a landing three metres deep beside it and no more; the far side beyond is as it lies)
+          if (p >= C.pA && p < C.pA + (this.W.dykeLand || TONGUE_W) && q < C.qF + WALL_BACK) { out[0] = Math.max(out[0], C.land); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
+        } else {
           const st = C.land + Math.max(0, Math.ceil((q - C.qF - 2.5) * 2) / 2);
           out[0] = qy(out[0] > st || out[0] < C.land - 2 ? st : out[0]); out[1] = out[2] = 0; out[LAID] = 1;
         }
       }
+      // (one wall: the foot of it bare rock a body wide, from where the wall begins to the ledge's end: the line to run)
+      // (and that line a shelf of the wall's own rock, level, SHELF over the near side: a body on it sees down into the
+      // fissure and across to the landing, and is within reach of the wall)
+      if (C.single && qn >= -WALL_BACK && qn < TONGUE && p >= C.pA && p < C.pA + TONGUE_W) { if (!this.W.dykeShelf || qn >= -6) out[0] = Math.max(out[0], C.shelf); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = DYKE; }
       const y = this.finAt(C, q, p);
-      if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; }
+      if (y > -1e8) { out[0] = Math.max(out[0], y); out[1] = out[2] = 0; out[LAID] = 1; if (C.single) out[BARE] = DYKE; }
       return out;
     }
     // the top of a fin of the crossing C at (q along it, p across it toward the second fin), or -1e9 where none stands
     finAt(C, q, p) {
       const N = this.M, wb = (v, k) => 0.5 + 0.5 * N.n2(v / 1.7 + C.ph, k * 7.3 + C.ph);
       const qn = q - C.qN, qf = q - C.qF;
+      // (a world whose crossings are of one wall, W.crossing 'single': a dyke standing from six metres back on the near
+      // side to three and a half past the far side, its face at pA straight and sheer the whole way, the bench beside it
+      // whole on either side of the fissure: a body running along its foot runs on along it over the fissure)
+      if (C.single) {
+        if (qn >= -WALL_BACK && qf < WALL_BACK && p <= C.pA && p > C.pA - (1.5 + snapH(0.5 * wb(q, 1)))) return qy(C.shelf + 3.75 + 0.5 * wb(q, 2));
+        return -1e9;
+      }
       // the first: its face at pA, standing back from it
       if (qn >= -4 - FE && qn < 4 && p <= C.pA && p > C.pA - (0.75 + snapH(0.75 * wb(q, 1)))) {
         return qy(C.rim + 3.5 + wb(q, 2));
@@ -18343,6 +18425,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       let C = M.get(key);
       if (C !== undefined) return C;
       C = this.crossingRaw(i, j);
+      // (W.tbDykes: the share of the crossings more than forty-five metres off the way that stand: fewer than all, so the dykes are not in rows)
+      if (C && !C.way && this.W.tbDykes < 1 && this.offRoute(C.x, C.z) > 45 && PA.hash01(PA.hashInt(i * 7 + 3, j * 13 - 5), this.seed + 0x7bd) > this.W.tbDykes) C = null;
       if (C) {
         // (those where the way goes over come first)
         const pr = (a, b, O) => (O.way ? 2 ** 32 : 0) + PA.hashInt(PA.hashInt(a + 17, b - 31), this.seed + 0x5e5);
@@ -18350,7 +18434,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         for (let b = -3; b <= 3 && C; b++) for (let a = -3; a <= 3 && C; a++) {
           if (!a && !b) continue;
           const O = this.crossingRaw(i + a, j + b);
-          if (!O || pr(i + a, j + b, O) < pr(i, j, C)) continue;
+          if (!O || pr(i + a, j + b, O) < pr(i, j, C) || (C.line && O.line === C.line)) continue;
           const o = O.core, near = o.x0 < c.x1 + 1 && c.x0 < o.x1 + 1 && o.z0 < c.z1 + 1 && c.z0 < o.z1 + 1;
           if ((near || Math.hypot(O.x - C.x, O.z - C.z) < XS) && this.crossing(i + a, j + b)) C = null;
         }
@@ -18371,6 +18455,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const h = PA.hashInt(PA.hashInt(i - 7703, j + 1201), this.seed + 0x7e7), u = (n) => PA.hash01(h, n);
       for (const P of this.wayOver()) {
         if (Math.floor(P.x / XG) !== i || Math.floor(P.z / XG) !== j) continue;
+        // (W.dykeLine: the dyke of the bench's line first, its face where the others of the bench have theirs)
+        if (P.line) { const C = this.crossingAt(P.x, P.z, P.sg, 0.7); if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; C.line = P.line; return C; } }
         for (const m of [0, 3, -3, 6, -6, 9, -9, 12, -12]) for (const sg of [1, -1]) {
           const C = this.crossingAt(P.x - P.uz * m, P.z + P.ux * m, sg, 0.7);
           if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
@@ -18397,8 +18483,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const inF = this._fk === 'vents' && g[LAID] === 1;
           if (inF && !run) run = [x, z, x, z];
           else if (inF) { run[2] = x; run[3] = z; }
-          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: g[UDIR], uz: g[UDIR + 1] }); run = null; }
+          else if (run) { const cx = (run[0] + run[2]) / 2, cz = (run[1] + run[3]) / 2, GA = this.W.ventsGrid ? this.ventAxis() : null; this.fieldG(cx, cz, g); out.push({ x: cx, z: cz, ux: GA ? GA[0] : g[UDIR], uz: GA ? GA[1] : g[UDIR + 1], n: Math.floor(g[4]) }); run = null; }
         }
+      }
+      // (W.dykeLine: the fissures of one bench are crossed on one line of the grid, so that one dyke stands across the
+      // whole bench: each run of fissures of a bench the way goes over, taken up the same way of the grid, is moved
+      // along its fissure onto the line through the middle one)
+      if (this.W.dykeLine) for (let a = 0, b; a < out.length; a = b) {
+        const ax = (P) => (Math.abs(P.uz) > Math.abs(P.ux) ? 1 : 0), A = out[a], k = ax(A);
+        for (b = a + 1; b < out.length && out[b].n === A.n && ax(out[b]) === k; b++);
+        const M = out[(a + b - 1) >> 1], at = Math.round(k ? M.x : M.z), sg = PA.hash01(this.seed, 0x1d + A.n) < 0.5 ? 1 : -1;
+        for (let q = a; q < b; q++) { const P = out[q]; if (k) P.x = at; else P.z = at; P.sg = sg; P.line = A.n + ':' + k + ':' + at; }
       }
       return out;
     }
@@ -18408,14 +18503,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.fieldG(x, z, g);
       if (this._fk !== 'vents' || g[5] < 4) return null;
       // to the middle of the nearest fissure, up or down the bench
-      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = 9 + VRIB, k = Math.max(0, Math.round((d[0] - VLIP - w / 2) / per));
-      const off = VLIP + k * per + w / 2 - d[0];
+      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = this.W.dykePer, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
+      // (W.ventsGrid: by the grid's measure, along its way)
+      const GA = this.W.ventsGrid ? this.ventAxis() : null, gu = GA ? this.ventU(x, z) : 0;
+      const off = GA ? Math.round((gu - w / 2) / per) * per + w / 2 - gu : VL + k * per + w / 2 - d[0];
       if (Math.abs(off) > per) return why('off');
-      x += g[UDIR] * off; z += g[UDIR + 1] * off;
+      x += (GA ? GA[0] : g[UDIR]) * off; z += (GA ? GA[1] : g[UDIR + 1]) * off;
       this.fieldG(x, z, g);
       if (this._fk !== 'vents' || g[LAID] !== 1) return why('none');
       // along the way of the grid nearest the way up the bench
-      const ux = g[UDIR], uz = g[UDIR + 1], ax = Math.abs(uz) > Math.abs(ux) ? 1 : 0, sa = Math.sign(ax ? uz : ux);
+      const ux = GA ? GA[0] : g[UDIR], uz = GA ? GA[1] : g[UDIR + 1], ax = Math.abs(uz) > Math.abs(ux) ? 1 : 0, sa = Math.sign(ax ? uz : ux);
       if (Math.max(Math.abs(ux), Math.abs(uz)) < (cos || 0.8)) return why('skew');
       x = Math.round(x * 2) / 2; z = Math.round(z * 2) / 2;
       const at = (s, t) => (ax ? [x + t * sg, z + s * sa] : [x + s * sa, z + t * sg]);
@@ -18425,8 +18522,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       for (let s = 0; s > -12 && sN === null; s -= 0.5) if (H(s - 0.25, 0) - H(s + 0.25, 0) > 3) sN = s;
       for (let s = 0; s < 12 && sF === null; s += 0.5) if (H(s + 0.25, 0) - H(s - 0.25, 0) > 3) sF = s;
       if (sN === null || sF === null) return why('walls');
-      const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sF + 0.75, 0);
-      if (W < 7 || W > 12.5) return why('width');
+      // (where the crossing is of one wall, a ledge TONGUE long stands out from the near side along the wall and the far
+      // side is set W.gap from its end, brought in or cut back; the landing is a little under the near side, with no
+      // jump off the wall to lift a body)
+      const single = this.crossKind(g[4]) === 'single', wide = sF - sN;
+      if (wide < (single ? 5.5 : 7) || wide > 12.5) return why('width');
+      if (single) sF = sN + TONGUE + this.W.gap;
+      const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
       if (far - rim > 4.5 || far - rim < -3) return why('rise');
       // and a fin's width either side, the fissure there too, and the ribs either side of it (none where the fissure
       // ends within the way over it), all slid up or down the bench as the fissure runs aslant the grid
@@ -18456,8 +18558,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const qa = (qC + q0) * sa, qb = (qC + q1) * sa, pa = (pC - 1.5 + p0) * sg, pb = (pC - 1.5 + p1) * sg;
         return ax ? { x0: Math.min(pa, pb), x1: Math.max(pa, pb), z0: Math.min(qa, qb), z1: Math.max(qa, qb) } : { x0: Math.min(qa, qb), x1: Math.max(qa, qb), z0: Math.min(pa, pb), z1: Math.max(pa, pb) };
       };
-      const box = rect(sN - 4 - FE, sF + 7), core = rect(sN - 4 - FE, sF + 2.5);
-      const C = { x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, land: qy(Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
+      const box = rect(sN - (single ? WALL_BACK + 0.5 : 4 + FE), sF + (single ? WALL_BACK + 0.5 : 7)), core = rect(sN - 4 - FE, sF + 2.5);
+      const C = { single, x, z, ax, sa, sg, qN: qC + sN, qF: qC + sF, pA: pC - 1.5, W, rim, far, shelf: qy(rim + (this.W.dykeShelf || SHELF)), land: qy(single ? rim + SHELF - 0.75 : Math.min(far, rim + 1)), floor: qy(H((sN + sF) / 2, 0)), box, core };
       // (and no waymark on or by ground it changes)
       const g2 = this._xm || (this._xm = new Float64Array(this._g.length));
       const moves = (px, pz) => { const h = this.fieldG(px, pz, g2)[0]; return Math.abs(this.finOne(C, px, pz, g2)[0] - h) > 0.25; };
@@ -18492,14 +18594,96 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (!this.fieldsReady) return [];
       return this.crossingsIn(x0 - 12, z0 - 12, x1 + 12, z1 + 12).map((C) => {
         const q = C.qN - 3.5, p = C.pA + FD / 2;
-        return { x: C.ax ? p * C.sg : q * C.sa, z: C.ax ? q * C.sa : p * C.sg, y: C.rim + 1, r: 3.5, id: 'walljump' };
+        return { x: C.ax ? p * C.sg : q * C.sa, z: C.ax ? q * C.sa : p * C.sg, y: C.rim + 1, r: 3.5, id: C.single ? 'wallrun' : 'walljump' };
       }).filter((h) => h.x >= x0 && h.x < x1 && h.z >= z0 && h.z < z1);
     }
 
+    // W.breaks: what the cliffs are. null: a climb everywhere (the Fells). Or { every, wide, jit, top, tiers, v, bay }:
+    // the faces are blank (no pocket, seam, slot or knob) but for breaks `wide` across, one to every `every` metres
+    // along the face, the breaks of each riser set half way between those of the riser below (give or take jit): so
+    // the way up is to top out, go along the ledge to the next break, and go on. tiers: which stretches' risers are
+    // so (by how many cliffs lie below; all of them if not given). Within `top` of the summit the faces are held all
+    // over, as they curve too tightly there for a break to be near. v(T, x, z): how far along the faces a point is
+    // (if not given: round the summit).
+    // (how far along its riser's run of breaks (x, z) is: a whole number at the middle of a break; NaN where there are none)
+    breakQ(x, z, n) {
+      const B = this.W.breaks, S = this.summit;
+      if (!B || !S || Math.hypot(x - S.x, z - S.z) < (B.top || 0)) return NaN;
+      if (n === undefined) n = Math.round(this.bandAt(x, z));
+      if (B.tiers && !B.tiers[this.tierOf(n - 0.5)]) return NaN;
+      const v = B.v ? B.v(this, x, z) : Math.atan2(z - S.z, x - S.x) * Math.hypot(x - S.x, z - S.z);
+      return (v + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * (B.jit || 0)) / B.every;
+    }
+    // W.breaks.bay: half way between a riser's breaks and those of the riser below, the ledge at its foot has fallen
+    // away into a bay B.bay metres long, and the riser behind it stands as one flat face along the grid, from RUN
+    // before the bay to RUN beyond it, with the ledge level beside it at both ends: whoever goes from one break to the
+    // next runs the face across. Only where B.v runs along the grid and the riser with it. Laid exactly (LAID 1).
+    // (the bay of riser n nearest (x, z), found once: where its face is, the ledge's height, the face's top; or null)
+    bayOf(x, z, n) {
+      const B = this.W.breaks, v = B.v(this, x, z), ex = B.v(this, x + 1, z) - v, ez = B.v(this, x, z + 1) - v;
+      if (Math.abs(Math.abs(ex) + Math.abs(ez) - 1) > 1e-6 || Math.abs(ex * ez) > 1e-6) return null;
+      const q = this.breakQ(x, z, n);
+      if (q !== q) return null;
+      const k = Math.round((q - 0.25) * 2), vc = v - (q - 0.25 - k / 2) * B.every, key = n * 4096 + k;
+      const M = this._bays || (this._bays = new Map());
+      if (M.has(key)) return M.get(key);
+      // (u: across the faces; the point with v = vc + a and u = u is P(a, u))
+      const u0 = Math.round((x * -ez + z * ex) * 2) / 2, P = (a, u) => [ex * (vc + a) - ez * u, ez * (vc + a) + ex * u];
+      const half = B.bay / 2, RUN = 3.5, g = this._bg || (this._bg = new Float64Array(this._g.length));
+      const U = (a, u) => { const p = P(a, u); return super.heightG(p[0], p[1], g)[4]; }, H = (a, u) => { const p = P(a, u); return super.heightG(p[0], p[1], g)[0]; };
+      // which way is up the face, and where riser n's lip is all along the run: the face is laid where it stands furthest back
+      const up = U(0, u0 + 6) > U(0, u0 - 6) ? 1 : -1;
+      let back = -1e9, front = 1e9;
+      for (let a = -half - RUN; a <= half + RUN; a += 0.5) {
+        let b = -14;
+        while (b <= 14 && U(a, u0 + up * b) < n) b += 0.5;
+        if (b <= -14 || b > 14) return null;
+        back = Math.max(back, b); front = Math.min(front, b);
+      }
+      let S = null;
+      const plane = u0 + up * back;
+      let hb = -1e9, top = 1e9, tmax = -1e9;
+      for (let a = -half - RUN; a <= half + RUN; a += 0.5) {
+        const t = H(a, plane + up * 1);
+        top = Math.min(top, t); tmax = Math.max(tmax, t);
+        if (Math.abs(a) > half) hb = Math.max(hb, H(a, plane - up * (back - front + 1)));
+      }
+      hb = snapH(hb); top = qy(top);
+      const p0 = P(0, plane);
+      // (not where the riser wanders more than a few metres, nor where it is low, nor by a waymark, the start or the top)
+      if (back - front <= 8 && top - hb >= 5 && tmax - top <= 6 && !this.marks.some((m) => Math.hypot(m.x - p0[0], m.z - p0[1]) < 16) && Math.hypot(this.start.x - p0[0], this.start.z - p0[1]) > 30)
+        S = { vc, plane, up, ex, ez, hb, top, floor: hb - 5.5, half, wide: Math.max(2, back - front + 0.5) };
+      M.set(key, S);
+      return S;
+    }
+    bay(x, z, out) {
+      const B = this.W.breaks, n0 = Math.floor(out[4]), RUN = 3.5;
+      for (let n = n0; n <= n0 + 1; n++) {
+        const S = this.bayOf(x, z, n);
+        if (!S) continue;
+        const a = B.v(this, x, z) - S.vc, b = (S.plane - (x * -S.ez + z * S.ex)) * S.up;
+        if (Math.abs(a) > S.half + RUN || b < -2 || b > 14) continue;
+        if (b < 0) out[0] = S.top;
+        else if (Math.abs(a) < S.half) { if (out[0] <= S.floor) continue; out[0] = S.floor; }
+        else if (b < S.wide) out[0] = S.hb;
+        else continue;
+        out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1;
+        return true;
+      }
+      return false;
+    }
+    blank(x, z) {
+      const B = this.W.breaks;
+      if (!B) return false;
+      const q = this.breakQ(x, z);
+      return q === q && Math.abs(q - Math.round(q)) * B.every > B.wide / 2;
+    }
+    // how the fissures of the tier with the band coordinate U are crossed: W.crossing, one kind for all or one a tier
+    crossKind(U) { const c = this.W.crossing; return typeof c === 'string' ? c : c[this.tierOf(U)] || 'double'; }
     // (a fissure's width where it passes (x, z): seven to nine metres, wandering along it; and here and there, off the
     // way up, it pinches in to a narrows two to three metres across, a running jump or a jump to catch the far lip)
     ventWidth(x, z) {
-      const M = this.M, w = 8 + M.n2(x / 37 + 5.1, z / 37 - 2.3), q = M.n2(x / 19 - 8.3, z / 19 + 4.6);
+      const M = this.M, w = this.W.vwide + M.n2(x / 37 + 5.1, z / 37 - 2.3), q = M.n2(x / 19 - 8.3, z / 19 + 4.6);
       if (q <= 0.62 || !this.fieldsReady) return w;
       const k = smoothstep(0.62, 0.72, q) * smoothstep(NW, NW + 10, this.offRoute(x, z));
       return k > 0 ? lerp(w, 2.5 + 0.5 * M.n2(x / 7 + 1.7, z / 7 - 3.1), k) : w;
@@ -18507,7 +18691,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // (no crevasses of the mountain's kind cut through either field)
     crevasse(x, z, o, CW, CV, g) {
-      if (o[LAID]) { CW[g] = 0; CV[g] = 0; return; }
+      // (W.crevasses false: a world whose sheet says so has none at all)
+      if (o[LAID] || this.W.crevasses === false) { CW[g] = 0; CV[g] = 0; return; }
       super.crevasse(x, z, o, CW, CV, g);
     }
 
@@ -18533,10 +18718,27 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const q = (pv - P0) / PW, dS = q < 1 ? (6 * q * (1 - q)) / PW : 0;
         gx = gx0 + S * gx + dS * px * v; gz = gz0 + S * gz + dS * pz * v; v = v0 + S * v;
       }
-      o[0] = w * v; o[1] = w * gx; o[2] = w * gz;
+      const k = this.W.roll;
+      o[0] = w * v * k; o[1] = w * gx * k; o[2] = w * gz * k;
       return o;
     }
   }
+  // What a world's sheet may set (drafts.js): the island's size and form, how tall its bands, risers and cliffs are,
+  // how much the ground rolls, which field the near side of each tier has, and which land each stretch has (land:
+  // FellLand's own where null). The Fells' own values are these.
+  TerrainC.prototype.W = {
+    peak: PEAK, rad: RAD, plan: null, profile: null, shoulder: 0.3, bearing: null, roll: 1, summitHalf: 160,
+    bands: { band: [9.5, 13], tall: [13, 17], tallP: 0.25, riser: [6, 8], cliff: [9.5, 12], moreP: 0.5 },
+    fields: [null, 'pillars', 'vents', null, null], land: null,
+    // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
+    // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, landRoom: null, crevasses: true,
+    // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
+    // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
+    // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
+    // every that many metres up the bench)
+    dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+  };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
   // blank
@@ -18631,7 +18833,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return o;
     }
     // which land (x, z) has (o: heightG there), or undefined
-    kindAt(x, z, o) { return LAND[this.T.stretchOf(x, o[0], z, o[4])]; }
+    kindAt(x, z, o) { return (this.T.W.land || LAND)[this.T.stretchOf(x, o[0], z, o[4])]; }
     // the ground at (x, z) without the land or the fields (but with the boulders, whoever is asking)
     plain(x, z, out) {
       const T = this.T, was = T._inBlk;
@@ -18648,7 +18850,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const r = this.pair;
       if (o[5] <= 2.5) { r[0] = r[1] = Infinity; return r; }
       const f = o[4] - Math.floor(o[4]), gu = Math.max(o[6], 1e-3);
-      r[0] = f / gu - FL; r[1] = (1 - f) / gu - FF;
+      // (W.landRoom [past a lip, before a foot]: a world of narrow benches may leave less)
+      const LR = this.T.W.landRoom;
+      r[0] = f / gu - (LR ? LR[0] : FL); r[1] = (1 - f) / gu - (LR ? LR[1] : FF);
       return r;
     }
     // how far (x, z) is past the room kept round the start, the summit and the waymarks
@@ -18679,8 +18883,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // ------------------------------------------------------------ pieces
     // a patchy amount, 0..1, of something whose patches are about sc metres across (lo, hi: where it starts and is whole)
     patch(x, z, sc, ox, lo, hi) {
-      const N = this.N;
-      return smoothstep(lo, hi, N.n2(x / sc + ox, z / sc - ox * 0.7) + 0.4 * N.n2(x / (sc * 0.31) - ox * 1.3, z / (sc * 0.31) + ox));
+      const N = this.N, v = smoothstep(lo, hi, N.n2(x / sc + ox, z / sc - ox * 0.7) + 0.4 * N.n2(x / (sc * 0.31) - ox * 1.3, z / (sc * 0.31) + ox));
+      // (W.landFull: a world whose land does not come and go, but is everywhere at least this much)
+      return this.T.W.landFull ? Math.max(v, this.T.W.landFull) : v;
     }
     // what make(i, j, u) makes of the cell (i, j) of the grid name (u(n): the cell's n-th draw), kept
     cached(name, i, j, make) {
@@ -19272,6 +19477,472 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   Object.assign(TerrainD, { XZ: Terrain.XZ, YL: Terrain.YL, TILE: Terrain.TILE, TN: Terrain.TN, BOTTOM: Terrain.BOTTOM, TIERS, LIPS, SUMMIT, SECTORS, GEN_VERSION });
   PA.TerrainD = TerrainD;
   PA.GEN_VERSION = GEN_VERSION;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+// worlds.js — the worlds there are to climb, finished and draft. Pure.
+// A world is a record: { id, name, status, make(seed, era, opts) -> its terrain, gen, blurb, ... }. Finished worlds are
+// what the game offers; drafts are offered only where asked for (the worlds page, or ?world= in the address); a retired
+// world is kept to look back at. The drafts themselves are in drafts.js.
+//   status   'finished' | 'draft' | 'retired'
+//   gen      the version of its generator: a run kept from another version is not taken up again
+//   blurb    a sentence on what kind of place it is, for the worlds page
+//   premise  what the world is trying to be, and guess: how good its maker thinks it is, 0 to 10, with why (notes)
+//   eras, plans, tower: what only the Haar has (an era per run, a planner worker, the tower over the summit)
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const list = [], by = new Map();
+  const Worlds = {
+    list, default: 'fells',
+    add(def) {
+      if (!def || !def.id || typeof def.make !== 'function') throw new Error('a world needs an id and a way to make its terrain');
+      if (!['finished', 'draft', 'retired'].includes(def.status)) throw new Error('world ' + def.id + ': status ' + def.status);
+      if (by.has(def.id)) list.splice(list.indexOf(by.get(def.id)), 1);
+      by.set(def.id, def); list.push(def);
+      return def;
+    },
+    get(id) { return by.get(id) || null; },
+    ids() { return list.map((w) => w.id); },
+    make(id, seed, era, opts) { return (by.get(id) || by.get(Worlds.default)).make(seed, era, opts); },
+  };
+  Worlds.add({
+    id: 'fells', name: 'The Fells', status: 'finished', bake: [1013, 30], gen: PA.TerrainC.GEN_VERSION, make: (seed, era, opts) => new PA.TerrainC(seed, era, opts),
+    blurb: 'Wild country laid out for parkour: seven kinds of rock, a cliff between each, a tree on the summit.',
+  });
+  Worlds.add({
+    id: 'haar', name: 'The Haar', status: 'retired', gen: PA.TerrainD.GEN_VERSION, eras: true, plans: true, tower: true, make: (seed, era, opts) => new PA.TerrainD(seed, era, opts),
+    blurb: 'A pier in the fog, a fishing town, and built places up a mountain to a tower. Retired: kept to look back at.',
+  });
+  PA.Worlds = Worlds;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+// drafts.js — the draft worlds: each a sheet of what it is, laid over the Fells' machinery (terrain_c.js W). Pure.
+// A sheet says what kind of mountain the world is (its premise), the island's form and size, how its bands lie, and
+// what each tier's ground is. Nothing in a sheet places a single rock: a fault seen in one world is mended in the
+// machinery, and every world is grown again.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const { clamp, lerp, smoothstep } = PA;
+  const TAU = Math.PI * 2;
+  // the way a world's island lies, drawn once per seed: an angle
+  const axis = (T) => (T._ax !== undefined ? T._ax : (T._ax = PA.hash01(T.seed, 911) * TAU));
+  // (X, Z) along and across that way
+  const along = (T, X, Z) => X * Math.cos(axis(T)) + Z * Math.sin(axis(T)), across = (T, X, Z) => -X * Math.sin(axis(T)) + Z * Math.cos(axis(T));
+
+  // (the Wall's: the nearest way of the grid to that angle, and how far across it a point lies)
+  const square = (T) => Math.round(axis(T) / (TAU / 4)) * (TAU / 4), wallV = (T, X, Z) => -X * Math.sin(square(T)) + Z * Math.cos(square(T));
+  // ------------------------------------------------------------ forms: an island's plan, and where the climb starts
+  const FORMS = {
+    // a long back with the top near one end: the climb starts at the far end and goes the whole length of it
+    spine: (o) => ({
+      plan: (T, X, Z, lobe) => { const u = along(T, X, Z) - o.top, v = across(T, X, Z); return Math.hypot(u < 0 ? u / o.long : u / o.short, v / (o.wide * lerp(1, lobe, 0.6))); },
+      bearing: (T, a0, tries) => axis(T) + Math.PI + (a0 / TAU - 0.5) * (0.16 + 0.012 * tries), summitHalf: o.top + 120, reach: o.top + o.long + 200,
+    }),
+    // one side steep and near, the others long and easy: the climb goes straight up the steep side
+    face: (o) => ({
+      // (the face looks along the grid, and its front is nearly straight: so its cliffs run along the grid for a long
+      // way either side of the climb, and a body can run along them)
+      plan: (T, X, Z, lobe) => { const u = X * Math.cos(square(T)) + Z * Math.sin(square(T)), v = wallV(T, X, Z) / o.wide; return (u > 0 ? Math.pow(Math.pow(u / o.near, 4) + v * v * v * v, 0.25) : Math.hypot(u / o.far, v)) / lobe; },
+      bearing: (T, a0) => square(T) + (a0 / TAU - 0.5) * 0.3,
+    }),
+    // a horseshoe ridge round a drowned hollow, open to the sea: the crest rises all the way round from the low horn,
+    // where the climb starts, to the high horn across the mouth from it (ring: the crest's radius; mouth: half the
+    // mouth's angle; flat: half the width of its level top; inner, outer: how far the ground runs in and out from that; low: the low horn's share of the top)
+    cirque: (o) => {
+      const span = TAU - 2 * o.mouth, chord = 2 * o.ring * Math.sin(o.mouth);
+      // (the plan's warp at a point: terrain_c.js base)
+      const warp = (T, x, z) => { const N = T.N; return [60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7), 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6)]; };
+      // the crest's point f of the way round (0 the low horn, 1 the high one), in the world (the warp undone)
+      const onCrest = (T, f) => {
+        const th = axis(T) + o.mouth + (1 - f) * span, X = o.ring * Math.cos(th), Z = o.ring * Math.sin(th);
+        let x = X, z = Z;
+        for (let i = 0; i < 2; i++) { const w = warp(T, x, z); x = X - w[0]; z = Z - w[1]; }
+        return { x, z };
+      };
+      // and how far round a point of the world is
+      const roundOf = (T, x, z) => { const w = warp(T, x, z); let th = Math.atan2(z + w[1], x + w[0]) - axis(T); th -= TAU * Math.floor(th / TAU); return clamp(1 - (th - o.mouth) / span, 0, 1); };
+      return {
+        plan: (T, X, Z, lobe) => {
+          let th = Math.atan2(Z, X) - axis(T);
+          th -= TAU * Math.floor(th / TAU);
+          const r = Math.hypot(X, Z), f = clamp(1 - (th - o.mouth) / span, 0, 1), w = lerp(o.inner, o.outer, smoothstep(-20, 20, r - o.ring)) * lerp(1, lobe, 0.5);
+          let d = Math.abs(r - o.ring);
+          if (th < o.mouth || th > TAU - o.mouth) { const e = axis(T) + (th < Math.PI ? o.mouth : -o.mouth); d = Math.hypot(X - o.ring * Math.cos(e), Z - o.ring * Math.sin(e)); }
+          // (past the shore the sea floor goes on down, so nothing stands out of the water far from the island)
+          const out = Math.max(0, d - o.flat) / w;
+          return out > 1 ? 1 + (out - 1) * w / 60 : 1 - (o.low + (1 - o.low) * Math.min(1, f / 0.93)) * (1 - out);
+        },
+        // the start: out past the low horn, on the line from the summit over the mouth to it
+        bearing: (T, a0, tries) => { const A = onCrest(T, 0.02), S = T.summit; return Math.atan2(A.z - S.z, A.x - S.x) + (a0 / TAU - 0.5) * (0.06 + 0.02 * tries); },
+        startFrom: (T) => { const A = onCrest(T, 0.02); return Math.hypot(A.x - T.summit.x, A.z - T.summit.z) - 6; }, reach: chord + 320, summitHalf: o.ring + 110,
+        // each waymark is looked for along the crest, not on the line over the water to the summit
+        aim: (T, n) => onCrest(T, Math.min(1, [0.15, 0.31, 0.47, 0.63, 0.79][n] + 0.14)),
+        // and where two marks stand far apart round the rim, the way between them keeps to the crest
+        wayVia: (T, pts) => {
+          const out = [pts[0]];
+          for (let i = 0; i + 1 < pts.length; i++) {
+            const fa = roundOf(T, pts[i][0], pts[i][1]), fb = roundOf(T, pts[i + 1][0], pts[i + 1][1]), n = Math.ceil((fb - fa) / 0.17);
+            for (let k = 1; k < n; k++) { const p = onCrest(T, fa + ((fb - fa) * k) / n); out.push([p.x, p.z]); }
+            out.push(pts[i + 1]);
+          }
+          return out;
+        },
+      };
+    },
+    // a ring of high ground all the way round a hollow, and a cone standing in the middle of it higher than the ring
+    caldera: (o) => ({
+      plan: (T, X, Z, lobe) => {
+        const r = Math.hypot(X, Z), d = r - o.ring * lerp(1, lobe, 0.4);
+        const rim = d < 0 ? Math.max(o.floor, o.rimH * (1 + d / o.inner)) : o.rimH * (1 - d / o.outer);
+        return 1 - Math.max(rim, 1 - r / o.cone, r < o.ring ? o.floor + o.apron * (1 - r / o.ring) : 0);
+      },
+      summitHalf: 100, reach: o.ring + o.outer + 250,
+    }),
+  };
+  // The Fells' lobed outline, but rounder toward the middle (by o.round, shares of o.rad: all lobes outside, none inside), so
+  // what lies in rings on a tableland lies in plain arcs. And the climb starts due north, south, east or west of the top, or
+  // nearly, so the way up runs along the grid and what lies across it (a dyke over a fissure) is met square.
+  FORMS.compass = (o) => ({
+    plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6; return r / (o.rad * lerp(1, lobe, smoothstep(o.round[0], o.round[1], r / o.rad))); },
+    bearing: (T, a0, tries) => Math.round(a0 / (TAU / 4)) * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries), reach: o.reach || 600,
+  });
+  // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
+  const PROFILES = {
+    // steep sides, then a broad top that rises gently to the summit
+    table: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5)),
+    // easy low ground steepening all the way to a sharp top
+    horn: (o) => (b) => Math.pow(b, o.p),
+    // sea cliffs to a rim (their upper part the steeper), then a top that rises evenly, by the same little all the way in
+    table2: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, o.p || 1) : o.lift + (1 - o.lift) * ((b - o.rim) / (1 - o.rim))),
+    // a few great steps: each a broad terrace rising a little, then a wall; the last a low dome
+    steps: (o) => (b) => { const q = Math.min(b, 0.9999) * o.n, k = Math.floor(q), f = q - k; return (k + (k === o.n - 1 ? o.dome * f : o.rise * f + (1 - o.rise) * smoothstep(o.wall, 1, f))) / (o.n - 1 + o.dome); },
+    // a tableland with one gorge cut into it from the shore to a headwall under the top: its floor rises from the sea to
+    // o.head (a share of the top) over o.len, o.w wide at the bottom, the walls standing back o.lean more at the brink
+    gorge: (o) => (b, T, X, Z) => {
+      // (the gorge lies along the grid, one of four ways, so that walls across it can be run along)
+      if (T._ax === undefined) T._ax = Math.floor(PA.hash01(T.seed, 911) * 4) * (Math.PI / 2);
+      const u = along(T, X, Z), a = across(T, X, Z), v = Math.abs(a - (o.wind || 0) * Math.sin(u / o.wave)), q = (u - o.at) / o.len;
+      // (the tableland, with a knoll over the gorge's head for its top; the gorge opening to a cove at its mouth)
+      const tab = (b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5) * 0.55) + 0.45 * (1 - o.lift) * Math.exp(-((u - o.at + 60) * (u - o.at + 60) + a * a) / 5000) * smoothstep(o.rim, o.rim * 2, b);
+      const w = o.w + o.flare * smoothstep(0.7, 1, q), g = (1 - smoothstep(w, w + o.lean, v)) * smoothstep(o.at - 14, o.at + 6, u), floor = Math.min(tab, o.head * clamp(1 - q, 0, 1));
+      return lerp(tab, floor, g);
+    },
+  };
+
+  // ------------------------------------------------------------ a sheet made into a world
+  function draft(s) {
+    const base = PA.TerrainC.prototype.W, C = class extends PA.TerrainC {};
+    const form = s.form ? FORMS[s.form[0]](s.form[1] || {}) : {}, profile = s.profile ? { profile: PROFILES[s.profile[0]](s.profile[1] || {}) } : {};
+    C.prototype.W = Object.assign({}, base, form, profile, s.W, { bands: Object.assign({}, base.bands, s.W && s.W.bands) });
+    if (s.tiers) { C.TIERS = s.tiers; C.prototype.shapeTiers = s.tiers; }
+    if (s.farHalf) C.prototype.farHalf = s.farHalf;
+    C.GEN_VERSION = 'draft-' + s.id + '-' + (s.gen || 1);
+    return PA.Worlds.add({ id: s.id, name: s.name, status: s.status || 'draft', gen: C.GEN_VERSION, make: (seed, era, opts) => new C(seed, era, opts), blurb: s.blurb || s.premise, premise: s.blurb ? s.premise : undefined, seed: s.seed, guess: s.guess, notes: s.notes, sheet: s });
+  }
+
+  // The stretches a tier may be: cistern (slate ribs on the shore), galleries (basalt), aviary (gritstone tors), foundry
+  // (lava), choir (limestone pavement), glass (granite slabs), crown (blockfield). Each tier: [how high it starts, as a
+  // share of the summit, the stretch on the side the climb goes up, the stretch on the far side]. fields: what the near
+  // side of each tier has in place of its land: 'pillars' (columns to leap between), 'vents' (fissures to cross), null.
+  const LOW = { riser: [2.6, 3.9], band: [5.5, 8], tall: [8, 10] };
+  // (a tier of a tableland: one broad bench, left by a step that is a catch or a kick)
+  // (a tier of steps each a kick off the wall or a catch, its own cliff short)
+  const KICKS = { riser: [3.2, 3.9], band: [6, 8], tall: [8, 10], cliff: [6, 7], moreP: 1 };
+  const STEP = { cliff: [4, 4.4], moreP: 0 };
+
+  // ---------------------------------------------------------------- dykes
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  draft({
+    id: 'dykes', name: 'The Dykes', gen: 3,
+    guess: 4, seed: 3, blurb: 'A broad limestone hillside cut by fissures, a black dyke standing across each bench: run its shelf and keep running.',
+    notes: [
+      'Sea cliffs, then a broad hillside of pale limestone cut by fissures that run straight across the climb, with a black dyke standing across each where the way goes; then columns, slabs and a blockfield to the top.',
+      'A crossing: a level shelf of dark rock along the dyke, a 7.5 m gap with turf far below, and a broad block of the same rock beyond and lower. The fissures are now laid by the grid (ventsGrid), since on level benches the old measure broke them into hops.',
+      'The move a body will try, driven with the physics: off the shelf with W held, a jump pressed anywhere from 2 m early to the edge, straight or 10 or 20 degrees either way, gets over 16 of 16 (seeds 1 and 3); running on with no jump at all 16 of 16; a jump out on the turf away from the dyke 0 of 16; with W let go at the jump none (measured before the last change: 0 of 24). No fall kills (deepest 7.8 m).',
+      'Cold readers shown only the eye frames still do not name the wall-run first: the last three all said run forward and climb the steps beyond, two with the wall-run second. They see the drop now; the small holds on the dyke still read as a climb. Running forward is what gets over.',
+      'The fastest way: 239, 218, 225 s on seeds 1 to 3, short of 280; climbing 38, 46, 36%; wall-running 5, 5, 9% (it was 2 to 4%). By the board the wall-run costs 33 s to avoid on seed 3; on seeds 1 and 2 it is not forced.',
+      'Still wrong: no crossing is yet certain on every fissure of the way; a body a stride out from the wall on the shelf does not take the run; the shelf is a block got onto by a catch; the pit beside a crossing is squared; a fissure can be walked round where it meets a riser.',
+      'Thirteen iterations.',
+    ],
+    premise: 'Pale limestone crossed by black dykes. Where a gully cuts the hill a dyke still stands across it: run its shelf, and keep running.',
+    tiers: [[0, 'cistern'], [0.13, 'choir', 'aviary'], [0.47, 'galleries', 'foundry'], [0.62, 'glass'], [0.8, 'crown']],
+    // (sea cliffs, then a broad hillside of limestone rising gently inland: the dyke country; then the hill proper.
+    // The climb starts along a way of the grid, since the dykes stand along it.)
+    W: {
+      peak: 150, rad: 540, shoulder: 0, crossing: 'single', gap: 7.5, dykeLand: 2.75, dykePitTurf: true, dykeShelf: 1.75, dykePer: 24, vwide: 10, vlip: 10, fields: [null, 'vents', 'pillars', null, null], dykeRock: 'galleries', dykeLine: true, ventsGrid: true,
+      profile: (b) => (b < 0.07 ? 0.13 * Math.pow(b / 0.07, 0.9) : b < 0.5 ? 0.13 + 0.33 * ((b - 0.07) / 0.43) : 0.46 + 0.54 * Math.pow((b - 0.5) / 0.5, 1.15)),
+      bearing: (T, a0, tries) => Math.round(a0 / (Math.PI / 2)) * (Math.PI / 2) + (PA.hash01(T.seed, 77 + tries) - 0.5) * (0.2 + 0.05 * tries),
+    }, farHalf: 680,
+  });
+  }
+  // ---------------------------------------------------------------- stair
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  // (most benches a few strides deep and nearly level; now and then a broad one, with room for its land; the steps of
+  // each stretch are of one kind: CATCH a lip caught from a jump, KICK one reached by a kick off the wall)
+  // (a riser stands a quarter to half a metre lower than asked once its lip is rounded)
+  const CATCH = { riser: [2.3, 3], band: [3.1, 3.7] }, KICK = { riser: [3.95, 4.15], band: [4.2, 4.8] };
+  draft({
+    id: 'stair', name: "The Giant's Stair", gen: 3,
+    premise: 'A mountain of low steps: each one a catch or a kick off the wall, not a climb. The four cliffs between its stretches are the only long pulls.',
+    blurb: 'Fifty low steps to the top: catch, run, kick, catch.', guess: 5, seed: 1,
+    notes: [
+      "A tall stepped moor: about sixty risers of 2 to 4 m on level benches a few strides deep, and four cliffs of about 8 m between the stretches, the only long pulls.",
+      "Seeds 1 to 3: 243, 236 and 226 s. Climbing 20, 31, 15%; jumps to a lip 13, 12, 23%; kicks 7, 14, 16%; catches 8, 9, 6%; walking 44, 29, 36%. No deadly miss on any seed. Before: 57% climbing, no kicks.",
+      "The benches now carry land (columns, limestone pavement, blocks at the top) because this world lets it come nearer the risers; but many benches, most of all on the slabs, are still bare grass and a plain run.",
+      "The mix swings from seed to seed: no seed has all four of climb, jump, kick and catch at 8%, each misses one by a point or two. It is 230 to 245 s, not 280.",
+      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. Two cold reads failed. Fresh readers shown frames six metres before a move (seed 2): with catches, kicks and 8 m cliffs, no kick wall was read as a kick (0 of 4), catches 2 of 4, cliffs 2 of 4. A second try with catch-high steps only, sloping grass benches and 9 m cliffs was worse (catches 2 of 9, cliffs 5 of 9) and was put back. Readers say nothing gives scale and the top edge is not seen; the steps behind a wall stack into one tall face.",
+      "Wrong: bait on the line (11, 3 and 6 places), mostly gaps among the columns and blocks; courses still cut squared pits into it here and there; nothing asks for a wall run.",
+      "Twelve iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
+    ],
+    tiers: [[0, 'cistern'], [0.12, 'galleries', 'aviary'], [0.3, 'choir', 'foundry'], [0.52, 'glass'], [0.74, 'crown']],
+    W: { peak: 232, rad: 520, fields: [null, 'pillars', null, null, null], landRoom: [1.5, 2.25], crevasses: false, bands: { band: [4.1, 4.7], tall: [7, 10], tallP: 0.1, riser: [2.6, 4.05], cliff: [7.5, 8.5], moreP: 1 }, tierBands: [CATCH, CATCH, KICK, CATCH, KICK] }, farHalf: 720,
+  });
+  }
+  // ---------------------------------------------------------------- spine
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  // a stretch of low steps left by a cliff low enough to kick up (KICK) or to catch and pull over (CATCH), not a climb
+  // a stretch that is a run of low steps all the way up, each a catch and pull over (CATCH) or a kick off the wall (KICK), its cliff no taller
+  const CATCH = { band: [3.4, 4.6], tall: [5, 6], riser: [2.5, 3.1], cliff: [2.6, 3.1], moreP: 1 }, KICK = { band: [4.4, 5.6], tall: [6, 7], riser: [3.4, 3.9], cliff: [3.4, 3.9], moreP: 1 };
+  draft({
+    id: 'spine', name: 'The Spine', gen: 2,
+    premise: 'A long narrow whaleback with the summit at its far end. The climb runs the whole length of the crest through seven rocks, each bench its own, with the flanks falling to the sea either side.',
+    guess: 4, seed: 1,
+    notes: [
+      'A ridge about 135 m across and 500 to 650 m long, 240 m high, climbed end to end: tors, basalt columns, limestone pavement, the rift, slabs, the blockfield.',
+      'Its own move is the kick: the tors, the pavement and the slabs are each a run of low scarps across the crest, every one a kick off the wall; from the eye they read as natural steps of rock, not a stair.',
+      'The mix over seeds 1 to 3: climbing 38%, kicking 11%, jumping 6%, walking 40%; 17 apart from the Fells and 15 from the Cirque. The way takes 199 to 264 s.',
+      'The board: summit reached, no spell over 30 s, kicks 9 to 12 times with a safe first miss; fails on length (1.0 to 1.4 times the Fells), on four kinds at 8% (two at best), on bait (4 to 15 on the line), and seed 1 is 48% climbing.',
+      'Still wrong: a kick is not forced (6 to 8 s to avoid); no wall run on the way; seed 3 has a deadly jump on the shore 2% in.',
+      'Twelve iterations; eye-level frames read on seed 3 for the first two legs only.',
+    ],
+    form: ['spine', { top: 230, long: 680, short: 150, wide: 135 }], farHalf: 900,
+    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.27, 'galleries'], [0.4, 'choir'], [0.61, 'foundry'], [0.72, 'glass'], [0.89, 'crown']],
+    W: { peak: 240, shoulder: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'pillars', null, 'vents', null, null], dykeRock: 'galleries', tierBands: [null, KICK, { cliff: [7, 8], tallP: 0 }, KICK, { tallP: 0 }, KICK, null] },
+  });
+  }
+  // ---------------------------------------------------------------- wall
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  draft({
+    id: 'wall', name: 'The Wall', gen: 3, guess: 4, seed: 1,
+    blurb: 'A great face of blank cliffs and ledges: link the breaks.',
+    premise: 'One side of the mountain is a great face, cliff on cliff with ledges between. The cliffs are blank but for a break here and there: top out, read the cliff above, and go along the ledge to the next break.',
+    notes: [
+      'A straight-fronted face that looks along the grid: about a dozen cliffs, each with no hold on it but in breaks 6 m wide every 56 m, the breaks of each cliff set half way between those of the one below, so the way zigzags from ledge to ledge.',
+      'What works: the breaks show from a ledge as patches of pocketed rock on a smooth cliff, the way is about 400 m where it was 380 m going straight up, and the cliffs of the first two stretches are under a killing fall (but the board still finds a deadly jump or vault in the first third on every seed).',
+      'What is wrong: it is still 62 to 73% hand-climbing and the fastest way is 200 to 212 s, not 280: a climb is slow and a run along a ledge is quick, so the ledges are a small share of the time.',
+      'The ledges do too little. Broken ledges to wall-run are on every site that will take one, but only one or two fall on the way (seed 1 has two, none forced: 8 s to go round); nothing narrows, leans out or makes a body crouch.',
+      'It looks uneven: some ledges are three metres wide and bare, and here and there a bench is a moor sixty metres deep that is a walk and not a wall; a broken ledge is a square notch.',
+      'Tried and set aside: broken ledges placed half way between breaks (the ledge machinery fits about 9 in 60 sites, and a ledge can be left by either end, so the way dodges them); bays cut in the ground itself (branch claude/wall-bays: they look quarried, squared pits in rows).',
+      'Not done: breaks of other kinds (a stair of blocks, a corner to kick up), a place to crouch, a hand-traverse. The ledges want to be fewer and further apart before anything cut in them will look like the mountain did it. Thirteen iterations, seeds 1 to 3 each time.',
+    ],
+    tiers: [[0, 'cistern'], [0.13, 'aviary'], [0.33, 'choir'], [0.55, 'glass'], [0.76, 'crown']],
+    form: ['face', { near: 135, far: 430, wide: 300 }], W: { peak: 170, ledgeP: 1, tierBands: [{ cliff: [8, 9.2] }, { cliff: [8, 9.2] }, null, null, null], shoulder: 0, fields: [null, null, null, null, null], bands: { band: [8, 10.5], tall: [10.5, 13], riser: [6, 8.5] }, breaks: { every: 56, wide: 6, jit: 8, top: 50, bay: 6.5, v: wallV } },
+  });
+  }
+  // ---------------------------------------------------------------- table
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  draft({
+    id: 'table', name: 'The Table', gen: 4, seed: 3, guess: 6,
+    blurb: 'A mesa: sea cliffs all round, then a level limestone table to run, its fissures crossed along black dykes, and a tor in the middle.',
+    premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
+    notes: [
+      'A mesa in two acts: 150 m of sea cliff in five tiers, then 500 m of nearly level limestone in broad steps to a small tor.',
+      'The table works best: four belts of fissures, each crossed along black dykes met square, with pavement, blockfield and a kick-high step between; twelve to sixteen wall-runs, forced on seeds 2 and 3 and 54 s to avoid on seed 1, a miss falling six or seven metres.',
+      'Off the way the fissures are now arcs that start and stop and only a fifth of the dykes stand, so from above it reads more as limestone country; within 45 m of the way they are still whole, evenly spaced and square.',
+      'The first two tiers of the wall are catch-high steps on broader ledges, with one cliff each, and the rim cliff is the long pull; no deadly miss before 44% of the way on seeds 1 to 3.',
+      'By the board, seeds 1 to 3: 268, 279 and 296 s, climbing 38, 36 and 32%; seed 3 passes 8 marks of 10, seeds 1 and 2 are short of half as long again as the Fells (1.27x and 1.41x).',
+      'Still failing on every seed: one to three kinds of move at 8% or more, not four (kicks, jumps and catches sit at 3 to 8%), and 26 to 29 baits on the line, nearly all the fissures themselves with the dyke beside them.',
+      'Nineteen iterations; not done: a cold read of the crossing by fresh readers, an early wall-run on the wall, dykes of differing length. Sheet options added, each off by default: calm, markWide, allRound, landFull, tbGaps, tbDykes.',
+    ],
+    form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150 }], profile: ['table2', { rim: 0.24, lift: 0.7 }], farHalf: 920,
+    // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
+    // blockfield, fissures, pavement, fissures, blockfield, fissures, the tor)
+    tiers: [[0, 'cistern'], [0.075, 'galleries', 'aviary'], [0.225, 'foundry', 'aviary'], [0.37, 'glass', 'aviary'], [0.53, 'choir', 'aviary'],
+      [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
+    W: {
+      peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
+      fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
+      // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
+      // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
+      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [6, 7], moreP: 1 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [7.5, 8.5], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
+        STEP, STEP, STEP, STEP, STEP, STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
+    },
+  });
+  }
+  // ---------------------------------------------------------------- horn
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  const CATCH = { riser: [2.6, 3.3] }, KICK = { riser: [3.8, 4.05] };
+  draft({
+    id: 'horn', name: 'The Horn', gen: 3,
+    premise: 'Low open country of easy steps that steepens all the way to a sharp peak: a walk in, a scramble, then the real climbing.',
+    profile: ['horn', { p: 1.9 }], farHalf: 680, guess: 4, seed: 1,
+    blurb: 'Open low country steepening to a sharp peak.',
+    notes: [
+      'Flat low country rising to a sharp peak about 220 m up: low catches on the shore and among the fissures, kicks among the columns and on the slabs, then risers of 7 to 9 m on the Blockfield.',
+      'The summit is reached on seeds 1 to 3 (258, 203 and 259 s). It was not reached because the fissures lay on the steep middle tier, and the way stopped among them; they are moved down to the gentle second tier. What in the machinery blocks the way there was not found.',
+      'Climbing is 35, 45 and 39%, walking 30 to 33%. Seed 1 has jumps 13% and kicks 12%; seed 3 kicks 16%; seed 2 only jumps 10%. Catches are 3 to 5% everywhere, so no seed has four kinds of move at 8%.',
+      'The outline is the best thing about it: from the start the peak stands clear over open ground.',
+      'Wrong: the walk in is 100 m of nothing; the fissures are crossed once at most, so wall-running is not taught; the mix changes a lot from seed to seed.',
+      'Wrong: the top is three or four long pulls with benches between, not a face. Every seed is short of 280 s.',
+      'Seven iterations, sheet only. The pictures of its upper legs were not read closely.',
+    ],
+    tiers: [[0, 'cistern'], [0.1, 'foundry', 'choir'], [0.26, 'galleries', 'aviary'], [0.5, 'glass'], [0.74, 'crown']],
+    W: {
+      peak: 215, rad: 460, shoulder: 0, fields: [null, 'vents', 'pillars', null, null],
+      tierBands: [
+        { band: [3.4, 4], tall: [6, 9], tallP: 0.1, riser: CATCH.riser, cliff: [4.5, 5.5], moreP: 1 },
+        { band: [3.4, 4], tall: [7, 10], tallP: 0.1, riser: CATCH.riser, cliff: [6, 7], moreP: 1 },
+        { band: [4.1, 4.8], tall: [7, 9], tallP: 0.1, riser: KICK.riser, cliff: [8, 9.5], moreP: 1 },
+        { band: [4.1, 4.8], tall: [7, 9], tallP: 0.1, riser: KICK.riser, cliff: [8, 9.5], moreP: 1 },
+        { band: [10, 13], tall: [13, 16], riser: [7, 9] },
+      ],
+    },
+  });
+  }
+  // ---------------------------------------------------------------- cirque
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  const CATCH = { band: [3.4, 4.6], tall: [5, 6], riser: [2.5, 3.1], cliff: [2.6, 3.1], moreP: 1 }, KICK = { band: [4.4, 5.6], tall: [6, 7], riser: [3.4, 3.9], cliff: [3.4, 3.9], moreP: 1 };
+  draft({
+    id: 'cirque', name: 'The Cirque', gen: 2,
+    premise: 'A horseshoe ridge round a drowned hollow. You start on the low horn; the summit is the high horn, across the water: the only way is the long way round the rim.',
+    guess: 5, seed: 2,
+    notes: [
+      'A horseshoe island round a bay: the crest rises all the way round from the low horn to the high one, about 600 m and 250 m up, the bay on one hand and the open sea on the other.',
+      'Every seed from 1 to 5 starts on the low horn and goes round the rim; the horseshoe is plain from above and the summit is in sight over the water from the start.',
+      'Its own moves are the leap and the catch: two causeways of columns lie across the whole crest, and the tors, pavement, slabs and blockfield between are runs of catch-high steps.',
+      'The mix over seeds 1 to 3: climbing 25%, jumping 17%, catching 7%, walking 47%; 31 apart from the Fells. The way takes 208 to 240 s.',
+      'The board: summit reached, no kind over 45%, no spell over 30 s, leaps 21 to 26 times with a safe first miss, no deadly miss; fails on length (1.0 to 1.2 times the Fells), on four kinds at 8% (two), on bait (5 to 10 on the line).',
+      'Still wrong: nearly half the fastest way is walking; a leap costs only 6 to 10 s to avoid; no wall run; the high horn is a very steep cone whose inner wall may look made.',
+      'Thirteen iterations; the catch-high steps have not been read from the eye on this world.',
+    ],
+    form: ['cirque', { ring: 140, mouth: 0.9, inner: 60, outer: 95, flat: 14, low: 0.1 }], farHalf: 560,
+    tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.24, 'galleries'], [0.4, 'choir'], [0.56, 'galleries'], [0.7, 'glass'], [0.84, 'crown']],
+    W: { peak: 240, shoulder: 0, fields: [null, null, 'pillars', null, 'pillars', null, null], tierBands: [null, CATCH, { cliff: [7, 8], riser: [2.5, 3.1] }, CATCH, { cliff: [7, 8], riser: [2.5, 3.1] }, CATCH, CATCH] },
+  });
+  }
+  // ---------------------------------------------------------------- caldera
+  {
+  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
+  const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // (a tier of fissures: its risers tall enough that a fissure's crossing is laid, terrain_c.js crossingAt)
+  const STEP_RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
+  draft({
+    id: 'caldera', name: 'The Caldera', seed: 2, guess: 5, blurb: 'Over the rim, down into the crater, up the cone.',
+    premise: 'A ring of high ground all the way round a sunken floor, and a cone standing in the middle of it. Up the outside, down into the crater, over its ring fissures by their dykes, and up the cone.',
+    notes: [
+      'From the shore it is a long low wall with a peak behind it; from the rim the cone stands across a floor of fissures, so the way on is plain.',
+      'The only draft whose way goes down: about 30 m off the rim, by drops and one cliff short enough to survive.',
+      'Seeds 1, 2 and 3 reach the top in 260, 275 and 241 s (the Fells: about 185): close to half as long again, not quite there.',
+      'Climbing is 37 to 42% of the time, walking 35 to 38%, jumping 15 to 18%; no fourth kind of move reaches 8%.',
+      'The crater floor is three hundred metres of ring fissures: on seed 2 doing without the leaps costs 130 s. But the fastest way leaps them at narrows more often than it runs a dyke (wall-running is 1 to 3%).',
+      'The cone is the dull part: ring on ring of low cliff, the same from foot to top.',
+      'The board counts 50 to 75 baits on the line, the most of any world: the crater is fissure after fissure, each looking jumpable where it is not. That is the owner\'s own complaint, and it is not mended.',
+      'About twelve rounds of change, read from cards, sheets, a crossing and the legs at eye level. The island is broad (over a kilometre): not yet tried in the game itself.',
+    ],
+    form: ['caldera', { ring: 460, inner: 70, outer: 300, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 185 }], farHalf: 960,
+    tiers: [[0, 'cistern'], [0.05, 'galleries'], [0.125, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
+    W: { peak: 112, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, 'pillars', 'vents', null, null], dykeRock: 'galleries', bands: STEP_CATCH, tierBands: [null, null, STEP_RIFT, LOW, { riser: [5, 7] }] },
+  });
+  }
+  // ---------------------------------------------------------------- steps
+  {
+  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
+  const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // (a tier of fissures: its risers tall enough that a fissure's crossing is laid, terrain_c.js crossingAt)
+  const STEP_RIFT = { riser: [4.1, 4.7], band: [9, 12], tall: [12, 14] };
+  draft({
+    id: 'steps', name: 'The Steps', seed: 1, guess: 3, blurb: 'Three great walls and a broad terrace on each.',
+    premise: 'Three walls, one inside the other, with a broad terrace on top of each: limestone cut by fissures with a dyke across each on the first, lava fissures crossed fin to fin on the second, a dome of columns on the third.',
+    notes: [
+      'The outline is its own: three dark rings of cliff, each wall seen whole from the terrace below it. But the island is so broad now that from the shore it lies low.',
+      'Each terrace asks for something the last did not: the one-wall run is met first, where a miss is a six-metre drop, and the two-fin crossing after it.',
+      'Seeds 1, 2 and 3 reach the top in 229, 219 and 212 s (the Fells: about 185): longer, not half as long again.',
+      'Climbing is 28 to 46% of the time, walking 38 to 53%, jumping 13 to 14%. The four walls are plain climbs of about ten metres.',
+      'On seed 1 doing without the leaps over the fissures costs 162 s, but the fastest way leaps them at narrows and hardly runs a wall (1%).',
+      'The shore terrace and the dome are long walks with little to do: 24 to 29 s without a change.',
+      'The board counts 57 to 91 baits on the line, and finds its mix of moves the same as the Caldera\'s and the Gorge\'s: another outline, not another game.',
+      'Eleven rounds of change. The weakest of the three: a table with two more rims.',
+    ],
+    profile: ['steps', { n: 4, rise: 0.45, wall: 0.9, dome: 0.4 }], farHalf: 1040,
+    tiers: [[0, 'cistern'], [0.21, 'choir'], [0.505, 'foundry'], [0.8, 'galleries'], [0.94, 'crown']],
+    W: { peak: 88, rad: 860, reach: 1200, shoulder: 0, whole: true, dip: 0, crossing: [null, 'single', 'double', null, null], gap: 6.5, vwide: 8, vlip: 12, dykeRock: 'galleries', fields: [null, 'vents', 'vents', 'pillars', null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, STEP_RIFT, STEP_RIFT, null, null] },
+  });
+  }
+  // ---------------------------------------------------------------- gorge
+  {
+  // (risers a catch high, so a tier's only climb is its cliff, and that short enough to drop down)
+  const STEP_CATCH = { riser: [2, 2.9], band: [7, 10], tall: [10, 12], cliff: [8, 9.3], moreP: 0.5 };
+  // (a stream bed: short level reaches, a catch up between each two)
+  const POOLS = { band: [3.6, 5], tall: [5, 6.5], riser: [2.7, 3.1] };
+  // (where the gorge lies: its middle line at u along the island's way; and the island's plan is laid over ground
+  // that is warped (terrain_c.js base), so a place on the plan is found on the ground by undoing that)
+  const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 560, head: 0.5, w: 14, lean: 22, flare: 40, wind: 40, wave: 70 };
+  const gorgeMid = (u) => GORGE.wind * Math.sin(u / GORGE.wave);
+  const warped = (T, x, z) => { const N = T.N; return [x + 60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7), z + 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6)]; };
+  const onGround = (T, X, Z) => { let x = X, z = Z; for (let k = 0; k < 8; k++) { const w = warped(T, x, z); x += X - w[0]; z += Z - w[1]; } return [x, z]; };
+  draft({
+    id: 'gorge', name: 'The Gorge', seed: 2, guess: 4, blurb: 'In by the cove and up the gorge to its headwall.',
+    premise: 'A tableland with sea cliffs all round and one gorge cut into it. The climb starts in the cove at its mouth and goes up its floor between the walls, over black columns and then red ones, to the headwall under the top.',
+    notes: [
+      'The gorge shows from the start: a notch in the cliffs with a cove in it, and at eye level its two walls lead the way all the way up.',
+      'The way is laid along the gorge, not across it: the marks stand on its floor (a new sheet option), and the fastest way goes up it for most of its length (on seed 1 it climbs out early onto the tableland).',
+      'Seeds 1, 2 and 3 reach the top in 230, 226 and 208 s (the Fells: about 185): longer, not half as long again.',
+      'Walking is 43 to 44% of the time and climbing 41 to 47% (over the mark on seed 1); jumping only 7 to 9%. The upper floor is too easy: long level reaches, 27 s of walking without a change.',
+      'Nothing here is done nowhere else. Fissures on the floor would not take a crossing (the gorge is too narrow for one), so there is no wall-running at all.',
+      'Only two or three marks are found, where five are looked for. The board: 13 to 23 baits on the line, and leaping costs only 4 to 9 s to avoid, so nothing of its own is forced.',
+      'About twelve rounds of change, most of them spent getting the start into the cove and the marks onto the floor on every seed.',
+    ],
+    profile: ['gorge', GORGE], farHalf: 800,
+    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'foundry'], [0.45, 'choir'], [0.8, 'crown']],
+    W: { peak: 125, rad: 620, reach: 1000, shoulder: 0, whole: true, dip: 0,
+      // the climb starts in the gorge's mouth, and the marks stand on its floor or above its head
+      bearing: (T, a0, tries) => {
+        const c = Math.cos(axis(T)), s = Math.sin(axis(T));
+        let p = null;
+        for (let u = GORGE.at + GORGE.len + 250; u > GORGE.at; u -= 4) { const v = gorgeMid(u); p = onGround(T, u * c - v * s, u * s + v * c); if (T.height(p[0], p[1]) > 2.6) break; }
+        return Math.atan2(p[1] - T.summit.z, p[0] - T.summit.x) + (a0 / TAU - 0.5) * 0.004 * tries;
+      },
+      markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
+      fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, STEP_CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
+  });
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+// judged.js — what whoever led a round of world-making thinks of each world, set beside what its own maker says. Pure.
+// guess: how good the owner will find it to play, 0 to 10, where 5 is as good as the Fells; why: a line or two, put
+// first among the world's notes; move: the world's own move, which the board holds it to (tools/survey/board.js). (The maker's own guess is kept as ownGuess.) Loaded after drafts.js; a world not
+// named here keeps what its maker said.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const JUDGED = {
+    table: { move: 'wallrun', guess: 6, why: 'The one to play first, and from HALF WAY: the first wall-run comes only after the sea cliffs, about two and a half minutes of perfect play and more like five of a first try, and those cliffs still play like the Fells. Then half a kilometre of level limestone where what lies ahead is in view, with twelve to sixteen wall-runs, forced on all three seeds, each over a fall of six or seven metres that does not kill. The fastest way is 268 to 296 s (the Fells: 171 to 211), climbing a third of it. Bodies driven with the game\'s physics got over eight crossings of eight by running on along the shelf and eight of eight by jumping at its end. Nineteen iterations. Not played by a person. Still wrong: near the way the fissures are evenly spaced, square and in rings, and can look laid out; readers not told what the crossing is say "jump" first (from the shelf the jump works; away from the dyke it falls in). An independent reviewer guessed 5: 7 if the crossing reads to you, 4 if you find yourself jumping at fissures.' },
+    stair: { move: 'kick', guess: 5, why: 'About sixty low steps in place of fifteen cliffs: the way is run, jump at a lip, pull over, again, with hand-climbing 15 to 31% of the time (the Fells: about 55%). In the game it reads as a real stepped moor. Twelve iterations. Not played by a person. Be warned that part of its measured variety is labelling: a "catch" and a "kick" are the same keys (run at the wall and jump), and readers shown a wall could not tell which it was or whether it was a climb. It is only 1.15 to 1.3 times as long as the Fells, on some seeds nearly half of it is plain running, and nothing in it asks for a wall-run. A round spent on making the walls readable made it worse and was undone. An independent reviewer guessed 4.' },
+    cirque: { move: 'jump', guess: 4, why: 'The most striking outline: a horseshoe round a bay, the way all round its rim from the low horn to the high one, the summit in sight over the water from the start. Leaps and catches along the crest; climbing a quarter of the time. Thirteen iterations. But nearly half the fastest way is walking, and a leap costs little to avoid: worth opening for the shape, not yet for the play.' },
+    horn: { move: 'kick', guess: 4, why: 'Low steps that steepen to real climbing, with no deadly miss on any seed. To play it is the Stair with a harder top, and by its mix of moves it is nearly the Spine.' },
+    dykes: { move: 'wallrun', guess: 4, why: 'Made to answer "I kept thinking I was supposed to jump": a dyke across each fissure, a shelf along it. A jump from the shelf becomes the wall-run and gets over (16 of 16 driven, from two metres early to the edge, twenty degrees either way). But the run is forced on one seed of three, readers not told what it is do not name it first, and by its mix of moves the world is close to the Fells. Thirteen iterations. Its crossing is what the Table uses.' },
+    spine: { move: 'jump', guess: 4, why: 'A long ridge climbed end to end through seven kinds of rock. Longer than the Fells on two seeds of three; to play, much like them.' },
+    caldera: { move: 'jump', guess: 4, why: 'The one way that goes down as well as up: over the rim, across the sunken floor, up the cone; jumping costs over a minute to avoid. Fifty to seventy-five gaps on the way that tempt a jump, far the most of any world.' },
+    wall: { move: 'climb', guess: 3, why: 'The climbing world: a dozen cliffs with holds only in breaks, so the way zigzags from ledge to ledge. Two thirds hand-climbing, about as long as the Fells; the ledges do too little. Its maker says so plainly. Thirteen iterations.' },
+    steps: { move: 'jump', guess: 3, why: 'A first draft: three great walls with broad terraces. Eighty or more gaps on the way that tempt a jump.' },
+    gorge: { move: 'jump', guess: 3, why: 'A first draft: a tableland with one gorge. Climbing and walking, like the Fells.' },
+  };
+  for (const w of PA.Worlds.list) {
+    const J = JUDGED[w.id];
+    if (!J) continue;
+    if (J.move && w.sheet && !w.sheet.move) w.sheet.move = J.move;
+    if (w.guess !== undefined) w.ownGuess = w.guess;
+    w.guess = J.guess;
+    w.notes = [J.why + (w.ownGuess !== undefined && w.ownGuess !== J.guess ? ' (Its maker guessed ' + w.ownGuess + '.)' : '')].concat(w.notes || []);
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 // rock.js — turning the world's boxes into stone: rounded, weathered, recessed where nobody touches it and true
@@ -20339,7 +21010,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   function workerMain() {
     let T = null;
     const PA = self.PA, post = (m, tr) => self.postMessage(m, tr || []);
-    const make = (d) => new (d.world === 'fells' ? PA.TerrainC : PA.TerrainD)(d.seed, d.era);
+    const make = (d) => PA.Worlds.make(d.world, d.seed, d.era);
     // a planned job's work, as it comes in parts from the planner
     function plan(port) {
       const parts = new Map();
@@ -20585,22 +21256,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // the page is already drawing, and until then the coarse mountain stands in for it.
   const NEAR = 5;
 
-  // the islands there are to climb: the Haar and the Fells
-  const WORLDS = { haar: () => PA.TerrainD, fells: () => PA.TerrainC };
 
   class Region {
     // (opts.T: a terrain already made, such as a test's saved tiles)
     constructor(seed, kind, opts) {
       this.seed = seed >>> 0;
-      this.kind = WORLDS[kind] ? kind : 'haar';
+      // (the worlds there are to climb: worlds.js. One not known is the usual one)
+      this.kind = PA.Worlds.get(kind) ? kind : PA.Worlds.default;
+      const W = PA.Worlds.get(this.kind);
       // (with workers to be had, the terrain here leaves its landmarks and tower for one of them to bring: adopt())
       const lazy = !!(opts && opts.remote && !opts.T && PA.Stream && root.Worker && root.Blob && root.URL);
       // (and is laid out from the tape of another day's laying out, opts.tape, or keeps one: terrain.js heightX)
       // (opts.remote: the page's generator source; the tiles and the zones are then made in workers, stream.js: started
       // first, so that they lay their terrain out while this one is laid out here)
-      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: this.kind === 'haar', lazy, planned: !!opts.planned }) : null;
+      this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: !!W.plans, lazy, planned: !!opts.planned }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
-      this.T = (opts && opts.T) || new (WORLDS[this.kind]())(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
+      this.T = (opts && opts.T) || W.make(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
       // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
       this.known = opts && opts.known ? opts.known : null;
       PA.Terrain.TAPE = null;
@@ -20657,7 +21328,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (a run already begun: they are raised now)
       if (this.begun) for (const c of this.lands) { this.chunks.push(c); this.log.push({ raised: c }); }
       // the tower on the summit (tower.js): streamed by height; the climb is won at its top, and the fire burns at its foot
-      this.tower = PA.TowerStreamer && this.kind === 'haar' ? new PA.TowerStreamer(this) : null;
+      this.tower = PA.TowerStreamer && PA.Worlds.get(this.kind).tower ? new PA.TowerStreamer(this) : null;
       if (this.tower) { const f = this.tower.foot; this.beacon.lamp = { x: f.x, y: f.y + 2.2, z: f.z }; this.beacon.dirty = true; }
       this.fresh = true;
     }
@@ -21020,7 +21691,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   };
   Region.RING = { size: RING, step: RSTEP, far: RFAR };
   PA.Region = Region;
-  PA.WORLDS = Object.keys(WORLDS);
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
 
@@ -23447,7 +24117,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fells":{"url":"open-fells-a93a0f46f6.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-a93a0f46f6.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -27633,8 +28303,29 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
   function writeSave(o) { try { root.localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage is a convenience */ } }
   // the run under way, kept as it goes (null: none)
   // (a run made by an older version of its world's generator is not taken up again: its world would not be the same)
-  const genOf = (world) => (world === 'haar' ? PA.TerrainD : PA.TerrainC).GEN_VERSION;
-  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) && r.gen === genOf(r.world) ? r : null; } catch (e) { return null; } }
+  const genOf = (world) => (PA.Worlds.get(world) || {}).gen;
+  // what the owner has said of each world on the worlds page (worlds.html): { [id]: { status, rating, note, t } }.
+  // A world is finished or a draft as said there, else as its record says (worlds.js); the title offers the finished.
+  const VERDICTS = 'onsight/worlds';
+  function statusOf(id) {
+    let v = null;
+    try { v = (JSON.parse(root.localStorage.getItem(VERDICTS)) || {})[id]; } catch (e) { /* none said */ }
+    const w = PA.Worlds.get(id);
+    // (a world that is gone has no status, whatever was once said of it)
+    if (!w) return null;
+    return v && (v.status === 'finished' || v.status === 'draft') ? v.status : w.status;
+  }
+  // (what the address asks for: ?world=<id>&seed=<n>&at=<0..1>, a run of that world for trying it, worlds.html)
+  function asked() {
+    try {
+      const q = new root.URLSearchParams(root.location.search), w = q.get('world');
+      if (!w || !PA.Worlds.get(w)) return null;
+      const s = q.get('seed'), at = q.get('at');
+      return { world: w, seed: s !== null && s !== '' && isFinite(+s) ? Math.floor(+s) >>> 0 : (Math.random() * 0x7fffffff) | 0, at: at !== null && at !== '' && isFinite(+at) ? Math.max(0, Math.min(1, +at)) : null };
+    } catch (e) { return null; }
+  }
+  const eraFor = (world, seed) => ((PA.Worlds.get(world) || {}).eras && PA.eraOf ? PA.eraOf(seed) : null);
+  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.Worlds.get(r.world) && r.gen === genOf(r.world) ? r : null; } catch (e) { return null; } }
   function writeRun(o) { try { if (o) root.localStorage.setItem(RUN, JSON.stringify(o)); else root.localStorage.removeItem(RUN); } catch (e) { /* as above */ } }
   const fmtTime = (s) => { const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
   const spring = (s, target, omega, zeta, dt) => PA.spring(s, target, omega, zeta, dt);
@@ -27645,9 +28336,12 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.perfOn = !!(root.location && /[?&]perf\b/.test(root.location.search || ''));
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: 'haar' }, saved.set || {});
-      // (the Mountain and the Tablelands are gone: a climber who last chose one of them comes to the Haar)
-      if (!{ haar: 1, fells: 1 }[this.set.world]) this.set.world = 'haar';
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: PA.Worlds.default }, saved.set || {});
+      // (a climber who last chose a world that is gone, or no longer finished, comes to the usual one)
+      if (statusOf(this.set.world) !== 'finished') this.set.world = PA.Worlds.default;
+      // (a run asked for by the address is its own: the run kept from another day is left as it was, and so is this one)
+      this.asked = asked();
+      this.saved = this.asked ? null : loadRun();
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style });
@@ -27667,11 +28361,12 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
       this.slow = 0; this.slowN = 0;
       this.fade = 1; this.fadeCol = [0, 0, 0];
       // a run left part way up is taken up again where it was, unless a new one is asked for
-      this.saved = loadRun();
       this.ui();
       this.bind();
       this.resize();
-      if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
+      if (this.asked) this.newRun(this.asked.seed, undefined, this.asked.world);
+      else if (this.saved) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); else this.newRun();
+      this.syncWorld();
       this.fadeTo = 0;
       this.frame = this.frame.bind(this);
       // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
@@ -27693,29 +28388,31 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
 
     // the run as it stands, to go on with after the page is closed: the climber exactly, and the rest of the run
     keep() {
-      if (!(this.state === 'play' || this.state === 'pause') || this.player.mode === 'dead' || !this.region.settled || this.resume) return null;
+      if (!(this.state === 'play' || this.state === 'pause') || this.player.mode === 'dead' || !this.region.settled || this.resume || this.asked) return null;
       const r = this.run, o = { seed: r.seed, world: r.world, gen: genOf(r.world), n: r.n, path: r.path, t: r.t, alt: r.alt, yaw: this.yaw, pitch: this.pitch, shown: this.shown, player: this.player.snapshot() };
       writeRun(o);
       return o;
     }
-    forget() { writeRun(null); this.saved = null; this.syncRuns(); }
+    forget() { if (!this.asked) writeRun(null); this.saved = null; this.syncRuns(); }
 
     // ---------------------------------------------------------------- run
     // world: which kind of mountain (the one chosen on the title screen unless named)
     // resume: a kept run to take up again (see keep)
+    // (the world chosen on the title; or, on a page whose address asked for one, that one, climb after climb)
+    worldNow() { return this.asked ? this.asked.world : this.set.world; }
     newRun(seed, from, world, resume) {
       // (the island made ready while the last climb's end was on the screen, prepare(), if this is the climb it was for)
       let pre = this.next; this.next = null;
-      if (pre && (seed !== undefined || resume || (world || this.set.world) !== pre.world || this.forceEra)) { if (pre.reg.pool) pre.reg.pool.drop(); pre = null; }
+      if (pre && (seed !== undefined || resume || (world || this.worldNow()) !== pre.world || this.forceEra)) { if (pre.reg.pool) pre.reg.pool.drop(); pre = null; }
       // (or what was kept from another day of the island the page opens on, or of where a climb was left: snap.js)
       let snap = this.snap; this.snap = null;
-      if (snap && (pre || this.forceEra || snap.world !== (world || this.set.world) || (resume ? snap.kind !== 'resume' || snap.seed !== resume.seed : snap.kind !== 'open' || seed !== undefined))) snap = null;
-      this.run = { seed: pre ? pre.seed : snap ? snap.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.set.world, n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
+      if (snap && (pre || this.forceEra || snap.world !== (world || this.worldNow()) || (resume ? snap.kind !== 'resume' || snap.seed !== resume.seed : snap.kind !== 'open' || seed !== undefined))) snap = null;
+      this.run = { seed: pre ? pre.seed : snap ? snap.seed : seed !== undefined ? seed : (Math.random() * 0x7fffffff) | 0, world: world || this.worldNow(), n: this.meta.attempts + 1, path: [], t: 0, alt: 0 };
       if (resume) Object.assign(this.run, { n: resume.n, path: resume.path.slice(), t: resume.t, alt: resume.alt });
       // (the Haar's run is in one era, rolled from its seed, shown on the title screen)
-      this.run.era = this.run.world === 'haar' && PA.eraOf ? this.forceEra || PA.eraOf(this.run.seed) : null;
+      this.run.era = eraFor(this.run.world, this.run.seed) ? this.forceEra || PA.eraOf(this.run.seed) : null;
       const te = root.document && root.document.getElementById('title-era');
-      if (te) te.textContent = this.run.era ? 'The Haar · ' + PA.era(this.run.era).name : '';
+      if (te) te.textContent = this.run.era ? PA.Worlds.get(this.run.world).name + ' · ' + PA.era(this.run.era).name : '';
       this.resume = resume || null;
       this.fresh = true;
       if (this.state !== 'title') this.state = 'ready';
@@ -27727,6 +28424,17 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
       if (reg.T.harbour && reg.T.harbour.sea) reg.zoneAt = (x, z) => reg.T.harbour.offshore(x, z);
       // (taken up again, the climb starts where it was left: the ground there is grown first)
       if (resume) { const p = resume.player.pos; Object.assign(reg.spawn, { x: p.x, z: p.z, yaw: resume.yaw }); reg.here.place = reg.placeAt(p.x, p.y, p.z); }
+      // (or part of the way up, where the address asked: that far along the way from the start through the waymarks
+      // to the summit, facing on up it)
+      const A = this.asked;
+      if (!resume && !pre && A && A.at !== null && A.seed === this.run.seed && A.world === this.run.world && reg.T.route) {
+        const rt = reg.T.route(), len = rt.slice(1).map((b, i) => Math.hypot(b[0] - rt[i][0], b[1] - rt[i][1]));
+        let d = A.at * len.reduce((a, b) => a + b, 0), i = 0;
+        while (i < len.length - 1 && d > len[i]) d -= len[i++];
+        const a = rt[i], b = rt[i + 1], k = len[i] ? Math.min(1, d / len[i]) : 0, x = a[0] + (b[0] - a[0]) * k, z = a[1] + (b[1] - a[1]) * k;
+        Object.assign(reg.spawn, { x, z }); if (len[i]) reg.spawn.yaw = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1]));
+        reg.here.place = reg.placeAt(x, reg.T.height(x, z), z);
+      }
       // (how far out the rock is shown in full, by the quality asked for)
       reg.reach = REACH[this.set.quality] || 64;
       this.R.setTerrain(reg.T); this.R.tower = reg.tower;
@@ -27737,7 +28445,7 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
       if (snap) { reg.eager = true; reg.restore(snap); PA.Snap.rest(snap.kind, snap.seed).then((r) => { if (r && this.region === reg) reg.restore(r); }); }
       // (the island a fresh page shows is kept for the next time, once its start stands: keepOpen)
       // (not one opened from what this machine had kept of it: that is kept already)
-      reg.keepAs = pre || resume || (snap && !snap.baked) ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
+      reg.keepAs = pre || resume || this.asked || (snap && !snap.baked) ? null : { kind: 'open', seed: this.run.seed, world: this.run.world };
       this.chunk = c;
       const pl = (this.player = new PA.Player(reg.world));
       // a click takes a hold and keeps it; another click lets go or moves the hand on
@@ -27843,12 +28551,19 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
       $('title-cue').innerHTML = MS('l'); $('cue').innerHTML = MS('l');
       $('s-title').addEventListener('click', () => this.begin());
       // which world to climb: kept between visits, and shown behind the title at once
-      const worlds = [...document.querySelectorAll('#worlds button')], syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === S.world)); };
+      const wbox = $('worlds'), all = $('all-worlds');
+      for (const w of PA.Worlds.list) if (statusOf(w.id) === 'finished') { const b = document.createElement('button'); b.dataset.world = w.id; b.textContent = w.name.replace(/^The /, ''); wbox.insertBefore(b, all); }
+      if (all) all.addEventListener('click', (e) => e.stopPropagation());
+      const worlds = [...wbox.querySelectorAll('button')], syncWorld = (this.syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === (this.run ? this.run.world : S.world))); });
+      // (the button lit is the world behind the title: a kept run's, or one the address asked for, may not be the chosen one)
       for (const b of worlds) b.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (S.world === b.dataset.world) return;
-        S.world = b.dataset.world; syncWorld(); this.save();
+        if (this.run.world === b.dataset.world && S.world === b.dataset.world && !this.asked) return;
+        // (leaving a run the address asked for: the run kept from another day is offered again, not written over)
+        if (this.asked) { this.asked = null; this.saved = loadRun(); this.syncRuns(); }
+        S.world = b.dataset.world; this.save();
         if (this.state === 'title') this.newRun();
+        syncWorld();
       });
       syncWorld();
       // a run left part way up: go on with it, or start afresh
@@ -28181,12 +28896,12 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
     prepare() {
       if (this.next || this.state !== 'over' || !PA.GEN || !root.Worker) return;
       if (this.region.pool) this.region.pool.drop();
-      const seed = (Math.random() * 0x7fffffff) | 0, world = this.set.world, era = world === 'haar' && PA.eraOf ? PA.eraOf(seed) : null;
+      const seed = (Math.random() * 0x7fffffff) | 0, world = this.worldNow(), era = eraFor(world, seed);
       const reg = new PA.Region(seed, world, { era: era || undefined, remote: PA.GEN });
       if (!(reg.pool && reg.pool.live)) return;
       reg.reach = REACH[this.set.quality] || 64;
       reg.begin(false, true);
-      reg.keepAs = { kind: 'open', seed, world };
+      reg.keepAs = this.asked ? null : { kind: 'open', seed, world };
       this.next = { seed, world, reg };
     }
     // An island's start kept (snap.js) once it stands out to 44 m, or ten seconds after it could first be stood on: the
@@ -28678,8 +29393,10 @@ globalThis.PA.BAKE = {"haar":{"url":"open-haar-24e4813150.bin","seed":2026},"fel
   // already)
   const baked = () => {
     try {
-      const w = (loadSave().set || {}).world || 'haar', B = PA.BAKE && PA.BAKE[w];
-      if (!root.document || !B || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
+      let w = (loadSave().set || {}).world;
+      if (statusOf(w) !== 'finished') w = PA.Worlds.default;
+      const B = PA.BAKE && PA.BAKE[w];
+      if (!root.document || !B || asked() || loadRun() || !root.fetch || !root.DecompressionStream || root.localStorage.getItem(BAKED_KEY + w)) return null;
       return root.fetch(B.url).then((r) => { if (!r.ok) throw new Error('no baked start'); return new root.Response(r.body.pipeThrough(new root.DecompressionStream('gzip'))).arrayBuffer(); }).then((buf) => PA.Snap.decode(buf)).catch(() => null);
     } catch (e) { return null; }
   };

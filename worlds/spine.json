@@ -1,0 +1,48 @@
+{
+ "world": "spine",
+ "seed": 1,
+ "summit": 247.6,
+ "length": 542,
+ "marks": 5,
+ "cliffs": 28,
+ "climbed": 324,
+ "stretches": {
+  "f_skerries": 27.5,
+  "f_tors": 98,
+  "f_causeway": 85,
+  "f_clints": 84.5,
+  "f_rift": 91,
+  "f_slabs": 102.5,
+  "f_blocks": 42.5,
+  "f_summit": 10.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 264,
+   "deadly": 0
+  },
+  "baitOnLine": 7,
+  "baitNear": 9,
+  "reached": true,
+  "seconds": 264,
+  "metres": 735,
+  "by": {
+   "walk": 82,
+   "step": 8,
+   "climb": 128,
+   "jump": 20,
+   "kick": 15,
+   "vault": 5,
+   "catch": 6
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 7,
+  "deadly": 0,
+  "longest": "22 s of climb",
+  "stops": null,
+  "ms": 65478
+ }
+}

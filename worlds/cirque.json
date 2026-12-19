@@ -1,0 +1,46 @@
+{
+ "world": "cirque",
+ "seed": 2,
+ "summit": 248.1,
+ "length": 639,
+ "marks": 2,
+ "cliffs": 30,
+ "climbed": 351,
+ "stretches": {
+  "f_skerries": 79,
+  "f_tors": 75.5,
+  "f_causeway": 206,
+  "f_clints": 83.5,
+  "f_slabs": 77.5,
+  "f_blocks": 98,
+  "f_summit": 20.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 240,
+   "deadly": 0
+  },
+  "baitOnLine": 10,
+  "baitNear": 27,
+  "reached": true,
+  "seconds": 240,
+  "metres": 929,
+  "by": {
+   "walk": 110,
+   "jump": 35,
+   "step": 12,
+   "climb": 58,
+   "catch": 18,
+   "vault": 8
+  },
+  "forced": [
+   "walk",
+   "climb"
+  ],
+  "bait": 10,
+  "deadly": 0,
+  "longest": "26 s of climb",
+  "stops": null,
+  "ms": 72982
+ }
+}
