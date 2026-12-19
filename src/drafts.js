@@ -265,10 +265,10 @@
     notes: [
       'A mesa in three acts: a raised shore platform crossed by shallow clefts with a dyke along each, 130 m of sea cliff in two tiers (steps to spring up, then the rim\'s long pull), then 440 m of nearly level limestone in broad steps to a small tor.',
       'The first wall-run comes at 12, 16 and 16 s on seeds 1, 2 and 3, over a cleft 3.5 m deep whose plain jump from the shelf also lands; seeds 1 and 3 get two or three more on the shore, seed 2 only that one.',
-      'Seeds 1 to 3: 240, 258 and 274 s, all under the 280 asked; climbing 27, 33 and 24%; wall-runs 12, 9 and 14, forced on seed 1 and 42 s and 66 s to avoid on 2 and 3.',
-      'Driven over every dyke the fastest way crosses, three ways each: 11 of 12, 8 of 8, 13 of 13. The one failure (seed 1, 195 s in, at -6, 173): the dyke juts onto its own shelf more than 2 m back; a body started running 2 m back gets over, one started 4 m back is stopped.',
+      'Seeds 1 to 3: 240, 256 and 275 s, all under the 280 asked since the wall was cut; climbing 33, 34 and 30%; wall-runs 13, 9 and 13, forced on seeds 1 and 2 and 65 s to avoid on seed 3.',
+      'Driven over every dyke the fastest way crosses, three ways each (running on, a jump at the shelf\'s end, a jump 1.5 m early): 13 of 13, 8 of 8, 13 of 13, none failing. Two faults were found this way and mended: a cairn on a shelf, and a dyke\'s tail reaching the next crossing\'s shelf (tbTail).',
       'A fresh-reader test of a shore crossing failed: three readers, each sure 3 of 10; two would run on along the ledge by the dark wall (which does carry a body over), one would jump; none named the wall-run or saw the gap plainly.',
-      'A wayside cairn on a dyke\'s shelf stopped a body dead on seed 2: mended (tbCairnsOff). Off the way a second dyke can still stand on a shelf (seed 1, at 7.5, 164).',
+      'Not had: 280 s on any seed; a change of what the way asks between every two fifths (seed 2 is led by climbing in all five); off the way a second dyke can still stand on a shelf (seed 1, at 7.5, 164).',
       'Still wrong: three kinds of move at 8% or more at best, not four; near the way the fissures are whole, parallel and square (ventsGrid made a lattice: off); the gaps widen only to 6.5 m. Twenty-nine iterations.',
     ],
     form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150, longest: true }], profile: ['table3', { pts: [[0, 0], [0.03, 0.035], [0.16, 0.085], [0.37, 0.7], [1, 1]] }], farHalf: 920,
@@ -280,7 +280,7 @@
       peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, 'vents', null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
-      tbSkip: 0.15, tbCairnsOff: true, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 3.5], tbGapBy: [0, 4.75, 0, 0, 0, 5.5, 0, 6, 0, 6.5, 0, 6.5, 0],
+      tbSkip: 0.15, tbCairnsOff: true, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 3.5], tbGapBy: [0, 4.75, 0, 0, 0, 5.5, 0, 6, 0, 6.5, 0, 6.5, 0],
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
       tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [5, 6], moreP: 1 }, Object.assign({}, KICKS, { cliff: [11, 13] }),

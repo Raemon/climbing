@@ -525,7 +525,8 @@
       // side to three and a half past the far side, its face at pA straight and sheer the whole way, the bench beside it
       // whole on either side of the fissure: a body running along its foot runs on along it over the fissure)
       if (C.single) {
-        if (qn >= -WALL_BACK && qf < WALL_BACK && p <= C.pA && p > C.pA - (1.5 + snapH(0.5 * wb(q, 1)))) return qy(C.shelf + 3.75 + 0.5 * wb(q, 2));
+        // (W.tbTail: how far the dyke stands on past the far side, where not WALL_BACK: short enough not to reach the shelf of the next crossing up the way)
+        if (qn >= -WALL_BACK && qf < (this.W.tbTail || WALL_BACK) && p <= C.pA && p > C.pA - (1.5 + snapH(0.5 * wb(q, 1)))) return qy(C.shelf + 3.75 + 0.5 * wb(q, 2));
         return -1e9;
       }
       // the first: its face at pA, standing back from it
@@ -860,7 +861,7 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, tbShelfWide: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, tbShelfWide: 0, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
