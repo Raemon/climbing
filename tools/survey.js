@@ -7,6 +7,7 @@
 //   node tools/survey.js look  <world> <seed> <x> <z> [r] [yaw]   the rock round a place: from above, from the side, through the eye
 //   node tools/survey.js keep  <world> <seed>      the card, sheet and numbers written where the worlds page shows them
 //   node tools/survey.js keep-all [folder]         that for every world in the registry, side by side on every core
+//   node tools/survey.js board-page                the board's last run (tools/survey/board.js) written for the worlds page
 //   node tools/survey.js crossing <world> <seed> [n]   a fissure crossing: from behind, overhead, and through the eye coming up to it
 //
 // Pictures go to test/out/survey/ unless OUT is set.
@@ -340,6 +341,19 @@ async function main() {
     im.rect(0, 0, 1500, 28, INK);
     im.text(8, 7, S.world + ':' + S.seed + '  CROSSING ' + (+a[2] || 0) + ' (' + (C.single ? 'ONE WALL' : 'TWO WALLS') + ', ' + Math.round(off(C)) + ' M OFF THE WAY)  FROM BEHIND, FROM OVERHEAD, AND THROUGH THE EYE COMING UP TO IT', PAPER, 1);
     console.log(JSON.stringify({ file: save(im, a[0] + '-' + S.seed + '-crossing' + (+a[2] || 0)), ms: Date.now() - t0, crossings: X.length, fissuresOnWay: W.length, off: Math.round(off(C)) }));
+    return;
+  }
+  if (cmd === 'board-page') {
+    // the board's last run (tools/survey/board.js: test/out/survey/board.json) as the worlds page reads it: for each
+    // world, at its own seed where the board has it, the marks it fails with their numbers
+    const PA = G.load(), B = JSON.parse(fs.readFileSync(path.join(OUT, 'board.json'), 'utf8')), worlds = {};
+    for (const w of PA.Worlds.list) {
+      const rows = B.rows.filter((r) => r.world === w.id && r.j), r = rows.find((q) => q.seed === (w.seed || 1)) || rows[0];
+      if (r) worlds[w.id] = { seed: r.seed, passed: r.j.marks.filter((m) => m.ok).length, of: r.j.marks.length, fails: r.j.marks.filter((m) => m.ok === false).map((m) => ({ name: m.name, why: m.num })) };
+    }
+    const dir = path.join(G.ROOT, 'docs', 'worlds'); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'board.json'), JSON.stringify({ worlds }, null, 1));
+    for (const id in worlds) console.log(id + ':' + worlds[id].seed, worlds[id].passed + ' of ' + worlds[id].of, '| fails: ' + worlds[id].fails.map((f) => f.name).join('; '));
     return;
   }
   if (cmd === 'keep-all') {
