@@ -284,7 +284,7 @@
       peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
       fields: [null, 'vents', null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
       // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
-      tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 3.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0],
+      tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 4.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       // (the belts as a course in the move: the shore teaches; the first belt the same, longer; the second two runs in a row
       // over a pier; the third a run that ends in a catch; the fourth the long one over the deepest pit that does not kill)
       tbTaperBy: [0, 3.5, 0, 0, 0, 2.5, 0, 3, 0, 3, 0, 3, 0], tbTongueBy: [0, 1.5, 0, 0, 0, 1, 0, 0.75, 0, 1.5, 0, 0.5, 0],
