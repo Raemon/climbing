@@ -332,6 +332,8 @@
         if (px < si * SITE - 6 || px > (si + 1) * SITE + 6 || pz < sj * SITE - 6 || pz > (sj + 1) * SITE + 6) { no('off'); continue; }
         const D = new Draft(T, PA.hashInt(seed, 0xc0df + tries), px, pz), L = new Lay(T, D, px, pz, up.a, memo);
         D.kind = kind;
+        // (every other try the plain form of a kind that has a longer one: so that where the longer will not lie, the plain one does)
+        L.plain = tries % 2 === 1;
         const info = this['c_' + kind](L, D.r);
         if (!info) continue;
         const R = D.finish();
@@ -779,6 +781,12 @@
       const chim = this.T.W && this.T.W.tunnelChimney && k >= 3 && rough.f() < this.T.W.tunnelChimney ? 1 + Math.floor(rough.f() * (k - 1)) : -1;
       if (chim > 0) ys.splice(chim, 1);
       const M = ys.length, flip = M % 2 === 0;
+      // (W.tunnelRun: the last level does not end in a pot: it walks up out of the rock by a few steps onto the bench
+      // between two fins of rock a body's width apart, runs six metres to a pit seven long, and beyond the pit the
+      // floor stands 2.5 m higher: crawl, run on along the wall, catch the lip. Only where the bench above is deep and
+      // level enough for it; where it is not, the burrow is the plain one.)
+      const TR = (this.T.W && this.T.W.tunnelRun) || {}, stairs = Math.ceil((wt - ys[M - 1]) / 0.5) * 0.5, st0 = a0 + 1.5, r0 = st0 + stairs, q0 = r0 + (TR.run || 6), q1 = q0 + (TR.pit || 7), e1 = q1 + (TR.land || 3);
+      const runout = !!(this.T.W && this.T.W.tunnelRun) && !L.plain && Math.abs(L.span(a0, e1 + 1, -2, 2)[1] - wt) < 3.5 && L.span(a0, e1 + 1, -2, 2)[0] > wt - 2 && !L.sheer(a0, e1 + 1, -2, 2);
       for (let n = 0; n < M; n++) {
         const y = ys[n], yn = n === M - 1 ? wt : ys[n + 1], far = (n % 2 === 0) !== flip, last = n === M - 1, tall = yn - y > 3;
         // the crawl at this level (the first from the face itself, its mouth worn a little wider and taller)
@@ -791,6 +799,7 @@
           else if (w < 0.55) L.box(q, q + 0.5, -1, -0.5, y, y + 0.5 + 0.25 * Math.floor(rough.f() * 3), AIR);
           else if (w < 0.8) L.box(q, q + 0.5, 0.5, 1, y, y + 0.5 + 0.25 * Math.floor(rough.f() * 3), AIR);
         }
+        if (last && runout) break;
         // the pot at its end: room to stand, the ledge of the next crawl a catch up
         const p0 = far ? a0 : b0, p1 = far ? a1 : b1;
         L.box(p0, p1, -1, 1, y - 0.5, y, ROCK);
@@ -803,13 +812,27 @@
         // (the last ledge is the bench above, laid level where the next crawl would have been)
         if (last) L.cut(b1, a1 + 1, -1, 1, wt);
       }
+      if (runout) {
+        const yl = ys[M - 1];
+        // room to stand up again, then steps up out of the rock
+        L.box(a0, st0, -0.75, 0.75, yl - 1, yl, ROCK); L.box(a0, st0, -0.75, 0.75, yl, yl + 2.75, AIR);
+        for (let j = 0, q = st0; q < r0 - 1e-6; j++, q += 0.5) { const y = Math.min(wt, yl + 0.5 * (j + 1)); L.box(q, q + 0.5, -0.75, 0.75, yl - 1, y, ROCK); L.box(q, q + 0.5, -0.75, 0.75, y, Math.max(y + 2.75, L.span(q, q + 0.5, -1, 1)[1] + 1), AIR); }
+        // the bench levelled for the run, the two fins, the pit between them with a step out at its near end, the lip beyond
+        L.level(r0, q1, -2, 2, wt);
+        L.rock(r0 + 1, e1, -1.75, -0.75, wt - 1, wt + 4.5); L.rock(r0 + 1, e1, 0.75, 1.75, wt - 1, wt + 4.5);
+        L.box(r0, e1, -0.75, 0.75, wt, wt + 6, AIR);
+        L.box(q0, q1, -0.75, 0.75, wt - 5.5, wt - 4.5, ROCK); L.box(q0, q1, -0.75, 0.75, wt - 4.5, wt, AIR);
+        L.box(q0, q0 + 2, -0.75, 0.75, wt - 4.5, wt - 2.5, ROCK);
+        L.box(q1, e1, -0.75, 0.75, wt - 1, wt + 2.5, ROCK);
+        L.hint(r0 + 2, 0, wt, 'wallrun', 3);
+      }
       // the mouth, one of three: a low arch worn wide at the floor; a hole beside one great boulder that lies against the face; a
       // gap between two boulders of unlike size
       if (mouth === 0) { L.box(sF, sF + 0.5, -1.5, 1.5, hb, hb + 0.5, AIR); L.box(sF, sF + 0.5, -1, 1, hb + 0.5, hb + 1, AIR); L.box(sF, sF + 1, -0.5, 0.5, hb + 1.25, hb + 1.5, AIR); }
       else if (mouth === 1) { L.rock(sF - 2, sF, 0.5, 2.5, hb, hb + 2.5); L.rock(sF - 2.5, sF - 2, 1, 2, hb, hb + 1.5); L.rock(sF - 1, sF, -1.5, -0.5, hb, hb + 0.75); }
       else { L.rock(sF - 1.5, sF, -2.5, -0.5, hb, hb + 2.25); L.rock(sF - 2, sF - 1.5, -2, -1, hb, hb + 1.25); L.rock(sF - 1, sF, 0.5, 2, hb, hb + 1.5); L.rock(sF - 1, sF - 0.5, 2, 2.5, hb, hb + 0.75); }
       L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
-      return { ox: L.x, oz: L.z, sF, hb, wt, k: M, rise, ys, chimney: chim > 0, flip, mouth, b0, b1, a0, a1, out: a1 };
+      return { ox: L.x, oz: L.z, sF, hb, wt, k: M, rise, ys, chimney: chim > 0, runout, r0, q0, q1, e1, flip, mouth, b0, b1, a0, a1, out: runout ? e1 : a1 };
     },
   });
 
