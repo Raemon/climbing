@@ -146,31 +146,31 @@
   draft({
     id: 'caldera', name: 'The Caldera',
     premise: 'A ring and a cone.',
-    form: ['caldera', { ring: 330, inner: 70, outer: 190, rimH: 0.52, floor: 0.22, apron: 0.08, cone: 230 }], farHalf: 760,
+    form: ['caldera', { ring: 340, inner: 70, outer: 190, rimH: 0.55, floor: 0.22, apron: 0.08, cone: 200 }], farHalf: 760,
     tiers: [[0, 'cistern'], [0.06, 'aviary'], [0.115, 'foundry'], [0.3, 'glass'], [0.65, 'crown']],
-    W: { peak: 110, shoulder: 0, whole: true, dip: 0.3, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, null, null] },
+    W: { peak: 110, shoulder: 0, whole: true, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, fields: [null, null, 'vents', null, null], dykeRock: 'galleries', bands: CATCH, tierBands: [null, null, RIFT, LOW, { riser: [5, 7] }] },
   });
   // ---------------------------------------------------------------- steps
   draft({
     id: 'steps', name: 'The Steps',
     premise: 'Three great steps.',
-    profile: ['steps', { n: 4, rise: 0.4, wall: 0.82, dome: 0.35 }], farHalf: 700,
-    tiers: [[0, 'cistern'], [0.209, 'galleries'], [0.507, 'foundry'], [0.806, 'choir'], [0.94, 'crown']],
-    W: { peak: 100, rad: 560, shoulder: 0, whole: true, dip: 0.3, fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [10, 12], moreP: 0 } },
+    profile: ['steps', { n: 4, rise: 0.45, wall: 0.85, dome: 0.4 }], farHalf: 700,
+    tiers: [[0, 'cistern'], [0.21, 'galleries'], [0.505, 'foundry'], [0.8, 'choir'], [0.94, 'crown']],
+    W: { peak: 88, rad: 560, shoulder: 0, whole: true, dip: 0, fields: [null, 'pillars', 'vents', null, null], bands: { riser: [2, 2.9], band: [5.5, 8], tall: [8, 10], cliff: [9.6, 11], moreP: 0 }, tierBands: [null, null, RIFT, null, null] },
   });
   // ---------------------------------------------------------------- gorge
   // (where the gorge lies: its middle line at u along the island's way; and the island's plan is laid over ground
   // that is warped (terrain_c.js base), so a place on the plan is found on the ground by undoing that)
-  const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 500, head: 0.5, w: 14, lean: 22, flare: 40, wind: 24, wave: 80 };
+  const GORGE = { rim: 0.08, lift: 0.62, at: 60, len: 560, head: 0.5, w: 14, lean: 22, flare: 40, wind: 24, wave: 80 };
   const gorgeMid = (u) => GORGE.wind * Math.sin(u / GORGE.wave);
   const warped = (T, x, z) => { const N = T.N; return [x + 60 * N.n2(x / 320 + 11.3, z / 320 - 4.1) + 10 * N.n2(x / 90 - 3.3, z / 90 + 1.7), z + 60 * N.n2(x / 320 - 7.7, z / 320 + 21.9) + 10 * N.n2(x / 90 + 8.8, z / 90 - 6.6)]; };
   const onGround = (T, X, Z) => { let x = X, z = Z; for (let k = 0; k < 8; k++) { const w = warped(T, x, z); x += X - w[0]; z += Z - w[1]; } return [x, z]; };
   draft({
     id: 'gorge', name: 'The Gorge',
     premise: 'A tableland cut by a gorge.',
-    profile: ['gorge', GORGE], farHalf: 720,
-    tiers: [[0, 'cistern'], [0.1, 'galleries'], [0.25, 'foundry'], [0.45, 'choir'], [0.8, 'crown']],
-    W: { peak: 125, rad: 560, reach: 900, shoulder: 0, whole: true, dip: 0.3, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+    profile: ['gorge', GORGE], farHalf: 800,
+    tiers: [[0, 'cistern'], [0.09, 'galleries'], [0.24, 'aviary'], [0.45, 'choir'], [0.8, 'crown']],
+    W: { peak: 125, rad: 620, reach: 1000, shoulder: 0, whole: true, dip: 0,
       // the climb starts in the gorge's mouth, and the marks stand on its floor or above its head
       bearing: (T, a0, tries) => {
         const c = Math.cos(axis(T)), s = Math.sin(axis(T));
@@ -179,6 +179,6 @@
         return Math.atan2(p[1] - T.summit.z, p[0] - T.summit.x) + (a0 / TAU - 0.5) * 0.004 * tries;
       },
       markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
-      fields: [null, 'pillars', 'vents', null, null], bands: CATCH, tierBands: [null, null, RIFT, null, null] },
+      fields: [null, 'pillars', null, null, null], bands: Object.assign({}, CATCH, { cliff: [9.5, 11] }) },
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
