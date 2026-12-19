@@ -75,14 +75,14 @@ What the marks cannot yet be trusted for (found by an independent review of the 
 - They are not calibrated: the Fells themselves fail four or five of them. Use the board to compare worlds, not as a gate.
 - Bait as counted includes every fissure with a dyke beside it, where the jump a body tries from the shelf succeeds.
 - A "catch" and a "kick" are the same keys to a player (run at the wall and jump): a mix that differs only in those is not a difference the player feels. Climbing by the hands, leaping a gap, running a wall and crawling are.
-- The seconds are the fastest way's, by a perfect player. A cheap truer test of sameness, not yet built: a body that only holds forward and jumps; how far up it gets is how little the world asks.
+- The seconds are the fastest way's, by a perfect player. `tools/survey/naive.js` drives bodies that only hold forward and jump (and one kind that also climbs straight up). Over a whole way they tell nothing (every one stops at the first cliff or wall-run, 2 to 25% up). Stood afresh before each spell of moves they do: the share of spells the runner passes is how little a world asks (the Cirque 82 to 88%, the Fells 35 to 48%). Trust its passes and its stops at wall-runs; its climber is crude, so a stop at a climb proves nothing.
 - No number here has been checked against the owner playing. When verdicts come back, hold each mark against them.
 
 ## What good means, looked at
 
 - From the start, the island's outline says what kind of mountain it is, and no two worlds share an outline.
 - Each stretch of the way asks for something the last did not.
-- A fresh reader shown only the eye-level frames of an approach, and told nothing of what the place is for, says what to do, and chooses the move the place was made for. This test reproduced the owner's own mistake on the Fells' old crossing (the reader jumped), so when a new place fails it, the place is at fault, not the test.
+- A fresh reader shown only the eye-level frames of an approach, and told nothing of what the place is for, says what to do, and chooses the move the place was made for. This test reproduced the owner's own mistake on the Fells' old crossing (the reader jumped), so when a new place fails it, the place is at fault, not the test. Eighteen readers have now been shown one-wall crossings and cleft pits, on the survey's frames and on photographs of the real game (they answer alike on both): not one named the wall-run first. They say hold forward, run, jump at the edge. So the mark for such a place is that this, done by a driven body, gets over (`drive_way.js`, `cleft.js`): the jump the owner tried and failed at must now succeed. `node tools/survey/eyes.js` draws the frames; the question put to readers is in its header.
 
 ## Rules
 
@@ -101,4 +101,8 @@ The worlds page (`worlds.html`, beside the game) lists every world with its make
 - What made a world different in the first round was a new formation (the dyke across a fissure, with its shelf), not a new outline or a turned option: ten outlines of the Fells' machinery came out as ten Fells. Spend a round's first effort on what the player does.
 - The lead measures every world side by side after each merge (`board.js`), looks at the cards and at the real game at a few points of the best ones (`index.html?world=<id>&seed=<n>&at=0.5`), tells each owner where its world stands among the others, and publishes a preview.
 - Workers stop when they think they are done, not at the deadline they were given: watch their status, not only their branches.
+- A new round for an idle owner is a message to its session, not a new session: it keeps what it knows, and its first push has come within five to seven minutes.
+- On every push the lead measures all three seeds again and drives every crossing, and sends the owner the numbers and the failures word for word within minutes. A mend in one place has twice taken the wall-runs off another seed's way.
+- The lead does not edit a file a worker is editing (two hand merges in ten minutes came of it).
+- Finished pieces go to main as they are done (the owner's instruction): `npm test` on a frozen worktree of the commit (about ten minutes, while work goes on), then a fast-forward of main to that commit; the workflow on main publishes the site in about fifteen minutes.
 - Every half hour or so a fresh agent is shown the lead's timed log and asked only where time is being lost; and once a round another, shown the goals and the results, is asked whether the whole thing makes sense. Both have been right about things the lead could not see.

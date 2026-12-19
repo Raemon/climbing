@@ -2,6 +2,14 @@
 // it and one looking down from it, for readers who have not been told what the place is for.
 //   node tools/survey/eyes.js <world> <seed> <x> <z> <dx> <dz> [name]     (x, z: where the move begins; dx, dz: the way the body is going)
 //   node tools/survey/eyes.js <world> <seed> pit [n]                      (the n-th pit of a cleft)
+// The question put to each of three fresh readers, who are given the picture and nothing else:
+//   You are playing a first-person climbing and running game for the first time. Your body can: walk and run; jump
+//   (a running jump clears about 4 m of gap); catch a ledge up to about 3 m above your feet and pull over it; kick off
+//   a wall to reach a ledge about 4 m up; climb rock by the hands where there are holds; run along a wall for a second
+//   or two (7 to 11 m) if you are in the air beside it at a run; crouch and crawl. A fall of 9.5 m or more kills you.
+//   The picture shows numbered frames, in order, of what you see as you go forward. Answer: SEE (two sentences), DO
+//   (keys and timing, in order), SECOND (what you would try if that failed), SURE (0 to 10).
+// What they say they would DO is then done by a driven body (drive_way.js, cleft.js): it must get over.
 'use strict';
 const S0 = require('../survey'), R = require('./raster'), { Image } = require('./png');
 const a = process.argv.slice(2), S = S0.open(a[0], +a[1] || 1);
