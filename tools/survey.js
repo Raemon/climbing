@@ -204,7 +204,6 @@ function leg(S, i, o) {
   im.text(8, 7, 'LEG ' + (i + 1) + '  ' + (i === 0 ? 'START' : 'MARK ' + i) + ' TO ' + (i + 2 === S.route.length ? 'TOP' : 'MARK ' + (i + 1)) + '   ' + Math.round(L) + ' M ALONG, ' + Math.round(by - ay) + ' M UP   ' + nm(from) + (to !== from ? ' TO ' + nm(to) : '') + '   THE WAY GOES UP THE PICTURE; FIGURES EVERY 10 M (RED START, BLUE END)   ' + tiles.length + ' TILES ' + ms + ' MS', PAPER, 1);
   return im;
 }
-function sceneOfNoFigures(S, tiles) { return sceneOf(S, tiles); }
 // What a body sees before each move of the fastest way: through the eye from about three metres before the move
 // begins, looking the way it then goes (route.js decisions). Every move that is not a climb, and the first few climbs;
 // twenty at most, in the order they come.
