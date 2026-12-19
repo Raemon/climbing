@@ -47,10 +47,14 @@ node tools/survey.js look  <world> <seed> <x> <z> [r] [yaw]   # the rock round a
 node tools/survey.js crossing <world> <seed> [n]              # a fissure crossing, with the approach through the eye
 node tools/survey/drive.js crossings <world> <seed> [n]       # a body driven over crossings with the game's physics
 node tools/survey/route.js <world> <seed> out.png             # the fastest way alone, with what each move kind costs if taken away
+node tools/survey/drive_way.js <world> <seed>                 # a body driven over EVERY wall-run crossing on the fastest way, three ways each (~1 min)
+node tools/survey/cleft.js <world> <seed> [n]                 # the same over the pits of a cleft
 node tools/survey/golden.js fells 1013        # must print 8d7c40689fb1a257 (and fells 7: 8dc0e74f595bb0d9) after ANY change to the machinery
 ```
 
 Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating slab or a staircase that looks built. Read the picture, change one thing, run again.
+
+A sheet's line of numbers ends with the fastest way in fifths of its time (what each fifth mostly asks; a catch, a kick and a vault are one kind there, `spring`, being the same keys) and the second at which each kind of move first comes. The Fells read climb > climb > climb > climb.
 
 ## What good means, measured (the `way` numbers a sheet prints)
 
@@ -61,6 +65,9 @@ Pictures go to `test/out/survey/`. Look at them: a number cannot see a floating 
 - The world's own move (what its premise promises) is forced, or costs 30 s or more to avoid, and comes at least four times, the first time where a miss does not kill.
 - No bait on the way: no gap that looks jumpable and is not, unless the true way over is plain to see from the approach.
 - No deadly miss in the first third of the way.
+- The world's own move first comes within 45 s of the start (on the Table it first came at 145 s, after two minutes that played like the Fells).
+- No two neighbouring fifths of the way are led by the same kind of move.
+- Every wall-run crossing on the fastest way is got over by a driven body running on, jumping at the end and jumping early, on seeds 1 to 3 (`drive_way.js`). One crossing the owner cannot get over undoes the world; the first time this was run it found one on the opening seed of a front-runner.
 - Nothing floats; nothing looks built that is not meant to (squared pits, flights of stairs, walls in rows).
 
 What the marks cannot yet be trusted for (found by an independent review of the first round; mend these before leaning on them):
