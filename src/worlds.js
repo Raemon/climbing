@@ -48,6 +48,9 @@
     dykeWideMax: 15, dykePer: 19,
     // (and the terrace's ground calm, the beds nearly level, so the fissures run in plain lines and keep their width)
     dykeCalm: [0.3, 0.35, 0.53, 0.58], dip: 0.2,
+    // The Slabs, above the Rift, bring two moves together: their fissures are crossed by a one-wall run that ends in a catch,
+    // the landing two metres over the shelf.
+    fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 2, 0],
   };
   const FELLS_GEN = 'fells-7';
   class TerrainFells extends PA.TerrainC {}
