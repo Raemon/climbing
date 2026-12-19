@@ -168,7 +168,7 @@
       "Seeds 1 to 3: 243, 236 and 226 s. Climbing 20, 31, 15%; jumps to a lip 13, 12, 23%; kicks 7, 14, 16%; catches 8, 9, 6%; walking 44, 29, 36%. No deadly miss on any seed. Before: 57% climbing, no kicks.",
       "The benches now carry land (columns, limestone pavement, blocks at the top) because this world lets it come nearer the risers; but many benches, most of all on the slabs, are still bare grass and a plain run.",
       "The mix swings from seed to seed: no seed has all four of climb, jump, kick and catch at 8%, each misses one by a point or two. It is 230 to 245 s, not 280.",
-      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. From three metres back a catch wall, a kick wall and a cliff look much alike; no cold read has been done.",
+      "Catch and kick are not forced: a lip up to 3.3 m can be reached as a hold from the ground at the same cost. A cold read failed: two fresh readers shown frames six metres before two catches, two kicks and two cliffs (seed 2) chose the kick for neither kick (they said climb, jump, catch), the catch for one catch of two, and climb for one cliff of two. The steps behind a wall stack up into one tall face and nothing gives its height.",
       "Wrong: bait on the line (11, 3 and 6 places), mostly gaps among the columns and blocks; courses still cut squared pits into it here and there; nothing asks for a wall run.",
       "Eleven iterations. Two small sheet options were added to the machinery (landRoom, crevasses); the Fells' fingerprints are unchanged. Not played by a driven body.",
     ],
