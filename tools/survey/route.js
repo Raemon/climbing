@@ -92,7 +92,7 @@ function buildGrid(list) {
 function analyse(T, tiles, opts) {
   opts = opts || {};
   const clock = {}, tick = (name, t0) => { clock[name] = (clock[name] || 0) + (Date.now() - t0) / 1000; };
-  const R = opts.r || 20, rt = T.route();
+  const R = opts.r || 30, rt = T.route(); // (40 m either side is 200 tiles, a minute of growing on its own)
   let t0 = Date.now();
   const grown = tiles.ms, list = tiles.along(rt, R);
   clock.tiles = (tiles.ms - grown) / 1000;
@@ -484,7 +484,7 @@ function analyse(T, tiles, opts) {
     byKind[kind] = (byKind[kind] || 0) + E.cost[e];
     let L = legs[legs.length - 1];
     if (!L || L.kind !== kind) {
-      L = { kind, seconds: 0, metres: 0, from: [round(X[a]), round(Y[a]), round(Z[a])], to: null, rise: 0, stretch: T.placeAt(X[a], Y[a], Z[a]), fall: 0, at: round(seconds), moves: 0 };
+      L = { kind, seconds: 0, metres: 0, from: [round(X[a]), round(Y[a]), round(Z[a])], to: null, rise: 0, stretch: T.placeAt(X[a], Y[a], Z[a]), fall: 0, at: round(seconds), m: metres, moves: 0 };
       legs.push(L);
     }
     if (kind === 'wallrun') L.runs = Math.max(L.runs || 0, E.aux[e]);
@@ -508,6 +508,64 @@ function analyse(T, tiles, opts) {
     legs, without: {}, bait: [], deadliest: [],
     corridor: R, nodes: N, edges: edgeCount, clock,
   };
+  // the deadliest moves on the way: where a miss falls far enough to stun (3.6 m) or to kill (9.5 m)
+  for (const L of legs) if (L.fall >= P.stun) result.deadliest.push({ kind: L.kind, at: L.from, stretch: L.stretch, fall: L.fall, kills: L.fall >= P.kill, m: round(L.m), y: L.from[1], seconds: L.at });
+  result.deadliest.sort((p, q) => q.fall - p.fall);
+  result.deadliest.length = Math.min(result.deadliest.length, 10);
+
+  // bait: beside the way, an edge with a hole in front of it and ground beyond, the way going on over there, too far
+  // to jump but near enough to tempt (0.8 to BAIT times a running jump's 3.9 m), where the true way is something else
+  t0 = Date.now();
+  if (pts.length > 1) {
+    const JUMP = 3.9, BAIT = opts.bait || 2.5, nearPt = new Int32Array(nx * nz).fill(-1), q = [];
+    for (let k = 0; k < pts.length; k++) { const c = cellAt(pts[k].x, pts[k].z); if (c >= 0 && nearPt[c] < 0) { nearPt[c] = k; q.push(c); } }
+    const ring = new Int32Array(nx * nz);
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h], i = c % nx, j = (c / nx) | 0;
+      if (ring[c] >= 16) continue;
+      for (const [di, dj] of D8) { const i2 = i + di, j2 = j + dj; if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= nz) continue; const c2 = j2 * nx + i2; if (nearPt[c2] < 0) { nearPt[c2] = nearPt[c]; ring[c2] = ring[c] + 1; q.push(c2); } }
+    }
+    const found = new Map();
+    for (const c of q) {
+      if (ring[c] > 10) continue;
+      const i = c % nx, j = (c / nx) | 0;
+      for (let a = cellStart[c]; a < cellStart[c + 1]; a++) {
+        if (!rim[a] || HEAD[a] < P.stand || S.dist[a] === Infinity) continue;
+        const ya = Y[a], ka = nearPt[c];
+        if (Math.abs(ya - pts[ka].y) > 3) continue;
+        for (let d = 0; d < 4; d++) {
+          const ux = D8[d][0], uz = D8[d][1];
+          if (!inGrid(i + ux, j + uz)) continue;
+          let depth = ya - floorY(c + uz * nx + ux, ya + 0.3);
+          if (depth < 2) continue;
+          let b = -1, k = 2;
+          for (; k <= Math.ceil((BAIT * JUMP) / CELL) + 1; k++) {
+            if (!inGrid(i + ux * k, j + uz * k)) break;
+            const ck = (j + uz * k) * nx + i + ux * k, n = nodeIn(ck, ya - 1.5, ya + 1.0);
+            if (n >= 0 && HEAD[n] >= P.stand) { b = n; break; }
+            if (!free(ck, ya + 1.0, ya + 1.7)) break;
+            depth = Math.max(depth, ya - floorY(ck, ya + 0.3));
+          }
+          if (b < 0) continue;
+          const w = (k - 1) * CELL, kb = nearPt[CELLOF[b]];
+          if (w < 0.8 * JUMP || w > BAIT * JUMP || kb < 0 || kb <= ka || S.dist[b] === Infinity) continue;
+          // (not bait if a jump from here does get over)
+          let over = false;
+          for (let e2 = adj[a]; e2 < adj[a + 1] && !over; e2++) { const e = order[e2]; if ((E.kind[e] === K.jump) && Math.hypot(X[E.to[e]] - X[b], Z[E.to[e]] - Z[b]) <= 1.5) over = true; }
+          if (over) continue;
+          const kinds = {};
+          for (let k2 = ka; k2 < kb; k2++) if (pts[k2].kind !== 'walk' && pts[k2].kind !== 'step') kinds[pts[k2].kind] = 1;
+          const off = Math.hypot(X[a] - pts[ka].x, Z[a] - pts[ka].z), key = d + ':' + Math.round((ux ? Z[a] : X[a]) / 20) + ':' + Math.round((ux ? X[a] : Z[a]) / 3);
+          const o = found.get(key);
+          if (o) { o.edge += CELL; if (off >= o.off) continue; }
+          found.set(key, { at: [round(X[a]), round(ya), round(Z[a])], toward: [ux, uz], gap: w, ratio: round(w / JUMP), depth: round(depth), kills: depth >= P.kill, off: round(off), stretch: T.placeAt(X[a], ya, Z[a]), trueWay: Object.keys(kinds).length ? Object.keys(kinds) : ['walk round'], m: round(pts[ka].m), y: pts[ka].y, edge: (o ? o.edge : CELL) });
+        }
+      }
+    }
+    result.bait = [...found.values()].sort((p, q) => p.off - q.off || p.gap - q.gap).slice(0, opts.baits || 16).sort((p, q) => p.m - q.m);
+  }
+  tick('bait', t0);
+
   // what the way costs with each kind of move taken away (Infinity: the world forces that move)
   t0 = Date.now();
   if (S.goal >= 0) for (const k of KINDS) {
@@ -526,12 +584,12 @@ function analyse(T, tiles, opts) {
 // The way's height against its length, a strip under it coloured by the kind of move, the stretches named along the
 // top, bait (B) and deadly moves (!) marked.
 function draw(result, title) {
-  const W = 1500, H = 560, L = 60, Rm = 20, top = 70, bot = H - 130, pts = result.pts;
+  const W = 1500, H = 600, L = 60, Rm = 20, top = 70, bot = H - 170, pts = result.pts;
   const im = new Image(W, H, [248, 246, 240]);
   const ink = [40, 40, 40], grey = [150, 150, 150];
   im.text(10, 8, title, ink, 2);
   if (pts.length < 2) { im.text(10, 40, 'NO WAY FOUND', [200, 30, 30], 2); return im; }
-  const total = pts[pts.length - 1].m || 1;
+  const total = pts[pts.length - 1].m || 1, secs = pts[pts.length - 1].s || 1;
   let y0 = 1e9, y1 = -1e9;
   for (const p of pts) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   y1 = Math.max(y1, result.summit[1]); y0 = Math.floor(y0 / 10) * 10; y1 = Math.ceil(y1 / 10) * 10 || 10;
@@ -551,7 +609,9 @@ function draw(result, title) {
     const a = pts[i], b = pts[i + 1], c = COLOUR[a.kind];
     im.rect(px(a.m), bot + 8, Math.max(px(a.m) + 1, px(b.m)), bot + 28, c);
     im.line(px(a.m), py(a.y), px(b.m), py(b.y), c, 3);
+    im.rect(L + ((W - L - Rm) * a.s) / secs, bot + 48, Math.max(L + ((W - L - Rm) * a.s) / secs + 1, L + ((W - L - Rm) * b.s) / secs), bot + 68, c);
   }
+  im.text(4, bot + 14, 'BY METRE', grey); im.text(4, bot + 54, 'BY SECOND', grey);
   for (const d of result.deadliest || []) { const x = px(d.m), y = py(d.y); im.text(x - 2, y - 14, '!', [200, 20, 20], 2); }
   for (const b of result.bait || []) { if (b.m === undefined) continue; const x = px(b.m), y = py(b.y); im.text(x - 4, y + 6, 'B', [20, 60, 200], 2); }
   // legend
