@@ -6,6 +6,7 @@
 'use strict';
 const { Rig, wallWorld, PA, THREE } = require('./rig');
 let fails = 0;
+const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || got === undefined ? '' : '  got ' + JSON.stringify(got))); if (!ok) fails++; };
 const VERBOSE = !!process.env.VERBOSE;
 
 // what a wrist, a forearm and a shoulder will do (degrees, metres)
@@ -172,7 +173,7 @@ function cursor() {
   const waits = (name, k, o) => {
     watch(rig, T, 0.7, () => { rig.lookAt(o.x, o.y + 0.03, 0.1); });
     const pre = pl.hands[k].pre, H = rig.hands.hands[k], W = H.hand.position, hd = rig.body.head.position, d = Math.hypot(W.x - o.x, W.y - o.y);
-    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && d > 0.25 && W.y <= hd.y + 0.21;
+    const ok = !!pre && Math.abs(pre.x - o.x) < 0.14 && Math.abs(pre.y - o.y) < 0.01 && d > 0.25 && W.y <= hd.y + PA.Hands.STAGE + 0.01;
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify([pre && [pre.x, pre.y], d, W.y - hd.y])));
     if (!ok) fails++;
   };
@@ -221,13 +222,14 @@ function mountain(seed) {
 }
 
 // aiming at a hold is not yet going for it: hanging on the left hand, the right one waits by its resting spot, low and
-// out to its own side, while the crosshair is on a hold beside the head, above it or in front of it. It is never within
-// a head's radius of the head, nor up beside or over it; only a click sends it up to the hold.
+// out to its own side, while the crosshair is on a hold beside the head, above it or in front of it (or, to be seen,
+// is staged beside the head, out to its side and no more than STAGE over it). It is never within a head's radius of
+// the head; only a click sends it up to the hold.
 function aimWaiting(first) {
   const holds = [];
   for (let r = 0; r < 9; r++) for (let c = -3; c <= 3; c++) holds.push({ x: c * 0.45 + (r % 2) * 0.2, y: 1.7 + r * 0.42, w: 0.26, d: 0.12 });
   const rig = new Rig(wallWorld(holds, { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true }), pl = rig.pl, h = pl.hands[1], T = new Tally();
-  const LIM_NEAR = 0.3, LIM_HIGH = -0.2, tag = first ? ', through the eye' : ', from behind';
+  const LIM_NEAR = 0.3, LIM_HIGH = PA.Hands.STAGE + 0.01, tag = first ? ', through the eye' : ', from behind';
   // the look that puts the crosshair on a spot of the wall (from behind, the camera stands back and to the right of the
   // eye and turns with the look, so this is searched for rather than aimed straight)
   const sight = (x, y, z) => {
@@ -351,7 +353,11 @@ function inSight() {
   const holds = [];
   for (let r = 0; r < 5; r++) for (let c = -3; c <= 3; c++) holds.push({ x: c * 0.45 + (r % 2) * 0.2, y: 1.7 + r * 0.42, w: 0.26, d: 0.12 });
   const T = new Tally();
-  const ndc = (rig, k) => rig.hands.hands[k].hand.position.clone().project(rig.cam);
+  // whether hand k's knuckles are in the view
+  const inView = (rig, k) => {
+    const H = rig.hands.hands[k], v = new THREE.Vector3(0, 0, -0.09).applyQuaternion(H.hand.quaternion).add(H.hand.position).project(rig.cam);
+    return Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1;
+  };
   {
     const rig = new Rig(wallWorld(holds, { top: 6 }), { x: 0, y: 0.05, z: 0.5, yaw: 0 }, { first: true }), pl = rig.pl;
     click(rig, T, 0, -0.25, 2.14, 0.1, 0.6); click(rig, T, 1, 0.2, 2.14, 0.1, 0.6);
@@ -363,12 +369,16 @@ function inSight() {
     rig.run(1.2, look, (ms) => {
       for (const m of ms) T.add('sight ' + label(m), m);
       if (pl.hands[1].state !== 'free' || ++n <= 40) return;
-      const v = ndc(rig, 1);
-      if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1) seen++;
+      if (inView(rig, 1)) seen++;
     });
-    const ok = pl.hands[1].state === 'free' && n > 60 && seen > (n - 40) * 0.9;
-    console.log((ok ? 'ok   ' : 'FAIL ') + 'a hand let go out of sight comes into view (' + seen + ' of ' + (n - 40) + ' frames)');
-    if (!ok) fails++;
+    // and kept there, as a hand is, while the view moves a little: it does not slide about with it
+    const H = rig.hands.hands[1], S0 = rig.body.sh[1].clone(), off0 = H.tpos.clone().sub(S0);
+    let drift = 0;
+    rig.run(0.6, (t, want) => { look(); want.yaw += 0.06 * Math.sin(t * 9); want.pitch += 0.04 * Math.sin(t * 7); }, () => {
+      drift = Math.max(drift, H.tpos.clone().sub(rig.body.sh[1]).distanceTo(off0));
+    });
+    check('and held still while the view moves about a little (' + drift.toFixed(3) + ' m)', drift < 0.03);
+    check('a hand let go out of sight comes into view (' + seen + ' of ' + (n - 40) + ' frames)', pl.hands[1].state === 'free' && n > 60 && seen > (n - 40) * 0.9);
     // looking up the wall for the next hold, it is staged beside the head, out to its own side, where it is seen
     // (put back on and let go again, so it is not off to the chalk bag meanwhile)
     click(rig, T, 1, 0.2, 2.14, 0.1, 0.4);
@@ -377,13 +387,12 @@ function inSight() {
     rig.run(0.9, () => rig.lookAt(0.3, 2.55, 0.1), (ms) => {
       for (const q of ms) T.add('stage ' + label(q), q);
       if (++m <= 30 || (rig.hands.hands[1].chalk || 0) > 0.01) return;
-      const v = ndc(rig, 1), W = rig.hands.hands[1].hand.position, hd = rig.body.head.position;
-      if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && v.z < 1) up++;
-      low = Math.min(low, hd.y + 0.21 - W.y); out = Math.min(out, (W.x - hd.x) * Math.cos(pl.bodyYaw) - (W.z - hd.z) * Math.sin(pl.bodyYaw));
+      const W = rig.hands.hands[1].hand.position, hd = rig.body.head.position;
+      if (inView(rig, 1)) up++;
+      low = Math.min(low, hd.y + PA.Hands.STAGE + 0.01 - W.y); out = Math.min(out, (W.x - hd.x) * Math.cos(pl.bodyYaw) - (W.z - hd.z) * Math.sin(pl.bodyYaw));
     });
-    const ok2 = m > 40 && up > (m - 30) * 0.8 && low >= 0 && out >= 0.28;
-    console.log((ok2 ? 'ok   ' : 'FAIL ') + 'looking up for the next hold, it is staged in view beside the head (' + up + ' of ' + (m - 30) + ' frames, out to its side ' + out.toFixed(2) + ' m)');
-    if (!ok2) fails++;
+    check('looking up for the next hold, it is staged in view beside the head (' + up + ' of ' + (m - 30) + ' frames, out to its side ' + out.toFixed(2) + ' m)',
+      m > 40 && up > (m - 30) * 0.8 && low >= 0 && out >= PA.Hands.HEAD_CLEAR - 0.02);
   }
   // standing, a hand sent out at the sky (nothing to take) is held ready before the chest
   const rig = new Rig(wallWorld([], { top: 0.01 }), { x: 0, y: 0.05, z: 3, yaw: 0 }, { first: true }), pl = rig.pl;
@@ -395,9 +404,7 @@ function inSight() {
     const S = rig.body.sh[1], W = rig.hands.hands[1].hand.position;
     far = Math.max(far, Math.hypot(W.x - S.x, W.z - S.z));
   });
-  const ok = pl.hands[1].armed && far < 0.4;
-  console.log((ok ? 'ok   ' : 'FAIL ') + 'a hand sent out at nothing is held ready, ' + far.toFixed(2) + ' m out from its shoulder');
-  if (!ok) fails++;
+  check('a hand sent out at nothing is held ready, ' + far.toFixed(2) + ' m out from its shoulder', pl.hands[1].armed && far < 0.4);
   return T.report('a hand let go out of sight, and one held ready');
 }
 

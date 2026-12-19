@@ -38,7 +38,7 @@
     // anything but the player, and the player gets it only by asking twice: a press for a hold looked right at and
     // well past the other hand takes nothing, and a second press for the same hold soon after means it.
     noCross: 0, // how far one hand may go past the other along the wall
-    handGap: 0.28, // how far apart along a rail two hands go, rather than side by side (keep it over 0.24: see findGrip)
+    handGap: 0.28, // how far apart along a rail two hands go, rather than side by side
     crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
     crossAgain: 1.2, // how soon the second press must come
     misCatch: false, // the misclick catch below (see updateArming): off for now
@@ -1326,8 +1326,11 @@
       h.state = 'free'; h.hold = null;
     }
 
+    // the point at a along edge L (a is a coordinate along its axis, like L.lo and L.hi)
+    edgeX(L, a) { return L.alongZ ? L.e : a; }
+    edgeZ(L, a) { return L.alongZ ? a : L.e; }
     makeHold(L, t) {
-      return { L, t, x: L.alongZ ? L.e : t, y: L.y, z: L.alongZ ? t : L.e, nx: L.nx, nz: L.nz, cls: L.cls, two: L.len < 0.09 };
+      return { L, t, x: this.edgeX(L, t), y: L.y, z: this.edgeZ(L, t), nx: L.nx, nz: L.nz, cls: L.cls, two: L.len < 0.09 };
     }
 
     // which way along edge L is hand h's own side (the right hand's is the body's right): +1 up the edge's axis, -1 down
@@ -1353,10 +1356,23 @@
       return !this.world.blocked(Math.min(ax, bx) - lx, y - 0.35, Math.min(az, bz) - lz, Math.max(ax, bx) + lx, y - 0.08, Math.max(az, bz) + lz);
     }
 
-    // a spot on the list of holds just thrown from, for a moment not to be taken again
+    // a spot on the list of holds just thrown from, for a moment not to be taken again (the list is pruned each tick)
     ignored(x, y, z) {
       for (const g of this.ignore) if (g.until >= this.time && Math.hypot(x - g.x, y - g.y, z - g.z) < (g.r || 0.5)) return true;
       return false;
+    }
+
+    // whether hand h, its shoulder at S, may take edge L at (x, z): the body on the near side of it and not on top of
+    // it, room for a chest in front of it if the body would have to turn to it (squareK: how square to the body the
+    // edge faces), not the hold the hand already has when looking for a move (preview), and not one just thrown from
+    gripSpotOK(h, L, x, z, S, squareK, preview) {
+      const side = (S.x - x) * L.nx + (S.z - z) * L.nz;
+      if (side < -0.3 || (side < 0.02 && S.y > L.y + 0.1)) return false;
+      // (the body hangs square to what it holds: an edge it would have to turn to, the side of a nub, the wall of a
+      // slot or round an arete, needs room for a chest in front of it, and the face the body is on beside a nub has none)
+      if (squareK < 0.35 && !this.roomBelow(x, L.y, z, L.nx, L.nz)) return false;
+      if (preview && h.hold && Math.hypot(x - h.hold.x, L.y - h.hold.y, z - h.hold.z) < 0.2) return false;
+      return !this.ignored(x, L.y, z);
     }
 
     // best grip for a hand. aim: weight toward the crosshair. preview: evaluate as if the hand were free.
@@ -1393,7 +1409,6 @@
         return Math.sqrt(Math.max(0, vx * vx + vy * vy + vz * vz - al * al)) * Math.max(1, tRef / Math.max(al, 0.25));
       };
       let best = null, bestScore = 1e9, bestAng = 9, want = null, wantAng = T.crossSnap;
-      for (let i = this.ignore.length - 1; i >= 0; i--) if (this.ignore[i].until < this.time) this.ignore.splice(i, 1);
       for (const L of Ls) {
         if (L.y > e.y + 1.9 || L.y < e.y - 2.2) continue;
         // closest point on the ledge to the look ray
@@ -1405,7 +1420,7 @@
         const den = 1 - b * b;
         let t = den > 1e-5 ? clamp((d - b * ee) / den, 0, hi - lo) : clamp(d, 0, hi - lo);
         // prefer the point straight ahead of the shoulder when the look ray is nearly parallel or misses
-        let px = L.alongZ ? L.e : lo + t, pz = L.alongZ ? lo + t : L.e;
+        let px = this.edgeX(L, lo + t), pz = this.edgeZ(L, lo + t);
         const rawX = px, rawZ = pz; // where the eye is pointing on this edge, before the hand's limits move it
         let tGo = null; // where along it the hand goes, if not there
         // clamp into reach (or two-hand feasibility)
@@ -1417,7 +1432,7 @@
             let ok = false;
             for (let k = 1; k <= 6; k++) {
               const tt = lerp(t, oAlong, k / 6);
-              const qx = L.alongZ ? L.e : lo + tt, qz = L.alongZ ? lo + tt : L.e;
+              const qx = this.edgeX(L, lo + tt), qz = this.edgeZ(L, lo + tt);
               if (this.feasibleWith(h, qx, L.y, qz, L.nx, L.nz, og)) { t = tt; px = qx; pz = qz; ok = true; break; }
             }
             if (!ok) continue;
@@ -1429,22 +1444,15 @@
           const t0 = Math.max(0, sAlong - half), t1 = Math.min(hi - lo, sAlong + half);
           if (t0 > t1) continue;
           t = clamp(t, t0, t1);
-          px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
+          px = this.edgeX(L, lo + t); pz = this.edgeZ(L, lo + t);
           // (with the other hand free, a hand goes to its own side of the spot looked at on a rail, leaving room beside
           // it for the other: the right hand no nearer the rail's low end than g, the left no nearer its high end; it is
           // still the spot looked at that is measured from the crosshair)
           const g = T.handGap, sg = this.ownWay(h, L);
           if (hi - lo >= g) tGo = clamp(clamp(t + (sg * g) / 2, sg > 0 ? g : 0, sg > 0 ? hi - lo : hi - lo - g), t0, t1);
         }
-        // which side of the edge is the body on?
-        const side = (S.x - px) * L.nx + (S.z - pz) * L.nz;
-        if (side < -0.3) continue;
-        if (side < 0.02 && S.y > L.y + 0.1) continue; // standing on top of it
         if (grounded && L.y < e.y - 0.32) continue;
-        // the body hangs square to what it holds: an edge it would have to turn to (the side of a nub, the wall of a
-        // slot, round an arete) needs room for a chest in front of it, and the face the body is on beside a nub has none
         const squareK = this.mode === 'hang' ? this.hn.x * L.nx + this.hn.z * L.nz : -(this.fh.x * L.nx + this.fh.z * L.nz);
-        if (squareK < 0.35 && !this.roomBelow(px, L.y, pz, L.nx, L.nz)) continue;
         // keep hands apart
         let crossing = false, refused = false;
         if (og) {
@@ -1452,11 +1460,11 @@
           const sep = Math.hypot(px - o.x, L.y - o.y, pz - o.z);
           // (on a rail the hand goes a shoulder's width along from the other, not right beside it)
           if (sep < 0.16 && L.len < 0.3) continue;
-          if (sep < 0.24 && L.len >= 0.3) { // (under T.handGap, so a hand put handGap off by findGrip stays put)
+          if (sep < T.handGap - 0.04 && L.len >= 0.3) { // (short of handGap, so a hand already handGap off stays put)
             const oa = (L.alongZ ? o.z : o.x) - lo;
             const t2 = clamp(oa + this.ownWay(h, L) * T.handGap, 0, hi - lo);
             if (Math.abs(t2 - oa) < 0.15) continue; // no room that side (the end of a rail): never across it instead
-            t = t2; px = L.alongZ ? L.e : lo + t; pz = L.alongZ ? lo + t : L.e;
+            t = t2; px = this.edgeX(L, lo + t); pz = this.edgeZ(L, lo + t);
           }
           // and never across each other: the left hand goes left of the right one (see noCross)
           const across = this.pastOther(h, px, pz, o, L.nx, L.nz);
@@ -1467,14 +1475,9 @@
             refused = !ok || Math.hypot(px - ok.x, L.y - ok.y, pz - ok.z) > 0.1; // (noted below, if looked right at)
           }
         }
-        // skip the hold being held (when previewing a move) and freshly thrown-from holds
-        if (preview && h.hold && Math.hypot(px - h.hold.x, L.y - h.hold.y, pz - h.hold.z) < 0.2) continue;
-        if (this.ignored(px, L.y, pz)) continue;
-        if (tGo !== null) {
-          // (the spot beside it must do as well as the spot looked at, or the hand goes to that one after all)
-          const gx = L.alongZ ? L.e : lo + tGo, gz = L.alongZ ? lo + tGo : L.e;
-          if (this.ignored(gx, L.y, gz) || (squareK < 0.35 && !this.roomBelow(gx, L.y, gz, L.nx, L.nz))) tGo = null;
-        }
+        if (!this.gripSpotOK(h, L, px, pz, S, squareK, preview)) continue;
+        // (the spot beside it must do as well as the spot looked at, or the hand goes to that one after all)
+        if (tGo !== null && !this.gripSpotOK(h, L, this.edgeX(L, lo + tGo), this.edgeZ(L, lo + tGo), S, squareK, preview)) tGo = null;
         const moved = Math.abs(px - rawX) + Math.abs(pz - rawZ);
         let ang;
         if (byAngle) {
@@ -1568,6 +1571,7 @@
 
     updateHands(dt, inp) {
       const S = this._s || (this._s = {});
+      for (let i = this.ignore.length - 1; i >= 0; i--) if (this.ignore[i].until < this.time) this.ignore.splice(i, 1);
       for (const h of this.hands) {
         if (h.cool > 0) h.cool -= dt;
         if (h.state !== 'free') h.pre = null;
