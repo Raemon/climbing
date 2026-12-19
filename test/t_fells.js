@@ -20,6 +20,7 @@
 //   hurdles: a run down the lane, jumping each wall and sliding under each lintel, gets to the end;
 //   culvert: each hole lets a crouching body through, and not a standing one;
 //   adit: a body crawls in at the door and walks up the stairs inside onto the bench above;
+//   burrow: a crouching body gets in at the mouth;
 //   blocks: each block is a catch (or a kick) above the last, too high to vault.
 // usage: node test/t_fells.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
@@ -384,6 +385,16 @@ for (const seed of SEEDS) {
             log(crouch ? 'through a hole, crouching' : 'through a hole, standing', crouch ? through : !through, res);
           }
         }
+      }
+
+      // burrow: a crouching body gets in at the mouth (the whole of one, crawls and climbs, is driven by tools/survey/burrow_run.js)
+      if (kind === 'burrow') {
+        const pl = body(R, F, C.sF - 2.5, 0, C.hb, 0);
+        const res = run(pl, 8, (tt, wnt, b) => {
+          wnt.yaw = F.yaw; wnt.pitch = 0; wnt.mz = 1; wnt.mx = 0; wnt.run = false; wnt.jump = false; wnt.crouch = true;
+          if (F.s(b.pos.x, b.pos.z) > C.sF + 0.8) return 'stop';
+        });
+        log('in at the mouth, crouching', F.s(pl.pos.x, pl.pos.z) > C.sF + 0.7 && Math.abs(pl.pos.y - C.hb) < 0.6, res);
       }
 
       if (kind === 'adit') {
