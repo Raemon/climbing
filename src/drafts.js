@@ -36,9 +36,13 @@
       bearing: (T, a0) => axis(T) + (a0 / TAU - 0.5) * 0.25, summitHalf: o.ring + 80, reach: o.ring * 2 + o.outer + 200,
     }),
   };
-  // (no plan of its own: the climb starts due north, south, east or west of the top, or nearly, so the way up runs along the
-  // grid and what lies across it (a dyke over a fissure) is met square)
-  FORMS.compass = (o) => ({ bearing: (T, a0, tries) => Math.round(a0 / (TAU / 4)) * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries), reach: o.reach || 600 });
+  // The Fells' lobed outline, but rounder toward the middle (by o.round, shares of o.rad: all lobes outside, none inside), so
+  // what lies in rings on a tableland lies in plain arcs. And the climb starts due north, south, east or west of the top, or
+  // nearly, so the way up runs along the grid and what lies across it (a dyke over a fissure) is met square.
+  FORMS.compass = (o) => ({
+    plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6; return r / (o.rad * lerp(1, lobe, smoothstep(o.round[0], o.round[1], r / o.rad))); },
+    bearing: (T, a0, tries) => Math.round(a0 / (TAU / 4)) * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries), reach: o.reach || 600,
+  });
   // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
   const PROFILES = {
     // steep sides, then a broad top that rises gently to the summit
@@ -106,13 +110,13 @@
   draft({
     id: 'table', name: 'The Table', gen: 2,
     premise: 'Sea cliffs all round, then a broad limestone tableland cut by fissures, a black dyke across each, to a blockfield and a tor in the middle.',
-    form: ['compass', { reach: 1000 }], profile: ['table2', { rim: 0.3, lift: 0.74 }], farHalf: 800,
+    form: ['compass', { rad: 600, round: [0.3, 0.72], reach: 1000 }], profile: ['table2', { rim: 0.3, lift: 0.74 }], farHalf: 800,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
     // blockfield, fissures, pavement, fissures, blockfield, the tor)
     tiers: [[0, 'cistern'], [0.08, 'galleries', 'aviary'], [0.24, 'foundry', 'aviary'], [0.39, 'glass', 'aviary'], [0.56, 'choir', 'aviary'],
       [0.725, 'choir'], [0.765, 'choir'], [0.811, 'crown'], [0.829, 'choir'], [0.876, 'choir'], [0.894, 'choir'], [0.94, 'crown'], [0.9525, 'aviary']],
     W: {
-      peak: 180, rad: 600, shoulder: 0, roll: 0.3, calm: [0.6, 0.72, 1], markWide: 10, dip: 0, crossing: 'single', gap: 6.5, vwide: 7, vlip: 12, dykeRock: 'galleries',
+      peak: 180, rad: 600, shoulder: 0, roll: 0.3, calm: [0.6, 0.72, 1], markWide: 10, dip: 0, crossing: 'single', gap: 6.5, vwide: 8.5, vlip: 12, dykeRock: 'galleries',
       fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, null], allRound: true,
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
