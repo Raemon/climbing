@@ -41,13 +41,14 @@
 
   // the map: where each stretch sits on it, for each world
   const HNODES = { shoals: [200, 438], harbour: [200, 384], h_I_shoals: [200, 438], h_I_harbour: [200, 384], h_I_town: [200, 360], h_hollows: [200, 318], h_I_hollows: [200, 318], h_shrouds: [200, 250], h_crest: [200, 180], h_heights: [200, 108], h_summit: [200, 36] };
-  const NODES_M = { cistern: [200, 430], galleries: [108, 352], aviary: [292, 352], foundry: [108, 268], choir: [292, 268], glass: [200, 190], crown: [200, 112], summit: [200, 36] };
+  const NODES_F = { f_skerries: [200, 430], f_causeway: [108, 352], f_tors: [292, 352], f_rift: [108, 268], f_clints: [292, 268], f_slabs: [200, 190], f_blocks: [200, 112], f_summit: [200, 36] };
 
   function loadSave() { try { return JSON.parse(root.localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
   function writeSave(o) { try { root.localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* storage is a convenience */ } }
   // the run under way, kept as it goes (null: none)
-  // (a run made by an older version of the Haar's generator is not taken up again: its world would not be the same)
-  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) && (r.world !== 'haar' || r.gen === PA.GEN_VERSION) ? r : null; } catch (e) { return null; } }
+  // (a run made by an older version of its world's generator is not taken up again: its world would not be the same)
+  const genOf = (world) => (world === 'haar' ? PA.GEN_VERSION : PA.TerrainC.GEN_VERSION);
+  function loadRun() { try { const r = JSON.parse(root.localStorage.getItem(RUN)); return r && r.player && PA.WORLDS.includes(r.world) && r.gen === genOf(r.world) ? r : null; } catch (e) { return null; } }
   function writeRun(o) { try { if (o) root.localStorage.setItem(RUN, JSON.stringify(o)); else root.localStorage.removeItem(RUN); } catch (e) { /* as above */ } }
   const fmtTime = (s) => { const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
   const spring = (s, target, omega, zeta, dt) => PA.spring(s, target, omega, zeta, dt);
@@ -107,7 +108,7 @@
     // the run as it stands, to go on with after the page is closed: the climber exactly, and the rest of the run
     keep() {
       if (!(this.state === 'play' || this.state === 'pause') || this.player.mode === 'dead' || !this.region.settled || this.resume) return null;
-      const r = this.run, o = { seed: r.seed, world: r.world, gen: PA.GEN_VERSION, n: r.n, path: r.path, t: r.t, alt: r.alt, yaw: this.yaw, pitch: this.pitch, shown: this.shown, player: this.player.snapshot() };
+      const r = this.run, o = { seed: r.seed, world: r.world, gen: genOf(r.world), n: r.n, path: r.path, t: r.t, alt: r.alt, yaw: this.yaw, pitch: this.pitch, shown: this.shown, player: this.player.snapshot() };
       writeRun(o);
       return o;
     }
@@ -627,7 +628,7 @@
 
     // ---------------------------------------------------------------- map
     mapSvg(fell) {
-      const m = this.meta, here = this.chunk.place.id, path = this.run.path, NODES = this.region && this.region.T.cloud ? HNODES : NODES_M;
+      const m = this.meta, here = this.chunk.place.id, path = this.run.path, NODES = this.region && this.region.T.cloud ? HNODES : NODES_F;
       let edges = '', nodes = '';
       const seenNode = {};
       for (const id in PA.PLACES) {

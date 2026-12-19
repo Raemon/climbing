@@ -2,7 +2,7 @@
 // The drawn rock has no holes in it: wherever a ray meets a tile's boxes, it meets the tile's surface there too.
 const path = require('path');
 const { PA } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'terrain', 'terrain_c']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'terrain', 'terrain_c', 'fell_land']) require(path.join(__dirname, '..', 'src', f + '.js'));
 
 function hitTri(o, d, P) {
   const e1x = P[3] - P[0], e1y = P[4] - P[1], e1z = P[5] - P[2], e2x = P[6] - P[0], e2y = P[7] - P[1], e2z = P[8] - P[2];

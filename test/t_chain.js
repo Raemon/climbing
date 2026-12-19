@@ -4,7 +4,7 @@
 // along every seam kept exactly as if the whole world had been worked out at once. On the saved tiles of seed 977
 // (test/fixtures); more seeds, LIVE=1 or END grow the island as it is now.
 const path = require('path');
-for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['core', 'noise', 'world', 'player', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA;
 const fixtures = require('./fixtures/make');
 const N = +process.argv[2] || 1, END = +process.env.END || 0.25, LIVE = !!process.env.LIVE || END > 0.25;

@@ -13,7 +13,7 @@
 // usage: node test/t_route_stream.js [seeds]   FULL=1
 require('./harness');
 const runUp = require('./run_up');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require('../src/' + f + '.js');
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_sea', 'zones_mid', 'zones_town', 'zones_cave', 'zones_mine', 'zones_hill', 'zones_high', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require('../src/' + f + '.js');
 const PA = globalThis.PA, HG = PA.HaarGraph, FULL = !!process.env.FULL;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : FULL ? [1013, 7] : [1013];
 const SEGS = FULL ? [0, 1, 2, 3] : [2, 3];

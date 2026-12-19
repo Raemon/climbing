@@ -136,18 +136,13 @@
     // the Fells' stretch at (x, z), for what is laid out there: by the tier (TIERS) it is in
     stretchAt(x, y, z) {
       const S = this.summit;
-      if (!this.zoneBand || !S || !this.start) return super.placeAt(x, y, z);
+      if (!this.zoneBand || !S || !this.start) return super.stretchAt(x, y, z);
       if (y > S.y - 10 && Math.hypot(x - S.x, z - S.z) < 40) return 'summit';
       const t = TIERS[Math.min(this.tierAt(x, z), TIERS.length - 1)];
       return t.length > 2 && Math.sin(Math.atan2(z - S.z, x - S.x) - this.start.a) > 0.25 ? t[2] : t[1];
     }
     // which tier (x, z) is on: 0 the town, 1..6 T1..T6, 7 the summit's dome, by the stretch cliffs below it
-    tierAt(x, z) {
-      const U = this.bandAt(x, z);
-      let k = 0;
-      while (k < this.zoneBand.length && U >= this.zoneBand[k] + 1) k++;
-      return k;
-    }
+    tierAt(x, z) { return this.tierOf(this.bandAt(x, z)); }
 
     // Benches per sector: for each tier above the town and each of the sectors L, C, R (bearings from the summit, C
     // toward the start, L and R SPREAD across at the C bench's middle), the ground of that tier along the sector's line
@@ -270,6 +265,10 @@
   // (the Haar's start is out at sea, and its first cliff is climbed by the town's roofs: its risers stay as hard as the Fells' were)
   TerrainD.prototype.easyR = null;
   TerrainD.prototype.summitPlace = 'h_summit';
+  // (the Haar's cliffs are the Fells' without each stretch's own rock)
+  TerrainD.prototype.shapeV = TerrainC.PLAIN_SHAPE_V;
+  // (and its rock painted by height, as the mountain's)
+  TerrainD.prototype.paintAt = null;
   // (the waymarks are lit: towers with fires and gates hung with lamps, to be seen through the mist)
   TerrainD.prototype.markKinds = ['tower', 'stele', 'tower', 'arch', 'tree'];
   TerrainD.prototype.palette = ['harbour', 'h_hollows', 'h_hollows', 'h_shrouds', 'h_shrouds', 'h_shrouds', 'h_crest', 'h_summit'];

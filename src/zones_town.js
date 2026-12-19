@@ -374,7 +374,7 @@
   function groundOf(T) {
     if (T._zg) return T._zg;
     const memo = new Map();
-    return (T._zg = (x, z) => { const k = Math.round(x * 2) * 131072 + Math.round(z * 2); let v = memo.get(k); if (v === undefined) { const was = T._inBlk; T._inBlk = true; v = T.height(x, z); T._inBlk = was; memo.set(k, v); } return v; });
+    return (T._zg = (x, z) => { const k = Math.round(x * 2) * 131072 + Math.round(z * 2); let v = memo.get(k); if (v === undefined) { v = T.bed(x, z)[0]; memo.set(k, v); } return v; });
   }
   const W = 66, WX = 6;
   // where a lane's way goes up the town: from anywhere in it over what is built (a cutting where it meets the step) to

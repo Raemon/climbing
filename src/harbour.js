@@ -37,8 +37,8 @@
       const k = Math.round(s * 4) * 65536 + Math.round(t * 4);
       let h = this.memo.get(k);
       if (h === undefined) {
-        const [x, z] = this.at(s, t), T = this.T, was = T._inBlk;
-        T._inBlk = true; h = T.height(x, z); T._inBlk = was;
+        const [x, z] = this.at(s, t);
+        h = this.T.bed(x, z)[0];
         this.memo.set(k, h);
       }
       return h;

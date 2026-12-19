@@ -12,7 +12,7 @@
 // usage: node test/t_zones_mine.js [seeds]   FULL=1 for 200 seeds, VERBOSE=1 for every mine
 const path = require('path');
 const { PA } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_mid', 'zones_mine', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', 'zones_mid', 'zones_mine', 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const Mi = PA.ZonesMine, C = PA.Cave, FULL = !!process.env.FULL, VERBOSE = !!process.env.VERBOSE;
 const N = +process.argv[2] || (FULL ? 200 : 8);
 let fails = 0;

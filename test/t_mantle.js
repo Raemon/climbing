@@ -5,7 +5,7 @@
 // 977 (test/fixtures); more seeds grow the island as it is now.
 const path = require('path');
 const { PA, run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const T = PA.TUNE;
 const fixtures = require('./fixtures/make');
 const N = +process.argv[2] || 1, PER = 40, VERBOSE = !!process.env.VERBOSE;

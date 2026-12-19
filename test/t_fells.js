@@ -2,8 +2,9 @@
 // The Fells: an island on the Mountain's footprint but lower and smoother, cut into the same bands and stretches, every band ending in a
 // riser and every stretch in a cliff, with the benches between rolling (steeply here and there), and laid all over
 // with courses (courses.js): places made of the land itself that walking and climbing alone will not get a body
-// across or up; but for the Terraces, a field of pillars, and the Vents, benches cut by fissures with fins standing in
-// them to cross by (terrain_c.js). Checks the land (the same from a seed every time, a summit, a start to stand on,
+// across or up; but for the Terraces, a field of basalt columns, and the Vents, benches cut by fissures with fins
+// standing in them to cross by (terrain_c.js); and each other stretch with a land of its own rock (fell_land.js).
+// Checks the land (the same from a seed every time, a summit, a start to stand on,
 // waymarks, a riser at the top of every band, a cliff at the top of every stretch that the way up climbs, and no other
 // way from one stretch to the next; steep hills as well as gentle ones; nothing built); that across each bench of the
 // Terraces and the Vents the way up crosses, a body walking, dropping, catching and kicking up walls gets nowhere
@@ -23,7 +24,7 @@
 // usage: node test/t_fells.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
 const { run } = require('./harness');
-for (const f of ['noise', 'places', 'ruins', 'courses', 'terrain', 'terrain_c', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
+for (const f of ['noise', 'places', 'ruins', 'courses', 'terrain', 'terrain_c', 'fell_land', 'region']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const PA = globalThis.PA, TU = PA.TUNE, LAID = PA.Terrain.LAID;
 const FC = 20, XNEAR = 30;
 const SEEDS = process.argv[2] ? process.argv[2].split(',').map(Number) : [1013];
@@ -115,7 +116,7 @@ for (const seed of SEEDS) {
   T._inBlk = true;
   let risers = 0, cliffs = 0, prev = null, prevTier = 0, badEdge = 0;
   for (const [x, z] of T.route().flatMap(([ax, az], i, rt) => { const o = []; if (i + 1 < rt.length) { const [bx, bz] = rt[i + 1], L = Math.hypot(bx - ax, bz - az); for (let d = 0; d < L; d += 0.5) o.push([ax + ((bx - ax) * d) / L, az + ((bz - az) * d) / L]); } return o; })) {
-    const h = T.height(x, z), place = T.placeAt(x, h, z), tier = TIER[place];
+    const h = T.height(x, z), place = T.stretchAt(x, h, z), tier = TIER[place];
     if (prev !== null && Math.abs(h - prev) > 4) risers++;
     if (prev !== null && h - prev > 8) cliffs++;
     if (prev !== null && tier !== undefined && tier !== prevTier && !(Math.abs(h - prev) > 8)) badEdge++;
@@ -168,6 +169,29 @@ for (const seed of SEEDS) {
   if (W.length < 2) fail(seed + ': the way goes over only ' + W.length + ' fissures');
   console.log('seed', seed, 'benches of pillars', benches.pillars, 'of the Vents', benches.vents, '| fissures the way goes over', W.length, '| crossings', X.length);
 
+  // ------------------------------------------------------------ the land of the other stretches
+  // On a grid over the island above the beach: each land covers a share of its stretch, is the same from the seed,
+  // and stays out of the room it leaves at every riser.
+  {
+    const WANT = { skerries: 0.04, tors: 0.04, clints: 0.08, slabs: 0.06, blocks: 0.1 }, seen = {}, close = {};
+    let differ = 0;
+    for (let x = -420; x <= 420; x += 3) for (let z = -420; z <= 420; z += 3) {
+      const o = T.heightG(x, z);
+      const kind = o[0] >= 3 && !T.fieldHere(x, z) && T.land.kindAt(x, z, o);
+      if (!kind) continue;
+      const s = (seen[kind] = seen[kind] || { n: 0, laid: 0 }), moved = Math.abs(o[0] - T.land.plain(x, z)[0]) > 0.01;
+      s.n++;
+      if (!moved) continue;
+      s.laid++;
+      if (s.laid % 97 === 1 && again.height(x, z) !== o[0]) differ++;
+      if (Math.min(...T.land.pastRisers(o)) < -0.3) close[kind] = (close[kind] || 0) + 1;
+    }
+    for (const k in WANT) if (!seen[k] || seen[k].laid / seen[k].n < WANT[k]) fail(seed + ': hardly any ' + k + ' (' + (seen[k] ? ((100 * seen[k].laid) / seen[k].n).toFixed(0) : 0) + '% of their stretch)');
+    for (const k in close) fail(seed + ': the ' + k + ' come within the room left at a riser ' + close[k] + ' times');
+    if (differ) fail(seed + ': the land of the stretches is not the same from the same seed');
+    console.log('seed', seed, 'land', Object.entries(seen).map(([k, s]) => k + ' ' + ((100 * s.laid) / s.n).toFixed(0) + '%').join(', '));
+  }
+
   // ------------------------------------------------------------ the courses along the rest of the way up
   const onWay = new Set(), byWay = new Set(), all = new Set();
   let len = 0;
@@ -176,7 +200,7 @@ for (const seed of SEEDS) {
     for (let d = 0; d <= L; d += 2) {
       const x = ax + ((bx - ax) * d) / L, z = az + ((bz - az) * d) / L;
       const o = T.heightG(x, z);
-      if (!T.fieldAt(x, z, o[4]) && T.placeAt(x, o[0], z) !== 'summit') len += Math.min(2, L - d);
+      if (!T.fieldAt(x, z, o[4]) && T.stretchAt(x, o[0], z) !== 'summit') len += Math.min(2, L - d);
       for (const C of Ru.inRect(x - 6, z - 6, x + 6, z + 6)) if (C.course) onWay.add(C);
       for (const C of Ru.inRect(x - 16, z - 16, x + 16, z + 16)) if (C.course) byWay.add(C);
       for (const C of Ru.inRect(x - 40, z - 40, x + 40, z + 40)) if (C.course) all.add(C);
