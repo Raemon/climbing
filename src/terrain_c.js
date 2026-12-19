@@ -77,7 +77,8 @@
       const sx = X - this.sh[0], sz = Z - this.sh[1], sh = W.shoulder * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
       // (W.calm [from, to, by]: over the high ground, body from..to and above, the ridges and the small hills are turned down by
       // that share, so a tableland lies level and its bands run in plain lines)
-      const calm = W.calm ? 1 - W.calm[2] * smoothstep(W.calm[0], W.calm[1], body) : 1;
+      // (W.tbCalmLow [from, to]: the low ground too, body under from, lies calm: a shore platform)
+      const calm = W.calm ? (1 - W.calm[2] * smoothstep(W.calm[0], W.calm[1], body)) * (W.tbCalmLow ? smoothstep(W.tbCalmLow[0], W.tbCalmLow[1], body) : 1) : 1;
       let h = W.peak * (body + sh * Math.min(1, body * 3)) * (calm === 1 ? 0.92 + 0.16 * ridge : 1 + calm * (0.16 * ridge - 0.08));
       // the hills: none on the beach nor on the summit's dome
       // (these bend the bands' lines, so the risers wander; the rolling of the benches themselves is roll's)
@@ -277,8 +278,62 @@
       if (fk === 'vents' && this.fieldsReady) { this.fins(x, z, out); this._fk = fk; }
       else if (!fk && this.W.breaks && this.W.breaks.bay && this.fieldsReady && this.bay(x, z, out)) return out;
       else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
+      if (this.W.cleft && this.fieldsReady) this.cleftG(x, z, out);
       return out;
     }
+    // W.cleft: a slot cut along the grid from the start toward the summit, and the way goes up inside it. Its floor
+    // is laid along it (cleftLine): level stretches, steps a catch or a kick high where the hill has got ahead of it,
+    // and pits where the floor is gone and the slot pinches to a body's width, so a body that runs on runs along
+    // a wall. Its walls are the hill either side, cut sheer on the grid.
+    cleftLine() {
+      if (this._cl) return this._cl;
+      const O = this.W.cleft, S = this.summit, st = this.start, dx = S.x - st.x, dz = S.z - st.z, ax = Math.abs(dx) > Math.abs(dz) ? 0 : 1, sa = Math.sign(ax ? dz : dx);
+      const c = Math.round(ax ? st.x : st.z), q0 = ax ? st.z : st.x, D = Math.abs(ax ? dz : dx), N = Math.max(0, Math.floor((D - (O.short || 14)) * 2));
+      const g = new Float64Array(this._g.length), HW = O.wide / 2, SL = O.slot / 2;
+      const at = (t, l) => (ax ? super.heightG(c + l, q0 + sa * t, g)[0] : super.heightG(q0 + sa * t, c + l, g)[0]);
+      const rim = new Float64Array(N + 40), floor = new Float64Array(N + 40), half = new Float64Array(N + 40).fill(HW), pits = [];
+      for (let i = 0; i < N + 40; i++) rim[i] = Math.min(at(i / 2, -HW - 1.5), at(i / 2, HW + 1.5), at(i / 2, 0));
+      const deep = (i) => O.deep * smoothstep(0, 50, i / 2) * (1 - smoothstep(N / 2 - 45, N / 2 - 6, i / 2));
+      const target = (i) => { let m = 1e9; for (let j = Math.max(0, i - 4); j <= Math.min(N + 39, i + 12); j++) m = Math.min(m, rim[j]); return m - deep(Math.min(i, N)); };
+      const r = new PA.RNG(PA.hashInt(this.seed, 0xc1ef));
+      let y = snapH(Math.max(st.y, 2)), i = 10, since = 0, ramp = false;
+      for (let j = 0; j < 10; j++) floor[j] = 1e9;
+      const level = (n) => { for (let k = 0; k < n && i < N + 40; k++, i++) floor[i] = y; since += n; };
+      while (i < N) {
+        const def = target(i + 6) - y;
+        if (i % 80 < 2) ramp = r.chance(0.5);
+        // a pit: six metres of level floor in the slot, the pit, three metres beyond; where the walls stand four metres or more over it all
+        const first = !pits.length, len = first ? 10 : 12 + r.int(0, 2), dp = first ? 3 : 4 + 0.5 * r.int(0, 4), span = 12 + len + 6;
+        let room = since >= 8 && def < 2.4 && i + span < N && (!first || (i > 30 && y - dp >= 3));
+        for (let j = i; room && j < i + span; j++) if (rim[j] - y < 4) room = false;
+        if (room && (first || r.chance(O.pitP))) {
+          const i0 = i;
+          level(12);
+          pits.push({ t0: i / 2, t1: (i + len) / 2, y, deep: dp });
+          for (let k = 0; k < len; k++, i++) floor[i] = y - (dp > 3 && k >= len - 2 ? 3 : dp);
+          level(6);
+          for (let j = i0 - 2; j < i; j++) half[j] = SL;
+          since = 0;
+        } else if (def >= 2.4 && since >= 4) {
+          // (a step a catch high, or a kick; where the hill has got far ahead, a headwall to climb by the hands)
+          y = snapH(y + (def >= 6.5 ? Math.min(def, 9) : def >= 3.4 && r.chance(0.4) ? Math.min(def, 3.75) : Math.min(def, 3)));
+          since = 0; level(4);
+        } else if (ramp && def > 0.5) { y += 0.25; level(1); }
+        else level(2);
+      }
+      return (this._cl = { ax, sa, c, q0, N, floor, half, pits, HW });
+    }
+    cleftG(x, z, out) {
+      const L = this.cleftLine(), t = ((L.ax ? z : x) - L.q0) * L.sa, l = Math.abs((L.ax ? x : z) + 0.001 - L.c);
+      if (t < 5 || t >= L.N / 2 || l > L.HW + 1) return out;
+      const i = Math.floor(t * 2), hw = L.half[i];
+      if (l < hw) { if (L.floor[i] < out[0]) { out[0] = L.floor[i]; out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; } }
+      else if (l < hw + 1 || hw < L.HW) { out[0] = qy(out[0]); out[1] = out[2] = 0; out[LAID] = 1; out[BARE] = 1; }
+      return out;
+    }
+    // (the pits of the cleft, each where it is in the world: for whoever drives a body over them)
+    cleftPits() { const L = this.cleftLine(), P = (t) => (L.ax ? [L.c, L.q0 + L.sa * t] : [L.q0 + L.sa * t, L.c]); return L.pits.map((p) => ({ from: P(p.t0), to: P(p.t1), y: p.y, deep: p.deep, len: p.t1 - p.t0, dir: L.ax ? [0, L.sa] : [L.sa, 0] })); }
+    route() { return this.W.cleft ? this._route || (this._route = [[this.start.x, this.start.z], [this.summit.x, this.summit.z]]) : super.route(); }
     // (the same without the Vents' fins; _fk: the field it is in)
     fieldG(x, z, out) {
       out = super.heightG(x, z, out);
@@ -306,6 +361,8 @@
         const d = this.benchAt(x, z, out), u = d[0] - VL;
         if (u < 0) return out;
         const w = this.ventWidth(x, z), per = this.W.dykePer, k = Math.floor(u / per), a = u - k * per;
+        // (W.tbSkip: that share of a tier's fissures are not there at all, so they are not evenly spaced)
+        if (this.W.tbSkip && PA.hash01(PA.hashInt(k * 31 + 7, this.tierOf(U) * 17 + 3), this.seed + 0x7b5) < this.W.tbSkip) return out;
         // (W.tbGaps: the fissures are not whole rings but arcs that start and stop, each ring its own; whole within forty-five
         // metres of the way up, so it is still crossed and not walked round)
         if (this.W.tbGaps !== null && this.fieldsReady && this.M.n2(x / 55 + k * 13.7 + 3.1, z / 55 - k * 7.3) - (1 - smoothstep(45, 80, this.offRoute(x, z))) > this.W.tbGaps) return out;
@@ -320,7 +377,8 @@
         const near = () => super.heightG(x - ux * (a + 0.5), z - uz * (a + 0.5), g2)[0];
         if (a < w) {
           // in the fissure: its floor VDEEP under the near side
-          out[0] = near() - VDEEP; out[1] = out[2] = 0; out[LAID] = 1;
+          // (W.tbDeepBy: how deep the fissures of each tier are, where not VDEEP)
+          out[0] = near() - ((this.W.tbDeepBy && this.W.tbDeepBy[this.tierOf(U)]) || VDEEP); out[1] = out[2] = 0; out[LAID] = 1;
           return out;
         }
         // On the rib past it: where the bench is steep, the rib's near end is let down so that the far side of the
@@ -574,9 +632,10 @@
       // (where the crossing is of one wall, a ledge TONGUE long stands out from the near side along the wall and the far
       // side is set W.gap from its end, brought in or cut back; the landing is a little under the near side, with no
       // jump off the wall to lift a body)
-      const single = this.crossKind(g[4]) === 'single', wide = sF - sN;
+      // (W.tbGapBy: the gap of each tier's crossings, where not W.gap)
+      const single = this.crossKind(g[4]) === 'single', wide = sF - sN, gapT = (this.W.tbGapBy && this.W.tbGapBy[this.tierOf(g[4])]) || this.W.gap;
       if (wide < (single ? 5.5 : 7) || wide > 12.5) return why('width');
-      if (single) sF = sN + TONGUE + this.W.gap;
+      if (single) sF = sN + TONGUE + gapT;
       const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
       if (far - rim > 4.5 || far - rim < -3) return why('rise');
       // and a fin's width either side, the fissure there too, and the ribs either side of it (none where the fissure
@@ -781,12 +840,13 @@
     fields: [null, 'pillars', 'vents', null, null], land: null,
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, landRoom: null, crevasses: true,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbDykes: 1, tbSkip: 0, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
-    dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    // cleft: { wide, slot, deep, pitP, short }: see cleftLine
+    cleft: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

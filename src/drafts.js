@@ -87,7 +87,16 @@
   // nearly, so the way up runs along the grid and what lies across it (a dyke over a fissure) is met square.
   FORMS.compass = (o) => ({
     plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6; return r / (o.rad * lerp(1, lobe, smoothstep(o.round[0], o.round[1], r / o.rad))); },
-    bearing: (T, a0, tries) => Math.round(a0 / (TAU / 4)) * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries), reach: o.reach || 600,
+    // (o.longest: of the four, the one where the sea is furthest from the top is tried first, so the run is as long as the island allows)
+    bearing: (T, a0, tries) => {
+      let q = Math.round(a0 / (TAU / 4));
+      if (o.longest) {
+        const S = T.summit, far = (k) => { let d = 40; while (d < (o.reach || 600) && T.height(S.x + Math.cos(k * TAU / 4) * d, S.z + Math.sin(k * TAU / 4) * d) > 1.2) d += 8; return d; };
+        const D = T._tbDirs || (T._tbDirs = [0, 1, 2, 3].sort((a, b) => far(b) - far(a)));
+        q = D[Math.min(3, tries >> 2)];
+      }
+      return q * (TAU / 4) + ((a0 * 7) % 1 - 0.5) * Math.min(0.5, 0.16 + 0.02 * tries);
+    }, reach: o.reach || 600,
   });
   // profiles: how high the ground stands for how far in from the shore it is (b: 0 at the shore, 1 at the top)
   const PROFILES = {
@@ -95,6 +104,8 @@
     table: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, 0.9) : o.lift + (1 - o.lift) * Math.pow((b - o.rim) / (1 - o.rim), 1.5)),
     // easy low ground steepening all the way to a sharp top
     horn: (o) => (b) => Math.pow(b, o.p),
+    // by points [how far in, how high], straight between them: a beach, a shore platform, sea cliffs, an even top
+    table3: (o) => (b) => { const P = o.pts; let i = 1; while (i < P.length - 1 && b > P[i][0]) i++; return lerp(P[i - 1][1], P[i][1], clamp((b - P[i - 1][0]) / (P[i][0] - P[i - 1][0]), 0, 1)); },
     // sea cliffs to a rim (their upper part the steeper), then a top that rises evenly, by the same little all the way in
     table2: (o) => (b) => (b < o.rim ? o.lift * Math.pow(b / o.rim, o.p || 1) : o.lift + (1 - o.lift) * ((b - o.rim) / (1 - o.rim))),
     // a few great steps: each a broad terrace rising a little, then a wall; the last a low dome
@@ -259,17 +270,19 @@
       'Still failing on every seed: one to three kinds of move at 8% or more, not four (kicks, jumps and catches sit at 3 to 8%), and 26 to 29 baits on the line, nearly all the fissures themselves with the dyke beside them.',
       'Nineteen iterations; not done: a cold read of the crossing by fresh readers, an early wall-run on the wall, dykes of differing length. Sheet options added, each off by default: calm, markWide, allRound, landFull, tbGaps, tbDykes.',
     ],
-    form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150 }], profile: ['table2', { rim: 0.24, lift: 0.7 }], farHalf: 920,
+    form: ['compass', { rad: 680, round: [0.3, 0.72], reach: 1150, longest: true }], profile: ['table3', { pts: [[0, 0], [0.03, 0.035], [0.16, 0.085], [0.37, 0.7], [1, 1]] }], farHalf: 920,
     // (the wall: shore, kicks, two long pulls, kicks, low limestone steps, the rim's cliff; the table: pavement, fissures,
     // blockfield, fissures, pavement, fissures, blockfield, fissures, the tor)
-    tiers: [[0, 'cistern'], [0.075, 'galleries', 'aviary'], [0.225, 'foundry', 'aviary'], [0.37, 'glass', 'aviary'], [0.53, 'choir', 'aviary'],
+    tiers: [[0, 'cistern'], [0.028, 'cistern'], [0.077, 'galleries', 'aviary'], [0.24, 'foundry', 'aviary'], [0.39, 'glass', 'aviary'], [0.54, 'choir', 'aviary'],
       [0.686, 'choir'], [0.727, 'choir'], [0.777, 'crown'], [0.796, 'choir'], [0.846, 'choir'], [0.865, 'choir'], [0.914, 'crown'], [0.937, 'choir'], [0.964, 'aviary']],
     W: {
       peak: 212, rad: 680, shoulder: 0, roll: 0.3, calm: [0.56, 0.68, 1], markWide: 10, dip: 0, landFull: 0.9, crossing: 'single', gap: 6.5, vwide: 7.75, vlip: 12, dykeRock: 'galleries', tbGaps: 0.05, tbDykes: 0.2,
-      fields: [null, null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
+      fields: [null, 'vents', null, null, null, null, null, 'vents', null, 'vents', null, 'vents', null, 'vents', null], allRound: true,
+      // (the shore platform's clefts are shallow and narrow enough to jump from the shelf; the table's widen with height)
+      tbSkip: 0.15, tbCalmLow: [0.1, 0.2], tbDeepBy: [0, 3.5], tbGapBy: [0, 4.75, 0, 0, 0, 0, 0, 5.5, 0, 6.25, 0, 7, 0, 7.5, 0],
       // (the wall: a short cliff off the shore, kicks and catches, two long pulls with a ledge between, kicks again, low steps, and
       // the rim's cliff the tallest; the table: a step between its grounds, and the tor's own cliff)
-      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [6, 7], moreP: 1 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [7.5, 8.5], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
+      tierBands: [{ cliff: [4.5, 5.5], moreP: 0 }, { cliff: [6, 7], moreP: 0 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [6, 7], moreP: 1 }, { riser: [2.7, 3.1], band: [8, 11], tall: [11, 13], cliff: [7.5, 8.5], moreP: 1 }, KICKS, Object.assign({}, LOW, { cliff: [11, 13], moreP: 1 }),
         STEP, STEP, STEP, STEP, STEP, STEP, STEP, { cliff: [7, 8], moreP: 0 }, null],
     },
   });
@@ -411,6 +424,23 @@
       },
       markOk: (T, x, z) => { const w = warped(T, x, z), u = along(T, w[0], w[1]); return u < GORGE.at - 10 || Math.abs(across(T, w[0], w[1]) - gorgeMid(u)) < GORGE.w + 8; },
       fields: [null, 'pillars', 'pillars', null, null], bands: Object.assign({}, STEP_CATCH, { cliff: [9.5, 11] }), tierBands: [null, POOLS, POOLS, null, null] },
+  });
+  }
+  // ---------------------------------------------------------------- cleft
+  // (this world's block, in a scope of its own: only its owner edits between this line and the next like it)
+  {
+  // (the cleft lies along the grid: the steep side of the island faces a quarter of the compass, drawn by the seed)
+  const quarter = (T) => Math.floor(PA.hash01(T.seed, 913) * 4) * (Math.PI / 2);
+  draft({
+    id: 'cleft', name: 'The Cleft', seed: 1, guess: 3, blurb: 'One dark slot splits the mountain from the shore to the top, and the way goes up inside it.',
+    premise: 'A steep mountain split by one cleft along its whole height. The way is the floor of the cleft: steps of jammed rock, and pits where the floor is gone and the slot is a body wide: run on, along the wall.',
+    notes: ['First carving.'],
+    W: {
+      peak: 150, rad: 400, shoulder: 0, fields: [null, null, null, null, null],
+      plan: (T, X, Z, lobe) => { const r = Math.hypot(X, Z) + 1e-6, c = (X * Math.cos(quarter(T)) + Z * Math.sin(quarter(T))) / r; return r / (lerp(430, 300, smoothstep(-0.2, 0.9, c)) * lerp(1, lobe, 0.5)); },
+      bearing: (T, a0, tries) => quarter(T) + (tries % 2 ? 1 : -1) * 0.02 * Math.floor(tries / 2),
+      cleft: { wide: 5, slot: 1.5, deep: 9, pitP: 0.6, short: 14 },
+    }, farHalf: 560,
   });
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);
