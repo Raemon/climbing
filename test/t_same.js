@@ -17,10 +17,11 @@ for (const k in WAS) {
   if (now !== WAS[k]) { fails++; console.log('FAIL ' + k + ' is no longer as it was: ' + now + ' (was ' + WAS[k] + ')'); } else console.log('ok   ' + k + ' as it was');
 }
 const PA = G.load(), fin = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.z);
+// (every world: a start, a goal and a way between them, with height to gain, or to lose in a world that goes down)
 for (const w of PA.Worlds.list) for (const seed of [1, 2, 3]) {
   try {
     const T = G.make(w.id, seed);
-    if (!(fin(T.start) && fin(T.summit) && Number.isFinite(T.summit.y) && T.route().length >= 2 && T.summit.y > T.start.y)) { fails++; console.log('FAIL ' + w.id + ' ' + seed + ': no start, summit or way'); }
+    if (!(fin(T.start) && fin(T.summit) && Number.isFinite(T.summit.y) && T.route().length >= 2 && Number.isFinite(T.start.y) && Math.abs(T.summit.y - T.start.y) > 20)) { fails++; console.log('FAIL ' + w.id + ' ' + seed + ': no start, goal or way, or no height between them'); }
   } catch (e) { fails++; console.log('FAIL ' + w.id + ' ' + seed + ': ' + String((e && e.message) || e).slice(0, 200)); }
 }
 console.log(fails ? fails + ' failed' : 'the Fells and the Haar as they were; ' + PA.Worlds.list.length + ' worlds make their terrain on three seeds');
