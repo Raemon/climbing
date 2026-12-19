@@ -407,4 +407,4 @@ async function main() {
   console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(0, 11).join('\n'));
 }
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
-module.exports = { open, card, sheet, leg, look, coarse, facts };
+module.exports = { open, card, sheet, leg, look, coarse, facts, sceneOf, standY, save };
