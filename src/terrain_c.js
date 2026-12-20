@@ -992,7 +992,8 @@
       // (W.crag.top: the share of the summit's height by which a cliff's foot makes it as hard as cliffs get)
       this._ct = clamp(base / (this.summit.y * (this.W.crag.top || 1)), 0, 1) * (1 - this.easy(x, z));
       // (W.summitTor.ct: the tor's face as hard as that; cliffCt: the cliff into the Summit)
-      if (this.W.summitTor && this.W.summitTor.ct !== undefined && i === this.zoneBand[this.zoneBand.length - 1] && this.zoneBand.length >= this.constructor.TIERS.length - 1) this._ct = Math.min(this._ct, this.W.summitTor.cliffCt);
+      this._sumCliff = !!this.W.summitTor && this.W.summitTor.ct !== undefined && i === this.zoneBand[this.zoneBand.length - 1] && this.zoneBand.length >= this.constructor.TIERS.length - 1;
+      if (this._sumCliff) this._ct = Math.min(this._ct, this.W.summitTor.cliffCt);
       if (this.W.summitTor && this.fieldsReady && this.W.summitTor.ct !== undefined) { const A = this.torAt(x, z); if (Math.abs(A[0] - A[1]) < 2) { this._ct = this.W.summitTor.ct; this._torFace = true; this._torLine = A[3] < 7 && Math.abs(A[5] - FD / 2 + 0.25) < 1.25; if (this._torLine) this._ct = Math.min(this._ct, 0.4); } else this._torFace = this._torLine = false; }
       // (and how far along the face it is, as the cracks are counted)
       this._cs = (x * o[2] - z * o[1]) / gl;
@@ -1027,11 +1028,16 @@
       const G = this.W.crag, M = this.M;
       this.cragFoot(x, z);
       // (rock that is no riser has no bedding to rest on: its knobs are left as they lie, all over)
+      this._sure = false;
       if (!this._cr) return false;
       const t = this._ct, dead = lerp(G.dead[0], G.dead[1], t) * 2 - 1;
       // (the cracks that go up, wandering; and the ones that slant across)
       this.crackAt(sc, y);
       const k = this._ck;
+      // (W.summitTor.sure: on the cliff into the Summit one crack in every `sure` never dies out and has an edge at every
+      // step up it (terrain.js inset), small but within reach: a way up the hardest cliff with no throw from hold to hold)
+      const n = this._sumCliff && this.W.summitTor.sure;
+      if (n && this._cd < 0.36 && ((k % n) + n) % n === 0) { this._sure = true; const o = this._cg || (this._cg = [0, 0]); o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t); return o; }
       // (W.summitTor: a crack goes straight up the tor from each foothold)
       let on = (this._torLine && this._cn) || this._cd < 0.36 && M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) >= dead;
       if (!on) {

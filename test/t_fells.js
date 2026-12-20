@@ -111,7 +111,9 @@ for (const seed of SEEDS) {
   // every band up to the summit ends in a riser too tall to walk up, and where one stretch gives way to the next, a
   // cliff; the way up climbs every one of those, and nowhere else does it pass from one stretch to the next
   for (let i = 1; T.B0[i] < T.summit.y; i++) if ((1 - T.BT[i]) * T.BH[i] < 5) fail(seed + ': band ' + i + ' has no riser');
-  if (T.zoneBand.length !== 4) fail(seed + ': ' + T.zoneBand.length + ' stretches end in a cliff');
+  // (one cliff between each two stretches: the Fells' own stretches, six with the Summit (TerrainFells.TIERS))
+  const nStretch = (T.constructor.TIERS || PA.Terrain.TIERS).length;
+  if (T.zoneBand.length !== nStretch - 1) fail(seed + ': ' + T.zoneBand.length + ' stretches end in a cliff, not ' + (nStretch - 1));
   for (const i of T.zoneBand) if ((1 - T.BT[i]) * T.BH[i] < 8.5) fail(seed + ': the cliff atop band ' + i + ' is only ' + ((1 - T.BT[i]) * T.BH[i]).toFixed(1) + ' m');
   const TIER = { cistern: 0, galleries: 1, aviary: 1, foundry: 2, choir: 2, glass: 3, crown: 4 };
   T._inBlk = true;

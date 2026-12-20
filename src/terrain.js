@@ -145,6 +145,13 @@
       if (this.T.blank && this.T.blank(x, z, y)) return null;
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
+      // (a sure crack, T._sure: an edge at every step of 0.7 m up it, as shallow as the cliff's height makes edges)
+      if (cg && this.T._sure) {
+        const iy = Math.floor(y / 0.7);
+        if (Math.abs(y - (iy + 0.5) * 0.7) >= YL / 2) return null;
+        const h = PA.hashInt(PA.hashInt(Math.floor((x * -nz + z * nx) / 0.5) * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f), q = (h >>> 24) & 255;
+        return { dd: q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11, w: 0.12 + 0.24 * (((h >>> 12) & 15) / 15), h: 0.07, top: 0.7, off: 0 };
+      }
       const sp = !cg && this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
