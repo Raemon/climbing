@@ -97,8 +97,10 @@
           // (Reforged: the relief also takes the sky's light, more where it leans up to it and less where it leans away,
           // in shade as in sun; and it is laid on after a top is lifted, so a top keeps its relief and stays a clear step
           // over any side, whose relief lifts it only a little)
-          float bUp = (vec4(normal, 0.0) * viewMatrix).y - wn.y;
-          rf = mix(1.0, clamp(bf * (1.0 + 0.55 * bUp), mix(0.6, 0.88, top), mix(1.15, 1.35, top)), uDetail);
+          // (and a touch from across the sun, so a face turned that way off the face it is on reads in shade too)
+          vec3 bwn = (vec4(normal, 0.0) * viewMatrix).xyz;
+          float bUp = bwn.y - wn.y, bSide = dot(bwn.xz - wn.xz, sideA);
+          rf = mix(1.0, clamp(bf * (1.0 + 0.55 * bUp + 0.3 * bSide), mix(0.6, 0.88, top), mix(1.15, 1.35, top)), uDetail);
           bf = mix(bf, 1.0, uDetail);
           #endif
           E *= bf;
