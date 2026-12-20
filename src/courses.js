@@ -306,7 +306,9 @@
         tried.add(k);
         return k;
       };
-      let foot = T.heightG(cx, cz)[5] > 4.5 && (r.chance(0.5) || tunnel), kind = pick(foot);
+      // (W.courseFootOff: one yes or no to a stretch: there no course is laid at a riser's foot, so its risers are got up by the hands or not at all)
+      const cfo = T.W && T.W.courseFootOff, noFoot = !!(cfo && T.tierOf && cfo[T.tierOf(T.heightG(cx, cz)[4])]);
+      let foot = T.heightG(cx, cz)[5] > 4.5 && (r.chance(0.5) || tunnel) && !noFoot, kind = pick(foot);
       const memo = this.lie || (this.lie = new Map()), feet = foot ? this.risersIn(si, sj) : [];
       if (foot && !feet.length) { foot = false; kind = pick(false); }
       // (first where the way the marks set out passes, then anywhere on the site)
