@@ -53,14 +53,14 @@
     dykeCalm: [0.3, 0.35, 0.53, 0.58], dip: 0.2,
     // The Slabs, above the Rift, bring two moves together: their fissures are crossed by a one-wall run that ends in a catch,
     // the landing two metres over the shelf.
-    fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 3, 0],
+    fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 3, 0], crossTries: 12, colGap: [1.5, 2.1], colDeep: 4.75,
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
     tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 4, pit: 6, land: 2 },
     breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5, tiers: [false, false, false, false, true], cliffs: [false, false, false, true, false] },
   };
-  const FELLS_GEN = 'fells-11';
+  const FELLS_GEN = 'fells-12';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
