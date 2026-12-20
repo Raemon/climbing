@@ -246,6 +246,9 @@
     S.hangAt(0, 2.15, 0.31, [-0.22, 2.3], [0.22, 2.3]);
     S.run(1.8, () => { S.lookAt(0, 2.6, 0); });
     S.pose('hang_dangle');
+    // across the lip and stopping: the legs swing with the body and settle
+    S.strip('dangle_move', 2.4, 10, (t, w) => { w.mx = t < 0.9 ? 1 : 0; S.lookAt(S.pl.eye.x + 0.4, 2.6, 0); }, ['back', 'side'], { follow: true });
+    S.want.mx = 0;
   };
   // pulling up between edges: a strip of the heave
   SC.heave = (S) => {
@@ -338,6 +341,15 @@
     S.run(1.0, () => S.lookAt(0, 2.3, -0.6));
     S.pose('mantle_hang');
     S.strip('mantle', 3.6, 10, (t, w) => { w.mz = 1; S.lookAt(0, 2.25, -0.8); }, ['side', 'back34'], { follow: true });
+  };
+  // the same, the going over in fine steps
+  SC.mantle_over = (S) => {
+    S.wall([[-0.3, 0.55], [0.25, 0.45], [-0.2, 0.9], [0.32, 0.95]].map(([x, y]) => ({ x, y, w: 0.18, d: 0.07 })), { top: 2.0 });
+    S.hangAt(0, 1.92, 0.31, [-0.25, 2.0], [0.25, 2.0]);
+    S.run(1.0, () => S.lookAt(0, 2.3, -0.6));
+    let t0 = -1;
+    S.run(4, (t, w, p) => { w.mz = 1; S.lookAt(0, 2.25, -0.8); if (p.mode === 'mantle') return 'stop'; });
+    S.strip('mantle_over', 0.9, 10, (t, w) => { w.mz = 1; S.lookAt(0, 2.25, -0.8); }, ['side', 'back34', 'left'], { follow: true });
   };
   // from the ground onto the wall: take two edges at reach, then pull on
   SC.start = (S) => {

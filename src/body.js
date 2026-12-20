@@ -738,21 +738,23 @@
       for (const g of this.legs) {
         const lead = g.s === m.lead, from = g.stepFrom;
         const start = lead ? 0.02 : 0.32, end = lead ? (m.deep ? 0.7 : m.plant) : 1;
-        const lift = smoothstep(start, lead ? 0.4 : 0.75, u);
+        // (the trailing foot stays on the face under the lip, walking up it with the hips, the knee bent and the toe
+        // pressing, and goes up and over only once the lead foot has the weight: not out behind in the air)
+        const lift = smoothstep(lead ? start : 0.5, lead ? 0.4 : 0.82, u);
         const sweep = smoothstep(lead ? 0.2 : 0.58, end, u);
         const arc = lift * (1 - smoothstep(lead ? 0.45 : 0.76, end, u));
         const swing = Math.sin(Math.PI * smoothstep(start, end, u));
         // While pulling, brace a toe and extend the leg as the hips rise.
         const load = m.deep ? smoothstep(0, 0.17, m.t / m.dur) : 0;
         const braceY = Math.min(m.py - 0.24, P.y - 0.64 + (lead ? 0.17 : 0));
-        const y0 = lerp(from.y, braceY, load);
+        const y0 = lead ? lerp(from.y, braceY, load) : lerp(from.y, Math.min(m.py - 0.14, P.y - 0.62), Math.max(load, smoothstep(0, 0.5, u)));
         const lat = g.s * (0.13 + swing * (fast && lead ? 0.33 : 0.12));
         // Land under the hips, not at the eye's end point. Fold the
         // moving leg at the knee instead of sending a straight leg ahead.
         const depth = (m.px - m.ex) * m.nx + (m.pz - m.ez) * m.nz;
         const back = Math.min(depth - 0.11, (lead ? (fast ? 0.4 : 0.29) : 0.58) - (m.braked || 0));
         const ex = m.ex + tx * lat + m.nx * back, ez = m.ez + tz * lat + m.nz * back;
-        const near = lead ? 0.24 : 0.39;
+        const near = lead ? 0.24 : 0.16;
         const reach = Math.max(load, smoothstep(0, lead ? 0.35 : 0.56, u));
         const x = lerp(from.x, m.px + tx * lat + m.nx * near, reach);
         const z = lerp(from.z, m.pz + tz * lat + m.nz * near, reach);
@@ -767,10 +769,10 @@
         g.tgt.set(lerp(x, ex, sweep), y, lerp(z, ez, sweep));
         const forward = (P.x - g.tgt.x) * m.nx + (P.z - g.tgt.z) * m.nz;
         const limit = lead ? 0.22 + 0.23 * smoothstep(0.24, 0.56, u) : -0.24 + 0.38 * smoothstep(0.54, 0.94, u);
-        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u));
+        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u)) * (lead ? 1 : lift);
         g.tgt.x += m.nx * fold; g.tgt.z += m.nz * fold;
         if (lead) g.tgt.y = Math.min(g.tgt.y, P.y - 0.13 + 0.08 * swing);
-        else g.tgt.y += 0.18 * swing + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
+        else g.tgt.y += 0.18 * swing * lift + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
         const turn = g.s * (0.1 + swing * (fast ? 0.75 : 0.38));
         g.toeT.set(-m.nx + tx * turn, -0.32 * (1 - lift) + (lead ? 0.22 : -0.36) * arc, -m.nz + tz * turn);
       }
@@ -911,8 +913,11 @@
           if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
           g.pos.copy(g.tgt);
         } else {
-          // nothing under it: the leg hangs from the hip, the knee easy, and swings behind the body's moving
-          g.tgt.set(hx + nx * (0.05 + 0.03 * g.s), hy - 0.69 + 0.025 * g.s, hz + nz * (0.05 + 0.03 * g.s));
+          // nothing under it: the leg hangs from the hip, the knee easy, and swings behind the body's moving. With
+          // nothing for either foot it hangs as weight does: a little ahead of the hip, the knees softly bent and not
+          // both alike, a little apart, the feet pointed
+          if (none) g.tgt.set(hx - nx * (0.05 + 0.03 * g.s) + tx * g.s * 0.035, hy - 0.705 + 0.025 * g.s, hz - nz * (0.05 + 0.03 * g.s) + tz * g.s * 0.035);
+          else g.tgt.set(hx + nx * (0.05 + 0.03 * g.s), hy - 0.69 + 0.025 * g.s, hz + nz * (0.05 + 0.03 * g.s));
           T.set(-nx * 0.45, -1, -nz * 0.45);
           // (flagged: out to its own side, nearly straight, a little off the rock, the toe pointed out along it)
           if (g.flag > 0) {
@@ -924,7 +929,8 @@
           g.toe.lerp(T, this.init ? kT : 1);
           if (!this.init) { g.pos.copy(g.tgt); g.vel.set(0, 0, 0); continue; }
           // (with nothing to stand on it swings free; between two places it only trails)
-          const om = none ? 7.5 : 15, zt = none ? 0.3 : 1;
+          // (swinging free it is a pendulum a leg long: slower, and slow to settle)
+          const om = none ? 5 : 15, zt = none ? 0.2 : 1;
           g.vel.addScaledVector(_a.copy(g.tgt).sub(g.pos), om * om * dt).multiplyScalar(1 / (1 + 2 * zt * om * dt));
           g.pos.addScaledVector(g.vel, dt);
           // a swinging foot stops at the rock
