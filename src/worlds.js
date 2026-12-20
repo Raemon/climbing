@@ -30,7 +30,8 @@
   const FELLS = {
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
-    bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
+    fissRough: true, // (the lead, 20 Dec: the pits and fissures looked dug; nothing should look built that is not meant to)
+    bluntTeeth: true, bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     crag: { rest: [2.4, 9], top: 0.8, pair: 1.25, wide: 1.8, gap: 0.35, lines: 2.6, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25], bare: [true, false, false, true, false] },
     // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
@@ -57,7 +58,7 @@
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
-    tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 4, pit: 6, land: 2, turn: true },
+    tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 2.5, pit: 6, land: 2, turn: true, only: true },
     breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5, tiers: [false, false, false, false, true], cliffs: [false, false, false, true, false] },
     // The Skerries, the shore: no stair, adit or blocks laid at the foot of a riser there (and no climbing tree: crag.bare
     // above), so its risers and the first cliff are got up by the hands.
@@ -69,7 +70,7 @@
     // seeds of five in the Rift and the Slabs, so it is left as it was.)
     courseTierOff: [true, false, false, false, false],
   };
-  const FELLS_GEN = 'fells-16';
+  const FELLS_GEN = 'fells-19';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
