@@ -51,7 +51,7 @@
   // off to the right and up, the line of the route, the ledge at their boots, back the other way, and (rarely) whoever
   // is choosing them.
   const SIGHTS = [
-    [0.55, 0.24, 0.42], [0.3, -0.04, 0.22], [0.12, -0.36, 0.13], [-0.32, 0.04, 0.13], [-0.12, 0.02, 0.1],
+    [0.55, 0.13, 0.42], [0.3, -0.07, 0.22], [0.12, -0.34, 0.13], [-0.32, -0.02, 0.13], [-0.12, -0.03, 0.1],
   ];
   const ACTS = {
     ember: {
@@ -168,8 +168,8 @@
 
       // The stance. Ember: weight on her right leg, the hip out over it and the shoulders tipped against it.
       // Rook: a boot up on the rock and his weight forward over it.
-      const shiftX = red ? 0.012 + 0.07 * side : 0.03 + 0.012 * shade;
-      const tilt = red ? 0.085 * side : -0.06 - 0.02 * shade;
+      const shiftX = red ? 0.01 + 0.085 * side : 0.03 + 0.012 * shade;
+      const tilt = red ? 0.13 * side : -0.07 - 0.02 * shade;
       const y = (red ? 0.872 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
       B.pelvis.position.set(shiftX + 0.004 * sway(6, 0.17), y, (rook ? -0.06 - 0.03 * (1 - shade) : -0.004) + 0.005 * sway(7, 0.13));
       B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.2 + 0.06 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
@@ -178,7 +178,7 @@
       B.chest.rotation.set(
         lean + 0.03 * breath + S.chestP.x - 0.1 * check + 0.01 * sway(8, 0.22),
         (red ? -0.2 : 0.02) + S.chestY.x + (red ? 0.12 : -0.06) * check,
-        -tilt * 0.75 - 0.05 * tug + 0.01 * sway(9, 0.19),
+        -tilt * 0.62 - 0.05 * tug + 0.01 * sway(9, 0.19),
         'YXZ',
       );
       B.chest.position.set(
@@ -191,7 +191,7 @@
       B.head.rotation.set(
         S.headP.x - S.chestP.x - (lean + 0.03 * breath) * 0.75 + 0.01 * sway(11, 0.4),
         S.headY.x - S.chestY.x * 0.6,
-        -tilt * 0.4 + S.roll.x + 0.008 * sway(12, 0.35),
+        -tilt * 0.15 + (red ? 0.05 * side : 0.03) + S.roll.x + 0.008 * sway(12, 0.35),
         'YXZ',
       );
       for (let i = 0; i < 2; i++) {
@@ -212,7 +212,7 @@
 
         const hd = H.hands[i],
           Sh = B.sh[i]
-            .set(s * D.shW, -D.shDrop + 0.004 * breath, 0)
+            .set(s * (D.shW - 0.006), -D.shDrop - 0.008 + 0.004 * breath - (red && s < 0 ? 0.008 * (1 - gesture) : 0), -0.012)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
         let curl = 0.3 + 0.06 * breath + 0.05 * sway(13 + i, 0.5);
@@ -237,19 +237,21 @@
             this.offset.copy(g.knee).add(this.pole.set(-0.11, 0.1, -0.03));
             hd.pos.set(-0.151, 0.049, -0.159).applyQuaternion(B.head.quaternion).add(B.head.position);
             hd.pos.lerp(this.offset, 1 - gesture);
-            hd.pos.z -= 0.18 * arc;
-            hd.pos.x -= 0.05 * arc;
+            // the hand travels out round the shoulder, not punched forward past the chest
+            hd.pos.x -= 0.13 * arc;
+            hd.pos.z += 0.04 * arc;
           } else {
             // The free arm hangs by the thigh, elbow soft; to check the glove it comes up and the palm turns over.
-            hd.pos.set(-0.245 + 0.01 * side - 0.03 * arc + 0.1 * gesture, -0.585 + 0.37 * gesture + 0.006 * breath, 0.035 - 0.2 * arc - 0.27 * gesture);
+            hd.pos.set(-0.232 + 0.01 * side - 0.03 * arc + 0.09 * gesture, -0.56 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
             hd.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
           }
-          hd.pole.set(-0.5 - 1.3 * gesture, -0.5 - 0.95 * gesture, 0.95 - 0.7 * gesture);
-          hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 1.62, 'YXZ'));
+          hd.pole.set(-0.35 - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
+          hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
           if (rook) {
             this.turn.setFromEuler(this.euler.set(0.05, -1.42, -0.28, 'YXZ')).premultiply(B.head.quaternion);
           } else this.turn.setFromEuler(this.euler.set(0.86 + 0.19 * tug, -0.35, 2.21 - 0.85 * tug, 'YXZ'));
           hd.quat.slerp(this.turn, gesture);
+          if (red) curl = 0.52 + 0.05 * breath;
           curl = PA.lerp(curl, 0.025 + 0.93 * tug, gesture);
         }
         H.bones(hd, i, Sh);
@@ -600,15 +602,19 @@
         P.fill.color.copy(R.hemi.color).lerp(new T.Color(0xfff5e9), night ? 0.14 : 0.44);
         P.fill.groundColor.copy(R.hemi.groundColor).lerp(new T.Color(0x9e9db7), 0.56);
         P.key.color.copy(R.sun.color).lerp(new T.Color(0xffe8bd), 0.42);
-        P.key.intensity = night ? 1.48 : 2.83;
+        P.key.intensity = night ? 1.6 : 3.6;
         P.rim.color.set(night ? 0x82cfe6 : 0xffd593);
-        P.rim.intensity = night ? 1.6 : 2.6;
-        const sky = (c, k) => new T.Color().copy(c).multiplyScalar(k);
+        P.rim.intensity = night ? 1.6 : 3;
+        // the world's hues at the brightness a lit portrait needs (its own lights are set for a whole landscape)
+        const hue = (c, lum, base) => {
+          const k = lum / Math.max(1e-3, 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+          return new T.Color().copy(c).multiplyScalar(k).lerp(new T.Color(base), 0.5);
+        };
         this.sky(R.r, {
-          zenith: sky(R.hemi.color, night ? 0.22 : 0.55),
-          horizon: sky(P.fill.color, night ? 0.3 : 0.85),
-          ground: sky(R.hemi.groundColor, night ? 0.25 : 0.6).lerp(new T.Color(0x4a4036), 0.5),
-          sun: sky(P.key.color, 1),
+          zenith: hue(R.hemi.color, night ? 0.1 : 0.26, 0x6f8fb0),
+          horizon: hue(P.fill.color, night ? 0.16 : 0.6, 0xd9cbb4),
+          ground: hue(R.hemi.groundColor, night ? 0.03 : 0.054, 0x4a4036),
+          sun: P.key.color,
         });
       }
       // Loading an old preview must never replace the new one after a quick change of world.
