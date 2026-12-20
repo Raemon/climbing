@@ -1133,6 +1133,7 @@
     bands: { band: [9.5, 13], tall: [13, 17], tallP: 0.25, riser: [6, 8], cliff: [9.5, 12], moreP: 0.5 },
     fields: [null, 'pillars', 'vents', null, null], land: null,
     fissRough: false, // a fissure broken up to read as split rock: lip, stepped near wall, talus, fallen blocks (fissRough)
+    bluntTeeth: false, // with bluntTops: on a crossing's ground too, a single column standing out of a fissure's straight edge is taken down
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
