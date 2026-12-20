@@ -20,6 +20,7 @@
 //   hurdles: a run down the lane, jumping each wall and sliding under each lintel, gets to the end;
 //   culvert: each hole lets a crouching body through, and not a standing one;
 //   adit: a body crawls in at the door and walks up the stairs inside onto the bench above;
+//   burrow: a crouching body gets in at the mouth;
 //   blocks: each block is a catch (or a kick) above the last, too high to vault.
 // usage: node test/t_fells.js [seeds]    VERBOSE=1 for every run
 const path = require('path');
@@ -100,7 +101,7 @@ for (const seed of SEEDS) {
   let t0 = Date.now();
   const R = new PA.Region(seed, 'fells'), T = R.T, Ru = T.ruins;
   // ------------------------------------------------------------ the land
-  const again = new PA.TerrainC(seed);
+  const again = new T.constructor(seed); // (the Fells' own class: its options are no longer the machinery's defaults)
   for (const [x, z] of [[0, 0], [T.start.x, T.start.z], [T.start.x * 0.5, T.start.z * 0.5]]) if (again.height(x, z) !== T.height(x, z)) fail(seed + ': not the same land from the same seed');
   if (T.summit.y < 100 || T.summit.y > 150) fail(seed + ': summit ' + T.summit.y.toFixed(1));
   if ((T.marks || []).length < 4) fail(seed + ': ' + (T.marks || []).length + ' waymarks');
@@ -173,7 +174,9 @@ for (const seed of SEEDS) {
   // On a grid over the island above the beach: each land covers a share of its stretch, is the same from the seed,
   // and stays out of the room it leaves at every riser.
   {
-    const WANT = { skerries: 0.04, tors: 0.04, clints: 0.08, slabs: 0.06, blocks: 0.1 }, seen = {}, close = {};
+    // Where a world's fields go the whole way round their tiers (allRound), the tors, clints and slabs are
+    // fissures and columns and no longer land of their own: only the shore's and the top's land is asked for.
+    const WANT = T.W.allRound ? { skerries: 0.04, blocks: 0.1 } : { skerries: 0.04, tors: 0.04, clints: 0.08, slabs: 0.06, blocks: 0.1 }, seen = {}, close = {};
     let differ = 0;
     for (let x = -420; x <= 420; x += 3) for (let z = -420; z <= 420; z += 3) {
       const o = T.heightG(x, z);
@@ -215,7 +218,9 @@ for (const seed of SEEDS) {
   // (the way outside the fields is the shore and the steep ground of the Glass and the Crown, where fewer fit: those
   // within sixteen metres of it are counted)
   if ((byWay.size / len) * 100 < 1.5) fail(seed + ': too few courses beside the way up');
-  if (Object.keys(beside).length < 3) fail(seed + ': too few kinds of course beside the way up');
+  // (two kinds at the least, since 20 Dec: the Fells' fields now ring the island, so less of the way lies outside them,
+  // and the shore lays no course, the owner having objected to things that look built; the old Fells kept three)
+  if (Object.keys(beside).length < 2) fail(seed + ': too few kinds of course beside the way up');
   // (and what else was built keeps out of them)
   for (const C of all) for (const O of Ru.inRect(C.box.x0, C.box.z0, C.box.x1, C.box.z1)) {
     if (O === C || O.kind === 'ledge' || (O.course && O !== C)) continue;
@@ -267,6 +272,13 @@ for (const seed of SEEDS) {
       const q = (C.ax ? pl.pos.z : pl.pos.x) * C.sa;
       return { over: q > C.qF && pl.pos.y > C.rim - 2.5, res };
     };
+    // (a crossing of one wall, the Rift's first since the owner asked for a one-wall run before the two-wall crossing: a
+    // run along the wall with a jump at the shelf's end gets over, and a jump alone away from the wall does not)
+    if (C.single) {
+      const r = go(C.pA + 0.45, null, 0); if (r) log('a run along the one wall', r.over, r.res);
+      const j = go(C.pA + 2.9, null, 0); if (j) log('a jump alone', !j.over, j.res);
+      continue;
+    }
     for (const k of [0.5, 1, 1.8]) for (const th of [0.6, 0.85]) {
       const r = go(C.pA + 0.55, C.qN + 4 - k, th);
       if (r) log('a run along the first fin and a leap off it to the second', r.over, r.res);
@@ -377,6 +389,16 @@ for (const seed of SEEDS) {
             log(crouch ? 'through a hole, crouching' : 'through a hole, standing', crouch ? through : !through, res);
           }
         }
+      }
+
+      // burrow: a crouching body gets in at the mouth (the whole of one, crawls and climbs, is driven by tools/survey/burrow_run.js)
+      if (kind === 'burrow') {
+        const pl = body(R, F, C.sF - 2.5, 0, C.hb, 0);
+        const res = run(pl, 8, (tt, wnt, b) => {
+          wnt.yaw = F.yaw; wnt.pitch = 0; wnt.mz = 1; wnt.mx = 0; wnt.run = false; wnt.jump = false; wnt.crouch = true;
+          if (F.s(b.pos.x, b.pos.z) > C.sF + 0.8) return 'stop';
+        });
+        log('in at the mouth, crouching', F.s(pl.pos.x, pl.pos.z) > C.sF + 0.7 && Math.abs(pl.pos.y - C.hb) < 0.6, res);
       }
 
       if (kind === 'adit') {

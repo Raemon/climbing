@@ -271,7 +271,8 @@ function analyse(T, tiles, opts) {
   // what the body meets in a column with its feet at y: 1 it lands (node), 2 it catches a lip (node), 3 it is stopped, 0 nothing
   const meet = (c, y, out) => {
     const f = floorY(c, y + 0.3);
-    if (f >= y - 0.05) { out.n = nodeIn(c, f, f); return out.n >= 0 ? 1 : 3; }
+    // (ground at the feet is landed on; ground a hand's breadth or more over them is a lip to be caught)
+    if (f >= y - 0.05) { out.n = nodeIn(c, f, f); return out.n < 0 ? 3 : f <= y + 0.1 ? 1 : (FLAG[out.n] & 1) ? 3 : 2; }
     if (free(c, y + 0.05, y + 1.7)) return 0;
     for (let n = cellStart[c]; n < cellStart[c + 1]; n++) if (Y[n] > y + 0.3 && Y[n] <= y + 2.0) { out.n = n; return (FLAG[n] & 1) || !free(c, Y[n], Y[n] + P.crouch) ? 3 : 2; }
     return 3;
@@ -284,7 +285,15 @@ function analyse(T, tiles, opts) {
     for (let k = 0; k < 70; k++) {
       i += ux; j += uz; t += dt; tr += dt;
       if (!inGrid(i, j)) return;
-      if (onWall) { vy -= (tr < 0.9 ? 5 : 5 + 26 * (tr - 0.9)) * dt; if (tr > 1.6 || !(wallAt(i + sx, j + sz, y) || (free(j * nx + i + sz * nx + sx, y, y + 1.7) && wallAt(i + 2 * sx, j + 2 * sz, y)))) onWall = false; }
+      if (onWall) {
+        vy -= (tr < 0.9 ? 5 : 5 + 26 * (tr - 0.9)) * dt;
+        if (tr > 1.6) onWall = false;
+        else if (!wallAt(i + sx, j + sz, y)) {
+          // (a wall a stride off: the body is drawn in against it, and runs the lane beside it from there on, where
+          // anything standing out of the face stops it)
+          if (inGrid(i + sx, j + sz) && free(j * nx + i + sz * nx + sx, y, y + 1.7) && wallAt(i + 2 * sx, j + 2 * sz, y)) { i += sx; j += sz; } else onWall = false;
+        }
+      }
       else vy -= P.g * dt;
       y += vy * dt;
       if (y < ya - 9 || vy < -19) return;
@@ -437,10 +446,11 @@ function analyse(T, tiles, opts) {
     const c = cellAt(sm.x + di * CELL, sm.z + dj * CELL);
     if (c >= 0 && Math.hypot(di, dj) <= 6) for (let n = cellStart[c]; n < cellStart[c + 1]; n++) if (Y[n] >= sm.y - 1.5) goals.push(n);
   }
+  let ZNAMES = null, ZONE = null; // (the stretch each place is in, worked out when the zones are judged)
   const isGoal = new Uint8Array(N);
   for (const n of goals) isGoal[n] = 1;
   // shortest by time, without the kinds of move in `ban` (a mask); the goal reached first, the times, and the way back
-  const search = (ban, dear) => {
+  const search = (ban, dear, zb) => {
     const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
     const hk = [], hv = [];
     const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
@@ -458,6 +468,7 @@ function analyse(T, tiles, opts) {
       for (let q = adj[n]; q < adj[n + 1]; q++) {
         const e = order[q];
         if (E.mask[e] & ban) continue;
+        if (zb && (E.mask[e] & zb.mask) && ZONE[n] === zb.zone) continue;
         const d2 = d + E.cost[e] + (dear && E.fall[e] >= P.kill ? dear : 0), m = E.to[e];
         if (d2 < dist[m]) { dist[m] = d2; prev[m] = e; push(d2, m); }
       }
@@ -647,8 +658,210 @@ function analyse(T, tiles, opts) {
   }
   result.forced = Object.keys(result.without).filter((k) => result.without[k] === Infinity);
   tick('without', t0);
+
+  // ---------------------------------------------------------------------------------------------- zone by zone
+  // The owner's rule: the first zones each force one move, the zones above force moves in combination. For each
+  // stretch the way passes through and each kind of move it uses there (a catch, a kick and a vault are one kind,
+  // spring; walking, stepping and dropping are not kinds): what the way costs without that kind in that stretch
+  // only. And combinations: spells of two or more kinds with no walking between (or one move that is two: a jump to
+  // a lip, a wall run to a lip), and what the way costs if, in that stretch, every move must be walked away from
+  // before a move of another kind.
+  t0 = Date.now();
+  result.zones = []; result.zonesLine = '';
+  if (S.goal >= 0) {
+    const names = (ZNAMES = []), zid = new Map();
+    ZONE = new Int16Array(N);
+    const zoneOf = (x, y, z) => { const nm = T.placeAt(x, y, z); let q = zid.get(nm); if (q === undefined) { q = names.length; names.push(nm); zid.set(nm, q); } return q; };
+    for (let n = 0; n < NS; n++) ZONE[n] = zoneOf(X[n], Y[n], Z[n]);
+    // (a climb is of the stretch at the foot of its face, where the body leaves the ground: the generator names a
+    // cliff's own strip of ground, and the air in front of its holds, as the stretch ABOVE it. So a place to hang is
+    // filed by the ground two and a half metres out from its face, and the ground within that of its foot with it.)
+    const footDone = new Set();
+    for (let h = 0; h < HY.length; h++) {
+      const n = NS + h, d = DN[HKEY[h] & 3], ac = cellAt(X[n], Z[n]), f = floorY(ac, HY[h] - 0.3), ox = X[n] + d[0] * 2.5, oz = Z[n] + d[1] * 2.5, oc = cellAt(ox, oz);
+      const of = oc >= 0 ? floorY(oc, (f > -1e8 ? f : Y[n]) + 1.5) : -1e9, zq = zoneOf(ox, of > -1e8 ? of : f > -1e8 ? f : Y[n], oz);
+      ZONE[n] = zq;
+      if (f < -1e8 || footDone.has(HKEY[h])) continue;
+      footDone.add(HKEY[h]);
+      const ci = ac % nx, cj = (ac / nx) | 0;
+      for (let k = 0; k <= 5; k++) for (let lat = -2; lat <= 2; lat++) {
+        const i2 = ci + d[0] * k - d[1] * lat, j2 = cj + d[1] * k + d[0] * lat;
+        if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= nz) continue;
+        const c2 = j2 * nx + i2;
+        for (let m = cellStart[c2]; m < cellStart[c2 + 1]; m++) if (Math.abs(Y[m] - f) <= 1) ZONE[m] = zq;
+      }
+    }
+    const CLS = ['', 'jump', 'climb', 'wallrun', 'crawl', 'spring'], SPRING = (1 << K.catch) | (1 << K.kick) | (1 << K.vault);
+    const CM = [0, 1 << K.jump, 1 << K.climb, 1 << K.wallrun, 1 << K.crawl, SPRING];
+    // the kinds an edge is, as bits of CLS
+    const clsOf = (e) => { const m = E.mask[e]; let c = 0; for (let q = 1; q < 6; q++) if (m & CM[q]) c |= 1 << q; return c; };
+    const one = (c) => { for (let q = 1; q < 6; q++) if (c === 1 << q) return q; return 0; };
+    const base = banned | (throws ? 0 : THROW);
+    // the way with no combination in a zone: a state is a place and the kind of the move that brought the body there
+    const noCombo = (zone) => {
+      const dist = new Float64Array(N * 6).fill(Infinity), hk = [], hv = [];
+      const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = k; hv[i] = v; };
+      const pop = () => { const v = hv[0], k = hk.pop(), w = hv.pop(), n = hk.length; if (n) { let i = 0; for (;;) { let q = 2 * i + 1; if (q >= n) break; if (q + 1 < n && hk[q + 1] < hk[q]) q++; if (hk[q] >= k) break; hk[i] = hk[q]; hv[i] = hv[q]; i = q; } hk[i] = k; hv[i] = w; } return v; };
+      dist[start * 6] = 0; push(0, start * 6);
+      while (hk.length) {
+        const d = hk[0], st = pop();
+        if (d > dist[st]) continue;
+        const n = (st / 6) | 0, last = st - n * 6;
+        if (isGoal[n]) return d;
+        const inZ = ZONE[n] === zone;
+        for (let q = adj[n]; q < adj[n + 1]; q++) {
+          const e = order[q];
+          if (E.mask[e] & base) continue;
+          const c = clsOf(e), o = one(c);
+          if (inZ && c && (!o || (last && last !== o))) continue;
+          const st2 = E.to[e] * 6 + (c ? o || last : 0), d2 = d + E.cost[e];
+          if (d2 < dist[st2]) { dist[st2] = d2; push(d2, st2); }
+        }
+      }
+      return Infinity;
+    };
+    // the way's zones in order, the seconds of each kind in each, and its spells
+    const zs = [];
+    let cur = null, spell = null;
+    for (const e of pathEdges) {
+      const a = E.from[e], z = ZONE[a], c = clsOf(e);
+      if (!cur || cur.z !== z) { if (cur && zs.length && zs.some((q) => q.z === z)) { cur = zs.find((q) => q.z === z); } else { cur = { z, stretch: names[z], seconds: 0, kinds: {}, combos: {} }; zs.push(cur); } }
+      cur.seconds += E.cost[e];
+      for (let q = 1; q < 6; q++) if (c & (1 << q)) cur.kinds[CLS[q]] = (cur.kinds[CLS[q]] || 0) + E.cost[e] / (one(c) ? 1 : 2);
+      if (!c) { if (E.kind[e] !== K.drop) spell = null; continue; }
+      if (!spell) spell = { zone: cur, seq: [] };
+      for (let q = 1; q < 6; q++) if ((c & (1 << q)) && spell.seq[spell.seq.length - 1] !== CLS[q]) { spell.seq.push(CLS[q]); if (spell.seq.length > 1) { const key = spell.seq.join('+'); if (spell.seq.length > 2) delete spell.zone.combos[spell.seq.slice(0, -1).join('+')]; spell.zone.combos[key] = (spell.zone.combos[key] || 0) + 1; } }
+    }
+    for (const zn of zs) {
+      const o = { stretch: zn.stretch, seconds: round(zn.seconds), kinds: {}, forced: [], combos: zn.combos, comboAvoid: null, comboForced: false };
+      for (const k of Object.keys(zn.kinds).sort((p, q) => zn.kinds[q] - zn.kinds[p])) {
+        const q = search(base, 0, { zone: zn.z, mask: CM[CLS.indexOf(k)] }), w = q.goal >= 0 ? round(q.dist[q.goal] - seconds) : Infinity;
+        o.kinds[k] = { seconds: round(zn.kinds[k]), avoid: w };
+        if (w === Infinity) o.forced.push(k);
+      }
+      if (Object.keys(zn.combos).length) { const d = noCombo(zn.z); o.comboAvoid = d === Infinity ? Infinity : round(d - seconds); o.comboForced = d === Infinity; }
+      result.zones.push(o);
+    }
+    // THROUGH a zone: a way that goes in from a zone lower on the way (or the start) and out into a zone further up the way, never
+    // leaving the zone between (to go round by another zone is allowed by the owner's rule, and is not "through").
+    // A kind is forced through a zone if no such way does without it; a pair (a triple) is forced if none does without
+    // joining two (three) kinds of move with under a second of walking between.
+    const zorder = new Int16Array(names.length).fill(-1);
+    zs.forEach((zn, q) => { zorder[zn.z] = q; });
+    // (where a zone is come into: the places in it that an edge leads to from a zone lower on the way, from somewhere
+    // that can be got to without setting foot in the zone itself)
+    const entries = zs.map((zn, q) => {
+      const out = [], seen = new Set(), R0 = search(base, 0, { zone: zn.z, mask: 0xffff });
+      if (start >= 0 && ZONE[start] === zn.z) { out.push(start); seen.add(start); }
+      for (let e = 0; e < M; e++) { const u = E.from[e], v = E.to[e]; if (ZONE[v] === zn.z && ZONE[u] !== zn.z && R0.dist[u] < Infinity && zorder[ZONE[u]] >= 0 && zorder[ZONE[u]] < q && !(E.mask[e] & base) && !seen.has(v)) { seen.add(v); out.push(v); } }
+      return out;
+    });
+    const SN = 11, fseen = new Uint8Array(N), cmark = new Uint8Array(N * SN), dloc = new Float32Array(N), dstamp = new Int32Array(N);
+    let stampN = 0;
+    // is there a way through zone q without the kinds of banC (bits of CLS), joining at most maxChain kinds?
+    // Two moves are joined unless the SHORTEST walk from where the first lands to where the second begins is a second
+    // or more: a body may not break a chain by pacing about, only where the ground between really is that long. So
+    // from each landing the ground within a second's walk is searched by itself (what begins there is joined on), and
+    // only what lies a second or more off is ground where a chain begins afresh.
+    const through = (q, banC, maxChain) => {
+      const z = zs[q].z, last1 = q === zs.length - 1, ft = [], FQ = [], CQ = [], ct = [];
+      const fresh = (n) => { if (!fseen[n]) { fseen[n] = 1; ft.push(n); FQ.push(n); } };
+      // the state after a move e made in state (last kind, kinds joined so far), or -1 if it may not be made
+      const move = (e, c, last, len) => {
+        if (c & banC) return -1;
+        let lo = 0, hi = 0;
+        for (let w = 1; w < 6; w++) if (c & (1 << w)) { if (!lo) lo = w; hi = w; }
+        const len2 = (!last ? 1 : lo === last ? len : len + 1) + (lo === hi ? 0 : 1);
+        return len2 > maxChain ? -1 : 1 + (hi - 1) * 2 + Math.min(2, len2) - 1;
+      };
+      // a move lands on `to` in state st: out of the zone and further up is through; else a landing to search from
+      const land = (to, st) => { if (ZONE[to] !== z) return zorder[ZONE[to]] > q; const key = to * SN + st; if (!cmark[key]) { cmark[key] = 1; ct.push(key); CQ.push(to, st); } return false; };
+      for (const n of entries[q]) fresh(n);
+      let ok = false;
+      while (!ok && (FQ.length || CQ.length)) {
+        if (CQ.length) {
+          const st = CQ.pop(), L = CQ.pop(), last = ((st - 1) >> 1) + 1, len = ((st - 1) & 1) + 1;
+          // (the ground within a second's walk of the landing, nearest first: a small heap of [distance, place])
+          const st0 = ++stampN, hk = [0], hv = [L];
+          dstamp[L] = st0; dloc[L] = 0;
+          while (hk.length && !ok) {
+            const dn = hk[0], n = hv[0], lk = hk.pop(), lv = hv.pop(), hn = hk.length;
+            if (hn) { let i = 0; for (;;) { let c2 = 2 * i + 1; if (c2 >= hn) break; if (c2 + 1 < hn && hk[c2 + 1] < hk[c2]) c2++; if (hk[c2] >= lk) break; hk[i] = hk[c2]; hv[i] = hv[c2]; i = c2; } hk[i] = lk; hv[i] = lv; }
+            if (dn > dloc[n]) continue;
+            if (last1 && isGoal[n]) { ok = true; break; }
+            if (dn >= 1) { fresh(n); continue; }
+            for (let p2 = adj[n]; p2 < adj[n + 1]; p2++) {
+              const e = order[p2];
+              if (E.mask[e] & base) continue;
+              const c = clsOf(e), to = E.to[e];
+              if (!c) {
+                if (ZONE[to] !== z) { if (zorder[ZONE[to]] > q) { ok = true; break; } continue; }
+                const nd = dn + (E.kind[e] === K.drop ? 0 : E.cost[e]);
+                if (dstamp[to] !== st0 || nd < dloc[to]) {
+                  dstamp[to] = st0; dloc[to] = nd;
+                  let i = hk.length; hk.push(nd); hv.push(to);
+                  while (i > 0) { const pa = (i - 1) >> 1; if (hk[pa] <= nd) break; hk[i] = hk[pa]; hv[i] = hv[pa]; i = pa; }
+                  hk[i] = nd; hv[i] = to;
+                }
+              } else { const s2 = move(e, c, last, len); if (s2 >= 0 && land(to, s2)) { ok = true; break; } }
+            }
+          }
+        } else {
+          const n = FQ.pop();
+          if (last1 && isGoal[n]) { ok = true; break; }
+          for (let p2 = adj[n]; p2 < adj[n + 1]; p2++) {
+            const e = order[p2];
+            if (E.mask[e] & base) continue;
+            const c = clsOf(e), to = E.to[e];
+            if (!c) { if (ZONE[to] !== z) { if (zorder[ZONE[to]] > q) { ok = true; break; } } else fresh(to); } else { const s2 = move(e, c, 0, 0); if (s2 >= 0 && land(to, s2)) { ok = true; break; } }
+          }
+        }
+      }
+      for (const n of ft) fseen[n] = 0;
+      for (const k of ct) cmark[k] = 0;
+      return ok;
+    };
+    // the pairs and triples the fastest way itself makes, by zone
+    {
+      let chain = [], walked = 9, zq = -1;
+      const close = () => { if (chain.length >= 2 && zq >= 0) { const o = result.zones[zq]; (chain.length >= 3 ? o.triples : o.pairs).push(chain.join('+')); } chain = []; };
+      for (const o of result.zones) { o.pairs = []; o.triples = []; }
+      for (const e of pathEdges) {
+        const c = clsOf(e);
+        if (!c) { if (E.kind[e] !== K.drop) { walked += E.cost[e]; if (walked >= 1) close(); } continue; }
+        if (!chain.length) zq = zorder[ZONE[E.from[e]]];
+        for (let w = 1; w < 6; w++) if ((c & (1 << w)) && chain[chain.length - 1] !== CLS[w]) chain.push(CLS[w]);
+        walked = 0;
+      }
+      close();
+    }
+    result.zones.forEach((o, q) => {
+      o.crossed = through(q, 0, 99);
+      o.through = []; o.pairForced = false; o.tripleForced = false;
+      if (!o.crossed) return;
+      // (and where there is no way to the summit at all without a kind in this zone, it is required here, whatever a
+      // way that slips out by the strip of ground at a cliff's foot seems to say)
+      for (let w = 1; w < 6; w++) if (!through(q, 1 << w, 99) || (o.kinds[CLS[w]] && o.kinds[CLS[w]].avoid === Infinity)) o.through.push(CLS[w]);
+      o.pairForced = !through(q, 0, 1);
+      o.tripleForced = o.pairForced && !through(q, 0, 2);
+    });
+    // a line: zone kind! (no way through the zone without it) kind~12s (costs that to do without in the zone, the
+    // way free to go round) 2! (a pair of moves forced) 3! (a triple) [2x3 3x1: the pairs and triples the way makes]
+    result.zonesLine = result.zones.map((o) => {
+      const ks = Object.keys(o.kinds), f = o.through.map((k) => k + '!'), dear = ks.filter((k) => !o.through.includes(k) && (o.kinds[k].avoid === Infinity || o.kinds[k].avoid >= 10)).map((k) => k + '~' + (o.kinds[k].avoid === Infinity ? 'far' : Math.round(o.kinds[k].avoid) + 's'));
+      return o.stretch + ' ' + (!o.crossed ? '(not gone through)' : [...f, ...dear].join(' ') || '-') + (o.tripleForced ? ' 3!' : o.pairForced ? ' 2!' : '') + (o.pairs.length || o.triples.length ? ' [' + (o.pairs.length ? '2x' + o.pairs.length : '') + (o.triples.length ? (o.pairs.length ? ' ' : '') + '3x' + o.triples.length : '') + ']' : '');
+    }).join(' | ');
+    // whole-way: the kinds with no way to the summit without them at all
+    result.forcedWorld = [];
+    for (let w = 1; w < 6; w++) { const q = search(base | CM[w]); if (q.goal < 0) result.forcedWorld.push(CLS[w]); }
+    // the rule's count: of the first three zones, how many force a move through them (and are those all different);
+    // of the zones above, how many force a pair, and a triple
+    const first = result.zones.slice(0, 3), above = result.zones.slice(3), lead = first.map((o) => o.through[0]).filter(Boolean);
+    result.zoneRule = { firstForcing: lead.length, firstOf: first.length, firstMoves: first.map((o) => o.through.join('/') || '-'), allDifferent: new Set(lead).size === lead.length && lead.length === first.length, oneEach: first.filter((o) => o.through.length === 1).length, aboveCombo: above.filter((o) => o.pairForced).length, aboveTriple: above.filter((o) => o.tripleForced).length, aboveOf: above.length, forcedWorld: result.forcedWorld, pairs: result.zones.reduce((t, o) => t + o.pairs.length, 0), triples: result.zones.reduce((t, o) => t + o.triples.length, 0) };
+  }
+  tick('zones', t0);
   Object.defineProperty(result, 'pts', { value: pts, enumerable: false });
-  Object.defineProperty(result, 'graph', { value: { world: Wd, NS, HY, HPX, HPZ, HKEY, DN, wallAt, tallAt, rim, I0, J0, nx, FLAG, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
+  Object.defineProperty(result, 'graph', { value: { ZONE, ZNAMES, world: Wd, NS, HY, HPX, HPZ, HKEY, DN, wallAt, tallAt, rim, I0, J0, nx, FLAG, CELLOF, HEAD, runUp, pathEdges, X, Y, Z, E, adj, order, search, along, cellAt, free, floorY, nodeIn, g, start, goals }, enumerable: false });
   return result;
 }
 
@@ -698,7 +911,7 @@ function draw(result, title) {
 
 const toJSON = (result) => JSON.stringify(result, (k, v) => (v === Infinity ? 'Infinity' : v), 1);
 
-module.exports = { analyse, draw, toJSON, KINDS, COLOUR, P };
+module.exports = { analyse, draw, toJSON, buildGrid, KINDS, COLOUR, P };
 
 if (require.main === module) {
   const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf('--' + n); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
@@ -729,6 +942,8 @@ if (require.main === module) {
     console.log('  bait:', res.baitCount.all, 'in all,', res.baitCount.onLine, 'on the line (within 2 m),', res.baitCount.near, 'near it;', res.baitCount.kills, 'over a fall that kills; the worst:');
     for (const b of res.baitWorst) console.log('   ', b.onLine ? 'ON LINE' : 'near   ', JSON.stringify(b));
     for (const d of res.deadliest) console.log('  deadly:', JSON.stringify(d));
+    if (res.zonesLine) console.log('  zones:', res.zonesLine);
+    if (res.zoneRule) console.log('  the rule: of the first', res.zoneRule.firstOf, 'zones', res.zoneRule.firstForcing, 'force a move (' + res.zoneRule.firstMoves.join(', ') + ')', res.zoneRule.allDifferent ? 'all different' : 'not all different', '; of the', res.zoneRule.aboveOf, 'above,', res.zoneRule.aboveCombo, 'force a pair,', res.zoneRule.aboveTriple, 'a triple; the way makes', res.zoneRule.pairs, 'pairs and', res.zoneRule.triples, 'triples; no way to the summit at all without:', res.zoneRule.forcedWorld.join(', ') || 'nothing');
     console.log('  moves whose miss kills, on the fastest way:', res.kills.length, res.firstKill ? '(the first ' + Math.round(res.firstKill.share * 100) + '% in: a ' + res.firstKill.kind + ' in ' + res.firstKill.stretch + ' at ' + res.firstKill.at.join(',') + ')' : '');
     if (res.cautious) console.log('  the cautious way:', res.cautious.seconds, 's (' + res.cautious.slower + ' s slower),', JSON.stringify(res.cautious.byKind), '; moves whose miss kills that it must still make:', res.cautious.deadly, res.cautious.firstKill ? '(the first ' + Math.round(res.cautious.firstKill.share * 100) + '% in: a ' + res.cautious.firstKill.kind + ' in ' + res.cautious.firstKill.stretch + ' at ' + res.cautious.firstKill.at.join(',') + ', falls ' + res.cautious.firstKill.fall + ')' : '');
     console.log('  corridor', res.corridor, 'm; nodes', res.nodes, 'edges', JSON.stringify(res.edges));
