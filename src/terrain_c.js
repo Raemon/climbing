@@ -430,7 +430,8 @@
           // (W.tbFarLipBy, by tier: the floor is let down wherever the far side lies low, so that its lip stands that far
           // over the floor all along: out of a kick's reach from the pit)
           const FL = this.W.tbFarLipBy && this.W.tbFarLipBy[tr];
-          if (FL) fl = Math.min(fl, super.heightG(x + ux * (w - a + 0.5), z + uz * (w - a + 0.5), g2)[0] - FL);
+          // (never more than two and a half metres under the fissure's own floor: where the far side falls right away, it is no lip)
+          if (FL) fl = Math.max(fl - 2.5, Math.min(fl, super.heightG(x + ux * (w - a + 0.5), z + uz * (w - a + 0.5), g2)[0] - FL));
           out[0] = fl; out[1] = out[2] = 0; out[LAID] = 1;
           return out;
         }
