@@ -258,7 +258,7 @@
       this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.turnC = { x: 0, v: 0 }; this.turnH = { x: 0, v: 0 }; this.headY = { x: 0, v: 0 }; this.headP = { x: 0, v: 0 }; this.headT = 0; this.drop = 0; this.twist = 0; this.lookTw = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
-      this.feetOn = 0; this.nextS = 1; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      this.feetOn = 0; this.nextS = 1; this.held = [false, false]; this.shiftS = 0; this.shiftT = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
       this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
@@ -369,6 +369,15 @@
           const k = Math.max(lat, 0.55 * hi);
           turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
         }
+        // (a hand let go, the weight goes at once to the one that stays: the hips swing over toward it, and ease back
+        // over half a second; the sim gives nothing before the hand goes, so this is the move's first beat. Seen from
+        // outside: through the eye it would move the arms the view shows)
+        for (let i = 0; i < 2; i++) {
+          const h = pl.hands[i], o = pl.hands[1 - i], was = this.held[i];
+          this.held[i] = h.state === 'grip';
+          if (was && !this.held[i] && o.state === 'grip' && !c.first) { this.shiftS = o.side; this.shiftT = 0.5; }
+        }
+        if (this.shiftT > 0) { this.shiftT = Math.max(0, this.shiftT - dt); roll += this.shiftS * 0.2 * smoothstep(0, 0.35, this.shiftT); }
         // (a dropped knee turns its hip in over the foot)
         for (const g of this.legs) turnT += g.s * 0.3 * g.dk;
         // (seen from outside: through the eye, the arms the view shows stay where they were)

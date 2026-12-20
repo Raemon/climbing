@@ -228,8 +228,9 @@
     S.hangAt(0, 2.2, 0.43, [-0.26, 2.3], [0.26, 2.3]);
     S.run(1.5, (t, w) => { S.lookAt(0, 2.6, 0); });
     S.pose('hang_feet');
-    // one hand let go
-    S.click(1); S.run(1.6, () => { S.lookAt(0.1, 2.5, 0); });
+    // one hand let go: the weight goes over to the other
+    S.strip('let_go', 0.7, 8, (t, w) => { S.lookAt(0.1, 2.5, 0); w.grab[1] = t < 0.04; }, ['back', 'front']);
+    S.run(1.0, () => { S.lookAt(0.1, 2.5, 0); });
     S.pose('hang_onearm');
   };
   // two edges, nothing for the feet but the bare face (smears)
