@@ -234,7 +234,7 @@
         const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
         add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
         add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
-        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
+        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, flag: 0, flagT: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
       }
 
       // ---- scarf tails, streaming behind
@@ -826,6 +826,14 @@
       for (const g of legs) {
         if (none) { g.at = g.best = null; g.step = 0; continue; }
         const o = legs[g.s < 0 ? 1 : 0], hx = P0.x + r.x * g.s * D.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * D.hipW;
+        // a flag: a hand going a long way out to the other side, the other foot on something, and this leg comes off
+        // its place and swings out straight to its own side against the reach, for the balance; it stays out a moment
+        // after the hand has landed, and then comes back to the rock
+        let fk = 0;
+        for (const h of pl.hands) if (h.state === 'reach' && h.hold && h.side === -g.s) fk = Math.max(fk, smoothstep(0.52, 0.86, ((h.hold.x - e.x) * tx + (h.hold.z - e.z) * tz) * h.side));
+        g.flagT = fk > 0.5 && o.at && o.flag < 0.05 ? 0.3 : Math.max(0, g.flagT - dt);
+        g.flag += clamp((g.flagT > 0 ? 1 : 0) - g.flag, -3 * dt, 6 * dt);
+        if (g.flag > 0.02) { if (g.at) { g.at = null; g.step = 0; g.best = null; } continue; }
         if (g.at && g.at.box && g.at.box.dead) { g.at = null; g.step = 0; }
         let u = 3;
         if (g.at) {
@@ -906,6 +914,12 @@
           // nothing under it: the leg hangs from the hip, the knee easy, and swings behind the body's moving
           g.tgt.set(hx + nx * (0.05 + 0.03 * g.s), hy - 0.69 + 0.025 * g.s, hz + nz * (0.05 + 0.03 * g.s));
           T.set(-nx * 0.45, -1, -nz * 0.45);
+          // (flagged: out to its own side, nearly straight, a little off the rock, the toe pointed out along it)
+          if (g.flag > 0) {
+            const k = smoothstep(0, 1, g.flag);
+            g.tgt.lerp(_a.set(hx + tx * g.s * 0.6 + nx * 0.14, hy - 0.42, hz + tz * g.s * 0.6 + nz * 0.14), k);
+            T.lerp(_a.set(tx * g.s * 0.75 - nx * 0.2, -0.65, tz * g.s * 0.75 - nz * 0.2), k);
+          }
           if (this.init) ankleLimit(T, g.knee, g.pos);
           g.toe.lerp(T, this.init ? kT : 1);
           if (!this.init) { g.pos.copy(g.tgt); g.vel.set(0, 0, 0); continue; }
