@@ -17,6 +17,8 @@ Then:
 
 A process that takes hours when it should have taken minutes is the failure this rule exists to catch.
 
+The owner's rule (20 Dec, 23:30), for every tool call, subagent or piece of work, not only long ones: before it starts, predict how long it will take, judged by what a frontier model can do (not a human), and for a tool call by what the call does and the code under it. Also predict the soonest moment you could tell it has gone off the rails: doing something that will predictably take very long, or an inefficiency visible from reading the code. Look then; if it surprises you, fix the inefficiency instead of waiting. "I don't want you to spend unnecessary time waiting for things."
+
 ## Do not queue on one machine
 
 CPU-bound batches (many seeds, many drafts, many renders) can go to several cloud sessions at once. Each one gets the same two timers.
