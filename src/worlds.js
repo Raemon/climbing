@@ -57,7 +57,7 @@
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
-    tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 4, pit: 6, land: 2 },
+    tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 4, pit: 6, land: 2, turn: true },
     breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5, tiers: [false, false, false, false, true], cliffs: [false, false, false, true, false] },
     // The Skerries, the shore: no stair, adit or blocks laid at the foot of a riser there (and no climbing tree: crag.bare
     // above), so its risers and the first cliff are got up by the hands.
