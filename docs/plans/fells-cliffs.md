@@ -102,3 +102,20 @@ bumped.
 - Rasterisation is 0.5 m across, 0.25 m up: a pit narrower than ~1.5 m or shallower than 0.5 m may not give a floor
   the game counts as ground.
 - Cost of generation: one more lookup per face cell; must not slow tile building noticeably.
+
+## Revised after the review (23:45) and what was measured since
+
+- Measured with the game's Player: a hanging body reaches about 0.85 m above its hands (a hold at 0.9 m or more needs a
+  throw), and one hand move with the feet on nothing costs 0.10 to 0.17 of the stamina. The repo's own driven climb
+  (test/t_route_moves.js ONLY=climb, test/drive.js climb over the survey's line) gets up none of the big cliffs on 1013
+  (3 fail, exhausted at 1.7 to 2.5 m up in 6 to 8 s) or 7: the cause is the holds, 1.0 to 1.3 m apart up one crack, so
+  every move is a lock-off with dangling feet. (crag.js's graph allows 1.3 m steps without a throw and uses feet 0.42:
+  both too kind.)
+- So, not new geometry: (1) `cliffRests`: the seam-pair rests set by fractions of each cliff's height (1/2 under 7 m,
+  1/3 and 2/3 over), never under 4.2 m above the foot (a kick reaches 4.0), with `crag.pair` 2.0 so the feet stand in
+  the lower seam ('ground', +0.34/s), per the review. (2) `cliffDense`: along the cracks the edges as close as on the
+  old Fells (0.5 m), so the feet find edges under the hands; a stretch is hard by how shallow the edges are (tips share
+  graded by height as now), not by gaps. (3) `cliffScatter`: between the cracks, sparse knobs and slots as on sparse
+  rock (variety, choices); crag.dead lowered to [0, 0.2] so a crack mostly reaches the next rest. No sure ladder.
+- Measures: t_route_moves ONLY=climb (game physics over the line), crag.js, tools/survey/hangs.js (each hold hung
+  from: feet, drain, longest step on the best line), photographs in one page load.
