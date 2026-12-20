@@ -460,10 +460,10 @@
         frame(g.foot, _a.crossVectors(ty2, tz), ty2, tz);
       }
 
-      this.drape();
+      if (this.classic !== false) this.drape();
 
       if (this.deadK > 0) this.fallOver(pl, f, r);
-      this.scarf(dt, c, pl, f, r, time);
+      if (this.classic !== false) this.scarf(dt, c, pl, f, r, time);
       this.init = true;
     }
 
@@ -1062,6 +1062,7 @@
     }
   }
 
+  Body.aim = aim;
   PA.Body = Body;
   PA.BODY = D;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
