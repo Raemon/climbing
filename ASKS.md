@@ -16,19 +16,19 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 
 ## Every finished world
 
-3. **One life** is the rule to design around. (14:20)
+3. **One life** is the rule to design around. (14:20) Partly: on the new Fells every seed's fastest way still has a miss that kills somewhere (one at 16% in on seed 2); a careful way avoids most.
 4. **Longer and more interesting than the Fells** were: "One life is still the rule to design around. I want it to be
    longer and more interesting than the fells currently are." (14:20) Partly. (Said of the worlds being made then; the
-   lead takes it for every world.)
+   lead takes it for every world.) The new Fells: not longer (175 to 236 s against about 185 to 199 before).
 5. **The first couple of zones each force one mechanic, introduced one at a time**; other moves may be optional in a
    zone, but each zone has "one mechanic that you have to do in order to proceed": no way on without it, not merely a
    cost to go round. (22:04) Not yet.
 5a. **The owner's refinement (22:24)**, after reading that the lead had written "forced" as "or costs 30 s or more to
    avoid" ("this actually is maybe a better rule than mine now that I look at it. But, the way I would conceptualize it
-   is:") '''+Q+''' Not yet. (Which moves count as "each mechanic" has not been settled with the owner; the lead reads it
+   is:") "each zone should have one required mechanic for progressing. You can bypass a zone but only by moving far enough to enter a new zone (which should have a natural-feeling aesthetic and geologic transition). And each world should be designed such that no matter which way you go, you always have each mechanic forced (not necessarily in the same order), and then multiple mechanics integrated (first with 2 and then with 3 integrated mechanics)." Not yet. (Which moves count as "each mechanic" has not been settled with the owner; the lead reads it
    as the moves the game has: climbing by the hands, leaping a gap, the catch or kick to a lip, the wall-run, the
    two-wall run, crawling; and perhaps the roll.)
-5b. **How to get there (23:20):** '''+Q+''' So: build each zone deliberately of its feature,
+5b. **How to get there (23:20):** "fwiw I think I prefer to solve this by you deliberately creating procedural worlds where 'it's pretty likely on average' you'll need to pass a check, rather than trying to rely on formal guarantees (which I think will take a lot longer). Although I think it should be fairly possible to make things a requirement by, say, always having a cliff in an area, or a series of crawlspaces, etc, in practice." So: build each zone deliberately of its feature,
    across the zone, and judge "required" on average over seeds, not as a proof on every one.
 6. **Zones higher and steeper up force mechanics in combination**: "a wall run and then jump to grab a ledge", or "a
    lot of crouching to get through tunnels while interweaving that and climbing, instead of tunnels being a thing you
