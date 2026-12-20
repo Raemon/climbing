@@ -21178,7 +21178,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // few metres deep running through them, so the colour of the stone changes as a climber goes
       float pa = paN3(b * vec3(0.024, 0.05, 0.024) + 13.0), pb = paN3(b * vec3(0.04, 0.16, 0.04) - 7.0);
       L.wall = mix(mix(L.wall, L.wall2, smoothstep(0.44, 0.58, pa)), L.wall3, smoothstep(0.56, 0.68, pb));
-      k *= 1.0 + 0.35 * uDetail;
+      k *= 1.0 - 0.7 * uDetail; // (Reforged: the tone goes by the stone, not by the block, so no square cuts across a stone)
       float n1 = paN3(b * 0.12 + 2.0), n2 = paN3(b * 0.45 + 9.0), n3 = paN3(b * 0.08 - 4.0);
       float v = 1.0 + k * (0.22 * (n1 - 0.5) + 0.1 * (n2 - 0.5) + 0.13 * (h.y - 0.5));
       float s = 1.0 + k * (0.36 * (n2 - 0.5) + 0.2 * (h.z - 0.5));
@@ -21454,26 +21454,40 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // honeycomb pit, a runnel, a vein, a ripple, a pan), paRh how far the rock's own shape raises (+) or sinks (-) the
     // face (m), paRk how high a stone stands out of its joints, paRed the joint's half-width and how far in from it a
     // stone is rounded over.
-    float paRx = 0.0, paRh = 0.0, paRk = 0.0; vec2 paRed = vec2(0.0);
+    float paRx = 0.0, paRh = 0.0, paRk = 0.0, paFacet = 0.0; vec2 paRed = vec2(0.0);
+    // stones of mixed sizes, as broken rock lies: now and then a big one is broken into a cluster of small
+    vec4 paStonesV(vec2 w, vec2 sc, float jit, float seed){
+      vec4 st = paStones(w, sc, jit, seed);
+      if (fract(st.y * 5.31) < 0.18) { vec4 s2 = paStones(w, sc * 0.55, 0.85, seed + 7.7); st = vec4(min(st.x, s2.x), s2.y, s2.zw); }
+      return st;
+    }
+    // w pushed about by a metres at f to the metre, and a third of that at four times f: so a joint wanders and kinks
+    // as a crack in rock does, and nothing is ruled
+    vec2 paWarp(vec2 w, float a, float f, float seed){
+      return w + a * (vec2(paN3(vec3(w * f, seed)), paN3(vec3(w * f, seed + 9.0))) - 0.5) + a * 0.33 * (vec2(paN3(vec3(w * f * 4.0, seed + 3.0)), paN3(vec3(w * f * 4.0, seed + 5.0))) - 0.5);
+    }
     vec4 paStRF(float kind, vec2 w, float top){
-      paRx = 0.0; paRh = 0.0;
+      paRx = 0.0; paRh = 0.0; paFacet = 0.0;
       if (kind < 0.5) { // slate: thin plates stacked, now and then one standing proud; on a top, the cleaved face of a plate
         if (top > 0.5) { // (long, angular, laid along the cleavage)
           vec2 wr = vec2(0.8776 * w.x - 0.4794 * w.y, 0.4794 * w.x + 0.8776 * w.y);
-          vec4 st = paStones(wr, vec2(0.7, 0.2), 0.7, 1.0); paRed = vec2(0.004, 0.012); paRk = 0.003 + 0.006 * fract(st.y * 7.3); return st;
+          vec4 st = paStones(wr, vec2(0.7, 0.2), 0.7, 1.0); paRed = vec2(0.004, 0.012); paRk = 0.003 + 0.006 * fract(st.y * 7.3); paFacet = 0.04; return st;
         }
-        vec4 st = paBeds(w, 0.055, 0.025, 0.9, 0.35, 1.0);
-        paRed = vec2(0.004, 0.01); paRk = 0.003 + 0.018 * paHash(vec2(paRow.x, 4.0)) * paHash(vec2(paRow.x, 9.0));
+        // (in packets a hand or two thick, each standing out of the face by its own amount, fine laminae within)
+        vec4 st = paBeds(w, 0.16, 0.04, 0.8, 0.4, 1.0);
+        paRed = vec2(0.004, 0.012); paRk = 0.004 + 0.03 * paHash(vec2(paRow.x, 4.0));
+        float lam = abs(fract((w.y - paRow.z) / 0.018 + 0.3 * paN3(vec3(w.x * 2.0, 0.0, 3.0))) - 0.5);
+        paRx = 1.0 - smoothstep(0.06, 0.16, lam); paRh = -0.0012 * paRx;
         return st;
       }
       if (kind < 1.5) { // sandstone: beds, wavy, broken by a joint now and then, some honeycombed low down; on a top, rippled slabs
         if (top > 0.5) {
-          vec4 st = paStones(w, vec2(0.7, 0.55), 0.6, 2.0); paRed = vec2(0.008, 0.05); paRk = 0.012;
+          vec4 st = paStones(w, vec2(0.7, 0.55), 0.6, 2.0); paRed = vec2(0.008, 0.05); paRk = 0.012; paFacet = 0.05;
           vec2 dir = vec2(cos(st.y * 6.283), sin(st.y * 6.283));
           float rp = sin(dot(w, dir) * 70.0 + 3.0 * paN3(vec3(w * 2.0, 1.0)));
           paRx = 0.5 + 0.5 * rp; paRh = 0.0012 * rp; return st;
         }
-        vec4 st = paBeds(w, 0.17, 0.07, 1.6, 0.1, 2.0);
+        vec4 st = paBeds(w, 0.26, 0.08, 1.8, 0.1, 2.0);
         // (some beds stand proud of the rest, weathered back less)
         paRed = vec2(0.006, 0.05); paRk = 0.008 + 0.03 * paHash(vec2(paRow.x, 4.0));
         float hc = step(0.62, paHash(vec2(paRow.x, 11.0))) * (1.0 - smoothstep(0.2, 0.75, (paRow.w * 0.5 - st.w) / paRow.w));
@@ -21482,14 +21496,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
       if (kind < 2.5) { // limestone: rounded blocks fluted by the rain; on a top, a pavement of clints split by deep grikes
         if (top > 0.5) {
-          vec4 st = paStones(w, vec2(0.6, 0.5), 0.5, 3.0); paRed = vec2(0.022, 0.02); paRk = 0.006;
+          vec4 st = paStones(w, vec2(0.7, 0.55), 0.5, 3.0); paRed = vec2(0.022, 0.02); paRk = 0.006; paFacet = 0.03;
           // (a shallow pan dissolved into some clints)
           vec2 pc = st.zw + (paH22(vec2(st.y * 91.0, 3.0)) - 0.5) * 0.15; float pr = 0.05 + 0.06 * fract(st.y * 13.1);
-          float pan = (1.0 - smoothstep(pr * 0.6, pr, length(pc))) * step(0.55, fract(st.y * 5.7));
+          float pan = (1.0 - smoothstep(pr * 0.6, pr, length(pc))) * step(0.88, fract(st.y * 5.7));
           paRx = pan; paRh = -0.005 * pan; return st;
         }
-        vec4 st = paStones(w, vec2(0.36, 0.26), 0.7, 3.0);
-        paRed = vec2(0.009, 0.045); paRk = 0.016;
+        // (thick beds cut by joints into blocks, the edges rounded away by the rain)
+        vec4 st = paBeds(paWarp(w, 0.16, 1.4, 31.0), 0.4, 0.04, 0.75, 0.04, 3.0);
+        paRed = vec2(0.01, 0.07); paRk = 0.012 + 0.02 * paHash(vec2(paRow.x, 4.0)); paFacet = 0.05;
         // (runnels down the faces of some stones, fading down from the stone's top)
         float fl = 0.5 + 0.5 * cos(6.2832 * (w.x + 0.012 * paN3(vec3(0.0, w.y * 4.0, 7.0))) / 0.055);
         float on = step(0.45, fract(st.y * 3.7)) * smoothstep(-0.1, 0.05, -st.w);
@@ -21502,20 +21517,28 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           paRh = (fract(st.y * 7.7) < 0.5 ? -0.008 : 0.006) * (1.0 - min(dot(st.zw, st.zw) / 0.03, 1.0));
           return st;
         }
-        vec4 c = paBands(w.x, 0.3, 0.55, 4.0);
+        w.x += 0.06 * (paN3(vec3(0.0, w.y * 0.35, 3.0)) - 0.5);
+        vec4 c = paBands(w.x, 0.34, 0.6, 4.0);
         float sh = paHash(vec2(c.x, 2.0)) * 0.5;
         float t = (w.x - c.z) / c.w, rp = 0.35 + 0.3 * paHash(vec2(c.x, 5.0));
         // (cracked across now and then, the crack thin, bowed and leaning a little)
         float cy = w.y + sh + 0.05 * (t - 0.5) * (paHash(vec2(c.x, 6.0)) - 0.5) * 4.0 + 0.04 * (t - 0.5) * (t - 0.5);
         vec4 r = paBands(cy, 0.7, 0.9, 4.0 + fract(c.x * 0.618) * 13.0);
-        paRed = vec2(0.007, 0.01); paRk = 0.004;
-        paRh = 0.035 * min(t / rp, (1.0 - t) / (1.0 - rp));
+        paRed = vec2(0.008, 0.012); paRk = 0.004;
+        paRh = 0.075 * min(t / rp, (1.0 - t) / (1.0 - rp)) + 0.006 * smoothstep(0.0, 0.06, (cy - r.z));
         return vec4(min(c.y, r.y * 2.5), paHash(vec2(c.x, r.x) + 4.0), c.z + 0.5 * c.w - w.x, r.z + 0.5 * r.w - cy);
       }
       // granite: big blocks rounded at their corners by the weather, a vein of quartz now and then; on a top, broad slabs
-      if (top > 0.5) { vec4 st = paStones(w, vec2(0.62, 0.55), 0.55, 5.0); paRed = vec2(0.01, 0.08); paRk = 0.025; return st; }
-      vec4 st = paStones(w, vec2(0.5, 0.36), 0.55, 5.0);
-      paRed = vec2(0.01, 0.07); paRk = 0.03;
+      if (top > 0.5) { // (broad rounded domes, few joints, and now and then a pan the weather has worn in)
+        vec4 st = paStones(paWarp(w, 0.2, 0.8, 41.0), vec2(1.1, 0.9), 0.6, 5.0); paRed = vec2(0.012, 0.16); paRk = 0.04; paFacet = 0.02;
+        vec2 pc = st.zw + (paH22(vec2(st.y * 77.0, 5.0)) - 0.5) * 0.3; float pr = 0.08 + 0.08 * fract(st.y * 11.3);
+        float pan = (1.0 - smoothstep(pr * 0.5, pr, length(pc))) * step(0.75, fract(st.y * 3.9));
+        paRx = pan; paRh = -0.01 * pan; return st;
+      }
+      // (a tor: huge blocks stacked on curved sheeting joints, their corners worn heavily round)
+      vec2 wg = vec2(w.x, w.y + 0.12 * sin(w.x * 1.1 + 2.0 * paN3(vec3(w.x * 0.3, 0.0, 5.0))));
+      vec4 st = paBeds(paWarp(wg, 0.22, 0.9, 37.0), 0.75, 0.0, 1.1, 0.06, 5.0);
+      paRed = vec2(0.012, 0.18); paRk = 0.06; paFacet = 0.04;
       float vein = (1.0 - smoothstep(0.004, 0.009, abs(paN3(vec3(w * 1.1, 13.0)) - 0.5))) * step(0.55, paN3(vec3(w * 0.25, 17.0)));
       paRx = vein; paRh = 0.002 * vein;
       return st;
@@ -21527,10 +21550,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     float paRockHRF(float kind, vec2 w, float top){
       vec4 st = paStRF(kind, w, top);
       float e = paStE(st.x, paRed), tilt = dot(st.zw, vec2(fract(st.y * 17.3), fract(st.y * 29.1)) - 0.5) * 0.04;
-      return e * (paRk + paRh + tilt + 0.0016 * paN3(vec3(w * 32.0, 7.0)));
+      // (split into a few flat planes meeting in ridges, as broken stone is, rather than a cushion)
+      float f = 0.0;
+      if (paFacet > 0.0) {
+        float a = fract(st.y * 41.7) * 6.2832; f = -1.0;
+        for (int i = 0; i < 3; i++) { float ai = a + float(i) * 2.0944 + (fract(st.y * (13.1 + float(i) * 7.3)) - 0.5) * 0.9; f = max(f, dot(-st.zw, vec2(cos(ai), sin(ai)))); }
+      }
+      return e * (paRk + paRh + tilt - paFacet * f + 0.0016 * paN3(vec3(w * 32.0, 7.0)));
     }
     // how big the rock's stones are (m): their detail and relief are drawn while that can be told apart
-    float paKindSz(float kind, float top){ return top > 0.5 ? 0.3 : kind < 0.5 ? 0.06 : kind < 1.5 ? 0.17 : kind < 2.5 ? 0.26 : kind < 3.5 ? 0.3 : 0.36; }
+    float paKindSz(float kind, float top){ return top > 0.5 ? 0.3 : kind < 0.5 ? 0.16 : kind < 1.5 ? 0.26 : kind < 2.5 ? 0.4 : kind < 3.5 ? 0.34 : 0.7; }
     // the colour of the rock: e (out) how far the stone has risen out of its joint here
     vec3 paRockRF(float kind, vec3 q, vec2 w, float top, PaPal L, float cm, float fq, out float e){
       vec4 st = paStRF(kind, w, top);
@@ -21541,7 +21570,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // the stone's own shade, warmer or cooler
       float sd = st.y, s2 = fract(sd * 13.7), s3 = fract(sd * 71.3), odd = fract(sd * 37.1);
       vec3 warm = mix(W, L.soil, 0.5), cool = paTone(W, 1.0, 0.35);
-      vec3 sc_ = paTone(mix(W, s2 > 0.5 ? warm : cool, abs(s2 - 0.5) * 0.3), 0.95 + 0.1 * sd, 0.9 + 0.2 * s3);
+      // (stones differ in value as they do in a painted texture: a few notably pale, a few dark, most between)
+      float vv = sd < 0.12 ? 0.78 : sd > 0.88 ? 1.2 : 0.9 + 0.2 * (sd - 0.12) / 0.76;
+      vec3 sc_ = paTone(mix(W, s2 > 0.5 ? warm : cool, abs(s2 - 0.5) * 0.3), vv, 0.9 + 0.2 * s3);
       // now and then an odd stone: of the rock's accent, or pale
       sc_ = mix(sc_, mix(W, L.acc, 0.35), step(0.975, odd) * 0.5);
       sc_ = mix(sc_, paTone(W, 1.15, 0.6), step(0.94, odd) * step(odd, 0.975) * 0.5);
@@ -21551,8 +21582,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           sc_ = paTone(sc_, 0.9 + 0.2 * rh, 1.0);
           sc_ = mix(sc_, paTone(mix(sc_, vec3(0.55, 0.3, 0.15), 0.45), 1.0, 1.1), step(0.93, paHash(vec2(row.x, 17.0))) * 0.6);
           sc_ = mix(sc_, paTone(sc_, 1.12, 0.8), step(row.z + row.w - 0.012, w.y) * step(0.6, rh) * 0.5 * mv);
+          sc_ *= 1.0 - 0.07 * rx * mv;
         } else if (kind < 1.5) { // sandstone: the beds banded cream to rust, laid across in fine cross-bedding; pits darker
           float bd = paHash(vec2(row.x, 5.0));
+          sc_ *= 0.86 + 0.24 * fract(row.x * 0.5 + 0.25 * bd); // (bed by bed, lighter and darker)
           sc_ = mix(sc_, bd < 0.35 ? paTone(mix(sc_, L.soil, 0.35), 0.9, 1.15) : bd > 0.7 ? paTone(sc_, 1.12, 0.75) : sc_, 0.8);
           float sl = (paHash(vec2(row.x, 7.0)) - 0.5) * 1.2, cb = abs(fract((w.x * sl + w.y - row.z) / 0.022) - 0.5);
           sc_ *= 1.0 - 0.07 * (1.0 - smoothstep(0.08, 0.2, cb)) * mv;
@@ -21575,6 +21608,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (kind > 0.5 && kind < 1.5) sc_ *= 1.0 + 0.05 * (rx - 0.5) * mv; // the ripples
         if (kind > 1.5 && kind < 2.5) sc_ = mix(sc_, paTone(mix(sc_, L.grass, 0.15), 0.8, 1.0), rx * 0.6); // a pan, damp
         if (kind > 2.5 && kind < 3.5) sc_ *= 1.0 + 0.06 * fract(sd * 9.1) - 0.03; // each column end its own shade
+        if (kind > 3.5) sc_ = mix(sc_, paTone(mix(sc_, L.grass, 0.1), 0.78, 1.0), rx * 0.55); // a weathering pan
       }
       // painted depth, as a detailed texture has it, so a stone keeps its shape out where the light no longer runs
       // over its relief: shadow gathered where it rounds down into its joint and in the joint deep, and its upper edge
@@ -21583,8 +21617,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       float joint = step(st.x, paRed.x), rim = 1.0 - smoothstep(paRed.x, paRed.x + paRed.y * 0.9, st.x);
       vec2 tw = st.zw / max(length(st.zw), 1e-4), ld = top > 0.5 ? vec2(0.6, -0.8) : vec2(0.0, 1.0);
       float upper = smoothstep(-0.3, 0.7, -dot(tw, ld));
-      vec3 c = sc_ * mix(1.0 - 0.24 * fq, 1.0, e) * (1.0 + rim * fq * (0.2 * upper - 0.1 * (1.0 - upper)));
-      vec3 jc = paTone(W, top > 0.5 ? 0.66 : 0.55, 1.1);
+      vec3 c = sc_ * mix(1.0 - 0.24 * fq, 1.0, e) * (1.0 + rim * fq * (0.3 * upper - 0.12 * (1.0 - upper)));
+      vec3 jc = paTone(W, top > 0.5 ? 0.5 : 0.38, 1.1);
       c = mix(c, jc, joint * (0.2 + 0.8 * fq) * (kind > 1.5 && kind < 2.5 && top > 0.5 ? 1.25 : top > 0.5 ? 0.75 : 1.0));
       // cracks wandering across the stones
       float cn = paN3(q * vec3(1.3, 0.7, 1.3) + 21.0);
@@ -21621,15 +21655,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     // grass: many greens, some texels dried toward straw, some deep among the blades, and flowers
     // the tufts of grass, and the clods of earth, as high as they stand (0..1), on a face's own coordinates w
-    float paTuftRF(vec2 w){ return paN3(vec3(w * 12.0, 3.0)) * 0.62 + paN3(vec3(w * 30.0, 9.0)) * 0.38; }
-    float paClodRF(vec2 w){ return paN3(vec3(w * 16.0, 2.0)) * 0.65 + paN3(vec3(w * 40.0, 4.0)) * 0.35; }
+    // (each tuft a few centimetres across, highest at its middle where the blades stand, low between; each clod a
+    // rounded lump with a crack round it)
+    float paTuftRF(vec2 w){ vec4 t = paStones(w, vec2(0.055), 0.95, 21.0); float c = smoothstep(0.0, 0.024, t.x); return c * (0.75 + 0.25 * fract(t.y * 7.3)) * (0.8 + 0.2 * paN3(vec3(w * 9.0, 3.0))); }
+    float paClodRF(vec2 w){ vec4 t = paStones(w, vec2(0.05), 0.9, 23.0); return smoothstep(0.002, 0.014, t.x) * (0.7 + 0.3 * fract(t.y * 5.1)); }
     vec3 paGrassRF(vec3 q, vec2 w, PaPal L){
       float tv = paVisR(1.0 / PA_TX), t1 = paTN(q, 3.1), t2 = paTH(q, 9.7), pa = paN3(q * 1.6 + 5.0), cl = paN3(q * 5.0 + 1.0);
       // the green in drifts a stride across, some yellower; in clumps a hand across; the tufts lighter where they stand
       // up and darker down among them; the texels a little off one another; a few dry blades and deep shadows
       vec3 g = mix(L.grass, paTone(L.grass * vec3(1.1, 1.05, 0.8), 1.05, 0.9), smoothstep(0.55, 0.8, pa) * 0.5 * paVisR(0.3));
-      g *= (1.0 + 0.45 * (pa - 0.5) * paVisR(0.3)) * (1.0 + 0.5 * (cl - 0.5) * paVisR(0.1)) * (1.0 + 0.55 * (paTuftRF(w) - 0.5) * paVisR(0.04));
-      g *= mix(1.0, 0.92 + 0.16 * t1, tv);
+      g *= (1.0 + 0.2 * (pa - 0.5) * paVisR(0.3)) * (1.0 + 0.25 * (cl - 0.5) * paVisR(0.1)) * mix(1.0, 0.8 + 0.3 * paTuftRF(w), paVisR(0.05));
+      g *= mix(1.0, 0.86 + 0.28 * paTH(q, 3.7), tv); // (blade by blade)
       g = paTone(g, 0.8, 0.82); // (a deep, natural green, not a bright one)
       g = mix(g, paTone(L.grass * vec3(1.15, 1.08, 0.7), 1.08, 0.85), step(0.95, t2) * 0.5 * tv);
       g = mix(g, paTone(L.grass, 0.6, 1.15), step(t2, 0.14) * 0.55 * tv);
@@ -21639,7 +21675,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // earth: texels of many browns, dark clods and pale grit, pebbles with a lit top, layered in a bank
     vec3 paSoilRF(vec3 q, vec2 w, float bank, PaPal L){
       float tv = paVisR(1.0 / PA_TX), t1 = paTN(q, 1.3), t2 = paTH(q, 7.9), cl = paN3(q * 4.0 + 2.0);
-      vec3 s = L.soil * mix(1.0, 0.92 + 0.16 * t1, tv) * (1.0 + 0.4 * (cl - 0.5) * paVisR(0.1)) * (1.0 + 0.45 * (paClodRF(w) - 0.5) * paVisR(0.04));
+      vec3 s = L.soil * mix(1.0, 0.92 + 0.16 * t1, tv) * (1.0 + 0.3 * (cl - 0.5) * paVisR(0.1)) * mix(1.0, 0.68 + 0.42 * paClodRF(w), paVisR(0.045));
       s *= 1.0 + bank * 0.1 * (paHash(vec2(floor(q.y * 14.0 + paN3(q * 2.0) * 2.0), 3.0)) - 0.5) * paVis(0.07);
       s = mix(s, paTone(s, 0.72, 1.1), step(0.975, t2) * tv * 0.5);
       s = mix(s, paTone(s, 1.2, 0.55), step(t2, 0.025) * tv * 0.7);
@@ -21671,7 +21707,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       float h = 0.0;
       if (earth < 0.99) h = paRockHRF(kind, w, top);
       if (earth > 0.01) {
-        float he = mix(0.012 * paClodRF(w), 0.028 * paTuftRF(w), gc * top);
+        float he = mix(0.01 * paClodRF(w), 0.016 * paTuftRF(w), gc * top);
         h = mix(h, he, earth);
       }
       return h;
@@ -21713,6 +21749,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (sv > 0.0) {
         float d = max(paPxR, 0.003), h0 = paSmoothHRF(kind, w, top, earth, gc);
         g = vec2(paSmoothHRF(kind, w + vec2(d, 0.0), top, earth, gc) - h0, paSmoothHRF(kind, w + vec2(0.0, d), top, earth, gc) - h0) / d * sv;
+        // the shadow a stone casts, as a painted texture has it: on a face from above, on a top from the sun's usual quarter
+        float hs = paSmoothHRF(kind, w + (top > 0.5 ? vec2(-0.02, 0.026) : vec2(0.004, 0.032)), top, earth, gc);
+        r *= 1.0 - 0.42 * smoothstep(0.002, 0.012, hs - h0) * sv * (1.0 - earth);
       }
       if (tv > 0.0) {
         float t0 = paTexHRF(q, top, L, earth, moss, hold, cm, jb);
