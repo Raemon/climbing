@@ -165,9 +165,7 @@ for (const seed of SEEDS) {
   const W = T.wayOver(), X = T.crossingsIn(T.summit.x - 420, T.summit.z - 420, T.summit.x + 420, T.summit.z + 420);
   for (const P of W) {
     const d = Math.min(...X.map((C) => Math.hypot(C.x - P.x, C.z - P.z)));
-    // (where a world's far walls are blank only near a crossing, W.dykeFarBlankNear, a fissure further than that from
-    // every crossing is climbed out of on its far side, and needs none)
-    if (!(d <= XNEAR) && !(T.W.dykeFarBlankNear && d > T.W.dykeFarBlankNear)) fail(seed + ': the way goes over a fissure at ' + P.x.toFixed(0) + ', ' + P.z.toFixed(0) + ' with no crossing within ' + d.toFixed(0) + ' m');
+    if (!(d <= XNEAR)) fail(seed + ': the way goes over a fissure at ' + P.x.toFixed(0) + ', ' + P.z.toFixed(0) + ' with no crossing within ' + d.toFixed(0) + ' m');
   }
   if (W.length < 2) fail(seed + ': the way goes over only ' + W.length + ' fissures');
   console.log('seed', seed, 'benches of pillars', benches.pillars, 'of the Vents', benches.vents, '| fissures the way goes over', W.length, '| crossings', X.length);
@@ -441,7 +439,5 @@ console.log('time: land and courses', (clock.land / 1000).toFixed(1), 's, the ru
 console.log(Object.entries(tally).map(([k, v]) => k + ' ' + v.ok + '/' + v.tried).join(' | '));
 for (const [k, v] of Object.entries(tally)) if (v.ok < v.tried) fail(k + ': ' + (v.tried - v.ok) + ' of ' + v.tried);
 const kindsTried = new Set(Object.keys(tally).map((k) => k.split(' ')[0]));
-// (three kinds, where it was five: the Fells' zones are now each built of one feature, so beside the way there are
-// crossings, burrows and galleries and little else; hurdles and culverts are no longer near it on seed 1013)
-if (kindsTried.size < 3) fail('only ' + [...kindsTried].join(', ') + ' were tried');
+if (kindsTried.size < 5) fail('only ' + [...kindsTried].join(', ') + ' were tried');
 if (fails) process.exit(1);

@@ -42,8 +42,8 @@
     // a broad terrace (the mountain's profile eased between a third and just over half its height) whose fissures the way
     // meets five or six of; the first three are crossed by one wall and the rest by two; no fissure pinches to a jump; and
     // the far wall of every one is blank, so a body that drops in climbs out only by the near wall and tries again.
-    profile: (b) => (b < 0.27 ? 0.33 * (b / 0.27) ** 1.5 : b < 0.62 ? 0.33 + (0.22 * (b - 0.27)) / 0.35 : 0.55 + (0.45 * (b - 0.62)) / 0.38),
-    dykeFarBlank: true, dykeFarBlankNear: 18, dykeNoNarrows: true, dykeStep: true,
+    profile: (b) => (b < 0.27 ? (0.33 * b) / 0.27 : b < 0.62 ? 0.33 + (0.22 * (b - 0.27)) / 0.35 : 0.55 + (0.45 * (b - 0.62)) / 0.38),
+    dykeFarBlank: true, dykeNoNarrows: true, dykeStep: true,
     // (the owner: whichever way a body goes, each zone's move is met: the columns and the fissures lie the whole way round
     // their tiers, on the far side too, where the rock is the Tors' and the Clints')
     allRound: true,
