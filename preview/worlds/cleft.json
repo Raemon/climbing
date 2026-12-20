@@ -1,0 +1,111 @@
+{
+ "world": "cleft",
+ "seed": 1,
+ "summit": 229.5,
+ "length": 687,
+ "marks": 5,
+ "cliffs": 20,
+ "climbed": 334,
+ "stretches": {
+  "f_skerries": 191,
+  "f_causeway": 117,
+  "f_rift": 123.5,
+  "f_slabs": 162,
+  "f_blocks": 85.5,
+  "f_summit": 8
+ },
+ "way": {
+  "cautious": {
+   "seconds": 265,
+   "deadly": 0
+  },
+  "baitOnLine": 23,
+  "baitNear": 1,
+  "reached": true,
+  "seconds": 265,
+  "metres": 826,
+  "by": {
+   "walk": 61,
+   "jump": 131,
+   "step": 2,
+   "wallrun": 20,
+   "kick": 34,
+   "catch": 2,
+   "vault": 4,
+   "climb": 11
+  },
+  "forced": [
+   "walk",
+   "catch",
+   "kick",
+   "climb",
+   "wallrun"
+  ],
+  "bait": 23,
+  "deadly": 0,
+  "longest": "11 s of climb",
+  "stops": null,
+  "ms": 38870,
+  "first": {
+   "jump": 1,
+   "wallrun": 14,
+   "spring": 55,
+   "climb": 249
+  },
+  "acts": [
+   {
+    "lead": "jump",
+    "share": 57,
+    "second": "wallrun",
+    "walking": 32
+   },
+   {
+    "lead": "jump",
+    "share": 50,
+    "second": "spring",
+    "walking": 22
+   },
+   {
+    "lead": "jump",
+    "share": 55,
+    "second": "spring",
+    "walking": 19
+   },
+   {
+    "lead": "jump",
+    "share": 50,
+    "second": "wallrun",
+    "walking": 27
+   },
+   {
+    "lead": "jump",
+    "share": 36,
+    "second": "spring",
+    "walking": 18
+   }
+  ],
+  "zones": "f_skerries wallrun! [3x5] | f_causeway wallrun! spring! [3x3] | f_rift wallrun! spring! [3x4] | f_slabs wallrun! spring! [2x2 3x5] | f_blocks climb! wallrun! spring! [2x1 3x1] | f_summit -",
+  "zoneRule": {
+   "firstForcing": 3,
+   "firstOf": 3,
+   "firstMoves": [
+    "wallrun",
+    "wallrun/spring",
+    "wallrun/spring"
+   ],
+   "allDifferent": false,
+   "oneEach": 1,
+   "aboveCombo": 0,
+   "aboveTriple": 0,
+   "aboveOf": 3,
+   "forcedWorld": [
+    "climb",
+    "wallrun",
+    "spring"
+   ],
+   "pairs": 3,
+   "triples": 18
+  },
+  "naive": "A 9% (best 26%) stuck at wallrun, f_skerries | B 9% (best 26%) stuck at wallrun, f_skerries | 71 spells: A passes 56, only B 3, neither 12 (jump 3/42, wallrun 1/15, kick 8/10)"
+ }
+}

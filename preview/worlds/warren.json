@@ -1,0 +1,105 @@
+{
+ "world": "warren",
+ "seed": 1,
+ "summit": 128.3,
+ "length": 482,
+ "marks": 5,
+ "cliffs": 11,
+ "climbed": 198,
+ "stretches": {
+  "f_skerries": 62,
+  "f_causeway": 76,
+  "f_rift": 56.5,
+  "f_slabs": 48,
+  "f_blocks": 228.5,
+  "f_summit": 11.5
+ },
+ "way": {
+  "cautious": {
+   "seconds": 233,
+   "deadly": 0
+  },
+  "baitOnLine": 4,
+  "baitNear": 15,
+  "reached": true,
+  "seconds": 233,
+  "metres": 717,
+  "by": {
+   "walk": 78,
+   "step": 3,
+   "crawl": 82,
+   "climb": 49,
+   "catch": 8,
+   "jump": 13,
+   "vault": 1
+  },
+  "forced": [
+   "walk",
+   "crawl"
+  ],
+  "bait": 4,
+  "deadly": 3,
+  "longest": "15 s of walk",
+  "stops": null,
+  "ms": 36426,
+  "first": {
+   "crawl": 10,
+   "climb": 14,
+   "spring": 82,
+   "jump": 129
+  },
+  "acts": [
+   {
+    "lead": "crawl",
+    "share": 36,
+    "second": "climb",
+    "walking": 43
+   },
+   {
+    "lead": "crawl",
+    "share": 40,
+    "second": "climb",
+    "walking": 29
+   },
+   {
+    "lead": "crawl",
+    "share": 39,
+    "second": "climb",
+    "walking": 24
+   },
+   {
+    "lead": "crawl",
+    "share": 41,
+    "second": "jump",
+    "walking": 20
+   },
+   {
+    "lead": "crawl",
+    "share": 20,
+    "second": "spring",
+    "walking": 57
+   }
+  ],
+  "zones": "f_skerries - | f_causeway crawl! 2! [3x2] | f_rift crawl! 2! [3x2] | f_slabs crawl! 2! [3x2] | f_blocks crawl! 2! [3x2] | f_summit -",
+  "zoneRule": {
+   "firstForcing": 2,
+   "firstOf": 3,
+   "firstMoves": [
+    "-",
+    "crawl",
+    "crawl"
+   ],
+   "allDifferent": false,
+   "oneEach": 2,
+   "aboveCombo": 2,
+   "aboveTriple": 0,
+   "aboveOf": 3,
+   "forcedWorld": [
+    "crawl"
+   ],
+   "pairs": 0,
+   "triples": 8
+  },
+  "naive": "A 9% (best 9%) stuck at crawl, f_skerries | B 11% (best 11%) stuck at climb, f_causeway | 20 spells: A passes 8, only B 2, neither 10 (crawl 9/10, jump 1/5)"
+ }
+}

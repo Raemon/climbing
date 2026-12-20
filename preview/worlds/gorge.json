@@ -20,28 +20,88 @@
    "deadly": 0
   },
   "baitOnLine": 19,
-  "baitNear": 34,
+  "baitNear": 38,
   "reached": true,
   "seconds": 227,
-  "metres": 769,
+  "metres": 771,
   "by": {
-   "walk": 95,
+   "walk": 96,
    "crawl": 1,
    "climb": 99,
-   "jump": 11,
+   "jump": 13,
    "step": 8,
-   "wallrun": 4,
    "catch": 4,
-   "vault": 5
+   "vault": 5,
+   "wallrun": 1
   },
   "forced": [
    "walk",
    "climb"
   ],
   "bait": 19,
-  "deadly": 3,
+  "deadly": 2,
   "longest": "27 s of climb",
   "stops": null,
-  "ms": 94649
+  "ms": 77727,
+  "first": {
+   "crawl": 15,
+   "climb": 18,
+   "jump": 43,
+   "spring": 113,
+   "wallrun": 218
+  },
+  "acts": [
+   {
+    "lead": "climb",
+    "share": 51,
+    "second": null,
+    "walking": 44
+   },
+   {
+    "lead": "climb",
+    "share": 50,
+    "second": "jump",
+    "walking": 34
+   },
+   {
+    "lead": "climb",
+    "share": 35,
+    "second": null,
+    "walking": 61
+   },
+   {
+    "lead": "climb",
+    "share": 48,
+    "second": "spring",
+    "walking": 37
+   },
+   {
+    "lead": "climb",
+    "share": 34,
+    "second": null,
+    "walking": 53
+   }
+  ],
+  "zones": "f_skerries - | f_causeway climb~far | f_rift - [2x1] | f_clints climb~far [3x1] | f_blocks - [2x1] | f_summit -",
+  "zoneRule": {
+   "firstForcing": 0,
+   "firstOf": 3,
+   "firstMoves": [
+    "-",
+    "-",
+    "-"
+   ],
+   "allDifferent": false,
+   "oneEach": 0,
+   "aboveCombo": 0,
+   "aboveTriple": 0,
+   "aboveOf": 3,
+   "forcedWorld": [
+    "climb"
+   ],
+   "pairs": 2,
+   "triples": 1
+  },
+  "naive": "A 12% (best 12%) stuck at crawl, f_skerries | B 12% (best 12%) stuck at crawl, f_skerries | 24 spells: A passes 14, only B 3, neither 7 (crawl 1/1, climb 3/4, jump 2/11, wallrun 1/1)"
  }
 }

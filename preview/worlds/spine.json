@@ -43,6 +43,64 @@
   "deadly": 0,
   "longest": "22 s of climb",
   "stops": null,
-  "ms": 105560
+  "ms": 75174,
+  "first": {
+   "climb": 3,
+   "jump": 34,
+   "spring": 55
+  },
+  "acts": [
+   {
+    "lead": "climb",
+    "share": 47,
+    "second": "jump",
+    "walking": 37
+   },
+   {
+    "lead": "climb",
+    "share": 52,
+    "second": "spring",
+    "walking": 33
+   },
+   {
+    "lead": "climb",
+    "share": 37,
+    "second": "spring",
+    "walking": 31
+   },
+   {
+    "lead": "climb",
+    "share": 50,
+    "second": null,
+    "walking": 40
+   },
+   {
+    "lead": "climb",
+    "share": 56,
+    "second": null,
+    "walking": 30
+   }
+  ],
+  "zones": "f_skerries climb! | f_tors - [2x3] | f_causeway climb! [3x1] | f_clints - [2x2 3x1] | f_rift climb! | f_slabs - [2x2] | f_blocks climb! [2x1] | f_summit -",
+  "zoneRule": {
+   "firstForcing": 2,
+   "firstOf": 3,
+   "firstMoves": [
+    "climb",
+    "-",
+    "climb"
+   ],
+   "allDifferent": false,
+   "oneEach": 2,
+   "aboveCombo": 0,
+   "aboveTriple": 0,
+   "aboveOf": 5,
+   "forcedWorld": [
+    "climb"
+   ],
+   "pairs": 8,
+   "triples": 2
+  },
+  "naive": "A 2% (best 2%) stuck at climb, f_skerries | B 8% (best 25%) stuck at climb, f_skerries | 35 spells: A passes 15, only B 12, neither 8 (climb 6/13, kick 1/5, vault 1/3)"
  }
 }

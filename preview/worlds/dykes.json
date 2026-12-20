@@ -5,7 +5,7 @@
  "length": 628,
  "marks": 4,
  "cliffs": 33,
- "climbed": 374,
+ "climbed": 378,
  "stretches": {
   "f_skerries": 24.5,
   "f_clints": 257.5,
@@ -16,32 +16,93 @@
  },
  "way": {
   "cautious": {
-   "seconds": 236,
+   "seconds": 253,
    "deadly": 0
   },
-  "baitOnLine": 23,
-  "baitNear": 32,
+  "baitOnLine": 43,
+  "baitNear": 51,
   "reached": true,
-  "seconds": 225,
-  "metres": 852,
+  "seconds": 240,
+  "metres": 843,
   "by": {
    "walk": 99,
-   "climb": 81,
-   "jump": 10,
-   "wallrun": 20,
-   "catch": 4,
-   "kick": 6,
+   "climb": 100,
+   "jump": 18,
+   "wallrun": 13,
+   "catch": 2,
+   "vault": 1,
    "step": 3,
+   "kick": 3,
    "crawl": 3
   },
   "forced": [
    "walk",
    "climb"
   ],
-  "bait": 23,
-  "deadly": 4,
+  "bait": 43,
+  "deadly": 2,
   "longest": "27 s of climb",
   "stops": null,
-  "ms": 91845
+  "ms": 110529,
+  "first": {
+   "climb": 5,
+   "jump": 33,
+   "wallrun": 36,
+   "spring": 58,
+   "crawl": 217
+  },
+  "acts": [
+   {
+    "lead": "climb",
+    "share": 50,
+    "second": null,
+    "walking": 34
+   },
+   {
+    "lead": "wallrun",
+    "share": 21,
+    "second": "jump",
+    "walking": 52
+   },
+   {
+    "lead": "climb",
+    "share": 45,
+    "second": "jump",
+    "walking": 44
+   },
+   {
+    "lead": "climb",
+    "share": 56,
+    "second": null,
+    "walking": 35
+   },
+   {
+    "lead": "climb",
+    "share": 48,
+    "second": null,
+    "walking": 46
+   }
+  ],
+  "zones": "f_skerries climb~far | f_clints - [2x6 3x3] | f_causeway - [3x1] | f_slabs - [2x1] | f_blocks - | f_summit -",
+  "zoneRule": {
+   "firstForcing": 0,
+   "firstOf": 3,
+   "firstMoves": [
+    "-",
+    "-",
+    "-"
+   ],
+   "allDifferent": false,
+   "oneEach": 0,
+   "aboveCombo": 0,
+   "aboveTriple": 0,
+   "aboveOf": 3,
+   "forcedWorld": [
+    "climb"
+   ],
+   "pairs": 7,
+   "triples": 4
+  },
+  "naive": "A 4% (best 4%) stuck at climb, f_skerries | B 4% (best 9%) stuck at climb, f_skerries | 30 spells: A passes 16, only B 1, neither 13 (climb 4/5, jump 2/14, wallrun 6/8, crawl 1/1)"
  }
 }

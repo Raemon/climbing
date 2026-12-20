@@ -1,0 +1,20 @@
+{
+ "world": "fells_before",
+ "seed": 1,
+ "summit": 128.3,
+ "length": 457,
+ "marks": 4,
+ "cliffs": 15,
+ "climbed": 219,
+ "stretches": {
+  "f_skerries": 65,
+  "f_causeway": 63.5,
+  "f_rift": 105.5,
+  "f_slabs": 52.5,
+  "f_blocks": 148,
+  "f_summit": 22.5
+ },
+ "way": {
+  "error": "Error: retired: not measured\n    at sheet (/home/runner/work/climbing/climbing/tools/survey.js:251:48)\n    at main (/home/runner/work/climbing/climbing/tools/survey.js:318:19)\n    at Object.<anonymous> (/home/runner/work/climbing/climbing/tools/survey.js:410:30)\n    at Module._compile (node:internal"
+ }
+}
