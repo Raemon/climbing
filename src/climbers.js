@@ -852,9 +852,20 @@
       for (const g of B.legs) floor = Math.min(floor, g.foot.getWorldPosition(this.x).y - PA.BODY.ankle);
       this.material.userData.floor.value = floor;
       for (const m of a.upper) m.material = B.first ? B.hiddenMat : this.material;
+      // The pads face the way the knee actually goes (out from the line of hip to ankle, so a dropped knee or a high
+      // step turns them with it); near straight, where that way is lost, the way the rig turns the knee out.
+      // (The pole is the knee's way turned a quarter round the pelvis's up: knee forward is pole +x.)
+      const toPelvis = (this.qInv || (this.qInv = new T.Quaternion())).copy(B.pelvis.quaternion).invert();
       for (const { g, thigh, shin } of a.legs) {
         const angle = g.s * (B.wasHang ? g.kphi : 0.18);
-        const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle)).applyQuaternion(B.pelvis.quaternion);
+        const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle));
+        const bend = (this.bend || (this.bend = v())).copy(g.hip).add(g.pos).multiplyScalar(-0.5).add(g.knee);
+        const w = PA.smoothstep(0.01, 0.04, bend.length());
+        if (w > 0) {
+          bend.applyQuaternion(toPelvis).normalize();
+          pole.lerp(this.z.set(-bend.z, bend.y, bend.x), w);
+        }
+        pole.applyQuaternion(B.pelvis.quaternion);
         this.orient(thigh, pole);
         this.orient(shin, pole);
       }
