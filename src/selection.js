@@ -288,6 +288,8 @@
       this.gaze.pitch = S.eyeP.x;
       this.gaze.blink = blink;
       this.models.update(dt, t, 0.12 * breath, tug * 0.4, PA.clamp(Math.abs(S.eyeY.x) * 2, 0, 1) * 0.5, check, this.gaze);
+      // a climber made as an asset (climberModel.js) is turned to lie along the rig just posed
+      if (this.model) this.model.drive(B, H);
     }
     // which of the sights an act's number picks, by their weights
     sightOf(v) {

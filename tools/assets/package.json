@@ -1,0 +1,13 @@
+{
+  "name": "onsight-assets",
+  "private": true,
+  "description": "What tools/assets/optimize.mjs needs to cut a Blender export down for the game.",
+  "type": "module",
+  "dependencies": {
+    "@gltf-transform/core": "^4",
+    "@gltf-transform/extensions": "^4",
+    "@gltf-transform/functions": "^4",
+    "meshoptimizer": "^0.22",
+    "sharp": "^0.34"
+  }
+}

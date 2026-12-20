@@ -10,11 +10,12 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const [ids = 'ember,rook', times = '0.5,3,8.5', out = path.join(ROOT, 'test', 'out', 'portrait')] = process.argv.slice(2);
 const [W, H] = (process.env.SIZE || '1280x720').split('x').map(Number);
-const FILES = ['core', 'noise', 'world', 'player', 'hands', 'body', 'climberPaint', 'climberHead', 'climbers', 'selection'];
+const FILES = ['core', 'noise', 'world', 'player', 'hands', 'body', 'climberPaint', 'climberHead', 'climbers', 'climberModel', 'selection'];
 
 const page = (land) => `<!doctype html><html><head><style>html,body{margin:0;background:#000;overflow:hidden}</style></head><body>
 <div id="turn"></div><strong id="player-name"></strong>
 <script src="file://${path.join(ROOT, 'vendor', 'three.min.js')}"></script>
+<script src="file://${path.join(ROOT, 'vendor', 'three-gltf.min.js')}"></script>
 ${FILES.map((f) => `<script src="file://${path.join(ROOT, 'src', f + '.js')}"></script>`).join('\n')}
 <script>
 (() => {
@@ -41,6 +42,7 @@ ${FILES.map((f) => `<script src="file://${path.join(ROOT, 'src', f + '.js')}"></
   // stand the climber at time t and draw (the idle's springs are run up to it at 60 frames a second)
   window.shoot = (id, t, turn) => {
     sel.choose(id);
+    if (sel.portrait.model && !window.DRIVE_BESIDE) sel.portrait.scene.traverse((q) => { if (q.isMesh && q.name && (q.name.startsWith('ember/') || q.name.startsWith('rook/'))) q.layers.set(31); });
     sel.target = turn || 0; sel.turn = turn || 0;
     const dt = 1 / 60, from = Math.max(0, t - 4);
     sel.time = from;
@@ -67,6 +69,49 @@ ${FILES.map((f) => `<script src="file://${path.join(ROOT, 'src', f + '.js')}"></
     r.setRenderTarget(sel.rt); r.clear(); r.render(P.scene, cam); R.pass(sel.mix, null);
     return true;
   };
+  // GLB=<file>: a model stood beside the climber under the same light (bytes passed in, so no file fetch)
+  window.addModel = (b64, x, turn) => new Promise((done, fail) => {
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+    const L = new T.GLTFLoader();
+    L.setMeshoptDecoder && T.MeshoptDecoder && L.setMeshoptDecoder(T.MeshoptDecoder);
+    L.parse(bin, '', (g) => {
+      const m = g.scene;
+      if (!window.DRIVE) { m.position.set(x, 0, 0); m.rotation.y = turn; }
+      const only = window.MODEL_ONLY ? new RegExp(window.MODEL_ONLY) : null;
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; if (only && !only.test(o.name)) o.visible = false; } });
+      window.MODEL = g;
+      if (window.DRIVE) {
+        // in the climber's place: the rig's own meshes hidden, the model driven by the rig
+        const P = sel.portrait, model = (P.model = new PA.ClimberModel(g));
+        sel.actor.add(model.group);
+        if (window.BESIDE) { model.offset = new T.Vector3(-0.85, 0, 0.1); window.DRIVE_BESIDE = true; return done({ driven: true, beside: true }); }
+        for (const o of [P.body.root, P.hands.root]) o.traverse((q) => { if (q.isMesh) q.layers.set(31); });
+        P.scene.traverse((q) => { if (q.isMesh && q.name && (q.name.startsWith('ember/') || q.name.startsWith('rook/'))) q.layers.set(31); });
+        return done({ driven: true });
+      }
+      sel.portrait.scene.add(m);
+      const box = new T.Box3().setFromObject(m);
+      done({ min: box.min.toArray(), max: box.max.toArray() });
+    }, fail);
+  });
+  // the model alone, close: from in front (yaw 0, the way it faces) or turned, framed by its skeleton (a skinned
+  // mesh's own bounds are of its bind pose, and quantized)
+  window.modelShot = (yaw, part) => {
+    const m = window.MODEL.scene;
+    m.updateMatrixWorld(true);
+    const at = (n) => { const b = m.getObjectByName(n); return b ? b.getWorldPosition(new T.Vector3()) : null; };
+    const head = at('head') || new T.Vector3(m.position.x, 1.5, m.position.z), foot = at('foot_l') || new T.Vector3(head.x, 0.07, head.z);
+    const c = head.clone().lerp(foot, 0.5);
+    const look = part === 'head' ? head.clone().add(new T.Vector3(0, 0.06, 0)) : part === 'chest' ? head.clone().add(new T.Vector3(0, -0.25, 0)) : c, h = part === 'head' ? 0.32 : part === 'chest' ? 0.75 : (head.y - foot.y + 0.3) * 1.08;
+    const cam = new T.PerspectiveCamera(24, W / H, 0.05, 30), d = h / 2 / Math.tan((12 * Math.PI) / 180);
+    const dir = new T.Vector3(0, 0, 1).applyAxisAngle(new T.Vector3(0, 1, 0), m.rotation.y + (yaw || 0));
+    cam.position.copy(look).addScaledVector(dir, d); cam.lookAt(look);
+    const hidden = []; sel.portrait.scene.traverse((o) => { if (o.isMesh && !isIn(o, m) && o.visible && part !== 'scene') { o.visible = false; hidden.push(o); } });
+    r.setRenderTarget(sel.rt); r.clear(); r.render(sel.portrait.scene, cam); R.pass(sel.mix, null);
+    for (const o of hidden) o.visible = true;
+    return true;
+  };
+  const isIn = (o, root) => { for (let p = o; p; p = p.parent) if (p === root) return true; return false; };
   window.ready = true;
 })();
 </script></body></html>`;
@@ -81,6 +126,21 @@ ${FILES.map((f) => `<script src="file://${path.join(ROOT, 'src', f + '.js')}"></
   pg.on('console', (m) => { if (m.type() === 'error') console.log('[page]', m.text().slice(0, 400)); });
   await pg.goto('file://' + html);
   await pg.waitForFunction(() => window.ready && window.LAND_OK, null, { timeout: 60000 });
+  if (process.env.GLB) {
+    const b64 = fs.readFileSync(process.env.GLB).toString('base64');
+    if (process.env.MODEL_ONLY) await pg.evaluate((r) => { window.MODEL_ONLY = r; }, process.env.MODEL_ONLY);
+    if (process.env.DRIVE) await pg.evaluate((b) => { window.DRIVE = true; window.BESIDE = b; }, !!process.env.BESIDE);
+    const box = await pg.evaluate(([b, x, turn]) => window.addModel(b, x, turn), [b64, +(process.env.GLB_X || -0.9), +(process.env.GLB_TURN || Math.PI + 0.42)]);
+    console.log('model box', JSON.stringify(box));
+    if (process.env.MODEL_SHOTS) {
+      await pg.evaluate(() => window.shoot('ember', 1, 0));
+      for (const [k, yaw, part] of process.env.MODEL_SHOTS.split(',').map((x) => x.split(':')).map(([y, p]) => [y + (p || ''), +y, p])) {
+        await pg.evaluate(([yaw, part]) => window.modelShot(yaw, part), [yaw, part]);
+        await pg.screenshot({ path: path.join(out, 'model-' + k + '.png') });
+      }
+      console.log('model shots', process.env.MODEL_SHOTS);
+    }
+  }
   const strip = +process.env.STRIP || 0, turn = +process.env.TURN || 0;
   // VIDEO=seconds: each climber's idle played from the start at 30 frames a second, to <id>.mp4 (ffmpeg)
   if (process.env.VIDEO) {
