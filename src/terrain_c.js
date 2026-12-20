@@ -393,7 +393,7 @@
         if (P) { out[0] = P.top; out[1] = out[2] = 0; out[BARE] = P.bare; }
         // (a cleft's floor is under the boulders strewn on the bench: one lying in it would raise it within a kick of
         // the bench)
-        else out[0] = (out[BLK] ? this.bed(x, z)[0] : out[0]) - PDEEP - PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
+        else out[0] = (out[BLK] ? this.bed(x, z)[0] : out[0]) - (this.W.colDeep || PDEEP) - PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
         out[LAID] = 1;
       } else {
         // (by the distances measured down and up the bench: the band coordinate alone is no measure of metres)
@@ -1041,7 +1041,9 @@
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, crossTries: 0, crossSteps: false, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
+    // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
+    // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossSteps: false, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
