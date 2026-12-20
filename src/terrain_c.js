@@ -366,8 +366,9 @@
       if (m >= 7) return out;
       const qn = T.R + T.W - M, Wd = T.W, h = FD / 2, N = this.M, ph = (x > T.x ? 1 : 0) + (z > T.z ? 2 : 0) + (Math.abs(x - T.x) >= Math.abs(z - T.z) ? 4 : 0);
       const wb = (s, k) => 0.5 + 0.5 * N.n2(s / 1.7 + ph * 13.1, k * 7.3 + ph);
-      // the foothold: against the tor, in the lane along the second fin
-      if (qn >= Wd - 0.5 && qn < Wd && p >= h - 0.5 && p < h) { set(T.land, 1); return out; }
+      // the foothold: against the tor, in the lane along the second fin, room for a body to be caught onto (a lip is
+      // caught only where there is room to stand on its top: half a metre square was too small for every way driven)
+      if (qn >= Wd - 1.25 && qn < Wd && p >= h - 1.5 && p < h) { set(T.land, 1); return out; }
       // the first fin: its face at -h, standing back from it, from six metres back on the rim to four out over the moat
       if (qn >= -6 && qn < 4 && p <= -h && p > -h - (0.75 + snapH(0.75 * wb(qn, 1)))) { set(Math.max(out[0], qy(T.rim + O.fin + wb(qn, 2))), DYKE); return out; }
       // the second: its face at +h, from five metres out to a metre and a half short of the foothold, and taller than the
