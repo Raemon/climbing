@@ -20,40 +20,40 @@
    "deadly": 0
   },
   "baitOnLine": 19,
-  "baitNear": 34,
+  "baitNear": 38,
   "reached": true,
   "seconds": 227,
-  "metres": 769,
+  "metres": 771,
   "by": {
-   "walk": 95,
+   "walk": 96,
    "crawl": 1,
    "climb": 99,
-   "jump": 11,
+   "jump": 13,
    "step": 8,
-   "wallrun": 4,
    "catch": 4,
-   "vault": 5
+   "vault": 5,
+   "wallrun": 1
   },
   "forced": [
    "walk",
    "climb"
   ],
   "bait": 19,
-  "deadly": 3,
+  "deadly": 2,
   "longest": "27 s of climb",
   "stops": null,
-  "ms": 75726,
+  "ms": 82273,
   "first": {
    "crawl": 15,
    "climb": 18,
    "jump": 43,
-   "wallrun": 52,
-   "spring": 113
+   "spring": 113,
+   "wallrun": 218
   },
   "acts": [
    {
     "lead": "climb",
-    "share": 52,
+    "share": 51,
     "second": null,
     "walking": 44
    },
@@ -61,7 +61,7 @@
     "lead": "climb",
     "share": 50,
     "second": "jump",
-    "walking": 32
+    "walking": 34
    },
    {
     "lead": "climb",
@@ -79,9 +79,29 @@
     "lead": "climb",
     "share": 34,
     "second": null,
-    "walking": 52
+    "walking": 53
    }
   ],
-  "naive": "A 12% (best 12%) stuck at crawl, f_skerries | B 12% (best 12%) stuck at crawl, f_skerries | 23 spells: A passes 13, only B 3, neither 7 (crawl 1/1, climb 3/4, jump 2/9, wallrun 1/2)"
+  "zones": "f_skerries climb! | f_causeway climb! [2x1] | f_rift climb! | f_clints climb! [3x1] | f_blocks - [2x1] | f_summit -",
+  "zoneRule": {
+   "firstForcing": 3,
+   "firstOf": 3,
+   "firstMoves": [
+    "climb",
+    "climb",
+    "climb"
+   ],
+   "allDifferent": false,
+   "oneEach": 3,
+   "aboveCombo": 0,
+   "aboveTriple": 0,
+   "aboveOf": 3,
+   "forcedWorld": [
+    "climb"
+   ],
+   "pairs": 2,
+   "triples": 1
+  },
+  "naive": "A 12% (best 12%) stuck at crawl, f_skerries | B 12% (best 12%) stuck at crawl, f_skerries | 24 spells: A passes 14, only B 3, neither 7 (crawl 1/1, climb 3/4, jump 2/11, wallrun 1/1)"
  }
 }

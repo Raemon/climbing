@@ -41,7 +41,7 @@
   "deadly": 5,
   "longest": "29 s of climb",
   "stops": null,
-  "ms": 52198,
+  "ms": 57334,
   "first": {
    "jump": 2,
    "climb": 6,
@@ -79,6 +79,27 @@
     "walking": 21
    }
   ],
+  "zones": "f_skerries climb! | f_tors climb~27s | f_clints climb! spring~12s [2x3] | f_slabs climb! | f_blocks climb! [2x1 3x1] | f_summit -",
+  "zoneRule": {
+   "firstForcing": 2,
+   "firstOf": 3,
+   "firstMoves": [
+    "climb",
+    "-",
+    "climb"
+   ],
+   "allDifferent": false,
+   "oneEach": 2,
+   "aboveCombo": 0,
+   "aboveTriple": 0,
+   "aboveOf": 3,
+   "forcedWorld": [
+    "climb",
+    "spring"
+   ],
+   "pairs": 4,
+   "triples": 1
+  },
   "naive": "A 10% (best 10%) stuck at climb, f_skerries | B 10% (best 10%) stuck at climb, f_skerries | 19 spells: A passes 8, only B 1, neither 10 (jump 1/5, climb 7/8, kick 2/2)"
  }
 }

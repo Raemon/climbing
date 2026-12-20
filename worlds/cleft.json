@@ -19,16 +19,16 @@
    "seconds": 265,
    "deadly": 0
   },
-  "baitOnLine": 22,
-  "baitNear": 3,
+  "baitOnLine": 23,
+  "baitNear": 1,
   "reached": true,
   "seconds": 265,
-  "metres": 825,
+  "metres": 826,
   "by": {
-   "walk": 59,
-   "jump": 130,
+   "walk": 61,
+   "jump": 131,
    "step": 2,
-   "wallrun": 24,
+   "wallrun": 20,
    "kick": 34,
    "catch": 2,
    "vault": 4,
@@ -41,23 +41,23 @@
    "climb",
    "wallrun"
   ],
-  "bait": 22,
+  "bait": 23,
   "deadly": 0,
   "longest": "11 s of climb",
   "stops": null,
-  "ms": 42506,
+  "ms": 58145,
   "first": {
    "jump": 1,
-   "wallrun": 10,
+   "wallrun": 14,
    "spring": 55,
    "climb": 249
   },
   "acts": [
    {
     "lead": "jump",
-    "share": 55,
+    "share": 57,
     "second": "wallrun",
-    "walking": 28
+    "walking": 32
    },
    {
     "lead": "jump",
@@ -67,7 +67,7 @@
    },
    {
     "lead": "jump",
-    "share": 54,
+    "share": 55,
     "second": "spring",
     "walking": 19
    },
@@ -75,7 +75,7 @@
     "lead": "jump",
     "share": 50,
     "second": "wallrun",
-    "walking": 28
+    "walking": 27
    },
    {
     "lead": "jump",
@@ -84,6 +84,28 @@
     "walking": 18
    }
   ],
-  "naive": "A 10% (best 26%) stuck at jump, f_skerries | B 10% (best 26%) stuck at jump, f_skerries | 72 spells: A passes 57, only B 3, neither 12 (jump 3/41, wallrun 1/17, kick 8/10)"
+  "zones": "f_skerries wallrun! [3x5] | f_causeway wallrun! spring! [3x3] | f_rift wallrun! spring! [3x4] | f_slabs wallrun! spring! [2x2 3x5] | f_blocks climb! wallrun! spring! [2x1 3x1] | f_summit -",
+  "zoneRule": {
+   "firstForcing": 3,
+   "firstOf": 3,
+   "firstMoves": [
+    "wallrun",
+    "wallrun/spring",
+    "wallrun/spring"
+   ],
+   "allDifferent": false,
+   "oneEach": 1,
+   "aboveCombo": 0,
+   "aboveTriple": 0,
+   "aboveOf": 3,
+   "forcedWorld": [
+    "climb",
+    "wallrun",
+    "spring"
+   ],
+   "pairs": 3,
+   "triples": 18
+  },
+  "naive": "A 9% (best 26%) stuck at wallrun, f_skerries | B 9% (best 26%) stuck at wallrun, f_skerries | 71 spells: A passes 56, only B 3, neither 12 (jump 3/42, wallrun 1/15, kick 8/10)"
  }
 }
