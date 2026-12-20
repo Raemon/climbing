@@ -2,14 +2,15 @@
 // A click never lets go of the last hand holding on unless letting go leaves the body standing. On the Fells' stepped
 // rock the feet often read 'ground' (a top within their reach) while the body hangs beside it, not over it: there a
 // click on the only holding hand let go and dropped the climber metres (found 2026-12-20: 199 of 330 such spots on the
-// opening seed's climbs). Each spot below dropped the body 1 to 3 m before.
+// opening seed's climbs). Each spot below dropped the body 1 to 3 m before. (The spots are on the Fells as they were,
+// fells_before, whose rock stays as it was: the Fells themselves have since changed under (265, 50).)
 const G = require('../tools/survey/gen');
 const PA = G.load();
 const D = require('./drive'), { run } = require('./harness');
 let fails = 0;
 const check = (name, ok, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  got ' + JSON.stringify(got))); if (!ok) fails++; };
 
-const T = G.make('fells', 1013), tiles = new G.Tiles(T), W = new PA.World();
+const T = G.make('fells_before', 1013), tiles = new G.Tiles(T), W = new PA.World();
 for (const t of tiles.rect(255, 40, 275, 60)) {
   for (const s of t.boxes) W.add(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, { noLedge: s.noLedge, slab: s.slab });
   for (const e of t.extras || []) W.add(e.x0, e.y0, e.z0, e.x1, e.y1, e.z1, { kind: e.kind, thin: !!e.thin, sides: e.sides });
