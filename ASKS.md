@@ -4,15 +4,19 @@ Only what the owner has said, in their words where it matters. Nothing here is t
 confirmed it. The lead's working marks and tools (the board's numbers, the fifths, the readers' test, the driven
 bodies) are in CLAUDE.md: they are ways of checking, not requirements.
 
-Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 19 Dec, 22:26.
+Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 20 Dec, 00:50, after an independent check of the night's work against this list.
 
 ## The goal now (22:07)
 
-1. **The Fells meet every requirement below.** Not yet: work under way.
+1. **The Fells meet every requirement below.** Not yet. The new Fells (on the branch and at /preview/, not live) meet several; see each item below.
 2. **One second world, "with a different set of mechanical introductions and aesthetic vibe", at "a finished polished
    quality".** Not yet. The lead's pick, not the owner's: the Table (its first move a wall-run; a pale limestone mesa).
    Open question: the Fells must now force a wall-run too, so the two share that move and differ in its order and in
    what comes with it; the Long Drop (drops and rolls, going down) would differ more. The owner may choose.
+   Where the Table stands (00:50): all four seeds tested reach the top; the shore's wall-run required on one seed of
+   three; on the table top the wall-run required on three of four (the pits' far walls blank, a crossing at every
+   fissure on the way); every crossing driven four ways; harder cliffs, the rim no longer a ladder. Not finished: no
+   crawling, no forced move in its first zones but the climb, not yet looked at whole in the game.
 
 ## Every finished world
 
@@ -22,7 +26,9 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
    lead takes it for every world.) The new Fells: not longer (175 to 236 s against about 185 to 199 before).
 5. **The first couple of zones each force one mechanic, introduced one at a time**; other moves may be optional in a
    zone, but each zone has "one mechanic that you have to do in order to proceed": no way on without it, not merely a
-   cost to go round. (22:04) Not yet.
+   cost to go round. (22:04) Partly, on the new Fells, by the zone measure over five seeds (00:23): the shore requires
+   the hand-climb 5/5; the Causeway requires the hand-climb again 4/5 (the leap between columns, which would be its
+   own new move, is not required); the Rift requires the one-wall wall-run 4/5.
 5a. **The owner's refinement (22:24)**, after reading that the lead had written "forced" as "or costs 30 s or more to
    avoid" ("this actually is maybe a better rule than mine now that I look at it. But, the way I would conceptualize it
    is:") "each zone should have one required mechanic for progressing. You can bypass a zone but only by moving far enough to enter a new zone (which should have a natural-feeling aesthetic and geologic transition). And each world should be designed such that no matter which way you go, you always have each mechanic forced (not necessarily in the same order), and then multiple mechanics integrated (first with 2 and then with 3 integrated mechanics)." Not yet. (Which moves count as "each mechanic" has not been settled with the owner; the lead reads it
@@ -32,7 +38,9 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
    across the zone, and judge "required" on average over seeds, not as a proof on every one.
 6. **Zones higher and steeper up force mechanics in combination**: "a wall run and then jump to grab a ledge", or "a
    lot of crouching to get through tunnels while interweaving that and climbing, instead of tunnels being a thing you
-   briefly crouched through and then don't really engage with". (22:04) Not yet.
+   briefly crouched through and then don't really engage with". (22:04) Partly, on the new Fells: the Slabs require
+   a wall-run that ends in a catch (a pair) on 4/5; the Blockfield requires crawling, with climbing, on 5/5 (burrows
+   crawled and climbed by turns); no three together required yet.
 7. **Where wall-running is the move, the place makes that obvious**: of the Fells, "never gave me a point where it was
    really obvious that the thing I was supposed to do was wall run. I kept thinking I was supposed to jump and then
    failing. I want some worlds that are set up similarly." (14:18; what the last sentence means was not asked) Partly:
@@ -42,25 +50,35 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 9. **No pointy ridge under a metre wide**: "there should not be any places where a ridge is very pointy and less than
    one meter wide; right now some terraces and cliffs have little pointy parts at the top that the game lets you climb
    on, but feel unnatural." Allowed: the thin edge of a larger flat ledge directly
-   against a wall, as where it signals a wall-run. (22:07) Not yet.
+   against a wall, as where it signals a wall-run. (22:07) Partly: thin tops within 30 m of the way cut from about
+   800 to about 100 on the new Fells; not none.
 10. **Cliffs get harder further up**; few places to rest a whole hand; "you move from safe section on the cliff to
     safe resting section on the cliff and in between have to make some tough choices about where to grip without
-    running out of stamina"; not "a ladder of easy handholds"; on the margin, more like real cliffs. (22:18) Not yet.
+    running out of stamina"; not "a ladder of easy handholds"; on the margin, more like real cliffs. (22:18) Partly:
+    rests now pairs of seams between stretches of small holds, graded by height on the mountain, high faces read as
+    real cliffs; but the highest cliffs on the way are short and not hard, and low faces look busy.
 11. **No floating platforms or staircases on the mountain, no set pieces "cobbled together kind of randomly"**: said of
     the Haar, whose "mountain itself was supposed to be mostly closer to the fells" and whose tower at the top "was
-    supposed to be kind of surreal". (14:01)
+    supposed to be kind of surreal". (14:01) On the new Fells: not met yet. From the start the mountain reads as a
+    stepped pyramid (cause found: the new profile below the Rift; mending under way); a built-looking frame there
+    was removed; some pits are ringed by flat walls.
 
 ## The Fells
 
 12. **Keep the Fells** (as a finished world) and improve them: "The structure ... is pretty good, but kind of boring.
     The gameplay is pretty similar all throughout ... the jumping focused ones aren't very interesting. There isn't
-    anywhere that leverages wall running." (14:01, 14:18) Partly.
+    anywhere that leverages wall running." (14:01, 14:18) Partly: the new Fells have zones that ask different things
+    and require wall-running; climbing is 43 to 54% of the time (was about 60%); not live.
 13. **"The world needs to force a one-shot wall run before introducing two step, as well as making both more
     obvious."** (21:58, just after seeing the Fells' two-wall crossings: the lead takes "the world" to be the Fells; it
-    may hold for the second world too.) Forced: a plain jump that also gets over does not force it. Not yet.
+    may hold for the second world too.) Forced: a plain jump that also gets over does not force it. Partly: the
+    one-wall run is required in the Rift on 4 of 5 seeds, a plain jump away from the wall falls; the two-wall
+    crossings come after it, but nothing shows the two-wall run is required.
 14. **"There should be more crossways so there's not a long wandering if you miss it or fall; when you fall also, it
     should be easier to get back up to the preceding ledge so you can try again to do the wall run onto the next
-    ledge."** (22:02; the same note on "the world".) Not yet.
+    ledge."** (22:02; the same note on "the world".) Mostly: two catch-high steps beside each crossing bring a body
+    back to where its run began in about 3 to 4 s (most pits; some deep ones fail); crossings stand at or near every
+    fissure the way meets.
 
 ## Worlds and the page
 
