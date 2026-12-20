@@ -211,7 +211,7 @@
     metrics() {
       const B = this.body, H = this.hands.hands, deg = (a) => Math.round((a * 180) / Math.PI);
       const knee = (g) => { const a = g.hip.clone().sub(g.knee).normalize(), b = g.foot.position.clone().sub(g.knee).normalize(); return deg(Math.acos(Math.max(-1, Math.min(1, a.dot(b))))); };
-      return 'yaw ' + this.pl.bodyYaw.toFixed(2) + ' hip ' + B.P.z.toFixed(2) + ' neck ' + B.N.z.toFixed(2) + ' knee ' + B.legs.map(knee).join('/') + ' elbow-below ' + H.map((h) => (h.upper.position.y - h.E.y).toFixed(2)).join('/');
+      return 'yaw ' + this.pl.bodyYaw.toFixed(2) + ' hip ' + B.P.z.toFixed(2) + ' neck ' + B.N.z.toFixed(2) + ' knee ' + B.legs.map(knee).join('/') + ' elbow-below ' + H.map((h) => (h.upper.position.y - h.E.y).toFixed(2)).join('/') + ' elbow-out ' + H.map((h) => (h.side * (h.E.clone().sub(h.upper.position).dot(B.right))).toFixed(2)).join('/');
     }
   }
 
@@ -228,8 +228,9 @@
     S.hangAt(0, 2.2, 0.43, [-0.26, 2.3], [0.26, 2.3]);
     S.run(1.5, (t, w) => { S.lookAt(0, 2.6, 0); });
     S.pose('hang_feet');
-    // one hand let go
-    S.click(1); S.run(1.6, () => { S.lookAt(0.1, 2.5, 0); });
+    // one hand let go: the weight goes over to the other
+    S.strip('let_go', 0.7, 8, (t, w) => { S.lookAt(0.1, 2.5, 0); w.grab[1] = t < 0.04; }, ['back', 'front']);
+    S.run(1.0, () => { S.lookAt(0.1, 2.5, 0); });
     S.pose('hang_onearm');
   };
   // two edges, nothing for the feet but the bare face (smears)
@@ -246,6 +247,9 @@
     S.hangAt(0, 2.15, 0.31, [-0.22, 2.3], [0.22, 2.3]);
     S.run(1.8, () => { S.lookAt(0, 2.6, 0); });
     S.pose('hang_dangle');
+    // across the lip and stopping: the legs swing with the body and settle
+    S.strip('dangle_move', 2.4, 10, (t, w) => { w.mx = t < 0.9 ? 1 : 0; S.lookAt(S.pl.eye.x + 0.4, 2.6, 0); }, ['back', 'side'], { follow: true });
+    S.want.mx = 0;
   };
   // pulling up between edges: a strip of the heave
   SC.heave = (S) => {
@@ -316,6 +320,19 @@
     S.run(1.2, ctl);
     S.pose('climb_after');
   };
+  // edges for the feet a little under the hips and nothing for them lower but the bare face: a frog squat, unless one
+  // foot goes low; then a long reach out to the right from there
+  SC.frog = (S) => {
+    const holds = [{ x: -0.25, y: 2.3, w: 0.24, d: 0.12 }, { x: 0.25, y: 2.3, w: 0.24, d: 0.12 }, { x: 0.95, y: 2.4, w: 0.22, d: 0.12 }];
+    for (const x of [-0.4, -0.15, 0.15, 0.4]) holds.push({ x, y: 1.12, w: 0.2, d: 0.07 });
+    S.wall(holds);
+    S.hangAt(0, 2.2, 0.43, [-0.25, 2.3], [0.25, 2.3]);
+    S.run(1.6, () => S.lookAt(0.3, 2.7, 0));
+    S.pose('frog');
+    S.click(1); S.run(0.4, () => S.lookAt(0.95, 2.42, 0.06));
+    S.strip('flag_reach', 1.2, 8, (t, w) => { S.lookAt(0.95, 2.42, 0.06); w.grab[1] = t < 0.04; }, ['back', 'side', 'front']);
+    S.pose('flag_end');
+  };
   // over the top of the wall: hands on its lip, W held
   SC.mantle = (S) => {
     const holds = [];
@@ -325,6 +342,15 @@
     S.run(1.0, () => S.lookAt(0, 2.3, -0.6));
     S.pose('mantle_hang');
     S.strip('mantle', 3.6, 10, (t, w) => { w.mz = 1; S.lookAt(0, 2.25, -0.8); }, ['side', 'back34'], { follow: true });
+  };
+  // the same, the going over in fine steps
+  SC.mantle_over = (S) => {
+    S.wall([[-0.3, 0.55], [0.25, 0.45], [-0.2, 0.9], [0.32, 0.95]].map(([x, y]) => ({ x, y, w: 0.18, d: 0.07 })), { top: 2.0 });
+    S.hangAt(0, 1.92, 0.31, [-0.25, 2.0], [0.25, 2.0]);
+    S.run(1.0, () => S.lookAt(0, 2.3, -0.6));
+    let t0 = -1;
+    S.run(4, (t, w, p) => { w.mz = 1; S.lookAt(0, 2.25, -0.8); if (p.mode === 'mantle') return 'stop'; });
+    S.strip('mantle_over', 0.9, 10, (t, w) => { w.mz = 1; S.lookAt(0, 2.25, -0.8); }, ['side', 'back34', 'left'], { follow: true });
   };
   // from the ground onto the wall: take two edges at reach, then pull on
   SC.start = (S) => {

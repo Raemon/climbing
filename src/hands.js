@@ -331,7 +331,7 @@
   // between shoulder and wrist. The forearm turns the hand over (palm up: supination; palm down: pronation) and the
   // wrist bends back, forward and to either side, each only so far (radians). A hand is never drawn outside these.
   const WRIST = { ext: 1.13, flex: 1.1, uln: 0.55, rad: 0.33, sup: 1.5, pro: 1.42, press: 1.3, lift: 1.25 };
-  const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2, HEAD_CLEAR = 0.3, ELBOW_UP = 20;
+  const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2, HEAD_CLEAR = 0.3, ELBOW_UP = 20, EL_OUT = 8, EL_DOWN = 1.5;
   // An empty hand kept in sight (see inSight): its knuckles are brought PEEK of the way out from the middle of the
   // view to its edge, and kept there until they would pass PEEK_KEEP. It is looked for along the lines of sight
   // through SIGHT (+x: the hand's own side, +y: up; each inside PEEK, as the search needs): low and out on its own
@@ -536,6 +536,9 @@
         let k = 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
         // (an elbow does not ride up above the shoulder, out to the side, unless the hand goes up overhead)
         k += ELBOW_UP * Math.max(0, E.y - S.y + 0.04) * (1 - smoothstep(0.25, 0.6, W.y - S.y));
+        // (with the hand up, the elbow goes forward to the rock and down rather than out to the side and up, where the
+        // wrist does not pay for it: a climber's elbows are in, not winged)
+        if (over > 0) k += over * (EL_OUT * Math.max(0, s * ((E.x - S.x) * br.x + (E.z - S.z) * br.z) - 0.03) + EL_DOWN * Math.max(0, E.y - S.y + 0.02));
         // (an elbow set down on a top stays there)
         if (o.elbowAt) k += 400 * o.elbowK * E.distanceToSquared(o.elbowAt);
         if (bs.length) k += 60 * (depthIn(bs, E.x, E.y, E.z, 0.055) + depthIn(bs, (E.x + W.x) / 2, (E.y + W.y) / 2, (E.z + W.z) / 2, 0.045) + depthIn(bs, (E.x + S.x) / 2, (E.y + S.y) / 2, (E.z + S.z) / 2, 0.05));
