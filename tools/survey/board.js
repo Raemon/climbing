@@ -55,7 +55,7 @@ function judge(r, fells, move) {
   const firstKill = r.kills[0] || null;
   const m = [];
   const mark = (id, name, ok, num) => m.push({ id, name, ok: ok === null ? null : !!ok, num });
-  mark('S', 'summit reached', r.reached, r.reached ? 'yes' : 'no' + (r.stops ? ' (stops in ' + r.stops.stretch + ', ' + Math.round(r.stops.along) + ' of ' + Math.round(r.stops.of) + ' m)' : ''));
+  mark('S', 'summit reached, and with no throw from hold to hold', r.reached && !r.throws, r.reached ? (r.throws ? 'only with a throw' : 'yes') : 'no' + (r.stops ? ' (stops in ' + r.stops.stretch + ', ' + Math.round(r.stops.along) + ' of ' + Math.round(r.stops.of) + ' m)' : ''));
   mark('L', 'as long as 1.5 x the Fells', fells && fells.reached ? r.seconds >= 1.5 * fells.seconds : null, fells && fells.reached ? (r.seconds / fells.seconds).toFixed(2) + 'x (' + Math.round(r.seconds) + ' s to ' + Math.round(fells.seconds) + ')' : Math.round(r.seconds) + ' s');
   mark('M', 'no kind over 45%', kinds.length ? share[kinds[0]] <= 0.45 : false, kinds.length ? kinds[0] + ' ' + pc(share[kinds[0]]) : 'none');
   const big = kinds.filter((k) => share[k] >= 0.08);
@@ -172,6 +172,7 @@ async function main() {
     if (!r.zones) continue;
     const w = (over[r.world] = over[r.world] || { seeds: 0, zones: {}, order: [], world: {} });
     w.seeds++;
+    if (r.throws) w.throws = (w.throws || 0) + 1; // a seed reached only with a throw loosens every "required" on it
     for (const k of (r.zoneRule && r.zoneRule.forcedWorld) || []) w.world[k] = (w.world[k] || 0) + 1;
     for (const z of r.zones) {
       if (!w.zones[z.stretch]) { w.zones[z.stretch] = { on: 0, through: {}, pair: 0, triple: 0 }; w.order.push(z.stretch); }
@@ -185,7 +186,7 @@ async function main() {
   console.log('\nrequired, over the seeds (kind! n/m: forced through that zone on n of the m seeds run; 2! a pair forced; WORLD: no way to the summit without it):');
   for (const id of Object.keys(over)) {
     const w = over[id];
-    console.log(id.padEnd(14) + w.order.map((zn) => { const o = w.zones[zn], ks = Object.entries(o.through).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + '! ' + n + '/' + w.seeds); if (o.pair) ks.push('2! ' + o.pair + '/' + w.seeds); if (o.triple) ks.push('3! ' + o.triple + '/' + w.seeds); return zn.replace(/^f_/, '') + ' ' + (ks.join(', ') || '-') + (o.on < w.seeds ? ' (on the way on ' + o.on + ')' : ''); }).join(' | ') + ' || WORLD ' + (Object.entries(w.world).map(([k, n]) => k + ' ' + n + '/' + w.seeds).join(', ') || '-'));
+    console.log(id.padEnd(14) + w.order.map((zn) => { const o = w.zones[zn], ks = Object.entries(o.through).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + '! ' + n + '/' + w.seeds); if (o.pair) ks.push('2! ' + o.pair + '/' + w.seeds); if (o.triple) ks.push('3! ' + o.triple + '/' + w.seeds); return zn.replace(/^f_/, '') + ' ' + (ks.join(', ') || '-') + (o.on < w.seeds ? ' (on the way on ' + o.on + ')' : ''); }).join(' | ') + ' || WORLD ' + (Object.entries(w.world).map(([k, n]) => k + ' ' + n + '/' + w.seeds).join(', ') || '-') + (w.throws ? ' || ONLY WITH A THROW on ' + w.throws + '/' + w.seeds : ''));
   }
   // spell by spell: a fresh body before each run of moves that are not walking
   console.log('\nspell by spell (a fresh naive body stood before each spell of the way that is not walking): how many A passes (it asks only for running and jumping), only B (climbing), neither (something read), and the kinds neither passes:');

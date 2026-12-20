@@ -743,6 +743,7 @@
         const q = (v) => Math.floor(v / YL + 1e-6) * YL;
         // (all of a crossing's ground is left as it was laid, and two metres round it: its fins, shelf, lips and landing)
         const keep = (KEEP = new Uint8Array(GG));
+        const TEETH = this.W.bluntTeeth;
         for (const C of this.crossingsIn ? this.crossingsIn(gx0 - 3, gz0 - 3, gx0 + GN * XZ + 3, gz0 + GN * XZ + 3) : []) {
           const b = C.box, i0 = Math.max(0, Math.floor((b.x0 - 2 - gx0) / XZ)), i1 = Math.min(GN - 1, Math.ceil((b.x1 + 2 - gx0) / XZ)), j0 = Math.max(0, Math.floor((b.z0 - 2 - gz0) / XZ)), j1 = Math.min(GN - 1, Math.ceil((b.z1 + 2 - gz0) / XZ));
           for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) keep[j * GN + i] = 1;
@@ -750,11 +751,24 @@
         for (let pass = 0; pass < 3; pass++) {
           let cut = 0;
           for (let j = 1 + pass; j < GN - 1 - pass; j++) for (let i = 1 + pass; i < GN - 1 - pass; i++) {
-            if (keep[j * GN + i]) continue;
+            if (keep[j * GN + i] && !TEETH) continue;
             const g = j * GN + i, y = q(H[g]), a = q(H[g - 1]), b = q(H[g + 1]), c = q(H[g - GN]), d = q(H[g + GN]);
             if (a > y + YL || b > y + YL || c > y + YL || d > y + YL) continue;
             const sx = a <= y - 1 && b <= y - 1, sz = c <= y - 1 && d <= y - 1;
             if (!sx && !sz) continue;
+            // (bluntTeeth: on a crossing's ground two things are taken down. A tooth: one column standing out of a
+            // straight edge, the ground behind it whole on both sides (a fin's end looks the same but for that: the
+            // column behind it is the fin, a ridge itself). And anything that stands three metres or less over what is
+            // beside it: a tread, a rib; a fin or a dyke stands four.)
+            // (and with bluntFins, where no fin is one column across, everything: nothing there is left to spare)
+            if (keep[g] && !this.W.bluntFins) {
+              const low = y - (sx && sz ? Math.max(a, b, c, d) : sx ? Math.max(a, b) : Math.max(c, d)) <= 3;
+              if (!low) {
+                if (sx === sz) continue;
+                const n = sz ? (a >= y - YL && b <= y - 1 ? g - 1 : b >= y - YL && a <= y - 1 ? g + 1 : -1) : c >= y - YL && d <= y - 1 ? g - GN : d >= y - YL && c <= y - 1 ? g + GN : -1, st = sz ? GN : 1;
+                if (n < st || n >= GG - st || q(H[n - st]) < y - YL || q(H[n + st]) < y - YL) continue;
+              }
+            }
             const to = sx && sz ? Math.max(a, b, c, d) : sx ? Math.max(a, b) : Math.max(c, d);
             BL[g] = to; cut++;
           }
@@ -982,11 +996,18 @@
         const KM = Math.round(1 / YL);
         for (let cj = -1; cj <= TN; cj++) for (let ci = -1; ci <= TN; ci++) {
           const t = (cj + 2) * TW + ci + 2;
-          if (nearR[t] || nearR[t - 1] || nearR[t + 1] || nearR[t - TW] || nearR[t + TW] || (KEEP && KEEP[G(ci, cj)])) continue;
+          const kp = KEEP && KEEP[G(ci, cj)];
+          if (nearR[t] || nearR[t - 1] || nearR[t + 1] || nearR[t - TW] || nearR[t + TW] || (kp && !this.W.bluntTeeth)) continue;
           const y = TT[t], a = TT[t - 1], b = TT[t + 1], c2 = TT[t - TW], d = TT[t + TW];
           if (a > y || b > y || c2 > y || d > y) continue;
           const sx = a <= y - KM && b <= y - KM, sz = c2 <= y - KM && d <= y - KM;
           if (!sx && !sz) continue;
+          // (bluntTeeth, as above: on a crossing's ground a tooth on a straight edge, and whatever stands three metres or less)
+          if (kp && !this.W.bluntFins && y - (sx && sz ? Math.max(a, b, c2, d) : sx ? Math.max(a, b) : Math.max(c2, d)) > 3 * KM) {
+            if (sx === sz) continue;
+            const n = sz ? (a >= y - 1 && b <= y - KM ? t - 1 : b >= y - 1 && a <= y - KM ? t + 1 : -1) : c2 >= y - 1 && d <= y - KM ? t - TW : d >= y - 1 && c2 <= y - KM ? t + TW : -1, st = sz ? TW : 1;
+            if (n < st || n >= TW * TW - st || TT[n - st] < y - 1 || TT[n + st] < y - 1) continue;
+          }
           const to = sx && sz ? Math.max(a, b, c2, d) : sx ? Math.max(a, b) : Math.max(c2, d), c = (cj + 1) * CN + (ci + 1);
           for (let k = Math.max(kmin, to + 1); k <= Math.min(kmax, y); k++) D[c * NL + (k - kmin)] = -1;
         }

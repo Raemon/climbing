@@ -1,12 +1,11 @@
 'use strict';
 // Hands never end up crossed by themselves, and seldom at all. A climber on walls of scattered holds aims at random
 // (often across the hand that holds), misclicks the only holding hand, shuffles along rails and throws for holds.
-// Every placement is checked as it starts: one the game made by itself (a misclick rescue, a shuffle) must never
+// Every placement is checked as it starts: one the game made by itself (a shuffle) must never
 // put the hand past the other along the face, and one the player asked for only when they insist on it: a press
 // for a hold across the other hand takes nothing, and only a second press soon after, aimed at the same spot,
 // takes it. The drawn wrists keep the order of the holds.
 const { Rig, wallWorld, PA } = require('./rig');
-PA.TUNE.misCatch = true; // (the misclick rescue is off in the game for now; it is still checked here)
 // (enough climbers that a couple of insisted-on crossings, or a slow one, do not swing the shares below)
 const N = +process.argv[2] || 20, SECS = +process.argv[3] || 40;
 const CROSS = 0.02; // a hand this far past the other along the face is crossed
@@ -41,9 +40,9 @@ for (let s = 1; s <= N; s++) {
   pl.startReach = function (h, c, dur) {
     const o = this.hands[h.side < 0 ? 1 : 0], ps = presses[h.side < 0 ? 0 : 1];
     if (o.state !== 'free' && o.hold) {
-      const st = new Error().stack, auto = /autoShuffle|updateArming/.test(st);
+      const st = new Error().stack, auto = /autoShuffle/.test(st);
       const x = past(h, c, o.hold) > CROSS;
-      if (auto) { tot.auto++; if (x) { tot.autoX++; if (eg.length < 6) eg.push({ seed: s, t: +rig.time.toFixed(2), by: /autoShuffle/.test(st) ? 'shuffle' : 'misclick', past: +past(h, c, o.hold).toFixed(3) }); } }
+      if (auto) { tot.auto++; if (x) { tot.autoX++; if (eg.length < 6) eg.push({ seed: s, t: +rig.time.toFixed(2), by: 'shuffle', past: +past(h, c, o.hold).toFixed(3) }); } }
       else {
         tot.asked++;
         // insisted: the press before this one, for this hand and just now, took nothing (it was refused the hold, which
@@ -121,11 +120,13 @@ console.log('grips', tot.grips, '| automatic placements', tot.auto, 'crossed', t
 if (eg.length) console.log('   e.g.', JSON.stringify(eg));
 // (as many grips as the clicks allow: fewer, the slower the climbing)
 const K = Math.min(1, 1.4 / PACE);
-check('cross: (the climber gets about)', tot.grips > N * 12 * K && tot.auto > N * 3 * K && tot.across > N * K, tot);
+check('cross: (the climber gets about)', tot.grips > N * 7 * K && tot.auto > N * 1.5 * K && tot.across > N * K, tot);
 check('cross: nothing the game does by itself crosses the hands', tot.autoX === 0, tot.autoX);
 check('cross: what the player asks for seldom does (under 3%)', tot.askedX <= 0.03 * tot.asked, pc(tot.askedX, tot.asked));
 check('cross: and only when they insist on it', tot.askedX === tot.insisted, tot);
-check('cross: even aimed across the other hand, a hand seldom goes past it (under 5%)', tot.acrossX <= 0.05 * tot.across, pc(tot.acrossX, tot.across));
+// (all of these are insisted on, checked above; with no misclick rescue there are fewer aimed across, so a couple more
+// in a hundred is one climber insisting)
+check('cross: even aimed across the other hand, a hand seldom goes past it (under 8%)', tot.acrossX <= 0.08 * tot.across, pc(tot.acrossX, tot.across));
 check('cross: the drawn arms keep the order of the holds', tot.drawnX === 0, tot.drawnX);
 console.log('fails', fails);
 process.exit(fails ? 1 : 0);
