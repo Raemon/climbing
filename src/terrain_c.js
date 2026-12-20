@@ -1038,7 +1038,8 @@
       // (W.summitTor.sure: on the cliff into the Summit one crack in every `sure` never dies out and has an edge at every
       // step up it (terrain.js inset), small but within reach: a way up the hardest cliff with no throw from hold to hold)
       const n = this._sumCliff && this.W.summitTor.sure;
-      if (n && this._cd < 0.36 && ((k % n) + n) % n === 0) { this._sure = true; const o = this._cg || (this._cg = [0, 0]); o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t); return o; }
+      // (and so does the crack up the tor from each foothold: W.summitTor's line, _torLine)
+      if ((n && this._cd < 0.36 && ((k % n) + n) % n === 0) || (this._torLine && this.W.summitTor.sure)) { this._sure = true; const o = this._cg || (this._cg = [0, 0]); o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t); return o; }
       // (W.summitTor: a crack goes straight up the tor from each foothold)
       let on = (this._torLine && this._cn) || this._cd < 0.36 && M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) >= dead;
       if (!on) {
