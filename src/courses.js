@@ -289,6 +289,8 @@
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const cy = T.height(cx, cz), place = T.stretchAt(cx, cy, cz), own = T.placeAt(cx, cy, cz);
       if (place === 'summit') return null;
+      // (W.courseTierOff: one yes or no to a stretch by how many cliffs lie below it: no course on a site whose middle is in it)
+      if (T.W && T.W.courseTierOff && T.tierOf && T.W.courseTierOff[T.tierOf(T.heightG(cx, cz)[4])]) return no('tier');
       // (nor in the Fells' fields: the Terraces' columns and the Vents' fissures are course enough)
       // (W.tunnelOnly: true, or one yes or no to a stretch by how many cliffs lie below it: there, at a riser's foot, nothing but burrows)
       // (a site that reaches into such a stretch counts: the cliff at the stretch's foot is in the sites below it)

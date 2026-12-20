@@ -62,8 +62,14 @@
     // The Skerries, the shore: no stair, adit or blocks laid at the foot of a riser there (and no climbing tree: crag.bare
     // above), so its risers and the first cliff are got up by the hands.
     courseFootOff: [true, false, false, false, false],
+    // The look from the start: no course is laid on the shore (courseTierOff); the hurdles beside the start stood there as
+    // a squared frame. (The even steps of the hill behind come of the profile above: below the Rift it is a straight line, a
+    // third of the height in the first quarter of the way in, so the shore is one steep bench of soil. Bending that line
+    // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
+    // seeds of five in the Rift and the Slabs, so it is left as it was.)
+    courseTierOff: [true, false, false, false, false],
   };
-  const FELLS_GEN = 'fells-12';
+  const FELLS_GEN = 'fells-13';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
