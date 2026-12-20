@@ -56,5 +56,6 @@
     const dv = new DataView(buf), n = dv.getUint32(0, true), base = 16 + dv.getUint32(4, true);
     return JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 16, n)), (k, v) => (v && v.$a && KINDS[v.$a] ? new KINDS[v.$a](buf, base + v.o, v.n) : v));
   }
-  PA.Snap = { save, load, rest, drop, encode, decode, ok: !!root.indexedDB };
+  const saveVista = (key, data) => put(key, { ...data, ver: VER() });
+  PA.Snap = { saveVista, save, load, rest, drop, encode, decode, ok: !!root.indexedDB };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -51,7 +51,7 @@
   // (a run made by an older version of its world's generator is not taken up again: its world would not be the same)
   const genOf = (world) => (PA.Worlds.get(world) || {}).gen;
   // what the owner has said of each world on the worlds page (worlds.html): { [id]: { status, rating, note, t } }.
-  // A world is finished or a draft as said there, else as its record says (worlds.js); the title offers the finished.
+  // A world is finished or a draft as said there, else as its record says (worlds.js); the title marks drafts and skips retired worlds.
   const VERDICTS = 'onsight/worlds';
   function statusOf(id) {
     let v = null;
@@ -90,7 +90,8 @@
       this.saved = this.asked ? null : loadRun();
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
-      this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style });
+      this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style, climber: 'classic' });
+      this.selection = new PA.Selection(this.R);
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
@@ -211,6 +212,7 @@
       this.hintId = null; this.surface = 'rock';
       for (const k in this.held) this.held[k] = false;
       this.R.warm();
+      if (this.selection) this.selection.world(this.run, reg, !resume && !(this.asked && this.asked.at !== null));
     }
 
     // the start's ground has grown: put the climber on it
@@ -294,27 +296,50 @@
       sw('o-invert', 'invert', 1, 0); sw('o-calm', 'calm', 0, 1); sw('o-marks', 'marks', 1, 0);
       this.syncView = sw('o-view', 'view', 'third', 'first');
       $('keys').innerHTML = WASD + K('Shift') + GAP + K('Space') + GAP + K('Ctrl') + GAP + MS('l') + MS('r') + GAP + K('Esc') + GAP + K('P') + GAP + K('V') + GAP + K('Tab');
-      $('title-cue').innerHTML = MS('l'); $('cue').innerHTML = MS('l');
-      $('s-title').addEventListener('click', () => this.begin());
-      // which world to climb: kept between visits, and shown behind the title at once
-      const wbox = $('worlds'), all = $('all-worlds');
-      for (const w of PA.Worlds.list) if (statusOf(w.id) === 'finished') { const b = document.createElement('button'); b.dataset.world = w.id; b.textContent = w.name.replace(/^The /, ''); wbox.insertBefore(b, all); }
-      if (all) all.addEventListener('click', (e) => e.stopPropagation());
-      const worlds = [...wbox.querySelectorAll('button')], syncWorld = (this.syncWorld = () => { for (const b of worlds) b.setAttribute('aria-pressed', String(b.dataset.world === (this.run ? this.run.world : S.world))); });
-      // (the button lit is the world behind the title: a kept run's, or one the address asked for, may not be the chosen one)
-      for (const b of worlds) b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this.run.world === b.dataset.world && S.world === b.dataset.world && !this.asked) return;
-        // (leaving a run the address asked for: the run kept from another day is offered again, not written over)
-        if (this.asked) { this.asked = null; this.saved = loadRun(); this.syncRuns(); }
-        S.world = b.dataset.world; this.save();
-        if (this.state === 'title') this.newRun();
-        syncWorld();
-      });
-      syncWorld();
-      // a run left part way up: go on with it, or start afresh
-      $('b-continue').addEventListener('click', (e) => { e.stopPropagation(); if (this.saved && this.run.seed !== this.saved.seed) this.newRun(this.saved.seed, undefined, this.saved.world, this.saved); this.begin(); });
-      $('b-new').addEventListener('click', (e) => { e.stopPropagation(); const was = this.saved && this.run.seed === this.saved.seed; this.forget(); if (was) this.newRun(); this.begin(); });
+      $('cue').innerHTML = MS('l');
+      const choose = id => {
+        S.climber = PA.CLIMBERS.includes(id) ? id : PA.CLIMBERS[0];
+        this.selection.choose(S.climber);
+        this.snd.climber = S.climber;
+      };
+      choose(S.climber);
+      const worlds = PA.Worlds.list.filter(w => statusOf(w.id) !== 'retired').map(w => w.id);
+      const cycle = (list, current, step) => {
+        const i = list.indexOf(current);
+        if (i < 0) return step < 0 ? list[list.length-1] : list[0];
+        return list[(i + list.length + step) % list.length];
+      };
+      const syncWorld = this.syncWorld = () => {
+        const w = PA.Worlds.get(this.run.world), status = statusOf(w.id);
+        $('worlds').textContent = w.name;
+        $('world-label').textContent = status === 'finished' ? 'World' : 'World · ' + status;
+      };
+      const seeds = new Map();
+      const switchWorld = step => {
+        const id = cycle(worlds, this.run.world, step);
+        if (id === this.run.world || !id) return;
+        if (!this.asked && !this.saved) seeds.set(this.run.world, this.run.seed);
+        // Drafts play like a direct link. They cannot consume a kept climb or promote a world.
+        if (statusOf(id) !== 'finished') {
+          const seed = PA.Worlds.get(id).seed || 1;
+          this.asked = { world:id, seed, at:null };
+          this.saved = null; this.newRun(seed, undefined, id);
+        } else {
+          this.asked = null; S.world = id; this.save();
+          const saved = loadRun();
+          this.saved = saved && saved.world === id ? saved : null;
+          if (this.saved) this.newRun(this.saved.seed, undefined, id, this.saved);
+          else this.newRun(seeds.get(id));
+        }
+        syncWorld(); this.syncRuns();
+      };
+      for (const [prefix,step] of [['prev',-1],['next',1]]) {
+        $(prefix+'-player').addEventListener('click', () => { choose(cycle(PA.CLIMBERS,S.climber,step)); this.save(); });
+        $(prefix+'-world').addEventListener('click', () => switchWorld(step));
+      }
+      $('b-start').addEventListener('click', () => this.begin());
+      $('b-continue').addEventListener('click', () => this.begin());
+      $('b-new').addEventListener('click', () => { this.forget(); this.newRun(undefined, undefined, this.run.world); this.begin(); });
       this.syncRuns();
       $('s-cue').addEventListener('click', () => this.begin());
       $('b-resume').addEventListener('click', () => this.begin());
@@ -323,7 +348,7 @@
       $('s-over').addEventListener('click', () => this.again());
     }
 
-    syncRuns() { $('runs').hidden = !this.saved; }
+    syncRuns() { $('runs').hidden = !this.saved; $('b-start').hidden = !!this.saved; }
 
     again() {
       if (this.state !== 'over' || this.clock - this.overAt < 0.6) return;
@@ -395,6 +420,7 @@
     play() {
       this.wantPlay = false;
       if (this.state === 'over' || this.state === 'won') return;
+      if (this.selection) { this.selection.dispose(); this.selection = null; this.R.climbers.select(this.set.climber); }
       if (this.saved) { this.saved = null; this.syncRuns(); }
       const first = this.state === 'title' || this.state === 'ready';
       this.state = this.player.mode === 'dead' ? 'dead' : 'play';
@@ -451,7 +477,7 @@
         // a fall should cost seconds, not a trip to the mouse: R or Enter starts the next attempt
         const go = !e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === (this.state === 'title' ? 'Space' : 'KeyR'));
         if (go && this.state === 'over') { e.preventDefault(); this.again(); return; }
-        if (go && this.state === 'title') { e.preventDefault(); this.begin(); return; }
+        if (go && this.state === 'title') { if (e.target.closest && e.target.closest('button,a')) return; e.preventDefault(); this.begin(); return; }
         if (go && (this.state === 'pause' || this.state === 'play') && $('s-cue').classList.contains('on')) { e.preventDefault(); this.begin(); return; }
         if (!playing) return;
         if (e.code === 'F3') { e.preventDefault(); this.perfOn = !this.perfOn; }
@@ -916,7 +942,8 @@
       // eye
       let ex = lerp(pl.prevEye.x, pl.eye.x, alpha), ey = lerp(this.camPY, this.camY, alpha), ez = lerp(pl.prevEye.z, pl.eye.z, alpha);
       let yaw = this.yaw, pitch = this.pitch;
-      if (st === 'title') { yaw = this.chunk.spawn.yaw + Math.sin(this.clock * 0.07) * 0.5; pitch = 0.16 + 0.05 * Math.sin(this.clock * 0.11); ey += 0.2; }
+      const opening = st === 'title' && PA.opening(this.region.T, this.region.spawn, cam.aspect);
+      if (opening) { ({ x:ex, y:ey, z:ez, yaw, pitch } = opening); }
       else if (R.body && R.body.scramble > 0.001) {
         // scrambling up rock you go bent low, the head out over the hands
         const k = R.body.scramble, by = pl.bodyYaw;
@@ -960,7 +987,7 @@
         cam.rotation.set(pitch + fx.pit.x * 0.08 + F.pitch + shP, yaw + shY, roll + F.roll);
         this.cam3.init = false;
       }
-      const fov = this.set.fov + fx.fov.x + F.fov;
+      const fov = opening ? opening.fov : this.set.fov + fx.fov.x + F.fov;
       if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
 
@@ -1002,12 +1029,14 @@
       }
       const low = pl.mode === 'dead' ? 0 : clamp((0.32 - pl.stamina) / 0.32, 0, 1);
       const beat = low > 0 ? 0.5 + 0.5 * Math.sin(this.clock * lerp(5, 11, low)) : 0;
-      R.frame(this.lastS = {
+      this.lastS = {
         dt, time: this.clock, player: pl, eye: this.eye, feel: this.feel, yaw, pitch, alpha, fwd: this.fwd, handsVisible: st !== 'title' && st !== 'won' && (third || pl.mode !== 'dead'),
         first: !third, hideHead: third && this.cam3.near, aim: third ? this.aimFrom(this.cam3.pos, this.fwd.x, this.fwd.y, this.fwd.z, this.aimV || (this.aimV = this.eye.clone())) : this.eye,
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina, cold: pl.mode === 'dead' ? (this.deathCause === 'cold' ? 1 : 0) : pl.chill || 0,
-      });
+      };
+      if (opening) this.selection.draw(this.lastS, this.set.calm);
+      else R.frame(this.lastS);
       this.hud(dt, low);
       // footfalls as the legs land them: harder down a slope, heavier up one
       const falls = R.body ? R.body.falls : null;
@@ -1033,7 +1062,7 @@
       const cl = this.region.T.cloud;
       this.snd.update(dt, {
         drive: clamp((this.driveR - 0.6) / 6.5, 0, 1), progress, above: !!cl && this.camEye && this.camEye.y > cl.hi,
-        speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', cold: pl.chill || 0, swim: pl.mode === 'swim', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang',
+        speed: sp, vy: pl.vel.y, air: !pl.onGround && pl.mode === 'loco', cold: pl.chill || 0, swim: pl.mode === 'swim', wallrun: playing && pl.mode === 'wallrun', sliding: playing && pl.sliding, stamina: pl.stamina, hanging: pl.mode === 'hang', heave: pl.heave,
         coil: pl.charging ? pl.charge : 0, wind: this.feel.wind, bph: this.feel.bph, dead: pl.mode === 'dead' || st === 'over', alt: this.altitude(),
         water: A.water || 0, fire: A.fire || 0, music: A.music || 0, musicPan: A.musicPan || 0, flags: A.flags || 0, bells: A.bells || 0, exposed: A.exposed === undefined ? 0.3 : A.exposed, gate: A.gate || 0,
       });

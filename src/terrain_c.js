@@ -411,7 +411,8 @@
         if (f / out[6] < VL && (1 - f) / out[6] < VL) return out;
         const d = this.benchAt(x, z, out), u = d[0] - VL;
         if (u < 0) return out;
-        const w = this.ventWidth(x, z), per = this.W.dykePer, k = Math.floor(u / per), a = u - k * per;
+        // (W.tbWideBy: by tier, how much wider its fissures are than the rest)
+        const w = this.ventWidth(x, z) + ((this.W.tbWideBy && this.W.tbWideBy[this.tierOf(U)]) || 0), per = this.W.dykePer, k = Math.floor(u / per), a = u - k * per;
         // (W.tbSkip: that share of a tier's fissures are not there at all, so they are not evenly spaced)
         if (this.W.tbSkip && PA.hash01(PA.hashInt(k * 31 + 7, this.tierOf(U) * 17 + 3), this.seed + 0x7b5) < this.W.tbSkip) return out;
         // (W.tbGaps: the fissures are not whole rings but arcs that start and stop, each ring its own; whole within forty-five
@@ -437,7 +438,8 @@
           // (W.tbFarLipBy, by tier: the floor is let down wherever the far side lies low, so that its lip stands that far
           // over the floor all along: out of a kick's reach from the pit)
           const FL = this.W.tbFarLipBy && this.W.tbFarLipBy[tr];
-          if (FL) fl = Math.min(fl, super.heightG(x + ux * (w - a + 0.5), z + uz * (w - a + 0.5), g2)[0] - FL);
+          // (never more than two and a half metres under the fissure's own floor: where the far side falls right away, it is no lip)
+          if (FL) fl = Math.max(fl - 2.5, Math.min(fl, super.heightG(x + ux * (w - a + 0.5), z + uz * (w - a + 0.5), g2)[0] - FL));
           // (W.fissRough: what heightG needs to break the fissure up, kept for it)
           if (this.W.fissRough) { const F = this._fz || (this._fz = new Float64Array(6)); F[0] = 1; F[1] = a; F[2] = w; F[3] = fl; F[4] = nh; F[5] = k; }
           out[0] = fl; out[1] = out[2] = 0; out[LAID] = 1;
@@ -780,7 +782,7 @@
       this.fieldG(x, z, g);
       if (this._fk !== 'vents' || g[5] < 4) return null;
       // to the middle of the nearest fissure, up or down the bench
-      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z), per = this.W.dykePer, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
+      const d = this.benchAt(x, z, g), w = this.ventWidth(x, z) + ((this.W.tbWideBy && this.W.tbWideBy[this.tierOf(g[4])]) || 0), per = this.W.dykePer, VL = this.W.vlip, k = Math.max(0, Math.round((d[0] - VL - w / 2) / per));
       // (W.ventsGrid: by the grid's measure, along its way)
       const GA = this.W.ventsGrid ? this.ventAxis() : null, gu = GA ? this.ventU(x, z) : 0;
       const off = GA ? Math.round((gu - w / 2) / per) * per + w / 2 - gu : VL + k * per + w / 2 - d[0];
@@ -814,8 +816,14 @@
       // (W.crossFit: where the fissure is narrower than the tongue and the gap asked, the crossing is fitted to the fissure
       // and not the fissure to the crossing: its far side stays where it lies, so nothing beyond it is cut back; but none
       // where the clear gap would be under four and a half metres, which a plain jump might clear)
-      if (single && this.W.crossFit && wide < TONGUE + gapT) { if (wide - TONGUE < 4.5) return why('width'); }
-      else if (single) sF = sN + TONGUE + gapT;
+      // (but only where the clear gap that leaves, from where the shelf pinches out to the landing's tongue, is more than
+      // a plain jump clears; else the far side is brought in or cut back to the gap asked, as without the option)
+      let fit = false;
+      if (single && this.W.crossFit && wide < TONGUE + gapT) {
+        const tr = this.tierOf(g[4]), tp = (this.W.tbTaperBy && this.W.tbTaperBy[tr]) || this.W.dykeTaper || TONGUE, tg = (this.W.tbTongueBy && this.W.tbTongueBy[tr]) || this.W.dykeTongue || 0;
+        fit = wide - TONGUE >= 4.5 && wide - tp - tg >= 4;
+      }
+      if (single && !fit) sF = sN + TONGUE + gapT;
       const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
       if (far - rim > 4.5 || far - rim < -3) return why('rise');
       // (one wall: the six metres of its run up lie in the field and level with the near side, or no dyke stands here)
@@ -1130,7 +1138,7 @@
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
     // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
     // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, crossSecond: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to

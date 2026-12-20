@@ -1,4 +1,4 @@
-// The worlds in the real page, with its workers: the title offers only the finished ones; the address starts a run of
+// The worlds in the real page, with its workers: the title labels draft runs; the address starts a run of
 // any world and seed, and part of the way up; the worlds page lists them all, and what is called finished there the
 // title then offers. (Software rendering: slow.)
 'use strict';
@@ -10,9 +10,13 @@ const url = (f) => 'file://' + path.join(ROOT, f);
   const ok = (c, what) => { console.log((c ? 'ok   ' : 'FAIL ') + what); if (!c) fails++; };
   const { browser, page, shot } = await open();
   const game = () => page.waitForFunction(() => window.PA && window.PA.game, null, { timeout: 60000 });
-  const offered = () => page.evaluate(() => [...document.querySelectorAll('#worlds button')].map((b) => b.dataset.world));
   const settled = () => page.waitForFunction(() => window.PA.game.region.settled, null, { timeout: 180000 });
-  ok((await offered()).join() === 'fells', 'the title offers only the Fells: ' + (await offered()));
+  ok(await page.evaluate(() => document.getElementById('worlds').textContent === 'The Fells'), 'the Fells are selected');
+  await page.click('#next-player');
+  ok(await page.evaluate(() => PA.game.set.climber === 'rook' && PA.game.selection.portrait.models.id === 'rook'), 'live climber selection');
+  await page.click('#next-world');
+  ok(await page.evaluate(() => PA.game.asked && document.getElementById('world-label').textContent.includes('draft')), 'draft preview labelled');
+  await page.click('#prev-world');
   ok(await page.evaluate(() => document.getElementById('all-worlds').getAttribute('href') === 'worlds.html' && window.PA.game.run.world === 'fells'), 'a link to all the worlds, and the Fells behind the title');
   if (process.env.SHOTS) await shot('worlds_title');
 
@@ -23,9 +27,9 @@ const url = (f) => 'file://' + path.join(ROOT, f);
   await settled();
   ok(await page.evaluate(() => { const g = window.PA.game; return !!(g.region.pool && g.region.pool.live) && !!g.region.tower; }), 'grown by its workers, with its tower');
 
-  ok(await page.evaluate(() => document.getElementById('runs').hidden && document.querySelector('#worlds button[aria-pressed="true"]') === null), 'no kept run is offered there, and no world is lit');
-  await page.click('#worlds button[data-world="fells"]');
-  ok(await page.evaluate((kept) => { const g = window.PA.game; return g.run.world === 'fells' && !g.asked && !document.getElementById('runs').hidden && window.localStorage.getItem('onsight/run') === kept && document.querySelector('#worlds button[aria-pressed="true"]').dataset.world === 'fells'; }, KEPT), 'choosing the Fells there leaves the address\'s run, and offers the kept run again');
+  ok(await page.evaluate(() => document.getElementById('runs').hidden && document.getElementById('world-label').textContent.includes('retired')), 'no kept run is offered there, and the retired world is marked');
+  await page.click('#next-world');
+  ok(await page.evaluate((kept) => { const g = window.PA.game; return g.run.world === 'fells' && !g.asked && !document.getElementById('runs').hidden && window.localStorage.getItem('onsight/run') === kept && document.getElementById('worlds').textContent === 'The Fells'; }, KEPT), 'choosing the Fells there leaves the address\'s run, and offers the kept run again');
 
   await page.goto(url('index.html') + '?world=fells&seed=2&at=0.5'); await game(); await settled();
   await page.evaluate(() => { window.PA.debug.begin(); window.PA.debug.step(30); });
@@ -65,8 +69,8 @@ const url = (f) => 'file://' + path.join(ROOT, f);
 
   await page.goto(url('index.html')); await game();
   ok(await page.evaluate(() => window.PA.game.set.world === 'fells' && window.PA.game.run.world === 'fells'), 'a chosen world that is gone comes to the Fells');
-  ok((await offered()).sort().join() === 'fells,haar', 'the title now offers the Haar too: ' + (await offered()));
-  await page.click('#worlds button[data-world="haar"]');
+  await page.click('#next-world');
+  ok(await page.evaluate(() => document.getElementById('world-label').textContent === 'World'), 'the promoted Haar is a finished world');
   ok(await page.evaluate(() => window.PA.game.run.world === 'haar' && window.PA.game.set.world === 'haar'), 'and choosing it starts it');
   if (process.env.SHOTS) await shot('worlds_title2');
   await browser.close();
