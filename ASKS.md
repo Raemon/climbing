@@ -4,13 +4,13 @@ Only what the owner has said, in their words where it matters. Nothing here is t
 confirmed it. The lead's working marks and tools (the board's numbers, the fifths, the readers' test, the driven
 bodies) are in CLAUDE.md: they are ways of checking, not requirements.
 
-Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 20 Dec, 02:15, from the board over seeds 1013, 7, 1, 2, 3 (the zone measure: a move is "required" in a zone on a seed when the fastest-way search finds no way through that zone without it).
+Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 20 Dec, 03:45, from the board over seeds 1013, 7, 1, 2, 3 (the zone measure: a move is "required" in a zone on a seed when the fastest-way search finds no way through that zone without it).
 
 ## The goal now (22:07)
 
-1. **The Fells meet every requirement below.** Not yet. The new Fells meet several; see each item below. (On the owner's word at 01:40, "merge incremental progress onto origin/main each time it seems to be an improvement", the new Fells go to main as each step passes the tests.) 02:30: held back from main for now: since the harder
-   cliffs came in (01:20), the opening seed's first cliff off the shore can only be got up by a throw from hold to
-   hold; being mended first.
+1. **The Fells meet every requirement below.** Not yet. The new Fells meet several; see each item below. (On the owner's word at 01:40, "merge incremental progress onto origin/main each time it seems to be an improvement", the new Fells go to main as each step passes the tests.) 02:30: held back from main for a throw needed on the
+   opening seed's first cliff (since the harder cliffs, 01:20). 03:40: mended (cracks 2 m apart, rests 2.6 m wide; no
+   seed of five needs a throw) and the new Fells put on main (6cb137e), all 45 test files passing.
 2. **One second world, "with a different set of mechanical introductions and aesthetic vibe", at "a finished polished
    quality".** Not yet. The lead's pick, not the owner's: the Table (its first move a wall-run; a pale limestone mesa).
    Open question: the Fells must now force a wall-run too, so the two share that move and differ in its order and in
@@ -36,6 +36,7 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
    own new move, is not required); the Rift requires the one-wall wall-run 4/5. 02:15: the Causeway's clefts
    now have holds only on faces that look up the hill, so its leap is required: 5/5 when made, 4/5 since other changes
    came in (seed 1013 has a way round at +16 s; being mended). So the first three zones: climb, leap, one-wall run.
+   03:40: the leap is required 5/5 again (1013's way round was a throw up a cleft wall, gone with the throws).
 5a. **The owner's refinement (22:24)**, after reading that the lead had written "forced" as "or costs 30 s or more to
    avoid" ("this actually is maybe a better rule than mine now that I look at it. But, the way I would conceptualize it
    is:") "each zone should have one required mechanic for progressing. You can bypass a zone but only by moving far enough to enter a new zone (which should have a natural-feeling aesthetic and geologic transition). And each world should be designed such that no matter which way you go, you always have each mechanic forced (not necessarily in the same order), and then multiple mechanics integrated (first with 2 and then with 3 integrated mechanics)." Not yet. (Which moves count as "each mechanic" has not been settled with the owner; the lead reads it
@@ -50,7 +51,8 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
    crawled and climbed by turns); no three together required yet. 02:15: the Blockfield's every burrow now
    comes out to a run along a wall over a pit to a lip, and its wall-run, crawl and catch are each required on 5 of 5;
    the measure's "three together" reads 0 of 5 (whether that is the measure's fault is being checked); a summit zone
-   built to require three together is being made.
+   built to require three together was begun and stopped (02:28) uncommitted. 03:40: with the measure mended (a chain
+   of moves is no longer broken by pacing on a ledge), the Blockfield requires the three together on 5 of 5.
 7. **Where wall-running is the move, the place makes that obvious**: of the Fells, "never gave me a point where it was
    really obvious that the thing I was supposed to do was wall run. I kept thinking I was supposed to jump and then
    failing. I want some worlds that are set up similarly." (14:18; what the last sentence means was not asked) Partly:
@@ -63,7 +65,8 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
    against a wall, as where it signals a wall-run. (22:07) Partly: thin tops within 30 m of the way cut from about
    800 to about 100 on the new Fells; not none. 02:15: 57, 50 and 66 on seeds 1013, 7, 1 (teeth on fissure edges
    taken down); most of those left on 1013 are the tops of the two-wall crossings' fins (one column wide), being
-   thickened, then burrows, lone columns and the land.
+   thickened, then burrows, lone columns and the land. 03:40: fins thickened at the back: 41, 28, 60; left are
+   burrows, fissure edges, the land, the roll of the ground, culverts and hurdles.
 10. **Cliffs get harder further up**; few places to rest a whole hand; "you move from safe section on the cliff to
     safe resting section on the cliff and in between have to make some tough choices about where to grip without
     running out of stamina"; not "a ladder of easy handholds"; on the margin, more like real cliffs. (22:18) Partly:
