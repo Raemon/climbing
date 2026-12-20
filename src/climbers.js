@@ -19,8 +19,8 @@
     orange = 0xeb5c27;
   const kits = {
     rook: {
-      palm: 1.32,
-      boot: 1.28,
+      palm: 1.14,
+      boot: 1.12,
       skin: 0x9c6244,
       blush: 0x91503a,
       lip: 0x6e3a32,
@@ -36,8 +36,8 @@
       pack: 0xc2863d,
     },
     ember: {
-      palm: 1.09,
-      boot: 1.09,
+      palm: 1.02,
+      boot: 1.03,
       skin: 0xe6ac8c,
       blush: 0xcf7c68,
       lip: 0xa85a55,
@@ -304,7 +304,7 @@
       ], 4);
   }
   function jacket(b, k, red) {
-    const w = red ? 0.91 : 1.11,
+    const w = red ? 0.9 : 1.03,
       waist = red ? 116 : 153;
     b.loft(
       k.shell,
@@ -496,7 +496,7 @@
       });
   }
   function leg(b, k, red, s) {
-    const w = red ? 89 : 105;
+    const w = red ? 82 : 92;
     b.loft(
       k.pants,
       [
@@ -601,7 +601,7 @@
     for (let j = 2; j < b.p.length; j += 3) if (b.p[j] < 0) b.p[j] *= PA.Body.toeReach / front;
   }
   function sleeve(b, k, red) {
-    const w = red ? 71 : 98;
+    const w = red ? 68 : 84;
     b.loft(
       k.shell,
       [
@@ -797,7 +797,7 @@
         bind(h.upper, 'sleeve', sleeve).rotation.x = PI / 2;
         const wrap = bind(h.fore, 'wrap', bracer);
         wrap.rotation.x = PI / 2;
-        wrap.scale.set(red ? 1 : 1.22, 1, red ? 1 : 1.22);
+        wrap.scale.set(red ? 1 : 1.1, 1, red ? 1 : 1.1);
         bind(h.inner, 'glove', glove).scale.y = k.palm;
       }
       return kit;
