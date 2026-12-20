@@ -287,11 +287,19 @@
     // (While the boulders are left out (_inBlk, Terrain.bed), the ground as it lies, without the fields or the land.)
     heightG(x, z, out) {
       if (this._inBlk) return super.heightG(x, z, out);
+      const FZ = this.W.fissRough ? this._fz || (this._fz = new Float64Array(6)) : null;
+      if (FZ) FZ[0] = 0;
       out = this.fieldG(x, z, out);
       // (_fk: which field this point is in, for whoever reads it after; a crossing worked out for the first time asks
       // for the ground elsewhere, so it is put back)
       const fk = this._fk;
-      if (fk === 'vents' && this.fieldsReady) { this.fins(x, z, out); this._fk = fk; }
+      if (fk === 'vents' && this.fieldsReady) {
+        // (W.fissRough: a fissure reads as split rock, not a trench: see fissRough. Never where a crossing has its
+        // ground, nor where a fin, a dyke or its shelf has laid anything.)
+        const rough = FZ && FZ[0] === 1, fa = rough ? FZ[1] : 0, fw = rough ? FZ[2] : 0, ffl = rough ? FZ[3] : 0, fnh = rough ? FZ[4] : 0, fkk = rough ? FZ[5] : 0, h0 = out[0];
+        this.fins(x, z, out); this._fk = fk;
+        if (rough && out[0] === h0 && !this.inCrossing(x, z, 2)) this.fissRough(x, z, out, fa, fw, ffl, fnh, fkk);
+      }
       else if (!fk && this.W.breaks && this.W.breaks.bay && this.fieldsReady && this.bay(x, z, out)) return out;
       else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
       if (this.W.cleft && this.fieldsReady) this.cleftG(x, z, out);
@@ -430,6 +438,8 @@
           // over the floor all along: out of a kick's reach from the pit)
           const FL = this.W.tbFarLipBy && this.W.tbFarLipBy[tr];
           if (FL) fl = Math.min(fl, super.heightG(x + ux * (w - a + 0.5), z + uz * (w - a + 0.5), g2)[0] - FL);
+          // (W.fissRough: what heightG needs to break the fissure up, kept for it)
+          if (this.W.fissRough) { const F = this._fz || (this._fz = new Float64Array(6)); F[0] = 1; F[1] = a; F[2] = w; F[3] = fl; F[4] = nh; F[5] = k; }
           out[0] = fl; out[1] = out[2] = 0; out[LAID] = 1;
           return out;
         }
@@ -507,6 +517,53 @@
     // first, leaps off it toward the second, and runs along that to the far side. (Their tops are out of reach, four
     // metres up or more, worn uneven, the first sheer at its end on the rib too, so that none climbs onto it to leap
     // from its top; the far side of each is ragged, and the second sinks into the far side at its outer end.)
+    // whether (x, z) lies in the ground of any crossing, or within m of it
+    inCrossing(x, z, m) {
+      const i0 = Math.floor(x / XG), j0 = Math.floor(z / XG);
+      for (let j = j0 - 2; j <= j0 + 2; j++) for (let i = i0 - 2; i <= i0 + 2; i++) {
+        const C = this.crossing(i, j);
+        if (C && x >= C.box.x0 - m && x <= C.box.x1 + m && z >= C.box.z0 - m && z <= C.box.z1 + m) return true;
+      }
+      return false;
+    }
+    // W.fissRough: a column of a fissure's floor (a from its near wall, the fissure w wide, its floor fl, its near side
+    // nh, the k-th up its bench), raised so that the fissure reads as rock that has split: the near lip broken in by
+    // up to a metre, the near wall stepping down in two ragged ledges (each a catch over the last: a body that falls
+    // gets back up to where it ran from), fallen rock piled against the foot of the far wall (never more than a
+    // metre and a quarter: the far lip stays out of reach from it), and blocks lying about the floor. The far wall
+    // itself is left sheer: nothing here makes a way up it.
+    fissRough(x, z, out, a, w, fl, nh, k) {
+      const N = this.M, ux = out[UDIR], uz = out[UDIR + 1], t = z * ux - x * uz, o = k * 17.3;
+      const q5 = (v) => Math.round(v * 2) / 2, q4 = (v) => Math.round(v * 4) / 4;
+      const e1 = q5(Math.max(0, 1.1 * N.n2(t / 3.1 + o, 0.7)));
+      const s1 = e1 + 0.5 + q5(0.9 * Math.abs(N.n2(t / 5.3 + 9.1, o)));
+      const s2 = s1 + 0.5 + q5(0.9 * Math.abs(N.n2(t / 4.7 - 3.3, o + 5)));
+      const db = w - a;
+      let h = fl;
+      // (the far wall stands in buttresses half a metre or a metre proud of its line, here and there, each as high as
+      // the far side itself and as sheer: its face is broken up and no way is made up it)
+      const bt = q5(Math.max(0, 1.5 * N.n2(t / 2.7 + 6.6, o + 4) - 0.25));
+      if (bt > 0 && db < Math.min(bt, 1)) {
+        const g3 = this._fzg || (this._fzg = new Float64Array(this._g.length)), fk = this._fk;
+        const far = this.fieldG(x + ux * (db + 0.5), z + uz * (db + 0.5), g3)[0];
+        this._fk = fk;
+        if (far > fl + 2) { out[0] = far; return out; }
+      }
+      if (a < e1) h = nh;
+      else if (a < s1) h = nh - 1.5 - q4(0.5 * Math.abs(N.n2(t / 2.3, o + 1.7)));
+      else if (a < s2) h = nh - 3.5 - q4(0.5 * Math.abs(N.n2(t / 2.9, o + 8.3)));
+      else if (db < 0.5 + q5(Math.max(0, N.n2(t / 3.7 + 4.4, o - 2)))) h = fl + 0.5 + q4(0.75 * Math.abs(N.n2(t / 1.9, o + 3.1)));
+      else {
+        const bi = Math.floor(x / 1.5), bj = Math.floor(z / 1.5), hh = PA.hashInt(PA.hashInt(bi * 7 + 1, bj * 13 - 5), this.seed + 0xf155);
+        if (PA.hash01(hh, 1) < 0.22) {
+          const fx = x / 1.5 - bi, fz = z / 1.5 - bj;
+          // (a block is a metre across at the least, and squat: nothing pointed)
+          if (fx < 0.67 + 0.33 * Math.round(PA.hash01(hh, 2)) && fz < 0.67 + 0.33 * Math.round(PA.hash01(hh, 3))) h = fl + 0.5 + q4(0.5 * PA.hash01(hh, 4));
+        }
+      }
+      if (h > fl) out[0] = Math.min(h, nh);
+      return out;
+    }
     fins(x, z, out) {
       const i0 = Math.floor(x / XG), j0 = Math.floor(z / XG);
       for (let j = j0 - 2; j <= j0 + 2; j++) for (let i = i0 - 2; i <= i0 + 2; i++) {
@@ -1067,6 +1124,7 @@
     peak: PEAK, rad: RAD, plan: null, profile: null, shoulder: 0.3, bearing: null, roll: 1, summitHalf: 160,
     bands: { band: [9.5, 13], tall: [13, 17], tallP: 0.25, riser: [6, 8], cliff: [9.5, 12], moreP: 0.5 },
     fields: [null, 'pillars', 'vents', null, null], land: null,
+    fissRough: false, // a fissure broken up to read as split rock: lip, stepped near wall, talus, fallen blocks (fissRough)
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
