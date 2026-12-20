@@ -760,7 +760,8 @@
             // straight edge, the ground behind it whole on both sides (a fin's end looks the same but for that: the
             // column behind it is the fin, a ridge itself). And anything that stands three metres or less over what is
             // beside it: a tread, a rib; a fin or a dyke stands four.)
-            if (keep[g]) {
+            // (and with bluntFins, where no fin is one column across, everything: nothing there is left to spare)
+            if (keep[g] && !this.W.bluntFins) {
               const low = y - (sx && sz ? Math.max(a, b, c, d) : sx ? Math.max(a, b) : Math.max(c, d)) <= 3;
               if (!low) {
                 if (sx === sz) continue;
@@ -1002,7 +1003,7 @@
           const sx = a <= y - KM && b <= y - KM, sz = c2 <= y - KM && d <= y - KM;
           if (!sx && !sz) continue;
           // (bluntTeeth, as above: on a crossing's ground a tooth on a straight edge, and whatever stands three metres or less)
-          if (kp && y - (sx && sz ? Math.max(a, b, c2, d) : sx ? Math.max(a, b) : Math.max(c2, d)) > 3 * KM) {
+          if (kp && !this.W.bluntFins && y - (sx && sz ? Math.max(a, b, c2, d) : sx ? Math.max(a, b) : Math.max(c2, d)) > 3 * KM) {
             if (sx === sz) continue;
             const n = sz ? (a >= y - 1 && b <= y - KM ? t - 1 : b >= y - 1 && a <= y - KM ? t + 1 : -1) : c2 >= y - 1 && d <= y - KM ? t - TW : d >= y - 1 && c2 <= y - KM ? t + TW : -1, st = sz ? TW : 1;
             if (n < st || n >= TW * TW - st || TT[n - st] < y - 1 || TT[n + st] < y - 1) continue;

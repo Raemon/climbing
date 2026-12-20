@@ -651,13 +651,16 @@
         if (qn >= -WALL_BACK && qf < (this.W.tbTail || WALL_BACK) && p <= C.pA && p > C.pA - (1.5 + snapH(0.5 * wb(q, 1)))) return qy(C.shelf + 3.75 + 0.5 * wb(q, 2));
         return -1e9;
       }
+      // (W.bluntFins: each fin half a metre thicker at the back, so nowhere one column across: its top is no pointed
+      // ridge. The faces a body runs along are where they were, and so is the leap between them.)
+      const FT = this.W.bluntFins ? 0.5 : 0;
       // the first: its face at pA, standing back from it
-      if (qn >= -4 - FE && qn < 4 && p <= C.pA && p > C.pA - (0.75 + snapH(0.75 * wb(q, 1)))) {
+      if (qn >= -4 - FE && qn < 4 && p <= C.pA && p > C.pA - (0.75 + FT + snapH(0.75 * wb(q, 1)))) {
         return qy(C.rim + 3.5 + wb(q, 2));
       }
       // the second: its face at pA + FD, standing out beyond it
       const pB = C.pA + FD;
-      if (qn >= 5 && qf < 2.5 + FE && p >= pB && p < pB + 0.75 + snapH(0.75 * wb(q, 3))) {
+      if (qn >= 5 && qf < 2.5 + FE && p >= pB && p < pB + 0.75 + FT + snapH(0.75 * wb(q, 3))) {
         const hi = Math.max(C.rim, C.far);
         return qy(qf > 2.5 ? hi + 0.5 + (3 * (2.5 + FE - qf)) / FE : hi + 3.5 + wb(q, 4));
       }
@@ -1152,6 +1155,7 @@
     bands: { band: [9.5, 13], tall: [13, 17], tallP: 0.25, riser: [6, 8], cliff: [9.5, 12], moreP: 0.5 },
     fields: [null, 'pillars', 'vents', null, null], land: null,
     fissRough: false, // a fissure broken up to read as split rock: lip, stepped near wall, talus, fallen blocks (fissRough)
+    bluntFins: false, // the two fins of a crossing a metre thick at the least
     bluntTeeth: false, // with bluntTops: on a crossing's ground too, a single column standing out of a fissure's straight edge is taken down
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
