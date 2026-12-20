@@ -851,12 +851,15 @@
       // (the riser nearest: the one that ends the band below the nearest whole band coordinate; its foot and its
       // height as the bands were drawn, the same for every column of the face, above its lip and below)
       const i = Math.max(0, Math.round(o[4]) - 1), base = this.B0[i] + this.BH[i] * this.BT[i];
-      this._ct = clamp(base / this.summit.y, 0, 1) * (1 - this.easy(x, z));
+      // (W.crag.top: the share of the summit's height by which a cliff's foot makes it as hard as cliffs get)
+      this._ct = clamp(base / (this.summit.y * (this.W.crag.top || 1)), 0, 1) * (1 - this.easy(x, z));
       // (and how far along the face it is, as the cracks are counted)
       this._cs = (x * o[2] - z * o[1]) / gl;
       // (and whether it is a riser at all: a face under 3.2 m by its band is cut with no seam or slot, only knobs)
       // (nor is the rock of a field, a fissure's walls or a column's sides: those keep their knobs all over)
-      this._cr = this.BH[i] * (1 - this.BT[i]) >= 3.2 && !this.fieldAt(x, z, o[4]);
+      // (that is, field ground more than a few metres from the riser's own line)
+      const f = o[4] - Math.floor(o[4]);
+      this._cr = this.BH[i] * (1 - this.BT[i]) >= 3.2 && (Math.min(f, 1 - f) / Math.max(1e-3, o[6]) < 2.4 || !this.fieldAt(x, z, o[4]));
       // (and whether the rock of its face can take slots: the tile cuts them only in a band whose own riser is 3.2 m
       // or more, and the face's rock is the band above's; where it cannot, the knobs along a crack are many more)
       this._cn = o[5] < 3.2;

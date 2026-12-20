@@ -32,7 +32,7 @@
     // both more obvious: set here, by whoever does that work)
     bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
-    crag: { rest: [2.6, 5.5], pair: 1.25, wide: 1.8, gap: 0.35, lines: 2.2, dead: [0, 0.5], tips: [0, 0.7], half: [0.2, 0.45], bare: [true, false, false, true, false] },
+    crag: { rest: [2.4, 9], top: 0.8, pair: 1.25, wide: 1.8, gap: 0.35, lines: 2.6, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25], bare: [true, false, false, true, false] },
     // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
     // dark blank dyke, the far landing a tongue of it, a pale vein at its foot. The two-wall crossings come after, their
     // fins of the same dark blank rock. (No cairn on a shelf; a dyke's tail short of the next shelf.)
@@ -69,7 +69,7 @@
     // seeds of five in the Rift and the Slabs, so it is left as it was.)
     courseTierOff: [true, false, false, false, false],
   };
-  const FELLS_GEN = 'fells-15';
+  const FELLS_GEN = 'fells-16';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
