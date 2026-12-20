@@ -84,7 +84,8 @@
           float turn = (1.0 + 0.06 * dot(wn.xz, sideA) * (1.0 - top)) * (1.0 - 0.15 * under);
           #ifdef PA_STONE
           // (Reforged: deeper shade, and the relief of every stone catching the sun)
-          shadeK *= 1.0 - 0.1 * uDetail; bumpK += 0.8 * uDetail;
+          shadeK *= 1.0 - 0.2 * uDetail; bumpK += 0.8 * uDetail;
+          litE = mix(litE, sunE * vec3(1.1, 1.0, 0.86) + skyE, uDetail);
           // (rock in shade is a light middling tone and the underside of a lip darker, so a hold reads as a pale top
           // over a shadow against a quiet wall; and a side even in full sun stays well under a top, in sun or not)
           shadeK *= 1.0 + 0.2 * (1.0 - top) * (1.0 - under) + 0.45 * top; turn *= 1.0 - 0.22 * under;
@@ -113,8 +114,9 @@
           // (what is lifted much is muted a little as it is lifted, so dark earth comes up pale, not garish)
           // (Reforged: judged by how bright the top is before it is textured, so the whole top is lifted alike and keeps its texture)
           float sideY = paWallY * dot(litE, LWc) * 0.84 * 1.15, fy = max(paBaseY >= 0.0 ? paBaseY * dot(E, LWc) : dot(fill, LWc), 1e-5);
-          float lift = mix(1.0, max(1.0, 1.3 * sideY / fy), top * step(1e-4, paWallY));
-          fill *= lift; fill = mix(vec3(dot(fill, LWc)), fill, 1.0 / (1.0 + 0.15 * (lift - 1.0)));
+          // (Reforged: earth and grass, which stand off the rock by their colour as well, are lifted less, and keep their colour as they are)
+          float lift = mix(1.0, max(1.0, paLiftK * sideY / fy), top * step(1e-4, paWallY));
+          fill *= lift; fill = mix(vec3(dot(fill, LWc)), fill, mix(1.0 / (1.0 + 0.15 * (lift - 1.0)), 1.0, uDetail));
           fill *= rf;
           #endif
           vec3 sunDD = al * sunE * bNL * sh;
@@ -144,11 +146,12 @@
 
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
   // the flat it is; inkK: the weight of the line; inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
-  // detail: every block painted as a dense texture rather than a flat fill; wash: how far the tones are lifted;
+  // detail: every block painted as a dense texture rather than a flat fill; wash: how far the tones are lifted; split: how far
+  // shadows lean cool and lights warm; curve: how firm the contrast is;
   // pixelScale: drawn as pixels under the moon (Ghostlight), this many times the Detail setting's own along each axis
   const STYLES = {
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, inkK: 1, sat: 0.75 },
-    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, inkK: 0.5, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, inkK: 0.5, inkTint: 1, sat: 1.0, detail: 1, wash: 0.2, split: 1.8, curve: 0.2 },
     ghostlightFine: { name: 'Ghostlight · Fine Pixel', pixelScale: 1.25, bevel: 0.3, jit: 0.25, facet: 0.5, inkK: 0, sat: 1, wash: 0, detail: 1 },
   };
   const STYLE_ORDER = ['ink', 'reforged', 'ghostlightFine'];
@@ -508,7 +511,7 @@
         if (this.cur) { this.applyLook(); this.makeEnv(); }
       }
       U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0;
-      F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
+      F.uInkK.value = S.inkK; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -563,12 +566,12 @@
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 },
+        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uInkK, uInkTint, uWash;
+        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -632,11 +635,11 @@
           col = pow(col, vec3(mix(1.0, 0.82, uWash)));
           float y = dot(col, LW);
           col = clamp(mix(vec3(y), col, uSat * (1.0 - 0.75 * uDistress) * (1.0 - 0.85 * uCold)), 0.0, 1.0);
-          col = mix(col, col * col * (3.0 - 2.0 * col), 0.1);
+          col = mix(col, col * col * (3.0 - 2.0 * col), uCurve);
           // shadows lean a touch cool and lights a touch warm, no more, so shade stays the colour of what it falls on
           y = dot(col, LW);
-          col *= mix(vec3(1.0), vec3(0.94, 0.96, 1.05), (1.0 - smoothstep(0.05, 0.42, y)) * 0.5);
-          col *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.5, 0.95, y) * 0.5);
+          col *= mix(vec3(1.0), vec3(0.94, 0.96, 1.05), (1.0 - smoothstep(0.05, 0.42, y)) * 0.5 * uSplit);
+          col *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.5, 0.95, y) * 0.5 * uSplit);
           // Keep the dark end of the palette indigo and the lamp cores warm.
           if (uGhost > 0.5) {
             col = mix(vec3(.044,.044,.115), col * vec3(.83,1.,1.04) + vec3(.015,.025,.045), smoothstep(0.,.24,y));
