@@ -59,21 +59,57 @@ kbd.hold::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3
 .screen.on { display: flex; overflow-y: auto; }
 .screen > .panel { margin: auto; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
-#s-title { align-items: flex-end; gap: 22px; cursor: pointer; background: linear-gradient(rgba(7, 8, 11, 0) 40%, rgba(7, 8, 11, 0.6)); outline: none; }
-h1 { margin: 0 0 0 -0.04em; font-family: var(--disp); font-weight: 500; font-size: clamp(72px, 11.5vw, 200px); line-height: 0.82; letter-spacing: 0.035em; text-transform: uppercase; }
-#title-era { margin-bottom: 0.6vw; color: var(--dim); letter-spacing: 0.08em; }
-#title-era:empty { display: none; }
-#s-title .ms { width: 20px; height: 30px; margin-bottom: 0.6vw; color: var(--dim); }
-#s-title .ms .L { animation: blink 1.6s ease-in-out infinite; }
-#worlds { position: absolute; top: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
-#worlds { align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 70vw; }
-#all-worlds { margin-left: 6px; color: var(--dim); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; text-decoration: none; border-bottom: 1px solid var(--faint); padding-bottom: 2px; }
-#all-worlds:hover, #all-worlds:focus-visible { color: #ffe7bd; border-color: var(--gold); outline: none; }
-#runs { position: absolute; bottom: clamp(24px, 5vw, 72px); right: clamp(24px, 5vw, 72px); display: flex; gap: 8px; }
-#runs[hidden] { display: none; }
-#worlds button, #runs button { appearance: none; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(236, 229, 214, 0.3); background: rgba(7, 8, 11, 0.35); color: var(--dim); font-family: var(--sans); font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; cursor: pointer; transition: border-color 0.2s, color 0.2s; }
-#worlds button:hover, #worlds button:focus-visible, #runs button:hover, #runs button:focus-visible { border-color: var(--gold); outline: none; }
-#worlds button[aria-pressed="true"], #runs button.prime { border-color: var(--gold); color: #ffe7bd; }
+#s-title {
+  padding:0; color:#fff5df; background:linear-gradient(180deg,rgba(11,21,25,.49),transparent 18%,transparent 65%,rgba(8,16,22,.75) 82%,#091116 104%);
+  text-shadow:0 1px 12px #121e23aa; align-items:flex-start; justify-content:space-between;
+}
+#s-title.on { overflow:hidden; }
+#s-title h1, #all-worlds { position:absolute; top:clamp(14px,4.2vh,54px); display:flex; align-items:center; margin:0; height:40px; }
+#s-title h1 { left:4vw; font:500 clamp(24px,3.5vw,48px)/1 var(--disp); letter-spacing:.17em; text-transform:uppercase; }
+#s-title h1 svg { width:1.31em; margin-right:.34em; fill:none; stroke:currentColor; stroke-width:2.6; }
+#all-worlds { right:4vw; text-decoration:none; font:500 12px var(--sans); color:inherit; letter-spacing:.18em; text-transform:uppercase; gap:10px; }
+#all-worlds svg { width:20px; fill:none; stroke:currentColor; stroke-width:1.4; }
+#turn { position:absolute; inset:12% 51% 24% 1%; cursor:grab; touch-action:none; }
+#turn:active { cursor:grabbing; }
+#s-title button { appearance:none; color:inherit; border:0; background:none; cursor:pointer; font-family:inherit; text-shadow:inherit; }
+#s-title :focus-visible { outline:2px solid var(--gold); outline-offset:4px; }
+#s-title button:hover, #all-worlds:hover { color:#ffcd7b; }
+.pick { position:absolute; top:79%; width:50%; text-align:center; }
+#pick-player { left:0; }
+#pick-world { right:0; }
+.pick small { display:block; font:500 clamp(10px,1.4vh,14px)/1 var(--sans); letter-spacing:.31em; color:#efc588; text-transform:uppercase; }
+.choice { display:flex; width:min(88%,390px); align-items:center; justify-content:space-between; margin:.7vh auto 0; }
+.choice strong { text-wrap:balance; font:500 clamp(23px,min(4.3vw,5.55vh),62px)/1.04 var(--disp); letter-spacing:.04em; }
+.choice .arrow { width:clamp(34px,4.2vw,54px); height:clamp(38px,6.2vh,58px); flex:none; display:grid; place-items:center; }
+.arrow::before { content:''; display:block; width:.9em; height:.9em; border-top:2px solid; border-right:2px solid; transform:rotate(-135deg); }
+.arrow:last-child::before { transform:rotate(45deg); }
+#worlds { font-size:clamp(20px,min(3.85vw,5.55vh),46px); }
+#title-era { font-size:12px; color:var(--dim); }
+#launch { position:absolute; bottom:4.6%; left:50%; transform:translateX(-50%); display:flex; align-items:center; flex-direction:column; }
+#runs[hidden], #s-title [hidden] { display:none; }
+#runs { display:flex; flex-direction:column; align-items:center; }
+#s-title .start { display:flex; align-items:center; justify-content:center; gap:15px; color:#192327; font:600 clamp(14px,2.1vh,21px)/1 var(--disp); text-transform:uppercase; letter-spacing:.2em; background:#f5c073; padding:0 1.5em; min-width:clamp(136px,16vw,245px); height:clamp(42px,6.8vh,72px); text-shadow:none; clip-path:polygon(7% 0,100% 0,93% 100%,0 100%); transition:background .18s; }
+#s-title .start:hover, #s-title .start:focus-visible { color:var(--ink); background:#ffe0a5; }
+#s-title .start::after { content:''; width:.46em; height:.46em; border-right:2px solid; border-top:2px solid; transform:rotate(45deg); }
+#b-new { padding:9px 20px 0; text-transform:uppercase; letter-spacing:.15em; font-size:11px; }
+@media(max-aspect-ratio: 6/5), (max-width:800px) {
+  .pick { top:75%; }
+  #launch { bottom:2.5%; }
+  .choice { width:96%; }
+  .choice strong, #worlds { font-size:clamp(17px,4.2vw,34px); }
+  .choice .arrow { width:29px; }
+  .arrow::before { width:8px; height:8px; }
+  #all-worlds { font-size:10px; }
+  #runs { flex-direction:row; }
+  #b-new { padding:8px; white-space:nowrap; }
+}
+@media(max-height:530px) {
+  #s-title h1,#all-worlds { top:1vh; }
+  #s-title .start { height:34px; font-size:12px; min-width:115px; }
+  .pick { top:76%; }
+  .choice strong, #worlds { font-size:clamp(15px,4.7vh,22px); }
+  .choice { margin-top:0; }
+}
 @keyframes blink { 0%, 100% { opacity: 0.15; } 50% { opacity: 1; } }
 
 #s-pause, #s-over { align-items: center; justify-content: center; text-align: center; }
@@ -128,7 +164,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 
 #fatal { display: none; position: fixed; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 40px; font-size: 18px; letter-spacing: 0.03em; color: var(--dim); }
 @media (max-width: 620px) { .opts { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .screen, #map.on { animation: none; } #hud, #hint { transition-duration: 0.01s; } kbd.hold::after, #s-title .ms .L, #s-cue .ms .L { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .screen, #map.on { animation: none; } #hud, #hint { transition-duration: 0.01s; } kbd.hold::after, #s-cue .ms .L { animation: none; } }
 </style>
 </head>
 <body>
@@ -150,12 +186,31 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 <div id="map" class="layer" aria-hidden="true"><div id="map-svg"></div></div>
 
 <div id="screens" class="layer">
-  <section id="s-title" class="screen on" role="button" tabindex="0" aria-label="Start">
-    <h1>Onsight</h1>
-    <span id="title-era"></span>
-    <span id="title-cue"></span>
-    <div id="worlds" role="group" aria-label="World"><a id="all-worlds" href="worlds.html">All worlds</a></div>
-    <div id="runs" role="group" aria-label="Run" hidden><button class="prime" id="b-continue">Continue</button><button id="b-new">New run</button></div>
+  <section id="s-title" class="screen on" aria-label="Choose a climber and a world">
+    <h1><svg aria-hidden="true" viewBox="0 0 60 40"><path d="M2 34 24 5l14 19m-25 10L24 19l6 8 12-15 16 22H25l6-8"/></svg>Onsight</h1>
+    <a id="all-worlds" href="worlds.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg>All worlds</a>
+    <div id="turn" title="Drag to turn the climber"></div>
+    <div class="pick" id="pick-player" role="group" aria-label="Climber">
+      <small>Climber</small>
+      <div class="choice">
+        <button class="arrow" id="prev-player" aria-label="Previous climber"></button>
+        <strong id="player-name" aria-live="polite"></strong>
+        <button class="arrow" id="next-player" aria-label="Next climber"></button>
+      </div>
+    </div>
+    <div class="pick" id="pick-world" role="group" aria-label="World">
+      <small id="world-label">World</small>
+      <div class="choice">
+        <button class="arrow" id="prev-world" aria-label="Previous world"></button>
+        <strong id="worlds" aria-live="polite"></strong>
+        <button class="arrow" id="next-world" aria-label="Next world"></button>
+      </div>
+      <span id="title-era"></span>
+    </div>
+    <div id="launch">
+      <button class="start" id="b-start">Climb</button>
+      <div id="runs" hidden><button class="start" id="b-continue">Continue</button><button id="b-new">New run</button></div>
+    </div>
   </section>
 
   <section id="s-pause" class="screen">
