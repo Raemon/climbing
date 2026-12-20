@@ -15544,6 +15544,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const cy = T.height(cx, cz), place = T.stretchAt(cx, cy, cz), own = T.placeAt(cx, cy, cz);
       if (place === 'summit') return null;
+      // (W.courseTierOff: one yes or no to a stretch by how many cliffs lie below it: no course on a site whose middle is in it)
+      if (T.W && T.W.courseTierOff && T.tierOf && T.W.courseTierOff[T.tierOf(T.heightG(cx, cz)[4])]) return no('tier');
       // (nor in the Fells' fields: the Terraces' columns and the Vents' fissures are course enough)
       // (W.tunnelOnly: true, or one yes or no to a stretch by how many cliffs lie below it: there, at a riser's foot, nothing but burrows)
       // (a site that reaches into such a stretch counts: the cliff at the stretch's foot is in the sites below it)
@@ -15561,7 +15563,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         tried.add(k);
         return k;
       };
-      let foot = T.heightG(cx, cz)[5] > 4.5 && (r.chance(0.5) || tunnel), kind = pick(foot);
+      // (W.courseFootOff: one yes or no to a stretch: there no course is laid at a riser's foot, so its risers are got up by the hands or not at all)
+      const cfo = T.W && T.W.courseFootOff, noFoot = !!(cfo && T.tierOf && cfo[T.tierOf(T.heightG(cx, cz)[4])]);
+      let foot = T.heightG(cx, cz)[5] > 4.5 && (r.chance(0.5) || tunnel) && !noFoot, kind = pick(foot);
       const memo = this.lie || (this.lie = new Map()), feet = foot ? this.risersIn(si, sj) : [];
       if (foot && !feet.length) { foot = false; kind = pick(false); }
       // (first where the way the marks set out passes, then anywhere on the site)
@@ -18525,7 +18529,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (P) { out[0] = P.top; out[1] = out[2] = 0; out[BARE] = P.bare; }
         // (a cleft's floor is under the boulders strewn on the bench: one lying in it would raise it within a kick of
         // the bench)
-        else out[0] = (out[BLK] ? this.bed(x, z)[0] : out[0]) - PDEEP - PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
+        else out[0] = (out[BLK] ? this.bed(x, z)[0] : out[0]) - (this.W.colDeep || PDEEP) - PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
         out[LAID] = 1;
       } else {
         // (by the distances measured down and up the bench: the band coordinate alone is no measure of metres)
@@ -18773,15 +18777,43 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     // (a few places in the cell are tried, the first that will take one kept; first, where the way the waymarks set out
     // goes over a fissure in the cell, there or a few steps along the fissure either side)
+    // (the fissures of the way that take the second turn: each that lies within twenty metres of the one before it on the
+    // way, unless that one took it)
+    waySeconds() {
+      if (this._ws) return this._ws;
+      const out = [];
+      let prev = null, prevSecond = false;
+      for (const P of this.wayOver()) {
+        const second = prev !== null && !prevSecond && Math.hypot(P.x - prev.x, P.z - prev.z) < 20;
+        if (second) out.push(P);
+        prev = P; prevSecond = second;
+      }
+      return (this._ws = out);
+    }
     makeCrossing(i, j) {
       const h = PA.hashInt(PA.hashInt(i - 7703, j + 1201), this.seed + 0x7e7), u = (n) => PA.hash01(h, n);
+      const sec = this.W.crossSecond ? this.waySeconds() : null;
       for (const P of this.wayOver()) {
         if (Math.floor(P.x / XG) !== i || Math.floor(P.z / XG) !== j) continue;
+        if (sec && sec.includes(P)) continue;
         // (W.dykeLine: the dyke of the bench's line first, its face where the others of the bench have theirs)
         if (P.line) { const C = this.crossingAt(P.x, P.z, P.sg, 0.7); if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; C.line = P.line; return C; } }
         for (const m of [0, 3, -3, 6, -6, 9, -9, 12, -12]) for (const sg of [1, -1]) {
           const C = this.crossingAt(P.x - P.uz * m, P.z + P.ux * m, sg, 0.7);
           if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
+        }
+      }
+      // (W.crossSecond: a crossing squares its run-up and its landing, which reach the next fissure's where fissures lie
+      // under twenty metres apart, and only one of two on a line is kept. So along the way the fissures take turns: one has
+      // its crossing on the line, the next has it in the cell beside, twelve to twenty-four metres along the fissure.)
+      if (this.W.crossSecond) {
+        for (const P of this.waySeconds()) {
+          const pi = Math.floor(P.x / XG), pj = Math.floor(P.z / XG);
+          if (Math.abs(pi - i) + Math.abs(pj - j) !== 1) continue;
+          for (const m of [12, -12, 15, -15, 18, -18, 21, -21, 24, -24]) for (const sg of [1, -1]) {
+            const C = this.crossingAt(P.x - P.uz * m, P.z + P.ux * m, sg, 0.7);
+            if (C && Math.floor(C.x / XG) === i && Math.floor(C.z / XG) === j) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
+          }
         }
       }
       // (W.crossTries: how many places in a cell off the way are tried, where not three: with more, nearly every cell a
@@ -18858,7 +18890,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const single = this.crossKind(g[4]) === 'single' || lowest, wide = sF - sN, gapT = (this.W.tbGapBy && this.W.tbGapBy[tierC]) || this.W.gap;
       // (W.dykeWideMax: how wide a fissure a one-wall crossing may be laid over, where wider than the two-wall crossing's twelve and a half metres)
       if (wide < (single ? 5.5 : 7) || wide > ((single && this.W.dykeWideMax) || 12.5)) return why('width');
-      if (single) sF = sN + TONGUE + gapT;
+      // (W.crossFit: where the fissure is narrower than the tongue and the gap asked, the crossing is fitted to the fissure
+      // and not the fissure to the crossing: its far side stays where it lies, so nothing beyond it is cut back; but none
+      // where the clear gap would be under four and a half metres, which a plain jump might clear)
+      if (single && this.W.crossFit && wide < TONGUE + gapT) { if (wide - TONGUE < 4.5) return why('width'); }
+      else if (single) sF = sN + TONGUE + gapT;
       const W = sF - sN, rim = H(sN - 0.75, 0), far = H(sN + wide + 0.75, 0);
       if (far - rim > 4.5 || far - rim < -3) return why('rise');
       // (one wall: the six metres of its run up lie in the field and level with the near side, or no dyke stands here)
@@ -19167,13 +19203,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)
     // the Vents' fissures (how wide, about) and how they are crossed: 'double' (run along one fin, leap to a second, run
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
+    // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
+    // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, crossSecond: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
-    cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
@@ -19597,7 +19635,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (ms && !P.strip) for (let k = 0; k < ms.length; k++) if (Math.hypot(P.x - ms[k].x, P.z - ms[k].z) < TC.MESA_REACH + 1.2) return -2 - k;
       return P.id;
     }
-    cleftWidth(A, B) { return CGAP[0] + (CGAP[1] - CGAP[0]) * hash01(PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), 1); }
+    cleftWidth(A, B) { const G = this.T.W.colGap || CGAP; return G[0] + (G[1] - G[0]) * hash01(PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), 1); }
     // the column of hexagon (i, j): where it stands (truer where the causeway is regular), its cluster and its top
     makeCol(i, j, u) {
       const bx = (i + (j & 1) * 0.5) * CC, bz = j * CC * 0.866, skew = (0.1 + 0.32 * this.patch(bx, bz, 55, 6.6, -0.4, 0.4)) * CC;
@@ -19970,14 +20008,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     dykeCalm: [0.3, 0.35, 0.53, 0.58], dip: 0.2,
     // The Slabs, above the Rift, bring two moves together: their fissures are crossed by a one-wall run that ends in a catch,
     // the landing two metres over the shelf.
-    fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 3, 0],
+    fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 3, 0], crossTries: 12, colGap: [1.5, 2.1], colDeep: 4.75,
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
     tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 4, pit: 6, land: 2 },
     breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5, tiers: [false, false, false, false, true], cliffs: [false, false, false, true, false] },
+    // The Skerries, the shore: no stair, adit or blocks laid at the foot of a riser there (and no climbing tree: crag.bare
+    // above), so its risers and the first cliff are got up by the hands.
+    courseFootOff: [true, false, false, false, false],
+    // The look from the start: no course is laid on the shore (courseTierOff); the hurdles beside the start stood there as
+    // a squared frame. (The even steps of the hill behind come of the profile above: below the Rift it is a straight line, a
+    // third of the height in the first quarter of the way in, so the shore is one steep bench of soil. Bending that line
+    // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
+    // seeds of five in the Rift and the Slabs, so it is left as it was.)
+    courseTierOff: [true, false, false, false, false],
   };
-  const FELLS_GEN = 'fells-11';
+  const FELLS_GEN = 'fells-13';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
@@ -20277,6 +20324,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       'The cliffs to be read (crag) are on, with values of the Table\'s own: the shore cliff generous (a body going straight up keeps 0.54 to 0.74 of its stamina), the rim hardest (0.02 to 0.32 without a stop, or no line; a careful line with rests gets up on seeds 1, 2 and 3). No climbing tree or stair of blocks against the shore cliff or the rim. Blunt tops are on.',
       'The shore, last try (round 6): the floor let down wherever the far side lies low, so its lip is 4.5 m over the floor all along (tbFarLipBy, now off): seed 3 forced, seed 2 reached, but seed 1 does not reach the top: it dead-ends in a cleft near 48, 607, as it did at 5 m deep, because one cleft on its way has no crossing the way can take; that cleft is the thing to mend. A ledge half way up the near wall, for a quick way back, broke every crossing (a crossing is found by the full step at its near wall) and was taken out: steps back up must be laid by the crossing itself, beside its run-up.',
       'More crossings and a way back up (round 6, last). crossTries 12 (places tried in each 18 m cell off the way; it was 3) added crossings far from the way but almost none near it. What kept them away was tbDykes, which lets one crossing in five stand more than 45 m off the planned way, and the fastest way wanders that far: crossNear 110 lets every one stand within 110 m. Crossings in all on seeds 1, 2, 3: 210, 170 and 243 (162, 129 and 182 before); seed 1\'s cleft near 48, 607, which had none within 14 m and dead-ended the way when the far walls were made unclimbable, now has one 10 m off. Steps back up are the Fells\' worker\'s (dykeStep): driven by back_up.js, a body on the pit floor stands on the run-up again at 6 of 7, 7 of 8 and 5 of 8 crossings in 2.7 to 4.1 s; the ones that fail are pits about 6 m deep on the table, where two steps do not reach. Seeds 1 to 3 with all this: 272, 284 and 281 s; driven four ways 11 of 11, 8 of 8 and 13 of 13. With steps in the pits the table\'s wall-runs are no longer counted forced on seeds 1 and 2 (71 s or more to go without).',
+      'Every seed tried now reaches the top with pit far walls blank (round 6, last): seeds 1, 2, 3 and 7 in 255, 261, 301 and 264 s; the wall-run required on the table on 1, 3 and 7 (13 s to go without on seed 2). Two faults in how crossings were sited did it. crossFit: a fissure narrower than tongue plus gap was refused a crossing; now the crossing is fitted to the fissure (none where the clear gap would be under 4.5 m). crossSecond: a crossing squares its run-up and its landing, which reach the next fissure where fissures lie about 16 m apart, so only one of two on a line was kept and every other fissure on the way had none; now the fissures of the way take turns, one with its crossing on the line, the next with it 12 to 24 m to the side. Far walls blank on the shore and belts 5 and 11 (tbFarBlankBy). Driven four ways: 13 of 13, 8 of 8, 11 of 11 and 13 of 13. On seed 3 the zones line no longer shows the shore\'s wall-run as required.',
       'Tried and undone in round 6: lower steps off the shore platform and up the first tier (the way then missed the shore\'s clefts and seed 1 did not reach the top). Seed 2\'s way has no pier crossing and three wall-run legs at no crossing: not looked into.',
       'Fresh readers of photographs of the first crossing (three each, six versions, round 4): none was ever surer than 4 of 10, and at most one in three named the wall-run first on the version kept. The game shows the keys there (Shift+W, Space, W held) until the first wall-run is made; the readers were not shown that.',
       'Still wrong: three kinds of move at 8% or more at best, not four; near the way the fissures are whole, parallel and square. The dykes\' faces are now blank, with no holds to say climb (dykeBlank). Forty iterations by its first owner, sixteen by its second.',
@@ -20293,9 +20341,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], // (as every finished world: no pointed tops under a metre across)
       bluntTops: true,
       crag: { rest: [2.4, 3.6], pair: 1.25, wide: 2.2, gap: 0.2, lines: 2.2, dead: [0, 0.15], tips: [0, 0.5], half: [0.2, 0.45], bare: [false, true, false, true, false, false, false, false, false, false, false, false, false] },
-      tbDeepBy: [0, 4.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tbFarBlankBy: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      tbDeepBy: [0, 4.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tbFarBlankBy: [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0],
       // (a crossing about every twenty metres along every fissure; and beside each, steps back up out of its pit)
-      crossTries: 12, crossNear: 110, dykeStep: true,
+      crossTries: 12, crossNear: 110, crossFit: true, crossSecond: true, dykeStep: true,
       // (the belts as a course in the move: the shore teaches; the first belt the same, longer; the second two runs in a row
       // over a pier; the third a run that ends in a catch; the fourth the long one over the deepest pit that does not kill)
       tbTaperBy: [0, 3.5, 0, 0, 0, 2.5, 0, 3, 0, 3, 0, 3, 0], tbTongueBy: [0, 1.5, 0, 0, 0, 1, 0, 0.75, 0, 1.5, 0, 0.5, 0],
@@ -20557,7 +20605,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   'use strict';
   const PA = root.PA;
   const JUDGED = {
-    table: { move: 'wallrun', guess: 6, why: 'ROUND 5: the crossings are no longer one crossing thirteen times. Going up the way they are: the teaching one on the shore; the same but longer; two in a row over a short pier; a run that drops two metres to its landing; and a long one over a pit seven and a half metres deep. Every one is got over four ways by a driven body on all three seeds (13 of 13, 9 of 9, 13 of 13); the dyke\'s face is blank of climbing holds, which said "climb". A catch at the end of a run could not be made to work and was left out. ROUND 4 (after what follows was written): the shelf before each crossing no longer ends in a square lip but pinches out along the dyke, and the far landing grows out of it. A body that stops and then jumps from a stand now gets over every crossing on the way on all three seeds (it was none of 34); so do running on, a jump at the end and a jump early. Only walking without Shift still falls, as it should: the owner has said the rule that a wall-run needs a sprint stays, and that the place is to make the move obvious. The game\'s key hint for the wall-run now comes back at each crossing until one has been made. Fresh readers shown photographs of the real game still do not name the wall-run first (one of three, none surer than 4 of 10), over six versions: that mark is not met. The one to play first, and now from the start: the first wall-run comes 12 to 16 s in, on the shore, over a cleft three and a half metres deep where the plain jump lands too (it used to come after two and a half minutes of sea cliff). Then two tiers of cliff, then 440 m of level limestone with nine to thirteen more wall-runs, forced on two seeds of three and a minute to avoid on the third. A body driven with the game\'s physics gets over every crossing on the way on all three seeds (13 of 13, 8 of 8, 13 of 13) by running on, by a jump at the shelf\'s end and by a jump a metre and a half early; that test found and mended three crossings nobody could have got over. Climbing by the hands is a third of the time (the Fells: over half). Twenty-nine iterations. Not played by a person. Still wrong: 240 to 275 s, longer than the Fells (about 185 s) but short of the lead\'s own mark of half as long again; fresh readers shown the approach do not see the gap or name the wall-run (what they do, run on along the dark wall, gets over); near the way the fissures are evenly spaced and square and from above can look laid out; on seed 2 climbing leads every fifth of the way. An independent reviewer guessed 5: nine to thirteen copies of one square crossing on level ground may be its own sameness, and a player who stops at the lip and then jumps has not been tested.' },
+    table: { move: 'wallrun', guess: 6, why: 'ROUND 5: the crossings are no longer one crossing thirteen times. Going up the way they are: the teaching one on the shore; the same but longer; two in a row over a short pier; a run that drops two metres to its landing; and a long one over a pit seven and a half metres deep. Every one is got over four ways by a driven body on all three seeds (13 of 13, 9 of 9, 13 of 13); the dyke\'s face is blank of climbing holds, which said "climb". A catch at the end of a run now works (the body used to stand stuck against the wall after the pull-up; mended), and the first table belt ends each wall-run in one. LATER (19 Dec, near midnight): crossings near every point of the way; a quick way back up from a pit; harder cliffs, the rim no longer a ladder. Not had: on most seeds a body can drop into a pit and climb out the far side, so the table top\'s wall-run is skippable; the shore\'s wall-run is required on one seed of three; it has no crawling; and it now shares its crossing with the new Fells, so it is less distinct from them than it was. ROUND 4 (after what follows was written): the shelf before each crossing no longer ends in a square lip but pinches out along the dyke, and the far landing grows out of it. A body that stops and then jumps from a stand now gets over every crossing on the way on all three seeds (it was none of 34); so do running on, a jump at the end and a jump early. Only walking without Shift still falls, as it should: the owner has said the rule that a wall-run needs a sprint stays, and that the place is to make the move obvious. The game\'s key hint for the wall-run now comes back at each crossing until one has been made. Fresh readers shown photographs of the real game still do not name the wall-run first (one of three, none surer than 4 of 10), over six versions: that mark is not met. The one to play first, and now from the start: the first wall-run comes 12 to 16 s in, on the shore, over a cleft three and a half metres deep where the plain jump lands too (it used to come after two and a half minutes of sea cliff). Then two tiers of cliff, then 440 m of level limestone with nine to thirteen more wall-runs, forced on two seeds of three and a minute to avoid on the third. A body driven with the game\'s physics gets over every crossing on the way on all three seeds (13 of 13, 8 of 8, 13 of 13) by running on, by a jump at the shelf\'s end and by a jump a metre and a half early; that test found and mended three crossings nobody could have got over. Climbing by the hands is a third of the time (the Fells: over half). Twenty-nine iterations. Not played by a person. Still wrong: 240 to 275 s, longer than the Fells (about 185 s) but short of the lead\'s own mark of half as long again; fresh readers shown the approach do not see the gap or name the wall-run (what they do, run on along the dark wall, gets over); near the way the fissures are evenly spaced and square and from above can look laid out; on seed 2 climbing leads every fifth of the way. An independent reviewer guessed 5: nine to thirteen copies of one square crossing on level ground may be its own sameness, and a player who stops at the lip and then jumps has not been tested.' },
     stair: { move: 'kick', guess: 5, why: 'ROUND 4: its crossings now have the Table\'s tapered shelf; on seed 3 all seven on the way are got over four ways, stopping and jumping from a stand among them. Its world is seed 3, which the page opens: six stretches, no two neighbours alike (shore; fissures with a dyke across each; catches among tors; kicks among columns; fissures again; a steep flight of kicks), 269 s, no deadly miss, every crossing driven clean (7 of 7). Kicks are a third of the time and hand-climbing an eighth. But seeds 1 and 2 are other worlds (seed 1 has no wall-run at all), the wall-run is forced on none, the last flight is twenty-five kicks in a row, and a catch and a kick are the same keys, so the upper half is one move. Nineteen iterations. Not played by a person. Its maker says one good seed of three is not a world, and I agree. An independent reviewer guessed 4: twenty-five kicks in a row is the jumping-focused play that was found uninteresting in the Fells.' },
     cirque: { move: 'jump', guess: 4, why: 'The most striking outline: a horseshoe round a bay, the way all round its rim from the low horn to the high one, the summit in sight over the water from the start. Leaps and catches along the crest; climbing a quarter of the time. Thirteen iterations. But nearly half the fastest way is walking, and a leap costs little to avoid: worth opening for the shape, not yet for the play.' },
     horn: { move: 'kick', guess: 4, why: 'Low steps that steepen to real climbing, with no deadly miss on any seed. To play it is the Stair with a harder top, and by its mix of moves it is nearly the Spine.' },
@@ -24752,7 +24800,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-28b38560be.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-38315ced12.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old

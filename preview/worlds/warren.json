@@ -41,7 +41,7 @@
   "deadly": 3,
   "longest": "15 s of walk",
   "stops": null,
-  "ms": 36426,
+  "ms": 74376,
   "first": {
    "crawl": 10,
    "climb": 14,
@@ -80,7 +80,7 @@
     "walking": 57
    }
   ],
-  "zones": "f_skerries - | f_causeway crawl! 2! [3x2] | f_rift crawl! 2! [3x2] | f_slabs crawl! 2! [3x2] | f_blocks crawl! 2! [3x2] | f_summit -",
+  "zones": "f_skerries - [3x1] | f_causeway crawl! 2! [3x2] | f_rift crawl! 2! [3x2] | f_slabs crawl! 2! [3x2] | f_blocks crawl! 2! [3x1] | f_summit -",
   "zoneRule": {
    "firstForcing": 2,
    "firstOf": 3,

@@ -42,7 +42,7 @@
   "deadly": 2,
   "longest": "27 s of climb",
   "stops": null,
-  "ms": 77727,
+  "ms": 123000,
   "first": {
    "crawl": 15,
    "climb": 18,
@@ -82,17 +82,17 @@
     "walking": 53
    }
   ],
-  "zones": "f_skerries - | f_causeway climb~far | f_rift - [2x1] | f_clints climb~far [3x1] | f_blocks - [2x1] | f_summit -",
+  "zones": "f_skerries climb! | f_causeway climb! [2x1] | f_rift climb! | f_clints climb! [3x1] | f_blocks - [2x1] | f_summit -",
   "zoneRule": {
-   "firstForcing": 0,
+   "firstForcing": 3,
    "firstOf": 3,
    "firstMoves": [
-    "-",
-    "-",
-    "-"
+    "climb",
+    "climb",
+    "climb"
    ],
    "allDifferent": false,
-   "oneEach": 0,
+   "oneEach": 3,
    "aboveCombo": 0,
    "aboveTriple": 0,
    "aboveOf": 3,
