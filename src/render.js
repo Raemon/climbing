@@ -400,6 +400,8 @@
       // ---- the climber: hands, and the body they hang from
       this.hands = new PA.Hands(scene, U);
       this.body = new PA.Body(scene, U);
+      this.climbers = new PA.Climbers(this.body, this.hands, U);
+      this.climbers.select(opts.climber);
 
       // ---- motes
       {
@@ -1553,6 +1555,7 @@
         first: s.first !== false, hideHead: s.hideHead, aim: s.aim || s.eye, body: this.body, feel: s.feel, cam: this.camera };
       this.body.update(dt, hc);
       this.hands.update(dt, hc);
+      this.climbers.update(dt, s.time, pl.vel.y, pl.heave || 0);
 
       // grip markers
       for (let i = 0; i < 2; i++) {
@@ -1643,7 +1646,7 @@
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
       if (s.fadeCol) F.uFadeCol.value.setRGB(s.fadeCol[0], s.fadeCol[1], s.fadeCol[2]);
-      this.pass(this.mFinal, null);
+      this.pass(this.mFinal, s.output || null);
     }
 
     pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam); }
