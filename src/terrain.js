@@ -440,8 +440,9 @@
       gx -= (gx - gsx) * (1 - m); gz -= (gz - gsz) * (1 - m);
       // and the bench is level for a way back from the lip, rising after that toward the next riser's foot: in the
       // terraces in level steps (sh) high, and in the vents in columns standing at a few heights
-      const c = clamp(sp[SH.cap] * gu, 0, 0.4), cf = clamp(1.5 * gu, 0, 0.25), stw = sp[SH.step], ns = rise > 0.6 ? Math.max(1, Math.round(rise / (sp[SH.sh] + 0.15 * this.M.n2(x / 40 + 3, z / 40)))) : 0;
-      const wob = ns ? (0.4 / ns) * this.M.n2(x / 11 - 7, z / 11 + 2) : 0;
+      const c = clamp(sp[SH.cap] * gu, 0, 0.4), cf = clamp(1.5 * gu, 0, 0.25), stw = sp[SH.step], SS = this.stepShape ? this.stepShape(x, z, n) : null, ns = rise > 0.6 ? Math.max(1, Math.round(rise / ((SS ? SS[0] : sp[SH.sh]) + 0.15 * this.M.n2(x / 40 + 3, z / 40)))) : 0;
+      // (a world may give a band its own step height and how far its step lines wander: TerrainC.stepShape)
+      const wob = ns ? ((SS ? SS[1] : 0.4) / ns) * this.M.n2(x / 11 - 7, z / 11 + 2) : 0;
       const prof = (ff) => {
         if (ff <= c) return 0;
         const u = Math.min(1, (ff - c) / (1 - c));

@@ -1039,6 +1039,15 @@
       }
       return false;
     }
+    // (W.shoreBroken [least, most, wander]: the shore's benches do not rise in even metre steps: the step is anything
+    // from least to most metres high, patch by patch (low steps as scree, high ones as ribs to vault or catch), and the
+    // lines of the steps wander. Only the lowest tier; nothing above it moves.)
+    stepShape(x, z, n) {
+      const SB = this.W.shoreBroken;
+      if (!SB || this.tierOf(n) !== 0) return null;
+      const t = 0.5 + 0.5 * this.M.n2(x / 19 + 11.3, z / 19 - 4.7), r = 0.5 + 0.5 * this.M.n2(x / 7 - 2.1, z / 7 + 8.9);
+      return [SB[0] + (SB[1] - SB[0]) * smoothstep(0.25, 0.8, 0.7 * t + 0.3 * r) ** 1.5, SB[2]];
+    }
     blank(x, z) {
       // (W.dykeBlank: a dyke's faces, and its shelf's and its landing's, have no pocket, seam, slot or knob: a wall to run, not to climb)
       if (this.W.dykeBlank && this.fieldsReady) {
@@ -1158,7 +1167,7 @@
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
     // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
     // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false, shoreBroken: null,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
