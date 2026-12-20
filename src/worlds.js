@@ -30,6 +30,7 @@
   const FELLS = {
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
+    fissRough: true, // (the lead, 20 Dec: the pits and fissures looked dug; nothing should look built that is not meant to)
     bluntTeeth: true, bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     crag: { rest: [2.4, 9], top: 0.8, pair: 1.25, wide: 1.8, gap: 0.35, lines: 2.6, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25], bare: [true, false, false, true, false] },
@@ -69,7 +70,7 @@
     // seeds of five in the Rift and the Slabs, so it is left as it was.)
     courseTierOff: [true, false, false, false, false],
   };
-  const FELLS_GEN = 'fells-17';
+  const FELLS_GEN = 'fells-18';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
