@@ -756,34 +756,69 @@ function analyse(T, tiles, opts) {
       for (let e = 0; e < M; e++) { const u = E.from[e], v = E.to[e]; if (ZONE[v] === zn.z && ZONE[u] !== zn.z && R0.dist[u] < Infinity && zorder[ZONE[u]] >= 0 && zorder[ZONE[u]] < q && !(E.mask[e] & base) && !seen.has(v)) { seen.add(v); out.push(v); } }
       return out;
     });
-    const SN = 11, best = new Float32Array(N * SN).fill(-1);
+    const SN = 11, fseen = new Uint8Array(N), cmark = new Uint8Array(N * SN), dloc = new Float32Array(N), dstamp = new Int32Array(N);
+    let stampN = 0;
     // is there a way through zone q without the kinds of banC (bits of CLS), joining at most maxChain kinds?
+    // Two moves are joined unless the SHORTEST walk from where the first lands to where the second begins is a second
+    // or more: a body may not break a chain by pacing about, only where the ground between really is that long. So
+    // from each landing the ground within a second's walk is searched by itself (what begins there is joined on), and
+    // only what lies a second or more off is ground where a chain begins afresh.
     const through = (q, banC, maxChain) => {
-      const z = zs[q].z, touched = [], Q = [];
-      const put = (n, st, acc) => { const ix = n * SN + st; if (best[ix] >= acc) return; if (best[ix] < 0) touched.push(ix); best[ix] = acc; Q.push(ix); };
-      for (const n of entries[q]) put(n, 0, 1);
+      const z = zs[q].z, last1 = q === zs.length - 1, ft = [], FQ = [], CQ = [], ct = [];
+      const fresh = (n) => { if (!fseen[n]) { fseen[n] = 1; ft.push(n); FQ.push(n); } };
+      // the state after a move e made in state (last kind, kinds joined so far), or -1 if it may not be made
+      const move = (e, c, last, len) => {
+        if (c & banC) return -1;
+        let lo = 0, hi = 0;
+        for (let w = 1; w < 6; w++) if (c & (1 << w)) { if (!lo) lo = w; hi = w; }
+        const len2 = (!last ? 1 : lo === last ? len : len + 1) + (lo === hi ? 0 : 1);
+        return len2 > maxChain ? -1 : 1 + (hi - 1) * 2 + Math.min(2, len2) - 1;
+      };
+      // a move lands on `to` in state st: out of the zone and further up is through; else a landing to search from
+      const land = (to, st) => { if (ZONE[to] !== z) return zorder[ZONE[to]] > q; const key = to * SN + st; if (!cmark[key]) { cmark[key] = 1; ct.push(key); CQ.push(to, st); } return false; };
+      for (const n of entries[q]) fresh(n);
       let ok = false;
-      for (let h = 0; h < Q.length && !ok; h++) {
-        const ix = Q[h], n = (ix / SN) | 0, st = ix - n * SN, acc = best[ix], last = st ? ((st - 1) >> 1) + 1 : 0, len = st ? ((st - 1) & 1) + 1 : 0;
-        if (q === zs.length - 1 && isGoal[n]) { ok = true; break; }
-        for (let p2 = adj[n]; p2 < adj[n + 1]; p2++) {
-          const e = order[p2];
-          if (E.mask[e] & base) continue;
-          const c = clsOf(e), to = E.to[e];
-          let st2 = st, acc2 = acc;
-          if (!c) { if (E.kind[e] !== K.drop) { acc2 = Math.min(1, acc + E.cost[e]); if (acc2 >= 1) st2 = 0; } } else {
-            if (c & banC) continue;
-            const o = one(c), cc = o || one(c & -c), fresh = !last || acc >= 1;
-            const len2 = (fresh ? 1 : cc === last ? len : len + 1) + (o ? 0 : 1);
-            if (len2 > maxChain) continue;
-            const lastC = o || (() => { let hi2 = 0; for (let w = 1; w < 6; w++) if (c & (1 << w)) hi2 = w; return hi2; })();
-            st2 = 1 + (lastC - 1) * 2 + Math.min(2, len2) - 1; acc2 = 0;
+      while (!ok && (FQ.length || CQ.length)) {
+        if (CQ.length) {
+          const st = CQ.pop(), L = CQ.pop(), last = ((st - 1) >> 1) + 1, len = ((st - 1) & 1) + 1;
+          // (the ground within a second's walk of the landing, nearest first: a small heap of [distance, place])
+          const st0 = ++stampN, hk = [0], hv = [L];
+          dstamp[L] = st0; dloc[L] = 0;
+          while (hk.length && !ok) {
+            const dn = hk[0], n = hv[0], lk = hk.pop(), lv = hv.pop(), hn = hk.length;
+            if (hn) { let i = 0; for (;;) { let c2 = 2 * i + 1; if (c2 >= hn) break; if (c2 + 1 < hn && hk[c2 + 1] < hk[c2]) c2++; if (hk[c2] >= lk) break; hk[i] = hk[c2]; hv[i] = hv[c2]; i = c2; } hk[i] = lk; hv[i] = lv; }
+            if (dn > dloc[n]) continue;
+            if (last1 && isGoal[n]) { ok = true; break; }
+            if (dn >= 1) { fresh(n); continue; }
+            for (let p2 = adj[n]; p2 < adj[n + 1]; p2++) {
+              const e = order[p2];
+              if (E.mask[e] & base) continue;
+              const c = clsOf(e), to = E.to[e];
+              if (!c) {
+                if (ZONE[to] !== z) { if (zorder[ZONE[to]] > q) { ok = true; break; } continue; }
+                const nd = dn + (E.kind[e] === K.drop ? 0 : E.cost[e]);
+                if (dstamp[to] !== st0 || nd < dloc[to]) {
+                  dstamp[to] = st0; dloc[to] = nd;
+                  let i = hk.length; hk.push(nd); hv.push(to);
+                  while (i > 0) { const pa = (i - 1) >> 1; if (hk[pa] <= nd) break; hk[i] = hk[pa]; hv[i] = hv[pa]; i = pa; }
+                  hk[i] = nd; hv[i] = to;
+                }
+              } else { const s2 = move(e, c, last, len); if (s2 >= 0 && land(to, s2)) { ok = true; break; } }
+            }
           }
-          if (ZONE[to] !== z) { if (zorder[ZONE[to]] > q) { ok = true; break; } continue; }
-          put(to, st2, acc2);
+        } else {
+          const n = FQ.pop();
+          if (last1 && isGoal[n]) { ok = true; break; }
+          for (let p2 = adj[n]; p2 < adj[n + 1]; p2++) {
+            const e = order[p2];
+            if (E.mask[e] & base) continue;
+            const c = clsOf(e), to = E.to[e];
+            if (!c) { if (ZONE[to] !== z) { if (zorder[ZONE[to]] > q) { ok = true; break; } } else fresh(to); } else { const s2 = move(e, c, 0, 0); if (s2 >= 0 && land(to, s2)) { ok = true; break; } }
+          }
         }
       }
-      for (const ix of touched) best[ix] = -1;
+      for (const n of ft) fseen[n] = 0;
+      for (const k of ct) cmark[k] = 0;
       return ok;
     };
     // the pairs and triples the fastest way itself makes, by zone
