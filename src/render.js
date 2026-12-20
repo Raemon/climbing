@@ -92,7 +92,16 @@
           #endif
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
           // what the bumps of the surface catch or lose of the sun, a little
-          E *= 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun;
+          float bf = 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun, rf = 1.0;
+          #ifdef PA_STONE
+          // (Reforged: the relief also takes the sky's light, more where it leans up to it and less where it leans away,
+          // in shade as in sun; and it is laid on after a top is lifted, so a top keeps its relief and stays a clear step
+          // over any side, whose relief lifts it only a little)
+          float bUp = (vec4(normal, 0.0) * viewMatrix).y - wn.y;
+          rf = mix(1.0, clamp(bf * (1.0 + 0.55 * bUp), mix(0.6, 0.88, top), mix(1.15, 1.35, top)), uDetail);
+          bf = mix(bf, 1.0, uDetail);
+          #endif
+          E *= bf;
           vec3 fill = al * E;
           #ifdef PA_STONE
           // light strokes drawn into the detail: bright where the sun is on them, dimmer in shade
@@ -100,9 +109,11 @@
           // A top of stone is always a clear step lighter than any side of the rock round it could be, lit or not and
           // whatever lies on it (earth, grass, moss): so whether one is looking at a top or a side is never in doubt.
           // (what is lifted much is muted a little as it is lifted, so dark earth comes up pale, not garish)
-          float sideY = paWallY * dot(litE, LWc) * 0.84 * 1.15, fy = max(dot(fill, LWc), 1e-5);
+          // (Reforged: judged by how bright the top is before it is textured, so the whole top is lifted alike and keeps its texture)
+          float sideY = paWallY * dot(litE, LWc) * 0.84 * 1.15, fy = max(paBaseY >= 0.0 ? paBaseY * dot(E, LWc) : dot(fill, LWc), 1e-5);
           float lift = mix(1.0, max(1.0, 1.3 * sideY / fy), top * step(1e-4, paWallY));
           fill *= lift; fill = mix(vec3(dot(fill, LWc)), fill, 1.0 / (1.0 + 0.15 * (lift - 1.0)));
+          fill *= rf;
           #endif
           vec3 sunDD = al * sunE * bNL * sh;
           gl_FragColor.rgb += fill - reflectedLight.indirectDiffuse - sunDD - 0.5 * (reflectedLight.directSpecular + reflectedLight.indirectSpecular); }
