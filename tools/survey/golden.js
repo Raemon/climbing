@@ -30,7 +30,7 @@ function wide(world, seed) {
     add(x, z, 'way');
     if (k % 2 === 1) add(2 * T.summit.x - x, 2 * T.summit.z - z, 'far');
   }
-  if (world === 'fells') for (const C of T.crossingsIn(T.summit.x - 700, T.summit.z - 700, T.summit.x + 700, T.summit.z + 700).slice(0, 8)) add(C.x, C.z, 'crossing');
+  if (world === 'fells' || world === 'fells_before') for (const C of T.crossingsIn(T.summit.x - 700, T.summit.z - 700, T.summit.x + 700, T.summit.z + 700).slice(0, 8)) add(C.x, C.z, 'crossing');
   const sha = () => crypto.createHash('sha1'), H = { way: sha(), far: sha(), crossing: sha() }, cnt = { way: 0, far: 0, crossing: 0 };
   const parts = [sha().update(JSON.stringify([T.summit, T.start, T.marks.map((m) => [m.x, m.y, m.z, m.kind])])).digest('hex').slice(0, 10)];
   for (const [k, why] of want) {

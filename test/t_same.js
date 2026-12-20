@@ -7,8 +7,8 @@
 const path = require('path');
 const { wide } = require(path.join(__dirname, '..', 'tools', 'survey', 'golden.js')), G = require(path.join(__dirname, '..', 'tools', 'survey', 'gen.js'));
 const WAS = {
-  'fells 1013': '4b365eafc4 10:3d01a82a69 5:8d76aa19f7 8:dec37d4f0f',
-  'fells 7': '5df08dd34e 10:d010ab12fd 5:8bd832bed3 8:9e45e2bffe',
+  'fells_before 1013': '4b365eafc4 10:3d01a82a69 5:8d76aa19f7 8:dec37d4f0f',
+  'fells_before 7': '5df08dd34e 10:d010ab12fd 5:8bd832bed3 8:9e45e2bffe',
   'haar 2026': 'b81c24c77b 10:28ecdde085 5:413ed4f156 0:da39a3ee5e',
 };
 let fails = 0;

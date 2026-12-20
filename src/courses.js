@@ -176,7 +176,8 @@
         if (L && this.crowds([L], R, 2)) return 'ledge';
         if (turn(si + a, sj + b) >= mine) continue;
         const C = this.courseAt(si + a, sj + b);
-        if (C && this.crowds([C], R, 2)) return 'course';
+        // (W.tunnelRun.turn: a burrow there may stand wall to wall with a neighbour's course)
+        if (C && this.crowds([C], R, R.kind === 'burrow' && this.T.W && this.T.W.tunnelRun && this.T.W.tunnelRun.turn ? 0 : 2)) return 'course';
       }
       return null;
     },
@@ -289,8 +290,13 @@
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const cy = T.height(cx, cz), place = T.stretchAt(cx, cy, cz), own = T.placeAt(cx, cy, cz);
       if (place === 'summit') return null;
+      // (W.courseTierOff: one yes or no to a stretch by how many cliffs lie below it: no course on a site whose middle is in it)
+      if (T.W && T.W.courseTierOff && T.tierOf && T.W.courseTierOff[T.tierOf(T.heightG(cx, cz)[4])]) return no('tier');
       // (nor in the Fells' fields: the Terraces' columns and the Vents' fissures are course enough)
-      if (T.fieldAt && T.fieldAt(cx, cz, T.heightG(cx, cz)[4])) return no('field');
+      // (W.tunnelOnly: true, or one yes or no to a stretch by how many cliffs lie below it: there, at a riser's foot, nothing but burrows)
+      // (a site that reaches into such a stretch counts: the cliff at the stretch's foot is in the sites below it)
+      const tun = T.W && T.W.tunnelOnly, tunnel = tun === true || !!(tun && T.tierOf && [0, 1, 2, 3, 4, 5, 6, 7, 8].some((q) => tun[T.tierOf(T.heightG(cx + ((q % 3) - 1) * SITE * 0.5, cz + (Math.floor(q / 3) - 1) * SITE * 0.5)[4])]));
+      if (!tunnel && T.fieldAt && T.fieldAt(cx, cz, T.heightG(cx, cz)[4])) return no('field');
       // (a site the way up passes through always tries for one)
       const on = this.routeIn(si, sj);
       if (!on && !r.chance(this.offRoute(cx, cz) < 36 ? 0.9 : 0.6)) return no('chance');
@@ -298,19 +304,24 @@
       // it will not fit anywhere on the site, something on the open ground instead
       const tried = new Set(), r2 = new PA.RNG(PA.hashInt(seed, 0xc0e1)), pick = (foot, again) => {
         const [fell, plain] = foot ? [FELL_FOOT, FOOT] : [FELL_OPEN, OPEN];
-        const all = Object.entries(fell[own] || plain[place] || plain.cistern), left = all.filter(([k]) => !tried.has(k));
+        const all = foot && tunnel ? [['burrow', 1]] : Object.entries(fell[own] || plain[place] || plain.cistern), left = all.filter(([k]) => !tried.has(k));
         const k = (again ? r2 : r).weighted(left.length ? left : all);
         tried.add(k);
         return k;
       };
-      let foot = T.heightG(cx, cz)[5] > 4.5 && r.chance(0.5), kind = pick(foot);
+      // (W.courseFootOff: one yes or no to a stretch: there no course is laid at a riser's foot, so its risers are got up by the hands or not at all)
+      const cfo = T.W && T.W.courseFootOff, noFoot = !!(cfo && T.tierOf && cfo[T.tierOf(T.heightG(cx, cz)[4])]);
+      let foot = T.heightG(cx, cz)[5] > 4.5 && (r.chance(0.5) || tunnel) && !noFoot, kind = pick(foot);
       const memo = this.lie || (this.lie = new Map()), feet = foot ? this.risersIn(si, sj) : [];
       if (foot && !feet.length) { foot = false; kind = pick(false); }
       // (first where the way the marks set out passes, then anywhere on the site)
       if (on) feet.sort((p, q) => Math.hypot(p.x - on[0], p.z - on[1]) - Math.hypot(q.x - on[0], q.z - on[1]));
       // (a few tries at a riser, then the full count on the open ground, where a kind that will not lie here after a
       // few tries gives way to another)
-      const NF = foot ? (on ? 8 : 5) : 0, N = NF + (on ? 24 : 10), turn = on ? 8 : 5;
+      // (W.tunnelRun.turn: a burrow with a run-out is long, and is often refused for crowding its neighbours or its site:
+      // there more tries at the riser, the two forms by turns, and the plain burrow only after twelve of them)
+      const TT = !!(tunnel && T.W.tunnelRun && T.W.tunnelRun.turn);
+      const NF = foot ? (TT ? 14 : on ? 8 : 5) : 0, N = NF + (on ? 24 : 10), turn = on ? 8 : 5;
       let tq = Date.now();
       for (let tries = 0; tries < N; tries++) {
         if (Date.now() - tq > 8) { yield; tq = Date.now(); }
@@ -330,6 +341,8 @@
         if (px < si * SITE - 6 || px > (si + 1) * SITE + 6 || pz < sj * SITE - 6 || pz > (sj + 1) * SITE + 6) { no('off'); continue; }
         const D = new Draft(T, PA.hashInt(seed, 0xc0df + tries), px, pz), L = new Lay(T, D, px, pz, up.a, memo);
         D.kind = kind;
+        // (every other try the plain form of a kind that has a longer one: so that where the longer will not lie, the plain one does)
+        L.plain = TT ? tries >= 12 && !T.W.tunnelRun.only : tries % 2 === 1; L.turnFirst = TT && tries % 2 === 1;
         const info = this['c_' + kind](L, D.r);
         if (!info) continue;
         const R = D.finish();
@@ -410,10 +423,10 @@
       // along, the far side and the top weathered, each end sinking into the ground
       const R = L.rough();
       for (const tw of walls) {
-        const inner = tw - side * 0.25, thick = L.wob(0, 0.75, 1.5), tp = L.wob(-0.25, 1, 2), e = snap(R.range(1.5, 3));
-        L.each(-4, w + 3, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + snap(thick(m))), floor - 1, qz(rim + 2.5 + tp(m))));
-        L.each(-4 - e, -4, (a, b, m) => L.rock(a, b, inner, tw + side * 0.25, floor - 1, qz(rim + 0.5 + (2 * (m + 4 + e)) / e)));
-        L.each(w + 3, w + 3 + e, (a, b, m) => L.rock(a, b, inner, tw + side * 0.25, floor - 1, qz(rim + 2.5 - (2 * (m - w - 3)) / e)));
+        const inner = tw - side * 0.25, thick = L.wob(0, 0.75, 1.5), tp = L.wob(-0.25, 1, 2), e = snap(R.range(1.5, 3)), BT = this.T.W && this.T.W.bluntTops ? 0.5 : 0; // (bluntTops: a wall's top a metre across)
+        L.each(-4, w + 3, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + BT + snap(thick(m))), floor - 1, qz(rim + 2.5 + tp(m))));
+        L.each(-4 - e, -4, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + BT), floor - 1, qz(rim + 0.5 + (2 * (m + 4 + e)) / e)));
+        L.each(w + 3, w + 3 + e, (a, b, m) => L.rock(a, b, inner, tw + side * (0.25 + BT), floor - 1, qz(rim + 2.5 - (2 * (m - w - 3)) / e)));
       }
       L.hint(-5, walls[0] - side * 1.3, rim, 'wallrun');
       return { ox: L.x, oz: L.z, s0: 0, w, rim, floor, half, ext, side, walls, top: rim + 2.5, back, fwd };
@@ -507,7 +520,7 @@
       // weathered
       for (const q of walls) {
         const inner = q.out > 0 ? q.t0 : q.t0 + 0.5, thick = L.wob(0, 0.75, 1.5), tp = L.wob(0, 0.75, 2);
-        L.each(q.s0, q.s1, (a, b, m) => L.rock(a, b, inner, inner + q.out * (0.5 + snap(thick(m))), floorAt(q.s0) - 1, qz(q.h + tp(m))));
+        L.each(q.s0, q.s1, (a, b, m) => L.rock(a, b, inner, inner + q.out * (0.5 + (this.T.W && this.T.W.bluntTops ? 0.5 : 0) + snap(thick(m))), floorAt(q.s0) - 1, qz(q.h + tp(m))));
       }
       L.hint(-1.5, (first.t0 + first.t1) / 2, P0, 'leap');
       const [ox, oz] = L.at(0, 0);
@@ -523,7 +536,7 @@
       let end = 2;
       for (let i = 0; i < n; i++) {
         const wall = i % 3 !== 2;
-        const it = wall ? { wall, s: end, d: r.chance(0.5) ? 0.5 : 1, dh: qz(r.range(0.8, 1.1)) } : { wall, s: end, d: snap(r.range(1.5, 3)), lift: r.range(1.2, 1.4) };
+        const it = wall ? { wall, s: end, d: r.chance(0.5) ? (this.T.W && this.T.W.bluntTops ? 1 : 0.5) : 1, dh: qz(r.range(0.8, 1.1)) } : { wall, s: end, d: snap(r.range(1.5, 3)), lift: r.range(1.2, 1.4) };
         row.push(it);
         end += it.d + snap(r.range(3.5, 4.5));
       }
@@ -614,7 +627,10 @@
     // The riser a course is laid against, across [-half, half]: the plane of its face (s, from the course's origin;
     // where it stands furthest back, so that what stands out further is cut back to it), the bench at its foot and its
     // top; null if it is no plain riser there.
-    faceOf(L, half) {
+    faceOf(L, half, tall) {
+      // (none in a stretch whose cliffs are to be climbed by the hands: W.crag.bare)
+      const W = this.T.W;
+      if (W && W.crag && W.crag.bare && W.crag.bare[this.T.tierOf(this.T.bandAt(L.x, L.z))]) return no('face:bare');
       let back = -1e9, front = 1e9;
       const foot = [];
       for (let t = -half; t <= half; t += XZ) {
@@ -634,7 +650,7 @@
       }
       hb = qu(hb);
       const wt = qz(top);
-      if (wt - hb < 4.5 || wt - hb > 8) return no('face:height'); if (hb - hlo > 2) return no('face:foot'); if (tmax - top > 3) return no('face:top');
+      if (wt - hb < 4.5 || wt - hb > (tall || 8)) return no('face:height'); if (hb - hlo > 2) return no('face:foot'); if (tmax - top > 3) return no('face:top');
       return { sF, hb, wt };
     },
 
@@ -746,6 +762,119 @@
       L.level(s + XZ, s + 1.5, -1, 1, y);
       L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
       return { ox: L.x, oz: L.z, sF, hb, wt, crawl, out: s + XZ };
+    },
+
+    // A burrow (W.tunnelOnly): a way up through the riser that is crawled and climbed by turns. A low cave in its foot,
+    // a crawl in; a pot where a body can stand, with a ledge a catch above; on the ledge the passage goes on, low
+    // again, to the next pot; and so up, each crawl roofed by the hill, until the last pot opens to the sky and its
+    // ledge is the bench above.
+    c_burrow(L, r) {
+      const F = this.faceOf(L, 2.5, 13);
+      if (!F) return null;
+      // (it goes up in switchbacks inside one block of the hill: a crawl in to a pot at the back, a ledge a catch up,
+      // a crawl back over the first to a pot at the front, and so on; the last pot is open to the sky)
+      const { sF, hb, wt } = F, k = Math.max(2, Math.ceil((wt - hb) / 2.4)), rise = (wt - hb) / k, c = snap(r.range(2.5, 3.5));
+      // (a ledge is caught from a stand in a pot: 2.65 m at the most, when the levels have been laid to the quarter metre)
+      if (rise > 2.4 || rise < 1.5) return no('burrow:rise');
+      if (L.span(sF - 4, sF, -2.5, 2.5)[0] < hb - 2.5) return no('burrow:bench');
+      const b0 = sF + 0.5, b1 = sF + 2, a0 = b1 + c, a1 = a0 + 1.5;
+      if (L.span(sF + 0.5, a1 + 1, -1.5, 1.5)[1] > wt + 4) return no('burrow:deep');
+      L.box(sF, a1 + 0.5, -2, 2, hb - 1, wt, ROCK);
+      L.level(sF - 4, sF, -2.5, 2.5, hb);
+      const open = Math.max(L.span(sF, a1 + 0.5, -1.5, 1.5)[1], wt) + 1.5;
+      // (the last pot is always the one at the back: where the levels are even in number, the first is the one at the front, just inside the mouth)
+      const rough = L.rough(), mouth = Math.floor(rough.f() * 3), ys = [];
+      for (let n = 0; n < k; n++) ys.push(qz(hb + n * rise));
+      // (W.tunnelChimney: so often, where there are three levels or more, one is left out and the pot below it is a
+      // chimney: a shaft a metre wide and two levels high, climbed by the hands between its walls)
+      const chim = this.T.W && this.T.W.tunnelChimney && k >= 3 && rough.f() < this.T.W.tunnelChimney ? 1 + Math.floor(rough.f() * (k - 1)) : -1;
+      if (chim > 0) ys.splice(chim, 1);
+      const M = ys.length, flip = M % 2 === 0;
+      // (W.tunnelRun: the last level does not end in a pot: it walks up out of the rock by a few steps onto the bench
+      // between two fins of rock a body's width apart, runs six metres to a pit seven long, and beyond the pit the
+      // floor stands 2.5 m higher: crawl, run on along the wall, catch the lip. Only where the bench above is deep and
+      // level enough for it; where it is not, the burrow is the plain one.)
+      const TR = (this.T.W && this.T.W.tunnelRun) || {}, stairs = Math.ceil((wt - ys[M - 1]) / 0.5) * 0.5, st0 = a0 + 1.5, r0 = st0 + stairs, q0 = r0 + (TR.run || 6), q1 = q0 + (TR.pit || 7), e1 = q1 + (TR.land || 3);
+      const straight0 = !!(this.T.W && this.T.W.tunnelRun) && !L.plain && Math.abs(L.span(a0, e1 + 1, -2, 2)[1] - wt) < 3.5 && L.span(a0, e1 + 1, -2, 2)[0] > wt - 2 && !L.sheer(a0, e1 + 1, -2, 2);
+      // (W.tunnelRun.turn: where the bench is too shallow for that, the run-out turns at the head of the steps and runs
+      // along the bench, the riser's own way: to the side that keeps nearer the middle of its site, if the ground there
+      // is level enough, or else to the other)
+      const u0 = 0.75 + (TR.run || 6), u1 = u0 + (TR.pit || 7), uE = u1 + (TR.land || 3), tt = (d, a, b) => (d > 0 ? [a, b] : [-b, -a]);
+      let turn = 0;
+      if (TR.turn && !L.plain) {
+        const mid = (v) => (Math.floor(v / SITE) + 0.5) * SITE, far = (d) => { const [x, z] = L.at(a0 - 0.75, d * uE * 0.6), [ox, oz] = L.at(sF, 0); return Math.hypot(x - mid(ox), z - mid(oz)); };
+        const ds = far(1) < far(-1) ? [1, -1] : [-1, 1];
+        for (const d of L.turnFirst ? ds.reverse() : ds) {
+          const [t0, t1] = tt(d, -2, uE + 1), [lo, hi] = L.span(a0 - 2.5, a1 + 1, t0, t1);
+          if (hi - wt < 3.5 && lo > wt - 2 && !L.sheer(a0 - 2.5, a1 + 1, t0, t1)) { turn = d; break; }
+        }
+      }
+      const straight = straight0 && !TR.turn, runout = straight || !!turn;
+      // (W.tunnelRun.only: no plain burrow: where no run-out lies, none is laid, so every burrow of the stretch has one)
+      if (TR.only && !runout) return no('burrow:norun');
+      for (let n = 0; n < M; n++) {
+        const y = ys[n], yn = n === M - 1 ? wt : ys[n + 1], far = (n % 2 === 0) !== flip, last = n === M - 1, tall = yn - y > 3;
+        // the crawl at this level (the first from the face itself, its mouth worn a little wider and taller)
+        const c0 = n ? b1 : sF, c1 = n || far ? a0 : b0;
+        L.box(c0, c1, -0.5, 0.5, y, y + 1.25, AIR);
+        // (worn unevenly: here a little higher, there an alcove low on one side or the other; never high enough to stand in)
+        for (let q = c0; q < c1 - 1e-6; q += 0.5) {
+          const w = rough.f();
+          if (w < 0.3 && yn - y > 2.1) L.box(q, q + 0.5, -0.5, 0.5, y + 1.25, y + 1.5, AIR);
+          else if (w < 0.55) L.box(q, q + 0.5, -1, -0.5, y, y + 0.5 + 0.25 * Math.floor(rough.f() * 3), AIR);
+          else if (w < 0.8) L.box(q, q + 0.5, 0.5, 1, y, y + 0.5 + 0.25 * Math.floor(rough.f() * 3), AIR);
+        }
+        if (last && straight) break;
+        // the pot at its end: room to stand, the ledge of the next crawl a catch up
+        const p0 = far ? a0 : b0, p1 = far ? a1 : b1;
+        L.box(p0, p1, -1, 1, y - 0.5, y, ROCK);
+        if (tall) { L.box(p0, p1, -1, 1, y, y + 2, AIR); L.box(p0, p1, -0.5, 0.5, y + 2, last ? open : yn + 1.5, AIR); }
+        else L.box(p0, p1, -1, 1, y, last ? open : yn + 1.5, AIR);
+        // (not square: one back corner left as rock, and the side away from it hollowed further, lower down)
+        const side = rough.f() < 0.5 ? 1 : -1, back = far ? p1 - 0.5 : p0;
+        L.box(back, back + 0.5, side > 0 ? 0.5 : -1, side > 0 ? 1 : -0.5, y, tall ? y + 2 : last ? open : yn + 1.5, ROCK);
+        L.box(p0, p1, side > 0 ? -1.5 : 1, side > 0 ? -1 : 1.5, y, y + 1 + 0.25 * Math.floor(rough.f() * 4), AIR);
+        // (the last ledge is the bench above, laid level where the next crawl would have been)
+        if (last) L.cut(b1, a1 + 1, -1, 1, wt);
+      }
+      if (turn) {
+        // (turned: out of the last pot onto its ledge, and from the ledge at once along the bench between two fins: the
+        // pot and the ledge walled round, so the way on is the lane: a few metres to run, the pit, the lip beyond)
+        const T2 = (a, b) => tt(turn, a, b), s0 = a0 - 1.5, s1 = a0;
+        L.level(s0, s1, ...T2(1, u1), wt);
+        L.rock(s0 - 1, s0, ...T2(-1.75, uE), wt - 1, wt + 4.5); L.rock(s1, s1 + 1, ...T2(1, uE), wt - 1, wt + 4.5);
+        L.rock(a0, a1 + 1, ...T2(1, 1.75), wt - 1, wt + 4.5); L.rock(a1, a1 + 1, -1.75, 1.75, wt - 1, wt + 4.5); L.rock(s0, a1, ...T2(-1.75, -1), wt - 1, wt + 4.5);
+        L.box(s0, s1, ...T2(-1, uE), wt, wt + 6, AIR); L.box(a0, a1, -1, 1, wt, wt + 6, AIR);
+        L.box(s0, s1, ...T2(u0, u1), wt - 5.5, wt - 4.5, ROCK); L.box(s0, s1, ...T2(u0, u1), wt - 4.5, wt, AIR);
+        L.box(s0, s1, ...T2(u0, u0 + 2), wt - 4.5, wt - 2.5, ROCK);
+        L.box(s0, s1, ...T2(u1, uE), wt - 1, wt + 2.5, ROCK);
+        L.hint(a0 - 0.75, turn * 1.5, wt, 'wallrun', 3);
+      }
+      if (straight) {
+        const yl = ys[M - 1];
+        // room to stand up again, then steps up out of the rock
+        L.box(a0, st0, -0.75, 0.75, yl - 1, yl, ROCK); L.box(a0, st0, -0.75, 0.75, yl, yl + 2.75, AIR);
+        for (let j = 0, q = st0; q < r0 - 1e-6; j++, q += 0.5) { const y = Math.min(wt, yl + 0.5 * (j + 1)); L.box(q, q + 0.5, -0.75, 0.75, yl - 1, y, ROCK); L.box(q, q + 0.5, -0.75, 0.75, y, Math.max(y + 2.75, L.span(q, q + 0.5, -1, 1)[1] + 1), AIR); }
+        // the bench levelled for the run, the two fins, the pit between them with a step out at its near end, the lip beyond
+        {
+        L.level(r0, q1, -2, 2, wt);
+        // (with W.tunnelRun.turn the fins begin at the head of the steps, so there is no stepping out beside them)
+        const f0 = TR.turn ? r0 : r0 + 1;
+        L.rock(f0, e1, -1.75, -0.75, wt - 1, wt + 4.5); L.rock(f0, e1, 0.75, 1.75, wt - 1, wt + 4.5);
+        L.box(r0, e1, -0.75, 0.75, wt, wt + 6, AIR);
+        L.box(q0, q1, -0.75, 0.75, wt - 5.5, wt - 4.5, ROCK); L.box(q0, q1, -0.75, 0.75, wt - 4.5, wt, AIR);
+        L.box(q0, q0 + 2, -0.75, 0.75, wt - 4.5, wt - 2.5, ROCK);
+        L.box(q1, e1, -0.75, 0.75, wt - 1, wt + 2.5, ROCK);
+        L.hint(r0 + 2, 0, wt, 'wallrun', 3);
+        }
+      }
+      // the mouth, one of three: a low arch worn wide at the floor; a hole beside one great boulder that lies against the face; a
+      // gap between two boulders of unlike size
+      if (mouth === 0) { L.box(sF, sF + 0.5, -1.5, 1.5, hb, hb + 0.5, AIR); L.box(sF, sF + 0.5, -1, 1, hb + 0.5, hb + 1, AIR); L.box(sF, sF + 1, -0.5, 0.5, hb + 1.25, hb + 1.5, AIR); }
+      else if (mouth === 1) { L.rock(sF - 2, sF, 0.5, 2.5, hb, hb + 2.5); L.rock(sF - 2.5, sF - 2, 1, 2, hb, hb + 1.5); L.rock(sF - 1, sF, -1.5, -0.5, hb, hb + 0.75); }
+      else { L.rock(sF - 1.5, sF, -2.5, -0.5, hb, hb + 2.25); L.rock(sF - 2, sF - 1.5, -2, -1, hb, hb + 1.25); L.rock(sF - 1, sF, 0.5, 2, hb, hb + 1.5); L.rock(sF - 1, sF - 0.5, 2, 2.5, hb, hb + 0.75); }
+      L.hint(sF - 2.5, 0, hb, 'crouch', 2.5);
+      return { ox: L.x, oz: L.z, sF, hb, wt, k: M, rise, ys, chimney: chim > 0, runout, straight, turn, u0, u1, uE, r0, q0, q1, e1, flip, mouth, b0, b1, a0, a1, out: straight ? e1 : a1 + 1 };
     },
   });
 

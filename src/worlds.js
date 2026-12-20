@@ -24,9 +24,68 @@
     ids() { return list.map((w) => w.id); },
     make(id, seed, era, opts) { return (by.get(id) || by.get(Worlds.default)).make(seed, era, opts); },
   };
+  // The Fells: the machinery's own defaults (TerrainC.prototype.W), and over them what the owner has asked of the Fells
+  // since (FELLS). Every draft starts from the defaults, not from this. (A change to FELLS changes the Fells and nothing
+  // else: bump FELLS_GEN with it, so that a run kept from before is not taken up on ground that has moved.)
+  const FELLS = {
+    // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
+    // both more obvious: set here, by whoever does that work)
+    fissRough: true, // (the lead, 20 Dec: the pits and fissures looked dug; nothing should look built that is not meant to)
+    bluntFins: true, bluntTeeth: true, bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
+    // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
+    // (cracks 2 m apart and rests 2.6 m wide: with 2.6 and 1.8, seeds 1013, 1 and 2 had no way up some cliffs, the
+    // first off the shore among them, but by a throw from hold to hold; now none of 1013, 7, 1, 2, 3 needs one)
+    crag: { rest: [2.4, 9], top: 0.8, pair: 1.25, wide: 2.6, gap: 0.35, lines: 2.0, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25], bare: [true, false, false, true, false] },
+    // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
+    // dark blank dyke, the far landing a tongue of it, a pale vein at its foot. The two-wall crossings come after, their
+    // fins of the same dark blank rock. (No cairn on a shelf; a dyke's tail short of the next shelf.)
+    dykeFirst: 3, dykeRock: 'galleries', dykeTaper: 3.5, dykeTongue: 1.5, dykeBlank: true, dykeVein: 'glass', dykeLand: 2, dykeFins: true,
+    gap: 8.25, tbTail: 4, tbCairnsOff: true,
+    // The owner's rule: each zone has one move without which there is no way on. The Rift's is the one-wall run, so the Rift is
+    // a broad terrace (the mountain's profile eased between a third and just over half its height) whose fissures the way
+    // meets five or six of; the first three are crossed by one wall and the rest by two; no fissure pinches to a jump; and
+    // the far wall of every one is blank, so a body that drops in climbs out only by the near wall and tries again.
+    profile: (b) => (b < 0.27 ? (0.33 * b) / 0.27 : b < 0.62 ? 0.33 + (0.22 * (b - 0.27)) / 0.35 : 0.55 + (0.45 * (b - 0.62)) / 0.38),
+    dykeFarBlank: true, dykeNoNarrows: true, dykeStep: true,
+    // (the owner: whichever way a body goes, each zone's move is met: the columns and the fissures lie the whole way round
+    // their tiers, on the far side too, where the rock is the Tors' and the Clints')
+    allRound: true,
+    // (a one-wall crossing may be laid where a fissure runs on the slant; a rib between fissures as long as a shelf)
+    dykeWideMax: 15, dykePer: 19,
+    // (and the terrace's ground calm, the beds nearly level, so the fissures run in plain lines and keep their width)
+    dykeCalm: [0.3, 0.35, 0.53, 0.58], dip: 0.2,
+    // The Slabs, above the Rift, bring two moves together: their fissures are crossed by a one-wall run that ends in a catch,
+    // the landing two metres over the shelf.
+    fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 3, 0], crossTries: 12, colGap: [1.5, 2.1], colDeep: 4.75, colBlankUp: true,
+    // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
+    // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
+    // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
+    tunnelOnly: [false, false, false, false, true], tunnelRun: { run: 2.5, pit: 6, land: 2, turn: true, only: true },
+    breaks: { every: 4e5, wide: 0, top: 30, v: () => 1e5, tiers: [false, false, false, false, true], cliffs: [false, false, false, true, false] },
+    // The Skerries, the shore: no stair, adit or blocks laid at the foot of a riser there (and no climbing tree: crag.bare
+    // above), so its risers and the first cliff are got up by the hands.
+    courseFootOff: [true, false, false, false, false],
+    // The look from the start: no course is laid on the shore (courseTierOff); the hurdles beside the start stood there as
+    // a squared frame. (The even steps of the hill behind come of the profile above: below the Rift it is a straight line, a
+    // third of the height in the first quarter of the way in, so the shore is one steep bench of soil. Bending that line
+    // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
+    // seeds of five in the Rift and the Slabs, so it is left as it was.)
+    courseTierOff: [true, false, false, false, false],
+  };
+  const FELLS_GEN = 'fells-21';
+  class TerrainFells extends PA.TerrainC {}
+  TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
+  TerrainFells.GEN_VERSION = FELLS_GEN;
+  PA.TerrainFells = TerrainFells;
   Worlds.add({
-    id: 'fells', name: 'The Fells', status: 'finished', bake: [1013, 30], gen: PA.TerrainC.GEN_VERSION, make: (seed, era, opts) => new PA.TerrainC(seed, era, opts),
+    id: 'fells', name: 'The Fells', status: 'finished', bake: [1013, 30], gen: FELLS_GEN, make: (seed, era, opts) => new TerrainFells(seed, era, opts),
     blurb: 'Wild country laid out for parkour: seven kinds of rock, a cliff between each, a tree on the summit.',
+  });
+  // (the Fells as they were before the owner asked for them to change: the machinery's defaults alone. Kept to look
+  // back at, and because the fingerprints that guard the machinery every world is grown by are taken of it)
+  Worlds.add({
+    id: 'fells_before', name: 'The Fells, as they were', status: 'retired', gen: PA.TerrainC.GEN_VERSION, make: (seed, era, opts) => new PA.TerrainC(seed, era, opts),
+    blurb: 'The Fells before their wall-runs were taught one wall first: kept to look back at.',
   });
   Worlds.add({
     id: 'haar', name: 'The Haar', status: 'retired', gen: PA.TerrainD.GEN_VERSION, eras: true, plans: true, tower: true, make: (seed, era, opts) => new PA.TerrainD(seed, era, opts),

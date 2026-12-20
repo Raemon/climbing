@@ -95,6 +95,8 @@
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z)) return 0;
+      // (a crag has no pockets: its whole-hand holds are its bedding planes, the seams)
+      if (this.T.cragOn && this.T.cragOn()) return 0;
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
       const sc = x * -nz + z * nx;
       const is = Math.floor(sc / sx), iy = Math.floor(y / sy);
@@ -108,6 +110,7 @@
     // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
     seam(x, y, z) {
       if (this.T.blank && this.T.blank(x, z)) return 0;
+      if (this.T.cragOn && this.T.cragOn()) return this.T.cragRest(x, y, z) ? 1 : 0;
       if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
       const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
       return u - Math.floor(u) < 0.09 ? 1 : 0;
@@ -118,13 +121,19 @@
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
     inset(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z)) return null;
-      const sp = this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : 0.5;
+      // (on a crag: only along its cracks, and no deeper than the height allows: cg[0] and cg[1] are the shares of
+      // fingertip and of half-pad edges)
+      const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
+      if (cg === null) return null;
+      // (and there fewer, further apart up the crack, so they do not stand in rows)
+      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg ? 0.75 : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
-      if ((h & 255) > 215) return null;
+      if ((h & 255) > (cg ? 175 : 215)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
+      if (cg) return { dd: q < 256 * cg[0] ? 0.028 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.15, w: ((h >>> 3) & 3) === 0 ? 0.075 : 0.16 + 0.26 * (((h >>> 12) & 15) / 15), off: sc - ps };
       return { dd: q < 100 ? 0.028 : q < 190 ? 0.065 : 0.15, w: ((h >>> 3) & 3) === 0 ? 0.075 : 0.16 + 0.26 * (((h >>> 12) & 15) / 15), off: sc - ps };
     }
     // nubs: knobs and flakes that stand out of the face, on a lattice of their own. Each juts out as far as a
@@ -134,16 +143,18 @@
     // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z)) return null;
-      const sp = this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : 1.2;
+      const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
+      if (cg === null) return null;
+      const sp = !cg && this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
-      if ((h & 255) > 90) return null;
+      if ((h & 255) > (cg && this.T._cn ? 215 : 90)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255, g = PA.hashInt(h, 0x6c8e9cf5), top = 0.6 + 0.25 * (((g >>> 20) & 7) / 7);
       if ((g & 7) === 0) return { dd: q < 128 ? 0.03 : 0.05, w: 0.3 + 0.14 * (((g >>> 12) & 15) / 15), h: 0.045 + 0.02 * (((g >>> 6) & 3) / 3), top, off: sc - ps };
       return {
-        dd: q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((g >>> 12) & 15) / 15),
+        dd: cg ? (q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11) : q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((g >>> 12) & 15) / 15),
         h: 0.07 + 0.07 * (((g >>> 6) & 3) / 3), top, off: sc - ps,
       };
     }
@@ -697,6 +708,8 @@
       // the shape of the cliffs (SHAPES): lean, roughness, blocks, flutes, and how uneven the ground is
       const SL = new Float32Array(GG), SR = new Float32Array(GG), SJ = new Float32Array(GG), SF = new Float32Array(GG), SB = new Float32Array(GG);
       const HC = new Float32Array(GG); // the height with no crevasse cut in it
+      let KEEP = null; // (bluntTops: the columns of a crossing's ground, left as laid)
+      const BL = this.W && this.W.bluntTops ? new Float32Array(GG).fill(NaN) : null; // (bluntTops: what a pointed top is taken down to)
       const LD = new Uint8Array(GG); // where the top of the rock was laid exactly (1), or narrow tops kept (2)
       const BR = new Float32Array(GG); // how much of the top is bare rock, by what is laid there
       // which of the world's stretches each column is painted as, one more than its place in the palette (0: by its height)
@@ -721,6 +734,46 @@
           const f = UU[g] - Math.floor(UU[g]);
           HC[g] = H0[g] - DR[g] * f;
           H[g] = HC[g] - (Math.abs(f - 0.5) < CW[g] * GU[g] ? CV[g] : 0);
+        }
+      }
+      // (bluntTops: no pointed tops. A column of ground standing a metre or more over the columns on both sides of it,
+      // along x or along z, with nothing standing over it beside it, is under a metre across: it is taken down to the
+      // higher of those two. The thin shelf against a wall is left: the wall stands over it.)
+      if (this.W && this.W.bluntTops) {
+        const q = (v) => Math.floor(v / YL + 1e-6) * YL;
+        // (all of a crossing's ground is left as it was laid, and two metres round it: its fins, shelf, lips and landing)
+        const keep = (KEEP = new Uint8Array(GG));
+        const TEETH = this.W.bluntTeeth;
+        for (const C of this.crossingsIn ? this.crossingsIn(gx0 - 3, gz0 - 3, gx0 + GN * XZ + 3, gz0 + GN * XZ + 3) : []) {
+          const b = C.box, i0 = Math.max(0, Math.floor((b.x0 - 2 - gx0) / XZ)), i1 = Math.min(GN - 1, Math.ceil((b.x1 + 2 - gx0) / XZ)), j0 = Math.max(0, Math.floor((b.z0 - 2 - gz0) / XZ)), j1 = Math.min(GN - 1, Math.ceil((b.z1 + 2 - gz0) / XZ));
+          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) keep[j * GN + i] = 1;
+        }
+        for (let pass = 0; pass < 3; pass++) {
+          let cut = 0;
+          for (let j = 1 + pass; j < GN - 1 - pass; j++) for (let i = 1 + pass; i < GN - 1 - pass; i++) {
+            if (keep[j * GN + i] && !TEETH) continue;
+            const g = j * GN + i, y = q(H[g]), a = q(H[g - 1]), b = q(H[g + 1]), c = q(H[g - GN]), d = q(H[g + GN]);
+            if (a > y + YL || b > y + YL || c > y + YL || d > y + YL) continue;
+            const sx = a <= y - 1 && b <= y - 1, sz = c <= y - 1 && d <= y - 1;
+            if (!sx && !sz) continue;
+            // (bluntTeeth: on a crossing's ground two things are taken down. A tooth: one column standing out of a
+            // straight edge, the ground behind it whole on both sides (a fin's end looks the same but for that: the
+            // column behind it is the fin, a ridge itself). And anything that stands three metres or less over what is
+            // beside it: a tread, a rib; a fin or a dyke stands four.)
+            // (and with bluntFins, where no fin is one column across, everything: nothing there is left to spare)
+            if (keep[g] && !this.W.bluntFins) {
+              const low = y - (sx && sz ? Math.max(a, b, c, d) : sx ? Math.max(a, b) : Math.max(c, d)) <= 3;
+              if (!low) {
+                if (sx === sz) continue;
+                const n = sz ? (a >= y - YL && b <= y - 1 ? g - 1 : b >= y - YL && a <= y - 1 ? g + 1 : -1) : c >= y - YL && d <= y - 1 ? g - GN : d >= y - YL && c <= y - 1 ? g + GN : -1, st = sz ? GN : 1;
+                if (n < st || n >= GG - st || q(H[n - st]) < y - YL || q(H[n + st]) < y - YL) continue;
+              }
+            }
+            const to = sx && sz ? Math.max(a, b, c, d) : sx ? Math.max(a, b) : Math.max(c, d);
+            BL[g] = to; cut++;
+          }
+          if (!cut) break;
+          for (let g = 0; g < GG; g++) if (BL[g] === BL[g]) { H[g] = BL[g]; if (HC[g] > BL[g]) HC[g] = BL[g]; BL[g] = NaN; }
         }
       }
       const G = (ci, cj) => (cj + PAD) * GN + (ci + PAD);
@@ -922,6 +975,43 @@
         return v;
       };
       const solid = (ci, k, cj) => dv(ci, k, cj) > 0;
+      // (bluntTops, in the rock itself: the teeth the shaping of a face leaves on a cliff's lip or a terrace's top. A
+      // column whose highest rock stands a metre or more over the highest rock of the columns on both sides of it,
+      // along x or along z, with none of the four beside it standing over it, loses what stands over the higher of the
+      // two. Worked out from the rock as first shaped, one column out beyond the ring, so that two tiles say the same
+      // of the columns they share; nothing within a column of what was built, or of a crossing's ground, is touched.)
+      if (BL) {
+        const TW = TN + 4, TT = new Int32Array(TW * TW), nearR = new Uint8Array(TW * TW);
+        for (const R of this.ruinsIn(X0 - 4 * XZ, Z0 - 4 * XZ, X0 + TILE + 4 * XZ, Z0 + TILE + 4 * XZ)) {
+          if (!R.bb) continue;
+          const b = R.bb;
+          for (let cj = Math.max(-2, b.j0 - gj0 - 1); cj <= Math.min(TN + 1, b.j1 - gj0 + 1); cj++) for (let ci = Math.max(-2, b.i0 - gi0 - 1); ci <= Math.min(TN + 1, b.i1 - gi0 + 1); ci++) nearR[(cj + 2) * TW + ci + 2] = 1;
+        }
+        for (let cj = -2; cj <= TN + 1; cj++) for (let ci = -2; ci <= TN + 1; ci++) {
+          const g = G(ci, cj), k0 = Math.floor((lo[g] - 0.7) / YL) - 2;
+          let k = Math.ceil((hi[g] + 0.7) / YL) + 2;
+          while (k >= k0 && !(density(ci, k, cj) > 0)) k--;
+          TT[(cj + 2) * TW + ci + 2] = k;
+        }
+        const KM = Math.round(1 / YL);
+        for (let cj = -1; cj <= TN; cj++) for (let ci = -1; ci <= TN; ci++) {
+          const t = (cj + 2) * TW + ci + 2;
+          const kp = KEEP && KEEP[G(ci, cj)];
+          if (nearR[t] || nearR[t - 1] || nearR[t + 1] || nearR[t - TW] || nearR[t + TW] || (kp && !this.W.bluntTeeth)) continue;
+          const y = TT[t], a = TT[t - 1], b = TT[t + 1], c2 = TT[t - TW], d = TT[t + TW];
+          if (a > y || b > y || c2 > y || d > y) continue;
+          const sx = a <= y - KM && b <= y - KM, sz = c2 <= y - KM && d <= y - KM;
+          if (!sx && !sz) continue;
+          // (bluntTeeth, as above: on a crossing's ground a tooth on a straight edge, and whatever stands three metres or less)
+          if (kp && !this.W.bluntFins && y - (sx && sz ? Math.max(a, b, c2, d) : sx ? Math.max(a, b) : Math.max(c2, d)) > 3 * KM) {
+            if (sx === sz) continue;
+            const n = sz ? (a >= y - 1 && b <= y - KM ? t - 1 : b >= y - 1 && a <= y - KM ? t + 1 : -1) : c2 >= y - 1 && d <= y - KM ? t - TW : d >= y - 1 && c2 <= y - KM ? t + TW : -1, st = sz ? TW : 1;
+            if (n < st || n >= TW * TW - st || TT[n - st] < y - 1 || TT[n + st] < y - 1) continue;
+          }
+          const to = sx && sz ? Math.max(a, b, c2, d) : sx ? Math.max(a, b) : Math.max(c2, d), c = (cj + 1) * CN + (ci + 1);
+          for (let k = Math.max(kmin, to + 1); k <= Math.min(kmax, y); k++) D[c * NL + (k - kmin)] = -1;
+        }
+      }
       // which cells are cut stone (and which tone): 0 for the mountain's own rock
       const ruinV = (ci, k, cj) => (!anyRuin || k < kmin || k > kmax ? 0 : RO[((cj + 1) * CN + (ci + 1)) * NL + (k - kmin)]);
       const ruin = (ci, k, cj) => ruinV(ci, k, cj) >= 4;
