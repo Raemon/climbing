@@ -26,7 +26,7 @@
   const LEG = D.thigh + D.shin, FOLD = 0.24, KNEE = [0.8, 1.05, 1.3, 1.55, 1.8], ANKLE = { up: 0.5, dn: 0.82 };
   const FOOT = { front: 0.15, sole: 0.08, turn: 0.45 };
   // where else a smear is looked for, the nearest to the best place first: [toward the body's middle (-) or out, up]
-  const SMEAR = [[0, 0], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
+  const SMEAR = [[0, 0], [0, 0.06], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
 
   // how far above its place a foot's ankle is: on a smear the heel is low, and the ankle about level with the toes
   const ankleUp = (a) => (a.kind === 'smear' ? 0 : D.ankle);
@@ -234,7 +234,7 @@
         const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
         add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
         add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
-        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
+        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
       }
 
       // ---- scarf tails, streaming behind
@@ -258,7 +258,7 @@
       this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.turnC = { x: 0, v: 0 }; this.turnH = { x: 0, v: 0 }; this.headY = { x: 0, v: 0 }; this.headP = { x: 0, v: 0 }; this.headT = 0; this.drop = 0; this.twist = 0; this.lookTw = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
-      this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      this.feetOn = 0; this.nextS = 1; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
       this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
@@ -369,6 +369,8 @@
           const k = Math.max(lat, 0.55 * hi);
           turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
         }
+        // (a dropped knee turns its hip in over the foot)
+        for (const g of this.legs) turnT += g.s * 0.3 * g.dk;
         // (seen from outside: through the eye, the arms the view shows stay where they were)
         if (ng === 1 && !busy && !c.first) { turnT += gs * lerp(0.3, 0.16, smoothstep(0, 1, this.feetOn)); roll += gs * 0.06; }
       }
@@ -489,7 +491,7 @@
           K = this.ik(H, A, _b, g.knee);
         }
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
-        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); }
+        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
         aim(g.thigh, H, K); aim(g.shin, K, A);
         g.foot.position.copy(A);
         // the foot: toe where it points (its -z), sole as level as that allows
@@ -800,6 +802,12 @@
       // (and the holds it has them on: with neither foot on one yet, a foot may step higher or reach lower for one of
       // those, on its toes)
       W.sim = W.bare > 1 ? pl.footBoxes : null;
+      // the side the next move goes to: a hand on its way to a hold, or else the one hand that is free. (It changes only
+      // when a hand does one of those, so the feet do not shuffle while the body is still.) The foot on that side may
+      // step high, and turn its knee down and in under a hip turned over it; the other stays long and low
+      { let fr = 0, fs = 0; for (const h of pl.hands) { if (h.state === 'reach') this.nextS = h.side; else if (h.state === 'free') { fr++; fs = h.side; } }
+        if (!busy && fr === 1) this.nextS = fs; }
+      W.next = this.nextS;
       // (the sim has not looked for footing in its first moment on the wall)
       this.hangT = this.wasHang ? this.hangT + dt : 0;
       const none = pl.feet === 'none' && !pl.hangGrounded && this.hangT > 0.1, dur = clamp(0.27 - 0.07 * Math.hypot(vl, v.y), 0.15, 0.27);
@@ -840,7 +848,8 @@
         // With weight settled on a good edge, a marginally better place
         // beside it isn't a reason to shuffle while the player rests.
         if (g.at && (pl.moveUp || Math.hypot(gl, gy) > 0.025 || g.at.kind === 'smear')) u = Math.max(u, g.best.gain / 0.28);
-        if (u >= 1 && u > dueU) { due = g; dueU = u; }
+        // (of two as due, the foot on the side of the next move first: it is the one that may stand high)
+        if (u >= 1 && u + (g.s === W.next ? 1e-3 : 0) > dueU) { due = g; dueU = u; }
       }
       // (a foot that has lost its place does not wait for the other to come down: on a hard pull they both go)
       if (due && (!mover || (!due.at && !due.drop && mover.step < 0.65)) && (this.footCool <= 0 || dueU >= 2) && (!busy || dueU >= 1.6 || !due.at)) {
@@ -861,7 +870,8 @@
           on++;
           // toes to the rock and turned out, as the knee is; on a smear the heel is low and the sole on the face; on
           // the ground the heel comes up when the leg has no more length
-          const gr = a.kind === 'ground', turn = gr ? 0.25 : FOOT.turn, ct = Math.cos(turn), st = Math.sin(turn) * g.s;
+          // (on a dropped knee the foot is on its outside edge, the toe turned out further)
+          const gr = a.kind === 'ground', turn = gr ? 0.25 : FOOT.turn + 0.5 * g.dk, ct = Math.cos(turn), st = Math.sin(turn) * g.s;
           // (on an edge the heel sits a little below the toe, so the calf is not holding the body on its toes)
           let pitch = a.kind === 'smear' ? 0.5 : 0.12, quick = false;
           if (gr) { a.lift = clamp(Math.hypot(a.x - hx, a.y + D.ankle - hy, a.z - hz) - (LEG + 0.05), 0, 0.075); pitch = -a.lift / 0.11; } // (the hips drop to it first)
@@ -940,7 +950,10 @@
       // slant in from knees spread wider than the feet)
       const wide = (y) => s * 0.17 * smoothstep(0.55, 0.32, hyL - y);
       // (a foot above where it would best be is a leg with push left in it: it counts less than one below)
-      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI - wide(y)) + pen;
+      // (and with the other foot on an edge, only the foot on the side the next move goes to stands high: the other
+      // goes low, to a smear if it must, rather than the two folding up level into a frog)
+      const lowK = s !== W.next && o.at && o.at.kind !== 'smear' ? 0.8 : 0;
+      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI - wide(y)) + pen + lowK * smoothstep(0.5, 0.36, hyL - y);
       // (y: the ankle's height there)
       // (on a hold the sim stands the climber on, a foot steps up nearly to the hip, or reaches down on its toes)
       const fits = (px, y, pz, lat, sim) => {
@@ -1051,6 +1064,21 @@
       }
       g.kphi += clamp(pick - g.kphi, -3 * dt, 14 * dt);
       _b.copy(f).multiplyScalar(Math.cos(g.kphi)).addScaledVector(r, g.s * Math.sin(g.kphi));
+      // a drop-knee: a foot high on the side the next move goes to, the leg folded over it, turns its knee down and in
+      // toward the other leg (as far as the rock lets it), the hip turned in over it (update)
+      let dT = 0;
+      if (g.at && g.at.kind === 'edge' && g.step <= 0 && g.s === this.wf.next) {
+        const o = this.legs[g.s < 0 ? 1 : 0], fold = H.distanceTo(A);
+        dT = smoothstep(0.56, 0.44, fold) * (o.at && o.at.y >= g.at.y - 0.05 ? 0.4 : 1);
+      }
+      g.dk += clamp(dT - g.dk, -2.5 * dt, 2.5 * dt);
+      if (g.dk > 0.002) {
+        const P = (this._dkp || (this._dkp = new THREE.Vector3())).set(-r.x * g.s * 0.55 + f.x * 0.3, -0.78, -r.z * g.s * 0.55 + f.z * 0.3).normalize();
+        P.lerp(_b, 1 - g.dk);
+        const K = this.ik(H, A, P, g.knee);
+        if (PA.depthIn(this.near, K.x, K.y, K.z, 0.07) < 0.01) return K;
+        g.dk = Math.max(0, g.dk - 6 * dt);
+      }
       return this.ik(H, A, _b, g.knee);
     }
 
