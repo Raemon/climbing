@@ -23121,7 +23121,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // between shoulder and wrist. The forearm turns the hand over (palm up: supination; palm down: pronation) and the
   // wrist bends back, forward and to either side, each only so far (radians). A hand is never drawn outside these.
   const WRIST = { ext: 1.13, flex: 1.1, uln: 0.55, rad: 0.33, sup: 1.5, pro: 1.42, press: 1.3, lift: 1.25 };
-  const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2, HEAD_CLEAR = 0.3, ELBOW_UP = 20;
+  const REACH = (UPPER + FORE) * 0.997, FOLD = 0.2, HEAD_CLEAR = 0.3, ELBOW_UP = 20, EL_OUT = 8, EL_DOWN = 1.5;
   // An empty hand kept in sight (see inSight): its knuckles are brought PEEK of the way out from the middle of the
   // view to its edge, and kept there until they would pass PEEK_KEEP. It is looked for along the lines of sight
   // through SIGHT (+x: the hand's own side, +y: up; each inside PEEK, as the search needs): low and out on its own
@@ -23326,6 +23326,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         let k = 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
         // (an elbow does not ride up above the shoulder, out to the side, unless the hand goes up overhead)
         k += ELBOW_UP * Math.max(0, E.y - S.y + 0.04) * (1 - smoothstep(0.25, 0.6, W.y - S.y));
+        // (with the hand up, the elbow goes forward to the rock and down rather than out to the side and up, where the
+        // wrist does not pay for it: a climber's elbows are in, not winged)
+        if (over > 0) k += over * (EL_OUT * Math.max(0, s * ((E.x - S.x) * br.x + (E.z - S.z) * br.z) - 0.03) + EL_DOWN * Math.max(0, E.y - S.y + 0.02));
         // (an elbow set down on a top stays there)
         if (o.elbowAt) k += 400 * o.elbowK * E.distanceToSquared(o.elbowAt);
         if (bs.length) k += 60 * (depthIn(bs, E.x, E.y, E.z, 0.055) + depthIn(bs, (E.x + W.x) / 2, (E.y + W.y) / 2, (E.z + W.z) / 2, 0.045) + depthIn(bs, (E.x + S.x) / 2, (E.y + S.y) / 2, (E.z + S.z) / 2, 0.05));
@@ -24006,7 +24009,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   const LEG = D.thigh + D.shin, FOLD = 0.24, KNEE = [0.8, 1.05, 1.3, 1.55, 1.8], ANKLE = { up: 0.5, dn: 0.82 };
   const FOOT = { front: 0.15, sole: 0.08, turn: 0.45 };
   // where else a smear is looked for, the nearest to the best place first: [toward the body's middle (-) or out, up]
-  const SMEAR = [[0, 0], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
+  const SMEAR = [[0, 0], [0, 0.06], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
 
   // how far above its place a foot's ankle is: on a smear the heel is low, and the ankle about level with the toes
   const ankleUp = (a) => (a.kind === 'smear' ? 0 : D.ankle);
@@ -24214,7 +24217,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
         add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
         add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
-        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
+        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, flag: 0, flagT: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
       }
 
       // ---- scarf tails, streaming behind
@@ -24235,10 +24238,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.tipQ = new THREE.Quaternion(); this.tipP = V(); this.tipY = 0; this.scramble = 0;
       this.fwd = V(0, 0, -1); this.right = V(1, 0, 0); this._r = V(1, 0, 0); this.up = V(0, 1, 0); this.back = V(0, 0, 1);
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
-      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
+      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.turnC = { x: 0, v: 0 }; this.turnH = { x: 0, v: 0 }; this.headY = { x: 0, v: 0 }; this.headP = { x: 0, v: 0 }; this.headT = 0; this.drop = 0; this.twist = 0; this.lookTw = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
-      this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      this.feetOn = 0; this.nextS = 1; this.held = [false, false]; this.shiftS = 0; this.shiftT = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
       this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
@@ -24310,7 +24313,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const rise = clamp(v.y / 7, 0, 1), fall = smoothstep(-2, -11, v.y);
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
       if (hang) {
-        lean = (this.feetOn > 0.5 ? -0.16 : 0.0) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
+        // (standing on the feet the hips are in against the rock, the weight over the toes)
+        lean = -0.3 * smoothstep(0, 1, this.feetOn) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
         // a pull up: the hips sink back out from the wall as the body gathers, then drive in to it on the heave
@@ -24331,6 +24335,38 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           // (into a hill, the chest out over it; down one, sat back on the heels)
           + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
+      // On the wall the body turns to what the hands do. A hand reaching out to its own side, or up, brings that hip
+      // and that shoulder in to the rock, side-on, which is what lets an arm reach further; and the hips swing out the
+      // other way to balance. Hanging off one hand, the body turns open from it: the free side swings out from the
+      // rock and the hips come under the hand. The chest goes first and the hips after it, each a little past where
+      // it is going and back (this.turnC, this.turnH)
+      let turnT = 0;
+      if (hang) {
+        const tx = pl.hn.z, tz = -pl.hn.x;
+        let ng = 0, gs = 0, busy = false;
+        for (const h of pl.hands) {
+          if (h.state === 'grip') { ng++; gs += h.side; continue; }
+          if (h.state !== 'reach' || !h.hold) continue;
+          busy = true;
+          const o = h.hold, s = h.side, lat = smoothstep(0.12, 0.6, ((o.x - e.x) * tx + (o.z - e.z) * tz) * s), hi = smoothstep(0.2, 0.65, o.y - e.y);
+          const k = Math.max(lat, 0.55 * hi);
+          turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
+        }
+        // (a hand let go, the weight goes at once to the one that stays: the hips swing over toward it, and ease back
+        // over half a second; the sim gives nothing before the hand goes, so this is the move's first beat. Seen from
+        // outside: through the eye it would move the arms the view shows)
+        for (let i = 0; i < 2; i++) {
+          const h = pl.hands[i], o = pl.hands[1 - i], was = this.held[i];
+          this.held[i] = h.state === 'grip';
+          if (was && !this.held[i] && o.state === 'grip' && !c.first) { this.shiftS = o.side; this.shiftT = 0.5; }
+        }
+        if (this.shiftT > 0) { this.shiftT = Math.max(0, this.shiftT - dt); roll += this.shiftS * 0.2 * smoothstep(0, 0.35, this.shiftT); }
+        // (a dropped knee turns its hip in over the foot)
+        for (const g of this.legs) turnT += g.s * 0.3 * g.dk;
+        // (seen from outside: through the eye, the arms the view shows stay where they were)
+        if (ng === 1 && !busy && !c.first) { turnT += gs * lerp(0.3, 0.16, smoothstep(0, 1, this.feetOn)); roll += gs * 0.06; }
+      }
+      PA.spring(this.turnC, turnT, 8, 0.6, dt); PA.spring(this.turnH, turnT, 5.5, 0.65, dt);
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
       // The loaded shoulder stays down. The opposite hip opens out of
       // the way of the incoming knee. Drive this from the contact clock so
@@ -24340,10 +24376,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // Keep both shoulders square to a split lip until the low hand lets go.
       const turn = mt && mt.bank ? open * smoothstep(0.31, 0.56, over) : open;
       const L = this.lean.x + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x + (fast ? 0.39 : 0.19) * turn + bank;
-      this.hipTurn = (fast ? 0.5 : 0.27) * open;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
-      this.twist += (tw - this.twist) * (1 - Math.exp(-8 * dt));
+      this.lookTw += (tw - this.lookTw) * (1 - Math.exp(-8 * dt));
+      this.twist = clamp(this.lookTw + this.turnC.x, -0.95, 0.95);
 
       // looking down from inside the head, the body leans back out from under the eye, as you would to see your own
       // feet: the chest, belt and legs come into view below rather than the collar filling it
@@ -24404,10 +24441,26 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
 
       // ---- head: on the eye, turned to where it looks (as far as a neck turns)
-      const hy = by + clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
-      _eu.set(hp, hy, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      let hy = clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
+      const hy0 = by + hy, hp0 = hp;
+      // Seen from outside, on the wall, the eyes go to the hold the next move is for: the one a hand is reaching for,
+      // or else one a free hand has marked, or else where the view rests on the rock; and the head turns to them
+      // a moment before the body does anything about it (it leads, on a quick spring; the chest and hips follow on
+      // slower ones). Through the eye the head is the view, as it was.
+      const gz = this.gaze(c, pl, e, hang);
+      if (gz) { const dx = gz.x - e.x, dy = gz.y - e.y, dz = gz.z - e.z; hy = clamp(angDiff(by, Math.atan2(-dx, -dz)), -0.75, 0.75); hp = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.85, 0.8); }
+      // (and when they come back to the view, the head comes round with them over a moment rather than at once)
+      this.headT = gz ? 0.5 : Math.max(0, this.headT - dt);
+      if (!this.init || this.headT <= 0) { this.headY.x = hy; this.headY.v = 0; this.headP.x = hp; this.headP.v = 0; }
+      else { PA.spring(this.headY, hy, 13, 0.8, dt); PA.spring(this.headP, hp, 13, 0.8, dt); }
+      // (turned to where the view looks, the head sits on the eye; turned further, to what the eyes go to, it turns
+      // about the base of the skull, as a head does, not about its own eye)
+      _eu.set(hp0, hy0, 0, 'YXZ'); _q.setFromEuler(_eu);
+      _b.copy(e).add(_a.set(0, -0.05, 0.08).applyQuaternion(_q));
+      _eu.set(this.headP.x, by + this.headY.x, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      _a.set(0, 0.062, -0.002).applyQuaternion(this.head.quaternion);
+      this.head.position.copy(_b).add(_a).add(pull);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
-      this.head.position.copy(e).add(_a).add(pull);
       if (mt) this.head.position.y = N.y + D.neck + _a.y;
 
       // ---- legs
@@ -24430,7 +24483,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           K = this.ik(H, A, _b, g.knee);
         }
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
-        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); }
+        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
         aim(g.thigh, H, K); aim(g.shin, K, A);
         g.foot.position.copy(A);
         // the foot: toe where it points (its -z), sole as level as that allows
@@ -24445,6 +24498,21 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       if (this.deadK > 0) this.fallOver(pl, f, r);
       if (this.classic !== false) this.scarf(dt, c, pl, f, r, time);
       this.init = true;
+    }
+
+    // where the eyes go on the wall, seen from outside (null: where the view looks)
+    gaze(c, pl, e, hang) {
+      if (c.first || !hang) return null;
+      for (const h of pl.hands) if (h.state === 'reach' && h.hold) return h.hold;
+      let best = null;
+      for (const h of pl.hands) if (h.state === 'free' && h.pre && (!best || h.pre.y > best.y)) best = h.pre;
+      if (best) return best;
+      const a = c.aim || e, F = c.fwd;
+      if (!F) return null;
+      const t = pl.world.raycast(a.x, a.y, a.z, F.x * 5, F.y * 5, F.z * 5);
+      if (!(t <= 1)) return null;
+      const g = this._gz || (this._gz = new THREE.Vector3());
+      return g.set(a.x + F.x * 5 * t, a.y + F.y * 5 * t, a.z + F.z * 5 * t);
     }
 
     // how far the base of the neck must move from N for the arms to reach what their hands hold (hands.js says where
@@ -24662,21 +24730,23 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       for (const g of this.legs) {
         const lead = g.s === m.lead, from = g.stepFrom;
         const start = lead ? 0.02 : 0.32, end = lead ? (m.deep ? 0.7 : m.plant) : 1;
-        const lift = smoothstep(start, lead ? 0.4 : 0.75, u);
+        // (the trailing foot stays on the face under the lip, walking up it with the hips, the knee bent and the toe
+        // pressing, and goes up and over only once the lead foot has the weight: not out behind in the air)
+        const lift = smoothstep(lead ? start : 0.5, lead ? 0.4 : 0.82, u);
         const sweep = smoothstep(lead ? 0.2 : 0.58, end, u);
         const arc = lift * (1 - smoothstep(lead ? 0.45 : 0.76, end, u));
         const swing = Math.sin(Math.PI * smoothstep(start, end, u));
         // While pulling, brace a toe and extend the leg as the hips rise.
         const load = m.deep ? smoothstep(0, 0.17, m.t / m.dur) : 0;
         const braceY = Math.min(m.py - 0.24, P.y - 0.64 + (lead ? 0.17 : 0));
-        const y0 = lerp(from.y, braceY, load);
+        const y0 = lead ? lerp(from.y, braceY, load) : lerp(from.y, Math.min(m.py - 0.14, P.y - 0.62), Math.max(load, smoothstep(0, 0.5, u)));
         const lat = g.s * (0.13 + swing * (fast && lead ? 0.33 : 0.12));
         // Land under the hips, not at the eye's end point. Fold the
         // moving leg at the knee instead of sending a straight leg ahead.
         const depth = (m.px - m.ex) * m.nx + (m.pz - m.ez) * m.nz;
         const back = Math.min(depth - 0.11, (lead ? (fast ? 0.4 : 0.29) : 0.58) - (m.braked || 0));
         const ex = m.ex + tx * lat + m.nx * back, ez = m.ez + tz * lat + m.nz * back;
-        const near = lead ? 0.24 : 0.39;
+        const near = lead ? 0.24 : 0.16;
         const reach = Math.max(load, smoothstep(0, lead ? 0.35 : 0.56, u));
         const x = lerp(from.x, m.px + tx * lat + m.nx * near, reach);
         const z = lerp(from.z, m.pz + tz * lat + m.nz * near, reach);
@@ -24691,10 +24761,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         g.tgt.set(lerp(x, ex, sweep), y, lerp(z, ez, sweep));
         const forward = (P.x - g.tgt.x) * m.nx + (P.z - g.tgt.z) * m.nz;
         const limit = lead ? 0.22 + 0.23 * smoothstep(0.24, 0.56, u) : -0.24 + 0.38 * smoothstep(0.54, 0.94, u);
-        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u));
+        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u)) * (lead ? 1 : lift);
         g.tgt.x += m.nx * fold; g.tgt.z += m.nz * fold;
         if (lead) g.tgt.y = Math.min(g.tgt.y, P.y - 0.13 + 0.08 * swing);
-        else g.tgt.y += 0.18 * swing + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
+        else g.tgt.y += 0.18 * swing * lift + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
         const turn = g.s * (0.1 + swing * (fast ? 0.75 : 0.38));
         g.toeT.set(-m.nx + tx * turn, -0.32 * (1 - lift) + (lead ? 0.22 : -0.36) * arc, -m.nz + tz * turn);
       }
@@ -24726,6 +24796,12 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // (and the holds it has them on: with neither foot on one yet, a foot may step higher or reach lower for one of
       // those, on its toes)
       W.sim = W.bare > 1 ? pl.footBoxes : null;
+      // the side the next move goes to: a hand on its way to a hold, or else the one hand that is free. (It changes only
+      // when a hand does one of those, so the feet do not shuffle while the body is still.) The foot on that side may
+      // step high, and turn its knee down and in under a hip turned over it; the other stays long and low
+      { let fr = 0, fs = 0; for (const h of pl.hands) { if (h.state === 'reach') this.nextS = h.side; else if (h.state === 'free') { fr++; fs = h.side; } }
+        if (!busy && fr === 1) this.nextS = fs; }
+      W.next = this.nextS;
       // (the sim has not looked for footing in its first moment on the wall)
       this.hangT = this.wasHang ? this.hangT + dt : 0;
       const none = pl.feet === 'none' && !pl.hangGrounded && this.hangT > 0.1, dur = clamp(0.27 - 0.07 * Math.hypot(vl, v.y), 0.15, 0.27);
@@ -24744,6 +24820,14 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       for (const g of legs) {
         if (none) { g.at = g.best = null; g.step = 0; continue; }
         const o = legs[g.s < 0 ? 1 : 0], hx = P0.x + r.x * g.s * D.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * D.hipW;
+        // a flag: a hand going a long way out to the other side, the other foot on something, and this leg comes off
+        // its place and swings out straight to its own side against the reach, for the balance; it stays out a moment
+        // after the hand has landed, and then comes back to the rock
+        let fk = 0;
+        for (const h of pl.hands) if (h.state === 'reach' && h.hold && h.side === -g.s) fk = Math.max(fk, smoothstep(0.52, 0.86, ((h.hold.x - e.x) * tx + (h.hold.z - e.z) * tz) * h.side));
+        g.flagT = fk > 0.5 && o.at && o.flag < 0.05 ? 0.3 : Math.max(0, g.flagT - dt);
+        g.flag += clamp((g.flagT > 0 ? 1 : 0) - g.flag, -3 * dt, 6 * dt);
+        if (g.flag > 0.02) { if (g.at) { g.at = null; g.step = 0; g.best = null; } continue; }
         if (g.at && g.at.box && g.at.box.dead) { g.at = null; g.step = 0; }
         let u = 3;
         if (g.at) {
@@ -24766,7 +24850,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         // With weight settled on a good edge, a marginally better place
         // beside it isn't a reason to shuffle while the player rests.
         if (g.at && (pl.moveUp || Math.hypot(gl, gy) > 0.025 || g.at.kind === 'smear')) u = Math.max(u, g.best.gain / 0.28);
-        if (u >= 1 && u > dueU) { due = g; dueU = u; }
+        // (of two as due, the foot on the side of the next move first: it is the one that may stand high)
+        if (u >= 1 && u + (g.s === W.next ? 1e-3 : 0) > dueU) { due = g; dueU = u; }
       }
       // (a foot that has lost its place does not wait for the other to come down: on a hard pull they both go)
       if (due && (!mover || (!due.at && !due.drop && mover.step < 0.65)) && (this.footCool <= 0 || dueU >= 2) && (!busy || dueU >= 1.6 || !due.at)) {
@@ -24787,7 +24872,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           on++;
           // toes to the rock and turned out, as the knee is; on a smear the heel is low and the sole on the face; on
           // the ground the heel comes up when the leg has no more length
-          const gr = a.kind === 'ground', turn = gr ? 0.25 : FOOT.turn, ct = Math.cos(turn), st = Math.sin(turn) * g.s;
+          // (on a dropped knee the foot is on its outside edge, the toe turned out further)
+          const gr = a.kind === 'ground', turn = gr ? 0.25 : FOOT.turn + 0.5 * g.dk, ct = Math.cos(turn), st = Math.sin(turn) * g.s;
           // (on an edge the heel sits a little below the toe, so the calf is not holding the body on its toes)
           let pitch = a.kind === 'smear' ? 0.5 : 0.12, quick = false;
           if (gr) { a.lift = clamp(Math.hypot(a.x - hx, a.y + D.ankle - hy, a.z - hz) - (LEG + 0.05), 0, 0.075); pitch = -a.lift / 0.11; } // (the hips drop to it first)
@@ -24819,14 +24905,24 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
           g.pos.copy(g.tgt);
         } else {
-          // nothing under it: the leg hangs from the hip, the knee easy, and swings behind the body's moving
-          g.tgt.set(hx + nx * (0.05 + 0.03 * g.s), hy - 0.69 + 0.025 * g.s, hz + nz * (0.05 + 0.03 * g.s));
+          // nothing under it: the leg hangs from the hip, the knee easy, and swings behind the body's moving. With
+          // nothing for either foot it hangs as weight does: a little ahead of the hip, the knees softly bent and not
+          // both alike, a little apart, the feet pointed
+          if (none) g.tgt.set(hx - nx * (0.05 + 0.03 * g.s) + tx * g.s * 0.035, hy - 0.705 + 0.025 * g.s, hz - nz * (0.05 + 0.03 * g.s) + tz * g.s * 0.035);
+          else g.tgt.set(hx + nx * (0.05 + 0.03 * g.s), hy - 0.69 + 0.025 * g.s, hz + nz * (0.05 + 0.03 * g.s));
           T.set(-nx * 0.45, -1, -nz * 0.45);
+          // (flagged: out to its own side, nearly straight, a little off the rock, the toe pointed out along it)
+          if (g.flag > 0) {
+            const k = smoothstep(0, 1, g.flag);
+            g.tgt.lerp(_a.set(hx + tx * g.s * 0.6 + nx * 0.14, hy - 0.42, hz + tz * g.s * 0.6 + nz * 0.14), k);
+            T.lerp(_a.set(tx * g.s * 0.75 - nx * 0.2, -0.65, tz * g.s * 0.75 - nz * 0.2), k);
+          }
           if (this.init) ankleLimit(T, g.knee, g.pos);
           g.toe.lerp(T, this.init ? kT : 1);
           if (!this.init) { g.pos.copy(g.tgt); g.vel.set(0, 0, 0); continue; }
           // (with nothing to stand on it swings free; between two places it only trails)
-          const om = none ? 7.5 : 15, zt = none ? 0.3 : 1;
+          // (swinging free it is a pendulum a leg long: slower, and slow to settle)
+          const om = none ? 5 : 15, zt = none ? 0.2 : 1;
           g.vel.addScaledVector(_a.copy(g.tgt).sub(g.pos), om * om * dt).multiplyScalar(1 / (1 + 2 * zt * om * dt));
           g.pos.addScaledVector(g.vel, dt);
           // a swinging foot stops at the rock
@@ -24860,10 +24956,16 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const lo = o.at ? o.at.x * tx + o.at.z * tz : null;
       let latI = hlL + s * 0.1;
       if (lo !== null && (latI - lo) * s < 0.23) latI = lo + s * 0.23;
-      const yI = Math.min(hyL - (0.56 - (up > 0 ? 0.14 : 0.12) * up), hy - 0.27);
+      const yI = Math.min(hyL - (0.66 - (up > 0 ? 0.14 : 0.12) * up), hy - 0.27);
       const ix = hx + tx * (latI - hl), iz = hz + tz * (latI - hl);
+      // (a foot high under the hip goes out wide, under its knee, as a frog's does: the shins stand up rather than
+      // slant in from knees spread wider than the feet)
+      const wide = (y) => s * 0.17 * smoothstep(0.55, 0.32, hyL - y);
       // (a foot above where it would best be is a leg with push left in it: it counts less than one below)
-      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI) + pen;
+      // (and with the other foot on an edge, only the foot on the side the next move goes to stands high: the other
+      // goes low, to a smear if it must, rather than the two folding up level into a frog)
+      const lowK = s !== W.next && o.at && o.at.kind !== 'smear' ? 0.8 : 0;
+      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI - wide(y)) + pen + lowK * smoothstep(0.5, 0.36, hyL - y);
       // (y: the ankle's height there)
       // (on a hold the sim stands the climber on, a foot steps up nearly to the hip, or reaches down on its toes)
       const fits = (px, y, pz, lat, sim) => {
@@ -24906,7 +25008,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         for (const Ld of Ls) {
           if (Ld.nx * nx + Ld.nz * nz < 0.6 || (Ld.box && Ld.box.dead)) continue;
           const sim = !!(W.sim && Ld.box && W.sim.includes(Ld.box));
-          const m = Ld.hi - Ld.lo < 0.1 ? (Ld.hi - Ld.lo) / 2 : 0.05, t = clamp(Ld.alongZ ? iz : ix, Ld.lo + m, Ld.hi - m);
+          const wa = wide(Ld.y + D.ankle), m = Ld.hi - Ld.lo < 0.1 ? (Ld.hi - Ld.lo) / 2 : 0.05, t = clamp(Ld.alongZ ? iz + tz * wa : ix + tx * wa, Ld.lo + m, Ld.hi - m);
           const px = Ld.alongZ ? Ld.e : t, pz = Ld.alongZ ? t : Ld.e, lat = px * tx + pz * tz, dn = px * nx + pz * nz - W.plane;
           if (dn > 0.25 || dn < -0.32 || !fits(px, Ld.y + D.ankle, pz, lat, sim)) continue;
           const cs = cost(Ld.y + D.ankle, lat, (2 - Ld.cls) * 0.04);
@@ -24922,10 +25024,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         // where the face stands back from the body; further in, where it ends to one side)
         const top = Math.min(hyL - 0.28, hy - 0.25);
         for (const [dl, dy] of SMEAR) {
-          const sy = clamp(yI, hyL - 0.7, top) + dy, lat = latI + dl * s, cs = cost(sy, lat, W.bare);
+          const sy = clamp(yI, hyL - 0.7, top) + dy, wa = wide(sy), lat = latI + wa + dl * s, cs = cost(sy, lat, W.bare);
           if (cs >= bc) break;
           if (sy > top) continue;
-          const jx = ix + tx * dl * s, jz = iz + tz * dl * s, back = W.plane + 0.45 - (jx * nx + jz * nz), ox = jx + nx * back, oz = jz + nz * back;
+          const jx = ix + tx * (wa + dl * s), jz = iz + tz * (wa + dl * s), back = W.plane + 0.45 - (jx * nx + jz * nz), ox = jx + nx * back, oz = jz + nz * back;
           ri.box = null; ri.axis = -1;
           const rt = w.raycast(ox, sy, oz, -nx * 0.9, 0, -nz * 0.9, ri);
           if (rt <= 1e-4 || rt > 1 || ri.axis === 1) continue;
@@ -24974,6 +25076,21 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       }
       g.kphi += clamp(pick - g.kphi, -3 * dt, 14 * dt);
       _b.copy(f).multiplyScalar(Math.cos(g.kphi)).addScaledVector(r, g.s * Math.sin(g.kphi));
+      // a drop-knee: a foot high on the side the next move goes to, the leg folded over it, turns its knee down and in
+      // toward the other leg (as far as the rock lets it), the hip turned in over it (update)
+      let dT = 0;
+      if (g.at && g.at.kind === 'edge' && g.step <= 0 && g.s === this.wf.next) {
+        const o = this.legs[g.s < 0 ? 1 : 0], fold = H.distanceTo(A);
+        dT = smoothstep(0.56, 0.44, fold) * (o.at && o.at.y >= g.at.y - 0.05 ? 0.4 : 1);
+      }
+      g.dk += clamp(dT - g.dk, -2.5 * dt, 2.5 * dt);
+      if (g.dk > 0.002) {
+        const P = (this._dkp || (this._dkp = new THREE.Vector3())).set(-r.x * g.s * 0.55 + f.x * 0.3, -0.78, -r.z * g.s * 0.55 + f.z * 0.3).normalize();
+        P.lerp(_b, 1 - g.dk);
+        const K = this.ik(H, A, P, g.knee);
+        if (PA.depthIn(this.near, K.x, K.y, K.z, 0.07) < 0.01) return K;
+        g.dk = Math.max(0, g.dk - 6 * dt);
+      }
       return this.ik(H, A, _b, g.knee);
     }
 
@@ -25048,56 +25165,26 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.BODY = D;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-// A small shared fabric swatch, finish data per vertex, and contact shading baked
-// on the individual pieces. Nothing is fetched and no extra material passes are needed.
+// How the climbing kits are lit: a physical material per surface class, with the detail a close look expects worked in
+// the fragment shader from the piece's own rest position (so nothing swims as the body moves), contact occlusion baked
+// once per piece, and a sky of the world's own colours to reflect. Nothing is fetched.
+//
+// Each vertex carries its surface class. finish: cloth, hide (leather, rubber, webbing), skin, metal. kind: hair,
+// gloss (the wet of an eye, a lens). What is in none of them (ink, painted marks) is a matte dielectric.
 (function (root) {
   'use strict';
   const PA = root.PA;
 
-  // In one tile: broad dye variation, a broken diagonal weave, and the wear
-  // on the high parts of a pebbled hide. Mipmaps take out fine lines at distance.
-  function swatch(T) {
-    const n = 128,
-      pixels = new Uint8Array(n * n * 4),
-      rng = new PA.RNG(387);
-    const noise = Float32Array.from({ length: n * n }, () => rng.f());
-    const sample = (x, y) => noise[(x & 127) + n * (y & 127)];
-    function dye(i, j, scale) {
-      const x = i / scale,
-        y = j / scale,
-        u = x | 0,
-        v = y | 0,
-        period = n / scale;
-      const row = (r) => PA.lerp(sample(u, r % period), sample((u + 1) % period, r % period), PA.smoothstep(0, 1, x - u));
-      return PA.lerp(row(v), row(v + 1), PA.smoothstep(0, 1, y - v));
-    }
-    for (let i = 0; i < n * n; i++) {
-      const x = i % n,
-        y = (i / n) | 0;
-      const fibre = (x + (y & 8 ? -y : y)) & 3;
-      const grain = sample(x, y);
-      pixels[4 * i] = 255 * (0.44 * dye(x, y, 32) + 0.34 * dye(x, y, 16) + 0.22 * dye(x, y, 4));
-      pixels[4 * i + 1] = (fibre === 0 ? 183 : fibre === 1 ? 123 : 41) + 72 * grain;
-      pixels[4 * i + 2] = 255 * (0.6 * dye(x, y, 4) + 0.4 * grain);
-      pixels[4 * i + 3] = 255;
-    }
-    const map = new T.DataTexture(pixels, n, n);
-    map.wrapS = map.wrapT = T.RepeatWrapping;
-    map.magFilter = T.LinearFilter;
-    map.minFilter = T.LinearMipmapLinearFilter;
-    map.generateMipmaps = map.needsUpdate = true;
-    return map;
-  }
-
-  // Approximate local sky visibility along the six cardinal directions. Rasterize
-  // a piece once per axis, storing both depth extremes. This darkens the underside
-  // of a folded cuff or a strap without baking the direction of the sun into it.
+  // Local sky visibility along the six axis directions. Rasterize a piece once per axis, keeping both depth
+  // extremes: a vertex with its own surface in front of it along a direction it faces is shut in that way. The
+  // result is a per-vertex `ao` (1 open, 0 shut) for the shader to apply to light that comes from the sky, and in
+  // part to the sun: the shadow map cannot resolve the crease under a strap.
   function occlusion(g) {
-    const { position, normal, color } = g.attributes,
+    const { position, normal } = g.attributes,
       p = position.array,
       ns = normal.array;
     const idx = g.index.array,
-      size = 48,
+      size = 56,
       hi = new Float32Array(size * size),
       lo = new Float32Array(size * size);
     const x = new Float32Array(position.count),
@@ -25152,64 +25239,829 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         if (d > step) shade[i] += f * f * PA.smoothstep(step, step * 3, d);
       }
     }
-    for (let i = 0; i < shade.length; i++) {
-      const s = shade[i];
-      color.setXYZ(i, color.getX(i) * (1 - 0.39 * s), color.getY(i) * (1 - 0.46 * s), color.getZ(i) * (1 - 0.44 * s));
-    }
+    const ao = new Float32Array(position.count);
+    for (let i = 0; i < ao.length; i++) ao[i] = 1 - 0.62 * Math.min(1, shade[i]);
+    g.setAttribute('ao', new root.THREE.Float32BufferAttribute(ao, 1));
   }
 
-  const vary = 'varying vec3 vClothP, vClothN; varying vec4 vFinish;\n';
-  const pigment = `
-    vec3 weights = pow(abs(vClothN), vec3(5.));
-    weights /= max(dot(weights,vec3(1.)),.001);
-    vec3 pKit = vClothP * 4.6;
-    vec3 kitGrain = texture2D(uSwatch,pKit.yz).rgb*weights.x + texture2D(uSwatch,pKit.xz).rgb*weights.y + texture2D(uSwatch,pKit.xy).rgb*weights.z;
-    float wool = vFinish.x, hide = vFinish.y, skin = vFinish.z, polished = vFinish.w;
-    float tint = (kitGrain.r-.5)*.64 + (kitGrain.g-.5)*.33;
-    diffuseColor.rgb *= 1. + tint*wool + hide*((kitGrain.b-.5)*.63 + tint*.33);
-    diffuseColor.rgb += vec3(.13,.09,.042)*hide*smoothstep(.68,.89,kitGrain.b);
-    diffuseColor.rgb *= mix(vec3(1.), vec3(1.055,.98,.91),skin);
+  const vary = 'varying vec3 vRest, vRestN, vWorldP, vStrandV, vStrandM; varying vec4 vFinish; varying vec3 vKind; varying float vAO;\n';
+  const noise = `
+    float paHash(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float paNoise(vec3 x){
+      vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+      return mix(mix(mix(paHash(i), paHash(i + vec3(1,0,0)), f.x), mix(paHash(i + vec3(0,1,0)), paHash(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(paHash(i + vec3(0,0,1)), paHash(i + vec3(1,0,1)), f.x), mix(paHash(i + vec3(0,1,1)), paHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+    }
+    float paFbm(vec3 p){ return .5 * paNoise(p) + .25 * paNoise(p * 2.03 + 17.1) + .125 * paNoise(p * 4.01 + 31.7) + .0625 * paNoise(p * 8.05 + 5.3); }
+    // detail at frequency f (cycles a metre) kept only where a pixel spans well under a cycle of it
+    float paKeep(float fw, float f){ return 1. - smoothstep(.12, .45, fw * f); }
+    vec3 paBump(vec3 surf, vec3 n, vec2 dH, float face){
+      vec3 sx = dFdx(surf), sy = dFdy(surf);
+      vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+      float det = dot(sx, r1) * face;
+      vec3 grad = sign(det) * (dH.x * r1 + dH.y * r2);
+      return normalize(abs(det) * n - grad);
+    }
   `;
-  const finish = `
-    vec3 eyeKit = geometryViewDir;
-    float fresnelKit = 1. - clamp(dot(normal,eyeKit),0.,1.);
-    float edgeKit = fresnelKit*fresnelKit;
-    float warmKit = smoothstep(-.12,.86,dot(normal,normalize(vec3(.78,.52,-.15))));
-    vec3 bounceKit = mix(vec3(.24,.45,.63),vec3(1.,.64,.27),warmKit);
-    outgoingLight += edgeKit*bounceKit*(.08 + .27*warmKit + .11*wool + .26*polished);
-    outgoingLight += diffuseColor.rgb*skin*(vec3(.23,.122,.063) + edgeKit*vec3(.36,.135,.03));
-    outgoingLight *= 1. - .29*smoothstep(.76,1.,fresnelKit);
-    // A narrow, travelling reflection on convex glass and polished hardware.
-    vec3 reflKit = reflect(-eyeKit,normal);
-    float streakKit = smoothstep(.84,.99,abs(reflKit.y*.8+reflKit.x*.6));
-    outgoingLight += polished * (.21*streakKit + .07*smoothstep(.1,.16,reflKit.y)) * vec3(.87,.94,1.);
+  // The surface's own colour: the dye never quite even, the hide darker where it creases, the dust of the ground
+  // climbing the boots and trouser legs, skin warmer in its thin places.
+  const pigment = `
+    float cloth = vFinish.x, hide = vFinish.y, skin = vFinish.z, metal = vFinish.w, hair = vKind.x, gloss = vKind.y, quilt = vKind.z;
+    vec3 P = vRest;
+    float fw = length(fwidth(P));
+    // a down shell's baffles: puffed between the stitch lines, the stitching itself pulled in and darker
+    float qy = P.y / .072, qf = fract(qy);
+    float seam = (1. - smoothstep(.0, .07, min(qf, 1. - qf))) * paKeep(fw, 40.);
+    float puff = sqrt(max(sin(3.14159 * qf), 0.));
+    float dye = paFbm(P * 6.5) - .5, mottle = paNoise(P * 41.) - .5;
+    float lum = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+    // real dyes sit a little off the swatch: less saturated, and uneven
+    diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 1. - .16 * cloth - .1 * hide);
+    diffuseColor.rgb *= 1. + cloth * (.22 * dye + .09 * mottle * paKeep(fw, 41.)) + hide * (.3 * dye + .16 * mottle * paKeep(fw, 41.)) + skin * (.1 * dye);
+    // skin: blood under the thin places, a cooler cast where it is thick
+    diffuseColor.rgb *= mix(vec3(1.), vec3(1.04, .97, .95) + vec3(.05, -.03, -.03) * mottle, skin);
+    // hair: strands, each its own shade
+    vec3 Tm = normalize(vStrandM + vec3(1e-5));
+    vec3 across = normalize(cross(Tm, vec3(.31, .87, .38)));
+    float strands = paNoise(vec3(dot(P, across) * 2600., dot(P, Tm) * 24., dot(P, cross(Tm, across)) * 2600.));
+    diffuseColor.rgb *= 1. + hair * (.55 * strands - .27) * paKeep(fw, 2600.) + hair * .25 * dye;
+    // dust from the ground: thickest at the soles, thinning by the knee, in drifts
+    float ground = 1. - smoothstep(.0, .62, vWorldP.y - uFloor);
+    float dust = clamp(ground * ground * (.35 + .9 * paFbm(P * 19. + 3.)) - .12, 0., 1.) * (cloth + hide);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.46, .41, .35) * (.8 + .4 * mottle), .55 * dust);
+    diffuseColor.rgb *= 1. - quilt * (.22 * seam + .06 * (1. - puff));
+  `;
+  // Relief finer than the mesh: folds and the weave in cloth, the pebble of leather, pores, the brushing on
+  // metal. As a height in metres turned into a normal by its screen-space slope.
+  const relief = `
+    float hB = 0.;
+    hB += cloth * (.0022 * paFbm(P * vec3(34., 19., 34.)) * paKeep(fw, 80.) + .00018 * paNoise(P * 520.) * paKeep(fw, 520.) + .00035 * paNoise(P * vec3(160., 60., 160.)) * paKeep(fw, 160.));
+    hB += hide * (.00055 * abs(paNoise(P * 240.) - .5) * paKeep(fw, 240.) + .0008 * paFbm(P * 28.));
+    hB += skin * (.00016 * paNoise(P * 380.) * paKeep(fw, 380.) + .0003 * paFbm(P * 45.));
+    hB += metal * .00006 * paNoise(P * vec3(700., 30., 700.)) * paKeep(fw, 700.);
+    hB += hair * .0007 * strands * paKeep(fw, 2600.);
+    hB += quilt * .0045 * puff * paKeep(fw, 14.);
+    normal = paBump(-vViewPosition, normal, vec2(dFdx(hB), dFdy(hB)), faceDirection);
+  `;
+  const rough = `
+    float plain = clamp(1. - cloth - hide - skin - metal - hair - gloss, 0., 1.);
+    roughnessFactor = cloth * .9 + hide * (.58 + .22 * paNoise(P * 60.)) + skin * (.6 + .08 * mottle) + metal * (.3 + .25 * paNoise(P * 90.)) + hair * .62 + gloss * .18 + plain * .7;
+    roughnessFactor = mix(roughnessFactor, .97, dust);
+  `;
+  const layers = `
+    #ifdef USE_SHEEN
+      // the fuzz on woven cloth: light caught at grazing angles, in the cloth's own colour lifted
+      material.sheenColor = cloth * (1. - .6 * dust) * mix(vec3(.62), diffuseColor.rgb * 1.6 + .08, .55);
+      material.sheenRoughness = .5;
+    #endif
+    #ifdef USE_CLEARCOAT
+      // a second, sharper lobe: the oil on skin, the polish on leather, the wet of an eye and the glass of a lens
+      material.clearcoat = clamp(gloss + .14 * hide + .1 * skin, 0., 1.) * (1. - dust);
+      material.clearcoatRoughness = mix(mix(.36, .42, skin), .02, gloss);
+    #endif
+    // woven cloth reflects little but its sheen; skin a little less than glass
+    material.specularColor *= 1. - .6 * cloth - .3 * skin - .65 * hair;
+  `;
+  // Light through skin: wrapped round the terminator and reddened (blood scatters red the furthest), and along hair the
+  // two highlights of a fibre (the white one shifted toward the tip, the coloured one toward the root).
+  const scatter = `
+    #if NUM_DIR_LIGHTS > 0
+    {
+      vec3 sss = vec3(0.), hs = vec3(0.);
+      vec3 Vh = normalize(vViewPosition);
+      vec3 Th = normalize(vStrandV + vec3(1e-5));
+      for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
+        vec3 L = directionalLights[i].direction, C = directionalLights[i].color;
+        float nl = dot(geometryNormal, L);
+        float w = clamp((nl + .55) / 1.55, 0., 1.);
+        sss += C * max(w * w - max(nl, 0.), 0.);
+        vec3 H = normalize(L + Vh);
+        float d1 = dot(normalize(Th + .14 * geometryNormal), H), d2 = dot(normalize(Th - .2 * geometryNormal), H);
+        float k1 = pow(sqrt(max(1. - d1 * d1, 0.)), 110.), k2 = pow(sqrt(max(1. - d2 * d2, 0.)), 26.);
+        hs += C * smoothstep(-.2, .45, nl) * (.03 * k1 + .07 * k2 * diffuseColor.rgb);
+      }
+      reflectedLight.directDiffuse += skin * BRDF_Lambert(diffuseColor.rgb) * vec3(.95, .3, .16) * sss;
+      reflectedLight.directSpecular += hair * hs;
+    }
+    #endif
+    reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(1.07, .97, .93), skin);
+  `;
+  const shut = `
+    float aoK = mix(vAO, 1., .55 * skin);
+    reflectedLight.indirectDiffuse *= aoK;
+    reflectedLight.indirectSpecular *= aoK * aoK;
+    reflectedLight.directDiffuse *= mix(1., aoK, .35);
+    reflectedLight.directSpecular *= mix(1., aoK, .5);
+  `;
+  const coatShut = `
+    #ifdef USE_SHEEN
+      sheenSpecularIndirect *= aoK;
+    #endif
+    #ifdef USE_CLEARCOAT
+      clearcoatSpecularIndirect *= aoK;
+    #endif
   `;
   function material(T, uniforms) {
-    const m = new T.MeshStandardMaterial({ vertexColors: true, envMapIntensity: 0.53 });
-    const map = swatch(T);
+    const m = new T.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.8,
+      metalness: 0,
+      sheen: 1,
+      sheenRoughness: 0.5,
+      sheenColor: 0xffffff,
+      clearcoat: 1,
+      clearcoatRoughness: 0.3,
+      envMapIntensity: 1,
+    });
+    const floor = { value: 0 };
+    m.userData.floor = floor;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uniforms, { uSwatch: { value: map } });
+      Object.assign(sh.uniforms, uniforms, { uFloor: floor });
       sh.vertexShader =
         vary +
-        'attribute vec4 finish; attribute vec3 rest;\n' +
-        sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFinish=finish; vClothP=rest; vClothN=normal;');
+        'attribute vec4 finish; attribute vec3 kind; attribute vec3 rest, strand; attribute float ao;\n' +
+        sh.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          vFinish = finish; vKind = kind; vRest = rest; vRestN = normal; vAO = ao; vStrandM = strand;
+          vStrandV = (modelViewMatrix * vec4(strand, 0.)).xyz;
+          vWorldP = (modelMatrix * vec4(position, 1.)).xyz;`,
+        );
       sh.fragmentShader =
         vary +
-        'uniform sampler2D uSwatch;\n' +
+        'uniform float uFloor;\n' +
+        noise +
         sh.fragmentShader
           .replace('#include <color_fragment>', '#include <color_fragment>\n' + pigment)
-          .replace(
-            '#include <roughnessmap_fragment>',
-            '#include <roughnessmap_fragment>\n roughnessFactor=.81-.22*hide-.24*skin-.57*polished+.14*(kitGrain.b-.5);',
-          )
-          .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor=.43*polished;')
-          .replace('#include <opaque_fragment>', finish + '\n#include <opaque_fragment>');
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + relief)
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough)
+          .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = metal;')
+          .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + layers)
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + scatter)
+          .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + shut + coatShut);
     };
-    m.customProgramCacheKey = () => 'pa-climbing-kit';
-    m.addEventListener('dispose', () => map.dispose());
+    m.customProgramCacheKey = () => 'pa-climbing-kit-3';
     return m;
   }
-  PA.ClimberPaint = { material, occlusion };
+
+  // A sky to reflect and be lit by: the world's zenith and haze, the ground's bounce below the horizon, a ragged line of
+  // far ridges, and the sun. Prefiltered once (PMREM) for every roughness.
+  function sky(T, renderer, o) {
+    o = o || {};
+    const scene = new T.Scene();
+    const U = {
+      zen: { value: new T.Color(o.zenith || 0x6f8fb0) },
+      hor: { value: new T.Color(o.horizon || 0xd9cbb4) },
+      gnd: { value: new T.Color(o.ground || 0x4a4036) },
+      sunDir: { value: (o.sunDir || new T.Vector3(3, 5, -4)).clone().normalize() },
+      sunCol: { value: new T.Color(o.sun || 0xffe2b8) },
+    };
+    const mat = new T.ShaderMaterial({
+      uniforms: U,
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform vec3 zen, hor, gnd, sunDir, sunCol; varying vec3 vDir;
+        float h1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+        float n1(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(h1(i), h1(i + 1.), f); }
+        void main(){
+          vec3 d = normalize(vDir);
+          float az = atan(d.x, d.z);
+          vec3 c = mix(hor, zen, pow(clamp(d.y, 0., 1.), .55));
+          // far ridges, darker and bluer than the near ground
+          float ridge = .035 + .05 * n1(az * 3.1) + .025 * n1(az * 9.7 + 4.) + .01 * n1(az * 31.);
+          c = mix(c, mix(gnd, hor, .55), step(d.y, ridge) * smoothstep(-.06, 0., d.y));
+          c = mix(c, gnd * (.75 + .25 * smoothstep(-1., -.1, d.y)), smoothstep(0., -.08, d.y));
+          float s = max(dot(d, sunDir), 0.);
+          c += sunCol * (pow(s, 1200.) * 60. + pow(s, 24.) * .35 + pow(s, 4.) * .08);
+          gl_FragColor = vec4(c, 1.);
+        }`,
+    });
+    const ball = new T.Mesh(new T.SphereGeometry(10, 48, 24), mat);
+    scene.add(ball);
+    const pm = new T.PMREMGenerator(renderer);
+    const rt = pm.fromScene(scene, 0, 0.1, 50);
+    pm.dispose();
+    ball.geometry.dispose();
+    mat.dispose();
+    return rt;
+  }
+  PA.ClimberPaint = { material, occlusion, sky };
+})(globalThis);
+
+// The climbers' heads, sculpted: a signed distance (skull, brow, sockets, lidded eyes, nose, lips, jaw, ears) meshed
+// once at about 2 mm, painted by anatomy, with eyeballs of their own that turn and lids that close over them. And the
+// hair grown over it as locks that follow the scalp to where they are tied.
+// Millimetres in the head bone's frame: Y up, looking down -Z, the eyes on y = 0.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x),
+    sstep = (a, b, x) => {
+      const t = clamp((x - a) / (b - a), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+  const len3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+  const sph = (px, py, pz, cx, cy, cz, r) => len3(px - cx, py - cy, pz - cz) - r;
+  function ell(px, py, pz, cx, cy, cz, rx, ry, rz) {
+    const x = (px - cx) / rx,
+      y = (py - cy) / ry,
+      z = (pz - cz) / rz;
+    const k0 = Math.sqrt(x * x + y * y + z * z),
+      k1 = Math.sqrt((x / rx) ** 2 + (y / ry) ** 2 + (z / rz) ** 2);
+    return k1 > 1e-9 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, ry, rz);
+  }
+  // a capsule whose radius runs from ra at a to rb at b
+  function cone(px, py, pz, ax, ay, az, bx, by, bz, ra, rb) {
+    const ux = bx - ax,
+      uy = by - ay,
+      uz = bz - az,
+      qx = px - ax,
+      qy = py - ay,
+      qz = pz - az;
+    const h = clamp((qx * ux + qy * uy + qz * uz) / (ux * ux + uy * uy + uz * uz), 0, 1);
+    return len3(qx - ux * h, qy - uy * h, qz - uz * h) - (ra + (rb - ra) * h);
+  }
+  const smin = (a, b, k) => {
+    const h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.min(a, b) - h * h * k * 0.25;
+  };
+  const smax = (a, b, k) => -smin(-a, -b, k);
+
+  // Where things are, for one head. g scales the whole (Ember's head is a little smaller and finer).
+  function plan(red) {
+    const g = red ? 0.94 : 1;
+    return {
+      red,
+      g,
+      eye: [31 * g, 0, -71 * g],
+      lid: 13.3 * g,
+      ball: 11.7 * g,
+      skull: [0, 28 * g, 14 * g, 72 * g, 90 * g, 95 * g],
+    };
+  }
+  // the opening between the lids, round the eye's centre: an almond of two arcs, the outer corner a touch higher
+  function opening(qx, qy, qz, g) {
+    const ty = qy - 0.06 * qx;
+    const up = Math.hypot(qx, ty + 16.5 * g) - 21 * g,
+      lo = Math.hypot(qx, ty - 17.5 * g) - 21.8 * g;
+    return Math.max(up, lo, qz + 5.5 * g);
+  }
+  // the upper lid's edge above the eye's centre at qx (as opening() draws it)
+  const upperEdge = (qx, g) => -16.5 * g + Math.sqrt(Math.max(0, (21 * g) ** 2 - qx * qx)) + 0.06 * qx;
+  const lowerEdge = (qx, g) => 17.5 * g - Math.sqrt(Math.max(0, (21.8 * g) ** 2 - qx * qx)) + 0.06 * qx;
+
+  // Rook's beard: a short, kept beard from the sideburns down the jaw to the chin, and a moustache. 1 inside.
+  const BEARD = [
+    [0, -46], [20, -46.5], [30, -45], [44, -40], [56, -16], [90, -16],
+  ];
+  function beardAt(H, x, y, z) {
+    if (H.red) return 0;
+    const ax = Math.abs(x);
+    let top = BEARD[BEARD.length - 1][1];
+    for (let i = 1; i < BEARD.length; i++)
+      if (ax <= BEARD[i][0]) {
+        const [x0, y0] = BEARD[i - 1],
+          [x1, y1] = BEARD[i];
+        top = y0 + ((y1 - y0) * (ax - x0)) / (x1 - x0);
+        break;
+      }
+    const lips = Math.max(0, 1 - Math.max(0, Math.min(ell(x, y, z, 0, -57.5, -85, 22, 3.8, 7), ell(x, y, z, 0, -67.5, -83, 19, 4.6, 7))) / 2.2);
+    const side = ax > 50 ? sstep(6, -6, z) : 1;
+    return clamp(sstep(top + 4, top - 5, y) * (1 - lips) * sstep(-132, -116, y) * side * sstep(50, 30, z), 0, 1);
+  }
+
+  // the lips' centres and heights: [, y, z, , height]
+  let LU, LL;
+  function skinSDF(H) {
+    const g = H.g,
+      red = H.red;
+    LU = [0, red ? -55.5 : -57.5, -85, 0, red ? 4.4 : 3.8];
+    LL = [0, red ? -65 : -67.5, -83, 0, red ? 5.2 : 4.6];
+    const [ex, ey, ez] = H.eye,
+      s = H.skull;
+    // Each feature is tried only where it could change the surface: outside its bounding ball by more than its blend,
+    // a union leaves d as it is, and a cut changes nothing it does not reach. (Most of the head is far from most of it.)
+    const far = (px, py, pz, cx, cy, cz, r) => len3(px - cx, py - cy, pz - cz) - r * g;
+    const jx = (red ? 44 : 50) * g,
+      nt = red ? -31 : -34;
+    return (x, y, z) => {
+      const ax = Math.abs(x);
+      let d = ell(x, y, z, 0, s[1], s[2], s[3], s[4], s[5]);
+      const add = (bound, k, fn) => {
+        if (bound < d + k * g) d = smin(d, fn(), k * g);
+      };
+      const cut = (bound, k, fn) => {
+        if (bound < k * g - d) d = smax(d, -fn(), k * g);
+      };
+      add(far(x, y, z, 0, -36 * g, -38 * g, 62), 20, () => ell(x, y, z, 0, -36 * g, -38 * g, 50 * g, 62 * g, 50 * g));
+      // the front of the jaw, from under the lip to the chin
+      add(far(x, y, z, 0, -90 * g, -66 * g, 26), 14, () => ell(x, y, z, 0, -90 * g, -66 * g, (red ? 22 : 26) * g, 20 * g, 16 * g));
+      // the jaw: up from its angle to the ear, forward from it to the chin; then the chin
+      add(far(ax, y, z, jx, -58 * g, 5 * g, 34), 22, () => cone(ax, y, z, jx + 2 * g, -36 * g, 10 * g, jx - 2 * g, -80 * g, 0, 8 * g, (red ? 8 : 10) * g));
+      const cy = (red ? -99 : -106) * g;
+      add(far(ax, y, z, (jx + 15 * g) / 2, -93 * g, -32 * g, 49), red ? 22 : 18, () => cone(ax, y, z, jx - 2 * g, (red ? -76 : -80) * g, 0, (red ? 13 : 17) * g, cy, -64 * g, (red ? 7 : 10) * g, (red ? 7.5 : 9.5) * g));
+      add(far(x, y, z, 0, cy + 3 * g, -73 * g, 20), 12, () => ell(x, y, z, 0, cy + 3 * g, -73 * g, (red ? 14 : 20) * g, (red ? 11 : 12) * g, 13 * g));
+      // cheekbones, and the soft cheek under them
+      add(far(ax, y, z, 45 * g, -17 * g, -60 * g, 18), 13, () => ell(ax, y, z, 45 * g, -17 * g, -60 * g, 15 * g, 10 * g, 18 * g));
+      add(far(ax, y, z, 38 * g, -40 * g, -57 * g, 22), 16, () => ell(ax, y, z, 38 * g, -40 * g, -57 * g, 19 * g, 22 * g, 18 * g));
+      // brow ridge, the sockets under it, and the lids
+      add(far(ax, y, z, 20.5 * g, 17.5 * g, -81 * g, 31), 12, () => cone(ax, y, z, 0, 17 * g, -84 * g, 41 * g, 18 * g, -78 * g, (red ? 7 : 9.5) * g, (red ? 5 : 7) * g));
+      cut(far(ax, y, z, ex, 3 * g, -81 * g, 16), 9, () => sph(ax, y, z, ex, 3 * g, -81 * g, 16 * g));
+      add(far(ax, y, z, ex, ey, ez, H.lid / g), 3.5, () => sph(ax, y, z, ex, ey, ez, H.lid));
+      // the fold of the upper lid, and the bag under the lower
+      add(far(ax, y, z, ex, 8.5 * g, ez - 9 * g, 12), 2.5, () => ell(ax, y, z, ex, 8.5 * g, ez - 9 * g, 12 * g, 2.6 * g, 3.5 * g));
+      add(far(ax, y, z, ex + g, -10 * g, ez - 6 * g, 9), 4, () => ell(ax, y, z, ex + 1 * g, -10 * g, ez - 6 * g, 9 * g, 1.8 * g, 3 * g));
+      if (Math.hypot(ax - ex, y - ey) - 14 * g < 1.2 * g - d) d = smax(d, -opening(ax - ex, y - ey, z - ez, g), 1.2 * g);
+      // nose: bridge, tip, wings, nostrils
+      add(far(x, y, z, 0, -16 * g, -94 * g, 24), 6, () => cone(x, y, z, 0, -2 * g, -87 * g, 0, (nt + 4) * g, -102 * g, (red ? 4.5 : 5.5) * g, (red ? 6 : 7.5) * g));
+      add(far(x, y, z, 0, nt * g, -103 * g, 9.5), 5, () => sph(x, y, z, 0, nt * g, -103 * g, (red ? 7 : 9.5) * g));
+      add(far(ax, y, z, (red ? 9.5 : 11) * g, (nt - 4) * g, -95 * g, 8), 5, () => ell(ax, y, z, (red ? 9.5 : 11) * g, (nt - 4) * g, -95 * g, (red ? 6.5 : 8) * g, 6 * g, 7.5 * g));
+      cut(far(ax, y, z, (red ? 5.5 : 6.5) * g, (nt - 9.5) * g, -99 * g, 4.2), 1.5, () => ell(ax, y, z, (red ? 5.5 : 6.5) * g, (nt - 9.5) * g, -99 * g, 3.2 * g, 1.6 * g, 4.2 * g));
+      // lips, the line between them, the philtrum
+      add(far(x, y, z, 0, LU[1] * g, LU[2] * g, 22), 4, () => ell(x, y, z, 0, LU[1] * g, LU[2] * g, 22 * g, LU[4] * g, 7 * g));
+      add(far(x, y, z, 0, LL[1] * g, LL[2] * g, 19), 4, () => ell(x, y, z, 0, LL[1] * g, LL[2] * g, 19 * g, LL[4] * g, 7 * g));
+      cut(far(x, y, z, 0, -62.5 * g, -93 * g, 23), 1, () => ell(x, y, z, 0, -62.5 * g, -93 * g, 23 * g, 0.8 * g, 9 * g));
+      cut(far(x, y, z, 0, -51 * g, -93 * g, 5.5), 2, () => ell(x, y, z, 0, -51 * g, -93 * g, 3 * g, 5.5 * g, 2.2 * g));
+      // ears, and the bowl of each
+      add(far(ax, y, z, 68 * g, -10 * g, 10 * g, 27), 5, () => ell(ax, y, z, 68 * g, -10 * g, 10 * g, 6.5 * g, 27 * g, 15 * g));
+      cut(far(ax, y, z, 74 * g, -12 * g, 11 * g, 12), 2.5, () => ell(ax, y, z, 74 * g, -12 * g, 11 * g, 4 * g, 12 * g, 7 * g));
+      // into the neck (the collar's own neck takes over below)
+      add(far(x, y, z, 0, -94 * g, 27 * g, 83), 8, () => cone(x, y, z, 0, -60 * g, 26 * g, 0, -128 * g, 28 * g, (red ? 40 : 48) * g, (red ? 41 : 49) * g));
+      return d;
+    };
+  }
+
+  // Surface nets over f in a box at a step: a vertex in every cell the surface crosses, pulled onto the surface, and a
+  // quad across every grid edge it crosses. Far from the surface a coarse sample stands in for the fine ones.
+  function polygonize(f, lo, hi, step) {
+    const n = [0, 1, 2].map((a) => Math.ceil((hi[a] - lo[a]) / step) + 1);
+    const [nx, ny, nz] = n,
+      C = 4,
+      cs = step * C;
+    const cn = n.map((m) => Math.ceil((m - 1) / C) + 1);
+    const coarse = new Float32Array(cn[0] * cn[1] * cn[2]);
+    for (let k = 0; k < cn[2]; k++)
+      for (let j = 0; j < cn[1]; j++)
+        for (let i = 0; i < cn[0]; i++) coarse[i + cn[0] * (j + cn[1] * k)] = f(lo[0] + i * cs, lo[1] + j * cs, lo[2] + k * cs);
+    const val = new Float32Array(nx * ny * nz),
+      band = cs * 1.8;
+    for (let k = 0; k < nz; k++)
+      for (let j = 0; j < ny; j++)
+        for (let i = 0; i < nx; i++) {
+          const c = coarse[Math.round(i / C) + cn[0] * (Math.round(j / C) + cn[1] * Math.round(k / C))];
+          val[i + nx * (j + ny * k)] = Math.abs(c) > band ? c : f(lo[0] + i * step, lo[1] + j * step, lo[2] + k * step);
+        }
+    const at = (i, j, k) => val[i + nx * (j + ny * k)];
+    const cell = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
+    const ci = (i, j, k) => i + (nx - 1) * (j + (ny - 1) * k);
+    const P = [];
+    const corners = [
+      [0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1],
+    ];
+    const edges = [
+      [0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7],
+    ];
+    const v = new Float32Array(8);
+    for (let k = 0; k < nz - 1; k++)
+      for (let j = 0; j < ny - 1; j++)
+        for (let i = 0; i < nx - 1; i++) {
+          let neg = 0;
+          for (let c = 0; c < 8; c++) {
+            v[c] = at(i + corners[c][0], j + corners[c][1], k + corners[c][2]);
+            if (v[c] < 0) neg++;
+          }
+          if (neg === 0 || neg === 8) continue;
+          let sx = 0,
+            sy = 0,
+            sz = 0,
+            m = 0;
+          for (const [a, b] of edges) {
+            if (v[a] < 0 === v[b] < 0) continue;
+            const t = v[a] / (v[a] - v[b]);
+            sx += corners[a][0] + t * (corners[b][0] - corners[a][0]);
+            sy += corners[a][1] + t * (corners[b][1] - corners[a][1]);
+            sz += corners[a][2] + t * (corners[b][2] - corners[a][2]);
+            m++;
+          }
+          cell[ci(i, j, k)] = P.length / 3;
+          P.push(lo[0] + (i + sx / m) * step, lo[1] + (j + sy / m) * step, lo[2] + (k + sz / m) * step);
+        }
+    // onto the surface: a Newton step along the gradient (forward differences: four samples a vertex)
+    const e = step * 0.25;
+    for (let q = 0; q < P.length; q += 3) {
+      const x = P[q],
+        y = P[q + 1],
+        z = P[q + 2],
+        d = f(x, y, z);
+      const gx = (f(x + e, y, z) - d) / e,
+        gy = (f(x, y + e, z) - d) / e,
+        gz = (f(x, y, z + e) - d) / e;
+      const gl = gx * gx + gy * gy + gz * gz;
+      if (gl < 1e-9) continue;
+      const k = clamp(d / gl, -step / Math.sqrt(gl), step / Math.sqrt(gl));
+      P[q] -= k * gx;
+      P[q + 1] -= k * gy;
+      P[q + 2] -= k * gz;
+    }
+    const I = [];
+    const quad = (a, b, c, d, flip) => {
+      if (a < 0 || b < 0 || c < 0 || d < 0) return;
+      if (flip) I.push(a, c, b, a, d, c);
+      else I.push(a, b, c, a, c, d);
+    };
+    for (let k = 1; k < nz - 1; k++)
+      for (let j = 1; j < ny - 1; j++)
+        for (let i = 1; i < nx - 1; i++) {
+          const v0 = at(i, j, k);
+          if (i < nx - 1 && v0 < 0 !== at(i + 1, j, k) < 0) quad(cell[ci(i, j - 1, k - 1)], cell[ci(i, j, k - 1)], cell[ci(i, j, k)], cell[ci(i, j - 1, k)], v0 >= 0);
+          if (j < ny - 1 && v0 < 0 !== at(i, j + 1, k) < 0) quad(cell[ci(i - 1, j, k - 1)], cell[ci(i - 1, j, k)], cell[ci(i, j, k)], cell[ci(i, j, k - 1)], v0 >= 0);
+          if (k < nz - 1 && v0 < 0 !== at(i, j, k + 1) < 0) quad(cell[ci(i - 1, j - 1, k)], cell[ci(i, j - 1, k)], cell[ci(i, j, k)], cell[ci(i - 1, j, k)], v0 >= 0);
+        }
+    return { P, I };
+  }
+
+  // the first point along a ray where f turns negative (sphere tracing)
+  function hit(f, ox, oy, oz, dx, dy, dz, far = 300) {
+    let t = 0;
+    for (let i = 0; i < 200 && t < far; i++) {
+      const d = f(ox + dx * t, oy + dy * t, oz + dz * t);
+      if (d < 0.05) return [ox + dx * t, oy + dy * t, oz + dz * t];
+      t += Math.max(d * 0.8, 0.05);
+    }
+    return null;
+  }
+  const lerpC = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const rgb = (hex) => {
+    const c = new root.THREE.Color(hex);
+    return [c.r, c.g, c.b];
+  };
+  const gauss = (x, y, z, cx, cy, cz, rx, ry, rz) => Math.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2));
+
+  const CACHE = new Map();
+  function skin(red) {
+    if (CACHE.has(red)) return CACHE.get(red);
+    const H = plan(red),
+      f = skinSDF(H);
+    const mesh = polygonize(f, [-92, -142, -128], [92, 128, 126], 2.25);
+    const out = { H, f, mesh };
+    CACHE.set(red, out);
+    return out;
+  }
+
+  // The face: the sculpted skin, painted, with brows, the line of the lashes, and three shapes to move it
+  // (a hard pull, an expectant glance, a blink).
+  function face(b, k, red) {
+    const { H, f, mesh } = skin(red),
+      g = H.g,
+      [ex, , ez] = H.eye;
+    const base = rgb(k.skin),
+      lip = rgb(k.lip),
+      blush = rgb(k.blush),
+      beardC = rgb(k.hair),
+      inner = rgb(0xc07a72);
+    b.mesh(mesh.P, mesh.I, (x, y, z) => {
+      const ax = Math.abs(x),
+        qx = ax - ex,
+        qy = y,
+        qz = z - ez;
+      let c = base.slice();
+      const mix = (t, to) => {
+        for (let i = 0; i < 3; i++) c[i] += (to[i] - c[i]) * t;
+      };
+      const mul = (r, gg, bb) => {
+        c[0] *= r;
+        c[1] *= gg;
+        c[2] *= bb;
+      };
+      // lips: their own colour, fading at the edge
+      const lipU = ell(x, y, z, 0, LU[1] * g, LU[2] * g, 22 * g, LU[4] * g, 7 * g),
+        lipL = ell(x, y, z, 0, LL[1] * g, LL[2] * g, 19 * g, LL[4] * g, 7 * g);
+      const onLip = (1 - sstep(-0.5, 1.8, Math.min(lipU, lipL))) * sstep(-72 * g, -86 * g, z);
+      mix(0.85 * onLip, lip);
+      // blood near the surface: cheeks, nose, ears; cool and thin under the eyes; shade in the lid's fold
+      mix(0.32 * gauss(ax, y, z, 42 * g, -32 * g, -80 * g, 20, 16, 30) + 0.25 * gauss(x, y, z, 0, -34 * g, -110 * g, 10, 10, 10) + 0.35 * sstep(64 * g, 74 * g, ax) * sstep(-45, -30, y) * sstep(40, 25, y), blush);
+      const under = gauss(qx, qy, z, 1, -13 * g, ez - 9, 13, 5, 10);
+      mul(1 - 0.05 * under, 1 - 0.07 * under, 1 - 0.02 * under);
+      const fold = gauss(qx, qy, z, 0, 9 * g, ez - 10, 13, 3.5, 8);
+      mul(1 - 0.08 * fold, 1 - 0.1 * fold, 1 - 0.09 * fold);
+      // inside the corners of the eye
+      if (len3(qx, qy, qz) < H.lid + 1.2 && qz > -9 * g && Math.abs(qy) < 7) mix(0.7, inner);
+      // the lash line, darkest at the outer corner
+      const edge = Math.abs(qy - upperEdge(qx, g));
+      if (qz < -4 && Math.abs(qx) < 13.5 * g && len3(qx, qy, qz) < H.lid + 1.5) mul(1 - 0.75 * (1 - sstep(0.4, 1.8, edge)) * (0.6 + 0.4 * sstep(-10, 10, qx)), 1 - 0.78 * (1 - sstep(0.4, 1.8, edge)), 1 - 0.7 * (1 - sstep(0.4, 1.8, edge)));
+      // a day's growth, and the beard
+      let cls = null;
+      if (!red) {
+        const beard = beardAt(H, x, y, z),
+          stubble = clamp(beardAt(H, x, y + 6, z) * 1.3, 0, 1);
+        mul(1 - 0.16 * stubble, 1 - 0.2 * stubble, 1 - 0.14 * stubble);
+        const crisp = sstep(0.15, 0.85, beard);
+        mix(0.9 * crisp, beardC);
+        if (crisp > 0.5) cls = [0, 0, 0, 0, 0.5, 0];
+      }
+      return { color: c, cls: cls || [0, 0, 1, 0, 0, 0], tangent: cls ? [0.15 * Math.sign(x), -1, 0.1] : null };
+    });
+    // brows, each hair laid toward the temple
+    for (const s of [-1, 1]) {
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8,
+          x = (11 + t * 38) * g,
+          y = (13 + (red ? 6 : 4) * Math.sin(Math.PI * Math.min(1, t * 1.3)) - (red ? 3 : 1.5) * t * t) * g;
+        const p = hit(f, s * x, y, -160, 0, 0, 1);
+        if (!p) continue;
+        const w = (red ? 2.2 : 3) * (1 - 0.6 * t) * (0.55 + 0.45 * sstep(0, 0.2, t)) + 0.3;
+        pts.push([p[0], p[1], p[2] - 0.25, w, 0.45]);
+      }
+      b.stroke(k.hair, pts, 3, 0.45, [0, 1, 0]);
+      // and the lashes, a dark line along each upper lid
+      const lash = [];
+      for (let i = 0; i <= 10; i++) {
+        const qx = (-12.2 + 24.4 * (i / 10)) * g,
+          qy = upperEdge(qx, g) - 0.2,
+          r = H.lid + 0.15,
+          qz = -Math.sqrt(Math.max(0, r * r - qx * qx - qy * qy));
+        lash.push([s * (ex + qx), qy, ez + qz, (0.45 + 0.4 * sstep(-12, 12, qx)) * g, 0.55]);
+      }
+      b.stroke(ink, lash, 0.6, 0.5, [0, 1, 0]);
+    }
+    // the shapes, as offsets from the rest
+    const n = b.p.length;
+    const shape = (fn) => {
+      const delta = new Float32Array(n);
+      for (let j = 0; j < n; j += 3) fn(b.p[j] * 1000, b.p[j + 1] * 1000, b.p[j + 2] * 1000, delta, j);
+      return new root.THREE.BufferAttribute(delta, 3);
+    };
+    b.expressions = [
+      // a hard pull: brows down and in, the lids narrowed, the lips pressed
+      shape((x, y, z, d, j) => {
+        if (z > -50) return;
+        const brow = sstep(4, 14, y) * sstep(40, 26, y) * sstep(58, 30, Math.abs(x));
+        const press = (1 - sstep(4, 12, Math.abs(y + 62 * g))) * sstep(30, 18, Math.abs(x));
+        d[j] = -0.0018 * Math.sign(x) * brow;
+        d[j + 1] = -0.0032 * brow - 0.0007 * press * Math.sign(y + 62 * g);
+        d[j + 2] = -0.0006 * brow;
+      }),
+      // expectant: one brow lifted, a corner of the mouth up
+      shape((x, y, z, d, j) => {
+        if (z > -50) return;
+        const brow = sstep(2, 14, y) * sstep(42, 26, y) * sstep(-30, 20, x) * sstep(60, 30, Math.abs(x));
+        const corner = gauss(x, y, z, 20 * g, -63 * g, -88 * g, 10, 8, 12);
+        d[j + 1] = 0.0034 * brow + 0.0022 * corner;
+        d[j] = 0.0008 * corner;
+      }),
+      // a blink: the upper lid turned down over the eye about its centre, the lower one up a little
+      shape((x, y, z, d, j) => {
+        const ax = Math.abs(x),
+          qx = ax - ex,
+          qy = y,
+          qz = z - ez,
+          r = len3(qx, qy, qz);
+        if (r > H.lid + 4 || qz > -1) return;
+        const top = upperEdge(qx, g),
+          bottom = lowerEdge(qx, g);
+        let a = 0;
+        if (qy > top - 0.6) a = -0.9 * (1 - sstep(top, 12 * g, qy)) * (1 - sstep(10 * g, 13.5 * g, Math.abs(qx)));
+        else if (qy < bottom + 0.6) a = 0.16 * (1 - sstep(-bottom, 9 * g, -qy)) * (1 - sstep(10 * g, 13.5 * g, Math.abs(qx)));
+        if (!a) return;
+        const c = Math.cos(a),
+          s = Math.sin(a);
+        const ny = qy * c - qz * s,
+          nz = qy * s + qz * c;
+        d[j + 1] = 0.001 * (ny - qy);
+        d[j + 2] = 0.001 * (nz - qz);
+      }),
+    ];
+  }
+  const ink = 0x21202a;
+
+  // An eyeball, its iris looking down -Z: a sphere with the cornea's dome over the iris, rings drawn closer together
+  // toward the front.
+  function eyeball(b, k, red) {
+    const H = plan(red),
+      R = H.ball,
+      iris = rgb(red ? 0x3f7a62 : 0x5b3a1e),
+      deep = rgb(red ? 0x1f4033 : 0x2a1a0e),
+      sclera = rgb(0xe9ded6),
+      vein = rgb(0xd9a79c),
+      pupil = rgb(0x070608);
+    const count = 40,
+      n = 48;
+    b.rings(
+      n,
+      count,
+      (j, a, col) => {
+        const th = Math.PI * Math.pow(j / (count - 1), 1.7),
+          lim = 0.52;
+        const bulge = 0.75 * Math.max(0, Math.cos(Math.min(1, th / lim) * Math.PI * 0.5)) - 0.35 * sstep(lim * 0.8, lim, th) * (1 - sstep(lim, lim * 1.25, th));
+        const r = R + (th < lim * 1.3 ? bulge : 0);
+        const x = r * Math.sin(th) * Math.cos(a),
+          y = r * Math.sin(th) * Math.sin(a),
+          z = -r * Math.cos(th);
+        // the iris: fibres round from the pupil, dark at the limbus, a paler ring about the pupil
+        const fib = 0.5 + 0.5 * Math.sin(a * 37 + 3 * Math.sin(a * 11)) * Math.sin(a * 23 + 1.3);
+        let c;
+        if (th < 0.17) c = pupil;
+        else if (th < lim) {
+          const u = (th - 0.17) / (lim - 0.17);
+          c = lerpC(lerpC(iris, rgb(0xb59a6a), 0.35 * (1 - sstep(0, 0.3, u))), deep, 0.25 * fib + 0.7 * sstep(0.72, 1, u));
+        } else c = lerpC(sclera, vein, 0.25 * sstep(1.0, 1.6, th) * (0.5 + 0.5 * Math.cos(2 * a)));
+        col.setRGB(c[0], c[1], c[2]);
+        b.vertex(new root.THREE.Vector3(x, y, z), col, 1);
+      },
+      0xffefd4,
+    );
+  }
+
+  // the hair's outer surface: over the skull, back from a hairline, clear of the ears, thickening from nothing at its edge
+  function capSDF(H, thick) {
+    const g = H.g,
+      s = H.skull;
+    return (x, y, z) => {
+      const ax = Math.abs(x);
+      const out = ell(x, y, z, 0, -40 * g, -98 * g, 62 * g, 110 * g, 72 * g);
+      const t = 1.2 + (thick - 1.2) * clamp(out / (16 * g), 0, 1);
+      let d = ell(x, y, z, 0, s[1], s[2], s[3] + t, s[4] + t, s[5] + t);
+      d = smax(d, -out, 2 * g);
+      d = smax(d, -ell(ax, y, z, 73 * g, -14 * g, 6 * g, 15 * g, 36 * g, 25 * g), 4 * g);
+      const floor = (H.red ? -14 : -24) * g + (-58 * g + 14 * g) * sstep(-10 * g, 60 * g, z);
+      return smax(d, floor - y, 3 * g);
+    };
+  }
+  const CAPS = new Map();
+  function cap(red) {
+    if (CAPS.has(red)) return CAPS.get(red);
+    const H = plan(red),
+      f = capSDF(H, red ? 7 : 5);
+    const out = { H, f, mesh: polygonize(f, [-95, -80, -120], [95, 135, 130], 2.5) };
+    CAPS.set(red, out);
+    return out;
+  }
+  // where the hair is gathered and tied: Ember high at the crown, Rook low at the back
+  function anchor(red) {
+    const { H, f } = cap(red),
+      s = H.skull,
+      dir = red ? [0, 0.72, 0.69] : [0, 0.12, 0.99];
+    const p = hit(f, s[0] + dir[0] * 160, s[1] + dir[1] * 160, s[2] + dir[2] * 160, -dir[0], -dir[1], -dir[2]);
+    return p || [0, 100, 80];
+  }
+  // a point dropped onto the hair's surface along the skull's radius, and lifted off it by `lift`
+  function onCap(H, f, x, y, z, lift) {
+    const s = H.skull,
+      dx = x - s[0],
+      dy = y - s[1],
+      dz = z - s[2],
+      l = len3(dx, dy, dz) || 1;
+    const p = hit(f, s[0] + (dx / l) * 200, s[1] + (dy / l) * 200, s[2] + (dz / l) * 200, -dx / l, -dy / l, -dz / l, 260);
+    if (!p) return [x, y, z];
+    return [p[0] + (dx / l) * lift, p[1] + (dy / l) * lift, p[2] + (dz / l) * lift];
+  }
+
+  function hair(b, k, red) {
+    const { H, f, mesh } = cap(red),
+      A = anchor(red),
+      g = H.g;
+    const base = rgb(k.hair),
+      mid = rgb(k.mid);
+    const sc = H.skull;
+    // the cap: combed from the hairline toward the tie
+    b.mesh(mesh.P, mesh.I, (x, y, z) => {
+      const nx = x - sc[0],
+        ny = y - sc[1],
+        nz = z - sc[2],
+        nl = len3(nx, ny, nz) || 1;
+      let tx = A[0] - x,
+        ty = A[1] - y,
+        tz = A[2] - z;
+      const dn = (tx * nx + ty * ny + tz * nz) / nl;
+      tx -= (dn * nx) / nl;
+      ty -= (dn * ny) / nl;
+      tz -= (dn * nz) / nl;
+      const w = 0.5 + 0.5 * Math.sin(x * 0.21 + 0.7 * Math.sin(z * 0.05)) * Math.sin(z * 0.09 + y * 0.05);
+      return { color: lerpC(base, mid, 0.35 * w), cls: [0, 0, 0, 0, 1, 0], tangent: [tx, ty, tz] };
+    });
+    const rng = new PA.RNG(red ? 77 : 91);
+    // locks from the scalp to the tie, each following the hair's surface: flat for Ember's combed hair, round for
+    // Rook's locs. Roots spread evenly (a Fibonacci spiral), none too near the tie itself.
+    const roots = [];
+    const tries = red ? 420 : 300;
+    for (let i = 0; i < tries; i++) {
+      const u = (i + 0.5) / tries,
+        th = Math.acos(1 - 2 * u),
+        ph = i * 2.399963;
+      const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+      if (d[1] < -0.35 || (d[2] > 0.8 && d[1] < 0.5)) continue;
+      const p = onCap(H, f, sc[0] + d[0] * 100, sc[1] + d[1] * 100, sc[2] + d[2] * 100, 0);
+      if (Math.abs(f(p[0], p[1], p[2])) > 0.6 || ell(p[0], p[1], p[2], 0, sc[1], sc[2], sc[3] + 1, sc[4] + 1, sc[5] + 1) < 0 || len3(p[0] - A[0], p[1] - A[1], p[2] - A[2]) < (red ? 22 : 35)) continue;
+      roots.push(p);
+    }
+    for (const r of roots) {
+      const pts = [],
+        wob = rng.range(-1, 1),
+        n = [r[0] - sc[0], r[1] - sc[1], r[2] - sc[2]];
+      const steps = 10,
+        wide = red ? rng.range(4, 6.5) : 4.2;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps,
+          p = lerpC(r, A, t);
+        const lift = red ? 0.9 + 1.4 * Math.sin(Math.PI * t) * rng.range(0.6, 1) : 3.6 + 1.2 * Math.sin(Math.PI * t);
+        const c = onCap(H, f, p[0] + wob * 5 * Math.sin(Math.PI * t), p[1], p[2], lift);
+        // a combed lock thins as it gathers toward the tie, and starts fine at the hairline
+        const k0 = red ? (0.35 + 0.65 * sstep(0, 0.15, t)) * (1 - 0.45 * t) : 1 - 0.15 * t;
+        pts.push(red ? [c[0], c[1], c[2], 1.1, wide * k0] : [c[0], c[1], c[2], 4.2 * k0, 4 * k0]);
+      }
+      const pick = rng.f();
+      b.lock(pick < 0.35 ? k.mid : pick < 0.45 && red ? k.light : k.hair, pts, red ? 1.1 : 4.2, red ? wide : 4, red ? n : [1, 0, 0]);
+    }
+    // the band and the goggles, sat on the hair over the forehead
+    const bandY = (red ? 58 : 50) * g;
+    const ring = (y, grow) => {
+      const t = red ? 7 : 5,
+        ry = (y - sc[1]) / (sc[4] + t),
+        k0 = Math.sqrt(Math.max(0.05, 1 - ry * ry));
+      return [y, (sc[3] + t) * k0 + grow, (sc[5] + t) * k0 + grow, sc[2]];
+    };
+    b.at(0, 0, 0, red ? -0.16 : -0.1, 0, 0, () => {
+      b.cut(leather, [ring(bandY + 8, 0.6), ring(bandY + 7, 2.2), ring(bandY - 7, 2.2), ring(bandY - 8, 0.6)], 1, 40);
+      b.cut(saddle, [ring(bandY + 4, 2.8), ring(bandY - 4, 2.8)], 1, 40);
+    });
+    for (const s of [-1, 1]) {
+      const p = hit(f, s * 30 * g, bandY + 6 * g, -170, 0, 0, 1);
+      if (!p) continue;
+      // facing out of the hair where it sits
+      const e = 0.6,
+        nx = f(p[0] + e, p[1], p[2]) - f(p[0] - e, p[1], p[2]),
+        ny = f(p[0], p[1] + e, p[2]) - f(p[0], p[1] - e, p[2]),
+        nz = f(p[0], p[1], p[2] + e) - f(p[0], p[1], p[2] - e),
+        nl = len3(nx, ny, nz) || 1;
+      const ry = -Math.asin(clamp(nx / nl, -1, 1)),
+        rx = Math.atan2(ny / nl, -nz / nl) - 0.2;
+      b.at(p[0] + (nx / nl) * 9, p[1] + (ny / nl) * 9, p[2] + (nz / nl) * 9, rx, ry, 0, () => {
+        b.oval(ink, 0, 0, 7, 25, 19, 9, 0.75, 28);
+        b.oval(red ? brass : steel, 0, 0, 2, 23, 17, 8, 0.7, 28);
+        b.oval(ink, 0, 0, -2, 20, 14.5, 6, 0.72, 28);
+        b.oval(red ? 0x633934 : 0x21384c, 0, 0, -4, 18, 13, 5, 0.75, 28);
+      });
+    }
+    b.box(steel, 0, bandY + 6 * g, -88 * g, 9, 4, 4);
+  }
+
+  // what hangs from the tie (the mesh's origin is the tie): Ember's tail, Rook's bundle of locs
+  function tail(b, k, red) {
+    const rng = new PA.RNG(red ? 413 : 271),
+      cols = [k.hair, k.mid, k.mid, k.light];
+    // the tie itself
+    b.at(0, 0, 0, red ? -0.75 : -1.45, 0, 0, () => {
+      b.cut(red ? k.scarf || leather : leather, [
+        [7, 8, 8], [5, 13, 13], [-5, 13, 13], [-7, 8, 8],
+      ], 1, 24);
+      if (!red) b.cut(saddle, [
+        [-8, 9, 9], [-11, 11.5, 11.5], [-19, 11, 11], [-22, 8, 8],
+      ], 1, 24);
+    });
+    // clumps of strands: out of the tie, up and back, then over and down under their own weight, each strand of a
+    // clump on its clump's path a little apart, the clump fanning from the rest and tapering to points
+    const clumps = red ? 16 : 16;
+    for (let i = 0; i < clumps; i++) {
+      const a = (i / clumps) * Math.PI * 2 + rng.range(-0.2, 0.2),
+        r0 = red ? rng.range(4, 10) : rng.range(2, 8);
+      const len = red ? rng.range(190, 280) : rng.range(110, 210),
+        spread = rng.range(0.5, 1),
+        steps = 14,
+        ds = len / steps;
+      let p = [r0 * Math.cos(a), r0 * Math.sin(a), 0],
+        dir = red ? [0.06 * Math.cos(a), 0.55 + 0.05 * Math.sin(a), 0.83] : [0.05 * Math.cos(a), -0.35, 0.94];
+      const path = [];
+      for (let j = 0; j <= steps; j++) {
+        path.push(p);
+        dir = [dir[0] + spread * (red ? 0.045 : 0.03) * Math.cos(a) + 0.015 * Math.sin(j * 1.1 + i), dir[1] - (red ? 0.19 : 0.26), dir[2] - (red ? 0.035 : 0.07)];
+        const l = len3(...dir);
+        dir = dir.map((c) => c / l);
+        p = [p[0] + dir[0] * ds, p[1] + dir[1] * ds, Math.max(p[2] + dir[2] * ds, (red ? -10 : 4) + 0.05 * Math.abs(p[1]))];
+      }
+      const strands = red ? 6 : 1;
+      for (let q = 0; q < strands; q++) {
+        const off = [rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)],
+          w0 = red ? rng.range(4, 6) : rng.range(4.4, 5.4),
+          cut = red ? rng.range(0.72, 1) : 1;
+        const pts = [];
+        for (let j = 0; j <= Math.round(steps * cut); j++) {
+          const t = j / steps,
+            spreadOut = (red ? 5 : 1) * Math.sin(Math.PI * Math.min(1, t * 1.4));
+          const w = red ? w0 * (1 - 0.9 * Math.pow(t / cut, 1.3)) + 0.35 : w0 * (1 - 0.18 * t);
+          pts.push([path[j][0] + off[0] * spreadOut, path[j][1] + off[1] * spreadOut, path[j][2] + off[2] * spreadOut, w, w * (red ? 0.6 : 1)]);
+        }
+        b.lock(cols[(i + q) % cols.length], pts, w0, w0 * 0.6);
+      }
+    }
+  }
+  const leather = 0x613932,
+    saddle = 0xa45332,
+    brass = 0xf4ae4e,
+    steel = 0xa7b9b2;
+
+  PA.ClimberHead = { face, eyeball, hair, tail, anchor, plan, polygonize };
 })(globalThis);
 
 // Two climbing kits for the existing Body and Hands. The contact geometry (including every
@@ -25233,11 +26085,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     orange = 0xeb5c27;
   const kits = {
     rook: {
-      palm: 1.32,
-      boot: 1.28,
-      skin: 0xc17a50,
-      blush: 0xa35639,
-      lip: 0x783c32,
+      palm: 1.14,
+      boot: 1.12,
+      skin: 0x9c6244,
+      blush: 0x91503a,
+      lip: 0x6e3a32,
       hair: 0x281e24,
       mid: 0x423039,
       light: 0x684838,
@@ -25250,14 +26102,14 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       pack: 0xc2863d,
     },
     ember: {
-      palm: 1.09,
-      boot: 1.09,
-      skin: 0xffb77e,
-      blush: 0xd97b55,
-      lip: 0x973d3a,
-      hair: 0x8e281c,
-      mid: 0xd33c17,
-      light: 0xff7626,
+      palm: 1.02,
+      boot: 1.03,
+      skin: 0xe6ac8c,
+      blush: 0xcf7c68,
+      lip: 0xa85a55,
+      hair: 0x5c1d0f,
+      mid: 0x8c3216,
+      light: 0xb8582a,
       shell: 0x499992,
       dark: 0x204651,
       lightShell: 0x86c1ab,
@@ -25270,17 +26122,24 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
 
   // Model space in millimetres, Y up, looking down -Z. A row is height, half-width,
   // half-depth, centre Z, centre X, value. Tight pairs of rows make the turned edges of cloth.
-  const cloth = [1, 0, 0, 0],
-    hide = [0, 1, 0, 0],
-    polished = [0, 0, 0, 1],
-    skin = [0, 0, 1, 0],
-    matte = [0, 0, 0, 0];
+  // A surface class per colour (climberPaint.js): [cloth, hide, skin, metal, hair, gloss].
+  const cloth = [1, 0, 0, 0, 0, 0],
+    hide = [0, 1, 0, 0, 0, 0],
+    skin = [0, 0, 1, 0, 0, 0],
+    metal = [0, 0, 0, 1, 0, 0],
+    hairy = [0, 0, 0, 0, 1, 0],
+    gloss = [0, 0, 0, 0, 0, 1],
+    matte = [0, 0, 0, 0, 0, 0];
   const finishByColor = new Map();
-  for (const c of [brass, nickel, steel, 0x633934, 0x21384c, 0xea9243, 0x72bec2, 0x328078, 0xbf7029]) finishByColor.set(c, polished);
+  // a down shell is sewn in baffles
+  const quilted = new Set(Object.values(kits).map((k) => k.shell));
+  for (const c of [brass, nickel, steel]) finishByColor.set(c, metal);
+  for (const c of [0x633934, 0x21384c, 0xea9243, 0x72bec2, 0x328078, 0xbf7029, 0x201822, 0xffefd4, 0xfffdee, 0xd5e2bf, 0xfffbd1]) finishByColor.set(c, gloss);
   for (const c of [saddle, leather, tan, web, rubber]) finishByColor.set(c, hide);
   for (const k of Object.values(kits)) {
     for (const c of [k.skin, k.lip, k.blush]) finishByColor.set(c, skin);
-    for (const c of [k.hair, k.mid, k.light, ink, 0xffefd4, 0x201822, 0xfffdee]) finishByColor.set(c, matte);
+    for (const c of [k.hair, k.mid, k.light]) finishByColor.set(c, hairy);
+    finishByColor.set(ink, matte);
   }
 
   class Surface {
@@ -25289,6 +26148,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.c = [];
       this.i = [];
       this.finish = [];
+      this.kind = [];
+      this.strand = [];
+      this.tangent = null;
       this.matrix = new T.Matrix4();
     }
     at(x, y, z, rx, ry, rz, fn) {
@@ -25298,20 +26160,28 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.matrix = save;
     }
     vertex(point, col, gain) {
+      // a hair's direction: along the lock, or for a cap of hair, combed back over the skull
+      const t = this.tangent || (this.combed ? v(0, -point.z, point.y) : null);
       point.applyMatrix4(this.matrix);
       this.p.push(point.x * 0.001, point.y * 0.001, point.z * 0.001);
       this.c.push(col.r * gain, col.g * gain, col.b * gain);
+      if (t && t.lengthSq() > 1e-12) {
+        t.transformDirection(this.matrix);
+        this.strand.push(t.x, t.y, t.z);
+      } else this.strand.push(0, 0, 0);
     }
     rings(n, count, point, color) {
       const first = this.p.length / 3,
         col = new T.Color(color),
         surface = finishByColor.get(color) || cloth;
+      this.combed = surface === hairy && !this.tangent;
       for (let j = 0; j < count; j++)
         for (let k = 0; k < n; k++) {
           const a = first + j * n + k,
             b = first + j * n + ((k + 1) % n);
           point(j, (k * 2 * PI) / n, col);
-          this.finish.push(...surface);
+          this.finish.push(surface[0], surface[1], surface[2], surface[3]);
+          this.kind.push(surface[4], surface[5], quilted.has(color) ? 1 : 0);
           if (j) this.i.push(a - n, b - n, a, b - n, b, a);
           if (k > 0 && k < n - 1) {
             if (!j) this.i.push(first, b, a);
@@ -25391,6 +26261,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             Z.normalize();
             X.crossVectors(Y, Z).normalize();
           }
+          this.tangent = Y.clone();
           const [, , , w = width, d = depth] = points[j];
           this.vertex(
             P.copy(path[j])
@@ -25402,10 +26273,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         },
         color,
       );
+      this.tangent = null;
     }
     // Subdivide a lock in position and thickness so the crest and the taper
     // follow the same curve, including the loose tips in silhouette.
-    lock(color, points, width = 10, depth = width) {
+    lock(color, points, width = 10, depth = width, axis = [1, 0, 0]) {
       const rows = points.map(([x, y, z, r = width, d = depth]) => [x, y, z, r, d]),
         path = [];
       for (let j = 0; j < rows.length; j++) {
@@ -25417,13 +26289,32 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           next = rows[j + 2] || b;
         path.push(a.map((p, m) => (9 * (p + b[m]) - prev[m] - next[m]) / 16));
       }
-      this.stroke(color, path, width, depth, [1, 0, 0], 12);
+      this.stroke(color, path, width, depth, axis, 12);
+    }
+    // A finished mesh in millimetres, painted point by point: paint(x, y, z) gives the colour (linear), the
+    // surface class (as finishByColor's rows) and a hair's direction, if it has one.
+    mesh(P, I, paint) {
+      const first = this.p.length / 3,
+        col = new T.Color();
+      this.combed = false;
+      for (let q = 0; q < P.length; q += 3) {
+        const o = paint(P[q], P[q + 1], P[q + 2]);
+        col.setRGB(o.color[0], o.color[1], o.color[2]);
+        this.tangent = o.tangent ? v(o.tangent[0], o.tangent[1], o.tangent[2]) : null;
+        this.vertex(v(P[q], P[q + 1], P[q + 2]), col, 1);
+        this.finish.push(o.cls[0], o.cls[1], o.cls[2], o.cls[3]);
+        this.kind.push(o.cls[4], o.cls[5], 0);
+      }
+      this.tangent = null;
+      for (const i of I) this.i.push(first + i);
     }
     geometry() {
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
       g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
       g.setAttribute('finish', new T.Float32BufferAttribute(this.finish, 4));
+      g.setAttribute('kind', new T.Float32BufferAttribute(this.kind, 3));
+      g.setAttribute('strand', new T.Float32BufferAttribute(this.strand, 3));
       g.setAttribute('rest', g.attributes.position);
       g.setIndex(this.i);
       if (this.expressions) {
@@ -25436,301 +26327,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     }
   }
 
-  function face(b, k, red) {
-    const jaw = red ? 59 : 88;
-    b.loft(
-      k.skin,
-      [
-        [110, 61, 73, 6], [77, 98, 100, 6], [38, 108, 108, 3], [12, 106, 104, 0, 0, 0.78], [0, 105, 104, -1, 0, 0.86], [-12, 104, 104, -1],
-        [-23, 102, 104, -1], [-29, 100, 103.5, -1], [-32, 99, 102.2, -2], [-35, 98, 101, -3], [-38, 97, 99.8, -4], [-42, 96, 98.4, -5], [-46, 95, 96.8, -6],
-        [-56, red ? 89 : 93, 93, -8], [-66, red ? 82 : 91, 89, -11], [-75, red ? 75 : 90, 84, -14], [-86, red ? 64 : jaw, 77, -19, 0, 0.95],
-        [-94, red ? 55 : 78, 69, -26], [-106, red ? 42 : 60, 53, -39], [-116, red ? 24 : 42, 30, -59, 0, 0.82], [-120, 19, 15, -56, 0, 0.66],
-      ],
-      0.82,
-      96,
-    );
-    // Cheek flush and a cool beard shadow, painted into the head before the
-    // small features are added. The far side keeps its silhouette in profile.
-    for (let j = 0; j < b.p.length; j += 3) {
-      const x = Math.abs(b.p[j]),
-        y = b.p[j + 1],
-        z = b.p[j + 2];
-      if (z < -0.04) {
-        // The bridge, socket and cheek share a surface. Work in millimetres
-        // here, using elliptical brush strokes over the front of the head.
-        const dab = (u, v, w, h) => Math.exp(-(((x * 1000 - u) / w) ** 2 + ((y * 1000 - v) / h) ** 2));
-        const nose = (red ? 10 : 14) * dab(0, -17, 12, 29) + (red ? 13 : 16) * dab(0, -35, 14, 8) + 5 * dab(13, -38, 7, 6);
-        const eye = dab(44, 1, 25, 16);
-        const cheek = dab(60, -23, 27, 18);
-        b.p[j + 2] += 0.001 * (5 * eye - nose - 3 * cheek - 2 * dab(0, -69, 26, 12));
-        const shade = 1 - 0.23 * eye - 0.11 * dab(0, -44, 14, 6) - 0.21 * dab(0, -76, 19, 5);
-        for (let q = 0; q < 3; q++) b.c[j + q] *= shade;
-      }
-      const warmth = 0.76 * Math.exp(-(((x - 0.062) / 0.032) ** 2 + ((y + 0.028) / 0.023) ** 2)) * PA.smoothstep(0.02, 0.084, -z);
-      const beard = red ? 0 : PA.smoothstep(0.052, 0.096, -y + 0.035 * PA.smoothstep(0.043, 0.092, x));
-      b.c[j] *= (1 + 0.2 * warmth) * (1 - 0.45 * beard);
-      b.c[j + 1] *= (1 - 0.19 * warmth) * (1 - 0.32 * beard);
-      b.c[j + 2] *= (1 - 0.17 * warmth) * (1 - 0.15 * beard);
-    }
-    for (const s of sides) {
-      b.oval(0x71382d, s * 8, -41, red ? -115 : -117, 3.2, 1.4, 1.6);
-      b.oval(k.skin, s * 106, -21, 0, 16, 27, 17);
-      b.oval(k.blush, s * 116, -21, -6, 7, 17, 10);
-      if (red || s < 0) b.oval(brass, s * 113, -42, -6, 5, 7, 5);
-      // Each eye sits on the cheek plane. The line at the top continues out past the iris.
-      const brow = red ? 25 : 21;
-      b.stroke(k.hair, [
-        [s * 16, brow, -106, 2, 2], [s * 31, brow + 4, -105, red ? 4 : 6, 3], [s * 52, brow + 10, -100, red ? 4 : 6, 4], [s * 76, brow + 4, -87, 1, 1],
-      ], 3, 3, [0, 1, 0]);
-      if (red)
-        for (const [x, y, z] of [
-          [47, -30, -98], [58, -28, -94], [66, -33, -90], [39, -34, -101], [54, -36, -96],
-        ])
-          b.oval(k.blush, s * x, y, z, 1.65, 1.45, 1.6, 1, 6);
-      else {
-        b.stroke(0x503331, [
-          [s * 96, -23, -32, 11, 8], [s * 89, -59, -39, 9, 7], [s * 74, -84, -53, 8, 7], [s * 50, -102, -76, 5, 4], [s * 25, -111, -87, 2, 2],
-        ], 9, 6);
-      }
-    }
-    const corner = red ? -63 : -66;
-    b.stroke(k.lip, [
-      [-29, -66, -96, 1, 1], [-14, -67, -101, 2.7, 2], [-5, -66, -102, 3, 2], [0, -67, -102, 2.5, 2], [6, -66, -102, 3, 2], [16, -67, -101, 2.2, 2],
-      [29, corner, -96, 1, 1],
-    ], 2, 2, [0, 1, 0]);
-    b.oval(red ? 0xe68864 : 0xa65f45, 0, -70, -100, 17, 3.8, 3.4);
-    b.stroke(0x49272b, [
-      [-27, -66, -98], [-17, -68, -102], [0, -69, -104], [15, -68, -102], [29, corner, -98],
-    ], 1.4, 1.25, [0, 1, 0]);
-    if (!red) {
-      b.cut(k.hair, [
-        [-92, 9, 4, -93], [-102, 15, 6, -90], [-112, 24, 14, -82], [-121, 21, 16, -74], [-129, 10, 7, -68],
-      ], 0.8, 14);
-      b.stroke(k.mid, [
-        [-9, -105, -96, 4, 2], [-6, -122, -90, 3, 2], [2, -130, -77, 1, 1],
-      ], 4, 2);
-    }
-    // Two local facial shapes. Pull the brows in and set the mouth on a
-    // hard move, or lift one brow and the corner of the mouth in anticipation.
-    b.expressions = [true, false].map((strain) => {
-      const delta = new Float32Array(b.p.length);
-      const smooth = (x) => PA.smoothstep(0, 1, x);
-      for (let j = 0; j < b.p.length; j += 3) {
-        const x = b.p[j] * 1000,
-          y = b.p[j + 1] * 1000,
-          z = b.p[j + 2] * 1000;
-        if (z > -70) continue;
-        const brow = smooth((y - 8) / 10) * smooth((48 - y) / 12);
-        const lips = smooth((16 - Math.abs(y + 68)) / 10) * smooth((42 - Math.abs(x)) / 13);
-        if (strain) {
-          delta[j] = -0.003 * Math.sign(x) * brow;
-          delta[j + 1] = -0.008 * brow * smooth((75 - Math.abs(x)) / 61) - (lips * 0.004 * Math.abs(x)) / 29;
-        } else {
-          delta[j + 1] = 0.008 * brow * smooth((x + 10) / 40) + lips * 0.006 * smooth((x + 12) / 33);
-        }
-      }
-      return new T.BufferAttribute(delta, 3);
-    });
-  }
-  function eyes(b, k, red, iris) {
-    for (const s of sides)
-      b.at(s * 43, 0, -98, 0, -s * 0.27, s * 0.09, () => {
-        const h = red ? 15.5 : 12,
-          r = red ? 12.5 : 10;
-
-        if (iris) {
-          b.oval(ink, -s * 2, 1, -6, r + 1, h * 0.96, 3);
-          b.oval(red ? 0x328078 : 0xbf7029, -s * 2, 0, -8, r - 1, h * 0.83, 2);
-          b.oval(0x201822, -s * 2, 2, -9, r * 0.66, h * 0.73, 2);
-          b.oval(0xfffdee, 2, 5, -11, 3.2, 3.2, 1);
-          b.oval(0xd5e2bf, -4, -5, -11, 1.5, 1.5, 1);
-          return;
-        }
-        b.oval(0xffefd4, 0, 0, 0, 24, h, 7, 0.99, 28);
-        b.stroke(k.blush, [
-          [-s * 21, -4, -1, 0.5, 0.4], [-s * 13, -h * 0.87, -4, 1, 1], [0, -h, -4, 1.2, 1], [s * 12, -h * 0.85, -4, 1.3, 1], [s * 23, 0, -1, 0.6, 0.5],
-        ], 1, 1, [0, 1, 0]);
-        b.stroke(ink, [
-          [-s * 22, -2, -2, 1, 1], [-s * 13, h * 0.7, -6, 1.9, 2], [0, h * 0.92, -7, 2.7, 2], [s * 14, h * 0.66, -5, 3, 3], [s * 23, h * 0.18, -1, 2, 2],
-          [s * (red ? 30 : 24), red ? 6 : 1, 1, 0.4, 0.4],
-        ], 2, 2, [0, 1, 0]);
-      });
-  }
-  function hair(b, k, red) {
-    b.oval(k.hair, 0, 40, 26, 126, 125, 128, 1, 24);
-    b.oval(k.hair, 0, -25, 79, 99, 64, 66);
-    const lock = (c, ps) => b.lock(c, ps, 10, 8);
-    // Swept locks rising to the knot, alternating umber and copper.
-    for (const s of sides)
-      for (let j = 0; j < 5; j++) {
-        const a = j * 0.38,
-          x = s * 108 * Math.cos(a),
-          y = 47 + 106 * Math.sin(a);
-        lock(j % 2 ? k.hair : k.mid, [
-          [x * 0.88, y * 0.76, -64, 23, 23], [x, y, -23, 33, 25], [x * 1.04, y + 6, 44, 33, 25], [x * 0.8, y + 4, 111, 31, 23],
-          [x * 0.43, red ? 113 : y - 24, 151, 24, 17], [s * (red ? 5 : 27), red ? 125 : y - 42, red ? 160 : 186, 2, 2],
-        ]);
-      }
-    for (const s of sides) {
-      lock(k.mid, [
-        [s * 80, 85, -51, 26, 22], [s * 103, 36, -38, 21, 19], [s * 99, 1, -49, 14, 15], [s * 94, -40, -41, 2, 2],
-      ]);
-      lock(k.hair, [
-        [s * 89, 17, 40, 30, 21], [s * 106, -28, 46, 23, 22], [s * 93, -82, 48, 2, 2],
-      ]);
-      if (red) {
-        lock(k.mid, [
-          [s * 64, 99, -79, 28, 20], [s * 91, 48, -77, 15, 12], [s * 87, 2, -85, 8, 7], [s * 95, -30, -72, 5, 4], [s * 84, -66, -78, 1, 1],
-        ]);
-        lock(k.light, [
-          [s * 86, 55, -89, 3, 3], [s * 87, 1, -92, 1.6, 1.8], [s * 95, -29, -76, 1, 1],
-        ]);
-      }
-    }
-    if (red) {
-      lock(k.mid, [
-        [63, 113, -40, 45, 31], [35, 145, -57, 47, 30], [-15, 149, -49, 52, 35], [-79, 109, -47, 28, 23], [-106, 68, -54, 3, 4],
-      ]);
-      lock(k.mid, [
-        [-56, 132, -55, 27, 24], [-98, 86, -77, 19, 13], [-106, 23, -77, 8, 8], [-90, -27, -89, 4, 4], [-96, -59, -95, 1, 1],
-      ]);
-      lock(k.light, [
-        [54, 126, -79, 1, 1], [31, 148, -89, 6, 4], [1, 154, -87, 4, 3], [-39, 144, -87, 2, 1], [-72, 122, -72, 1, 1],
-      ]);
-      lock(k.mid, [
-        [75, 94, -59, 13, 12], [44, 123, -80, 13, 11], [9, 130, -80, 15, 12], [-34, 125, -76, 11, 7], [-61, 103, -67, 3, 4],
-      ]);
-      lock(k.hair, [
-        [66, 113, -80, 1, 1], [40, 130, -91, 3, 3], [4, 139, -89, 2, 2], [-43, 130, -81, 1, 1],
-      ]);
-      lock(k.mid, [
-        [54, 141, -58, 16, 12], [24, 165, -66, 20, 16], [-21, 174, -55, 13, 12], [-61, 163, -39, 4, 4], [-78, 158, -9, 1, 1],
-      ]);
-      lock(k.light, [
-        [70, 121, -55, 1, 1], [47, 150, -68, 3, 3], [29, 163, -81, 1, 1],
-      ]);
-      b.oval(ink, 0, 138, 144, 48, 43, 41);
-      b.oval(brass, 0, 149, 151, 47, 40, 36);
-    } else {
-      for (const [x, y, w] of [
-        [-65, 147, 38], [-23, 160, 45], [20, 166, 35], [58, 151, 28],
-      ]) {
-        lock(x < 0 ? k.mid : k.hair, [
-          [x, 96, -54, w, 26], [x + 12, y - 22, -62, w, 28], [x + 6, y, -30, w * 0.7, 18], [x - 23, y + 15, 5, 15, 10], [x - 41, y + 36, 8, 1, 1],
-        ]);
-      }
-      lock(k.mid, [
-        [25, 147, -52, 24, 19], [-18, 177, -64, 23, 20], [-46, 202, -55, 12, 16], [-48, 227, -28, 1, 1],
-      ]);
-      lock(k.light, [
-        [31, 141, -72, 1, 1], [3, 161, -85, 3.7, 3], [-19, 176, -85, 4, 3], [-42, 202, -69, 1, 1],
-      ]);
-      lock(k.mid, [
-        [45, 114, -62, 17, 11], [63, 143, -63, 16, 12], [38, 174, -54, 13, 9], [22, 185, -46, 1, 1],
-      ]);
-      lock(k.hair, [
-        [-11, 125, -68, 20, 12], [-56, 144, -71, 13, 10], [-76, 174, -51, 7, 6], [-76, 189, -47, 1, 1],
-      ]);
-      lock(k.hair, [
-        [-28, 128, -56, 21, 24], [-81, 161, -53, 22, 20], [-105, 187, -18, 1, 1],
-      ]);
-      lock(k.mid, [
-        [-58, 86, -82, 31, 20], [-91, 62, -75, 19, 14], [-115, 12, -64, 1, 1],
-      ]);
-      lock(k.hair, [
-        [30, 99, -90, 25, 19], [62, 52, -92, 17, 17], [85, 26, -86, 1, 1],
-      ]);
-    }
-    // Loose wisps across the swept sides catch the rim light in profile.
-    for (const side of sides) {
-      const a = side * 127;
-      lock(k.mid, [
-        [a * 0.84, 89, -37, 9, 7], [a * 0.95, 94, 36, 11, 6], [a * 0.85, 100, 93, 9, 7], [a * 0.47, 112, 145, 5, 4], [a * 0.25, 125, 170, 1, 1],
-      ]);
-      lock(k.light, [
-        [a * 0.92, 103, -12, 1, 1], [a, 105, 31, 3, 3], [a * 0.91, 111, 79, 1, 1],
-      ]);
-      lock(k.mid, [
-        [a * 0.82, 9, 48, 10, 8], [a * 0.95, -16, 71, 9, 9], [a * 0.82, -39, 95, 5, 4], [a * 0.6, -42, 121, 1, 1],
-      ]);
-    }
-    // Leather headband and two convex smoked lenses with painted reflections
-    b.cut(leather, [
-      [93, 133, 140, 14], [90, 138, 146, 14], [59, 138, 143, 14], [55, 131, 140, 14],
-    ], 1, 32);
-    b.cut(saddle, [
-      [88, 139, 147, 14], [81, 139, 147, 14],
-    ], 1, 32);
-    b.box(steel, 0, 78, -128, 21, 7, 7);
-    for (const s of sides) {
-      b.at(s * 53, 82, -118, -0.26, -s * 0.33, 0, () => {
-        b.oval(ink, 0, 0, 2, 55, 40, 22, 0.69, 24);
-        b.oval(red ? brass : steel, 0, 1, -8, 51, 36, 20, 0.64, 24);
-        b.oval(ink, 0, 1, -15, 46, 31, 17, 0.66, 24);
-        b.oval(red ? 0x633934 : 0x21384c, 0, 1, -20, 42, 27, 15, 0.7, 24);
-        b.oval(red ? 0xea9243 : 0x72bec2, 0, 10, -30, 36, 12, 5, 0.85, 16);
-        b.stroke(0xfffbd1, [
-          [-21, 17, -34, 4, 1], [-8, 0, -36, 3, 2], [-1, -10, -35, 1, 1],
-        ], 3, 2);
-        b.oval(nickel, 17, 17, -33, 9, 2, 2);
-      });
-      b.box(brass, s * 124, 75, -48, 9, 16, 16);
-      b.box(leather, s * 131, 75, -47, 4, 10, 10);
-    }
-  }
-
-  function tail(b, k, red) {
-    if (red) {
-      // Long outer curls break up the gathered mass of the ponytail.
-      for (const s of sides) {
-        b.lock(
-          k.mid,
-          [
-            [0, 0, 0, 28, 24], [s * 42, 49, 65, 31, 26], [s * 49, 5, 104, 24, 27], [s * 52, -67, 147, 19, 14], [s * 67, -121, 184, 12, 9],
-            [s * 88, -125, 218, 6, 4], [s * 105, -106, 246, 1, 1],
-          ],
-          12,
-        );
-        b.lock(
-          k.light,
-          [
-            [s * 44, 66, 44, 7, 5], [s * 68, 31, 92, 7, 6], [s * 66, -25, 137, 4, 5], [s * 79, -76, 182, 1, 1],
-          ],
-          6,
-        );
-      }
-      for (let i = -2; i <= 2; i++) {
-        const x = i * 21;
-        b.lock(
-          i === 0 ? k.light : i % 2 ? k.mid : k.hair,
-          [
-            [0, 0, 0, 19, 19], [x * 0.45, 38, 21, 29, 31], [x, 55 - Math.abs(i) * 9, 55, 33, 40], [x + 12, 24, 105, 30, 37], [x + 15, -33, 128, 24, 29],
-            [x + 25, -97 + 13 * i, 158, 21, 20], [x + 14, -123 + 14 * i, 188, 13, 10], [x - 17, -128 + 18 * i, 226, 1, 1],
-          ],
-          18,
-          18,
-        );
-      }
-      b.stroke(k.light, [
-        [-12, 15, 7], [-42, 56, 33], [-65, 46, 80], [-62, -12, 127], [-74, -31, 149, 1, 1],
-      ], 4);
-    } else {
-      // Two narrow head-wrap ends
-      for (const s of sides)
-        b.lock(
-          s < 0 ? tan : saddle,
-          [
-            [0, 0, 0], [s * 16, 0, 56], [s * 23, -31, 91], [s * 39, -34, 140], [s * 45, -72, 194], [s * 65, -78, 211, 5, 1],
-          ],
-          13,
-          2,
-        );
-    }
-  }
-
   function collar(b, k, red) {
+    const nw = red ? 0.84 : 0.96;
     b.cut(k.skin, [
-      [171, 54, 57, -14], [63, 57, 53, -10], [0, 67, 68],
+      [171, 54 * nw, 57 * nw, -8], [63, 57 * nw, 53 * nw, -8], [0, 67 * nw, 68 * nw],
     ]);
     b.oval(k.dark, 0, -33, 99, 172, 111, 107, 0.85, 24);
     b.oval(k.shell, 0, -29, 107, 159, 92, 100, 0.9, 24);
@@ -25738,6 +26338,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     b.loft(
       k.scarf,
       [
+        // (Ember's cowl stands up round the neck to the jaw; Rook's neckerchief sits low)
+        ...(red ? [[104, 58, 60, 6], [98, 64, 66, 5], [86, 72, 73, 3]] : []),
         [74, 82, 79, 2], [54, 102, 93], [26, 110, 99], [-8, 122, 113], [-36, 105, 107, -8],
       ],
       0.9,
@@ -25768,12 +26370,12 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       ], 4);
   }
   function jacket(b, k, red) {
-    const w = red ? 0.91 : 1.11,
+    const w = red ? 0.9 : 1.03,
       waist = red ? 116 : 153;
     b.loft(
       k.shell,
       [
-        [15, 74, 68, 2], [-12, 146 * w, 97], [-53, 202 * w, 116], [-108, 206 * w, 127, -2], [-174, 196 * w, 134, -6, 0, 1.05],
+        [15, 76, 70, 2], [-6, 112 * w, 88], [-24, 158 * w, 104], [-52, 194 * w, 116], [-100, 205 * w, 126, -2], [-174, 196 * w, 134, -6, 0, 1.05],
         [-209, 181 * w, 122, -7, 0, 0.83], [-267, waist + 16, 106], [-306, waist, 100, 0, 0, 0.81], [-318, waist + 3, 103, 0, -2, 1.04],
         [-331, waist, 99, 0, 0, 0.73], [-363, waist + 12, 110], [-397, waist + 14, 111], [-420, waist, 104, 0, 0, 0.7], [-490, waist, 95],
       ],
@@ -25960,7 +26562,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       });
   }
   function leg(b, k, red, s) {
-    const w = red ? 89 : 105;
+    const w = red ? 82 : 92;
     b.loft(
       k.pants,
       [
@@ -26065,7 +26667,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     for (let j = 2; j < b.p.length; j += 3) if (b.p[j] < 0) b.p[j] *= PA.Body.toeReach / front;
   }
   function sleeve(b, k, red) {
-    const w = red ? 71 : 98;
+    const w = red ? 68 : 84;
     b.loft(
       k.shell,
       [
@@ -26230,14 +26832,20 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       kit.pack = bind(B.chest, 'pack', pack);
       kit.sway = { x: 0, v: 0 };
       kit.bounce = { x: 0, v: 0 };
-      kit.face = bind(B.head, 'face', face);
-      kit.upper.push(bind(B.chest, 'cowl', collar), kit.pack, kit.face, bind(B.head, 'hair', hair));
-      kit.eyes = bind(B.head, 'eyes', eyes);
-      kit.iris = bind(B.head, 'iris', eyes, true);
-      kit.upper.push(kit.eyes, kit.iris);
-      kit.tail = bind(B.head, 'tie', tail);
+      const Head = PA.ClimberHead,
+        eye = Head.plan(red).eye;
+      kit.face = bind(B.head, 'face', Head.face);
+      kit.upper.push(bind(B.chest, 'cowl', collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
+      // two eyeballs on one surface, each turned on its own centre to look
+      kit.eyes = sides.map((s) => {
+        const m = bind(B.head, 'eyeball', Head.eyeball);
+        m.position.set(s * eye[0], eye[1], eye[2]).multiplyScalar(0.001);
+        return m;
+      });
+      kit.upper.push(...kit.eyes);
+      kit.tail = bind(B.head, 'tie', Head.tail);
       kit.upper.push(kit.tail);
-      kit.tail.position.set(0, red ? 0.16 : 0.066, red ? 0.146 : 0.158);
+      kit.tail.position.fromArray(Head.anchor(red)).multiplyScalar(0.001);
       bind(B.pelvis, 'harness', harness);
       if (red) {
         kit.sash = bind(B.pelvis, 'sash', sash);
@@ -26255,7 +26863,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         bind(h.upper, 'sleeve', sleeve).rotation.x = PI / 2;
         const wrap = bind(h.fore, 'wrap', bracer);
         wrap.rotation.x = PI / 2;
-        wrap.scale.set(red ? 1 : 1.22, 1, red ? 1 : 1.22);
+        wrap.scale.set(red ? 1 : 1.1, 1, red ? 1 : 1.1);
         bind(h.inner, 'glove', glove).scale.y = k.palm;
       }
       return kit;
@@ -26299,26 +26907,44 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       Z.crossVectors(X, Y);
       mesh.quaternion.setFromRotationMatrix(this.basis.makeBasis(X, Y, Z)).premultiply(this.q.copy(bone.quaternion).invert());
     }
-    update(dt, time, vy, effort = 0, glance = 0, check = 0) {
+    // gaze, where it is given (the title's idle), sets the eyes' turn and the lids outright
+    update(dt, time, vy, effort = 0, glance = 0, check = 0, gaze = null) {
       const a = this.active,
         B = this.body;
       if (!a || !B.root.visible) return;
       a.jacket.fit(B);
+      // the ground under the boots, for the dust that climbs them
+      let floor = Infinity;
+      for (const g of B.legs) floor = Math.min(floor, g.foot.getWorldPosition(this.x).y - PA.BODY.ankle);
+      this.material.userData.floor.value = floor;
       for (const m of a.upper) m.material = B.first ? B.hiddenMat : this.material;
+      // The pads face the way the knee actually goes (out from the line of hip to ankle, so a dropped knee or a high
+      // step turns them with it); near straight, where that way is lost, the way the rig turns the knee out.
+      // (The pole is the knee's way turned a quarter round the pelvis's up: knee forward is pole +x.)
+      const toPelvis = (this.qInv || (this.qInv = new T.Quaternion())).copy(B.pelvis.quaternion).invert();
       for (const { g, thigh, shin } of a.legs) {
         const angle = g.s * (B.wasHang ? g.kphi : 0.18);
-        const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle)).applyQuaternion(B.pelvis.quaternion);
+        const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle));
+        const bend = (this.bend || (this.bend = v())).copy(g.hip).add(g.pos).multiplyScalar(-0.5).add(g.knee);
+        const w = PA.smoothstep(0.01, 0.04, bend.length());
+        if (w > 0) {
+          bend.applyQuaternion(toPelvis).normalize();
+          pole.lerp(this.z.set(-bend.z, bend.y, bend.x), w);
+        }
+        pole.applyQuaternion(B.pelvis.quaternion);
         this.orient(thigh, pole);
         this.orient(shin, pole);
       }
       const t = time + (a.red ? 1.4 : 0);
       const blink = Math.min(Math.abs((t % 4.73) - 2.2), Math.abs((t % 7.33) - 5.7));
-      a.eyes.scale.y = (0.97 - effort * 0.18) * (0.05 + 0.95 * PA.smoothstep(0.014, 0.09, blink));
-      a.iris.scale.y = a.eyes.scale.y;
       const shapes = a.face.morphTargetInfluences;
       shapes[0] = PA.clamp(effort + 0.38 * check, 0, 1);
       shapes[1] = (1 - shapes[0]) * PA.clamp((a.red ? 0.41 : 0.14) + 0.55 * glance + 0.14 * Math.sin(1.63 * t), 0, 1);
-      a.iris.position.set(-0.004 * glance - 0.001 * Math.sin(1.78 * t), (0.003 * glance - 0.0038 * check) * a.eyes.scale.y, 0);
+      shapes[2] = Math.max(gaze ? gaze.blink : 1 - PA.smoothstep(0.014, 0.09, blink), 0.22 * effort + 0.1 * check);
+      for (const e of a.eyes) {
+        if (gaze) e.rotation.set(-gaze.pitch, gaze.yaw, 0, 'YXZ');
+        else e.rotation.set(0.26 * glance - 0.32 * check, 0.34 * glance + 0.085 * Math.sin(1.78 * t), 0, 'YXZ');
+      }
       const gait = Math.min(1, B.speed / 5) * Math.sin(B.phase * PI * 2),
         lift = PA.clamp(-vy * 0.06, -0.35, 0.55);
       PA.spring(a.swing, lift + gait * 0.22, 14, 0.5, Math.min(dt, 0.04));
@@ -26354,6 +26980,64 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   const beat = (t, a, b, c, d) => ease(a, b, t) * (1 - ease(c, d, t));
 
   const STEP = 0.21;
+  const noise = (x, k) => PA.noise1(x + 37.1 * k);
+  // A timeline of what a climber does while waiting, drawn once per choice from a seed, so that a given moment always
+  // looks the same: for each kind of act, when each one starts, how long it lasts, and a number to vary it by.
+  function timeline(seed, kinds) {
+    const rng = new PA.RNG(seed),
+      out = {};
+    for (const name of Object.keys(kinds)) {
+      const k = kinds[name],
+        list = [];
+      let t = rng.range(k.first[0], k.first[1]);
+      while (t < 1200) {
+        const d = rng.range(k.dur[0], k.dur[1]);
+        list.push({ t, d, v: rng.f() });
+        t += d + rng.range(k.gap[0], k.gap[1]);
+      }
+      out[name] = list;
+    }
+    return out;
+  }
+  // the act of a list going on at t: its envelope (rising over `rise` seconds, falling over `fall`), its own number,
+  // and how far into it t is
+  function during(list, t, rise, fall) {
+    let lo = 0,
+      hi = list.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1;
+      if (list[m].t <= t) lo = m;
+      else hi = m - 1;
+    }
+    const e = list[lo];
+    if (!e || t < e.t || t > e.t + e.d) return { w: 0, v: 0, at: 0, e: null };
+    return { w: beat(t, e.t, e.t + rise, e.t + e.d - fall, e.t + e.d), v: e.v, at: t - e.t, e };
+  }
+  const springs = (names) => Object.fromEntries(names.map((n) => [n, { x: 0, v: 0 }]));
+
+  // What each climber's eyes go to between moves, as a turn of the head from the chest's front and a lift: the summit
+  // off to the right and up, the line of the route, the ledge at their boots, back the other way, and (rarely) whoever
+  // is choosing them.
+  const SIGHTS = [
+    [0.55, 0.13, 0.42], [0.3, -0.07, 0.22], [0.12, -0.34, 0.13], [-0.32, -0.02, 0.13], [-0.12, -0.03, 0.1],
+  ];
+  const ACTS = {
+    ember: {
+      look: { first: [0.4, 1.2], dur: [1.6, 4.2], gap: [0, 0.05] },
+      blink: { first: [0.8, 2], dur: [0.17, 0.2], gap: [1.8, 5.5] },
+      shift: { first: [5, 8], dur: [4, 7], gap: [6, 11] },
+      check: { first: [6, 9], dur: [3.8, 4.6], gap: [9, 15] },
+      stretch: { first: [16, 22], dur: [2.6, 3.2], gap: [18, 30] },
+    },
+    rook: {
+      look: { first: [0.4, 1.2], dur: [1.8, 4.6], gap: [0, 0.05] },
+      blink: { first: [0.8, 2], dur: [0.17, 0.2], gap: [2, 6] },
+      shade: { first: [4, 6], dur: [4.6, 6], gap: [8, 13] },
+      tug: { first: [2.5, 4], dur: [0.9, 1.2], gap: [5, 9] },
+      stretch: { first: [14, 20], dur: [2.6, 3.2], gap: [18, 30] },
+    },
+  };
+
   class Portrait {
     constructor() {
       T = root.THREE;
@@ -26362,7 +27046,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.hands = new PA.Hands(this.scene, U);
       this.body = new PA.Body(this.scene, U);
       this.models = new PA.Climbers(this.body, this.hands, U);
-      this.fill = new T.HemisphereLight(0xfff5e9, 0x9e9db7, 1.34);
+      // The sky (an environment map, set by the Selection once it has a renderer) does the fill. A sun high on the
+      // camera's side models the form; a cooler, lower light behind cuts the figure off the haze.
+      this.fill = new T.HemisphereLight(0xfff5e9, 0x9e9db7, 0);
       this.scene.add(this.fill);
       const light = (color, strength, x, y, z) => {
         const l = new T.DirectionalLight(color, strength);
@@ -26370,15 +27056,25 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         this.scene.add(l);
         return l;
       };
-      this.key = light(0xffe6bf, 2.36, 3, 5, -4);
-      this.rim = light(0xffd593, 3.2, -3, 4, 3);
-      light(0xc9eaff, 1.43, -4, 2, -4);
-      this.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 12);
+      this.key = light(0xffe6bf, 3.6, 4.2, 5, -2.6);
+      this.rim = light(0xffd593, 3, -3, 3.2, 3.4);
+      this.kick = light(0xc9eaff, 0.5, -4, 1.4, -3);
+      // a 55 mm lens on a full frame: the figure keeps its true proportions and stands off the land behind
+      this.camera = new T.PerspectiveCamera(24, 1, 0.5, 40);
       this.wind = { vel: V() };
       this.pole = V();
       this.offset = V();
       this.euler = new T.Euler();
       this.turn = new T.Quaternion();
+      this.gaze = { yaw: 0, pitch: 0, blink: 0 };
+    }
+    // a fresh start for whoever is chosen: their own timeline, and every spring at rest
+    reset(id) {
+      this.plan = timeline(id === 'rook' ? 5113 : 2741, ACTS[id] || ACTS.ember);
+      this.s = springs(['eyeY', 'eyeP', 'headY', 'headP', 'chestY', 'chestP', 'side', 'dip', 'gesture', 'tug', 'roll']);
+      this.s.side.x = 1;
+      this.planFor = id;
+      this.last = -1;
     }
     pose(t, dt) {
       const B = this.body,
@@ -26386,43 +27082,84 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         id = this.models.id;
       const red = id === 'ember',
         rook = id === 'rook';
-      const cycle = t % (red ? 13.6 : 16.2);
-      // Eyes lead the chin, then the sternum and finally the pack. Give the
-      // inhalation a faster attack and a little pause at the end of the exhale.
-      const phase = t * (red ? 1.76 : 1.46) + 0.16 * Math.sin(0.67 * t);
-      const breath = Math.sin(phase) + 0.18 * Math.sin(2 * phase + 0.8);
-      const glance = beat(cycle, 1.4, 1.78, 4.38, 4.75);
-      const look = beat(cycle, 1.59, 2.45, 4.57, 5.44);
-      const lean = beat(cycle, 1.85, 3.14, 4.9, 6.44);
-      const change = beat(cycle, 5.18, 6.81, 10.92, 12.85);
-      const dip = beat(cycle, 5.15, 5.72, 5.73, 6.65) + beat(cycle, 11.15, 11.62, 11.68, 12.65);
-      const check = beat(cycle, 7.35, 8.43, 9.24, 10.2);
-      const reach = beat(cycle, 7.09, 8.17, 9.58, 10.88);
-      const tug = beat(cycle, 8.53, 8.81, 8.91, 9.41);
-      const gesture = rook ? look : reach;
-      const arc = Math.sin(Math.PI * gesture);
-      const shift = red ? 0.091 - 0.109 * change : rook ? 0.046 - 0.112 * change : -0.037 + 0.062 * change;
-      const tilt = red ? 0.095 - 0.124 * change : rook ? -0.076 - 0.03 * change : 0.02;
-      const y = (red ? 0.864 : rook ? 0.851 : 0.87) - dip * 0.027 - change * 0.011 + 0.003 * breath;
-      B.pelvis.position.set(shift, y, (rook ? -0.056 : -0.001) - 0.046 * change);
-      B.pelvis.rotation.set(-0.04, (red ? 0.26 : rook ? 0.18 : -0.08) - 0.13 * change, tilt, 'YXZ');
+      if (!this.plan || this.planFor !== id || t < this.last) this.reset(id);
+      this.last = t;
+      const P = this.plan,
+        S = this.s,
+        h = Math.min(Math.max(dt, 0), 1 / 20);
+      // Breath: in quicker than out, with a rest at the bottom; the rate itself drifts.
+      const rate = (red ? 0.26 : 0.22) * (1 + 0.12 * noise(t * 0.05, 1));
+      const ph = (t * rate + 0.15 * noise(t * 0.11, 2)) % 1;
+      const breath = ph < 0.38 ? ease(0, 0.38, ph) : 1 - ease(0.38, 0.92, ph);
+      // The slow sway of a body keeping its balance, never quite still.
+      const sway = (k, f) => noise(t * f, k) * 0.6 + noise(t * f * 2.3, k + 9) * 0.4;
+      // Where the eyes go: they jump to each new sight, the head turns after them and the chest after the head.
+      const look = during(P.look, t, 0.01, 0.01);
+      const pick = look.e ? SIGHTS[this.sightOf(look.v)] : SIGHTS[0];
+      const gest = rook ? during(P.shade, t, 0.9, 1.1) : during(P.check, t, 0.7, 0.9);
+      const shade = rook ? gest.w : 0,
+        check = red ? gest.w : 0;
+      let wantY = pick[0] + 0.04 * sway(3, 0.3),
+        wantP = pick[1] + 0.03 * sway(4, 0.27);
+      // shading the eyes means looking far, to the summit; checking the glove means looking at it
+      wantY = PA.lerp(wantY, 0.62, shade);
+      wantP = PA.lerp(wantP, 0.2, shade);
+      wantY = PA.lerp(wantY, red ? -0.1 : wantY, check);
+      wantP = PA.lerp(wantP, -0.5, check);
+      PA.spring(S.headY, wantY, 6.5, 1, h);
+      PA.spring(S.headP, wantP, 6.5, 1, h);
+      PA.spring(S.eyeY, PA.clamp(wantY - S.headY.x, -0.5, 0.5), 55, 1, h);
+      PA.spring(S.eyeP, PA.clamp(wantP - S.headP.x, -0.35, 0.35), 55, 1, h);
+      PA.spring(S.chestY, 0.32 * S.headY.x, 2.6, 1, h);
+      PA.spring(S.chestP, 0.18 * S.headP.x, 2.4, 1, h);
+      // Blinks: on their own, now and then twice, and with every big turn of the eyes.
+      const bl = during(P.blink, t, 0.06, 0.11);
+      const turnBlink = look.e && look.at < 0.16 ? beat(look.at, 0, 0.05, 0.06, 0.16) * (Math.abs(pick[0] - this.prevSight) > 0.3 ? 1 : 0) : 0;
+      if (look.e && look.at > 0.2) this.prevSight = pick[0];
+      if (this.prevSight === undefined) this.prevSight = pick[0];
+      const blink = Math.max(bl.w, turnBlink, bl.e && bl.v > 0.8 ? beat(bl.at, 0.22, 0.27, 0.29, 0.4) : 0);
+      // Weight: Ember stands on one leg and, now and then, gives it a rest. A small sink before the hips travel.
+      const shift = red ? during(P.shift, t, 1.2, 1.3) : { w: 0, at: 0 };
+      PA.spring(S.side, red ? 1 - 1.6 * shift.w : 1, 4.2, 0.82, h);
+      const sink = red && shift.e ? beat(shift.at, 0, 0.35, 0.45, 1.2) + beat(shift.at, shift.e.d - 1.4, shift.e.d - 1.0, shift.e.d - 0.9, shift.e.d - 0.2) : 0;
+      PA.spring(S.dip, sink, 9, 0.7, h);
+      const side = S.side.x;
+      // A stretch of the neck: the head rolled over to one side, then the other.
+      const st = during(P.stretch, t, 0.5, 0.6);
+      const roll = st.e ? Math.sin((st.at / st.e.d) * Math.PI * 2) * st.w : 0;
+      PA.spring(S.roll, 0.22 * roll, 5, 0.9, h);
+      const tugA = rook ? during(P.tug, t, 0.18, 0.5) : { w: 0 };
+      const tug = tugA.w * (rook ? 1 : 0) + (red ? check * beat(gest.at, 1.6, 1.9, 2.1, 2.7) : 0);
+      PA.spring(S.gesture, gest.w, 7, 0.95, h);
+      const gesture = PA.clamp(S.gesture.x, 0, 1),
+        arc = Math.sin(Math.PI * gesture);
+
+      // The stance. Ember: weight on her right leg, the hip out over it and the shoulders tipped against it.
+      // Rook: a boot up on the rock and his weight forward over it.
+      const shiftX = red ? 0.01 + 0.085 * side : 0.03 + 0.012 * shade;
+      const tilt = red ? 0.13 * side : -0.07 - 0.02 * shade;
+      const y = (red ? 0.872 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
+      B.pelvis.position.set(shiftX + 0.004 * sway(6, 0.17), y, (rook ? -0.06 - 0.03 * (1 - shade) : -0.004) + 0.005 * sway(7, 0.13));
+      B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.2 + 0.06 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
       B.P.copy(B.pelvis.position);
+      const lean = rook ? -0.3 + 0.22 * shade : -0.045;
       B.chest.rotation.set(
-        (rook ? -0.199 : -0.059) + 0.038 * breath + 0.055 * lean - 0.1 * check,
-        (red ? -0.24 : 0.04) + 0.22 * lean + (red ? 0.16 : -0.12) * reach,
-        -tilt * 0.83 - 0.07 * tug,
+        lean + 0.03 * breath + S.chestP.x - 0.1 * check + 0.01 * sway(8, 0.22),
+        (red ? -0.2 : 0.02) + S.chestY.x + (red ? 0.12 : -0.06) * check,
+        -tilt * 0.62 - 0.05 * tug + 0.01 * sway(9, 0.19),
         'YXZ',
       );
       B.chest.position.set(
-        shift * 0.43 - 0.045 * lean,
-        y + 0.526 + 0.01 * breath - 0.017 * tug,
-        B.P.z + (rook ? -0.107 : -0.04) + 0.021 * lean - 0.037 * check,
+        shiftX * 0.45 + 0.01 * sway(10, 0.15),
+        y + 0.526 + 0.006 * breath - 0.012 * tug,
+        B.P.z + (rook ? -0.13 + 0.07 * shade : -0.035) - 0.03 * check,
       );
       B.head.position.set(0, 0.196, -0.03).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+      // the head holds its line while the chest breathes and sways under it
       B.head.rotation.set(
-        0.025 + 0.023 * breath + 0.29 * look - 0.41 * check,
-        (red ? 0.08 : 0.02) + 0.05 * Math.sin(t * 0.88) + 0.48 * look + (red ? 0.39 : -0.36) * check - 0.23 * change,
-        -tilt * 0.57 - 0.137 * check + 0.049 * lean,
+        S.headP.x - S.chestP.x - (lean + 0.03 * breath) * 0.75 + 0.01 * sway(11, 0.4),
+        S.headY.x - S.chestY.x * 0.6,
+        -tilt * 0.15 + (red ? 0.05 * side : 0.03) + S.roll.x + 0.008 * sway(12, 0.35),
         'YXZ',
       );
       for (let i = 0; i < 2; i++) {
@@ -26432,79 +27169,82 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           .set(s * D.hipW, -D.hipDrop, 0)
           .applyQuaternion(B.pelvis.quaternion)
           .add(B.P);
-        if (rook) g.pos.set(s < 0 ? -0.216 : 0.206, D.ankle + (s < 0 ? STEP : 0), s < 0 ? -0.257 : 0.082);
-        else if (red) g.pos.set(s < 0 ? -0.175 : 0.142, D.ankle, s < 0 ? -0.142 : 0.077);
+        if (rook) g.pos.set(s < 0 ? -0.212 : 0.2, D.ankle + (s < 0 ? STEP : 0), s < 0 ? -0.262 : 0.118);
+        else if (red) g.pos.set(s < 0 ? -0.168 : 0.14, D.ankle, s < 0 ? -0.13 : 0.07);
         else g.pos.set(s * 0.191, D.ankle, s * 0.078);
-        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.24 : 0.54), 0, -1), g.knee);
+        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.24 : 0.5), 0, -1), g.knee);
         aim(g.thigh, g.hip, g.knee);
         aim(g.shin, g.knee, g.pos);
         g.foot.position.copy(g.pos);
         g.foot.rotation.y = -s * (s < 0 ? 0.14 : red ? 0.41 : 0.55);
 
-        const h = H.hands[i],
-          S = B.sh[i]
-            .set(s * D.shW, -D.shDrop, 0)
+        const hd = H.hands[i],
+          Sh = B.sh[i]
+            .set(s * (D.shW - 0.006), -D.shDrop - 0.008 + 0.004 * breath - (red && s < 0 ? 0.008 * (1 - gesture) : 0), -0.012)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
-        let curl = 0.23 + 0.12 * breath;
+        let curl = 0.3 + 0.06 * breath + 0.05 * sway(13 + i, 0.5);
         if (s > 0 && red) {
           // Plant the heel of the glove on the belt as the hip shifts underneath it.
-          h.pos.set(0.181, 0.137, -0.129).applyQuaternion(B.pelvis.quaternion).add(B.P);
-          h.pole.set(1, 0, 0.92);
-          h.quat.setFromEuler(this.euler.set(-1.16, 0.93, -0.82, 'YXZ'));
-          curl = 0.04;
+          hd.pos.set(0.181, 0.137, -0.129).applyQuaternion(B.pelvis.quaternion).add(B.P);
+          hd.pole.set(1, 0, 0.92);
+          hd.quat.setFromEuler(this.euler.set(-1.16, 0.93, -0.82, 'YXZ'));
+          curl = 0.05 + 0.04 * Math.max(0, sway(15, 0.6));
         } else if (!red && s > 0) {
           // A loaded pack strap. The elbow comes in after the fingers close.
-          h.pos
+          hd.pos
             .set(0.183, -0.196 - 0.029 * tug, -0.153 - 0.017 * tug)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
-          h.pole.set(0.62 - 0.32 * tug, -1.32, 0.52);
-          h.quat.setFromEuler(this.euler.set(0.43 - 0.08 * tug, 1.32, -1.92 + 0.14 * tug, 'YXZ')).premultiply(B.chest.quaternion);
+          hd.pole.set(0.62 - 0.32 * tug, -1.32, 0.52);
+          hd.quat.setFromEuler(this.euler.set(0.43 - 0.08 * tug, 1.32, -1.92 + 0.14 * tug, 'YXZ')).premultiply(B.chest.quaternion);
           curl = 0.96 + 0.04 * tug;
         } else {
           if (rook) {
-            this.offset.copy(g.knee).add(this.pole.set(-0.128, 0.151, 0.032));
-            // Rook sights the route under a raised glove, then settles onto the knee.
-            h.pos.set(-0.151, 0.049, -0.159).applyQuaternion(B.head.quaternion).add(B.head.position);
-            h.pos.lerp(this.offset, 1 - look);
-            h.pos.z -= 0.22 * arc;
-            h.pos.x -= 0.065 * arc;
+            // Rook rests a glove on the raised knee, and now and then stands to shade his eyes and sight the route.
+            this.offset.copy(g.knee).add(this.pole.set(-0.11, 0.1, -0.03));
+            hd.pos.set(-0.151, 0.049, -0.159).applyQuaternion(B.head.quaternion).add(B.head.position);
+            hd.pos.lerp(this.offset, 1 - gesture);
+            // the hand travels out round the shoulder, not punched forward past the chest
+            hd.pos.x -= 0.13 * arc;
+            hd.pos.z += 0.04 * arc;
           } else {
-            // Turn the palm over to inspect the tape, then flex the fingers.
-            h.pos.set(-0.327 - 0.046 * arc + 0.152 * reach, -0.57 + 0.39 * reach, -0.09 - 0.215 * arc - 0.312 * reach + 0.029 * breath);
-            h.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
+            // The free arm hangs by the thigh, elbow soft; to check the glove it comes up and the palm turns over.
+            hd.pos.set(-0.232 + 0.01 * side - 0.03 * arc + 0.09 * gesture, -0.56 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
+            hd.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
           }
-          h.pole.set(-0.67 - 1.2 * gesture, -0.6 - 0.87 * gesture, 0.83 - 0.61 * gesture);
-          h.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.35, -0.15, 1.48, 'YXZ'));
+          hd.pole.set(-0.35 - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
+          hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
           if (rook) {
             this.turn.setFromEuler(this.euler.set(0.05, -1.42, -0.28, 'YXZ')).premultiply(B.head.quaternion);
           } else this.turn.setFromEuler(this.euler.set(0.86 + 0.19 * tug, -0.35, 2.21 - 0.85 * tug, 'YXZ'));
-          h.quat.slerp(this.turn, gesture);
+          hd.quat.slerp(this.turn, gesture);
+          if (red) curl = 0.52 + 0.05 * breath;
           curl = PA.lerp(curl, 0.025 + 0.93 * tug, gesture);
         }
-        H.bones(h, i, S);
-        if (rook && s < 0) h.aim(PA.HAND_POSES.relaxed, PA.HAND_POSES.flat, look);
-        else h.aim(PA.HAND_POSES.relaxed, PA.HAND_POSES.loose, curl);
+        H.bones(hd, i, Sh);
+        if (rook && s < 0) hd.aim(PA.HAND_POSES.relaxed, PA.HAND_POSES.flat, gesture);
+        else hd.aim(PA.HAND_POSES.relaxed, PA.HAND_POSES.loose, curl);
         if (red && s < 0)
           for (let j = 0; j < 16; j++) {
-            const lag = 0.024 * Math.floor(j / 4);
-            const spread = beat(cycle - lag, 7.95, 8.4, 8.49, 8.81);
-            h.tgt[j] = PA.lerp(h.tgt[j], PA.HAND_POSES.open[j], spread * 0.72);
+            // flexing the fingers one after another, little finger first
+            const lag = 0.06 * (3 - Math.floor(j / 4));
+            const spread = gest.e ? beat(gest.at - lag, 1.25, 1.55, 1.7, 2.05) : 0;
+            hd.tgt[j] = PA.lerp(hd.tgt[j], PA.HAND_POSES.open[j], spread * 0.72);
           }
         if (rook && s > 0) {
           for (let j = 0; j < 16; j += 4) {
-            h.tgt[j] += 0.12 * tug;
-            h.tgt[j + 1] += 0.28 + 0.14 * tug;
-            h.tgt[j + 2] += 0.24;
+            hd.tgt[j] += 0.12 * tug;
+            hd.tgt[j + 1] += 0.28 + 0.14 * tug;
+            hd.tgt[j + 2] += 0.24;
           }
-          h.tgt[16] = 0.04;
-          h.tgt[17] = 0.91;
-          h.tgt[18] = 0.77;
+          hd.tgt[16] = 0.04;
+          hd.tgt[17] = 0.91;
+          hd.tgt[18] = 0.77;
         }
-        h.pose.set(h.tgt);
-        h.life = 1;
-        h.applyPose(0, t);
+        hd.pose.set(hd.tgt);
+        hd.life = 1;
+        hd.applyPose(0, t);
       }
       B.shoulderCaps(B.sh[0], B.sh[1]);
       if (B.classic) {
@@ -26512,77 +27252,209 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         B.scarf(dt, null, this.wind, this.pole.set(0, 0, -1), this.offset.set(1, 0, 0), t);
         B.init = true;
       }
-      this.models.update(dt, t, 0.12 * breath, tug * 0.4, glance - look, check);
+      this.gaze.yaw = S.eyeY.x;
+      this.gaze.pitch = S.eyeP.x;
+      this.gaze.blink = blink;
+      this.models.update(dt, t, 0.12 * breath, tug * 0.4, PA.clamp(Math.abs(S.eyeY.x) * 2, 0, 1) * 0.5, check, this.gaze);
+    }
+    // which of the sights an act's number picks, by their weights
+    sightOf(v) {
+      let r = v;
+      for (let i = 0; i < SIGHTS.length; i++) {
+        r -= SIGHTS[i][2];
+        if (r <= 0) return i;
+      }
+      return 0;
     }
   }
-  // A shelf under the boots, with a broken lip, a few wind-bent tufts and deep
-  // fissures in the shade. It stays under the same sun as the moving climber.
+  // The ledge under the boots: slabs of bedded rock, sculpted as a distance field (rounded, chipped, split along their
+  // beds) and meshed, coloured by weathering (paler where the sky has bleached it, lichen on the tops, dark in the
+  // cracks), with tufts of dry grass in clumps along the lips. The top under the feet stays flat where they stand.
+  const vnoise = (x, y, z) => {
+    const xi = Math.floor(x),
+      yi = Math.floor(y),
+      zi = Math.floor(z);
+    const fx = x - xi,
+      fy = y - yi,
+      fz = z - zi;
+    const u = fx * fx * (3 - 2 * fx),
+      v = fy * fy * (3 - 2 * fy),
+      w = fz * fz * (3 - 2 * fz);
+    const h = (i, j, k) => (PA.hashInt(PA.hashInt(xi + i, yi + j), zi + k) & 0xffff) / 65535;
+    const l = (a, b, t) => a + (b - a) * t;
+    return l(l(l(h(0, 0, 0), h(1, 0, 0), u), l(h(0, 1, 0), h(1, 1, 0), u), v), l(l(h(0, 0, 1), h(1, 0, 1), u), l(h(0, 1, 1), h(1, 1, 1), u), v), w) * 2 - 1;
+  };
+  const fbm = (x, y, z) => 0.55 * vnoise(x, y, z) + 0.28 * vnoise(x * 2.1 + 5, y * 2.1, z * 2.1) + 0.17 * vnoise(x * 4.3, y * 4.3 + 9, z * 4.3);
+  const rockMaterials = new Map();
+  function rockMaterial() {
+    if (rockMaterials.has(T)) return rockMaterials.get(T);
+    const m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, envMapIntensity: 0.6 });
+    m.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'varying vec3 vRockP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRockP = (modelMatrix * vec4(position, 1.)).xyz;');
+      sh.fragmentShader =
+        'varying vec3 vRockP;\n' +
+        `float rH(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+         float rN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+           return mix(mix(mix(rH(i), rH(i + vec3(1,0,0)), f.x), mix(rH(i + vec3(0,1,0)), rH(i + vec3(1,1,0)), f.x), f.y),
+                      mix(mix(rH(i + vec3(0,0,1)), rH(i + vec3(1,0,1)), f.x), mix(rH(i + vec3(0,1,1)), rH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+         vec3 rBump(vec3 surf, vec3 n, vec2 dH, float face){ vec3 sx = dFdx(surf), sy = dFdy(surf), r1 = cross(sy, n), r2 = cross(n, sx);
+           float det = dot(sx, r1) * face; return normalize(abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2)); }\n` +
+        sh.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+             float rg = rN(vRockP * 23.) * .6 + rN(vRockP * 61.) * .4;
+             diffuseColor.rgb *= .82 + .36 * rg;`,
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+             float fwR = length(fwidth(vRockP));
+             float hR = .006 * rN(vRockP * 9.) + .0025 * rN(vRockP * 31.) * (1. - smoothstep(.1, .4, fwR * 31.)) + .001 * rN(vRockP * 97.) * (1. - smoothstep(.1, .4, fwR * 97.));
+             normal = rBump(-vViewPosition, normal, vec2(dFdx(hR), dFdy(hR)), faceDirection);`,
+          );
+    };
+    m.customProgramCacheKey = () => 'pa-portrait-rock';
+    rockMaterials.set(T, m);
+    return m;
+  }
   function outcrop(scene, step = false) {
-    const p = [],
-      colors = [],
-      rng = new PA.RNG(241),
+    const rng = new PA.RNG(241),
       rnd = (a, b) => rng.range(a, b);
-    function triangle(a, b, c, hex, gain) {
-      const col = new T.Color(hex).multiplyScalar(gain);
-      for (const u of [a, b, c]) {
-        p.push(...u);
-        colors.push(col.r, col.g, col.b);
-      }
-    }
-    function slab(x, z, y, w, d, stone, grass) {
-      const N = 11,
-        rim = [],
-        bevel = [],
-        bottom = [];
-      for (let i = 0; i < N; i++) {
-        const a = (2 * Math.PI * (i + rnd(-0.18, 0.18))) / N,
-          dx = w * Math.cos(a) * rnd(0.9, 1.12),
-          dz = d * Math.sin(a) * rnd(0.9, 1.12);
-        rim.push([x + dx, y, z + dz]);
-        bevel.push([x + dx * 1.07, y - rnd(0.04, 0.15), z + dz * 1.09]);
-        bottom.push([x + dx * rnd(0.8, 1.2), y - (step ? 0.28 : 1.7), z + dz * rnd(0.8, 1.2)]);
-      }
-      for (let i = 0; i < N; i++) {
-        const j = (i + 1) % N;
-        triangle([x, y, z], rim[i], rim[j], stone, rnd(1, 1.14));
-        triangle(rim[i], bevel[i], bevel[j], stone, 0.74);
-        triangle(rim[i], bevel[j], rim[j], stone, 0.94);
-        triangle(bevel[i], bottom[i], bottom[j], stone, 0.39);
-        triangle(bevel[i], bottom[j], bevel[j], stone, 0.52);
-        if (grass && rng.f() < 0.7) {
-          const [ax, , az] = rim[i];
-          for (let m = 0; m < 24; m++) {
-            const u = ax + rnd(-0.08, 0.08),
-              b = az + rnd(-0.06, 0.06),
-              h = rnd(0.033, 0.23),
-              k = rnd(-0.7, 0.25);
-            triangle([u, y, b], [u + 0.014, y, b + 0.009], [u + h * k, y + h, b + 0.04], m % 4 ? 0xa98a47 : 0xecc066, rnd(0.58, 1.2));
-          }
-        }
-      }
-    }
-    if (step) slab(-0.217, -0.31, STEP, 0.227, 0.295, 0x877766, false);
-    else {
-      slab(0, 0, 0, 0.86, 0.61, 0x817566, false);
-      slab(0.96, -0.16, -0.07, 0.56, 0.48, 0x5e5a53, true);
-      slab(0.77, 0.39, -0.025, 0.59, 0.34, 0x817263, true);
-      slab(-0.55, 0.17, -0.17, 0.47, 0.56, 0x726356, true);
-      slab(-0.92, -0.07, -0.39, 0.58, 0.66, 0x58504a, true);
-      slab(2, 0, -0.14, 1.38, 0.76, 0x686257, true);
-      for (let i = 0; i < 44; i++) {
+    // [x, z, top, half-width, half-depth, colour, grass]
+    const slabs = step
+      ? [[-0.217, -0.31, STEP, 0.227, 0.295, 0x877766, false]]
+      : [
+          [0, 0, 0, 0.86, 0.61, 0x817566, false], [0.96, -0.16, -0.07, 0.56, 0.48, 0x5e5a53, true], [0.77, 0.39, -0.025, 0.59, 0.34, 0x817263, true],
+          [-0.55, 0.17, -0.17, 0.47, 0.56, 0x726356, true], [-0.92, -0.07, -0.39, 0.58, 0.66, 0x58504a, true], [2, 0, -0.14, 1.38, 0.76, 0x686257, true],
+        ];
+    const stones = [];
+    if (!step)
+      for (let i = 0; i < 26; i++) {
         const x = rnd(-0.64, 0.64),
           z = rnd(-0.3, 0.31),
-          w = rnd(0.009, 0.067);
-        if (Math.abs(x) > 0.32 || Math.abs(z) > 0.24) slab(x, z, w * 0.55, w, w * 0.66, 0x988878, false);
+          r = rnd(0.012, 0.05);
+        if (Math.abs(x) > 0.34 || Math.abs(z) > 0.24) stones.push([x, r * 0.35, z, r * rnd(0.9, 1.4), r * 0.55, r]);
       }
+    const depth = step ? 0.3 : 1.7;
+    const sdf = (x, y, z) => {
+      let d = Infinity;
+      for (const [cx, cz, top, w, dd] of slabs) {
+        const ax = (x - cx) / w,
+          az = (z - cz) / dd;
+        // an outline broken by the rock's own grain, wider toward the bottom, and the beds it splits along
+        const r = Math.hypot(ax, az),
+          m = Math.min(w, dd);
+        const ragged = 0.07 * fbm(x * 3 + cx, y * 2, z * 3) + 0.02 * fbm(x * 11, y * 11, z * 11);
+        const beds = 0.02 * Math.max(0, Math.sin((y - top) * 30 + 3 * fbm(x * 2, y, z * 2))) ** 3;
+        // joints: the rock split straight down along a couple of directions
+        const joint = 0.03 * Math.max(0, 1 - Math.abs(Math.sin((x * 0.8 + z * 0.6) * 9 + 2 * fbm(x, 0, z))) * 14);
+        const side = (r - 1) * m - ragged + beds + joint - 0.04 * PA.clamp((top - y) / 0.6, 0, 1);
+        const flat = r < 0.6 ? 0 : (r - 0.6) / 0.4;
+        const lid = y - top - 0.008 * flat * fbm(x * 6, 0, z * 6) + 0.012 * Math.max(0, r - 0.92) * 10;
+        const below = top - depth - y;
+        const k = 0.014;
+        let s = Math.max(side, lid, below);
+        const h = Math.max(k - Math.abs(side - lid), 0) / k;
+        s += h * h * k * 0.25;
+        d = Math.min(d, s);
+      }
+      for (const [cx, cy, cz, rx, ry, rz] of stones) {
+        const qx = (x - cx) / rx,
+          qy = (y - cy) / ry,
+          qz = (z - cz) / rz,
+          k0 = Math.hypot(qx, qy, qz),
+          k1 = Math.hypot(qx / rx, qy / ry, qz / rz);
+        d = Math.min(d, (k0 * (k0 - 1)) / k1 + 0.004 * fbm(x * 60, y * 60, z * 60));
+      }
+      return d;
+    };
+    const lo = step ? [-0.48, STEP - 0.34, -0.64] : [-1.62, -2.15, -0.75],
+      hi = step ? [0.04, STEP + 0.05, 0.02] : [3.45, 0.08, 0.8];
+    const { P: mm, I } = PA.ClimberHead.polygonize((x, y, z) => sdf(x / 1000, y / 1000, z / 1000) * 1000, lo.map((v) => v * 1000), hi.map((v) => v * 1000), step ? 12 : 26);
+    const pos = new Float32Array(mm.length),
+      col = new Float32Array(mm.length),
+      c = new T.Color();
+    for (let i = 0; i < mm.length; i += 3) {
+      const x = (pos[i] = mm[i] / 1000),
+        y = (pos[i + 1] = mm[i + 1] / 1000),
+        z = (pos[i + 2] = mm[i + 2] / 1000);
+      // the nearest slab's stone, bleached on top, darker down its sides and in its beds, lichen on the tops
+      let best = slabs[0],
+        bd = Infinity;
+      for (const sl of slabs) {
+        const dd = Math.hypot((x - sl[0]) / sl[3], (z - sl[1]) / sl[4]) + Math.max(0, y - sl[2]) * 3;
+        if (dd < bd) {
+          bd = dd;
+          best = sl;
+        }
+      }
+      c.set(best[5]);
+      const below = PA.clamp((best[2] - y) / 0.9, 0, 1),
+        bed = 0.5 + 0.5 * Math.sin((y - best[2]) * 34 + 3 * fbm(x * 2, y, z * 2));
+      c.multiplyScalar((1.06 - 0.45 * below) * (0.9 + 0.12 * bed) * (0.92 + 0.16 * fbm(x * 5, y * 5, z * 5)));
+      const lichen = Math.max(0, fbm(x * 7 + 3, y * 7, z * 7) - 0.25) * 2.2 * PA.clamp(1 - Math.abs(y - best[2]) / 0.06, 0, 1);
+      c.lerp(new T.Color(0x9a9a7a), 0.45 * Math.min(1, lichen));
+      col[i] = c.r;
+      col[i + 1] = c.g;
+      col[i + 2] = c.b;
     }
     const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
-    g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    g.setAttribute('position', new T.BufferAttribute(pos, 3));
+    g.setAttribute('color', new T.BufferAttribute(col, 3));
+    g.setIndex(I);
     g.computeVertexNormals();
-    const ledge = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 1 }));
+    const ledge = new T.Mesh(g, rockMaterial());
     ledge.receiveShadow = true;
+    ledge.castShadow = !step;
     scene.add(ledge);
+    if (!step) {
+      // dry grass in clumps along the lips: thin blades bent over by their own weight and the wind, straw to sage
+      const gp = [],
+        gc = [],
+        gi = [];
+      const blade = (x, y, z, hgt, lean, turn, tone) => {
+        const base = gp.length / 3,
+          seg = 5,
+          w = 0.0035 * (0.7 + 0.6 * tone);
+        const dirx = Math.cos(turn),
+          dirz = Math.sin(turn);
+        for (let j = 0; j <= seg; j++) {
+          const t = j / seg,
+            bend = lean * t * t,
+            px = x + dirx * bend * hgt,
+            pz = z + dirz * bend * hgt,
+            py = y + hgt * t * (1 - 0.35 * lean * t),
+            ww = w * (1 - 0.92 * t);
+          gp.push(px - dirz * ww, py, pz + dirx * ww, px + dirz * ww, py, pz - dirx * ww);
+          c.setRGB(0.31 + 0.25 * tone + 0.25 * t, 0.27 + 0.2 * tone + 0.2 * t, 0.13 + 0.07 * tone + 0.12 * t, T.SRGBColorSpace).multiplyScalar(0.55 + 0.45 * t);
+          gc.push(c.r, c.g, c.b, c.r, c.g, c.b);
+          if (j) gi.push(base + 2 * j - 2, base + 2 * j - 1, base + 2 * j, base + 2 * j - 1, base + 2 * j + 1, base + 2 * j);
+        }
+      };
+      for (const [cx, cz, top, w, dd, , grass] of slabs) {
+        if (!grass) continue;
+        for (let k = 0; k < 14; k++) {
+          const a = rnd(0, Math.PI * 2),
+            rr = rnd(0.72, 0.95),
+            x = cx + w * rr * Math.cos(a),
+            z = cz + dd * rr * Math.sin(a);
+          if (z > 0.3 || (Math.abs(x) < 0.55 && Math.abs(z) < 0.45)) continue;
+          const n = Math.round(rnd(30, 60)),
+            hgt = rnd(0.12, 0.3);
+          for (let m = 0; m < n; m++)
+            blade(x + rnd(-0.04, 0.04), top - 0.01, z + rnd(-0.03, 0.03), hgt * rnd(0.55, 1.1), rnd(0.15, 0.85), rnd(-1.1, 0.4), rng.f());
+        }
+      }
+      const gg = new T.BufferGeometry();
+      gg.setAttribute('position', new T.Float32BufferAttribute(gp, 3));
+      gg.setAttribute('color', new T.Float32BufferAttribute(gc, 3));
+      gg.setIndex(gi);
+      gg.computeVertexNormals();
+      const tufts = new T.Mesh(gg, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.75, envMapIntensity: 0.7 }));
+      tufts.receiveShadow = true;
+      ledge.add(tufts);
+    }
     return ledge;
   }
 
@@ -26614,33 +27486,46 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       P.scene.add(this.actor);
       outcrop(P.scene);
       this.step = outcrop(this.actor, true);
+      // the sky fills less than the sun lights: a ratio a photographer would choose outdoors
+      P.models.material.envMapIntensity = 0.75;
       const sun = P.key;
       sun.castShadow = true;
       Object.assign(sun.shadow.camera, { left: -1.55, right: 1.55, bottom: -1.5, top: 2.4, near: 1, far: 13 });
       sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.normalBias = 0.002;
-      sun.shadow.bias = -0.00025;
+      sun.shadow.mapSize.set(2048, 2048);
+      sun.shadow.normalBias = 0.0015;
+      sun.shadow.bias = -0.0002;
+      this.sky(R.r);
       const canvas = (this.still = root.document.createElement('canvas'));
       this.tex = new T.CanvasTexture(canvas);
       this.tex.minFilter = T.LinearFilter;
       this.tex.generateMipmaps = false;
-      this.rt = new T.WebGLRenderTarget(1, 1, { samples: 4 });
+      // the climber is drawn in linear light, past white, and given its curve here with the land behind
+      this.rt = new T.WebGLRenderTarget(1, 1, { samples: 4, type: T.HalfFloatType });
       this.land = new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
       this.mix = new T.ShaderMaterial({
-        uniforms: { land: { value: this.land.texture }, rock: { value: this.rt.texture }, pixel: { value: new T.Vector2() } },
+        uniforms: { land: { value: this.land.texture }, rock: { value: this.rt.texture }, pixel: { value: new T.Vector2() }, exposure: { value: 1 } },
         vertexShader: 'varying vec2 uv0; void main(){uv0=uv; gl_Position=vec4(position.xy,0.,1.);}',
-        fragmentShader: `varying vec2 uv0; uniform sampler2D land, rock; uniform vec2 pixel;
+        fragmentShader: `varying vec2 uv0; uniform sampler2D land, rock; uniform vec2 pixel; uniform float exposure;
+          // the ACES filmic curve as three.js fits it (input and output matrices about the RRT and ODT)
+          vec3 rrt(vec3 v){ vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .4329510) + .238081; return a / b; }
+          vec3 aces(vec3 c){
+            const mat3 I = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));
+            const mat3 O = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));
+            return clamp(O * rrt(I * c), 0., 1.);
+          }
+          vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(vec3(.0031308), c)); }
           void main(){
-            vec4 f=texture2D(rock,uv0);
-            vec3 sky=texture2D(land,uv0).rgb;
-            vec3 ink=vec3(.057,.092,.105);
-            float edge=min(texture2D(rock,uv0+pixel*vec2(1.,0.)).a,texture2D(rock,uv0+pixel*vec2(0.,1.)).a);
-            vec3 c=pow(max(f.rgb/max(f.a,.001),vec3(0.)),vec3(.4545));
-            c=mix(c,ink,.46*(1.-edge));
-            c=mix(sky,c,f.a);
-            float paper=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-            gl_FragColor=vec4(c+(paper-.5)*.024,1.);
+            vec4 f = texture2D(rock, uv0);
+            vec3 sky = texture2D(land, uv0).rgb;
+            vec3 c = srgb(aces(max(f.rgb / max(f.a, .001), vec3(0.)) * exposure));
+            // the grade the land was given: shadows a breath cooler, lights a breath warm
+            float y = dot(c, vec3(.2126, .7152, .0722));
+            c *= mix(vec3(1.), vec3(.96, .98, 1.04), (1. - smoothstep(.05, .4, y)) * .5);
+            c *= mix(vec3(1.), vec3(1.02, 1., .97), smoothstep(.55, .95, y) * .5);
+            c = mix(sky, c, clamp(f.a, 0., 1.));
+            float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
+            gl_FragColor = vec4(c + (grain - .5) * .018, 1.);
           }`,
       });
       this.turn = 0;
@@ -26658,8 +27543,17 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         }
       };
     }
+    // the sky the climber is lit by and reflects: the world's own colours where it has them
+    sky(r, o) {
+      // (a renderer that cannot compile, as in the tests, has no sky to give)
+      if (!r || typeof r.compile !== 'function' || !PA.ClimberPaint.sky) return;
+      if (this.env) this.env.dispose();
+      this.env = PA.ClimberPaint.sky(T, r, { sunDir: this.portrait.key.position, ...o });
+      this.portrait.scene.environment = this.env.texture;
+    }
     choose(id) {
       this.portrait.models.select(id);
+      this.portrait.reset(id);
       this.step.visible = id === 'rook';
       this.target = 0;
       this.turn = -0.18;
@@ -26676,9 +27570,20 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         P.fill.color.copy(R.hemi.color).lerp(new T.Color(0xfff5e9), night ? 0.14 : 0.44);
         P.fill.groundColor.copy(R.hemi.groundColor).lerp(new T.Color(0x9e9db7), 0.56);
         P.key.color.copy(R.sun.color).lerp(new T.Color(0xffe8bd), 0.42);
-        P.key.intensity = night ? 1.48 : 2.83;
+        P.key.intensity = night ? 1.6 : 3.6;
         P.rim.color.set(night ? 0x82cfe6 : 0xffd593);
-        P.rim.intensity = night ? 1.9 : 3.2;
+        P.rim.intensity = night ? 1.6 : 3;
+        // the world's hues at the brightness a lit portrait needs (its own lights are set for a whole landscape)
+        const hue = (c, lum, base) => {
+          const k = lum / Math.max(1e-3, 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+          return new T.Color().copy(c).multiplyScalar(k).lerp(new T.Color(base), 0.5);
+        };
+        this.sky(R.r, {
+          zenith: hue(R.hemi.color, night ? 0.1 : 0.26, 0x6f8fb0),
+          horizon: hue(P.fill.color, night ? 0.16 : 0.6, 0xd9cbb4),
+          ground: hue(R.hemi.groundColor, night ? 0.03 : 0.054, 0x4a4036),
+          sun: P.key.color,
+        });
       }
       // Loading an old preview must never replace the new one after a quick change of world.
       if (!remember || !PA.Snap.ok || !root.createImageBitmap) return;
@@ -26768,15 +27673,17 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.actor.rotation.y = 0;
       P.pose(this.time, dt);
       this.actor.rotation.y = this.turn + 0.42;
+      // the same frame the climber always had (the figure a quarter across, the boots a quarter up), now through a
+      // lens: stood back far enough that the climber's plane spans it, a little above the belt and looking level
       const span = Math.max(2.96, 1.98 / ar),
-        x = -0.25 * span * ar;
-      cam.left = -span * ar * 0.5;
-      cam.right = -cam.left;
-      cam.top = span * 0.5;
-      cam.bottom = -cam.top;
-      const y = span * 0.245;
-      cam.position.set(x, y + 0.68, -5);
+        x = -0.25 * span * ar,
+        y = span * 0.245,
+        back = (0.5 * span) / Math.tan((cam.fov * Math.PI) / 360);
+      cam.aspect = ar;
+      cam.position.set(x, y + 0.35, -back);
       cam.lookAt(x, y, 0);
+      cam.near = back - 3;
+      cam.far = back + 6;
       cam.updateProjectionMatrix();
       r.setRenderTarget(this.rt);
       r.clear();
@@ -26799,6 +27706,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       for (const g of geometries) g.dispose();
       for (const m of materials) m.dispose();
       this.portrait.key.shadow.dispose();
+      if (this.env) this.env.dispose();
       this.rt.dispose();
       this.land.dispose();
       this.tex.dispose();
