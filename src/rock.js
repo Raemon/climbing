@@ -246,7 +246,7 @@
   // colour (paVis), so the rock keeps its colour and look as the climber comes nearer and only gains detail.
   const STONE = `
     varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;
-    uniform float uTime, uIce, uWet, uFacet, uHatch, uDetail;
+    uniform float uTime, uIce, uWet, uFacet, uDetail;
     uniform vec3 uPWall[8]; uniform vec3 uPWall2[8]; uniform vec3 uPWall3[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
     uniform vec4 uPRock[8]; uniform vec4 uPCov[8]; uniform vec4 uPMore[8];
     uniform vec4 uPlace; uniform vec4 uTiers; uniform float uStartA;

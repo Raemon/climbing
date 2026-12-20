@@ -82,9 +82,11 @@
       const saved = loadSave();
       const calm = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.perfOn = !!(root.location && /[?&]perf\b/.test(root.location.search || ''));
-      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'sketch', calm: calm ? 1 : 0, marks: 1, view: 'first', world: PA.Worlds.default }, saved.set || {});
+      this.set = Object.assign({ sens: 1, invert: 0, fov: 74, vol: 0.8, quality: 'high', style: 'ink', calm: calm ? 1 : 0, marks: 1, view: 'first', world: PA.Worlds.default }, saved.set || {});
       // (a climber who last chose a world that is gone, or no longer finished, comes to the usual one)
       if (statusOf(this.set.world) !== 'finished') this.set.world = PA.Worlds.default;
+      // (and one who last chose a style that is gone draws in Ink, or from plain Ghostlight in its finer pixels)
+      if (!PA.STYLES[this.set.style]) this.set.style = this.set.style === 'ghostlight' ? 'ghostlightFine' : 'ink';
       // (a run asked for by the address is its own: the run kept from another day is left as it was, and so is this one)
       this.asked = asked();
       this.saved = this.asked ? null : loadRun();
