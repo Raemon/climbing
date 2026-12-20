@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const { Rig, wallWorld, PA, THREE } = require('./rig');
 require('../src/climberPaint');
+require('../src/climberHead');
 require('../src/climbers');
 require('../src/selection');
 require('../src/audio');
@@ -176,14 +177,25 @@ for (const id of [...PA.CLIMBERS, 'ember']) {
 }
 assert.equal(models.built.size, 2);
 // Exercise the shader hooks against the actual vendored Three.js version.
-const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+// Every include the paint hooks onto must be in the physical shader, and each hook must land.
+const shader = { ...THREE.ShaderLib.physical, uniforms: {} };
+for (const chunk of ['begin_vertex']) assert.ok(shader.vertexShader.includes('#include <' + chunk + '>'), chunk);
+for (const chunk of ['color_fragment', 'normal_fragment_maps', 'roughnessmap_fragment', 'metalnessmap_fragment', 'lights_physical_fragment', 'lights_fragment_end', 'aomap_fragment'])
+  assert.ok(shader.fragmentShader.includes('#include <' + chunk + '>'), chunk);
 models.material.onBeforeCompile(shader);
-assert.match(shader.vertexShader, /vClothP=rest/);
-assert.match(shader.fragmentShader, /uSwatch,pKit/);
-assert.match(shader.fragmentShader, /metalnessFactor=.43\*polished/);
-assert.match(shader.fragmentShader, /eyeKit = geometryViewDir/);
-assert.match(THREE.ShaderChunk.lights_fragment_begin, /vec3 geometryViewDir/);
-assert.ok(shader.uniforms.uSwatch.value.generateMipmaps);
+assert.match(shader.vertexShader, /vRest = rest/);
+assert.match(shader.fragmentShader, /float cloth = vFinish\.x/);
+assert.match(shader.fragmentShader, /normal = paBump\(/);
+assert.match(shader.fragmentShader, /metalnessFactor = metal;/);
+assert.match(shader.fragmentShader, /material\.sheenColor = cloth/);
+assert.match(shader.fragmentShader, /material\.clearcoat = clamp/);
+assert.match(shader.fragmentShader, /reflectedLight\.directSpecular \+= hair \* hs/);
+assert.match(shader.fragmentShader, /reflectedLight\.indirectDiffuse \*= aoK/);
+// (the names the hooks read from three's own lighting code)
+assert.match(THREE.ShaderChunk.lights_fragment_begin, /vec3 geometryNormal/);
+assert.match(THREE.ShaderChunk.lights_physical_fragment, /material\.sheenColor/);
+assert.match(THREE.ShaderChunk.lights_physical_fragment, /material\.clearcoat =/);
+assert.ok(models.material.sheen > 0 && models.material.clearcoat > 0, 'sheen and clearcoat defined so their hooks compile in');
 const sound = new PA.Sound(),
   calls = [];
 sound.call = (kind) => calls.push(kind);

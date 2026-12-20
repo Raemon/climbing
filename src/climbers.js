@@ -19,11 +19,11 @@
     orange = 0xeb5c27;
   const kits = {
     rook: {
-      palm: 1.32,
-      boot: 1.28,
-      skin: 0xc17a50,
-      blush: 0xa35639,
-      lip: 0x783c32,
+      palm: 1.14,
+      boot: 1.12,
+      skin: 0x9c6244,
+      blush: 0x91503a,
+      lip: 0x6e3a32,
       hair: 0x281e24,
       mid: 0x423039,
       light: 0x684838,
@@ -36,14 +36,14 @@
       pack: 0xc2863d,
     },
     ember: {
-      palm: 1.09,
-      boot: 1.09,
-      skin: 0xffb77e,
-      blush: 0xd97b55,
-      lip: 0x973d3a,
-      hair: 0x8e281c,
-      mid: 0xd33c17,
-      light: 0xff7626,
+      palm: 1.02,
+      boot: 1.03,
+      skin: 0xe6ac8c,
+      blush: 0xcf7c68,
+      lip: 0xa85a55,
+      hair: 0x5c1d0f,
+      mid: 0x8c3216,
+      light: 0xb8582a,
       shell: 0x499992,
       dark: 0x204651,
       lightShell: 0x86c1ab,
@@ -56,17 +56,24 @@
 
   // Model space in millimetres, Y up, looking down -Z. A row is height, half-width,
   // half-depth, centre Z, centre X, value. Tight pairs of rows make the turned edges of cloth.
-  const cloth = [1, 0, 0, 0],
-    hide = [0, 1, 0, 0],
-    polished = [0, 0, 0, 1],
-    skin = [0, 0, 1, 0],
-    matte = [0, 0, 0, 0];
+  // A surface class per colour (climberPaint.js): [cloth, hide, skin, metal, hair, gloss].
+  const cloth = [1, 0, 0, 0, 0, 0],
+    hide = [0, 1, 0, 0, 0, 0],
+    skin = [0, 0, 1, 0, 0, 0],
+    metal = [0, 0, 0, 1, 0, 0],
+    hairy = [0, 0, 0, 0, 1, 0],
+    gloss = [0, 0, 0, 0, 0, 1],
+    matte = [0, 0, 0, 0, 0, 0];
   const finishByColor = new Map();
-  for (const c of [brass, nickel, steel, 0x633934, 0x21384c, 0xea9243, 0x72bec2, 0x328078, 0xbf7029]) finishByColor.set(c, polished);
+  // a down shell is sewn in baffles
+  const quilted = new Set(Object.values(kits).map((k) => k.shell));
+  for (const c of [brass, nickel, steel]) finishByColor.set(c, metal);
+  for (const c of [0x633934, 0x21384c, 0xea9243, 0x72bec2, 0x328078, 0xbf7029, 0x201822, 0xffefd4, 0xfffdee, 0xd5e2bf, 0xfffbd1]) finishByColor.set(c, gloss);
   for (const c of [saddle, leather, tan, web, rubber]) finishByColor.set(c, hide);
   for (const k of Object.values(kits)) {
     for (const c of [k.skin, k.lip, k.blush]) finishByColor.set(c, skin);
-    for (const c of [k.hair, k.mid, k.light, ink, 0xffefd4, 0x201822, 0xfffdee]) finishByColor.set(c, matte);
+    for (const c of [k.hair, k.mid, k.light]) finishByColor.set(c, hairy);
+    finishByColor.set(ink, matte);
   }
 
   class Surface {
@@ -75,6 +82,9 @@
       this.c = [];
       this.i = [];
       this.finish = [];
+      this.kind = [];
+      this.strand = [];
+      this.tangent = null;
       this.matrix = new T.Matrix4();
     }
     at(x, y, z, rx, ry, rz, fn) {
@@ -84,20 +94,28 @@
       this.matrix = save;
     }
     vertex(point, col, gain) {
+      // a hair's direction: along the lock, or for a cap of hair, combed back over the skull
+      const t = this.tangent || (this.combed ? v(0, -point.z, point.y) : null);
       point.applyMatrix4(this.matrix);
       this.p.push(point.x * 0.001, point.y * 0.001, point.z * 0.001);
       this.c.push(col.r * gain, col.g * gain, col.b * gain);
+      if (t && t.lengthSq() > 1e-12) {
+        t.transformDirection(this.matrix);
+        this.strand.push(t.x, t.y, t.z);
+      } else this.strand.push(0, 0, 0);
     }
     rings(n, count, point, color) {
       const first = this.p.length / 3,
         col = new T.Color(color),
         surface = finishByColor.get(color) || cloth;
+      this.combed = surface === hairy && !this.tangent;
       for (let j = 0; j < count; j++)
         for (let k = 0; k < n; k++) {
           const a = first + j * n + k,
             b = first + j * n + ((k + 1) % n);
           point(j, (k * 2 * PI) / n, col);
-          this.finish.push(...surface);
+          this.finish.push(surface[0], surface[1], surface[2], surface[3]);
+          this.kind.push(surface[4], surface[5], quilted.has(color) ? 1 : 0);
           if (j) this.i.push(a - n, b - n, a, b - n, b, a);
           if (k > 0 && k < n - 1) {
             if (!j) this.i.push(first, b, a);
@@ -177,6 +195,7 @@
             Z.normalize();
             X.crossVectors(Y, Z).normalize();
           }
+          this.tangent = Y.clone();
           const [, , , w = width, d = depth] = points[j];
           this.vertex(
             P.copy(path[j])
@@ -188,10 +207,11 @@
         },
         color,
       );
+      this.tangent = null;
     }
     // Subdivide a lock in position and thickness so the crest and the taper
     // follow the same curve, including the loose tips in silhouette.
-    lock(color, points, width = 10, depth = width) {
+    lock(color, points, width = 10, depth = width, axis = [1, 0, 0]) {
       const rows = points.map(([x, y, z, r = width, d = depth]) => [x, y, z, r, d]),
         path = [];
       for (let j = 0; j < rows.length; j++) {
@@ -203,13 +223,32 @@
           next = rows[j + 2] || b;
         path.push(a.map((p, m) => (9 * (p + b[m]) - prev[m] - next[m]) / 16));
       }
-      this.stroke(color, path, width, depth, [1, 0, 0], 12);
+      this.stroke(color, path, width, depth, axis, 12);
+    }
+    // A finished mesh in millimetres, painted point by point: paint(x, y, z) gives the colour (linear), the
+    // surface class (as finishByColor's rows) and a hair's direction, if it has one.
+    mesh(P, I, paint) {
+      const first = this.p.length / 3,
+        col = new T.Color();
+      this.combed = false;
+      for (let q = 0; q < P.length; q += 3) {
+        const o = paint(P[q], P[q + 1], P[q + 2]);
+        col.setRGB(o.color[0], o.color[1], o.color[2]);
+        this.tangent = o.tangent ? v(o.tangent[0], o.tangent[1], o.tangent[2]) : null;
+        this.vertex(v(P[q], P[q + 1], P[q + 2]), col, 1);
+        this.finish.push(o.cls[0], o.cls[1], o.cls[2], o.cls[3]);
+        this.kind.push(o.cls[4], o.cls[5], 0);
+      }
+      this.tangent = null;
+      for (const i of I) this.i.push(first + i);
     }
     geometry() {
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
       g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3));
       g.setAttribute('finish', new T.Float32BufferAttribute(this.finish, 4));
+      g.setAttribute('kind', new T.Float32BufferAttribute(this.kind, 3));
+      g.setAttribute('strand', new T.Float32BufferAttribute(this.strand, 3));
       g.setAttribute('rest', g.attributes.position);
       g.setIndex(this.i);
       if (this.expressions) {
@@ -222,301 +261,10 @@
     }
   }
 
-  function face(b, k, red) {
-    const jaw = red ? 59 : 88;
-    b.loft(
-      k.skin,
-      [
-        [110, 61, 73, 6], [77, 98, 100, 6], [38, 108, 108, 3], [12, 106, 104, 0, 0, 0.78], [0, 105, 104, -1, 0, 0.86], [-12, 104, 104, -1],
-        [-23, 102, 104, -1], [-29, 100, 103.5, -1], [-32, 99, 102.2, -2], [-35, 98, 101, -3], [-38, 97, 99.8, -4], [-42, 96, 98.4, -5], [-46, 95, 96.8, -6],
-        [-56, red ? 89 : 93, 93, -8], [-66, red ? 82 : 91, 89, -11], [-75, red ? 75 : 90, 84, -14], [-86, red ? 64 : jaw, 77, -19, 0, 0.95],
-        [-94, red ? 55 : 78, 69, -26], [-106, red ? 42 : 60, 53, -39], [-116, red ? 24 : 42, 30, -59, 0, 0.82], [-120, 19, 15, -56, 0, 0.66],
-      ],
-      0.82,
-      96,
-    );
-    // Cheek flush and a cool beard shadow, painted into the head before the
-    // small features are added. The far side keeps its silhouette in profile.
-    for (let j = 0; j < b.p.length; j += 3) {
-      const x = Math.abs(b.p[j]),
-        y = b.p[j + 1],
-        z = b.p[j + 2];
-      if (z < -0.04) {
-        // The bridge, socket and cheek share a surface. Work in millimetres
-        // here, using elliptical brush strokes over the front of the head.
-        const dab = (u, v, w, h) => Math.exp(-(((x * 1000 - u) / w) ** 2 + ((y * 1000 - v) / h) ** 2));
-        const nose = (red ? 10 : 14) * dab(0, -17, 12, 29) + (red ? 13 : 16) * dab(0, -35, 14, 8) + 5 * dab(13, -38, 7, 6);
-        const eye = dab(44, 1, 25, 16);
-        const cheek = dab(60, -23, 27, 18);
-        b.p[j + 2] += 0.001 * (5 * eye - nose - 3 * cheek - 2 * dab(0, -69, 26, 12));
-        const shade = 1 - 0.23 * eye - 0.11 * dab(0, -44, 14, 6) - 0.21 * dab(0, -76, 19, 5);
-        for (let q = 0; q < 3; q++) b.c[j + q] *= shade;
-      }
-      const warmth = 0.76 * Math.exp(-(((x - 0.062) / 0.032) ** 2 + ((y + 0.028) / 0.023) ** 2)) * PA.smoothstep(0.02, 0.084, -z);
-      const beard = red ? 0 : PA.smoothstep(0.052, 0.096, -y + 0.035 * PA.smoothstep(0.043, 0.092, x));
-      b.c[j] *= (1 + 0.2 * warmth) * (1 - 0.45 * beard);
-      b.c[j + 1] *= (1 - 0.19 * warmth) * (1 - 0.32 * beard);
-      b.c[j + 2] *= (1 - 0.17 * warmth) * (1 - 0.15 * beard);
-    }
-    for (const s of sides) {
-      b.oval(0x71382d, s * 8, -41, red ? -115 : -117, 3.2, 1.4, 1.6);
-      b.oval(k.skin, s * 106, -21, 0, 16, 27, 17);
-      b.oval(k.blush, s * 116, -21, -6, 7, 17, 10);
-      if (red || s < 0) b.oval(brass, s * 113, -42, -6, 5, 7, 5);
-      // Each eye sits on the cheek plane. The line at the top continues out past the iris.
-      const brow = red ? 25 : 21;
-      b.stroke(k.hair, [
-        [s * 16, brow, -106, 2, 2], [s * 31, brow + 4, -105, red ? 4 : 6, 3], [s * 52, brow + 10, -100, red ? 4 : 6, 4], [s * 76, brow + 4, -87, 1, 1],
-      ], 3, 3, [0, 1, 0]);
-      if (red)
-        for (const [x, y, z] of [
-          [47, -30, -98], [58, -28, -94], [66, -33, -90], [39, -34, -101], [54, -36, -96],
-        ])
-          b.oval(k.blush, s * x, y, z, 1.65, 1.45, 1.6, 1, 6);
-      else {
-        b.stroke(0x503331, [
-          [s * 96, -23, -32, 11, 8], [s * 89, -59, -39, 9, 7], [s * 74, -84, -53, 8, 7], [s * 50, -102, -76, 5, 4], [s * 25, -111, -87, 2, 2],
-        ], 9, 6);
-      }
-    }
-    const corner = red ? -63 : -66;
-    b.stroke(k.lip, [
-      [-29, -66, -96, 1, 1], [-14, -67, -101, 2.7, 2], [-5, -66, -102, 3, 2], [0, -67, -102, 2.5, 2], [6, -66, -102, 3, 2], [16, -67, -101, 2.2, 2],
-      [29, corner, -96, 1, 1],
-    ], 2, 2, [0, 1, 0]);
-    b.oval(red ? 0xe68864 : 0xa65f45, 0, -70, -100, 17, 3.8, 3.4);
-    b.stroke(0x49272b, [
-      [-27, -66, -98], [-17, -68, -102], [0, -69, -104], [15, -68, -102], [29, corner, -98],
-    ], 1.4, 1.25, [0, 1, 0]);
-    if (!red) {
-      b.cut(k.hair, [
-        [-92, 9, 4, -93], [-102, 15, 6, -90], [-112, 24, 14, -82], [-121, 21, 16, -74], [-129, 10, 7, -68],
-      ], 0.8, 14);
-      b.stroke(k.mid, [
-        [-9, -105, -96, 4, 2], [-6, -122, -90, 3, 2], [2, -130, -77, 1, 1],
-      ], 4, 2);
-    }
-    // Two local facial shapes. Pull the brows in and set the mouth on a
-    // hard move, or lift one brow and the corner of the mouth in anticipation.
-    b.expressions = [true, false].map((strain) => {
-      const delta = new Float32Array(b.p.length);
-      const smooth = (x) => PA.smoothstep(0, 1, x);
-      for (let j = 0; j < b.p.length; j += 3) {
-        const x = b.p[j] * 1000,
-          y = b.p[j + 1] * 1000,
-          z = b.p[j + 2] * 1000;
-        if (z > -70) continue;
-        const brow = smooth((y - 8) / 10) * smooth((48 - y) / 12);
-        const lips = smooth((16 - Math.abs(y + 68)) / 10) * smooth((42 - Math.abs(x)) / 13);
-        if (strain) {
-          delta[j] = -0.003 * Math.sign(x) * brow;
-          delta[j + 1] = -0.008 * brow * smooth((75 - Math.abs(x)) / 61) - (lips * 0.004 * Math.abs(x)) / 29;
-        } else {
-          delta[j + 1] = 0.008 * brow * smooth((x + 10) / 40) + lips * 0.006 * smooth((x + 12) / 33);
-        }
-      }
-      return new T.BufferAttribute(delta, 3);
-    });
-  }
-  function eyes(b, k, red, iris) {
-    for (const s of sides)
-      b.at(s * 43, 0, -98, 0, -s * 0.27, s * 0.09, () => {
-        const h = red ? 15.5 : 12,
-          r = red ? 12.5 : 10;
-
-        if (iris) {
-          b.oval(ink, -s * 2, 1, -6, r + 1, h * 0.96, 3);
-          b.oval(red ? 0x328078 : 0xbf7029, -s * 2, 0, -8, r - 1, h * 0.83, 2);
-          b.oval(0x201822, -s * 2, 2, -9, r * 0.66, h * 0.73, 2);
-          b.oval(0xfffdee, 2, 5, -11, 3.2, 3.2, 1);
-          b.oval(0xd5e2bf, -4, -5, -11, 1.5, 1.5, 1);
-          return;
-        }
-        b.oval(0xffefd4, 0, 0, 0, 24, h, 7, 0.99, 28);
-        b.stroke(k.blush, [
-          [-s * 21, -4, -1, 0.5, 0.4], [-s * 13, -h * 0.87, -4, 1, 1], [0, -h, -4, 1.2, 1], [s * 12, -h * 0.85, -4, 1.3, 1], [s * 23, 0, -1, 0.6, 0.5],
-        ], 1, 1, [0, 1, 0]);
-        b.stroke(ink, [
-          [-s * 22, -2, -2, 1, 1], [-s * 13, h * 0.7, -6, 1.9, 2], [0, h * 0.92, -7, 2.7, 2], [s * 14, h * 0.66, -5, 3, 3], [s * 23, h * 0.18, -1, 2, 2],
-          [s * (red ? 30 : 24), red ? 6 : 1, 1, 0.4, 0.4],
-        ], 2, 2, [0, 1, 0]);
-      });
-  }
-  function hair(b, k, red) {
-    b.oval(k.hair, 0, 40, 26, 126, 125, 128, 1, 24);
-    b.oval(k.hair, 0, -25, 79, 99, 64, 66);
-    const lock = (c, ps) => b.lock(c, ps, 10, 8);
-    // Swept locks rising to the knot, alternating umber and copper.
-    for (const s of sides)
-      for (let j = 0; j < 5; j++) {
-        const a = j * 0.38,
-          x = s * 108 * Math.cos(a),
-          y = 47 + 106 * Math.sin(a);
-        lock(j % 2 ? k.hair : k.mid, [
-          [x * 0.88, y * 0.76, -64, 23, 23], [x, y, -23, 33, 25], [x * 1.04, y + 6, 44, 33, 25], [x * 0.8, y + 4, 111, 31, 23],
-          [x * 0.43, red ? 113 : y - 24, 151, 24, 17], [s * (red ? 5 : 27), red ? 125 : y - 42, red ? 160 : 186, 2, 2],
-        ]);
-      }
-    for (const s of sides) {
-      lock(k.mid, [
-        [s * 80, 85, -51, 26, 22], [s * 103, 36, -38, 21, 19], [s * 99, 1, -49, 14, 15], [s * 94, -40, -41, 2, 2],
-      ]);
-      lock(k.hair, [
-        [s * 89, 17, 40, 30, 21], [s * 106, -28, 46, 23, 22], [s * 93, -82, 48, 2, 2],
-      ]);
-      if (red) {
-        lock(k.mid, [
-          [s * 64, 99, -79, 28, 20], [s * 91, 48, -77, 15, 12], [s * 87, 2, -85, 8, 7], [s * 95, -30, -72, 5, 4], [s * 84, -66, -78, 1, 1],
-        ]);
-        lock(k.light, [
-          [s * 86, 55, -89, 3, 3], [s * 87, 1, -92, 1.6, 1.8], [s * 95, -29, -76, 1, 1],
-        ]);
-      }
-    }
-    if (red) {
-      lock(k.mid, [
-        [63, 113, -40, 45, 31], [35, 145, -57, 47, 30], [-15, 149, -49, 52, 35], [-79, 109, -47, 28, 23], [-106, 68, -54, 3, 4],
-      ]);
-      lock(k.mid, [
-        [-56, 132, -55, 27, 24], [-98, 86, -77, 19, 13], [-106, 23, -77, 8, 8], [-90, -27, -89, 4, 4], [-96, -59, -95, 1, 1],
-      ]);
-      lock(k.light, [
-        [54, 126, -79, 1, 1], [31, 148, -89, 6, 4], [1, 154, -87, 4, 3], [-39, 144, -87, 2, 1], [-72, 122, -72, 1, 1],
-      ]);
-      lock(k.mid, [
-        [75, 94, -59, 13, 12], [44, 123, -80, 13, 11], [9, 130, -80, 15, 12], [-34, 125, -76, 11, 7], [-61, 103, -67, 3, 4],
-      ]);
-      lock(k.hair, [
-        [66, 113, -80, 1, 1], [40, 130, -91, 3, 3], [4, 139, -89, 2, 2], [-43, 130, -81, 1, 1],
-      ]);
-      lock(k.mid, [
-        [54, 141, -58, 16, 12], [24, 165, -66, 20, 16], [-21, 174, -55, 13, 12], [-61, 163, -39, 4, 4], [-78, 158, -9, 1, 1],
-      ]);
-      lock(k.light, [
-        [70, 121, -55, 1, 1], [47, 150, -68, 3, 3], [29, 163, -81, 1, 1],
-      ]);
-      b.oval(ink, 0, 138, 144, 48, 43, 41);
-      b.oval(brass, 0, 149, 151, 47, 40, 36);
-    } else {
-      for (const [x, y, w] of [
-        [-65, 147, 38], [-23, 160, 45], [20, 166, 35], [58, 151, 28],
-      ]) {
-        lock(x < 0 ? k.mid : k.hair, [
-          [x, 96, -54, w, 26], [x + 12, y - 22, -62, w, 28], [x + 6, y, -30, w * 0.7, 18], [x - 23, y + 15, 5, 15, 10], [x - 41, y + 36, 8, 1, 1],
-        ]);
-      }
-      lock(k.mid, [
-        [25, 147, -52, 24, 19], [-18, 177, -64, 23, 20], [-46, 202, -55, 12, 16], [-48, 227, -28, 1, 1],
-      ]);
-      lock(k.light, [
-        [31, 141, -72, 1, 1], [3, 161, -85, 3.7, 3], [-19, 176, -85, 4, 3], [-42, 202, -69, 1, 1],
-      ]);
-      lock(k.mid, [
-        [45, 114, -62, 17, 11], [63, 143, -63, 16, 12], [38, 174, -54, 13, 9], [22, 185, -46, 1, 1],
-      ]);
-      lock(k.hair, [
-        [-11, 125, -68, 20, 12], [-56, 144, -71, 13, 10], [-76, 174, -51, 7, 6], [-76, 189, -47, 1, 1],
-      ]);
-      lock(k.hair, [
-        [-28, 128, -56, 21, 24], [-81, 161, -53, 22, 20], [-105, 187, -18, 1, 1],
-      ]);
-      lock(k.mid, [
-        [-58, 86, -82, 31, 20], [-91, 62, -75, 19, 14], [-115, 12, -64, 1, 1],
-      ]);
-      lock(k.hair, [
-        [30, 99, -90, 25, 19], [62, 52, -92, 17, 17], [85, 26, -86, 1, 1],
-      ]);
-    }
-    // Loose wisps across the swept sides catch the rim light in profile.
-    for (const side of sides) {
-      const a = side * 127;
-      lock(k.mid, [
-        [a * 0.84, 89, -37, 9, 7], [a * 0.95, 94, 36, 11, 6], [a * 0.85, 100, 93, 9, 7], [a * 0.47, 112, 145, 5, 4], [a * 0.25, 125, 170, 1, 1],
-      ]);
-      lock(k.light, [
-        [a * 0.92, 103, -12, 1, 1], [a, 105, 31, 3, 3], [a * 0.91, 111, 79, 1, 1],
-      ]);
-      lock(k.mid, [
-        [a * 0.82, 9, 48, 10, 8], [a * 0.95, -16, 71, 9, 9], [a * 0.82, -39, 95, 5, 4], [a * 0.6, -42, 121, 1, 1],
-      ]);
-    }
-    // Leather headband and two convex smoked lenses with painted reflections
-    b.cut(leather, [
-      [93, 133, 140, 14], [90, 138, 146, 14], [59, 138, 143, 14], [55, 131, 140, 14],
-    ], 1, 32);
-    b.cut(saddle, [
-      [88, 139, 147, 14], [81, 139, 147, 14],
-    ], 1, 32);
-    b.box(steel, 0, 78, -128, 21, 7, 7);
-    for (const s of sides) {
-      b.at(s * 53, 82, -118, -0.26, -s * 0.33, 0, () => {
-        b.oval(ink, 0, 0, 2, 55, 40, 22, 0.69, 24);
-        b.oval(red ? brass : steel, 0, 1, -8, 51, 36, 20, 0.64, 24);
-        b.oval(ink, 0, 1, -15, 46, 31, 17, 0.66, 24);
-        b.oval(red ? 0x633934 : 0x21384c, 0, 1, -20, 42, 27, 15, 0.7, 24);
-        b.oval(red ? 0xea9243 : 0x72bec2, 0, 10, -30, 36, 12, 5, 0.85, 16);
-        b.stroke(0xfffbd1, [
-          [-21, 17, -34, 4, 1], [-8, 0, -36, 3, 2], [-1, -10, -35, 1, 1],
-        ], 3, 2);
-        b.oval(nickel, 17, 17, -33, 9, 2, 2);
-      });
-      b.box(brass, s * 124, 75, -48, 9, 16, 16);
-      b.box(leather, s * 131, 75, -47, 4, 10, 10);
-    }
-  }
-
-  function tail(b, k, red) {
-    if (red) {
-      // Long outer curls break up the gathered mass of the ponytail.
-      for (const s of sides) {
-        b.lock(
-          k.mid,
-          [
-            [0, 0, 0, 28, 24], [s * 42, 49, 65, 31, 26], [s * 49, 5, 104, 24, 27], [s * 52, -67, 147, 19, 14], [s * 67, -121, 184, 12, 9],
-            [s * 88, -125, 218, 6, 4], [s * 105, -106, 246, 1, 1],
-          ],
-          12,
-        );
-        b.lock(
-          k.light,
-          [
-            [s * 44, 66, 44, 7, 5], [s * 68, 31, 92, 7, 6], [s * 66, -25, 137, 4, 5], [s * 79, -76, 182, 1, 1],
-          ],
-          6,
-        );
-      }
-      for (let i = -2; i <= 2; i++) {
-        const x = i * 21;
-        b.lock(
-          i === 0 ? k.light : i % 2 ? k.mid : k.hair,
-          [
-            [0, 0, 0, 19, 19], [x * 0.45, 38, 21, 29, 31], [x, 55 - Math.abs(i) * 9, 55, 33, 40], [x + 12, 24, 105, 30, 37], [x + 15, -33, 128, 24, 29],
-            [x + 25, -97 + 13 * i, 158, 21, 20], [x + 14, -123 + 14 * i, 188, 13, 10], [x - 17, -128 + 18 * i, 226, 1, 1],
-          ],
-          18,
-          18,
-        );
-      }
-      b.stroke(k.light, [
-        [-12, 15, 7], [-42, 56, 33], [-65, 46, 80], [-62, -12, 127], [-74, -31, 149, 1, 1],
-      ], 4);
-    } else {
-      // Two narrow head-wrap ends
-      for (const s of sides)
-        b.lock(
-          s < 0 ? tan : saddle,
-          [
-            [0, 0, 0], [s * 16, 0, 56], [s * 23, -31, 91], [s * 39, -34, 140], [s * 45, -72, 194], [s * 65, -78, 211, 5, 1],
-          ],
-          13,
-          2,
-        );
-    }
-  }
-
   function collar(b, k, red) {
+    const nw = red ? 0.84 : 0.96;
     b.cut(k.skin, [
-      [171, 54, 57, -14], [63, 57, 53, -10], [0, 67, 68],
+      [171, 54 * nw, 57 * nw, -8], [63, 57 * nw, 53 * nw, -8], [0, 67 * nw, 68 * nw],
     ]);
     b.oval(k.dark, 0, -33, 99, 172, 111, 107, 0.85, 24);
     b.oval(k.shell, 0, -29, 107, 159, 92, 100, 0.9, 24);
@@ -524,6 +272,8 @@
     b.loft(
       k.scarf,
       [
+        // (Ember's cowl stands up round the neck to the jaw; Rook's neckerchief sits low)
+        ...(red ? [[104, 58, 60, 6], [98, 64, 66, 5], [86, 72, 73, 3]] : []),
         [74, 82, 79, 2], [54, 102, 93], [26, 110, 99], [-8, 122, 113], [-36, 105, 107, -8],
       ],
       0.9,
@@ -554,12 +304,12 @@
       ], 4);
   }
   function jacket(b, k, red) {
-    const w = red ? 0.91 : 1.11,
+    const w = red ? 0.9 : 1.03,
       waist = red ? 116 : 153;
     b.loft(
       k.shell,
       [
-        [15, 74, 68, 2], [-12, 146 * w, 97], [-53, 202 * w, 116], [-108, 206 * w, 127, -2], [-174, 196 * w, 134, -6, 0, 1.05],
+        [15, 76, 70, 2], [-6, 112 * w, 88], [-24, 158 * w, 104], [-52, 194 * w, 116], [-100, 205 * w, 126, -2], [-174, 196 * w, 134, -6, 0, 1.05],
         [-209, 181 * w, 122, -7, 0, 0.83], [-267, waist + 16, 106], [-306, waist, 100, 0, 0, 0.81], [-318, waist + 3, 103, 0, -2, 1.04],
         [-331, waist, 99, 0, 0, 0.73], [-363, waist + 12, 110], [-397, waist + 14, 111], [-420, waist, 104, 0, 0, 0.7], [-490, waist, 95],
       ],
@@ -746,7 +496,7 @@
       });
   }
   function leg(b, k, red, s) {
-    const w = red ? 89 : 105;
+    const w = red ? 82 : 92;
     b.loft(
       k.pants,
       [
@@ -851,7 +601,7 @@
     for (let j = 2; j < b.p.length; j += 3) if (b.p[j] < 0) b.p[j] *= PA.Body.toeReach / front;
   }
   function sleeve(b, k, red) {
-    const w = red ? 71 : 98;
+    const w = red ? 68 : 84;
     b.loft(
       k.shell,
       [
@@ -1016,14 +766,20 @@
       kit.pack = bind(B.chest, 'pack', pack);
       kit.sway = { x: 0, v: 0 };
       kit.bounce = { x: 0, v: 0 };
-      kit.face = bind(B.head, 'face', face);
-      kit.upper.push(bind(B.chest, 'cowl', collar), kit.pack, kit.face, bind(B.head, 'hair', hair));
-      kit.eyes = bind(B.head, 'eyes', eyes);
-      kit.iris = bind(B.head, 'iris', eyes, true);
-      kit.upper.push(kit.eyes, kit.iris);
-      kit.tail = bind(B.head, 'tie', tail);
+      const Head = PA.ClimberHead,
+        eye = Head.plan(red).eye;
+      kit.face = bind(B.head, 'face', Head.face);
+      kit.upper.push(bind(B.chest, 'cowl', collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
+      // two eyeballs on one surface, each turned on its own centre to look
+      kit.eyes = sides.map((s) => {
+        const m = bind(B.head, 'eyeball', Head.eyeball);
+        m.position.set(s * eye[0], eye[1], eye[2]).multiplyScalar(0.001);
+        return m;
+      });
+      kit.upper.push(...kit.eyes);
+      kit.tail = bind(B.head, 'tie', Head.tail);
       kit.upper.push(kit.tail);
-      kit.tail.position.set(0, red ? 0.16 : 0.066, red ? 0.146 : 0.158);
+      kit.tail.position.fromArray(Head.anchor(red)).multiplyScalar(0.001);
       bind(B.pelvis, 'harness', harness);
       if (red) {
         kit.sash = bind(B.pelvis, 'sash', sash);
@@ -1041,7 +797,7 @@
         bind(h.upper, 'sleeve', sleeve).rotation.x = PI / 2;
         const wrap = bind(h.fore, 'wrap', bracer);
         wrap.rotation.x = PI / 2;
-        wrap.scale.set(red ? 1 : 1.22, 1, red ? 1 : 1.22);
+        wrap.scale.set(red ? 1 : 1.1, 1, red ? 1 : 1.1);
         bind(h.inner, 'glove', glove).scale.y = k.palm;
       }
       return kit;
@@ -1085,26 +841,44 @@
       Z.crossVectors(X, Y);
       mesh.quaternion.setFromRotationMatrix(this.basis.makeBasis(X, Y, Z)).premultiply(this.q.copy(bone.quaternion).invert());
     }
-    update(dt, time, vy, effort = 0, glance = 0, check = 0) {
+    // gaze, where it is given (the title's idle), sets the eyes' turn and the lids outright
+    update(dt, time, vy, effort = 0, glance = 0, check = 0, gaze = null) {
       const a = this.active,
         B = this.body;
       if (!a || !B.root.visible) return;
       a.jacket.fit(B);
+      // the ground under the boots, for the dust that climbs them
+      let floor = Infinity;
+      for (const g of B.legs) floor = Math.min(floor, g.foot.getWorldPosition(this.x).y - PA.BODY.ankle);
+      this.material.userData.floor.value = floor;
       for (const m of a.upper) m.material = B.first ? B.hiddenMat : this.material;
+      // The pads face the way the knee actually goes (out from the line of hip to ankle, so a dropped knee or a high
+      // step turns them with it); near straight, where that way is lost, the way the rig turns the knee out.
+      // (The pole is the knee's way turned a quarter round the pelvis's up: knee forward is pole +x.)
+      const toPelvis = (this.qInv || (this.qInv = new T.Quaternion())).copy(B.pelvis.quaternion).invert();
       for (const { g, thigh, shin } of a.legs) {
         const angle = g.s * (B.wasHang ? g.kphi : 0.18);
-        const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle)).applyQuaternion(B.pelvis.quaternion);
+        const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle));
+        const bend = (this.bend || (this.bend = v())).copy(g.hip).add(g.pos).multiplyScalar(-0.5).add(g.knee);
+        const w = PA.smoothstep(0.01, 0.04, bend.length());
+        if (w > 0) {
+          bend.applyQuaternion(toPelvis).normalize();
+          pole.lerp(this.z.set(-bend.z, bend.y, bend.x), w);
+        }
+        pole.applyQuaternion(B.pelvis.quaternion);
         this.orient(thigh, pole);
         this.orient(shin, pole);
       }
       const t = time + (a.red ? 1.4 : 0);
       const blink = Math.min(Math.abs((t % 4.73) - 2.2), Math.abs((t % 7.33) - 5.7));
-      a.eyes.scale.y = (0.97 - effort * 0.18) * (0.05 + 0.95 * PA.smoothstep(0.014, 0.09, blink));
-      a.iris.scale.y = a.eyes.scale.y;
       const shapes = a.face.morphTargetInfluences;
       shapes[0] = PA.clamp(effort + 0.38 * check, 0, 1);
       shapes[1] = (1 - shapes[0]) * PA.clamp((a.red ? 0.41 : 0.14) + 0.55 * glance + 0.14 * Math.sin(1.63 * t), 0, 1);
-      a.iris.position.set(-0.004 * glance - 0.001 * Math.sin(1.78 * t), (0.003 * glance - 0.0038 * check) * a.eyes.scale.y, 0);
+      shapes[2] = Math.max(gaze ? gaze.blink : 1 - PA.smoothstep(0.014, 0.09, blink), 0.22 * effort + 0.1 * check);
+      for (const e of a.eyes) {
+        if (gaze) e.rotation.set(-gaze.pitch, gaze.yaw, 0, 'YXZ');
+        else e.rotation.set(0.26 * glance - 0.32 * check, 0.34 * glance + 0.085 * Math.sin(1.78 * t), 0, 'YXZ');
+      }
       const gait = Math.min(1, B.speed / 5) * Math.sin(B.phase * PI * 2),
         lift = PA.clamp(-vy * 0.06, -0.35, 0.55);
       PA.spring(a.swing, lift + gait * 0.22, 14, 0.5, Math.min(dt, 0.04));

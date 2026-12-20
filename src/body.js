@@ -26,7 +26,7 @@
   const LEG = D.thigh + D.shin, FOLD = 0.24, KNEE = [0.8, 1.05, 1.3, 1.55, 1.8], ANKLE = { up: 0.5, dn: 0.82 };
   const FOOT = { front: 0.15, sole: 0.08, turn: 0.45 };
   // where else a smear is looked for, the nearest to the best place first: [toward the body's middle (-) or out, up]
-  const SMEAR = [[0, 0], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
+  const SMEAR = [[0, 0], [0, 0.06], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
 
   // how far above its place a foot's ankle is: on a smear the heel is low, and the ankle about level with the toes
   const ankleUp = (a) => (a.kind === 'smear' ? 0 : D.ankle);
@@ -234,7 +234,7 @@
         const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
         add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
         add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
-        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
+        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, flag: 0, flagT: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
       }
 
       // ---- scarf tails, streaming behind
@@ -255,10 +255,10 @@
       this.tipQ = new THREE.Quaternion(); this.tipP = V(); this.tipY = 0; this.scramble = 0;
       this.fwd = V(0, 0, -1); this.right = V(1, 0, 0); this._r = V(1, 0, 0); this.up = V(0, 1, 0); this.back = V(0, 0, 1);
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
-      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
+      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.turnC = { x: 0, v: 0 }; this.turnH = { x: 0, v: 0 }; this.headY = { x: 0, v: 0 }; this.headP = { x: 0, v: 0 }; this.headT = 0; this.drop = 0; this.twist = 0; this.lookTw = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
-      this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      this.feetOn = 0; this.nextS = 1; this.held = [false, false]; this.shiftS = 0; this.shiftT = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
       this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
@@ -330,7 +330,8 @@
       const rise = clamp(v.y / 7, 0, 1), fall = smoothstep(-2, -11, v.y);
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
       if (hang) {
-        lean = (this.feetOn > 0.5 ? -0.16 : 0.0) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
+        // (standing on the feet the hips are in against the rock, the weight over the toes)
+        lean = -0.3 * smoothstep(0, 1, this.feetOn) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
         // a pull up: the hips sink back out from the wall as the body gathers, then drive in to it on the heave
@@ -351,6 +352,38 @@
           // (into a hill, the chest out over it; down one, sat back on the heels)
           + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
+      // On the wall the body turns to what the hands do. A hand reaching out to its own side, or up, brings that hip
+      // and that shoulder in to the rock, side-on, which is what lets an arm reach further; and the hips swing out the
+      // other way to balance. Hanging off one hand, the body turns open from it: the free side swings out from the
+      // rock and the hips come under the hand. The chest goes first and the hips after it, each a little past where
+      // it is going and back (this.turnC, this.turnH)
+      let turnT = 0;
+      if (hang) {
+        const tx = pl.hn.z, tz = -pl.hn.x;
+        let ng = 0, gs = 0, busy = false;
+        for (const h of pl.hands) {
+          if (h.state === 'grip') { ng++; gs += h.side; continue; }
+          if (h.state !== 'reach' || !h.hold) continue;
+          busy = true;
+          const o = h.hold, s = h.side, lat = smoothstep(0.12, 0.6, ((o.x - e.x) * tx + (o.z - e.z) * tz) * s), hi = smoothstep(0.2, 0.65, o.y - e.y);
+          const k = Math.max(lat, 0.55 * hi);
+          turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
+        }
+        // (a hand let go, the weight goes at once to the one that stays: the hips swing over toward it, and ease back
+        // over half a second; the sim gives nothing before the hand goes, so this is the move's first beat. Seen from
+        // outside: through the eye it would move the arms the view shows)
+        for (let i = 0; i < 2; i++) {
+          const h = pl.hands[i], o = pl.hands[1 - i], was = this.held[i];
+          this.held[i] = h.state === 'grip';
+          if (was && !this.held[i] && o.state === 'grip' && !c.first) { this.shiftS = o.side; this.shiftT = 0.5; }
+        }
+        if (this.shiftT > 0) { this.shiftT = Math.max(0, this.shiftT - dt); roll += this.shiftS * 0.2 * smoothstep(0, 0.35, this.shiftT); }
+        // (a dropped knee turns its hip in over the foot)
+        for (const g of this.legs) turnT += g.s * 0.3 * g.dk;
+        // (seen from outside: through the eye, the arms the view shows stay where they were)
+        if (ng === 1 && !busy && !c.first) { turnT += gs * lerp(0.3, 0.16, smoothstep(0, 1, this.feetOn)); roll += gs * 0.06; }
+      }
+      PA.spring(this.turnC, turnT, 8, 0.6, dt); PA.spring(this.turnH, turnT, 5.5, 0.65, dt);
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
       // The loaded shoulder stays down. The opposite hip opens out of
       // the way of the incoming knee. Drive this from the contact clock so
@@ -360,10 +393,11 @@
       // Keep both shoulders square to a split lip until the low hand lets go.
       const turn = mt && mt.bank ? open * smoothstep(0.31, 0.56, over) : open;
       const L = this.lean.x + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x + (fast ? 0.39 : 0.19) * turn + bank;
-      this.hipTurn = (fast ? 0.5 : 0.27) * open;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
-      this.twist += (tw - this.twist) * (1 - Math.exp(-8 * dt));
+      this.lookTw += (tw - this.lookTw) * (1 - Math.exp(-8 * dt));
+      this.twist = clamp(this.lookTw + this.turnC.x, -0.95, 0.95);
 
       // looking down from inside the head, the body leans back out from under the eye, as you would to see your own
       // feet: the chest, belt and legs come into view below rather than the collar filling it
@@ -424,10 +458,26 @@
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
 
       // ---- head: on the eye, turned to where it looks (as far as a neck turns)
-      const hy = by + clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
-      _eu.set(hp, hy, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      let hy = clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
+      const hy0 = by + hy, hp0 = hp;
+      // Seen from outside, on the wall, the eyes go to the hold the next move is for: the one a hand is reaching for,
+      // or else one a free hand has marked, or else where the view rests on the rock; and the head turns to them
+      // a moment before the body does anything about it (it leads, on a quick spring; the chest and hips follow on
+      // slower ones). Through the eye the head is the view, as it was.
+      const gz = this.gaze(c, pl, e, hang);
+      if (gz) { const dx = gz.x - e.x, dy = gz.y - e.y, dz = gz.z - e.z; hy = clamp(angDiff(by, Math.atan2(-dx, -dz)), -0.75, 0.75); hp = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.85, 0.8); }
+      // (and when they come back to the view, the head comes round with them over a moment rather than at once)
+      this.headT = gz ? 0.5 : Math.max(0, this.headT - dt);
+      if (!this.init || this.headT <= 0) { this.headY.x = hy; this.headY.v = 0; this.headP.x = hp; this.headP.v = 0; }
+      else { PA.spring(this.headY, hy, 13, 0.8, dt); PA.spring(this.headP, hp, 13, 0.8, dt); }
+      // (turned to where the view looks, the head sits on the eye; turned further, to what the eyes go to, it turns
+      // about the base of the skull, as a head does, not about its own eye)
+      _eu.set(hp0, hy0, 0, 'YXZ'); _q.setFromEuler(_eu);
+      _b.copy(e).add(_a.set(0, -0.05, 0.08).applyQuaternion(_q));
+      _eu.set(this.headP.x, by + this.headY.x, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      _a.set(0, 0.062, -0.002).applyQuaternion(this.head.quaternion);
+      this.head.position.copy(_b).add(_a).add(pull);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
-      this.head.position.copy(e).add(_a).add(pull);
       if (mt) this.head.position.y = N.y + D.neck + _a.y;
 
       // ---- legs
@@ -450,7 +500,7 @@
           K = this.ik(H, A, _b, g.knee);
         }
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
-        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); }
+        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
         aim(g.thigh, H, K); aim(g.shin, K, A);
         g.foot.position.copy(A);
         // the foot: toe where it points (its -z), sole as level as that allows
@@ -465,6 +515,21 @@
       if (this.deadK > 0) this.fallOver(pl, f, r);
       if (this.classic !== false) this.scarf(dt, c, pl, f, r, time);
       this.init = true;
+    }
+
+    // where the eyes go on the wall, seen from outside (null: where the view looks)
+    gaze(c, pl, e, hang) {
+      if (c.first || !hang) return null;
+      for (const h of pl.hands) if (h.state === 'reach' && h.hold) return h.hold;
+      let best = null;
+      for (const h of pl.hands) if (h.state === 'free' && h.pre && (!best || h.pre.y > best.y)) best = h.pre;
+      if (best) return best;
+      const a = c.aim || e, F = c.fwd;
+      if (!F) return null;
+      const t = pl.world.raycast(a.x, a.y, a.z, F.x * 5, F.y * 5, F.z * 5);
+      if (!(t <= 1)) return null;
+      const g = this._gz || (this._gz = new THREE.Vector3());
+      return g.set(a.x + F.x * 5 * t, a.y + F.y * 5 * t, a.z + F.z * 5 * t);
     }
 
     // how far the base of the neck must move from N for the arms to reach what their hands hold (hands.js says where
@@ -682,21 +747,23 @@
       for (const g of this.legs) {
         const lead = g.s === m.lead, from = g.stepFrom;
         const start = lead ? 0.02 : 0.32, end = lead ? (m.deep ? 0.7 : m.plant) : 1;
-        const lift = smoothstep(start, lead ? 0.4 : 0.75, u);
+        // (the trailing foot stays on the face under the lip, walking up it with the hips, the knee bent and the toe
+        // pressing, and goes up and over only once the lead foot has the weight: not out behind in the air)
+        const lift = smoothstep(lead ? start : 0.5, lead ? 0.4 : 0.82, u);
         const sweep = smoothstep(lead ? 0.2 : 0.58, end, u);
         const arc = lift * (1 - smoothstep(lead ? 0.45 : 0.76, end, u));
         const swing = Math.sin(Math.PI * smoothstep(start, end, u));
         // While pulling, brace a toe and extend the leg as the hips rise.
         const load = m.deep ? smoothstep(0, 0.17, m.t / m.dur) : 0;
         const braceY = Math.min(m.py - 0.24, P.y - 0.64 + (lead ? 0.17 : 0));
-        const y0 = lerp(from.y, braceY, load);
+        const y0 = lead ? lerp(from.y, braceY, load) : lerp(from.y, Math.min(m.py - 0.14, P.y - 0.62), Math.max(load, smoothstep(0, 0.5, u)));
         const lat = g.s * (0.13 + swing * (fast && lead ? 0.33 : 0.12));
         // Land under the hips, not at the eye's end point. Fold the
         // moving leg at the knee instead of sending a straight leg ahead.
         const depth = (m.px - m.ex) * m.nx + (m.pz - m.ez) * m.nz;
         const back = Math.min(depth - 0.11, (lead ? (fast ? 0.4 : 0.29) : 0.58) - (m.braked || 0));
         const ex = m.ex + tx * lat + m.nx * back, ez = m.ez + tz * lat + m.nz * back;
-        const near = lead ? 0.24 : 0.39;
+        const near = lead ? 0.24 : 0.16;
         const reach = Math.max(load, smoothstep(0, lead ? 0.35 : 0.56, u));
         const x = lerp(from.x, m.px + tx * lat + m.nx * near, reach);
         const z = lerp(from.z, m.pz + tz * lat + m.nz * near, reach);
@@ -711,10 +778,10 @@
         g.tgt.set(lerp(x, ex, sweep), y, lerp(z, ez, sweep));
         const forward = (P.x - g.tgt.x) * m.nx + (P.z - g.tgt.z) * m.nz;
         const limit = lead ? 0.22 + 0.23 * smoothstep(0.24, 0.56, u) : -0.24 + 0.38 * smoothstep(0.54, 0.94, u);
-        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u));
+        const fold = Math.max(0, forward - limit) * smoothstep(start, start + 0.22, u) * (1 - smoothstep(end - 0.12, end, u)) * (lead ? 1 : lift);
         g.tgt.x += m.nx * fold; g.tgt.z += m.nz * fold;
         if (lead) g.tgt.y = Math.min(g.tgt.y, P.y - 0.13 + 0.08 * swing);
-        else g.tgt.y += 0.18 * swing + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
+        else g.tgt.y += 0.18 * swing * lift + 0.035 * smoothstep(0.75, 1, u); // trailing heel is still lifted
         const turn = g.s * (0.1 + swing * (fast ? 0.75 : 0.38));
         g.toeT.set(-m.nx + tx * turn, -0.32 * (1 - lift) + (lead ? 0.22 : -0.36) * arc, -m.nz + tz * turn);
       }
@@ -746,6 +813,12 @@
       // (and the holds it has them on: with neither foot on one yet, a foot may step higher or reach lower for one of
       // those, on its toes)
       W.sim = W.bare > 1 ? pl.footBoxes : null;
+      // the side the next move goes to: a hand on its way to a hold, or else the one hand that is free. (It changes only
+      // when a hand does one of those, so the feet do not shuffle while the body is still.) The foot on that side may
+      // step high, and turn its knee down and in under a hip turned over it; the other stays long and low
+      { let fr = 0, fs = 0; for (const h of pl.hands) { if (h.state === 'reach') this.nextS = h.side; else if (h.state === 'free') { fr++; fs = h.side; } }
+        if (!busy && fr === 1) this.nextS = fs; }
+      W.next = this.nextS;
       // (the sim has not looked for footing in its first moment on the wall)
       this.hangT = this.wasHang ? this.hangT + dt : 0;
       const none = pl.feet === 'none' && !pl.hangGrounded && this.hangT > 0.1, dur = clamp(0.27 - 0.07 * Math.hypot(vl, v.y), 0.15, 0.27);
@@ -764,6 +837,14 @@
       for (const g of legs) {
         if (none) { g.at = g.best = null; g.step = 0; continue; }
         const o = legs[g.s < 0 ? 1 : 0], hx = P0.x + r.x * g.s * D.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * D.hipW;
+        // a flag: a hand going a long way out to the other side, the other foot on something, and this leg comes off
+        // its place and swings out straight to its own side against the reach, for the balance; it stays out a moment
+        // after the hand has landed, and then comes back to the rock
+        let fk = 0;
+        for (const h of pl.hands) if (h.state === 'reach' && h.hold && h.side === -g.s) fk = Math.max(fk, smoothstep(0.52, 0.86, ((h.hold.x - e.x) * tx + (h.hold.z - e.z) * tz) * h.side));
+        g.flagT = fk > 0.5 && o.at && o.flag < 0.05 ? 0.3 : Math.max(0, g.flagT - dt);
+        g.flag += clamp((g.flagT > 0 ? 1 : 0) - g.flag, -3 * dt, 6 * dt);
+        if (g.flag > 0.02) { if (g.at) { g.at = null; g.step = 0; g.best = null; } continue; }
         if (g.at && g.at.box && g.at.box.dead) { g.at = null; g.step = 0; }
         let u = 3;
         if (g.at) {
@@ -786,7 +867,8 @@
         // With weight settled on a good edge, a marginally better place
         // beside it isn't a reason to shuffle while the player rests.
         if (g.at && (pl.moveUp || Math.hypot(gl, gy) > 0.025 || g.at.kind === 'smear')) u = Math.max(u, g.best.gain / 0.28);
-        if (u >= 1 && u > dueU) { due = g; dueU = u; }
+        // (of two as due, the foot on the side of the next move first: it is the one that may stand high)
+        if (u >= 1 && u + (g.s === W.next ? 1e-3 : 0) > dueU) { due = g; dueU = u; }
       }
       // (a foot that has lost its place does not wait for the other to come down: on a hard pull they both go)
       if (due && (!mover || (!due.at && !due.drop && mover.step < 0.65)) && (this.footCool <= 0 || dueU >= 2) && (!busy || dueU >= 1.6 || !due.at)) {
@@ -807,7 +889,8 @@
           on++;
           // toes to the rock and turned out, as the knee is; on a smear the heel is low and the sole on the face; on
           // the ground the heel comes up when the leg has no more length
-          const gr = a.kind === 'ground', turn = gr ? 0.25 : FOOT.turn, ct = Math.cos(turn), st = Math.sin(turn) * g.s;
+          // (on a dropped knee the foot is on its outside edge, the toe turned out further)
+          const gr = a.kind === 'ground', turn = gr ? 0.25 : FOOT.turn + 0.5 * g.dk, ct = Math.cos(turn), st = Math.sin(turn) * g.s;
           // (on an edge the heel sits a little below the toe, so the calf is not holding the body on its toes)
           let pitch = a.kind === 'smear' ? 0.5 : 0.12, quick = false;
           if (gr) { a.lift = clamp(Math.hypot(a.x - hx, a.y + D.ankle - hy, a.z - hz) - (LEG + 0.05), 0, 0.075); pitch = -a.lift / 0.11; } // (the hips drop to it first)
@@ -839,14 +922,24 @@
           if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
           g.pos.copy(g.tgt);
         } else {
-          // nothing under it: the leg hangs from the hip, the knee easy, and swings behind the body's moving
-          g.tgt.set(hx + nx * (0.05 + 0.03 * g.s), hy - 0.69 + 0.025 * g.s, hz + nz * (0.05 + 0.03 * g.s));
+          // nothing under it: the leg hangs from the hip, the knee easy, and swings behind the body's moving. With
+          // nothing for either foot it hangs as weight does: a little ahead of the hip, the knees softly bent and not
+          // both alike, a little apart, the feet pointed
+          if (none) g.tgt.set(hx - nx * (0.05 + 0.03 * g.s) + tx * g.s * 0.035, hy - 0.705 + 0.025 * g.s, hz - nz * (0.05 + 0.03 * g.s) + tz * g.s * 0.035);
+          else g.tgt.set(hx + nx * (0.05 + 0.03 * g.s), hy - 0.69 + 0.025 * g.s, hz + nz * (0.05 + 0.03 * g.s));
           T.set(-nx * 0.45, -1, -nz * 0.45);
+          // (flagged: out to its own side, nearly straight, a little off the rock, the toe pointed out along it)
+          if (g.flag > 0) {
+            const k = smoothstep(0, 1, g.flag);
+            g.tgt.lerp(_a.set(hx + tx * g.s * 0.6 + nx * 0.14, hy - 0.42, hz + tz * g.s * 0.6 + nz * 0.14), k);
+            T.lerp(_a.set(tx * g.s * 0.75 - nx * 0.2, -0.65, tz * g.s * 0.75 - nz * 0.2), k);
+          }
           if (this.init) ankleLimit(T, g.knee, g.pos);
           g.toe.lerp(T, this.init ? kT : 1);
           if (!this.init) { g.pos.copy(g.tgt); g.vel.set(0, 0, 0); continue; }
           // (with nothing to stand on it swings free; between two places it only trails)
-          const om = none ? 7.5 : 15, zt = none ? 0.3 : 1;
+          // (swinging free it is a pendulum a leg long: slower, and slow to settle)
+          const om = none ? 5 : 15, zt = none ? 0.2 : 1;
           g.vel.addScaledVector(_a.copy(g.tgt).sub(g.pos), om * om * dt).multiplyScalar(1 / (1 + 2 * zt * om * dt));
           g.pos.addScaledVector(g.vel, dt);
           // a swinging foot stops at the rock
@@ -880,10 +973,16 @@
       const lo = o.at ? o.at.x * tx + o.at.z * tz : null;
       let latI = hlL + s * 0.1;
       if (lo !== null && (latI - lo) * s < 0.23) latI = lo + s * 0.23;
-      const yI = Math.min(hyL - (0.56 - (up > 0 ? 0.14 : 0.12) * up), hy - 0.27);
+      const yI = Math.min(hyL - (0.66 - (up > 0 ? 0.14 : 0.12) * up), hy - 0.27);
       const ix = hx + tx * (latI - hl), iz = hz + tz * (latI - hl);
+      // (a foot high under the hip goes out wide, under its knee, as a frog's does: the shins stand up rather than
+      // slant in from knees spread wider than the feet)
+      const wide = (y) => s * 0.17 * smoothstep(0.55, 0.32, hyL - y);
       // (a foot above where it would best be is a leg with push left in it: it counts less than one below)
-      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI) + pen;
+      // (and with the other foot on an edge, only the foot on the side the next move goes to stands high: the other
+      // goes low, to a smear if it must, rather than the two folding up level into a frog)
+      const lowK = s !== W.next && o.at && o.at.kind !== 'smear' ? 0.8 : 0;
+      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI - wide(y)) + pen + lowK * smoothstep(0.5, 0.36, hyL - y);
       // (y: the ankle's height there)
       // (on a hold the sim stands the climber on, a foot steps up nearly to the hip, or reaches down on its toes)
       const fits = (px, y, pz, lat, sim) => {
@@ -926,7 +1025,7 @@
         for (const Ld of Ls) {
           if (Ld.nx * nx + Ld.nz * nz < 0.6 || (Ld.box && Ld.box.dead)) continue;
           const sim = !!(W.sim && Ld.box && W.sim.includes(Ld.box));
-          const m = Ld.hi - Ld.lo < 0.1 ? (Ld.hi - Ld.lo) / 2 : 0.05, t = clamp(Ld.alongZ ? iz : ix, Ld.lo + m, Ld.hi - m);
+          const wa = wide(Ld.y + D.ankle), m = Ld.hi - Ld.lo < 0.1 ? (Ld.hi - Ld.lo) / 2 : 0.05, t = clamp(Ld.alongZ ? iz + tz * wa : ix + tx * wa, Ld.lo + m, Ld.hi - m);
           const px = Ld.alongZ ? Ld.e : t, pz = Ld.alongZ ? t : Ld.e, lat = px * tx + pz * tz, dn = px * nx + pz * nz - W.plane;
           if (dn > 0.25 || dn < -0.32 || !fits(px, Ld.y + D.ankle, pz, lat, sim)) continue;
           const cs = cost(Ld.y + D.ankle, lat, (2 - Ld.cls) * 0.04);
@@ -942,10 +1041,10 @@
         // where the face stands back from the body; further in, where it ends to one side)
         const top = Math.min(hyL - 0.28, hy - 0.25);
         for (const [dl, dy] of SMEAR) {
-          const sy = clamp(yI, hyL - 0.7, top) + dy, lat = latI + dl * s, cs = cost(sy, lat, W.bare);
+          const sy = clamp(yI, hyL - 0.7, top) + dy, wa = wide(sy), lat = latI + wa + dl * s, cs = cost(sy, lat, W.bare);
           if (cs >= bc) break;
           if (sy > top) continue;
-          const jx = ix + tx * dl * s, jz = iz + tz * dl * s, back = W.plane + 0.45 - (jx * nx + jz * nz), ox = jx + nx * back, oz = jz + nz * back;
+          const jx = ix + tx * (wa + dl * s), jz = iz + tz * (wa + dl * s), back = W.plane + 0.45 - (jx * nx + jz * nz), ox = jx + nx * back, oz = jz + nz * back;
           ri.box = null; ri.axis = -1;
           const rt = w.raycast(ox, sy, oz, -nx * 0.9, 0, -nz * 0.9, ri);
           if (rt <= 1e-4 || rt > 1 || ri.axis === 1) continue;
@@ -994,6 +1093,21 @@
       }
       g.kphi += clamp(pick - g.kphi, -3 * dt, 14 * dt);
       _b.copy(f).multiplyScalar(Math.cos(g.kphi)).addScaledVector(r, g.s * Math.sin(g.kphi));
+      // a drop-knee: a foot high on the side the next move goes to, the leg folded over it, turns its knee down and in
+      // toward the other leg (as far as the rock lets it), the hip turned in over it (update)
+      let dT = 0;
+      if (g.at && g.at.kind === 'edge' && g.step <= 0 && g.s === this.wf.next) {
+        const o = this.legs[g.s < 0 ? 1 : 0], fold = H.distanceTo(A);
+        dT = smoothstep(0.56, 0.44, fold) * (o.at && o.at.y >= g.at.y - 0.05 ? 0.4 : 1);
+      }
+      g.dk += clamp(dT - g.dk, -2.5 * dt, 2.5 * dt);
+      if (g.dk > 0.002) {
+        const P = (this._dkp || (this._dkp = new THREE.Vector3())).set(-r.x * g.s * 0.55 + f.x * 0.3, -0.78, -r.z * g.s * 0.55 + f.z * 0.3).normalize();
+        P.lerp(_b, 1 - g.dk);
+        const K = this.ik(H, A, P, g.knee);
+        if (PA.depthIn(this.near, K.x, K.y, K.z, 0.07) < 0.01) return K;
+        g.dk = Math.max(0, g.dk - 6 * dt);
+      }
       return this.ik(H, A, _b, g.knee);
     }
 
