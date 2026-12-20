@@ -641,10 +641,25 @@
     }
     // (a few places in the cell are tried, the first that will take one kept; first, where the way the waymarks set out
     // goes over a fissure in the cell, there or a few steps along the fissure either side)
+    // (the fissures of the way that take the second turn: each that lies within twenty metres of the one before it on the
+    // way, unless that one took it)
+    waySeconds() {
+      if (this._ws) return this._ws;
+      const out = [];
+      let prev = null, prevSecond = false;
+      for (const P of this.wayOver()) {
+        const second = prev !== null && !prevSecond && Math.hypot(P.x - prev.x, P.z - prev.z) < 20;
+        if (second) out.push(P);
+        prev = P; prevSecond = second;
+      }
+      return (this._ws = out);
+    }
     makeCrossing(i, j) {
       const h = PA.hashInt(PA.hashInt(i - 7703, j + 1201), this.seed + 0x7e7), u = (n) => PA.hash01(h, n);
+      const sec = this.W.crossSecond ? this.waySeconds() : null;
       for (const P of this.wayOver()) {
         if (Math.floor(P.x / XG) !== i || Math.floor(P.z / XG) !== j) continue;
+        if (sec && sec.includes(P)) continue;
         // (W.dykeLine: the dyke of the bench's line first, its face where the others of the bench have theirs)
         if (P.line) { const C = this.crossingAt(P.x, P.z, P.sg, 0.7); if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; C.line = P.line; return C; } }
         for (const m of [0, 3, -3, 6, -6, 9, -9, 12, -12]) for (const sg of [1, -1]) {
@@ -652,14 +667,13 @@
           if (C) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
         }
       }
-      // (W.crossSecond: where the way goes over two fissures in one cell, the cell's one crossing is the first's; the second
-      // then has its crossing in the cell beside, twelve to twenty-four metres along the fissure from the way)
+      // (W.crossSecond: a crossing squares its run-up and its landing, which reach the next fissure's where fissures lie
+      // under twenty metres apart, and only one of two on a line is kept. So along the way the fissures take turns: one has
+      // its crossing on the line, the next has it in the cell beside, twelve to twenty-four metres along the fissure.)
       if (this.W.crossSecond) {
-        const seen = new Set();
-        for (const P of this.wayOver()) {
-          const pi = Math.floor(P.x / XG), pj = Math.floor(P.z / XG), k = pi + ',' + pj, second = seen.has(k);
-          seen.add(k);
-          if (!second || Math.abs(pi - i) + Math.abs(pj - j) !== 1) continue;
+        for (const P of this.waySeconds()) {
+          const pi = Math.floor(P.x / XG), pj = Math.floor(P.z / XG);
+          if (Math.abs(pi - i) + Math.abs(pj - j) !== 1) continue;
           for (const m of [12, -12, 15, -15, 18, -18, 21, -21, 24, -24]) for (const sg of [1, -1]) {
             const C = this.crossingAt(P.x - P.uz * m, P.z + P.ux * m, sg, 0.7);
             if (C && Math.floor(C.x / XG) === i && Math.floor(C.z / XG) === j) { C.ph = u(4) * 100; C.i = i; C.j = j; C.way = true; return C; }
@@ -1061,7 +1075,7 @@
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
-    cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
