@@ -160,7 +160,8 @@
 
     // whether the course C can go on its site, with what is built there already (out). (Where it was laid it was
     // already kept clear of everything that could be in its way: see course.)
-    courseFits(si, sj, C, out) { return !this.crowds(out, C, 1); },
+    // (and none comes near the tor on a summit that has one: W.summitTor)
+    courseFits(si, sj, C, out) { return !this.crowds(out, C, 1) && !(this.T.torKeepsOff && this.T.torKeepsOff(C.box)); },
 
     // what a course must keep clear of: the waymarks round about, every broken ledge on its site or one next to it, and
     // the courses of the sites next to it that are laid before it. The sites are laid in four turns, by whether each

@@ -295,6 +295,69 @@
       else if (!fk && this.W.breaks && this.W.breaks.bay && this.fieldsReady && this.bay(x, z, out)) return out;
       else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
       if (this.W.cleft && this.fieldsReady) this.cleftG(x, z, out);
+      if (this.W.summitTor && this.fieldsReady) this.torG(x, z, out);
+      return out;
+    }
+    // W.summitTor { r, moat, drop, deep, land, fin, noise, apron, ct }: the summit stands as a tor, its top level at the
+    // summit's height and r or so out from it, ringed at its foot by a moat `moat` wide and `deep` deep; the ground round
+    // it (out to `apron` past the moat) is planed level `drop` under the top. The tor's face is blank up to `land` over
+    // that ground, held above (as hard as ct), and fallen from lands in the moat (under a killing fall). At each of the
+    // four ways of the grid from the summit, a crossing of two fins: a body runs along the first (from six metres back),
+    // leaps to the second, runs that, and at its end catches a foothold `land` up against the tor, a crack straight up
+    // over it; the face over the foothold is out of a kick's reach, and the foothold is no wider than a body, so the run,
+    // the catch and the climb are one. Away from the crossings the tor's and the moat's edges wander.
+    // (nothing grows or is set down on the tor or in its moat: they are kept as clear as a pad)
+    nearPad(x, z, more) {
+      const O = this.W.summitTor, S = this.summit;
+      return super.nearPad(x, z, more) || (!!O && !!S && Math.hypot(x - S.x, z - S.z) < O.r + O.noise + O.moat + 3 + (more || 0));
+    }
+    // (whether a box of ground { x0, x1, z0, z1 } comes within the tor's clear ground)
+    torKeepsOff(b) {
+      const O = this.W.summitTor, S = this.summit;
+      if (!O || !S) return false;
+      const dx = Math.max(b.x0 - S.x, 0, S.x - b.x1), dz = Math.max(b.z0 - S.z, 0, S.z - b.z1);
+      return Math.hypot(dx, dz) < O.r + O.noise + O.moat + 2.5 + O.apron;
+    }
+    tor() {
+      if (this._tor) return this._tor;
+      const O = this.W.summitTor, S = this.summit;
+      if (!O || !S || !this.fieldsReady) return null;
+      const top = qy(S.y), rim = qy(S.y - O.drop);
+      return (this._tor = { O, x: Math.round(S.x), z: Math.round(S.z), top, rim, floor: rim - O.deep, land: rim + O.land, R: O.r, W: O.moat });
+    }
+    // (where (x, z) is about the tor: [how far from its middle, the tor's edge there, the moat's outer edge there, the
+    // distance off the nearest way of the grid through the middle, along it, and across it])
+    torAt(x, z) {
+      const T = this.tor(), O = T.O, u = x - T.x, v = z - T.z, au = Math.abs(u), av = Math.abs(v), m = Math.min(au, av), M = Math.max(au, av);
+      // (round, and wandering but where a crossing comes in along a way of the grid)
+      const k = smoothstep(6, 10, m), rho = Math.hypot(u, v), c = u / (rho || 1), s = v / (rho || 1), N = this.M;
+      const Rt = T.R + k * O.noise * (N.n2(c * 1.3 + 3.1, s * 1.3 - 2.2) + 0.45 * N.n2(c * 3.7 - 1.4, s * 3.7 + 5.5));
+      const Ro = Rt + T.W + k * 2.5 * (0.5 + 0.5 * N.n2(c * 2.1 - 5.4, s * 2.1 + 1.6));
+      const o = this._ta || (this._ta = [0, 0, 0, 0, 0, 0]);
+      o[0] = rho; o[1] = Rt; o[2] = Ro; o[3] = m; o[4] = M; o[5] = au >= av ? v : u;
+      return o;
+    }
+    torG(x, z, out) {
+      const T = this.tor();
+      if (!T) return out;
+      const O = T.O, A = this.torAt(x, z), rho = A[0], Rt = A[1], Ro = A[2], m = A[3], M = A[4], p = A[5];
+      if (rho > Ro + O.apron + 40) return out;
+      const set = (y, bare) => { out[0] = y; out[1] = out[2] = 0; out[LAID] = 1; if (bare !== undefined) out[BARE] = bare; };
+      // (its top a little uneven inside its rim; the moat's floor too, never shallower than `deep`)
+      if (rho < Rt) set(T.top + qy(0.75 * smoothstep(Rt - 2, Rt - 5, rho) * (0.5 + 0.5 * this.M.n2(x / 5 + 1.1, z / 5 - 3.3))));
+      else if (rho < Ro) set(qy(T.floor - 0.5 * (0.5 + 0.5 * this.M.n2(x / 5 - 2.7, z / 5 + 4.4))), 1);
+      else if (rho < Ro + O.apron || out[0] > T.rim) set(T.rim);
+      // the crossings: along each way of the grid, p across it; qn in from the moat's outer edge
+      if (m >= 7) return out;
+      const qn = T.R + T.W - M, Wd = T.W, h = FD / 2, N = this.M, ph = (x > T.x ? 1 : 0) + (z > T.z ? 2 : 0) + (Math.abs(x - T.x) >= Math.abs(z - T.z) ? 4 : 0);
+      const wb = (s, k) => 0.5 + 0.5 * N.n2(s / 1.7 + ph * 13.1, k * 7.3 + ph);
+      // the foothold: against the tor, in the lane along the second fin
+      if (qn >= Wd - 0.5 && qn < Wd && p >= h - 0.5 && p < h) { set(T.land, 1); return out; }
+      // the first fin: its face at -h, standing back from it, from six metres back on the rim to four out over the moat
+      if (qn >= -6 && qn < 4 && p <= -h && p > -h - (0.75 + snapH(0.75 * wb(qn, 1)))) { set(Math.max(out[0], qy(T.rim + O.fin + wb(qn, 2))), DYKE); return out; }
+      // the second: its face at +h, from five metres out to a metre and a half short of the foothold, and taller than the
+      // first, out of reach from the foothold
+      if (qn >= 5 && qn < Wd - 1.5 && p >= h && p < h + 0.75 + snapH(0.75 * wb(qn, 3))) { set(qy(T.land + 4.25 + 0.5 * wb(qn, 4)), DYKE); return out; }
       return out;
     }
     // W.cleft: a slot cut along the grid from the start toward the summit, and the way goes up inside it. Its floor
@@ -853,6 +916,8 @@
       const i = Math.max(0, Math.round(o[4]) - 1), base = this.B0[i] + this.BH[i] * this.BT[i];
       // (W.crag.top: the share of the summit's height by which a cliff's foot makes it as hard as cliffs get)
       this._ct = clamp(base / (this.summit.y * (this.W.crag.top || 1)), 0, 1) * (1 - this.easy(x, z));
+      // (W.summitTor.ct: the tor's face as hard as that)
+      if (this.W.summitTor && this.fieldsReady && this.W.summitTor.ct !== undefined) { const A = this.torAt(x, z); if (Math.abs(A[0] - A[1]) < 2) { this._ct = this.W.summitTor.ct; this._torFace = true; this._torLine = A[3] < 7 && Math.abs(A[5] - FD / 2 + 0.25) < 1.25; } else this._torFace = this._torLine = false; }
       // (and how far along the face it is, as the cracks are counted)
       this._cs = (x * o[2] - z * o[1]) / gl;
       // (and whether it is a riser at all: a face under 3.2 m by its band is cut with no seam or slot, only knobs)
@@ -863,6 +928,8 @@
       // (and whether the rock of its face can take slots: the tile cuts them only in a band whose own riser is 3.2 m
       // or more, and the face's rock is the band above's; where it cannot, the knobs along a crack are many more)
       this._cn = o[5] < 3.2;
+      // (the tor's face is no riser of the bands, so takes no slot: its knobs along a crack are the more)
+      if (this._torFace) { this._cr = true; this._cn = true; this._torFace = false; }
       return base;
     }
     // (which crack a point sc along the face at height y is on or nearest, and how far from it: _ck, _cd)
@@ -889,7 +956,8 @@
       // (the cracks that go up, wandering; and the ones that slant across)
       this.crackAt(sc, y);
       const k = this._ck;
-      let on = this._cd < 0.36 && M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) >= dead;
+      // (W.summitTor: a crack goes straight up the tor from each foothold)
+      let on = (this._torLine && this._cn) || this._cd < 0.36 && M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) >= dead;
       if (!on) {
         const w = (sc + 0.7 * y) / (G.lines * 1.7) + 0.3 * M.n2(sc / 6 - 8.1, y / 6 + 2.2), q = Math.round(w);
         on = Math.abs(w - q) * G.lines * 1.7 < 0.25 && M.n2(q * 2.37 - 4.5, sc / 4 + q * 1.9) >= dead + 0.25;
@@ -974,7 +1042,10 @@
       }
       return false;
     }
-    blank(x, z) {
+    blank(x, z, y) {
+      // (W.summitTor: the tor's face is blank up to its ledges)
+      // (and held above them, whatever the stretch's cliffs are)
+      if (this.W.summitTor && y !== undefined && this.fieldsReady) { const A = this.torAt(x, z); if (A[0] < A[1] + 1.5 && A[0] > A[1] - 1.5) return y < this.tor().land + 0.25; }
       // (W.dykeBlank: a dyke's faces, and its shelf's and its landing's, have no pocket, seam, slot or knob: a wall to run, not to climb)
       if (this.W.dykeBlank && this.fieldsReady) {
         const g = this._bk || (this._bk = new Float64Array(this._g.length));
@@ -1064,7 +1135,7 @@
   // how much the ground rolls, which field the near side of each tier has, and which land each stretch has (land:
   // FellLand's own where null). The Fells' own values are these.
   TerrainC.prototype.W = {
-    peak: PEAK, rad: RAD, plan: null, profile: null, shoulder: 0.3, bearing: null, roll: 1, summitHalf: 160,
+    peak: PEAK, rad: RAD, plan: null, profile: null, shoulder: 0.3, bearing: null, roll: 1, summitHalf: 160, summitTor: null,
     bands: { band: [9.5, 13], tall: [13, 17], tallP: 0.25, riser: [6, 8], cliff: [9.5, 12], moreP: 0.5 },
     fields: [null, 'pillars', 'vents', null, null], land: null,
     bluntTops: false, // no pointed tops: a top under a metre across with a metre's fall on both sides is taken down (terrain.js tile)

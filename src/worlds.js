@@ -68,9 +68,15 @@
     // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
     // seeds of five in the Rift and the Slabs, so it is left as it was.)
     courseTierOff: [true, false, false, false, false],
+    // The Summit, over a cliff of its own above the Blockfield (TerrainFells.TIERS), brings three together: the summit is a
+    // tor ringed by a moat, and the one way onto it is a crossing of two fins (run one, leap to the other, run it) that
+    // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
+    summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75 },
   };
-  const FELLS_GEN = 'fells-14';
+  const FELLS_GEN = 'fells-15';
   class TerrainFells extends PA.TerrainC {}
+  // (the Summit a stretch of its own, over the Blockfield's top cliff)
+  TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.88, 'summit']]);
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
   PA.TerrainFells = TerrainFells;

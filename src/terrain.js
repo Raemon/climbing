@@ -94,7 +94,7 @@
     sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut - 2 * this.T.easy(x, z); }
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
-      if (this.T.blank && this.T.blank(x, z)) return 0;
+      if (this.T.blank && this.T.blank(x, z, y)) return 0;
       // (a crag has no pockets: its whole-hand holds are its bedding planes, the seams)
       if (this.T.cragOn && this.T.cragOn()) return 0;
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
@@ -109,7 +109,7 @@
     }
     // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
     seam(x, y, z) {
-      if (this.T.blank && this.T.blank(x, z)) return 0;
+      if (this.T.blank && this.T.blank(x, z, y)) return 0;
       if (this.T.cragOn && this.T.cragOn()) return this.T.cragRest(x, y, z) ? 1 : 0;
       if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
       const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
@@ -120,7 +120,7 @@
     // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
     inset(x, y, z, nx, nz) {
-      if (this.T.blank && this.T.blank(x, z)) return null;
+      if (this.T.blank && this.T.blank(x, z, y)) return null;
       // (on a crag: only along its cracks, and no deeper than the height allows: cg[0] and cg[1] are the shares of
       // fingertip and of half-pad edges)
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
@@ -142,7 +142,7 @@
     // a fingertip edge to shuffle along. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width,
     // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
-      if (this.T.blank && this.T.blank(x, z)) return null;
+      if (this.T.blank && this.T.blank(x, z, y)) return null;
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
       const sp = !cg && this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : 1.2;
