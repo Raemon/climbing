@@ -218,7 +218,9 @@ for (const seed of SEEDS) {
   // (the way outside the fields is the shore and the steep ground of the Glass and the Crown, where fewer fit: those
   // within sixteen metres of it are counted)
   if ((byWay.size / len) * 100 < 1.5) fail(seed + ': too few courses beside the way up');
-  if (Object.keys(beside).length < 3) fail(seed + ': too few kinds of course beside the way up');
+  // (two kinds at the least, since 20 Dec: the Fells' fields now ring the island, so less of the way lies outside them,
+  // and the shore lays no course, the owner having objected to things that look built; the old Fells kept three)
+  if (Object.keys(beside).length < 2) fail(seed + ': too few kinds of course beside the way up');
   // (and what else was built keeps out of them)
   for (const C of all) for (const O of Ru.inRect(C.box.x0, C.box.z0, C.box.x1, C.box.z1)) {
     if (O === C || O.kind === 'ledge' || (O.course && O !== C)) continue;
