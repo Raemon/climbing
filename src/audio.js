@@ -154,6 +154,7 @@
       this.nx = {}; this.ends = []; this.ksc = {}; this.kq = []; this.singers = null; this.tune = null; this.tuneAt = 0; this.tuneI = 0; this.nextMus = 0;
       this.acc = 0; this.side = 1; this.exert = 0; this.brT = 0; this.hb = 0; this.coilP = 0; this.gateP = 0; this.gripN = 0; this.surf = 'rock'; this.flT = 0; this.flN = 0;
       this.rng = new PA.RNG(9); this.voiceF = rr(105, 140);
+      this.voicedUntil = 0; this.pulling = false; this.falling = false;
     }
 
     // must be called from a click; ctx may be passed in (an OfflineAudioContext, for tests)
@@ -354,6 +355,7 @@
       this.exert = Math.min(1.2, this.exert) * Math.exp(-dt / 7);
       if (this.kq.length) this.ks(mtof(this.kq.pop()));
       if (dead) return;
+      if (!this.paused) this.effort(t, st, s.heave);
       this.lungs(t, dt); this.heart(dt); this.wild(t); this.tunes(t);
     }
 
@@ -540,6 +542,51 @@
       s.start(t, R() * 2); s.stop(tt + 0.05);
     }
 
+    // One onset per loaded stroke, and one per long fall. Ordinary steps off a
+    // ledge and the descent from a standing jump stay below the fall threshold.
+    get pitch() { return this.climber === 'ember' ? 197 : this.climber === 'rook' ? 113 : this.voiceF; }
+    effort(t, st, heave) {
+      const pulling = st.hanging && heave > .27;
+      if (pulling && !this.pulling) this.call('pull', t, 1 - st.stamina);
+      this.pulling = pulling;
+      if (!st.air) this.falling = false;
+      if (st.air && !this.falling && st.vy < -12) {
+        this.falling = true; this.call('fall', t, 1);
+      }
+    }
+    // A voiced exhalation. Pitch and mouth shape move independently, with
+    // a little jitter per utterance. Route it like the other close body sounds.
+    call(kind, t, strain = 0) {
+      if (t < this.voicedUntil && kind !== 'fall') return;
+      const pull = kind === 'pull', fall = kind === 'fall', jump = kind === 'jump';
+      const d = (jump ? .19 : fall ? .51 : pull ? .43 + .19 * strain : .33) * rr(.89, 1.1);
+      this.voicedUntil = t + d + (pull ? .45 : .16);
+      const f = this.pitch * rr(.93, 1.05) * (1 + strain * .09);
+      const peak = (fall ? 1.62 : jump ? 1.32 : 1.19) * f;
+      const volume = (fall ? .22 : jump ? .12 : .15 + .035 * strain) * rr(.82, 1);
+      const o = this.osc('sawtooth', f), level = this.amp(0), bus = this.amp(1);
+      o.frequency.setValueAtTime(f * (fall ? 1.1 : .91), t);
+      o.frequency.exponentialRampToValueAtTime(peak, t + d * (jump ? .21 : .46));
+      o.frequency.exponentialRampToValueAtTime(f * (fall ? 1.25 : .77), t + d);
+      const wobble = this.osc('sine', rr(16, 26)), rough = this.amp(f * (pull ? .054 : .028));
+      wobble.connect(rough); rough.connect(o.frequency);
+      level.gain.setValueAtTime(0, t);
+      level.gain.linearRampToValueAtTime(volume, t + d * (jump ? .13 : .29));
+      level.gain.linearRampToValueAtTime(volume * (pull ? .89 : .53), t + d * .64);
+      level.gain.linearRampToValueAtTime(0, t + d);
+      o.connect(level);
+      const scale = this.climber === 'ember' ? 1.14 : 1;
+      for (const [hz, end, strength] of [[pull ? 320 : 505, fall ? 801 : 431, .55], [1130, 980, .28], [2730, 2310, .16]]) {
+        const b = this.filt('bandpass', hz * scale, 3.5), gain = this.amp(strength);
+        b.frequency.setValueAtTime(hz * scale,t);
+        b.frequency.linearRampToValueAtTime(end * scale,t + d);
+        level.connect(b); b.connect(gain); gain.connect(bus);
+      }
+      this.out(bus, this.g.body, 0, .12, fall ? .22 : .06);
+      for (const source of [o, wobble]) { source.start(t); source.stop(t+d+.01); }
+      this.breath(fall ? 'in' : 'out', volume * 1.24, d * 1.18, t);
+    }
+
     // breath through the mouth: noise through two formants; a grunt or a 'hah' carries a little voice
     breath(kind, v, d, t) {
       t = t || this.now(); d = Math.max(0.05, d);
@@ -550,7 +597,7 @@
       if (kind === 'in') { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + d * 0.7); g.gain.linearRampToValueAtTime(0, t + d); }
       else this.env(g.gain, t, Math.min(0.05, d * 0.2), v, d);
       if (kind === 'grunt' || kind === 'hah') {
-        const f = this.voiceF * (kind === 'hah' ? 1.15 : 1), o = this.osc('sawtooth', f), vb = this.filt('bandpass', 560, 2.2), vg = this.amp(0);
+        const f = this.pitch * (kind === 'hah' ? 1.15 : 1), o = this.osc('sawtooth', f), vb = this.filt('bandpass', 560, 2.2), vg = this.amp(0);
         o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.82, t + d);
         this.env(vg.gain, t, 0.03, v * 0.25, d * 0.8); o.connect(vb); vb.connect(vg); vg.connect(bus); o.start(t); o.stop(t + d + 0.05);
       }
@@ -936,15 +983,15 @@
           this.side = -this.side; this.surf = sf;
           this.foot(sf, clamp(0.3 + sp * 0.08, 0.3, 1) * (this.side > 0 ? 1 : 0.88), this.side * 0.12, !!e.wall, t);
           break; }
-        case 'jump': this.foot(sf, 0.8, 0, false, t); this.whoosh(t, 0.04, 2); if (this.exert > 0.3) this.breath('out', 0.08, 0.2, t); this.exert += 0.03; break;
+        case 'jump': this.foot(sf, 0.8, 0, false, t); this.whoosh(t, 0.04, 2); this.call('jump', t); this.exert += 0.03; break;
         case 'kick': this.foot(sf, 1, 0, true, t); this.thump(130, 0.18, 0.08, 0.5, t); break;
         case 'wallrunStart': this.foot(sf, 0.75, 0, true, t); this.whoosh(t, 0.05, 1.6); break;
-        case 'wallJump': { const p = -side * 0.4; this.foot(sf, 1, p, true, t); this.whoosh(t, 0.08, 2.4, p); this.breath('out', 0.1, 0.2, t + 0.02); this.exert += 0.05; break; }
+        case 'wallJump': { const p = -side * 0.4; this.foot(sf, 1, p, true, t); this.whoosh(t, 0.08, 2.4, p); this.call('jump', t + .02, .6); this.exert += 0.05; break; }
         case 'mantle': {
           const fast = e.kind === 'vault', deep = e.kind === 'catch';
           this.surf = sf;
           if (fast) this.whoosh(t, 0.045, 1.8, side * 0.2);
-          else this.breath('grunt', deep ? 0.16 : 0.09, 0.42, t + 0.04);
+          else this.call(deep ? 'pull' : 'mantle', t + .04, deep ? .8 : .25);
           if (e.brace && e.auto) {
             const touch = t + (deep ? 0.105 : 0.075);
             this.grab({ cls: 2, hand: side }, touch, sf, true);
