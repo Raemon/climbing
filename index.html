@@ -15472,7 +15472,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     // whether the course C can go on its site, with what is built there already (out). (Where it was laid it was
     // already kept clear of everything that could be in its way: see course.)
-    courseFits(si, sj, C, out) { return !this.crowds(out, C, 1); },
+    // (and none comes near the tor on a summit that has one: W.summitTor)
+    courseFits(si, sj, C, out) { return !this.crowds(out, C, 1) && !(this.T.torKeepsOff && this.T.torKeepsOff(C.box)); },
 
     // what a course must keep clear of: the waymarks round about, every broken ledge on its site or one next to it, and
     // the courses of the sites next to it that are laid before it. The sites are laid in four turns, by whether each
@@ -15601,7 +15602,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     *courseG(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const cy = T.height(cx, cz), place = T.stretchAt(cx, cy, cz), own = T.placeAt(cx, cy, cz);
-      if (place === 'summit') return null;
+      // (W.summitTor: the Summit is a stretch with ground of its own round the tor, and only the tor is kept clear: courseFits)
+      if (place === 'summit' && !(T.W && T.W.summitTor)) return null;
       // (W.courseTierOff: one yes or no to a stretch by how many cliffs lie below it: no course on a site whose middle is in it)
       if (T.W && T.W.courseTierOff && T.tierOf && T.W.courseTierOff[T.tierOf(T.heightG(cx, cz)[4])]) return no('tier');
       // (nor in the Fells' fields: the Terraces' columns and the Vents' fissures are course enough)
@@ -16735,7 +16737,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     sparse(x, z) { return this.M.n2(x / 34 + 5.5, z / 34 - 7.25) < this.T.sparseCut - 2 * this.T.easy(x, z); }
     // (nx, nz): the way the face looks out, so the lattice lies along the face whichever way it runs
     pocket(x, y, z, nx, nz) {
-      if (this.T.blank && this.T.blank(x, z)) return 0;
+      if (this.T.blank && this.T.blank(x, z, y)) return 0;
       // (a crag has no pockets: its whole-hand holds are its bedding planes, the seams)
       if (this.T.cragOn && this.T.cragOn()) return 0;
       const sp = this.sparse(x, z), sx = sp ? 1.45 : 0.75, sy = sp ? 1.75 : 0.72;
@@ -16750,7 +16752,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     // seams: a bedding plane weathered out into a slot that runs along the face, for shuffling sideways
     seam(x, y, z) {
-      if (this.T.blank && this.T.blank(x, z)) return 0;
+      if (this.T.blank && this.T.blank(x, z, y)) return 0;
       if (this.T.cragOn && this.T.cragOn()) return this.T.cragRest(x, y, z) ? 1 : 0;
       if (this.M.n2(x / 26 + 1.5, z / 26 + 3.25) < 0.18) return 0;
       const u = (y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7;
@@ -16761,7 +16763,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
     inset(x, y, z, nx, nz) {
-      if (this.T.blank && this.T.blank(x, z)) return null;
+      if (this.T.blank && this.T.blank(x, z, y)) return null;
       // (on a crag: only along its cracks, and no deeper than the height allows: cg[0] and cg[1] are the shares of
       // fingertip and of half-pad edges)
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
@@ -16783,9 +16785,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // a fingertip edge to shuffle along. For the cell centred on (x, y, z): null, or { dd: how far it juts, w: width,
     // h: height, off: how far its middle is from the cell's, top: its top as a share of the cell's height }
     nub(x, y, z, nx, nz) {
-      if (this.T.blank && this.T.blank(x, z)) return null;
+      if (this.T.blank && this.T.blank(x, z, y)) return null;
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
+      // (a sure crack, T._sure: an edge at every step of 0.7 m up it, as shallow as the cliff's height makes edges)
+      if (cg && this.T._sure) {
+        const iy = Math.floor(y / 0.7);
+        if (Math.abs(y - (iy + 0.5) * 0.7) >= YL / 2) return null;
+        const h = PA.hashInt(PA.hashInt(Math.floor((x * -nz + z * nx) / 0.5) * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f), q = (h >>> 24) & 255;
+        return { dd: q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11, w: 0.12 + 0.24 * (((h >>> 12) & 15) / 15), h: 0.07, top: 0.7, off: 0 };
+      }
       const sp = !cg && this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
@@ -18350,7 +18359,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // below that, with a bench between; the others are one long bench under their cliff. (zoneBand: the bands whose
     // risers are those cliffs.)
     bands() {
-      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = (this.constructor.TIERS || Terrain.TIERS).slice(1).map((t) => t[0] * this.top);
+      // (W.summitTor: the Summit's own cliff is left out until the summit is found (findStart draws the bands again with it),
+      // so the summit's height, and every cliff below, are as they were without it)
+      const TL = this.constructor.TIERS || Terrain.TIERS, TT = this.W.summitTor && !this._summitTier ? TL.slice(0, Terrain.TIERS.length) : TL;
+      if (!this._summitTier) this._bandTop = this.top;
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = TT.slice(1).map((t) => t[0] * (this.W.summitTor ? this._bandTop : this.top));
       // (W.tierBands: what a tier's bands have of their own, by how many cliffs lie below)
       const B0 = this.W.bands, TB = this.W.tierBands;
       let B = TB && TB[0] ? Object.assign({}, B0, TB[0]) : B0;
@@ -18413,6 +18426,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // mountain's way (the first ground three metres up) would set the start on the cliff's top. Nor is there a riser
     // within a few steps of it, which the flattened ground at the start would smooth into a ramp.
     findStart(r) {
+      if (this.W.summitTor && !this._summitTier) { this._summitTier = true; this.bands(); this._bl = null; this._blkC = null; }
       const S = this.summit, first = this.zoneBand[0] + 1, g = new Float64Array(this._g.length);
       const at = (x, z) => this.heightG(x, z, g);
       for (let tries = 0; tries < 40; tries++) {
@@ -18554,6 +18568,72 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       else if (!fk && this.W.breaks && this.W.breaks.bay && this.fieldsReady && this.bay(x, z, out)) return out;
       else if (!fk && this.fellLand && this.fieldsReady) this.fellLand.lay(x, z, out);
       if (this.W.cleft && this.fieldsReady) this.cleftG(x, z, out);
+      if (this.W.summitTor && this.fieldsReady) this.torG(x, z, out);
+      return out;
+    }
+    // W.summitTor { r, moat, drop, deep, land, fin, noise, apron, ct }: the summit stands as a tor, its top level at the
+    // summit's height and r or so out from it, ringed at its foot by a moat `moat` wide and `deep` deep; the ground round
+    // it (out to `apron` past the moat) is planed level `drop` under the top. The tor's face is blank up to `land` over
+    // that ground, held above (as hard as ct), and fallen from lands in the moat (under a killing fall). At each of the
+    // four ways of the grid from the summit, a crossing of two fins: a body runs along the first (from six metres back),
+    // leaps to the second, runs that, and at its end catches a foothold `land` up against the tor, a crack straight up
+    // over it; the face over the foothold is out of a kick's reach, and the foothold is no wider than a body, so the run,
+    // the catch and the climb are one. Away from the crossings the tor's and the moat's edges wander.
+    // (nothing grows or is set down on the tor or in its moat: they are kept as clear as a pad)
+    nearPad(x, z, more) {
+      const O = this.W.summitTor, S = this.summit;
+      return super.nearPad(x, z, more) || (!!O && !!S && Math.hypot(x - S.x, z - S.z) < O.r + O.noise + O.moat + 3 + (more || 0));
+    }
+    // (whether a box of ground { x0, x1, z0, z1 } comes within the tor's clear ground)
+    torKeepsOff(b) {
+      const O = this.W.summitTor, S = this.summit;
+      if (!O || !S) return false;
+      const dx = Math.max(b.x0 - S.x, 0, S.x - b.x1), dz = Math.max(b.z0 - S.z, 0, S.z - b.z1);
+      return Math.hypot(dx, dz) < O.r + O.noise + O.moat + 4.5;
+    }
+    tor() {
+      if (this._tor) return this._tor;
+      const O = this.W.summitTor, S = this.summit;
+      if (!O || !S || !this.fieldsReady) return null;
+      const top = qy(S.y), rim = qy(S.y - O.drop);
+      return (this._tor = { O, x: Math.round(S.x), z: Math.round(S.z), top, rim, floor: rim - O.deep, land: rim + O.land, R: O.r, W: O.moat });
+    }
+    // (where (x, z) is about the tor: [how far from its middle, the tor's edge there, the moat's outer edge there, the
+    // distance off the nearest way of the grid through the middle, along it, and across it])
+    torAt(x, z) {
+      const T = this.tor(), O = T.O, u = x - T.x, v = z - T.z, au = Math.abs(u), av = Math.abs(v), m = Math.min(au, av), M = Math.max(au, av);
+      // (round, and wandering but where a crossing comes in along a way of the grid)
+      const k = smoothstep(6, 10, m), rho = Math.hypot(u, v), c = u / (rho || 1), s = v / (rho || 1), N = this.M;
+      const Rt = T.R + k * O.noise * (N.n2(c * 1.3 + 3.1, s * 1.3 - 2.2) + 0.45 * N.n2(c * 3.7 - 1.4, s * 3.7 + 5.5));
+      const Ro = Rt + T.W + k * 2.5 * (0.5 + 0.5 * N.n2(c * 2.1 - 5.4, s * 2.1 + 1.6));
+      const o = this._ta || (this._ta = [0, 0, 0, 0, 0, 0]);
+      o[0] = rho; o[1] = Rt; o[2] = Ro; o[3] = m; o[4] = M; o[5] = au >= av ? v : u;
+      return o;
+    }
+    torG(x, z, out) {
+      const T = this.tor();
+      if (!T) return out;
+      const O = T.O, A = this.torAt(x, z), rho = A[0], Rt = A[1], Ro = A[2], m = A[3], M = A[4], p = A[5];
+      if (rho > Ro + O.apron + 40) return out;
+      const set = (y, bare) => { out[0] = y; out[1] = out[2] = 0; out[LAID] = 1; if (bare !== undefined) out[BARE] = bare; };
+      // (its top a little uneven inside its rim; the moat's floor too, never shallower than `deep`)
+      if (rho < Rt) set(T.top + qy(0.75 * smoothstep(Rt - 2, Rt - 5, rho) * (0.5 + 0.5 * this.M.n2(x / 5 + 1.1, z / 5 - 3.3))));
+      else if (rho < Ro) set(qy(T.floor - 0.5 * (0.5 + 0.5 * this.M.n2(x / 5 - 2.7, z / 5 + 4.4))), 1);
+      else if (rho < Ro + O.apron) set(T.rim);
+      // (beyond the apron the ground comes back up to its own lie over twelve metres)
+      else if (out[0] > T.rim) { const w = smoothstep(Ro + O.apron, Ro + O.apron + 12, rho); if (w < 1) { out[0] = qy(lerp(T.rim, out[0], w)); out[1] *= w; out[2] *= w; out[LAID] = 1; } }
+      // the crossings: along each way of the grid, p across it; qn in from the moat's outer edge
+      if (m >= 7) return out;
+      const qn = T.R + T.W - M, Wd = T.W, h = FD / 2, N = this.M, ph = (x > T.x ? 1 : 0) + (z > T.z ? 2 : 0) + (Math.abs(x - T.x) >= Math.abs(z - T.z) ? 4 : 0);
+      const wb = (s, k) => 0.5 + 0.5 * N.n2(s / 1.7 + ph * 13.1, k * 7.3 + ph);
+      // the foothold: against the tor, in the lane along the second fin, room for a body to be caught onto (a lip is
+      // caught only where there is room to stand on its top: half a metre square was too small for every way driven)
+      if (qn >= Wd - 1.25 && qn < Wd && p >= h - 1.5 && p < h) { set(T.land, 1); return out; }
+      // the first fin: its face at -h, standing back from it, from six metres back on the rim to four out over the moat
+      if (qn >= -6 && qn < 4 && p <= -h && p > -h - (0.75 + snapH(0.75 * wb(qn, 1)))) { set(Math.max(out[0], qy(T.rim + O.fin + wb(qn, 2))), DYKE); return out; }
+      // the second: its face at +h, from five metres out to a metre and a half short of the foothold, and taller than the
+      // first, out of reach from the foothold
+      if (qn >= 5 && qn < Wd - 1.5 && p >= h && p < h + 0.75 + snapH(0.75 * wb(qn, 3))) { set(qy(T.land + 4.25 + 0.5 * wb(qn, 4)), DYKE); return out; }
       return out;
     }
     // W.cleft: a slot cut along the grid from the start toward the summit, and the way goes up inside it. Its floor
@@ -19172,6 +19252,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const i = Math.max(0, Math.round(o[4]) - 1), base = this.B0[i] + this.BH[i] * this.BT[i];
       // (W.crag.top: the share of the summit's height by which a cliff's foot makes it as hard as cliffs get)
       this._ct = clamp(base / (this.summit.y * (this.W.crag.top || 1)), 0, 1) * (1 - this.easy(x, z));
+      // (W.summitTor.ct: the tor's face as hard as that; cliffCt: the cliff into the Summit)
+      this._sumCliff = !!this.W.summitTor && this.W.summitTor.ct !== undefined && i === this.zoneBand[this.zoneBand.length - 1] && this.zoneBand.length >= this.constructor.TIERS.length - 1;
+      if (this._sumCliff) this._ct = Math.min(this._ct, this.W.summitTor.cliffCt);
+      if (this.W.summitTor && this.fieldsReady && this.W.summitTor.ct !== undefined) { const A = this.torAt(x, z); if (Math.abs(A[0] - A[1]) < 2) { this._ct = this.W.summitTor.ct; this._torFace = true; this._torLine = A[3] < 7 && Math.abs(A[5] - FD / 2 + 0.25) < 1.25; if (this._torLine) this._ct = Math.min(this._ct, 0.4); } else this._torFace = this._torLine = false; }
       // (and how far along the face it is, as the cracks are counted)
       this._cs = (x * o[2] - z * o[1]) / gl;
       // (and whether it is a riser at all: a face under 3.2 m by its band is cut with no seam or slot, only knobs)
@@ -19182,6 +19266,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (and whether the rock of its face can take slots: the tile cuts them only in a band whose own riser is 3.2 m
       // or more, and the face's rock is the band above's; where it cannot, the knobs along a crack are many more)
       this._cn = o[5] < 3.2;
+      // (the tor's face is no riser of the bands, so takes no slot: its knobs along a crack are the more)
+      if (this._torFace) { this._cr = true; this._cn = true; this._torFace = false; }
       return base;
     }
     // (which crack a point sc along the face at height y is on or nearest, and how far from it: _ck, _cd)
@@ -19203,12 +19289,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const G = this.W.crag, M = this.M;
       this.cragFoot(x, z);
       // (rock that is no riser has no bedding to rest on: its knobs are left as they lie, all over)
+      this._sure = false;
       if (!this._cr) return false;
       const t = this._ct, dead = lerp(G.dead[0], G.dead[1], t) * 2 - 1;
       // (the cracks that go up, wandering; and the ones that slant across)
       this.crackAt(sc, y);
       const k = this._ck;
-      let on = this._cd < 0.36 && M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) >= dead;
+      // (W.summitTor.sure: on the cliff into the Summit one crack in every `sure` never dies out and has an edge at every
+      // step up it (terrain.js inset), small but within reach: a way up the hardest cliff with no throw from hold to hold)
+      const n = this._sumCliff && this.W.summitTor.sure;
+      // (and so does the crack up the tor from each foothold: W.summitTor's line, _torLine)
+      if ((n && this._cd < 0.36 && ((k % n) + n) % n === 0) || (this._torLine && this.W.summitTor.sure)) { this._sure = true; const o = this._cg || (this._cg = [0, 0]); o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t); return o; }
+      // (W.summitTor: a crack goes straight up the tor from each foothold)
+      let on = (this._torLine && this._cn) || this._cd < 0.36 && M.n2(k * 3.71 + 0.5, y / 5 + k * 1.3) >= dead;
       if (!on) {
         const w = (sc + 0.7 * y) / (G.lines * 1.7) + 0.3 * M.n2(sc / 6 - 8.1, y / 6 + 2.2), q = Math.round(w);
         on = Math.abs(w - q) * G.lines * 1.7 < 0.25 && M.n2(q * 2.37 - 4.5, sc / 4 + q * 1.9) >= dead + 0.25;
@@ -19231,6 +19324,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (!B || !S || Math.hypot(x - S.x, z - S.z) < (B.top || 0)) return NaN;
       if (n === undefined) n = Math.round(this.bandAt(x, z));
       // (B.cliffs: besides, the one cliff at the top of a stretch, by how many cliffs lie below it: the way into the stretch above)
+      // (W.summitTor: the cliff into the Summit is held all over: a hard climb by the hands, not a burrow)
+      if (this.W.summitTor && this.W.summitTor.held && this.zoneBand[this.zoneBand.length - 1] === n - 1 && this.zoneBand.length >= this.constructor.TIERS.length - 1) return NaN;
       if (B.tiers) { const tk = this.tierOf(n - 0.5); if (!B.tiers[tk] && !(B.cliffs && B.cliffs[tk] && this.zoneBand[tk] === n - 1)) return NaN; }
       const v = B.v ? B.v(this, x, z) : Math.atan2(z - S.z, x - S.x) * Math.hypot(x - S.x, z - S.z);
       return (v + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * (B.jit || 0)) / B.every;
@@ -19293,7 +19388,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
       return false;
     }
-    blank(x, z) {
+    blank(x, z, y) {
+      // (W.summitTor: the tor's face is blank up to its ledges)
+      // (and held above them, whatever the stretch's cliffs are)
+      if (this.W.summitTor && y !== undefined && this.fieldsReady) { const A = this.torAt(x, z); if (A[0] < A[1] + 1.5 && A[0] > A[1] - 1.5) return y < this.tor().land + 0.25; }
       // (W.dykeBlank: a dyke's faces, and its shelf's and its landing's, have no pocket, seam, slot or knob: a wall to run, not to climb)
       if (this.W.dykeBlank && this.fieldsReady) {
         const g = this._bk || (this._bk = new Float64Array(this._g.length));
@@ -19402,7 +19500,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // how much the ground rolls, which field the near side of each tier has, and which land each stretch has (land:
   // FellLand's own where null). The Fells' own values are these.
   TerrainC.prototype.W = {
-    peak: PEAK, rad: RAD, plan: null, profile: null, shoulder: 0.3, bearing: null, roll: 1, summitHalf: 160,
+    peak: PEAK, rad: RAD, plan: null, profile: null, shoulder: 0.3, bearing: null, roll: 1, summitHalf: 160, summitTor: null,
     bands: { band: [9.5, 13], tall: [13, 17], tallP: 0.25, riser: [6, 8], cliff: [9.5, 12], moreP: 0.5 },
     fields: [null, 'pillars', 'vents', null, null], land: null,
     fissRough: false, // a fissure broken up to read as split rock: lip, stepped near wall, talus, fallen blocks (fissRough)
@@ -20234,9 +20332,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
     // seeds of five in the Rift and the Slabs, so it is left as it was.)
     courseTierOff: [true, false, false, false, false],
+    // The Summit, over a cliff of its own above the Blockfield (TerrainFells.TIERS), brings three together: the summit is a
+    // tor ringed by a moat, and the one way onto it is a crossing of two fins (run one, leap to the other, run it) that
+    // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
+    summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
   };
-  const FELLS_GEN = 'fells-21';
+  const FELLS_GEN = 'fells-25';
   class TerrainFells extends PA.TerrainC {}
+  // (the Summit a stretch of its own, over the Blockfield's top cliff)
+  TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
   PA.TerrainFells = TerrainFells;
@@ -27950,7 +28054,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-f1d3a3dbe7.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-ee40abf8ed.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
