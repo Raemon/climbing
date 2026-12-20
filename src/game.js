@@ -420,7 +420,11 @@
     play() {
       this.wantPlay = false;
       if (this.state === 'over' || this.state === 'won') return;
-      if (this.selection) { this.selection.dispose(); this.selection = null; this.R.climbers.select(this.set.climber); }
+      if (this.selection) {
+        this.R.climbers.select(this.set.climber, this.selection.portrait.models);
+        this.selection.dispose();
+        this.selection = null;
+      }
       if (this.saved) { this.saved = null; this.syncRuns(); }
       const first = this.state === 'title' || this.state === 'ready';
       this.state = this.player.mode === 'dead' ? 'dead' : 'play';

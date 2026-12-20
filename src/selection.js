@@ -11,6 +11,7 @@
   const ease = PA.smoothstep;
   const beat = (t, a, b, c, d) => ease(a, b, t) * (1 - ease(c, d, t));
 
+  const STEP = 0.21;
   class Portrait {
     constructor() {
       T = root.THREE;
@@ -19,20 +20,7 @@
       this.hands = new PA.Hands(this.scene, U);
       this.body = new PA.Body(this.scene, U);
       this.models = new PA.Climbers(this.body, this.hands, U);
-      const paint = this.models.material;
-      paint.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-          float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-          float rim = smoothstep(.15,.85, dot(normal, normalize(vec3(.83,.48,-.25))));
-          outgoingLight += vec3(1.,.65,.3) * rim * edge * edge * .52;
-          outgoingLight *= 1.0 - .34 * smoothstep(.73,1.,edge);
-          #include <opaque_fragment>`,
-        );
-      };
-      paint.customProgramCacheKey = () => 'pa-portrait';
-      this.fill = new T.HemisphereLight(0xfff5e9, 0x9e9db7, 1.64);
+      this.fill = new T.HemisphereLight(0xfff5e9, 0x9e9db7, 1.34);
       this.scene.add(this.fill);
       const light = (color, strength, x, y, z) => {
         const l = new T.DirectionalLight(color, strength);
@@ -42,35 +30,57 @@
       };
       this.key = light(0xffe6bf, 2.36, 3, 5, -4);
       this.rim = light(0xffd593, 3.2, -3, 4, 3);
-      light(0xb3e0fb, 1.03, -4, 1, -2);
+      light(0xc9eaff, 1.43, -4, 2, -4);
       this.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 12);
       this.wind = { vel: V() };
       this.pole = V();
       this.offset = V();
+      this.euler = new T.Euler();
+      this.turn = new T.Quaternion();
     }
     pose(t, dt) {
       const B = this.body,
         H = this.hands,
-        id = this.models.id,
-        red = id === 'ember';
-      const cycle = t % (red ? 11.9 : 14.4);
-      const breath = Math.sin(t * (red ? 1.87 : 1.53)) + 0.14 * Math.sin(3.4 * t);
-      const look = beat(cycle, 2.1, 3.3, 5, 6.2),
-        settle = beat(cycle, 1.6, 3.7, 6.4, 8.3);
-      const check = beat(cycle, 7.8, 8.9, 9.6, 10.7),
-        shift = red ? 0.048 - 0.078 * settle : -0.037 + 0.062 * settle;
-      // Move the pelvis over a planted foot. The chest counters the turn, then the eyes
-      // travel uphill, followed by a glance down to the rack or a tug at the pack strap.
-      B.pelvis.position.set(shift, 0.876 + 0.003 * breath - 0.012 * settle, 0);
-      B.pelvis.rotation.set(-0.034, red ? 0.12 : -0.09, -shift * 0.96, 'YXZ');
+        id = this.models.id;
+      const red = id === 'ember',
+        rook = id === 'rook';
+      const cycle = t % (red ? 13.6 : 16.2);
+      // Eyes lead the chin, then the sternum and finally the pack. Give the
+      // inhalation a faster attack and a little pause at the end of the exhale.
+      const phase = t * (red ? 1.76 : 1.46) + 0.16 * Math.sin(0.67 * t);
+      const breath = Math.sin(phase) + 0.18 * Math.sin(2 * phase + 0.8);
+      const glance = beat(cycle, 1.4, 1.78, 4.38, 4.75);
+      const look = beat(cycle, 1.59, 2.45, 4.57, 5.44);
+      const lean = beat(cycle, 1.85, 3.14, 4.9, 6.44);
+      const change = beat(cycle, 5.18, 6.81, 10.92, 12.85);
+      const dip = beat(cycle, 5.15, 5.72, 5.73, 6.65) + beat(cycle, 11.15, 11.62, 11.68, 12.65);
+      const check = beat(cycle, 7.35, 8.43, 9.24, 10.2);
+      const reach = beat(cycle, 7.09, 8.17, 9.58, 10.88);
+      const tug = beat(cycle, 8.53, 8.81, 8.91, 9.41);
+      const gesture = rook ? look : reach;
+      const arc = Math.sin(Math.PI * gesture);
+      const shift = red ? 0.091 - 0.109 * change : rook ? 0.046 - 0.112 * change : -0.037 + 0.062 * change;
+      const tilt = red ? 0.095 - 0.124 * change : rook ? -0.076 - 0.03 * change : 0.02;
+      const y = (red ? 0.864 : rook ? 0.851 : 0.87) - dip * 0.027 - change * 0.011 + 0.003 * breath;
+      B.pelvis.position.set(shift, y, (rook ? -0.056 : -0.001) - 0.046 * change);
+      B.pelvis.rotation.set(-0.04, (red ? 0.26 : rook ? 0.18 : -0.08) - 0.13 * change, tilt, 'YXZ');
       B.P.copy(B.pelvis.position);
-      B.chest.position.set(shift * 0.54, B.P.y + 0.543 + 0.008 * breath - 0.016 * check, -0.019);
-      B.chest.rotation.set(-0.055 + 0.025 * breath - 0.1 * check, (red ? -0.16 : 0.12) - 0.11 * look, shift * 0.83, 'YXZ');
-      B.head.position.set(0, 0.196, -0.018).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+      B.chest.rotation.set(
+        (rook ? -0.199 : -0.059) + 0.038 * breath + 0.055 * lean - 0.1 * check,
+        (red ? -0.24 : 0.04) + 0.22 * lean + (red ? 0.16 : -0.12) * reach,
+        -tilt * 0.83 - 0.07 * tug,
+        'YXZ',
+      );
+      B.chest.position.set(
+        shift * 0.43 - 0.045 * lean,
+        y + 0.526 + 0.01 * breath - 0.017 * tug,
+        B.P.z + (rook ? -0.107 : -0.04) + 0.021 * lean - 0.037 * check,
+      );
+      B.head.position.set(0, 0.196, -0.03).applyQuaternion(B.chest.quaternion).add(B.chest.position);
       B.head.rotation.set(
-        0.052 + 0.028 * breath + 0.21 * look - 0.28 * check,
-        0.16 + 0.06 * Math.sin(t * 0.88) + 0.37 * look + (red ? 0.22 : -0.28) * check,
-        -shift * 0.93 - 0.065 * check,
+        0.025 + 0.023 * breath + 0.29 * look - 0.41 * check,
+        (red ? 0.08 : 0.02) + 0.05 * Math.sin(t * 0.88) + 0.48 * look + (red ? 0.39 : -0.36) * check - 0.23 * change,
+        -tilt * 0.57 - 0.137 * check + 0.049 * lean,
         'YXZ',
       );
       for (let i = 0; i < 2; i++) {
@@ -80,27 +90,76 @@
           .set(s * D.hipW, -D.hipDrop, 0)
           .applyQuaternion(B.pelvis.quaternion)
           .add(B.P);
-        g.pos.set(s * (red ? 0.159 : 0.191), D.ankle, (red ? -1 : 1) * s * 0.078);
-        B.ik(g.hip, g.pos, this.pole.set(s * 0.39, 0, -1), g.knee);
+        if (rook) g.pos.set(s < 0 ? -0.216 : 0.206, D.ankle + (s < 0 ? STEP : 0), s < 0 ? -0.257 : 0.082);
+        else if (red) g.pos.set(s < 0 ? -0.175 : 0.142, D.ankle, s < 0 ? -0.142 : 0.077);
+        else g.pos.set(s * 0.191, D.ankle, s * 0.078);
+        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.24 : 0.54), 0, -1), g.knee);
         aim(g.thigh, g.hip, g.knee);
         aim(g.shin, g.knee, g.pos);
         g.foot.position.copy(g.pos);
-        g.foot.rotation.y = -s * (red ? 0.17 : 0.28);
+        g.foot.rotation.y = -s * (s < 0 ? 0.14 : red ? 0.41 : 0.55);
 
         const h = H.hands[i],
           S = B.sh[i]
             .set(s * D.shW, -D.shDrop, 0)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
-        const bent = red ? s > 0 : s < 0;
-        h.pos.set(s * (0.29 + 0.009 * breath), -0.57, -0.12 + 0.03 * breath);
-        if (bent && red) h.pos.set(0.204, -0.37 + 0.016 * check, -0.109 - 0.026 * check);
-        if (bent && !red) h.pos.set(-0.119, -0.252 + 0.03 * check, -0.175);
-        h.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
-        h.pole.set(s * (bent ? 1 : 0.34), bent && !red ? -1.6 : -0.14, bent && red ? 0.59 : 0.74);
-        h.quat.setFromEuler(new T.Euler(bent ? (red ? -1.23 : 1.22) : -1.42, bent ? s * 0.47 : 0, bent && !red ? 2.57 : -s * 1.37, 'YXZ'));
+        let curl = 0.23 + 0.12 * breath;
+        if (s > 0 && red) {
+          // Plant the heel of the glove on the belt as the hip shifts underneath it.
+          h.pos.set(0.181, 0.137, -0.129).applyQuaternion(B.pelvis.quaternion).add(B.P);
+          h.pole.set(1, 0, 0.92);
+          h.quat.setFromEuler(this.euler.set(-1.16, 0.93, -0.82, 'YXZ'));
+          curl = 0.04;
+        } else if (!red && s > 0) {
+          // A loaded pack strap. The elbow comes in after the fingers close.
+          h.pos
+            .set(0.183, -0.196 - 0.029 * tug, -0.153 - 0.017 * tug)
+            .applyQuaternion(B.chest.quaternion)
+            .add(B.chest.position);
+          h.pole.set(0.62 - 0.32 * tug, -1.32, 0.52);
+          h.quat.setFromEuler(this.euler.set(0.43 - 0.08 * tug, 1.32, -1.92 + 0.14 * tug, 'YXZ')).premultiply(B.chest.quaternion);
+          curl = 0.96 + 0.04 * tug;
+        } else {
+          if (rook) {
+            this.offset.copy(g.knee).add(this.pole.set(-0.128, 0.151, 0.032));
+            // Rook sights the route under a raised glove, then settles onto the knee.
+            h.pos.set(-0.151, 0.049, -0.159).applyQuaternion(B.head.quaternion).add(B.head.position);
+            h.pos.lerp(this.offset, 1 - look);
+            h.pos.z -= 0.22 * arc;
+            h.pos.x -= 0.065 * arc;
+          } else {
+            // Turn the palm over to inspect the tape, then flex the fingers.
+            h.pos.set(-0.327 - 0.046 * arc + 0.152 * reach, -0.57 + 0.39 * reach, -0.09 - 0.215 * arc - 0.312 * reach + 0.029 * breath);
+            h.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
+          }
+          h.pole.set(-0.67 - 1.2 * gesture, -0.6 - 0.87 * gesture, 0.83 - 0.61 * gesture);
+          h.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.35, -0.15, 1.48, 'YXZ'));
+          if (rook) {
+            this.turn.setFromEuler(this.euler.set(0.05, -1.42, -0.28, 'YXZ')).premultiply(B.head.quaternion);
+          } else this.turn.setFromEuler(this.euler.set(0.86 + 0.19 * tug, -0.35, 2.21 - 0.85 * tug, 'YXZ'));
+          h.quat.slerp(this.turn, gesture);
+          curl = PA.lerp(curl, 0.025 + 0.93 * tug, gesture);
+        }
         H.bones(h, i, S);
-        h.aim(PA.HAND_POSES.relaxed, PA.HAND_POSES.loose, bent && !red ? 0.78 + 0.21 * check : 0.13 + 0.1 * breath);
+        if (rook && s < 0) h.aim(PA.HAND_POSES.relaxed, PA.HAND_POSES.flat, look);
+        else h.aim(PA.HAND_POSES.relaxed, PA.HAND_POSES.loose, curl);
+        if (red && s < 0)
+          for (let j = 0; j < 16; j++) {
+            const lag = 0.024 * Math.floor(j / 4);
+            const spread = beat(cycle - lag, 7.95, 8.4, 8.49, 8.81);
+            h.tgt[j] = PA.lerp(h.tgt[j], PA.HAND_POSES.open[j], spread * 0.72);
+          }
+        if (rook && s > 0) {
+          for (let j = 0; j < 16; j += 4) {
+            h.tgt[j] += 0.12 * tug;
+            h.tgt[j + 1] += 0.28 + 0.14 * tug;
+            h.tgt[j + 2] += 0.24;
+          }
+          h.tgt[16] = 0.04;
+          h.tgt[17] = 0.91;
+          h.tgt[18] = 0.77;
+        }
         h.pose.set(h.tgt);
         h.life = 1;
         h.applyPose(0, t);
@@ -111,12 +170,12 @@
         B.scarf(dt, null, this.wind, this.pole.set(0, 0, -1), this.offset.set(1, 0, 0), t);
         B.init = true;
       }
-      this.models.update(dt, t, 0.12 * breath);
+      this.models.update(dt, t, 0.12 * breath, tug * 0.4, glance - look, check);
     }
   }
   // A shelf under the boots, with a broken lip, a few wind-bent tufts and deep
   // fissures in the shade. It stays under the same sun as the moving climber.
-  function outcrop(scene) {
+  function outcrop(scene, step = false) {
     const p = [],
       colors = [],
       rng = new PA.RNG(241),
@@ -139,7 +198,7 @@
           dz = d * Math.sin(a) * rnd(0.9, 1.12);
         rim.push([x + dx, y, z + dz]);
         bevel.push([x + dx * 1.07, y - rnd(0.04, 0.15), z + dz * 1.09]);
-        bottom.push([x + dx * rnd(0.8, 1.2), y - 1.7, z + dz * rnd(0.8, 1.2)]);
+        bottom.push([x + dx * rnd(0.8, 1.2), y - (step ? 0.28 : 1.7), z + dz * rnd(0.8, 1.2)]);
       }
       for (let i = 0; i < N; i++) {
         const j = (i + 1) % N;
@@ -160,17 +219,20 @@
         }
       }
     }
-    slab(0, 0, 0, 0.86, 0.61, 0x817566, false);
-    slab(0.96, -0.16, -0.07, 0.56, 0.48, 0x5e5a53, true);
-    slab(0.77, 0.39, -0.025, 0.59, 0.34, 0x817263, true);
-    slab(-0.55, 0.17, -0.17, 0.47, 0.56, 0x726356, true);
-    slab(-0.92, -0.07, -0.39, 0.58, 0.66, 0x58504a, true);
-    slab(2, 0, -0.14, 1.38, 0.76, 0x686257, true);
-    for (let i = 0; i < 44; i++) {
-      const x = rnd(-0.64, 0.64),
-        z = rnd(-0.3, 0.31),
-        w = rnd(0.009, 0.067);
-      if (Math.abs(x) > 0.32 || Math.abs(z) > 0.24) slab(x, z, w * 0.55, w, w * 0.66, 0x988878, false);
+    if (step) slab(-0.217, -0.31, STEP, 0.227, 0.295, 0x877766, false);
+    else {
+      slab(0, 0, 0, 0.86, 0.61, 0x817566, false);
+      slab(0.96, -0.16, -0.07, 0.56, 0.48, 0x5e5a53, true);
+      slab(0.77, 0.39, -0.025, 0.59, 0.34, 0x817263, true);
+      slab(-0.55, 0.17, -0.17, 0.47, 0.56, 0x726356, true);
+      slab(-0.92, -0.07, -0.39, 0.58, 0.66, 0x58504a, true);
+      slab(2, 0, -0.14, 1.38, 0.76, 0x686257, true);
+      for (let i = 0; i < 44; i++) {
+        const x = rnd(-0.64, 0.64),
+          z = rnd(-0.3, 0.31),
+          w = rnd(0.009, 0.067);
+        if (Math.abs(x) > 0.32 || Math.abs(z) > 0.24) slab(x, z, w * 0.55, w, w * 0.66, 0x988878, false);
+      }
     }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
@@ -179,6 +241,7 @@
     const ledge = new T.Mesh(g, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 1 }));
     ledge.receiveShadow = true;
     scene.add(ledge);
+    return ledge;
   }
 
   // Frame the summit about two thirds across the image and a third of the way down.
@@ -208,6 +271,7 @@
       this.actor.add(P.body.root, P.hands.root);
       P.scene.add(this.actor);
       outcrop(P.scene);
+      this.step = outcrop(this.actor, true);
       const sun = P.key;
       sun.castShadow = true;
       Object.assign(sun.shadow.camera, { left: -1.55, right: 1.55, bottom: -1.5, top: 2.4, near: 1, far: 13 });
@@ -254,6 +318,7 @@
     }
     choose(id) {
       this.portrait.models.select(id);
+      this.step.visible = id === 'rook';
       this.target = 0;
       this.turn = -0.18;
       this.time = 0;
@@ -268,8 +333,8 @@
           night = R.U.uGhost.value || R.dark;
         P.fill.color.copy(R.hemi.color).lerp(new T.Color(0xfff5e9), night ? 0.14 : 0.44);
         P.fill.groundColor.copy(R.hemi.groundColor).lerp(new T.Color(0x9e9db7), 0.56);
-        P.key.color.copy(R.sun.color);
-        P.key.intensity = night ? 1.02 : 2.36;
+        P.key.color.copy(R.sun.color).lerp(new T.Color(0xffe8bd), 0.42);
+        P.key.intensity = night ? 1.48 : 2.83;
         P.rim.color.set(night ? 0x82cfe6 : 0xffd593);
         P.rim.intensity = night ? 1.9 : 3.2;
       }
@@ -361,7 +426,7 @@
       this.actor.rotation.y = 0;
       P.pose(this.time, dt);
       this.actor.rotation.y = this.turn + 0.42;
-      const span = Math.max(3.04, 1.91 / ar),
+      const span = Math.max(2.96, 1.98 / ar),
         x = -0.25 * span * ar;
       cam.left = -span * ar * 0.5;
       cam.right = -cam.left;
@@ -381,12 +446,16 @@
       this.R.quad.material = this.R.mFinal;
       const drag = el('turn');
       drag.onpointerdown = drag.onpointermove = null;
+      const materials = new Set([this.portrait.models.material]),
+        geometries = new Set();
       this.portrait.scene.traverse((o) => {
         if (o.isMesh) {
-          o.geometry.dispose();
-          o.material.dispose();
+          geometries.add(o.geometry);
+          materials.add(o.material);
         }
       });
+      for (const g of geometries) g.dispose();
+      for (const m of materials) m.dispose();
       this.portrait.key.shadow.dispose();
       this.rt.dispose();
       this.land.dispose();

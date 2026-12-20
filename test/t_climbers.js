@@ -1,6 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { Rig, wallWorld, PA, THREE } = require('./rig');
+require('../src/climberPaint');
 require('../src/climbers');
 require('../src/selection');
 require('../src/audio');
@@ -46,7 +47,9 @@ for (const id of [...PA.CLIMBERS, 'rook']) {
       close(h.fore.localToWorld(vec(0, 0, -0.29)), origin(h.hand), 'bracer must meet glove');
     }
     for (const g of p.body.legs) {
-      assert.ok(Math.abs(g.foot.position.y - PA.BODY.ankle) < 1e-6, 'foot drift');
+      const raised = id === 'rook' && g.s < 0;
+      assert.equal(select.step.visible, id === 'rook');
+      assert.ok(Math.abs(g.foot.position.y - PA.BODY.ankle - (raised ? 0.21 : 0)) < 1e-6, 'foot drift');
       close(g.thigh.localToWorld(vec(0, 0, -PA.BODY.thigh)), origin(g.shin), 'trouser leg must meet knee');
       close(g.shin.localToWorld(vec(0, 0, -PA.BODY.shin)), origin(g.foot), 'shin must meet boot');
     }
@@ -92,7 +95,22 @@ async function checkCache() {
   R.W = 324;
   step();
   assert.equal(R.frames, frames + 1, 'reframe after rotating the screen');
+  // Starting a run takes ownership of the prepared buffers. Closing the
+  // menu should dispose the other climber and leave the chosen jacket usable.
+  const next = new PA.Portrait(),
+    kit = p.models.active;
+  let released = 0;
+  for (const g of kit.parts.values()) g.addEventListener('dispose', () => released++);
+  let otherReleased = 0;
+  const unused = p.models.built.get('ember').parts;
+  for (const g of unused.values()) g.addEventListener('dispose', () => otherReleased++);
+  next.models.select('rook', p.models);
   select.dispose();
+  assert.equal(released, 0);
+  assert.equal(otherReleased, unused.size);
+  assert.equal(next.models.active.parts, kit.parts);
+  next.pose(2.5, 1 / 60);
+  assert.ok(kit.jacket.geometry.attributes.position.array.every(Number.isFinite));
   delete globalThis.document;
   delete globalThis.createImageBitmap;
 }
@@ -114,6 +132,31 @@ const rig = new Rig(wallWorld([]), { x: 0, y: 0, z: 7, yaw: 0 });
 const models = new PA.Climbers(rig.body, rig.hands, rig.U);
 for (const id of [...PA.CLIMBERS, 'ember']) {
   models.select(id);
+  for (const hand of rig.hands.hands) {
+    // Scaling the curl axis moves a planted finger off its hold.
+    const scale = hand.inner.scale;
+    assert.equal(scale.y, 1);
+    assert.equal(scale.z, 1);
+    assert.equal(Math.sign(scale.x), hand.side);
+    if (id === 'classic') assert.equal(Math.abs(scale.x), 1);
+  }
+  if (models.active) {
+    const boots = models.active.meshes.filter((m) => m.name === id + '/boot');
+    assert.equal(boots.length, 2);
+    assert.equal(boots[0].geometry, boots[1].geometry);
+    for (const boot of boots) {
+      boot.updateMatrix();
+      const box = boot.geometry.boundingBox.clone().applyMatrix4(boot.matrix);
+      assert.ok(Math.abs(box.min.y + PA.BODY.ankle) < 1e-6, 'sole stays planted');
+      assert.ok(Math.abs(box.min.z + PA.Body.toeReach) < 1e-6, 'toe cap stays on smear');
+    }
+    for (const g of models.active.parts.values()) {
+      const { position, rest, finish } = g.attributes;
+      assert.equal(position.count, rest.count);
+      assert.equal(position.count, finish.count);
+      assert.ok(position.array.every(Number.isFinite));
+    }
+  }
   for (const first of [true, false]) {
     rig.first = first;
     rig.run(0.2);
@@ -132,6 +175,15 @@ for (const id of [...PA.CLIMBERS, 'ember']) {
   }
 }
 assert.equal(models.built.size, 2);
+// Exercise the shader hooks against the actual vendored Three.js version.
+const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+models.material.onBeforeCompile(shader);
+assert.match(shader.vertexShader, /vClothP=rest/);
+assert.match(shader.fragmentShader, /uSwatch,pKit/);
+assert.match(shader.fragmentShader, /metalnessFactor=.43\*polished/);
+assert.match(shader.fragmentShader, /eyeKit = geometryViewDir/);
+assert.match(THREE.ShaderChunk.lights_fragment_begin, /vec3 geometryViewDir/);
+assert.ok(shader.uniforms.uSwatch.value.generateMipmaps);
 const sound = new PA.Sound(),
   calls = [];
 sound.call = (kind) => calls.push(kind);
