@@ -211,7 +211,7 @@
     metrics() {
       const B = this.body, H = this.hands.hands, deg = (a) => Math.round((a * 180) / Math.PI);
       const knee = (g) => { const a = g.hip.clone().sub(g.knee).normalize(), b = g.foot.position.clone().sub(g.knee).normalize(); return deg(Math.acos(Math.max(-1, Math.min(1, a.dot(b))))); };
-      return 'yaw ' + this.pl.bodyYaw.toFixed(2) + ' hip ' + B.P.z.toFixed(2) + ' neck ' + B.N.z.toFixed(2) + ' knee ' + B.legs.map(knee).join('/') + ' elbow-below ' + H.map((h) => (h.upper.position.y - h.E.y).toFixed(2)).join('/');
+      return 'yaw ' + this.pl.bodyYaw.toFixed(2) + ' hip ' + B.P.z.toFixed(2) + ' neck ' + B.N.z.toFixed(2) + ' knee ' + B.legs.map(knee).join('/') + ' elbow-below ' + H.map((h) => (h.upper.position.y - h.E.y).toFixed(2)).join('/') + ' elbow-out ' + H.map((h) => (h.side * (h.E.clone().sub(h.upper.position).dot(B.right))).toFixed(2)).join('/');
     }
   }
 
