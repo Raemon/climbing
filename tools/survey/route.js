@@ -671,11 +671,26 @@ function analyse(T, tiles, opts) {
   if (S.goal >= 0) {
     const names = (ZNAMES = []), zid = new Map();
     ZONE = new Int16Array(N);
-    for (let n = 0; n < N; n++) {
-      let yy = Y[n];
-      // (a place to hang is in the stretch its face stands in: the ground at its foot)
-      if (n >= NS) { const f = floorY(cellAt(X[n], Z[n]), Y[n] + 1.2); yy = f > -1e8 ? f : Y[n]; }
-      const nm = T.placeAt(X[n], yy, Z[n]); let z = zid.get(nm); if (z === undefined) { z = names.length; names.push(nm); zid.set(nm, z); } ZONE[n] = z; }
+    const zoneOf = (x, y, z) => { const nm = T.placeAt(x, y, z); let q = zid.get(nm); if (q === undefined) { q = names.length; names.push(nm); zid.set(nm, q); } return q; };
+    for (let n = 0; n < NS; n++) ZONE[n] = zoneOf(X[n], Y[n], Z[n]);
+    // (a climb is of the stretch at the foot of its face, where the body leaves the ground: the generator names a
+    // cliff's own strip of ground, and the air in front of its holds, as the stretch ABOVE it. So a place to hang is
+    // filed by the ground two and a half metres out from its face, and the ground within that of its foot with it.)
+    const footDone = new Set();
+    for (let h = 0; h < HY.length; h++) {
+      const n = NS + h, d = DN[HKEY[h] & 3], ac = cellAt(X[n], Z[n]), f = floorY(ac, HY[h] - 0.3), ox = X[n] + d[0] * 2.5, oz = Z[n] + d[1] * 2.5, oc = cellAt(ox, oz);
+      const of = oc >= 0 ? floorY(oc, (f > -1e8 ? f : Y[n]) + 1.5) : -1e9, zq = zoneOf(ox, of > -1e8 ? of : f > -1e8 ? f : Y[n], oz);
+      ZONE[n] = zq;
+      if (f < -1e8 || footDone.has(HKEY[h])) continue;
+      footDone.add(HKEY[h]);
+      const ci = ac % nx, cj = (ac / nx) | 0;
+      for (let k = 0; k <= 5; k++) for (let lat = -2; lat <= 2; lat++) {
+        const i2 = ci + d[0] * k - d[1] * lat, j2 = cj + d[1] * k + d[0] * lat;
+        if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= nz) continue;
+        const c2 = j2 * nx + i2;
+        for (let m = cellStart[c2]; m < cellStart[c2 + 1]; m++) if (Math.abs(Y[m] - f) <= 1) ZONE[m] = zq;
+      }
+    }
     const CLS = ['', 'jump', 'climb', 'wallrun', 'crawl', 'spring'], SPRING = (1 << K.catch) | (1 << K.kick) | (1 << K.vault);
     const CM = [0, 1 << K.jump, 1 << K.climb, 1 << K.wallrun, 1 << K.crawl, SPRING];
     // the kinds an edge is, as bits of CLS
@@ -789,7 +804,9 @@ function analyse(T, tiles, opts) {
       o.crossed = through(q, 0, 99);
       o.through = []; o.pairForced = false; o.tripleForced = false;
       if (!o.crossed) return;
-      for (let w = 1; w < 6; w++) if (!through(q, 1 << w, 99)) o.through.push(CLS[w]);
+      // (and where there is no way to the summit at all without a kind in this zone, it is required here, whatever a
+      // way that slips out by the strip of ground at a cliff's foot seems to say)
+      for (let w = 1; w < 6; w++) if (!through(q, 1 << w, 99) || (o.kinds[CLS[w]] && o.kinds[CLS[w]].avoid === Infinity)) o.through.push(CLS[w]);
       o.pairForced = !through(q, 0, 1);
       o.tripleForced = o.pairForced && !through(q, 0, 2);
     });
