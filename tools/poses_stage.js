@@ -99,9 +99,7 @@
         inp.jumpPressed = want.jump && !inp.jump; inp.jump = want.jump;
         inp.crouchPressed = want.crouch && !inp.crouch; inp.crouch = want.crouch;
         for (let i = 0; i < 2; i++) { inp.grabPressed[i] = want.grab[i] && !inp.grab[i]; inp.grab[i] = want.grab[i]; }
-        const a = pl.aim;
-        a.on = !this.first;
-        if (a.on) { a.x = this.aim.x; a.y = this.aim.y; a.z = this.aim.z; }
+        pl.aim.on = false;
         pl.tick(DT, inp);
         for (const e of pl.events) { e.t = pl.time; this.events.push(e); }
         pl.events.length = 0;
@@ -126,8 +124,10 @@
       for (let i = 0; i < n; i++) { if (ctrl && ctrl(i / 60, this.want, this.pl) === 'stop') return i / 60; this.frame(); }
       return seconds;
     }
+    // turn the view to look at (x, y, z) from the eye. (The holds a hand goes for are found along the eye's line of
+    // sight here, as through the eye; the camera the arms keep an empty hand in sight of stands behind, as in play)
     lookAt(x, y, z) {
-      const o = this.first ? this.pl.eye : this.aim, dx = x - o.x, dy = y - o.y, dz = z - o.z;
+      const e = this.pl.eye, dx = x - e.x, dy = y - e.y - this.pl.stepOff, dz = z - e.z;
       this.want.yaw = Math.atan2(-dx, -dz); this.want.pitch = Math.atan2(dy, Math.hypot(dx, dz));
     }
     // a click of a hand (pressed for a frame or two)
@@ -211,7 +211,7 @@
     metrics() {
       const B = this.body, H = this.hands.hands, deg = (a) => Math.round((a * 180) / Math.PI);
       const knee = (g) => { const a = g.hip.clone().sub(g.knee).normalize(), b = g.foot.position.clone().sub(g.knee).normalize(); return deg(Math.acos(Math.max(-1, Math.min(1, a.dot(b))))); };
-      return 'hip ' + B.P.z.toFixed(2) + ' neck ' + B.N.z.toFixed(2) + ' knee ' + B.legs.map(knee).join('/') + ' elbow-below ' + H.map((h) => (h.upper.position.y - h.E.y).toFixed(2)).join('/');
+      return 'yaw ' + this.pl.bodyYaw.toFixed(2) + ' hip ' + B.P.z.toFixed(2) + ' neck ' + B.N.z.toFixed(2) + ' knee ' + B.legs.map(knee).join('/') + ' elbow-below ' + H.map((h) => (h.upper.position.y - h.E.y).toFixed(2)).join('/');
     }
   }
 
