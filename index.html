@@ -793,8 +793,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     handGap: 0.28, // how far apart along a rail two hands go, rather than side by side
     crossAim: 0.12, crossSnap: 0.1, // how far past, and how close to the crosshair, a hold must be to be asked for
     crossAgain: 1.2, // how soon the second press must come
-    misCatch: false, // the misclick catch below (see updateArming): off for now
-    misClick: 0.5, // a click on the only holding hand again within this lets go after all
     climbUp: 0.5, climbDown: 1.2, climbLat: 0.85, sag: 0.55,
     heaveDur: 0.85, heaveGather: 0.3, // one pull up: how long, and the share of it spent gathering before the pull
     hangOmega: 13, hangZeta: 1.0,
@@ -844,7 +842,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return {
       side, armed: false, block: false, latched: false, drop: false, pressT: -9, state: 'free', hold: null, rt: 0, rdur: 0.15, cool: 0, gripT: 0,
       fx: 0, fy: 0, fz: 0, // reach start (world)
-      misT: -9, // when a click on this hand was taken for the other one
       elbow: 0, elbowT: 0, // 1 while the forearm lies on the top with the elbow at the lip; how long it has been ready to
       seq: 0, // increments on each new grip (render uses it to retrigger finger stagger)
       pre: null, // the hold this hand would take if asked now (idle hands drift toward it)
@@ -1040,18 +1037,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (!h.armed && h.state !== 'free') this.releaseHand(h);
         } else if (inp.grabPressed[i]) {
           if (h.state !== 'free') {
-            // a click on the only hand holding on, off the ground, is the wrong button: the free hand catches the hold
-            // looked at, or failing that the nearest one, instead (and if it is already on its way, the click is let
-            // pass). A second click soon after means it, and Ctrl lets go with both. With nothing in reach it lets go.
-            // DISABLED 2026-12-11 (T.misCatch): it was making the climber fall when jumping down. If it is still off
-            // after 2026-12-18, delete this block, T.misCatch, T.misClick, h.misT and the misclick tests.
+            // a click acts on its own hand alone, never on the other
             const o = this.hands[1 - i];
-            if (T.misCatch && this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground' && this.time - h.misT > T.misClick) {
-              const c = o.state === 'reach' ? o.hold : this.findGrip(o) || this.findGrip(o, false, false, true);
-              if (c) { h.misT = this.time; if (o.state === 'free') { o.armed = false; this.startReach(o, c); } continue; }
-            }
-            // a click never lets go of the last hand holding on while the feet are off the ground: Ctrl or Esc does
-            if (this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && this.feet !== 'ground') { this.emit('lastHand', { hand: h.side }); continue; }
+            // a click never lets go of the last hand holding on unless the body is over the ground: Ctrl or Esc does
+            if (this.mode === 'hang' && h.state === 'grip' && o.state !== 'grip' && !this.overGround()) { this.emit('lastHand', { hand: h.side }); continue; }
             // a click frees a hand that holds (or is going for) something; putting it somewhere takes another click
             const had = h.state === 'grip';
             h.armed = false; h.cool = Math.max(h.cool, 0.06);
@@ -1061,6 +1050,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           else { h.armed = true; h.pressT = this.time; this.confirmCross(h); }
         }
       }
+    }
+
+    // hanging, whether letting go would leave the body standing: resting on something, or the ground the feet are on
+    // right under it. (this.feet === 'ground' alone is any top within reach of the feet, and on stepped rock the body
+    // is often beside that top, not over it: a click let go of the last hand there and dropped the climber.)
+    overGround() {
+      if (this.hangGrounded) return true;
+      if (this.feet !== 'ground') return false;
+      // (a top right under the middle of the body, as low as probeFeet looks: not a wall the body is pressed into)
+      const p = this.pos, lo = p.y + T.hangEye - 1.8;
+      for (const b of this.world.query(p.x - 0.01, lo, p.z - 0.01, p.x + 0.01, p.y, p.z + 0.01, this._gq || (this._gq = [])))
+        if (!b.thin && b.y1 >= lo && b.y1 <= p.y && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1) return true;
+      return false;
     }
 
     // a press soon after one that was refused a hold across the other hand asks for that hold after all
