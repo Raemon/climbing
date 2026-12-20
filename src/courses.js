@@ -290,7 +290,8 @@
     *courseG(si, sj, seed) {
       const T = this.T, r = new PA.RNG(PA.hashInt(seed, 0xc0de)), cx = (si + 0.5) * SITE, cz = (sj + 0.5) * SITE;
       const cy = T.height(cx, cz), place = T.stretchAt(cx, cy, cz), own = T.placeAt(cx, cy, cz);
-      if (place === 'summit') return null;
+      // (W.summitTor: the Summit is a stretch with ground of its own round the tor, and only the tor is kept clear: courseFits)
+      if (place === 'summit' && !(T.W && T.W.summitTor)) return null;
       // (W.courseTierOff: one yes or no to a stretch by how many cliffs lie below it: no course on a site whose middle is in it)
       if (T.W && T.W.courseTierOff && T.tierOf && T.W.courseTierOff[T.tierOf(T.heightG(cx, cz)[4])]) return no('tier');
       // (nor in the Fells' fields: the Terraces' columns and the Vents' fissures are course enough)

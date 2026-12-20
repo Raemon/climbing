@@ -99,7 +99,11 @@
     // below that, with a bench between; the others are one long bench under their cliff. (zoneBand: the bands whose
     // risers are those cliffs.)
     bands() {
-      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = (this.constructor.TIERS || Terrain.TIERS).slice(1).map((t) => t[0] * this.top);
+      // (W.summitTor: the Summit's own cliff is left out until the summit is found (findStart draws the bands again with it),
+      // so the summit's height, and every cliff below, are as they were without it)
+      const TL = this.constructor.TIERS || Terrain.TIERS, TT = this.W.summitTor && !this._summitTier ? TL.slice(0, Terrain.TIERS.length) : TL;
+      if (!this._summitTier) this._bandTop = this.top;
+      const rb = new PA.RNG(PA.hashInt(this.seed, 31)), edges = TT.slice(1).map((t) => t[0] * (this.W.summitTor ? this._bandTop : this.top));
       // (W.tierBands: what a tier's bands have of their own, by how many cliffs lie below)
       const B0 = this.W.bands, TB = this.W.tierBands;
       let B = TB && TB[0] ? Object.assign({}, B0, TB[0]) : B0;
@@ -162,6 +166,7 @@
     // mountain's way (the first ground three metres up) would set the start on the cliff's top. Nor is there a riser
     // within a few steps of it, which the flattened ground at the start would smooth into a ramp.
     findStart(r) {
+      if (this.W.summitTor && !this._summitTier) { this._summitTier = true; this.bands(); this._bl = null; this._blkC = null; }
       const S = this.summit, first = this.zoneBand[0] + 1, g = new Float64Array(this._g.length);
       const at = (x, z) => this.heightG(x, z, g);
       for (let tries = 0; tries < 40; tries++) {
@@ -324,7 +329,7 @@
       const O = this.W.summitTor, S = this.summit;
       if (!O || !S) return false;
       const dx = Math.max(b.x0 - S.x, 0, S.x - b.x1), dz = Math.max(b.z0 - S.z, 0, S.z - b.z1);
-      return Math.hypot(dx, dz) < O.r + O.noise + O.moat + 2.5 + O.apron;
+      return Math.hypot(dx, dz) < O.r + O.noise + O.moat + 4.5;
     }
     tor() {
       if (this._tor) return this._tor;
@@ -354,7 +359,9 @@
       // (its top a little uneven inside its rim; the moat's floor too, never shallower than `deep`)
       if (rho < Rt) set(T.top + qy(0.75 * smoothstep(Rt - 2, Rt - 5, rho) * (0.5 + 0.5 * this.M.n2(x / 5 + 1.1, z / 5 - 3.3))));
       else if (rho < Ro) set(qy(T.floor - 0.5 * (0.5 + 0.5 * this.M.n2(x / 5 - 2.7, z / 5 + 4.4))), 1);
-      else if (rho < Ro + O.apron || out[0] > T.rim) set(T.rim);
+      else if (rho < Ro + O.apron) set(T.rim);
+      // (beyond the apron the ground comes back up to its own lie over twelve metres)
+      else if (out[0] > T.rim) { const w = smoothstep(Ro + O.apron, Ro + O.apron + 12, rho); if (w < 1) { out[0] = qy(lerp(T.rim, out[0], w)); out[1] *= w; out[2] *= w; out[LAID] = 1; } }
       // the crossings: along each way of the grid, p across it; qn in from the moat's outer edge
       if (m >= 7) return out;
       const qn = T.R + T.W - M, Wd = T.W, h = FD / 2, N = this.M, ph = (x > T.x ? 1 : 0) + (z > T.z ? 2 : 0) + (Math.abs(x - T.x) >= Math.abs(z - T.z) ? 4 : 0);
@@ -984,8 +991,9 @@
       const i = Math.max(0, Math.round(o[4]) - 1), base = this.B0[i] + this.BH[i] * this.BT[i];
       // (W.crag.top: the share of the summit's height by which a cliff's foot makes it as hard as cliffs get)
       this._ct = clamp(base / (this.summit.y * (this.W.crag.top || 1)), 0, 1) * (1 - this.easy(x, z));
-      // (W.summitTor.ct: the tor's face as hard as that)
-      if (this.W.summitTor && this.fieldsReady && this.W.summitTor.ct !== undefined) { const A = this.torAt(x, z); if (Math.abs(A[0] - A[1]) < 2) { this._ct = this.W.summitTor.ct; this._torFace = true; this._torLine = A[3] < 7 && Math.abs(A[5] - FD / 2 + 0.25) < 1.25; } else this._torFace = this._torLine = false; }
+      // (W.summitTor.ct: the tor's face as hard as that; cliffCt: the cliff into the Summit)
+      if (this.W.summitTor && this.W.summitTor.ct !== undefined && i === this.zoneBand[this.zoneBand.length - 1] && this.zoneBand.length >= this.constructor.TIERS.length - 1) this._ct = Math.min(this._ct, this.W.summitTor.cliffCt);
+      if (this.W.summitTor && this.fieldsReady && this.W.summitTor.ct !== undefined) { const A = this.torAt(x, z); if (Math.abs(A[0] - A[1]) < 2) { this._ct = this.W.summitTor.ct; this._torFace = true; this._torLine = A[3] < 7 && Math.abs(A[5] - FD / 2 + 0.25) < 1.25; if (this._torLine) this._ct = Math.min(this._ct, 0.4); } else this._torFace = this._torLine = false; }
       // (and how far along the face it is, as the cracks are counted)
       this._cs = (x * o[2] - z * o[1]) / gl;
       // (and whether it is a riser at all: a face under 3.2 m by its band is cut with no seam or slot, only knobs)
@@ -1048,6 +1056,8 @@
       if (!B || !S || Math.hypot(x - S.x, z - S.z) < (B.top || 0)) return NaN;
       if (n === undefined) n = Math.round(this.bandAt(x, z));
       // (B.cliffs: besides, the one cliff at the top of a stretch, by how many cliffs lie below it: the way into the stretch above)
+      // (W.summitTor: the cliff into the Summit is held all over: a hard climb by the hands, not a burrow)
+      if (this.W.summitTor && this.W.summitTor.held && this.zoneBand[this.zoneBand.length - 1] === n - 1 && this.zoneBand.length >= this.constructor.TIERS.length - 1) return NaN;
       if (B.tiers) { const tk = this.tierOf(n - 0.5); if (!B.tiers[tk] && !(B.cliffs && B.cliffs[tk] && this.zoneBand[tk] === n - 1)) return NaN; }
       const v = B.v ? B.v(this, x, z) : Math.atan2(z - S.z, x - S.x) * Math.hypot(x - S.x, z - S.z);
       return (v + (n & 1) * B.every / 2 + (PA.hash01(this.seed, 7717 + n) - 0.5) * (B.jit || 0)) / B.every;
