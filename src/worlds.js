@@ -63,7 +63,7 @@
     // above), so its risers and the first cliff are got up by the hands.
     courseFootOff: [true, false, false, false, false],
   };
-  const FELLS_GEN = 'fells-12';
+  const FELLS_GEN = 'fells-13';
   class TerrainFells extends PA.TerrainC {}
   TerrainFells.prototype.W = Object.assign({}, PA.TerrainC.prototype.W, FELLS);
   TerrainFells.GEN_VERSION = FELLS_GEN;
