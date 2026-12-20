@@ -255,7 +255,7 @@
       this.tipQ = new THREE.Quaternion(); this.tipP = V(); this.tipY = 0; this.scramble = 0;
       this.fwd = V(0, 0, -1); this.right = V(1, 0, 0); this._r = V(1, 0, 0); this.up = V(0, 1, 0); this.back = V(0, 0, 1);
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
-      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.turnC = { x: 0, v: 0 }; this.turnH = { x: 0, v: 0 }; this.headY = { x: 0, v: 0 }; this.headP = { x: 0, v: 0 }; this.headK = false; this.drop = 0; this.twist = 0; this.lookTw = 0;
+      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.turnC = { x: 0, v: 0 }; this.turnH = { x: 0, v: 0 }; this.headY = { x: 0, v: 0 }; this.headP = { x: 0, v: 0 }; this.headT = 0; this.drop = 0; this.twist = 0; this.lookTw = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
@@ -354,9 +354,9 @@
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
       // On the wall the body turns to what the hands do. A hand reaching out to its own side, or up, brings that hip
       // and that shoulder in to the rock, side-on, which is what lets an arm reach further; and the hips swing out the
-      // other way to balance. Hanging off one hand, the body turns open
-      // from it: the free side swings out from the rock and the hips come under the hand. The chest goes first and
-      // the hips after it, each a little past where it is going and back (see this.turnC, this.turnH)
+      // other way to balance. Hanging off one hand, the body turns open from it: the free side swings out from the
+      // rock and the hips come under the hand. The chest goes first and the hips after it, each a little past where
+      // it is going and back (this.turnC, this.turnH)
       let turnT = 0;
       if (hang) {
         const tx = pl.hn.z, tz = -pl.hn.x;
@@ -370,7 +370,7 @@
           turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
         }
         // (seen from outside: through the eye, the arms the view shows stay where they were)
-        if (ng === 1 && !busy && !c.first) { turnT += gs * (this.feetOn > 0.5 ? 0.16 : 0.3); roll += gs * 0.06; }
+        if (ng === 1 && !busy && !c.first) { turnT += gs * lerp(0.3, 0.16, smoothstep(0, 1, this.feetOn)); roll += gs * 0.06; }
       }
       PA.spring(this.turnC, turnT, 8, 0.6, dt); PA.spring(this.turnH, turnT, 5.5, 0.65, dt);
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
@@ -455,13 +455,14 @@
       // slower ones). Through the eye the head is the view, as it was.
       const gz = this.gaze(c, pl, e, hang);
       if (gz) { const dx = gz.x - e.x, dy = gz.y - e.y, dz = gz.z - e.z; hy = clamp(angDiff(by, Math.atan2(-dx, -dz)), -0.75, 0.75); hp = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.85, 0.8); }
-      if (!this.init || !gz && !this.headK) { this.headY.x = hy; this.headY.v = 0; this.headP.x = hp; this.headP.v = 0; }
+      // (and when they come back to the view, the head comes round with them over a moment rather than at once)
+      this.headT = gz ? 0.5 : Math.max(0, this.headT - dt);
+      if (!this.init || this.headT <= 0) { this.headY.x = hy; this.headY.v = 0; this.headP.x = hp; this.headP.v = 0; }
       else { PA.spring(this.headY, hy, 13, 0.8, dt); PA.spring(this.headP, hp, 13, 0.8, dt); }
       // (turned to where the view looks, the head sits on the eye; turned further, to what the eyes go to, it turns
       // about the base of the skull, as a head does, not about its own eye)
       _eu.set(hp0, hy0, 0, 'YXZ'); _q.setFromEuler(_eu);
       _b.copy(e).add(_a.set(0, -0.05, 0.08).applyQuaternion(_q));
-      this.headK = !!gz;
       _eu.set(this.headP.x, by + this.headY.x, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
       _a.set(0, 0.062, -0.002).applyQuaternion(this.head.quaternion);
       this.head.position.copy(_b).add(_a).add(pull);
