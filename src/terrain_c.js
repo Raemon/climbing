@@ -544,14 +544,6 @@
           // landing's level, and is cut level into the far side behind: the same dark floor is seen to go on past the hole)
           const far = C.single && p >= C.pA && ((TG && q >= C.qF - TG && p < C.pA + (BY('tbLandBy', 0) ? TONGUE_W : TP ? (q < C.qF - TG / 2 ? 0.5 : 1) : this.W.dykeLand || TONGUE_W)) || (PR && qn >= PR[0] && qn < PR[0] + PR[1] && p < C.pA + 1));
           out[0] = on ? C.shelf : far ? C.land : C.floor; out[1] = out[2] = 0; out[LAID] = 1;
-          // (W.crossSteps: a way back up, laid by the crossing in its own pit: against the near wall, clear of the shelf,
-          // blocks a metre and a quarter deep and two wide, each a catch over the last: one, half as high as the wall, where
-          // the pit is no deeper than four and a half metres; two, a third and two thirds of it, where it is deeper)
-          if (this.W.crossSteps && C.single && !on && !far && p >= C.pA + 2.5 && p < C.pA + 4.5) {
-            const d = C.rim - C.floor;
-            if (d > 2.5 && d <= 4.6) { if (qn < 1.25) out[0] = qy(C.floor + d / 2); }
-            else if (d > 4.6 && d < 9.3) { if (qn < 1.25) out[0] = qy(C.floor + (2 * d) / 3); else if (qn < 2.5) out[0] = qy(C.floor + d / 3); }
-          }
           // (W.dykeStep: a way back up: against the pit's near wall, clear of the run's own line, two steps, each a catch: from
           // the floor, from the first, and from the second onto the ground the run began on)
           if (this.W.dykeStep && !on && !far && C.rim - C.floor > 4 && qn < 3) {
@@ -621,8 +613,10 @@
       let C = M.get(key);
       if (C !== undefined) return C;
       C = this.crossingRaw(i, j);
+      // (W.crossNear: how far off the way every crossing stands, where not forty-five metres: the fastest way wanders, and a
+      // body that misses should find another crossing near)
       // (W.tbDykes: the share of the crossings more than forty-five metres off the way that stand: fewer than all, so the dykes are not in rows)
-      if (C && !C.way && this.W.tbDykes < 1 && this.offRoute(C.x, C.z) > 45 && PA.hash01(PA.hashInt(i * 7 + 3, j * 13 - 5), this.seed + 0x7bd) > this.W.tbDykes) C = null;
+      if (C && !C.way && this.W.tbDykes < 1 && this.offRoute(C.x, C.z) > (this.W.crossNear || 45) && PA.hash01(PA.hashInt(i * 7 + 3, j * 13 - 5), this.seed + 0x7bd) > this.W.tbDykes) C = null;
       if (C) {
         // (those where the way goes over come first)
         const pr = (a, b, O) => (O.way ? 2 ** 32 : 0) + PA.hashInt(PA.hashInt(a + 17, b - 31), this.seed + 0x5e5);
@@ -1043,7 +1037,7 @@
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
     // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
     // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossSteps: false, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
