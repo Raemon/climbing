@@ -255,7 +255,7 @@
       this.tipQ = new THREE.Quaternion(); this.tipP = V(); this.tipY = 0; this.scramble = 0;
       this.fwd = V(0, 0, -1); this.right = V(1, 0, 0); this._r = V(1, 0, 0); this.up = V(0, 1, 0); this.back = V(0, 0, 1);
       this.N = V(); this.P = V(); this.P0 = V(); this.hipT = V();
-      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.drop = 0; this.twist = 0;
+      this.lean = { x: 0, v: 0 }; this.roll = { x: 0, v: 0 }; this.turnC = { x: 0, v: 0 }; this.turnH = { x: 0, v: 0 }; this.headY = { x: 0, v: 0 }; this.headP = { x: 0, v: 0 }; this.headT = 0; this.drop = 0; this.twist = 0; this.lookTw = 0;
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
@@ -330,7 +330,8 @@
       const rise = clamp(v.y / 7, 0, 1), fall = smoothstep(-2, -11, v.y);
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
       if (hang) {
-        lean = (this.feetOn > 0.5 ? -0.16 : 0.0) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
+        // (standing on the feet the hips are in against the rock, the weight over the toes)
+        lean = -0.3 * smoothstep(0, 1, this.feetOn) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
         // a pull up: the hips sink back out from the wall as the body gathers, then drive in to it on the heave
@@ -351,6 +352,27 @@
           // (into a hill, the chest out over it; down one, sat back on the heels)
           + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
       } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
+      // On the wall the body turns to what the hands do. A hand reaching out to its own side, or up, brings that hip
+      // and that shoulder in to the rock, side-on, which is what lets an arm reach further; and the hips swing out the
+      // other way to balance. Hanging off one hand, the body turns open from it: the free side swings out from the
+      // rock and the hips come under the hand. The chest goes first and the hips after it, each a little past where
+      // it is going and back (this.turnC, this.turnH)
+      let turnT = 0;
+      if (hang) {
+        const tx = pl.hn.z, tz = -pl.hn.x;
+        let ng = 0, gs = 0, busy = false;
+        for (const h of pl.hands) {
+          if (h.state === 'grip') { ng++; gs += h.side; continue; }
+          if (h.state !== 'reach' || !h.hold) continue;
+          busy = true;
+          const o = h.hold, s = h.side, lat = smoothstep(0.12, 0.6, ((o.x - e.x) * tx + (o.z - e.z) * tz) * s), hi = smoothstep(0.2, 0.65, o.y - e.y);
+          const k = Math.max(lat, 0.55 * hi);
+          turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
+        }
+        // (seen from outside: through the eye, the arms the view shows stay where they were)
+        if (ng === 1 && !busy && !c.first) { turnT += gs * lerp(0.3, 0.16, smoothstep(0, 1, this.feetOn)); roll += gs * 0.06; }
+      }
+      PA.spring(this.turnC, turnT, 8, 0.6, dt); PA.spring(this.turnH, turnT, 5.5, 0.65, dt);
       PA.spring(this.lean, lean, 11, 0.9, dt); PA.spring(this.roll, roll, 9, 0.9, dt);
       // The loaded shoulder stays down. The opposite hip opens out of
       // the way of the incoming knee. Drive this from the contact clock so
@@ -360,10 +382,11 @@
       // Keep both shoulders square to a split lip until the low hand lets go.
       const turn = mt && mt.bank ? open * smoothstep(0.31, 0.56, over) : open;
       const L = this.lean.x + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x + (fast ? 0.39 : 0.19) * turn + bank;
-      this.hipTurn = (fast ? 0.5 : 0.27) * open;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
-      this.twist += (tw - this.twist) * (1 - Math.exp(-8 * dt));
+      this.lookTw += (tw - this.lookTw) * (1 - Math.exp(-8 * dt));
+      this.twist = clamp(this.lookTw + this.turnC.x, -0.95, 0.95);
 
       // looking down from inside the head, the body leans back out from under the eye, as you would to see your own
       // feet: the chest, belt and legs come into view below rather than the collar filling it
@@ -424,10 +447,26 @@
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
 
       // ---- head: on the eye, turned to where it looks (as far as a neck turns)
-      const hy = by + clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
-      _eu.set(hp, hy, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      let hy = clamp(angDiff(by, c.yaw), -1.25, 1.25), hp = clamp(c.pitch, -0.95, 0.85) * 0.85;
+      const hy0 = by + hy, hp0 = hp;
+      // Seen from outside, on the wall, the eyes go to the hold the next move is for: the one a hand is reaching for,
+      // or else one a free hand has marked, or else where the view rests on the rock; and the head turns to them
+      // a moment before the body does anything about it (it leads, on a quick spring; the chest and hips follow on
+      // slower ones). Through the eye the head is the view, as it was.
+      const gz = this.gaze(c, pl, e, hang);
+      if (gz) { const dx = gz.x - e.x, dy = gz.y - e.y, dz = gz.z - e.z; hy = clamp(angDiff(by, Math.atan2(-dx, -dz)), -0.75, 0.75); hp = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.85, 0.8); }
+      // (and when they come back to the view, the head comes round with them over a moment rather than at once)
+      this.headT = gz ? 0.5 : Math.max(0, this.headT - dt);
+      if (!this.init || this.headT <= 0) { this.headY.x = hy; this.headY.v = 0; this.headP.x = hp; this.headP.v = 0; }
+      else { PA.spring(this.headY, hy, 13, 0.8, dt); PA.spring(this.headP, hp, 13, 0.8, dt); }
+      // (turned to where the view looks, the head sits on the eye; turned further, to what the eyes go to, it turns
+      // about the base of the skull, as a head does, not about its own eye)
+      _eu.set(hp0, hy0, 0, 'YXZ'); _q.setFromEuler(_eu);
+      _b.copy(e).add(_a.set(0, -0.05, 0.08).applyQuaternion(_q));
+      _eu.set(this.headP.x, by + this.headY.x, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      _a.set(0, 0.062, -0.002).applyQuaternion(this.head.quaternion);
+      this.head.position.copy(_b).add(_a).add(pull);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
-      this.head.position.copy(e).add(_a).add(pull);
       if (mt) this.head.position.y = N.y + D.neck + _a.y;
 
       // ---- legs
@@ -465,6 +504,21 @@
       if (this.deadK > 0) this.fallOver(pl, f, r);
       if (this.classic !== false) this.scarf(dt, c, pl, f, r, time);
       this.init = true;
+    }
+
+    // where the eyes go on the wall, seen from outside (null: where the view looks)
+    gaze(c, pl, e, hang) {
+      if (c.first || !hang) return null;
+      for (const h of pl.hands) if (h.state === 'reach' && h.hold) return h.hold;
+      let best = null;
+      for (const h of pl.hands) if (h.state === 'free' && h.pre && (!best || h.pre.y > best.y)) best = h.pre;
+      if (best) return best;
+      const a = c.aim || e, F = c.fwd;
+      if (!F) return null;
+      const t = pl.world.raycast(a.x, a.y, a.z, F.x * 5, F.y * 5, F.z * 5);
+      if (!(t <= 1)) return null;
+      const g = this._gz || (this._gz = new THREE.Vector3());
+      return g.set(a.x + F.x * 5 * t, a.y + F.y * 5 * t, a.z + F.z * 5 * t);
     }
 
     // how far the base of the neck must move from N for the arms to reach what their hands hold (hands.js says where
@@ -880,10 +934,13 @@
       const lo = o.at ? o.at.x * tx + o.at.z * tz : null;
       let latI = hlL + s * 0.1;
       if (lo !== null && (latI - lo) * s < 0.23) latI = lo + s * 0.23;
-      const yI = Math.min(hyL - (0.56 - (up > 0 ? 0.14 : 0.12) * up), hy - 0.27);
+      const yI = Math.min(hyL - (0.66 - (up > 0 ? 0.14 : 0.12) * up), hy - 0.27);
       const ix = hx + tx * (latI - hl), iz = hz + tz * (latI - hl);
+      // (a foot high under the hip goes out wide, under its knee, as a frog's does: the shins stand up rather than
+      // slant in from knees spread wider than the feet)
+      const wide = (y) => s * 0.17 * smoothstep(0.55, 0.32, hyL - y);
       // (a foot above where it would best be is a leg with push left in it: it counts less than one below)
-      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI) + pen;
+      const cost = (y, lat, pen) => (y > yI ? 0.75 : 1.4) * Math.abs(y - yI) + Math.abs(lat - latI - wide(y)) + pen;
       // (y: the ankle's height there)
       // (on a hold the sim stands the climber on, a foot steps up nearly to the hip, or reaches down on its toes)
       const fits = (px, y, pz, lat, sim) => {
@@ -926,7 +983,7 @@
         for (const Ld of Ls) {
           if (Ld.nx * nx + Ld.nz * nz < 0.6 || (Ld.box && Ld.box.dead)) continue;
           const sim = !!(W.sim && Ld.box && W.sim.includes(Ld.box));
-          const m = Ld.hi - Ld.lo < 0.1 ? (Ld.hi - Ld.lo) / 2 : 0.05, t = clamp(Ld.alongZ ? iz : ix, Ld.lo + m, Ld.hi - m);
+          const wa = wide(Ld.y + D.ankle), m = Ld.hi - Ld.lo < 0.1 ? (Ld.hi - Ld.lo) / 2 : 0.05, t = clamp(Ld.alongZ ? iz + tz * wa : ix + tx * wa, Ld.lo + m, Ld.hi - m);
           const px = Ld.alongZ ? Ld.e : t, pz = Ld.alongZ ? t : Ld.e, lat = px * tx + pz * tz, dn = px * nx + pz * nz - W.plane;
           if (dn > 0.25 || dn < -0.32 || !fits(px, Ld.y + D.ankle, pz, lat, sim)) continue;
           const cs = cost(Ld.y + D.ankle, lat, (2 - Ld.cls) * 0.04);
@@ -942,10 +999,10 @@
         // where the face stands back from the body; further in, where it ends to one side)
         const top = Math.min(hyL - 0.28, hy - 0.25);
         for (const [dl, dy] of SMEAR) {
-          const sy = clamp(yI, hyL - 0.7, top) + dy, lat = latI + dl * s, cs = cost(sy, lat, W.bare);
+          const sy = clamp(yI, hyL - 0.7, top) + dy, wa = wide(sy), lat = latI + wa + dl * s, cs = cost(sy, lat, W.bare);
           if (cs >= bc) break;
           if (sy > top) continue;
-          const jx = ix + tx * dl * s, jz = iz + tz * dl * s, back = W.plane + 0.45 - (jx * nx + jz * nz), ox = jx + nx * back, oz = jz + nz * back;
+          const jx = ix + tx * (wa + dl * s), jz = iz + tz * (wa + dl * s), back = W.plane + 0.45 - (jx * nx + jz * nz), ox = jx + nx * back, oz = jz + nz * back;
           ri.box = null; ri.axis = -1;
           const rt = w.raycast(ox, sy, oz, -nx * 0.9, 0, -nz * 0.9, ri);
           if (rt <= 1e-4 || rt > 1 || ri.axis === 1) continue;
