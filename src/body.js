@@ -1063,6 +1063,7 @@
   }
 
   Body.aim = aim;
+  Body.toeReach = FOOT.front;
   PA.Body = Body;
   PA.BODY = D;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
