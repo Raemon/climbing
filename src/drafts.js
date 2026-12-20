@@ -292,9 +292,9 @@
       tbSkip: 0.15, tbCairnsOff: true, dykeBlank: true, dykeTaper: 3.5, dykeTongue: 1.5, dykePitDark: true, dykeVein: 'glass', dykeLand: 2, tbTail: 4, tbCalmLow: [0.1, 0.2], // (as every finished world: no pointed tops under a metre across)
       bluntTops: true,
       crag: { rest: [2.4, 3.6], pair: 1.25, wide: 2.2, gap: 0.2, lines: 2.2, dead: [0, 0.15], tips: [0, 0.5], half: [0.2, 0.45], bare: [false, true, false, true, false, false, false, false, false, false, false, false, false] },
-      tbDeepBy: [0, 4.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tbFarBlankBy: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      tbDeepBy: [0, 4.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7.5, 0], tbWholeBy: [0, [1e6, 1e6], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], tbFarBlankBy: [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0],
       // (a crossing about every twenty metres along every fissure; and beside each, steps back up out of its pit)
-      crossTries: 12, crossNear: 110, dykeStep: true,
+      crossTries: 12, crossNear: 110, crossFit: true, crossSecond: true, dykeStep: true,
       // (the belts as a course in the move: the shore teaches; the first belt the same, longer; the second two runs in a row
       // over a pier; the third a run that ends in a catch; the fourth the long one over the deepest pit that does not kill)
       tbTaperBy: [0, 3.5, 0, 0, 0, 2.5, 0, 3, 0, 3, 0, 3, 0], tbTongueBy: [0, 1.5, 0, 0, 0, 1, 0, 0.75, 0, 1.5, 0, 0.5, 0],
