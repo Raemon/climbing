@@ -92,7 +92,18 @@
           #endif
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
           // what the bumps of the surface catch or lose of the sun, a little
-          E *= 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun;
+          float bf = 1.0 + bumpK * (bNL - max(gNL, 0.0)) * inSun, rf = 1.0;
+          #ifdef PA_STONE
+          // (Reforged: the relief also takes the sky's light, more where it leans up to it and less where it leans away,
+          // in shade as in sun; and it is laid on after a top is lifted, so a top keeps its relief and stays a clear step
+          // over any side, whose relief lifts it only a little)
+          // (and a touch from across the sun, so a face turned that way off the face it is on reads in shade too)
+          vec3 bwn = (vec4(normal, 0.0) * viewMatrix).xyz;
+          float bUp = bwn.y - wn.y, bSide = dot(bwn.xz - wn.xz, sideA);
+          rf = mix(1.0, clamp(bf * (1.0 + 0.55 * bUp + 0.3 * bSide), mix(0.6, 0.88, top), mix(1.15, 1.35, top)), uDetail);
+          bf = mix(bf, 1.0, uDetail);
+          #endif
+          E *= bf;
           vec3 fill = al * E;
           #ifdef PA_STONE
           // light strokes drawn into the detail: bright where the sun is on them, dimmer in shade
@@ -100,24 +111,11 @@
           // A top of stone is always a clear step lighter than any side of the rock round it could be, lit or not and
           // whatever lies on it (earth, grass, moss): so whether one is looking at a top or a side is never in doubt.
           // (what is lifted much is muted a little as it is lifted, so dark earth comes up pale, not garish)
-          float sideY = paWallY * dot(litE, LWc) * 0.84 * 1.15, fy = max(dot(fill, LWc), 1e-5);
+          // (Reforged: judged by how bright the top is before it is textured, so the whole top is lifted alike and keeps its texture)
+          float sideY = paWallY * dot(litE, LWc) * 0.84 * 1.15, fy = max(paBaseY >= 0.0 ? paBaseY * dot(E, LWc) : dot(fill, LWc), 1e-5);
           float lift = mix(1.0, max(1.0, 1.3 * sideY / fy), top * step(1e-4, paWallY));
           fill *= lift; fill = mix(vec3(dot(fill, LWc)), fill, 1.0 / (1.0 + 0.15 * (lift - 1.0)));
-          // hatching laid over what the sun misses, a second set across it on undersides and shaded walls; the strokes
-          // wander and break, and give way to the fill where they are too fine to see
-          if (uHatch > 0.0) {
-            vec2 hw = paHUV; float den = 10.0, sh_ = 1.0 - inSun;
-            float a1 = (hw.x * 0.8 + hw.y) * den + 0.9 * paN3(vWP * 1.3) + 0.25 * paN3(vWP * 6.0), a2 = (hw.x - hw.y * 0.7) * den * 1.25 + 0.9 * paN3(vWP * 1.5 + 3.0);
-            float brk = smoothstep(0.28, 0.42, paN3(vWP * vec3(2.6, 0.9, 2.6) + 5.0));
-            float hpw = min(0.005, paPx * 1.3);
-            float l1 = paLine(abs(fract(a1) - 0.5) / den, hpw) * brk;
-            float l2 = paLine(abs(fract(a2) - 0.5) / (den * 1.25), hpw * 0.85) * smoothstep(0.3, 0.45, paN3(vWP * 2.2 + 9.0));
-            float deep = max(under, sh_ * (1.0 - top) * smoothstep(0.45, 0.65, paN3(vWP * 0.35 + 2.0)));
-            float hk = max(l1 * sh_, l2 * deep) * uHatch * paInkK * paVis(0.5 / den);
-            // (lighter on a plain wall in shade than under a lip, which it darkens as the light would, and lightest on a
-            // top, which stays the step lighter than the walls it is kept)
-            fill = mix(fill, fill * mix(mix(0.42, 0.66, 1.0 - under), 0.8, top), hk);
-          }
+          fill *= rf;
           #endif
           vec3 sunDD = al * sunE * bNL * sh;
           gl_FragColor.rgb += fill - reflectedLight.indirectDiffuse - sunDD - 0.5 * (reflectedLight.directSpecular + reflectedLight.indirectSpecular); }
@@ -145,21 +143,15 @@
   };
 
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
-  // the flat it is; hatch: strokes over what is in shade; wob/boil/lineVar: how the pen wanders off the edge, how
-  // often it redraws, how its weight varies; paper/canvas/paperCol: what it is drawn on; poster/dot/mis: a few inks
-  // printed in a dot screen, the line off the fill; kuw: paint laid in strokes; inkK: the weight of the line; sat;
-  // detail: every block painted as a dense texture rather than a flat fill (Reforged); wash: how far the tones are lifted
+  // the flat it is; inkK: the weight of the line; inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
+  // detail: every block painted as a dense texture rather than a flat fill; wash: how far the tones are lifted;
+  // pixelScale: drawn as pixels under the moon (Ghostlight), this many times the Detail setting's own along each axis
   const STYLES = {
-    ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.75 },
-    sketch: { name: 'Sketchbook', bevel: 0.7, jit: 0.8, facet: 0.55, hatch: 1, wob: 1.6, boil: 5, lineVar: 0.9, paper: 0.06, canvas: 0, paperCol: [1.0, 0.97, 0.9], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 1, sat: 0.62 },
-    gouache: { name: 'Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0.9, boil: 0, lineVar: 0.5, paper: 0.035, canvas: 1, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
-    still: { name: 'Still Gouache', bevel: 1, jit: 1, facet: 0.85, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0.025, canvas: 0.6, paperCol: [1, 0.985, 0.95], poster: 0, dot: 0, mis: 0, kuw: 2.4, kuwSoft: 1, inkK: 0.75, inkTint: 0.85, sat: 1.0 },
-    ghostlight: { name: 'Ghostlight · Pixel', pixelScale: 1, bevel: 0.3, jit: 0.25, facet: 0.5, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0, sat: 1, wash: 0, detail: 1 },
-    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, hatch: 0, wob: 0, boil: 0, lineVar: 0, paper: 0, canvas: 0, paperCol: [1, 1, 1], poster: 0, dot: 0, mis: 0, kuw: 0, inkK: 0.5, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
-    riso: { name: 'Riso', bevel: 0.6, jit: 0.9, facet: 0.7, hatch: 0.45, wob: 0.7, boil: 0, lineVar: 0.3, paper: 0.05, canvas: 0, paperCol: [1.0, 0.95, 0.86], poster: 5, dot: 1, mis: 1.8, kuw: 0, inkK: 1.1, sat: 0.92 },
+    ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, inkK: 1, sat: 0.75 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, inkK: 0.5, inkTint: 1, sat: 0.84, detail: 1, wash: 0.4 },
+    ghostlightFine: { name: 'Ghostlight · Fine Pixel', pixelScale: 1.25, bevel: 0.3, jit: 0.25, facet: 0.5, inkK: 0, sat: 1, wash: 0, detail: 1 },
   };
-  STYLES.ghostlightFine = { ...STYLES.ghostlight, name: 'Ghostlight · Fine Pixel', pixelScale: 1.25 };
-  const STYLE_ORDER = ['ink', 'sketch', 'gouache', 'still', 'riso', 'reforged', 'ghostlight', 'ghostlightFine'];
+  const STYLE_ORDER = ['ink', 'reforged', 'ghostlightFine'];
 
   // what drifts in the air, by kind
   const MOTES = {
@@ -253,7 +245,7 @@
         uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uHatch: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
+        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -507,23 +499,16 @@
 
     // how the mountain is drawn (STYLES)
     setStyle(name) {
-      const S = STYLES[name] || STYLES.sketch, U = this.U, F = this.mFinal.uniforms;
-      const previous = this.style;
-      this.style = STYLES[name] ? name : 'sketch';
+      const S = STYLES[name] || STYLES.ink, U = this.U, F = this.mFinal.uniforms;
+      this.style = STYLES[name] ? name : 'ink';
       const pixel = !!S.pixelScale;
       if (pixel !== !!U.uGhost.value) {
         U.uGhost.value = +pixel;
         if (this.rt) this.allocTargets();
         if (this.cur) { this.applyLook(); this.makeEnv(); }
-      } else if (this.pixel && previous !== this.style) {
-        // Both pixel styles share lighting and post-processing. Only the
-        // cached captures need rebuilding at the new resolution.
-        this.pixel.dispose(); this.pixel = null;
       }
-      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uHatch.value = S.hatch; U.uBevel.value = S.bevel || 0; U.uDetail.value = S.detail || 0;
-      F.uWob.value = S.wob; F.uBoil.value = S.boil; F.uLineVar.value = S.lineVar; F.uPaper.value = S.paper; F.uCanvas.value = S.canvas;
-      F.uPaperCol.value.setRGB(S.paperCol[0], S.paperCol[1], S.paperCol[2]); F.uPoster.value = S.poster; F.uDot.value = S.dot; F.uMis.value = S.mis;
-      F.uKuw.value = S.kuw; F.uKuwSoft.value = S.kuwSoft || 0; F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
+      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0;
+      F.uInkK.value = S.inkK; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -578,40 +563,15 @@
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uWob: { value: 0 }, uBoil: { value: 0 }, uLineVar: { value: 0 }, uPaper: { value: 0 }, uCanvas: { value: 0 }, uPaperCol: { value: new THREE.Color(1, 1, 1) },
-        uPoster: { value: 0 }, uDot: { value: 0 }, uMis: { value: 0 }, uKuw: { value: 0 }, uKuwSoft: { value: 0 }, uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 },
+        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uWob, uBoil, uLineVar, uPaper, uCanvas, uPoster, uDot, uMis, uKuw, uKuwSoft, uInkK, uInkTint, uWash; uniform vec3 uPaperCol;
+        uniform float uGhost, uInkK, uInkTint, uWash;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
-        // paint laid in flat strokes: of the four quarters round a pixel, the colour of the one that varies least. Soft
-        // (uKuwSoft), the quarters are blended by how little each varies, so no pixel flips between them as the view moves
-        vec3 kuwahara(vec2 uv, float s){
-          vec3 best = vec3(0.0); float bv = 1e9;
-          vec3 qm[4]; float qv[4];
-          for (int q = 0; q < 4; q++) {
-            vec2 sg = vec2(q == 0 || q == 2 ? -1.0 : 1.0, q < 2 ? -1.0 : 1.0);
-            vec3 m = vec3(0.0); float l1 = 0.0, l2 = 0.0;
-            for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
-              vec3 t = min(texture2D(tScene, uv + vec2(float(i), float(j)) * sg * s * uTexel).rgb, vec3(4.0));
-              float l = dot(t, vec3(0.2126, 0.7152, 0.0722)) / (1.0 + dot(t, vec3(0.2126, 0.7152, 0.0722)));
-              m += t; l1 += l; l2 += l * l;
-            }
-            float v = l2 / 9.0 - (l1 / 9.0) * (l1 / 9.0);
-            qm[q] = m / 9.0; qv[q] = v;
-            if (v < bv) { bv = v; best = m / 9.0; }
-          }
-          if (uKuwSoft > 0.0) {
-            vec3 acc = vec3(0.0); float ws = 0.0;
-            for (int q = 0; q < 4; q++) { float w = pow((bv + 2e-4) / (qv[q] + 2e-4), 4.0); acc += qm[q] * w; ws += w; }
-            best = mix(best, acc / ws, uKuwSoft);
-          }
-          return best;
-        }
         vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         vec3 paTone(vec3 c, float v, float s){ float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return clamp(mix(vec3(l), c, s) * v, 0.0, 1.0); }
         vec3 srgb(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
@@ -653,16 +613,10 @@
         }
         void main(){
           vec2 uv = vUv; vec2 cc = uv - 0.5; float r2 = dot(cc, cc);
-          vec2 pxc = uv / uTexel, pxs = pxc / max(uS, 1.0);
-          float seed = uBoil > 0.0 ? floor(uTime * uBoil) : 0.0;
+          vec2 pxs = uv / uTexel / max(uS, 1.0);
           vec3 c = texture2D(tScene, uv).rgb;
-          // (what glows keeps its edge through the paint: the marks of where a hand will go above all)
-          if (uKuw > 0.0) c = mix(kuwahara(uv, uKuw * max(uS, 1.0)), c, smoothstep(1.1, 1.8, max(c.r, max(c.g, c.b))));
-          // where the pen is: wandering off the true edge, boiling a few times a second, and off the fill by the
-          // printer's slip
-          vec2 wob = (vec2(sn2(pxs / 26.0 + seed * 7.13), sn2(pxs / 26.0 + 31.7 + seed * 3.31)) - 0.5) * 2.0 * uWob * max(uS, 1.0) * uTexel;
-          // (whole pixels only: depth read between pixels would show folds in flat rock)
-          vec2 uvI = (floor((uv + wob + vec2(0.8, -0.5) * uMis * max(uS, 1.0) * uTexel) / uTexel) + 0.5) * uTexel;
+          // where the pen is (whole pixels only: depth read between pixels would show folds in flat rock)
+          vec2 uvI = (floor(uv / uTexel) + 0.5) * uTexel;
           if (uAb > 0.0005) { vec2 o = cc * (r2 + 0.05) * uAb; c = vec3(texture2D(tScene, uv + o).r, c.g, texture2D(tScene, uv - o).b); }
           c += texture2D(tBloom, uv).rgb * uBloom;
           c += texture2D(tRays, uv).rgb * uRays;
@@ -699,32 +653,17 @@
             // pale rim of mist where something nearer stands across them, so each plane stands off the one behind.
             float zc = iz(uvI), zf = 1.0 / max(zc, 1e-6), sc = max(uS, 1.0);
             float haze = 1.0 - exp(-max(zf - 14.0, 0.0) * uHazeK);
-            float w = max(clamp(4.5 * sqrt(6.0 / zf), 1.4, 6.0) * (1.0 + uLineVar * (sn2(pxs / 70.0 + seed * 5.7) - 0.4)), 1.4) * sc;
+            float w = clamp(4.5 * sqrt(6.0 / zf), 1.4, 6.0) * sc;
             vec3 E1 = inkAt(uvI, zc, w), E2 = inkAt(uvI, zc, w * 0.66), E3 = inkAt(uvI, zc, w * 0.33);
             float near = 1.0 - smoothstep(20.0, 60.0, zf), recede = max(smoothstep(8.0, 55.0, zf), haze);
             float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
             float edge = max(E3.y, 0.6 * E2.y) * near;
             float corner = 0.6 * E3.z * near;
             float ink = max(sil, max(0.9 * edge, corner));
-            // the press: the tones cut to a few, stepped between in a dot screen
-            if (uPoster > 0.0) {
-              float yy = max(dot(col, LW), 1e-4), cs = 4.0 * sc, ca = 0.5236;
-              vec2 rp = mat2(cos(ca), -sin(ca), sin(ca), cos(ca)) * pxc / cs;
-              float th = clamp(length(fract(rp) - 0.5) * 1.41, 0.0, 1.0);
-              th = mix(0.5, th, uDot);
-              float yl = yy * uPoster, lv = (floor(yl) + step(th, fract(yl))) / uPoster;
-              col = clamp(col * (lv / yy), 0.0, 1.0);
-            }
             vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
             col = mix(col, lineCol, clamp(ink * 0.92 * uInkK * uInkBoost, 0.0, 1.0));
             float gap = behindAt(uv, zc, w * 2.4);
             col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
-            // the paper it is drawn on: its colour under everything, its tooth, and for paint, the weave of the canvas
-            if (uPaper > 0.0) {
-              float g = sn2(pxs * 0.9) * 0.5 + sn2(pxs * 0.23 + 4.0) * 0.3 + sn2(pxs * vec2(0.05, 0.6) + 9.0) * 0.2;
-              float wv = uCanvas * (sin(pxs.x * 1.7 + sn2(pxs * 0.2) * 2.0) * sin(pxs.y * 1.7 + sn2(pxs * 0.2 + 3.0) * 2.0));
-              col *= uPaperCol * (1.0 + uPaper * ((g - 0.5) * 2.0 + wv * 0.5));
-            }
           }
           // the frame darkens toward its edges; distress and the heartbeat close it in
           float vig = smoothstep(0.1, 0.62, r2 * (1.0 + uDistress * 1.5 + uPulse * 1.2));
