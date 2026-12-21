@@ -51,7 +51,7 @@
     cliffPatch: { scale: [2.6, 1.8], tall: 2.5, cover: [0.75, 0.6], vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 } },
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
-    cliffOffInner: [false, true, false, false, false], cliffInnerCrag: { pair: 1.25, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25] },
+    // (the cliffs out of the Causeway take patches too: the Causeway's own blank rule keeps the strip over its clefts bare)
     cliffForms: { off: [true, false, false, false, false, false], clear: 4.6, low: 6, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
     // (the owner, 20 Dec 23:15: the cliffs "just seem unscalable". The cliff into the Causeway was blank on its face that
     // looks down the hill: colBlankUp, meant for the clefts between the columns, took it too. It is a cliff to climb)
