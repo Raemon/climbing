@@ -35,7 +35,15 @@ if (js.includes('</script')) throw new Error('script terminator inside source');
 // (three.js goes in the page too, from vendor/: one file to fetch, and nothing to wait on from another host)
 const three = fs.readFileSync(path.join(__dirname, 'vendor', 'three.min.js'), 'utf8'), TAG = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>';
 if (three.includes('</script') || !src('shell.html').includes(TAG)) throw new Error('three.js cannot be put in the page');
-const html = src('shell.html').replace(TAG, () => '<script>\n' + three + '\n</script>').replace('/*__JS__*/', () => js);
+// The still the title shows at once (src/poster.webp, tools/poster.js), beside the page under a name of its contents
+for (const f of fs.readdirSync(outDir)) if (/^poster-[0-9a-f]+\.webp$/.test(f)) fs.unlinkSync(path.join(outDir, f));
+let shell = src('shell.html');
+if (fs.existsSync(path.join(__dirname, 'src', 'poster.webp'))) {
+  const jpg = fs.readFileSync(path.join(__dirname, 'src', 'poster.webp')), name = 'poster-' + require('crypto').createHash('sha1').update(jpg).digest('hex').slice(0, 10) + '.webp';
+  fs.writeFileSync(path.join(outDir, name), jpg);
+  shell = shell.split('__POSTER__').join(name);
+} else shell = shell.replace(/<link rel="preload" as="image" href="__POSTER__"[^>]*>\n/, '').replace(/<img id="poster"[^>]*>\n/, '');
+const html = shell.replace(TAG, () => '<script>\n' + three + '\n</script>').replace('/*__JS__*/', () => js);
 const out = path.join(outDir, 'index.html');
 fs.writeFileSync(out, html);
 console.log(path.relative(__dirname, out), (html.length / 1024).toFixed(1) + ' KiB');
