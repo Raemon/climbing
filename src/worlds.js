@@ -50,7 +50,7 @@
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
     cliffOffInner: [false, true, false, false, false], cliffInnerCrag: { pair: 1.25, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25] },
-    cliffForms: { low: 6, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
+    cliffForms: { off: [true, false, false, false, false, false], clear: 4.6, low: 6, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
     // (the owner, 20 Dec 23:15: the cliffs "just seem unscalable". The cliff into the Causeway was blank on its face that
     // looks down the hill: colBlankUp, meant for the clefts between the columns, took it too. It is a cliff to climb)
     cliffColRiser: true,

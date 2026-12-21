@@ -171,10 +171,10 @@
         }
       }
       const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.nub : this.T.W.cliffDense), sc0 = cg && this.T._scat;
-      const sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : dn ? dn[2] : 1.2;
+      const cn = cg && this.T._cn && !this.T._patch, sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cn ? 0.7 : dn ? dn[2] : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
-      if ((h & 255) > (sc0 ? 120 : cg && this.T._cn ? 215 : dn ? dn[3] : 90)) return null;
+      if ((h & 255) > (sc0 ? 120 : cn ? 215 : dn ? dn[3] : 90)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255, g = PA.hashInt(h, 0x6c8e9cf5), top = 0.6 + 0.25 * (((g >>> 20) & 7) / 7);

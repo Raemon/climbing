@@ -996,6 +996,7 @@
       // leap: its cliffs, the one out of it to the Rift among them, stay as hard as they were, so no climb from its floor goes round it)
       const OI = this.W.cliffOffInner;
       this._cliffOff = !!(OI && OI[this.tierOf(i + 0.5)]);
+      this._tierBelow = this.tierOf(i + 0.5);
       // (W.crag.top: the share of the summit's height by which a cliff's foot makes it as hard as cliffs get)
       this._ct = clamp(base / (this.summit.y * (this.W.crag.top || 1)), 0, 1) * (1 - this.easy(x, z));
       // (W.summitTor.ct: the tor's face as hard as that; cliffCt: the cliff into the Summit)
@@ -1056,8 +1057,13 @@
       const f = this.cliffForm0(x, y, z, nx, nz);
       // (none on a face that is to be blank: the Blockfield's cliffs are got up by burrows, not by stepping from block to block)
       if (!f) return 0;
-      const base = this.cragFoot(x, z);
-      return this.blank(x, z, y) || this.blank(x, z, base + 1) || this.blank(x, z, base + this._crH * 0.5) ? 0 : f;
+      const top = this._formTop, base = this.cragFoot(x, z);
+      if (this.blank(x, z, y) || this.blank(x, z, base + 1) || this.blank(x, z, base + this._crH * 0.5)) return 0;
+      // (and none whose top or floor a body could reach from the ground before the face, as it lies, with a kick or a catch:
+      // the ground at a riser's foot can stand well over the band's own foot)
+      const g = this._fg || (this._fg = new Float64Array(this._g.length));
+      for (const d of [1.5, 3]) if (top - this.heightG(x + nx * d, z + nz * d, g)[0] < (this.W.cliffForms.clear || 4.6)) return 0;
+      return f;
     }
     cliffForm0(x, y, z, nx, nz) {
       const F = this.W.cliffForms;
@@ -1079,6 +1085,9 @@
         const half = w / 2 + wob2, dp = (p - c) / Math.max(0.3, half);
         if (Math.abs(dp) > 1) continue;
         const ys = Math.max(base + LO, ys0 + (h(4) - 0.5) * 0.6), P = F.proud[0] + (F.proud[1] - F.proud[0]) * h(5);
+        // (F.off, by the stretch a cliff rises out of: none on those cliffs; on the shore a scoop's floor or a block's top let
+        // a body round the climb)
+        if (F.off && F.off[this._tierBelow]) continue;
         if (h(6) < F.blocks) {
           // (a block, broken into one to three pieces with a crack between each: each its own top, a little tilted, and its
           // own depth; less proud at its foot, a metre or two under its top)
@@ -1088,13 +1097,13 @@
           // (a buttress: from the cliff's foot up to its top, a little more proud low down than high, so nothing
           // overhangs a body climbing beside or under it: no roof)
           const Pj = P * (0.75 + 0.4 * hj(3));
-          if (y <= top) return Pj * (1 + 0.25 * clamp((top - y) / Math.max(1, top - base), 0, 1));
+          if (y <= top) { this._formTop = top; return Pj * (1 + 0.25 * clamp((top - y) / Math.max(1, top - base), 0, 1)); }
         } else {
           // (a scoop: its floor flat, its back rounded across and domed over the floor)
           const ty = (y - ys) / (F.room + 0.25 * h(7));
           if (ty < 0 || ty > 1) continue;
           const across = Math.sqrt(Math.max(0, 1 - dp * dp)), up = ty < 0.55 ? 1 : Math.sqrt(Math.max(0, 1 - ((ty - 0.55) / 0.45) ** 2)), dd = P * across * up;
-          if (dd > 0.15) return -dd;
+          if (dd > 0.15) { this._formTop = ys; return -dd; }
         }
       }
       return 0;
@@ -1103,7 +1112,9 @@
       const M = this.M, base = this.cragFoot(x, z), G = this.cragOf();
       // (rock that is no riser has no bedding to rest on: its knobs are left as they lie, all over)
       this._sure = false; this._scat = false; this._patch = false;
-      if (!this._cr) return false;
+      // (W.cliffPatch.all: the faces of a field's rock, not only the risers, are patches too)
+      const PA0 = !this._cliffOff && this.W.cliffPatch;
+      if (!this._cr && !(PA0 && PA0.all && !this._torFace)) return false;
       const t = this._ct, dead = lerp(G.dead[0], G.dead[1], t) * 2 - 1;
       // (the cracks that go up, wandering; and the ones that slant across)
       this.crackAt(sc, y);
