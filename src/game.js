@@ -1079,13 +1079,26 @@
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina, cold: pl.mode === 'dead' ? (this.deathCause === 'cold' ? 1 : 0) : pl.chill || 0,
       };
-      if (opening && this.selection) {
-        this.selection.draw(this.lastS, this.set.calm);
-        // (the still of the title let go once the live one, the climber and the land behind, has been drawn twice)
-        const V = this.selection.view;
-        if (this.posterEl && V && (V.ready || V.cached) && (this.posterN = (this.posterN || 0) + 1) > 2) this.unposter();
+      // (load speed, render.js prepare: the programs made one a frame, before what draws with them; the title's climber's
+      // first. While the still of the title covers the canvas and the climber's programs are not made, nothing of the 3D
+      // is drawn; a climb begun before the scene's programs are made is dark till they are, then faded in. Not when
+      // driven by hand, as the tests and tools are.)
+      if (this.selection && !this.selPrep) { this.selPrep = true; const P = this.selection.portrait; R.prepare(P.scene, P.camera, this.selection.rt, true).then(() => { this.selReady = true; }); }
+      R.covered = !this.manual && !!this.posterEl && !this.selReady;
+      if (st !== 'title') R.sceneOnly();
+      // (dark at the start of a climb only where the GPU builds the programs alongside the page, R.par: elsewhere waiting
+      // spares nothing, the first frame builds them as soon)
+      if (!this.manual && (R.covered || (st !== 'title' && R.compiling && R.par))) { R.tick(); if (!R.covered) { R.blank(); this.fade = 1; } }
+      else {
+        if (opening && this.selection) {
+          this.selection.draw(this.lastS, this.set.calm);
+          // (the still of the title let go once the live one, the climber and the land behind, has been drawn twice)
+          const V = this.selection.view;
+          if (this.posterEl && V && (V.ready || V.cached) && (this.posterN = (this.posterN || 0) + 1) > 2) this.unposter();
+        }
+        else R.frame(this.lastS);
+        R.tick();
       }
-      else R.frame(this.lastS);
       this.hud(dt, low);
       // footfalls as the legs land them: harder down a slope, heavier up one
       const falls = R.body ? R.body.falls : null;
