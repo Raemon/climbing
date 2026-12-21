@@ -1164,7 +1164,15 @@
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
     let done = false, timer = 0;
-    const go = (s) => { if (!done) { done = true; root.clearTimeout(timer); start(s); } };
+    // (and the title's ledge, as this machine kept it, selection.js keep: waited for a little, made afresh without)
+    const go = (s) => {
+      if (done) return;
+      done = true; root.clearTimeout(timer);
+      let once = false;
+      const st = () => { if (!once) { once = true; start(s); } };
+      if (!LEDGE) return st();
+      LEDGE.then(st, st); root.setTimeout(st, 400);
+    };
     // (what this machine kept comes first; only with none, the start the build baked: fetched then, and given three
     // seconds to come)
     const bk = () => { const b = baked(); if (!b) return go(null); root.clearTimeout(timer); timer = root.setTimeout(() => go(null), 3000); b.then(go, () => go(null)); };
@@ -1173,6 +1181,7 @@
   }
   // (asked for as soon as this script is read, before the page is ready)
   const EARLY = root.document && PA.Snap && PA.Snap.ok ? PA.Snap.load(loadRun() ? 'resume' : 'open') : null;
+  const LEDGE = root.document && PA.Snap && PA.Snap.ok && PA.Selection && PA.Selection.keep ? PA.Selection.keep() : null;
   // (the baked start, snap.js decode: for a page with no climb to take up, whose baked island has not been climbed
   // already)
   const baked = () => {

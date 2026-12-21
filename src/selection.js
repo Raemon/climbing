@@ -357,6 +357,18 @@
     rockMaterials.set(T, m);
     return m;
   }
+  // The ledge and the step are the same every time: once made they are kept on this machine (snap.js), under a name
+  // drawn from the code that makes them, and the next visit takes them as they were kept (game.js boot asks for them
+  // with the island). KEPT: what was read back; MADE: what this visit made, to be kept.
+  let KEPT = null;
+  const MADE = {};
+  const keptName = () => 'ledge:' + PA.hashStr([outcrop, vnoise, fbm, PA.ClimberHead.polygonize, PA.hashInt, PA.RNG, PA.clamp].map(String).join('|') + STEP);
+  function keep() {
+    return PA.Snap.load(keptName()).then((v) => { if (v && v.ledge && v.step) KEPT = v; }, () => {});
+  }
+  function kept() {
+    if (!KEPT && MADE.ledge && MADE.step && PA.Snap && PA.Snap.ok) PA.Snap.saveVista(keptName(), { ledge: MADE.ledge, step: MADE.step });
+  }
   function outcrop(scene, step = false) {
     T = root.THREE;
     const rng = new PA.RNG(241),
@@ -448,39 +460,46 @@
     };
     const lo = step ? [-0.48, STEP - 0.34, -0.64] : [-1.62, -2.15, -0.75],
       hi = step ? [0.04, STEP + 0.05, 0.02] : [3.45, 0.08, 0.8];
-    const { P: mm, I } = PA.ClimberHead.polygonize((x, y, z) => sdf(x / 1000, y / 1000, z / 1000) * 1000, lo.map((v) => v * 1000), hi.map((v) => v * 1000), step ? 12 : 26);
-    const pos = new Float32Array(mm.length),
-      col = new Float32Array(mm.length),
-      c = new T.Color();
-    for (let i = 0; i < mm.length; i += 3) {
-      const x = (pos[i] = mm[i] / 1000),
-        y = (pos[i + 1] = mm[i + 1] / 1000),
-        z = (pos[i + 2] = mm[i + 2] / 1000);
-      // the nearest slab's stone, bleached on top, darker down its sides and in its beds, lichen on the tops
-      let best = slabs[0],
-        bd = Infinity;
-      for (const sl of slabs) {
-        const dd = Math.hypot((x - sl[0]) / sl[3], (z - sl[1]) / sl[4]) + Math.max(0, y - sl[2]) * 3;
-        if (dd < bd) {
-          bd = dd;
-          best = sl;
+    // (made here the first time; after, as this machine kept it, Selection.keep: the same arrays)
+    const c = new T.Color(),
+      kept = KEPT && KEPT[step ? 'step' : 'ledge'];
+    const made = () => {
+      const { P: mm, I } = PA.ClimberHead.polygonize((x, y, z) => sdf(x / 1000, y / 1000, z / 1000) * 1000, lo.map((v) => v * 1000), hi.map((v) => v * 1000), step ? 12 : 26);
+      const pos = new Float32Array(mm.length),
+        col = new Float32Array(mm.length);
+      for (let i = 0; i < mm.length; i += 3) {
+        const x = (pos[i] = mm[i] / 1000),
+          y = (pos[i + 1] = mm[i + 1] / 1000),
+          z = (pos[i + 2] = mm[i + 2] / 1000);
+        // the nearest slab's stone, bleached on top, darker down its sides and in its beds, lichen on the tops
+        let best = slabs[0],
+          bd = Infinity;
+        for (const sl of slabs) {
+          const dd = Math.hypot((x - sl[0]) / sl[3], (z - sl[1]) / sl[4]) + Math.max(0, y - sl[2]) * 3;
+          if (dd < bd) {
+            bd = dd;
+            best = sl;
+          }
         }
+        c.set(best[5]);
+        const below = PA.clamp((best[2] - y) / 0.9, 0, 1),
+          bed = 0.5 + 0.5 * Math.sin((y - best[2]) * 34 + 3 * fbm(x * 2, y, z * 2));
+        c.multiplyScalar((1.06 - 0.45 * below) * (0.9 + 0.12 * bed) * (0.92 + 0.16 * fbm(x * 5, y * 5, z * 5)));
+        const lichen = Math.max(0, fbm(x * 7 + 3, y * 7, z * 7) - 0.25) * 2.2 * PA.clamp(1 - Math.abs(y - best[2]) / 0.06, 0, 1);
+        c.lerp(new T.Color(0x9a9a7a), 0.45 * Math.min(1, lichen));
+        col[i] = c.r;
+        col[i + 1] = c.g;
+        col[i + 2] = c.b;
       }
-      c.set(best[5]);
-      const below = PA.clamp((best[2] - y) / 0.9, 0, 1),
-        bed = 0.5 + 0.5 * Math.sin((y - best[2]) * 34 + 3 * fbm(x * 2, y, z * 2));
-      c.multiplyScalar((1.06 - 0.45 * below) * (0.9 + 0.12 * bed) * (0.92 + 0.16 * fbm(x * 5, y * 5, z * 5)));
-      const lichen = Math.max(0, fbm(x * 7 + 3, y * 7, z * 7) - 0.25) * 2.2 * PA.clamp(1 - Math.abs(y - best[2]) / 0.06, 0, 1);
-      c.lerp(new T.Color(0x9a9a7a), 0.45 * Math.min(1, lichen));
-      col[i] = c.r;
-      col[i + 1] = c.g;
-      col[i + 2] = c.b;
-    }
+      return { pos, col, I };
+    };
+    const { pos, col, I } = kept || made();
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
     g.setAttribute('color', new T.BufferAttribute(col, 3));
-    g.setIndex(I);
+    g.setIndex(ArrayBuffer.isView(I) ? new T.BufferAttribute(I, 1) : I);
     g.computeVertexNormals();
+    if (!kept) MADE[step ? 'step' : 'ledge'] = { pos, col, I: g.index.array };
     const ledge = new T.Mesh(g, rockMaterial());
     ledge.receiveShadow = true;
     ledge.castShadow = !step;
@@ -563,6 +582,7 @@
       P.scene.add(this.actor);
       outcrop(P.scene);
       this.step = outcrop(this.actor, true);
+      kept();
       // the sky fills less than the sun lights: a ratio a photographer would choose outdoors
       P.models.material.envMapIntensity = 0.75;
       const sun = P.key;
@@ -796,4 +816,5 @@
   PA.Selection = Selection;
   // (for the tests: the ledge alone, made into a scene that only needs add)
   Selection.outcrop = outcrop;
+  Selection.keep = keep;
 })(globalThis);
