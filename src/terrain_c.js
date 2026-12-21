@@ -1263,6 +1263,8 @@
     crevasse(x, z, o, CW, CV, g) {
       // (W.crevasses false: a world whose sheet says so has none at all)
       if (o[LAID] || this.W.crevasses === false) { CW[g] = 0; CV[g] = 0; return; }
+      // (W.hillsShore: none on the shore drawn out, below the first cliff: a hill, not a field of slots)
+      if (this.W.hillsShore && o[0] < 0.13 * this.top) { CW[g] = 0; CV[g] = 0; return; }
       super.crevasse(x, z, o, CW, CV, g);
     }
 
