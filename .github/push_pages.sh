@@ -11,7 +11,7 @@ for try in 1 2 3 4 5; do
   if [ -d pages ]; then git -C pages checkout -q --detach -f FETCH_HEAD && git -C pages clean -qfdx; else git worktree add --detach pages FETCH_HEAD; fi
   touch pages/.nojekyll
   if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-    rm -f pages/open-*.bin
+    rm -f pages/open-*.bin pages/poster-*.webp pages/sounds-*.bin
     rm -rf pages/worlds
     cp -r dist/. pages/
     git -C pages add -A -- . ':(exclude)preview'

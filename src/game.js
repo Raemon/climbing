@@ -92,6 +92,9 @@
       this.saved = this.asked ? null : loadRun();
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
+      this.posterEl = $('poster');
+      // (tools/poster.js takes the still of the live title itself)
+      if (this.posterEl && /[?&]noposter\b/.test((root.location && root.location.search) || '')) this.unposter(true);
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style, climber: 'classic' });
       // (the climber on the title and the ledge they stand on are made once the title has been drawn: portrait())
       this.selection = null; this.selWanted = true;
@@ -140,13 +143,14 @@
     // has a moment, so the title is not held for it; till then the title shows the land alone.
     portrait() {
       this.selAsked = true;
-      const make = () => {
+      const make = (made) => {
         if (!this.selWanted || this.selection) return;
-        this.selection = new PA.Selection(this.R);
+        this.selection = new PA.Selection(this.R, made);
         this.selection.choose(this.set.climber);
         if (this.region) this.selection.world(this.run, this.region, !this.resume && !(this.asked && this.asked.at !== null));
       };
-      if (root.requestIdleCallback) root.requestIdleCallback(make, { timeout: 300 }); else root.setTimeout(make, 50);
+      // (its ledge made meanwhile by a worker, where there is one: ledgeAway)
+      (LEDGE || Promise.resolve(null)).then((made) => { if (root.requestIdleCallback) root.requestIdleCallback(() => make(made), { timeout: 300 }); else root.setTimeout(() => make(made), 50); });
     }
 
     save() { writeSave({ set: this.set, meta: this.meta }); }
@@ -435,8 +439,21 @@
       if ((n > 0) !== (this.set.view === 'third')) this.toggleView(); else this.save();
     }
 
+    // the still the title was shown as till it was drawn live (shell.html #poster): faded, then taken away
+    unposter(now) {
+      const el = this.posterEl;
+      if (!el) return;
+      this.posterEl = null;
+      if (now) { el.remove(); return; }
+      // (when the live title took over, for tools/loadtitle.js)
+      if (root.performance && root.performance.mark) root.performance.mark('onsight:live');
+      el.classList.add('gone');
+      root.setTimeout(() => el.remove(), 1000);
+    }
+
     play() {
       this.wantPlay = false;
+      this.unposter(true);
       if (this.state === 'over' || this.state === 'won') return;
       this.selWanted = false;
       if (this.selection) {
@@ -1059,7 +1076,12 @@
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina, cold: pl.mode === 'dead' ? (this.deathCause === 'cold' ? 1 : 0) : pl.chill || 0,
       };
-      if (opening && this.selection) this.selection.draw(this.lastS, this.set.calm);
+      if (opening && this.selection) {
+        this.selection.draw(this.lastS, this.set.calm);
+        // (the still of the title let go once the live one, the climber and the land behind, has been drawn twice)
+        const V = this.selection.view;
+        if (this.posterEl && V && (V.ready || V.cached) && (this.posterN = (this.posterN || 0) + 1) > 2) this.unposter();
+      }
       else R.frame(this.lastS);
       this.hud(dt, low);
       // footfalls as the legs land them: harder down a slope, heavier up one
@@ -1179,8 +1201,33 @@
     }
   }
 
+  // The title's ledge (ledge.js): as this machine kept it (selection.js keep); else made by a worker of its own from the
+  // page's generator text while the page makes the game and draws the title. A promise of { rock, step } (arrays), or of
+  // null where it cannot be, when the page makes it itself. Asked for as soon as the page is ready.
+  let LEDGE = null;
+  function ledgeAway() {
+    const kept = root.document && PA.Snap && PA.Snap.ok && PA.Selection && PA.Selection.keep ? PA.Selection.keep() : Promise.resolve(null);
+    return kept.then((v) => v || ledgeMade(), () => ledgeMade());
+  }
+  function ledgeMade() {
+    if (!PA.GEN || !root.Worker || !root.Blob || !root.URL) return Promise.resolve(null);
+    try {
+      const main = () => {
+        const L = self.PA.Ledge, a = L.rock(false, L.Color), b = L.rock(true, L.Color), buf = (o) => Object.values(o).map((v) => v.buffer);
+        self.postMessage({ rock: a, step: b }, buf(a).concat(buf(b)));
+      };
+      const url = root.URL.createObjectURL(new root.Blob([PA.GEN, '\n;(' + main.toString() + ')();'], { type: 'text/javascript' })), w = new root.Worker(url);
+      return new Promise((ok) => {
+        let timer = 0;
+        const done = (v) => { root.clearTimeout(timer); w.terminate(); root.URL.revokeObjectURL(url); ok(v && v.rock && v.step ? v : null); };
+        w.onmessage = (e) => done(e.data); w.onerror = () => done(null);
+        timer = root.setTimeout(() => done(null), 20000);
+      });
+    } catch (e) { return Promise.resolve(null); }
+  }
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
+    LEDGE = ledgeAway();
     let done = false, timer = 0;
     // (the title is painted before the game is made: a frame is let through first, or a moment where none comes, as
     // in a tab not shown)

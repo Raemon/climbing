@@ -13,3 +13,4 @@ test/shot1.js
 open-*.bin
 docs/worlds/*
 !docs/worlds/board.json
+/poster-*.webp
