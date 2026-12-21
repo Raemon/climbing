@@ -10,11 +10,17 @@ module.exports = async (page, shot) => {
     PA.debug.look(yaw, -0.2); PA.debug.key('f', true); if (run) PA.debug.key('run', true);
     const w = g.player.world, B = g.R.body, ANK = 0.078, gaps = [], boxGaps = [], ramps = [];
     const ground = (x, y, z) => { const t = w.raycast(x, y + 0.6, z, 0, -1.6, 0); return t <= 1 ? y + 0.6 - 1.6 * t : null; };
-    const low = [1e9, 1e9], lowB = [1e9, 1e9];
+    const low = [1e9, 1e9], lowB = [1e9, 1e9]; let stretch = 0, bend = 9; const LEG = 0.38 + 0.38;
     for (let f = 0; f < 60 * 8; f++) {
       PA.debug.step(1);
       B.legs.forEach((L, i) => {
         const p = L.pos, gb = ground(p.x, p.y, p.z);
+        // (the knee: how far the hip is from the foot over the leg's length, 1 straight; and the knee's angle, 180 straight)
+        if (L.hip && L.knee) {
+          stretch = Math.max(stretch, L.hip.distanceTo(p) / LEG);
+          const a = L.hip.clone().sub(L.knee).normalize(), b = p.clone().sub(L.knee).normalize();
+          bend = Math.min(bend, Math.PI - Math.acos(Math.max(-1, Math.min(1, a.dot(b)))));
+        }
         if (gb === null) return;
         const gd = w.rampAt ? w.rampAt(p.x, p.z, gb) : gb;
         low[i] = Math.min(low[i], p.y - ANK - gd); lowB[i] = Math.min(lowB[i], p.y - ANK - gb);
@@ -25,7 +31,7 @@ module.exports = async (page, shot) => {
     PA.debug.key('f', false); PA.debug.key('run', false);
     const q = (a, k) => { const s = a.slice().sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(k * s.length))].toFixed(3); };
     const abs = gaps.map(Math.abs);
-    return { n: gaps.length, onRamp: ramps.length, drawn: { p50: q(abs, 0.5), p90: q(abs, 0.9), max: q(abs, 1), within3cm: +(abs.filter((v) => v < 0.03).length / abs.length).toFixed(2) }, boxes: { p50: q(boxGaps.map(Math.abs), 0.5), p90: q(boxGaps.map(Math.abs), 0.9) }, pos: [g.player.pos.x, g.player.pos.y, g.player.pos.z].map((v) => +v.toFixed(1)) };
+    return { n: gaps.length, onRamp: ramps.length, drawn: { p50: q(abs, 0.5), p90: q(abs, 0.9), max: q(abs, 1), within3cm: +(abs.filter((v) => v < 0.03).length / abs.length).toFixed(2) }, boxes: { p50: q(boxGaps.map(Math.abs), 0.5), p90: q(boxGaps.map(Math.abs), 0.9) }, knee: { maxStretch: +stretch.toFixed(3), minBendDeg: +(bend * 180 / Math.PI).toFixed(1) }, pos: [g.player.pos.x, g.player.pos.y, g.player.pos.z].map((v) => +v.toFixed(1)) };
   }, [run]);
   console.log(JSON.stringify(out));
   await shot('banks-' + seed);
