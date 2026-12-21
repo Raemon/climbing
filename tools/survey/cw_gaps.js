@@ -12,7 +12,7 @@ const PA = G.load();
 require(path.join(G.ROOT, 'src', 'region.js'));
 const D = require(path.join(G.ROOT, 'test', 'drive.js'));
 const T = G.make(world, seed), R = new PA.Region(seed, 'fells', { T });
-const pairs = JSON.parse(require('fs').readFileSync(file, 'utf8')).filter((p) => p.way <= near && p.at >= 18 && Math.abs(p.y1 - p.y0) <= 1 && (p.g < 1.9 || p.g >= 2.4));
+const pairs = JSON.parse(require('fs').readFileSync(file, 'utf8')).filter((p) => p.way <= near && p.at >= 18 && Math.abs(p.y1 - p.y0) <= 1 && (p.g < 1.9 || (p.g >= 2.4 && p.g <= +(process.env.CW_WIDE_MAX || 9))));
 const tally = {};
 const fails = [];
 for (const p of pairs) {
