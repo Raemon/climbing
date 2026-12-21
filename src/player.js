@@ -13,7 +13,7 @@
     // walking is the default; Shift runs, and a run builds to full speed over momentumTime
     walkSpeed: 2.8, runSpeed: 6.2, crouchSpeed: 1.4, momentumTime: 0.7, jogFrac: 0.4,
     groundAccel: 34, groundDecel: 46, airAccel: 12.5,
-    coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54,
+    coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54, camStepW: 10,
     // a jump vaults onto a top this high over the feet, and catches a lip as high as catchTop; anything over vaultTop, or
     // over tallTop above the ground it jumped from (taller than the climber, kicked up to or not), is a slow pull-up
     vaultTop: 1.25, catchTop: 2.1, tallTop: 1.6,
@@ -130,7 +130,7 @@
       this.stamina = 1; this.exhausted = false; this.feet = 'none'; this.feetCls = 2; this.feetTick = 0; this.footBoxes = []; this.hangGrounded = false;
       this.charging = false; this.charge = 0; this.wHold = 0; this.latSign = 1; this.mt = null; this.vaultCool = 0;
       this.baseY = sp.y; this.lead = 1; this.impactAt = -1; this.hangAt = -1;
-      this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
+      this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.camS = { x: 0, v: 0 }; this.camStep = 0; this.stepKick = 0; this.stride = 0; this.deadT = 0; this.deathCause = null;
       this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0; this.heavePh = 0; this.heave = 0; this.elbowAt = -9;
       this.stats = { grips: 0, climbed: 0, maxY: sp.y };
       this.cold = 0; this.chill = 0;
@@ -246,6 +246,12 @@
       this.updateStamina(dt, inp);
       if (this.stepS.x !== 0 || this.stepS.v !== 0) { PA.spring(this.stepS, 0, 24, 1, dt); if (Math.abs(this.stepS.x) < 1e-5 && Math.abs(this.stepS.v) < 1e-4) this.stepS.x = this.stepS.v = 0; }
       this.stepOff = this.stepS.x;
+      // The camera's own step: each step up or down a column moves it by the whole step, as stepS, but it eases back on
+      // a softer spring, so a run over stepped ground does not jolt the view (the owner, 21 Dec: the hills "bumpy in a
+      // way that feels annoying to play"). Only game.js draws by it; the body and the scramble keep stepS.
+      this.camS.x += this.stepKick; this.stepKick = 0;
+      if (this.camS.x !== 0 || this.camS.v !== 0) { PA.spring(this.camS, 0, T.camStepW, 1, dt); if (Math.abs(this.camS.x) < 1e-5 && Math.abs(this.camS.v) < 1e-4) this.camS.x = this.camS.v = 0; }
+      this.camStep = this.camS.x;
       if (this.pos.y > this.stats.maxY) this.stats.maxY = this.pos.y;
       const w = this.world.water;
       if (w) {
@@ -388,7 +394,7 @@
               p.y += dn;
               const rise = p.y - oy;
               if (rise > 0.005) {
-                this.stepS.x -= rise;
+                this.stepS.x -= rise; this.stepKick -= rise;
                 if (ax === rx) bx = false;
                 if (az === rz) bz = false;
               } else if (rise < -0.005) { p.x = ox; p.y = oy; p.z = oz; }
@@ -516,7 +522,7 @@
       if (this.onGround) {
         const d = this.probeDown(T.stepDown);
         if (d < 0) this.onGround = false;
-        else if (d > 1e-4) { p.y -= d; this.stepS.x += d; }
+        else if (d > 1e-4) { p.y -= d; this.stepS.x += d; this.stepKick += d; }
         // footsteps
         const moved = Math.hypot(v.x, v.z) * dt;
         if (!this.sliding) {
@@ -1105,7 +1111,7 @@
       this.height = T.hangH; this.eyeOff = this.eyeOffT = T.hangEye; this.eyeV = 0;
       this.pos.x = e.x; this.pos.z = e.z; this.pos.y = e.y - T.hangEye;
       if (!this.fits(e.x, this.pos.y, e.z, T.hangH)) {
-        for (let k = 1; k <= 4; k++) if (this.fits(e.x, this.pos.y + k * 0.05, e.z, T.hangH)) { this.pos.y += k * 0.05; this.stepS.x -= k * 0.05; break; }
+        for (let k = 1; k <= 4; k++) if (this.fits(e.x, this.pos.y + k * 0.05, e.z, T.hangH)) { this.pos.y += k * 0.05; this.stepS.x -= k * 0.05; this.stepKick -= k * 0.05; break; }
       }
       this.syncEye();
       this.hq.x = e.x; this.hq.y = e.y; this.hq.z = e.z;

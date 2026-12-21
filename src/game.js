@@ -615,9 +615,9 @@
       const a = pl.aim, C = this.cam3;
       a.on = this.set.view === 'third' && C.init;
       if (a.on) { const cp = Math.cos(this.pitch); this.aimFrom(C.pos, -Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp, a); }
-      this.camPY = pl.eye.y + pl.stepOff;
+      this.camPY = pl.eye.y + pl.camStep;
       pl.tick(DT, inp);
-      this.camY = pl.eye.y + pl.stepOff;
+      this.camY = pl.eye.y + pl.camStep;
       for (const e of pl.events) { if (!e.surface) e.surface = this.surface; this.onEvent(e); }
       pl.events.length = 0;
       // the knee spring steps with the sim and is interpolated with the eye, so an impact and its give land on the same frame
@@ -1317,7 +1317,7 @@
         sim(n) { g.noDraw = true; for (let i = 0; i < n - 12; i++) g.advance(1 / 60); g.noDraw = false; for (let i = 0; i < Math.min(n, 12); i++) g.advance(1 / 60); },
         key(k, down) { g.held[k] = !!down; if (down) g.latch[k] = true; },
         look(yaw, pitch) { g.yaw = yaw; g.pitch = pitch; },
-        tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
+        tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.camS.x = p.camS.v = 0; p.camStep = 0; p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
         // stand somewhere else on the mountain (x, z): the rock there is grown first
         go(x, z, yaw) { g.region.update(x, z, Infinity); g.drain(true); const y = g.region.groundAt(x, z); this.tp(x, y + 0.02, z); if (yaw !== undefined) g.yaw = yaw; return y; },
         // re-render the last frame from outside the body (to look at the hands)

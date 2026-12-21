@@ -96,14 +96,23 @@
     // a squared frame. (The even steps of the hill behind come of the profile above: below the Rift it is a straight line, a
     // third of the height in the first quarter of the way in, so the shore is one steep bench of soil. Bending that line
     // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
-    // seeds of five in the Rift and the Slabs, so it is left as it was.)
+    // seeds of five in the Rift and the Slabs, so it is left as it was: the shore is drawn out instead, hillsShore below.)
     courseTierOff: [true, false, false, false, false],
     // The Summit, over a cliff of its own above the Blockfield (TerrainFells.TIERS), brings three together: the summit is a
     // tor ringed by a moat, and the one way onto it is a crossing of two fins (run one, leap to the other, run it) that
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
+    // (the owner, 21 Dec 01:40: "the hills before the cliffs are bumpy in a way that feels both annoying to play and
+    // unrealistic (should be more like smooth hills most of the time)". The shore under the first cliff drawn out 1.8
+    // times as far, so its rise is a hill and not a staircase; the land's rock in patches with open ground between;
+    // the rock's small bumps on open ground at a third)
+    hillsShore: [0.1, 1.8],
+    hillsShoreCliff: 10.6, // (the shore's cliff: a slip from its top falls under 9.5 m; 1013 is where every new player starts)
+    hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
+    hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
+    hillsBump: [0.3, 0.55],
   };
-  const FELLS_GEN = 'fells-30c';
+  const FELLS_GEN = 'fells-30ch';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);

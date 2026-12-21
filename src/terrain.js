@@ -501,7 +501,8 @@
       // height and its share of slope are drawn once for the whole mountain, so they do not drift from place to place.
       const v = hs + this.dip[0] * x + this.dip[1] * z, n = this.bandOf(v), bh = this.BH[n];
       const U = n + (v - this.B0[n]) / bh, f = U - n;
-      const ter = smoothstep(3, 7, h);
+      // (W.hillsTer [from, to]: the heights over which the bands come in; below them the ground is one ramp of soil)
+      const HT = this.W && this.W.hillsTer, ter = HT ? smoothstep(HT[0], HT[1], h) : smoothstep(3, 7, h);
       let drop = ter * (1 - this.BT[n]) * bh;
       const gU = Math.hypot(gsx + this.dip[0], gsz + this.dip[1]) / bh, dfx = (gsx + this.dip[0]) / bh, dfz = (gsz + this.dip[1]) / bh;
       // (all of it only where there is a riser: hillside, the shore and the sea floor are left as they lie)
@@ -863,6 +864,11 @@
       // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
       // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
       // has pockets and seams cut back into it, but nothing ever sticks out of it to stand on.
+      // (W.hillsBump: the share of the rock's bumps kept on open ground away from the risers; they scatter single
+      // blocks and zig-zag edges over a hillside)
+      // ([share, up to]: only below that share of the summit's height, eased off over the next twentieth)
+      const HBW = this.W && this.W.hillsBump, HBk = HBW ? HBW[0] : 1, HBu = HBW ? HBW[1] : 1, TOP = this.top;
+      const HB = (h) => (HBW ? lerp(HBk, 1, smoothstep(HBu, HBu + 0.05, h / TOP)) : 1);
       const density = (ci, k, cj) => {
         const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
         // (a top laid exactly is flat, its sides sheer)
@@ -877,7 +883,7 @@
           if (y > Math.max(H[g] - 0.5, pl - 2.5)) return 0.5;
         }
         const w = (0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2)) * SB[g];
-        if (dr < 3.2) return H[g] - y + 0.3 * w;
+        if (dr < 3.2) return H[g] - y + 0.3 * HB(H[g]) * w;
         const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
         let disp = 0, wr = 0;
         // (a slab reaches as far in from the riser's line as its top stands back)
@@ -1776,7 +1782,7 @@
   // less; all of it within easyR[0] metres of the start, fading to none by easyR[1]. None on the mountain.
   Terrain.prototype.easyR = null;
   Terrain.prototype.easy = function (x, z) {
-    const E = this.easyR, S = this.start;
+    const E = this.easyR, S = this._start0 || this.start; // (_start0: where the start was found, TerrainC hillsShore)
     if (!E || !S) return 0;
     const d = Math.hypot(x - S.x, z - S.z);
     return d <= E[0] ? 1 : d >= E[1] ? 0 : (E[1] - d) / (E[1] - E[0]);
