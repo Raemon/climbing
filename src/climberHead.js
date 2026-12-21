@@ -161,12 +161,23 @@
   };
   const gauss = (x, y, z, cx, cy, cz, rx, ry, rz) => Math.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rz) ** 2));
 
+  // the boxes and steps the skin and the hair's cap are meshed in
+  const SKIN = [[-92, -142, -128], [92, 128, 126], 2.25],
+    CAP = [[-95, -80, -120], [95, 135, 130], 2.5];
+  // The meshes made elsewhere (by a worker, game.js ledgeAway: meshes()), handed in (prime) and taken, once each, where
+  // they would have been made: the same numbers, so the same head.
+  const MADE = new Map();
+  const made = (key, f, box) => {
+    const m = MADE.get(key);
+    if (m) { MADE.delete(key); return m; }
+    return polygonize(f, box[0], box[1], box[2]);
+  };
   const CACHE = new Map();
   function skin(red) {
     if (CACHE.has(red)) return CACHE.get(red);
     const H = plan(red),
       f = skinSDF(H);
-    const mesh = polygonize(f, [-92, -142, -128], [92, 128, 126], 2.25);
+    const mesh = made('skin:' + red, f, SKIN);
     const out = { H, f, mesh };
     CACHE.set(red, out);
     return out;
@@ -357,7 +368,7 @@
     if (CAPS.has(red)) return CAPS.get(red);
     const H = plan(red),
       f = capSDF(H, red ? 7 : 5);
-    const out = { H, f, mesh: polygonize(f, [-95, -80, -120], [95, 135, 130], 2.5) };
+    const out = { H, f, mesh: made('cap:' + red, f, CAP) };
     CAPS.set(red, out);
     return out;
   }
@@ -524,5 +535,15 @@
     brass = 0xf4ae4e,
     steel = 0xa7b9b2;
 
-  PA.ClimberHead = { face, eyeball, hair, tail, anchor, plan, polygonize };
+  // the skin's and the cap's meshes of one climber's head (red: Ember's), made as skin() and cap() make them: for a worker
+  const meshes = (red) => {
+    const H = plan(red);
+    return { red, skin: polygonize(skinSDF(H), SKIN[0], SKIN[1], SKIN[2]), cap: polygonize(capSDF(H, red ? 7 : 5), CAP[0], CAP[1], CAP[2]) };
+  };
+  // (and handed back here, for skin() and cap() to take when they are first asked)
+  const prime = (m) => {
+    if (!CACHE.has(m.red)) MADE.set('skin:' + m.red, m.skin);
+    if (!CAPS.has(m.red)) MADE.set('cap:' + m.red, m.cap);
+  };
+  PA.ClimberHead = { face, eyeball, hair, tail, anchor, plan, polygonize, meshes, prime };
 })(globalThis);
