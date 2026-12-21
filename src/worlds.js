@@ -114,6 +114,7 @@
     hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
     hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
     hillsBump: [0.3, 0.55],
+    hillsSlope: true, // (and drawn as a slope down across the cell below; the body's boxes as they were)
     hillsInk: true, // (no ink line along a bank of earth one layer high on walkable ground: a gentle slope, not stairs)
   };
   const FELLS_GEN = 'fells-33h';

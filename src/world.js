@@ -131,6 +131,32 @@
     }
 
     // segment cast against body-blocking boxes. returns t in [0,1] or 2 if none.
+    // The slopes a bank of earth one layer high is drawn as (terrain.js hillsSlope): seen only, the body stands on the
+    // boxes; body.js puts the feet on them. R: [axis 0 x / 2 z, which way down, the bank's plane, along from, to, the
+    // lower top] per slope; owner: what they go with (gone once it is not alive).
+    addRamps(R, owner) {
+      const G = this.ramps || (this.ramps = new Map());
+      for (let i = 0; i < R.length; i += 6) {
+        const ax = R[i], sg = R[i + 1], pl = R[i + 2], a0 = R[i + 3], a1 = R[i + 4], y = R[i + 5], d = pl + sg * 0.25;
+        const cx = Math.floor((ax === 0 ? d : (a0 + a1) / 2) / 0.5), cz = Math.floor((ax === 0 ? (a0 + a1) / 2 : d) / 0.5), key = cx * 65536 + cz;
+        const L = (G.get(key) || []).filter((e) => e.owner.alive !== false);
+        L.push({ ax, sg, pl, a0, a1, y, owner }); G.set(key, L);
+      }
+    }
+    // the height drawn at (x, z) over a top at y: y, or higher on a slope
+    rampAt(x, z, y) {
+      const L = this.ramps && this.ramps.get(Math.floor(x / 0.5) * 65536 + Math.floor(z / 0.5));
+      if (!L) return y;
+      let h = y;
+      for (const e of L) {
+        if (e.owner.alive === false || Math.abs(e.y - y) > 0.02) continue;
+        const a = e.ax === 0 ? z : x, d = ((e.ax === 0 ? x : z) - e.pl) * e.sg;
+        if (a < e.a0 - 1e-3 || a > e.a1 + 1e-3 || d < 0 || d > 0.5) continue;
+        h = Math.max(h, e.y + 0.25 * (1 - d / 0.5));
+      }
+      return h;
+    }
+
     raycast(ox, oy, oz, dx, dy, dz, info) {
       const out = this.query(Math.min(ox, ox + dx) - 0.01, Math.min(oy, oy + dy) - 0.01, Math.min(oz, oz + dz) - 0.01,
         Math.max(ox, ox + dx) + 0.01, Math.max(oy, oy + dy) + 0.01, Math.max(oz, oz + dz) + 0.01, this._rq || (this._rq = []));

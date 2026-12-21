@@ -309,7 +309,7 @@
       const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, cy = (t.y0 + t.y1) / 2;
       const c = {
         key: this.keyOf(t.tx, t.tz), tx: t.tx, tz: t.tz, tile: true, seed: PA.hashInt(this.seed, t.tx * 7349 + t.tz * 131),
-        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false, solid: false, spec: { boxes: t.boxes, extras: t.extras || [] },
+        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false, solid: false, spec: { boxes: t.boxes, extras: t.extras || [], ramps: t.ramps || null },
         boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: t.hints || [], lamp: null, ruins: t.ruins || [],
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
@@ -330,6 +330,8 @@
       let n = 0;
       // (as a worker sent them, numbers in a row: stream.js; or as objects, grown here)
       const P = t.boxes;
+      // (the slopes a soft bank of earth is drawn as, terrain.js hillsSlope: the feet are put on them, world.js rampAt)
+      if (t.ramps && W.addRamps) W.addRamps(t.ramps, c);
       if (P.a) for (let i = 0; i < P.n; i++) {
         const a = P.a, o = i * 6, sl = P.f[i] >> 1;
         const b = W.add(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], { kind: 'wall', wild: true, noLedge: !!(P.f[i] & 1), slab: sl ? Array.from(P.s.subarray(i * 3, i * 3 + sl)) : undefined });

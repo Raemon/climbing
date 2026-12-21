@@ -276,7 +276,10 @@
     // ground under (x, z), searched from y0 + up to y0 - down; null if none
     ground(w, x, y0, z, up, down) {
       const t = w.raycast(x, y0 + up, z, 0, -(up + down), 0);
-      return t <= 1 ? y0 + up - (up + down) * t : null;
+      if (t > 1) return null;
+      // (on a bank of earth drawn as a slope, the feet go on the slope drawn: world.js rampAt)
+      const y = y0 + up - (up + down) * t;
+      return w.rampAt ? w.rampAt(x, z, y) : y;
     }
 
     update(dt, c) {
