@@ -13,6 +13,8 @@ const url = (f) => 'file://' + path.join(ROOT, f);
   const settled = () => page.waitForFunction(() => window.PA.game.region.settled, null, { timeout: 180000 });
   ok(await page.evaluate(() => document.getElementById('worlds').textContent === 'The Fells'), 'the Fells are selected');
   await page.click('#next-player');
+  // (the climber on the title is made once the title has been drawn)
+  await page.waitForFunction(() => PA.game.selection, null, { timeout: 60000 });
   ok(await page.evaluate(() => PA.game.set.climber === 'rook' && PA.game.selection.portrait.models.id === 'rook'), 'live climber selection');
   await page.click('#next-world');
   ok(await page.evaluate(() => PA.game.asked && document.getElementById('world-label').textContent.includes('draft')), 'draft preview labelled');

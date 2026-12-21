@@ -9,10 +9,21 @@ function load(order) {
   for (const f of order.concat(['snap'])) require(path.join(__dirname, '..', 'src', f + '.js'));
   return globalThis.PA;
 }
+// what a terrain's laying out found, to be handed back to the page's (region.js known, terrain.js Terrain.KNOWN): the
+// waymarks, and the ways over the fissures worked out while it was laid out. Taken straight after it is made, before
+// anything else is asked of it. (test/t_known.js holds a terrain made with it to one made without.)
+function knownOf(T) {
+  const known = { marks: JSON.parse(JSON.stringify(T.marks)), crossings: T._xr ? JSON.parse(JSON.stringify([...T._xr])) : null };
+  if (T.benches) known.benches = T.benches;
+  return known;
+}
 // order: the generator's sources, as build.js lists them (up to the region)
 function bake(order, world, seed, reach) {
   const PA = load(order), TILE = PA.Terrain.TILE, W = PA.Worlds.get(world) || PA.Worlds.get(PA.Worlds.default), era = W.eras && PA.eraOf ? PA.eraOf(seed) : null;
   const T = W.make(seed, era || undefined), sp = T.start, S = T.summit;
+  // what the laying out found, for the page to be handed back (region.js known, terrain.js Terrain.KNOWN): the waymarks,
+  // and the ways over the fissures worked out while it was laid out, taken now, before anything else is asked of it
+  const known = knownOf(T);
   const dist = (tx, tz) => Math.hypot(Math.max(tx * TILE - sp.x, 0, sp.x - (tx + 1) * TILE), Math.max(tz * TILE - sp.z, 0, sp.z - (tz + 1) * TILE));
   const tiles = [], r = Math.ceil(reach / TILE) + 1, cx = Math.floor(sp.x / TILE), cz = Math.floor(sp.z / TILE);
   for (let tx = cx - r; tx <= cx + r; tx++) for (let tz = cz - r; tz <= cz + r; tz++) {
@@ -35,14 +46,14 @@ function bake(order, world, seed, reach) {
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) h[b * n + a] = T.height(x0 + a * G.step, z0 + b * G.step);
     rings.push({ key: 'far' + i + ',' + j, i, j, x0, z0, n, step: G.step, size: G.size, h });
   }
-  const snap = { kind: 'open', baked: true, seed, world: W.id, tiles, rings, plan: T.plan && W.plans ? T.plan() : null, tape: null, known: T.benches ? { benches: T.benches } : null, far16: PA.Region.far16(T), whole: true };
+  const snap = { kind: 'open', baked: true, seed, world: W.id, tiles, rings, plan: T.plan && W.plans ? T.plan() : null, tape: null, known, far16: PA.Region.far16(T), whole: true };
   // (as JSON it must come back as it went: no number that JSON has no word for)
   const bad = [];
   JSON.stringify(snap, function (k, v) { if (typeof v === 'number' && !Number.isFinite(v)) bad.push(k + '=' + v); if (v === undefined && Array.isArray(this)) bad.push(k + '=undefined in an array'); return ArrayBuffer.isView(v) ? 0 : v; });
   if (bad.length) throw new Error('the baked start has what JSON cannot keep: ' + bad.slice(0, 8).join(', '));
   return PA.Snap.encode(snap);
 }
-module.exports = { bake, load };
+module.exports = { bake, load, knownOf };
 if (require.main === module) {
   const order = eval(/const order = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(__dirname, '..', 'build.js'), 'utf8').replace('...zs', "'zones_cave','zones_high','zones_hill','zones_mid','zones_mine','zones_sea','zones_town'"))[1]);
   const t0 = Date.now(), out = bake(order.slice(0, order.indexOf('hands')), process.argv[2] || 'fells', +process.argv[3] || 1013, +process.argv[4] || 30);
