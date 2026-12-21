@@ -14,14 +14,16 @@ const T = G.make(world, +seed), tiles = new G.Tiles(T);
 // there is one), pulling up for at most PULL seconds first where none is in reach of the eye, then reaching anyway;
 // a hand move no sooner than PACE after the last; over the top at the lip. (test/drive.js climb waits on the pull for
 // the eye to come up 1.2 m under the hold, which the lift's cap can stop it doing: it hangs there till it is spent.)
-let why = '';
+let why = '', rests = [];
 const PULL = 0.6, PACE = +process.env.PACE || 0.9;
 function climb(W, mv, pl, hs, nx, nz) {
   const top = mv.y1, F = D.frame(mv);
-  let target = null, k = 0, t0 = 0, pulled = 0, last = -9, least = 1; why = '';
+  let lifted = false, target = null, k = 0, t0 = 0, pulled = 0, last = -9, least = 1; why = ''; rests = [];
   run(pl, 150, (t, w, b) => {
     w.mz = 0; w.mx = 0; w.grab = [false, false]; w.jump = false;
     if (b.mode === 'hang') least = Math.min(least, b.stamina);
+    // (where it got its strength back: as a share of the cliff's height, how it stood, the least it had before)
+    if (b.mode === 'hang' && b.drain > 0.01) { const r = Math.round((Math.min(...b.hands.filter((h) => h.state === 'grip').map((h) => h.hold.y), 1e9) - mv.y0) / (top - mv.y0) * 20) / 20; if (!rests.length || rests[rests.length - 1].r !== r) rests.push({ r, how: b.feet === 'ground' ? 'stood' : 'hands', before: Math.round(b.stamina * 100) / 100 }); }
     if (b.mode === 'dead' || b.mode === 'swim' || (b.mode === 'loco' && b.onGround && b.pos.y > top - 0.3)) return 'stop';
     if (b.mode !== 'hang') return;
     const g = b.hands.filter((h) => h.state === 'grip').map((h) => h.hold);
@@ -41,13 +43,18 @@ function climb(W, mv, pl, hs, nx, nz) {
       if (!pick && top > other + 0.05 && top < other + 0.86) pick = [lip[0], top, lip[1]];
       if (!pick) { w.mz = 1; w.yaw = F.yaw; w.pitch = 0.6; pulled += 1 / 120; if (pulled > 3) { const nx2 = hs.filter((q) => q[1] > other + 0.05).map((q) => [q[1] - other, Math.abs(F.t(q[0], q[2]) - bt)]).sort((a, b) => a[0] - b[0])[0]; why = 'no hold in reach: next ' + (nx2 ? nx2[0].toFixed(2) + ' up, ' + nx2[1].toFixed(2) + ' across' : 'none') + ', lip ' + (top - other).toFixed(2); return 'stop'; } return; }
       if (b.eye.y < pick[1] - 1.2 && pulled < PULL) { w.mz = 1; w.yaw = F.yaw; w.pitch = 0.6; pulled += 1 / 120; return; }
-      target = pick; t0 = t; pulled = 0;
+      target = pick; t0 = t; pulled = 0; lifted = false;
     }
     aimAt(b, w, target[0], target[1] + 0.02, target[2]);
     // (pulling up only while the eye is far under the hold)
-    w.mz = b.eye.y < target[1] - 1.1 ? 1 : 0;
-    const h = b.hands[k], dt = t - t0;
+    const low = b.eye.y < target[1] - 1.1;
+    w.mz = low ? 1 : 0;
+    const h = b.hands[k];
     if (h.state === 'grip' && Math.abs(h.hold.y - target[1]) < 0.03) { target = null; last = t; return; }
+    // (a body lifts only with both hands on: pull up first, a second at most, then let the hand go)
+    if (h.state === 'grip' && low && (b.lift || 0) < 0.55 && t - t0 < 1) return;
+    if (h.state === 'grip' && !lifted) { lifted = true; t0 = t; }
+    const dt = t - t0;
     if (h.state === 'grip' && dt < 0.05) w.grab[k] = true;
     else if (h.state === 'free' && !h.armed && dt > 0.1 && (Math.floor(dt / 0.25) % 2 === 0)) w.grab[k] = true;
     if (dt > 1.6) { hs = hs.filter((q) => q !== target); target = null; }
@@ -99,5 +106,5 @@ list.forEach((c, ci) => {
   }
   const hi = Math.max(pl.pos.y, ...pl.hands.filter((h) => h.state === 'grip').map((h) => h.hold.y)) - c.foot.y;
   const ok = pl.onGround && pl.mode === 'loco' && pl.pos.y > c.top - 0.3;
-  console.log('  #' + ci + ' foot ' + c.foot.y.toFixed(1) + ' high ' + (c.top - c.foot.y).toFixed(1) + ' holds ' + holds.length + ' lowest ' + (low.length ? (low[low.length - 1][1] - c.foot.y).toFixed(2) : 'none<2.3') + ': ' + (ok ? 'UP' : pl.mode + ' at ' + hi.toFixed(2)) + ' least ' + least.toFixed(2) + ' end ' + pl.stamina.toFixed(2) + ' in ' + pl.time.toFixed(0) + ' s  ' + c.stretch + (ok ? '' : '  ' + why));
+  console.log('  #' + ci + ' foot ' + c.foot.y.toFixed(1) + ' high ' + (c.top - c.foot.y).toFixed(1) + ' holds ' + holds.length + ' lowest ' + (low.length ? (low[low.length - 1][1] - c.foot.y).toFixed(2) : 'none<2.3') + ': ' + (ok ? 'UP' : pl.mode + ' at ' + hi.toFixed(2)) + ' least ' + least.toFixed(2) + ' end ' + pl.stamina.toFixed(2) + ' in ' + pl.time.toFixed(0) + ' s  rests ' + (rests.filter((q) => q.r > 0.05 && q.r < 0.98).map((q) => q.r + q.how[0]).join(',') || '-') + '  ' + c.stretch + (ok ? '' : '  ' + why));
 });

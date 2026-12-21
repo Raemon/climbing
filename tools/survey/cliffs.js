@@ -121,7 +121,13 @@ function cliffList(world, seed) {
   for (let i = 0; i < pathEdges.length; i++) {
     if (E.kind[pathEdges[i]] !== CL) continue;
     let j = i;
-    while (j + 1 < pathEdges.length && E.kind[pathEdges[j + 1]] === CL) j++;
+    // (a climb broken by a stance, a few seconds on the feet within a couple of metres, is one cliff)
+    for (;;) {
+      while (j + 1 < pathEdges.length && E.kind[pathEdges[j + 1]] === CL) j++;
+      let q = j + 1, secs = 0;
+      while (q < pathEdges.length && E.kind[pathEdges[q]] !== CL && secs < 4) secs += E.cost[pathEdges[q++]];
+      if (q < pathEdges.length && E.kind[pathEdges[q]] === CL && secs < 4 && Math.hypot(X[E.from[pathEdges[q]]] - X[E.to[pathEdges[j]]], Z[E.from[pathEdges[q]]] - Z[E.to[pathEdges[j]]]) < 2.5) j = q; else break;
+    }
     const a = E.from[pathEdges[i]], b = E.to[pathEdges[j]], height = Y[b] - Y[a];
     if (height >= 3.2) {
       // (the face: the first hold of the line, and the ledge's outward normal)

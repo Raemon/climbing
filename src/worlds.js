@@ -43,6 +43,9 @@
     // as close as on the Fells as they were, so the feet find edges under the hands, their depth what makes a stretch
     // hard; and knobs and pockets scattered between the cracks)
     cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffDense: [0.5, 215, 0.7, 215], cliffScatter: true, cliffSure: 1, cliffSureTop: 0.55, cliffCrackVary: 0.35,
+    // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
+    // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
+    cliffForms: { low: 5.2, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
     // (the owner, 20 Dec 23:15: the cliffs "just seem unscalable". The cliff into the Causeway was blank on its face that
     // looks down the hill: colBlankUp, meant for the clefts between the columns, took it too. It is a cliff to climb)
     cliffColRiser: true,

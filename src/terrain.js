@@ -181,6 +181,8 @@
     face(x, y, z, r, base, nx, nz, ln, rg, jt, fl) {
       const rr = clamp(r, 0, 1);
       let d = this.lean(x, z) * ln * Math.pow(rr, 1.6) + 0.22 * rg * this.M.n2(x / 2.7 + 3, z / 2.7 - 1);
+      // (T.cliffForm: blocks standing proud and scoops cut in, at a crag's rests: W.cliffForms)
+      if (this.T.W && this.T.W.cliffForms) { const f = this.T.cliffForm(x, y, z, nx, nz); if (f) return d + f; }
       // blocks and columns run the full height of the face, so neither leaves anything to stand on
       if (jt > 0.01 || fl > 0.01) {
         const sc = x * -nz + z * nx;

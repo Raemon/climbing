@@ -1039,6 +1039,38 @@
       this.crackAt(this._cs, y - d);
       return this._cd < G.wide / 2 && PA.hash01(PA.hashInt(this.seed, 9173 + this._ck * 131), k) >= G.gap;
     }
+    // W.cliffForms: what a climber sees from the foot of a crag: at each rest's height (W.cliffRests: about half way, or a
+    // third and two thirds, never under R.low over the foot), every so far along the face (F.every, give or take), a
+    // block standing proud of the face by F.proud with its top at that height to stand on, or a scoop cut into the face
+    // with its floor there and room over it to stand; of mixed widths (F.wide) and heights, their edges ragged, some
+    // places with none. The displacement out of the face at (x, y, z) (0: none).
+    cliffForm(x, y, z, nx, nz) {
+      const F = this.W.cliffForms;
+      if (!F) return 0;
+      const base = this.cragFoot(x, z);
+      if (!this._cr) return 0;
+      const R = this.W.cliffRests, H = this._crH, fr = H < R.split ? R.short : R.tall, M = this.M;
+      const LO = F.low || R.low;
+      if (H < LO + F.room) return 0;
+      const sc = x * -nz + z * nx, wob = M.n2(x / 1.7 + 7.3, z / 1.7 - 2.9 + y / 1.3);
+      for (let q = 0; q < fr.length; q++) {
+        const hq = PA.hashInt(this.seed, 6131 + Math.round(base * 4) * 7 + q);
+        const ys0 = base + clamp(H * fr[q], LO, H - F.room);
+        if (y < ys0 - 3 || y > ys0 + F.room + 0.8) continue;
+        const u = sc / F.every + PA.hash01(hq, 1), i = Math.floor(u), p = (u - i) * F.every, hi = PA.hashInt(hq, i);
+        const h = (k) => PA.hash01(hi, k), wob2 = 0.5 * wob + 0.3 * M.n2(sc / 0.9 - 4.4, y / 0.9 + 8.1);
+        if (h(1) < F.none) continue;
+        const w = F.wide[0] + (F.wide[1] - F.wide[0]) * h(2), c = F.every * (0.2 + 0.6 * h(3));
+        if (Math.abs(p - c) > w / 2 + wob2) continue;
+        const ys = Math.max(base + LO, ys0 + (h(4) - 0.5) * 0.6), P = F.proud[0] + (F.proud[1] - F.proud[0]) * h(5);
+        if (h(6) < F.blocks) {
+          // (a block: from its foot, a metre or two under its top, up to its top)
+          const tall = 1 + 1.25 * h(7);
+          if (y <= ys && y > ys - tall + wob2) return P;
+        } else if (y >= ys && y < ys + F.room + 0.25 * h(7) + 0.5 * wob2) return -P;
+      }
+      return 0;
+    }
     cragCrack(x, y, z, sc) {
       const G = this.W.crag, M = this.M, base = this.cragFoot(x, z);
       // (rock that is no riser has no bedding to rest on: its knobs are left as they lie, all over)
@@ -1279,7 +1311,7 @@
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
     // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
     // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, cliffRests: null, cliffSure: 0, cliffDense: null, cliffScatter: false, cliffColRiser: false, cliffSureTop: 0, cliffCrackVary: 0, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, cliffRests: null, cliffSure: 0, cliffDense: null, cliffScatter: false, cliffColRiser: false, cliffSureTop: 0, cliffCrackVary: 0, cliffForms: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
