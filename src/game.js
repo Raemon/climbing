@@ -384,6 +384,7 @@
     }
 
     begin() {
+      if (PA.Marks) PA.Marks.note('climb');
       this.snd.start(); this.snd.suspend(false);
       this.wantPlay = true;
       if (this.free) { this.play(); return; }
@@ -445,8 +446,9 @@
       if (!el) return;
       this.posterEl = null;
       if (now) { el.remove(); return; }
-      // (when the live title took over, for tools/loadtitle.js)
+      // (when the live title took over: loadmarks.js, tools/loadtitle.js)
       if (root.performance && root.performance.mark) root.performance.mark('onsight:live');
+      if (PA.Marks) PA.Marks.note('live');
       el.classList.add('gone');
       root.setTimeout(() => el.remove(), 1000);
     }
@@ -791,6 +793,7 @@
       const P = (this.perf = this.perf || { t: {}, log: [] }), f0 = root.performance.now();
       for (const k in P.t) P.t[k] = 0;
       this.advance(dt);
+      if (PA.Marks) PA.Marks.note(this.state === 'play' ? 'play' : 'frame');
       if (this.selWanted && !this.selection && !this.selAsked) this.portrait();
       const took = root.performance.now() - f0;
       // (and a long wait between frames that the page's own work does not account for: the browser's, or the GPU's)
@@ -1265,6 +1268,7 @@
     try {
       const g = new Game(snap);
       PA.game = g;
+      if (PA.Marks) PA.Marks.note('game');
       // hooks for automated checks
       PA.debug = {
         begin() { g.manual = true; g.free = true; g.wantPlay = true; g.play(); },
