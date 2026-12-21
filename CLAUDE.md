@@ -129,4 +129,18 @@ The worlds page (`worlds.html`, beside the game) lists every world with its make
 - On every push the lead measures all three seeds again and drives every crossing, and sends the owner the numbers and the failures word for word within minutes. A mend in one place has twice taken the wall-runs off another seed's way.
 - The lead does not edit a file a worker is editing (two hand merges in ten minutes came of it).
 - Finished pieces go to main as they are done (the owner's instruction): `npm test` on a frozen worktree of the commit (about ten minutes, while work goes on), then a fast-forward of main to that commit; the workflow on main publishes the site in about fifteen minutes.
+- Lessons of the night of 20-21 Dec (loading, cliffs, Reforged, hills, Causeway; 7 workers, about 20 pieces merged):
+  - A message that must change what a worker is doing goes with priority "now"; "next" waits for the turn to end.
+  - Every plan gets a fresh reviewer before building; every review found a fault that would have cost an hour
+    (a proxy target, a wrong cause, a measure that could not see the fault).
+  - Merge pieces that do not touch the same files in one test run; re-test only when main has moved since the
+    worker's own run; a commit that changes only tools/ or ASKS.md can go straight in.
+  - When a clean merge changes the Fells' ground or holds, git keeps main's FELLS_GEN: bump it by hand.
+  - Gate a push of the Fells on the board of five seeds run on the merged commit itself, not on each piece alone:
+    twice a combination made something new (a deadly first cliff on 1013; a vault top-out on seed 3).
+  - Never run CPU-heavy subagents on the lead's machine while it runs npm test: the timed tests (t_mat, t_mech)
+    fail under load.
+  - Measure as the owner meets it: a climber driven at a person's pace with the game's own reach (climber.js), a
+    fresh reader of real photographs, a first visit served over http with the bake; a number the survey computes
+    by itself (the hold graph's reach was 1.3 m against the game's 0.82) can be wrong for a whole night.
 - Every half hour or so a fresh agent is shown the lead's timed log and asked only where time is being lost; and once a round another, shown the goals and the results, is asked whether the whole thing makes sense. Both have been right about things the lead could not see.
