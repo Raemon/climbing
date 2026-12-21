@@ -735,8 +735,9 @@
       }
       let drew = false;
       Vw.age += dt;
-      // (not while the rock's programs are still being built alongside the page: render.js warm)
-      if (!Vw.ready && Vw.age >= Vw.next && !R.compiling) {
+      // (not in the first frame, which shows the climber alone, and not while the rock's programs are still being built
+      // alongside the page: render.js warm)
+      if (!Vw.ready && Vw.age >= Vw.next && R.shown && !R.compiling) {
         const reg = Vw.region,
           sp = reg.spawn;
         const ready = reg.settled && !R.farJob && !reg.pending(sp.x, sp.z, 38) && (!R.busy || Vw.age > 7);
