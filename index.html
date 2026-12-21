@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
-<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-83043493dd.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
+<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-3c86800af2.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
 <link rel="preload" as="image" href="poster-2b2c573935.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16809,7 +16809,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (sc, y), if a point of the kind wanted falls in it: { off: how far along from the cell's middle, g: a hash for its
     // make }; else null)
     patchHold(sc, y, want) {
-      const S = this.T.W.cliffPatch.scatter, i0 = Math.floor(sc / S.cx), j0 = Math.floor(y / S.cy);
+      const P = this.T.W.cliffPatch, S = P.shore && P.shore.scatter && this.T._tierBelow === 0 ? Object.assign({}, P.scatter, P.shore.scatter) : P.scatter, i0 = Math.floor(sc / S.cx), j0 = Math.floor(y / S.cy);
       for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
         const h = PA.hashInt(PA.hashInt(i * 92821 + 3, j * 68917 + 5), this.seed ^ 0x51ed27a3), r = (k) => PA.hash01(h, k);
         const crack = r(0) < S.crack, n = crack ? 4 : 1 + Math.floor(r(1) * S.n), ang = (r(2) - 0.5) * 2.2;
@@ -19714,9 +19714,24 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const P = !this._cliffOff && this.W.cliffPatch;
       if (P && !(this._torLine && this._cn)) {
         const sz = lerp(P.scale[0], P.scale[1], t), v = 0.7 * M.n2(sc / sz + 13.7, y / (sz * P.tall) - 4.1) + 0.3 * M.n2(sc / (sz * 0.45) - 2.3, y / (sz * 0.45 * P.tall) + 6.6);
-        if (!(P.foot && y - base < P.foot) && v < 1 - 2 * lerp(P.cover[0], P.cover[1], P.coverPow ? Math.pow(t, P.coverPow) : t)) return null;
+        // (P.shore.lines: on the shore's cliffs, instead of patches, a few lines up the face (cracks and flakes) P.every apart,
+        // each slanting and wandering, P.wide across, with bare rock between them but for the odd knob)
+        const SL = P.shore && this._tierBelow === 0 && P.shore.lines;
+        if (SL) {
+          let on = false;
+          for (let i = Math.round(sc / SL.every) - 1, i1 = i + 2; i <= i1 && !on; i++) {
+            const hi = PA.hashInt(this.seed, 7193 + i * 31), c = (i + (PA.hash01(hi, 1) - 0.5) * 0.4) * SL.every + (PA.hash01(hi, 2) - 0.5) * 2 * SL.slant * (y - base) + SL.wander * M.n2(i * 7.1 + 0.3, y / 2.5);
+            if (Math.abs(sc - c) < SL.wide / 2) on = true;
+          }
+          if (!on && PA.hash01(PA.hashInt(this.seed, 7211), Math.floor(sc * 2) * 977 + Math.floor(y * 2)) > SL.odd) return null;
+        } else if (!(P.foot && y - base < P.foot) && v < 1 - 2 * lerp(P.cover[0], P.cover[1], P.coverPow ? Math.pow(t, P.coverPow) : t)) return null;
+        // (P.lip [over, from, to]: on a cliff taller than `over`, no hold from `to` to `from` metres under its lip, where a
+        // hold makes a vault over the top the quick way, and a missed vault the long fall)
+        if (P.lip && this._crH > P.lip[0] && y > base + this._crH - P.lip[2] && y < base + this._crH - P.lip[1]) return null;
+        // (P.shore: the shore's cliffs, the first a body climbs, their own grade)
+        const shore = P.shore && this._tierBelow === 0, tp = shore && P.shore.tips ? P.shore.tips : lerp(G.tips[0], G.tips[1], t), hf = shore && P.shore.half ? P.shore.half : lerp(G.half[0], G.half[1], t);
         const o = this._cg || (this._cg = [0, 0]), g = M.n2(sc / (sz * 1.3) + 40.1, y / (sz * 1.3) - 17.3) * P.vary;
-        o[0] = clamp(lerp(G.tips[0], G.tips[1], t) + g, 0, 1); o[1] = Math.min(lerp(G.half[0], G.half[1], t) + (g < 0 ? -g * 0.5 : 0), 1 - o[0]);
+        o[0] = clamp(tp + g, 0, 1); o[1] = Math.min(hf + (g < 0 ? -g * 0.5 : 0), 1 - o[0]);
         this._patch = true;
         return o;
       }
@@ -20851,7 +20866,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (the owner, 21 Dec 01:40: "an interesting patchwork of challenging handholds", not a ladder; no throw needed on the
     // shore's cliffs, rarely on those above, commonly only at the top: the holds in patches, large and close at the foot
     // of the mountain, smaller and further apart at its top, each patch thin or kind; inset/nub: the lattice in a patch)
-    cliffPatch: { scale: [2.6, 3.2], tall: 2.5, cover: [0.8, 0.6], coverPow: 0.5, foot: 2.5, vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 } },
+    cliffPatch: { scale: [2.6, 3.2], tall: 2.5, cover: [0.8, 0.6], coverPow: 0.5, foot: 2.5, vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 },
+      // (the lead, 21 Dec 05:00: the shore the gentlest cliff of the mountain, the first a new player meets: holds closer, kinder, more of
+      // them on slanting cracks and fewer in slots)
+      shore: { tips: 0.1, half: 0.45, scatter: { cx: 0.6, cy: 0.32, crack: 0.45, step: 0.45, slots: 0.04 }, lines: { every: 3.5, wide: 1.4, slant: 0.3, wander: 0.5, odd: 0.03 } } },
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
     // (the cliffs out of the Causeway take patches too: the Causeway's own blank rule keeps the strip over its clefts bare)
@@ -20920,7 +20938,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     hillsSlope: true, // (and drawn as a slope down across the cell below; the body's boxes as they were)
     hillsInk: true, // (no ink line along a bank of earth one layer high on walkable ground: a gentle slope, not stairs)
   };
-  const FELLS_GEN = 'fells-33h';
+  const FELLS_GEN = 'fells-35';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
@@ -28794,7 +28812,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-83043493dd.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-3c86800af2.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
