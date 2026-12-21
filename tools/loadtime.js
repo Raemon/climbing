@@ -1,64 +1,112 @@
-// loadtime.js — how long the page takes to open, as a player's browser would open it, timed inside the page.
-// usage: node tools/loadtime.js [folder holding index.html] [reloads] [--play]
-//   (--play: on the last load, waits for the title's view of the land, then presses Climb and times the first game frames)
-//   (build first: `NOBAKE=1 node build.js` for a first visit with nothing baked, `node build.js` for one with the bake)
-// Prints, for the first visit and each reload, in ms from the start of navigation: DOMContentLoaded, when the game is
-// made (PA.game set), when its first title frame is on the screen, and how long the first frames each took.
-// Headless Chromium draws with SwiftShader, on the CPU: a shader is compiled to machine code at its first draw, so a
-// program's first frame costs far more here than on a GPU, and every frame is slow. Script time (to "game") is what
-// every machine pays; the frames after it are mostly SwiftShader's.
+// tools/loadtime.js — how long a first visit takes to show the title, in headless Chromium with SwiftShader, over a
+// localhost http server, in a fresh profile. node tools/loadtime.js [dir=.] [--profile out.cpuprofile] [--runs n]
+// Prints, in ms from navigation: first paint, first contentful paint, the title's text painted, the game made
+// (PA.game), its first frame drawn and the first frame with the climbers' rock in it; the bytes fetched before the
+// first frame; and, with --profile, the main thread's script time before it (from a CPU profile).
+// Also the shader programs built and first drawn before the first frame (SwiftShader compiles a program at its first
+// draw: that is where its cost shows), and with --play: the title left until its view of the land is made (or 60 s),
+// then Climb pressed, and the time to the first game frame shown (a frame is shown about when the next one starts).
 'use strict';
-const path = require('path'), fs = require('fs'), http = require('http');
+const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { chromium } = require('playwright');
-// (served over http as the site is: a page opened from file:// cannot fetch its baked start)
-const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.bin': 'application/octet-stream', '.json': 'application/json', '.png': 'image/png' };
-function serve(dir) {
-  const srv = http.createServer((q, r) => {
-    const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
-    if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
-    r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
-    fs.createReadStream(f).pipe(r);
-  });
-  return new Promise((res) => srv.listen(0, '127.0.0.1', () => res(srv)));
-}
+const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--'))) || '.');
+const runs = +opt('--runs', 1), prof = opt('--profile', null), GZ = !args.includes('--nogzip');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.bin': 'application/octet-stream', '.mp3': 'audio/mpeg', '.json': 'application/json', '.png': 'image/png' };
+// (served as a real host would: gzipped where the client takes it, so the bytes counted are those on the wire)
+const server = http.createServer((q, r) => {
+  const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]).replace(/\/$/, '/index.html'));
+  if (!f.startsWith(dir) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); return r.end(); }
+  let b = fs.readFileSync(f); const ext = path.extname(f), h = { 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' };
+  if (GZ && /gzip/.test(q.headers['accept-encoding'] || '') && /\.(html|js|json)$/.test(f)) { b = zlib.gzipSync(b, { level: 6 }); h['Content-Encoding'] = 'gzip'; }
+  h['Content-Length'] = b.length; r.writeHead(200, h); r.end(b);
+});
+// (marks taken inside the page: the game's first frame, and the first with the outcrop's climbers drawn)
+const INIT = `(() => {
+  const m = (window.__lt = {}); const now = () => performance.now();
+  const hook = (g) => {
+    m.game = now();
+    const R = g.R, f = R.frame.bind(R);
+    R.frame = (s) => { const r = f(s); if (m.frame == null) { m.frame = now(); requestAnimationFrame(() => (m.framePaint = now())); }
+      if (m.rock == null && g.selection) m.rock = now(); return r; };
+  };
+  // (the game caught as it is made: PA.game is set on the page's PA)
+  let pa; Object.defineProperty(window, 'PA', { configurable: true, get: () => pa, set: (v) => { pa = v; let g;
+    Object.defineProperty(v, 'game', { configurable: true, get: () => g, set: (x) => { g = x; if (x && m.game == null) hook(x); } }); } });
+  // (every program built, and its first draw: time, fragment source size, a name)
+  const P = WebGL2RenderingContext.prototype, src = new WeakMap(); let cur = null; m.progs = [];
+  const ss = P.shaderSource; P.shaderSource = function (s, t) { src.set(s, t); return ss.call(this, s, t); };
+  const as = P.attachShader; P.attachShader = function (p, s) { (p.__s || (p.__s = [])).push(src.get(s) || ''); if (p.__s.length === 2) { const f = p.__s[1], v = p.__s[0]; p.__i = m.progs.length; m.progs.push({ made: now(), fs: f.length, name: (f.match(/#define SHADER_NAME (\S+)/) || [])[1] || (/PA_STONE/.test(v) ? 'stone' + (/PA_LAND/.test(v) ? '-far' : '') : /vRockP/.test(f) ? 'portrait-rock' : /PHYSICAL/.test(f) ? 'physical' : /STANDARD/.test(f) ? 'standard' : 'other') }); } return as.call(this, p, s); };
+  const up = P.useProgram; P.useProgram = function (p) { cur = p; return up.call(this, p); };
+  for (const fn of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = P[fn]; P[fn] = function (...a) { if (cur && cur.__i !== undefined && m.progs[cur.__i].drawn == null) m.progs[cur.__i].drawn = now(); return o.apply(this, a); }; }
+  m.frames = []; const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = (cb) => raf((t) => { m.frames.push(now()); cb(t); });
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) m[e.name] = e.startTime; }).observe({ type: 'paint', buffered: true });
+})();`;
 (async () => {
-  const args = process.argv.slice(2).filter((a) => a !== '--play'), PLAY = process.argv.includes('--play');
-  const dir = path.resolve(args[0] || path.join(__dirname, '..')), reloads = +(args[1] || 0);
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
-  await ctx.addInitScript(() => {
-    const M = (window.__t = { frames: [] });
-    let pa;
-    Object.defineProperty(window, 'PA', { configurable: true, get() { return pa; }, set(v) { pa = v; let g; Object.defineProperty(v, 'game', { configurable: true, get() { return g; }, set(x) { g = x; M.game = performance.now() | 0; } }); } });
-    const raf = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (cb) => raf((ts) => { const t = performance.now(); try { cb(ts); } finally { if (M.frames.length < 400) M.frames.push([t | 0, (performance.now() - t) | 0]); } });
-    document.addEventListener('DOMContentLoaded', () => { M.dcl = performance.now() | 0; });
-  });
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => console.log('[pageerror]', e.message));
-  const srv = await serve(dir), base = 'http://127.0.0.1:' + srv.address().port + '/';
-  await page.route('**/*', (r) => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
-  const url = base + 'index.html';
-  for (let k = 0; k <= reloads; k++) {
-    if (k === 0) await page.goto(url); else await page.reload();
-    await page.waitForFunction(() => window.__t.frames.length >= 6, null, { timeout: 300000, polling: 250 });
-    const M = await page.evaluate(() => Object.assign({ region: !!(PA.game.region && PA.game.region.eager) }, window.__t));
-    const f = M.frames.filter(([t]) => t >= M.game - 5);
-    // (a frame is on the screen about when the next one starts: the browser asks for no new frame while one is unshown)
-    console.log((k ? 'reload' : 'first ') + '  DOMContentLoaded ' + M.dcl + '  game ' + M.game + '  first title frame shown ' + (f[1] ? f[1][0] : '?') + '  frames ' + f.slice(0, 6).map((x) => x[1]).join(',') + (M.region ? '  (opened on a kept or baked island)' : '  (island grown afresh)'));
-    if (PLAY && k === reloads) {
-      // the title until its view of the land is made (or 60 s), the longest gap between frames meanwhile, then Climb
+  await new Promise((ok) => server.listen(0, ok));
+  const url = 'http://127.0.0.1:' + server.address().port + '/index.html';
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
+  for (let k = 0; k < runs; k++) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    // (nothing from other hosts: the fonts would come over the network the test does not have)
+    await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
+    const bytes = []; const cdp = await ctx.newCDPSession(page);
+    await cdp.send('Network.enable');
+    const reqs = {}; cdp.on('Network.responseReceived', (e) => (reqs[e.requestId] = e.response.url));
+    cdp.on('Network.loadingFinished', (e) => bytes.push({ url: reqs[e.requestId], n: e.encodedDataLength, t: e.timestamp }));
+    if (prof) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
+    await page.addInitScript(INIT);
+    const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+    const nav0 = await cdp.send('Runtime.evaluate', { expression: '0' }).then(() => Date.now());
+    await page.goto(url, { waitUntil: 'commit' });
+    const m = await page.waitForFunction(() => window.__lt && window.__lt.framePaint != null && window.__lt, null, { timeout: 120000, polling: 50 }).then((h) => h.jsonValue());
+    // (the title's text, painted: the first contentful paint is it, as the title is the page's first text)
+    let rockT = null;
+    try { rockT = await page.waitForFunction(() => window.__lt.rock, null, { timeout: +opt('--rockwait', 0) || 1, polling: 50 }).then((h) => h.jsonValue()); } catch (e) { /* no outcrop mark */ }
+    // (and the page's own marks, performance.mark, where a build was made with them)
+    const marks = await page.evaluate(() => performance.getEntriesByType('mark').map((e) => e.name + ' ' + Math.round(e.startTime)));
+    if (marks.length) console.log('  marks: ' + marks.join(', '));
+    const nav = await page.evaluate(() => { const n = performance.getEntriesByType('navigation')[0]; return { dcl: n.domContentLoadedEventEnd, load: n.loadEventEnd, resp: n.responseEnd, origin: performance.timeOrigin }; });
+    const fr = m.frame;
+    const before = bytes.filter((b) => b.t * 1000 - 0 > 0);
+    const r = (x) => (x == null ? '-' : Math.round(x));
+    console.log(`run ${k + 1}: html done ${r(nav.resp)}  FP ${r(m['first-paint'])}  FCP ${r(m['first-contentful-paint'])}  DCL ${r(nav.dcl)}  PA.game ${r(m.game)}  first frame ${r(fr)} (painted ${r(m.framePaint)})  rock ${r(rockT)}  ms`);
+    const pg = await page.evaluate(() => window.__lt.progs), upto = m.framePaint;
+    const made = pg.filter((x) => x.made <= upto), drawn = pg.filter((x) => x.drawn != null && x.drawn <= upto);
+    const kb = (l) => (l.reduce((a, x) => a + x.fs, 0) / 1024).toFixed(0);
+    console.log(`  programs before the first frame shown: ${made.length} built (${kb(made)} KiB of fragment source), ${drawn.length} drawn (${kb(drawn)} KiB): ` + drawn.map((x) => x.name + ' ' + (x.fs / 1024).toFixed(0)).join(', '));
+    if (args.includes('--play')) {
       await page.waitForFunction(() => { const v = PA.game.selection && PA.game.selection.view; return !v || v.ready || performance.now() > 60000; }, null, { timeout: 120000, polling: 250 });
-      const T = await page.evaluate(() => { const fr = window.__t.frames, gaps = fr.slice(1).map((x, i) => x[0] - fr[i][0]); return { at: performance.now() | 0, longest: Math.max(...gaps), n: fr.length }; });
-      const n0 = await page.evaluate(() => { PA.game.free = true; window.__t.play = performance.now() | 0; window.__t.n0 = window.__t.frames.length; document.getElementById('b-start').click(); return window.__t.n0; });
-      await page.waitForFunction((n) => window.__t.frames.length >= n + 4, n0, { timeout: 120000, polling: 100 });
-      const P = await page.evaluate(() => ({ play: window.__t.play, fr: window.__t.frames.slice(window.__t.n0, window.__t.n0 + 4), state: PA.game.state }));
-      console.log('title  view of the land made by ' + T.at + ' (' + T.n + ' frames; longest gap between frames ' + T.longest + ' ms)');
-      console.log('play   Climb at ' + P.play + '; first game frame shown ' + (P.fr[1] ? P.fr[1][0] - P.play : '?') + ' ms after; frames ' + P.fr.map((x) => x[1]).join(',') + ' (' + P.state + ')');
+      const P0 = await page.evaluate(() => { PA.game.free = true; const t = performance.now(), n = window.__lt.frames.length, k = window.__lt.progs.length; document.getElementById('b-start').click(); return { t, n, k }; });
+      await page.waitForFunction((n) => window.__lt.frames.length >= n + 3, P0.n, { timeout: 120000, polling: 50 });
+      const Q = await page.evaluate(() => ({ fr: window.__lt.frames, progs: window.__lt.progs, state: PA.game.state }));
+      const fr = Q.fr.slice(P0.n), newP = Q.progs.slice(P0.k);
+      console.log(`  play: Climb at ${r(P0.t)}; first game frame shown ${r(fr[1] - P0.t)} ms after (${Q.state}); ${newP.length} programs built at Climb (${kb(newP)} KiB)`);
     }
-    // (the island the page opened on is kept for the next visit once its start stands: give it the time)
-    if (k < reloads) await page.waitForTimeout(12000);
+    const byUrl = {}; for (const b of before) byUrl[b.url] = (byUrl[b.url] || 0) + b.n;
+    console.log('  fetched: ' + Object.entries(byUrl).map(([u, n]) => u.replace(/^.*\//, '') + ' ' + (n / 1024).toFixed(0) + ' KiB').join(', '));
+    if (prof) {
+      const { profile } = await cdp.send('Profiler.stop');
+      fs.writeFileSync(prof, JSON.stringify(profile));
+      // script time until the first frame: samples not idle/program/gc, before the frame
+      const ids = {}; for (const n of profile.nodes) ids[n.id] = n;
+      const t0 = profile.startTime; let t = t0, busy = 0, self = {};
+      const cut = (nav.origin + fr) * 1000; // µs since epoch? profile times are monotonic µs; use offsets instead
+      const startAt = profile.startTime, frameUs = fr * 1000; // profile starts just before navigation
+      for (let i = 0; i < profile.samples.length; i++) {
+        t += profile.timeDeltas[i]; if (t - startAt > frameUs + 50000) break;
+        const n = ids[profile.samples[i]], nm = n.callFrame.functionName;
+        if (nm === '(idle)' || nm === '(program)') continue;
+        const dt = profile.timeDeltas[i + 1] || 0; busy += dt;
+        const key = (nm || '(anon)') + ' ' + n.callFrame.url.replace(/^.*\//, '') + ':' + n.callFrame.lineNumber;
+        self[key] = (self[key] || 0) + dt;
+      }
+      console.log('  script before the first frame (approx.): ' + (busy / 1000).toFixed(0) + ' ms; top self:');
+      for (const [k2, v] of Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, 25)) console.log('    ' + (v / 1000).toFixed(1).padStart(8) + ' ms  ' + k2);
+    }
+    if (errs.length) console.log('  page errors: ' + errs.slice(0, 3).join(' | '));
+    await ctx.close();
   }
-  await browser.close();
-  srv.close();
-})();
+  await browser.close(); server.close();
+})().catch((e) => { console.error(e); process.exit(1); });

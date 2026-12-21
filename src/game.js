@@ -93,7 +93,8 @@
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style, climber: 'classic' });
-      this.selection = new PA.Selection(this.R);
+      // (the climber on the title and the ledge they stand on are made once the title has been drawn: portrait())
+      this.selection = null; this.selWanted = true;
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
@@ -121,7 +122,9 @@
       // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
       try {
         const gl = this.R.r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
-        this.gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 120) : 'gpu unknown';
+        // (asked for when first said: asking waits on the GPU, here for the programs it has just been given to build)
+        let gpu = null;
+        Object.defineProperty(this, 'gpu', { configurable: true, get: () => { if (gpu === null) { try { gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 120) : 'gpu unknown'; } catch (e) { gpu = 'gpu unknown'; } } return gpu; } });
         this.canvas.addEventListener('webglcontextlost', () => { PA.Stall.crumb('WEBGL CONTEXT LOST'); this.perf && this.perf.log.push('onsight: the WebGL context was lost'); if (root.console) root.console.error('onsight: the WebGL context was lost'); });
       } catch (e) { this.gpu = 'gpu unknown'; }
       PA.Stall.start();
@@ -131,6 +134,19 @@
         if (a.length) { this.stallNote = this.clock + 25; }
       });
       root.requestAnimationFrame(this.frame);
+    }
+
+    // The climber shown on the title, on their ledge (selection.js): made after the title's first frame, when the page
+    // has a moment, so the title is not held for it; till then the title shows the land alone.
+    portrait() {
+      this.selAsked = true;
+      const make = () => {
+        if (!this.selWanted || this.selection) return;
+        this.selection = new PA.Selection(this.R);
+        this.selection.choose(this.set.climber);
+        if (this.region) this.selection.world(this.run, this.region, !this.resume && !(this.asked && this.asked.at !== null));
+      };
+      if (root.requestIdleCallback) root.requestIdleCallback(make, { timeout: 300 }); else root.setTimeout(make, 50);
     }
 
     save() { writeSave({ set: this.set, meta: this.meta }); }
@@ -301,7 +317,7 @@
       $('cue').innerHTML = MS('l');
       const choose = id => {
         S.climber = PA.CLIMBERS.includes(id) ? id : PA.CLIMBERS[0];
-        this.selection.choose(S.climber);
+        if (this.selection) this.selection.choose(S.climber);
         this.snd.climber = S.climber;
       };
       choose(S.climber);
@@ -358,7 +374,7 @@
     }
 
     show(id) {
-      for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id);
+      for (const s of document.querySelectorAll('.screen')) { s.classList.toggle('on', s.id === id); if (s.id !== id) s.classList.remove('now'); }
       $('hud').classList.toggle('on', !id);
       if (id) { const b = $(id).querySelector('.btn.prime') || $(id); setTimeout(() => b.focus({ preventScroll: true }), 30); }
     }
@@ -422,6 +438,7 @@
     play() {
       this.wantPlay = false;
       if (this.state === 'over' || this.state === 'won') return;
+      this.selWanted = false;
       if (this.selection) {
         this.R.climbers.select(this.set.climber, this.selection.portrait.models);
         this.selection.dispose();
@@ -757,6 +774,7 @@
       const P = (this.perf = this.perf || { t: {}, log: [] }), f0 = root.performance.now();
       for (const k in P.t) P.t[k] = 0;
       this.advance(dt);
+      if (this.selWanted && !this.selection && !this.selAsked) this.portrait();
       const took = root.performance.now() - f0;
       // (and a long wait between frames that the page's own work does not account for: the browser's, or the GPU's)
       if (raw > 0.3 && raw < 30 && took < raw * 500 && this.state === 'play' && this.perfGap !== undefined && t - (this.perfGapT || -10) > 5) {
@@ -1041,7 +1059,7 @@
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina, cold: pl.mode === 'dead' ? (this.deathCause === 'cold' ? 1 : 0) : pl.chill || 0,
       };
-      if (opening) this.selection.draw(this.lastS, this.set.calm);
+      if (opening && this.selection) this.selection.draw(this.lastS, this.set.calm);
       else R.frame(this.lastS);
       this.hud(dt, low);
       // footfalls as the legs land them: harder down a slope, heavier up one
@@ -1164,15 +1182,18 @@
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
     let done = false, timer = 0;
-    // (and the title's ledge, as this machine kept it, selection.js keep: waited for a little, made afresh without)
-    const go = (s) => {
-      if (done) return;
-      done = true; root.clearTimeout(timer);
-      let once = false;
-      const st = () => { if (!once) { once = true; start(s); } };
-      if (!LEDGE) return st();
-      LEDGE.then(st, st); root.setTimeout(st, 400);
-    };
+    // (the title is painted before the game is made: a frame is let through first, or a moment where none comes, as
+    // in a tab not shown)
+    // (with the names it will have, as ui() and syncWorld() will put them)
+    try {
+      const set = loadSave().set || {}, c = PA.CLIMBERS.includes(set.climber) ? set.climber : PA.CLIMBERS[0], A = asked(), r = A ? null : loadRun();
+      const w = PA.Worlds.get(A ? A.world : r ? r.world : statusOf(set.world) === 'finished' ? set.world : PA.Worlds.default), st = statusOf(w.id);
+      $('player-name').textContent = c[0].toUpperCase() + c.slice(1);
+      $('worlds').textContent = w.name;
+      $('world-label').textContent = st === 'finished' ? 'World' : 'World · ' + st;
+    } catch (e) { /* named when the game is made */ }
+    const painted = new Promise((ok) => { root.requestAnimationFrame(() => root.setTimeout(ok, 0)); root.setTimeout(ok, 250); });
+    const go = (s) => { if (!done) { done = true; root.clearTimeout(timer); painted.then(() => start(s)); } };
     // (what this machine kept comes first; only with none, the start the build baked: fetched then, and given three
     // seconds to come)
     const bk = () => { const b = baked(); if (!b) return go(null); root.clearTimeout(timer); timer = root.setTimeout(() => go(null), 3000); b.then(go, () => go(null)); };
@@ -1181,7 +1202,9 @@
   }
   // (asked for as soon as this script is read, before the page is ready)
   const EARLY = root.document && PA.Snap && PA.Snap.ok ? PA.Snap.load(loadRun() ? 'resume' : 'open') : null;
-  const LEDGE = root.document && PA.Snap && PA.Snap.ok && PA.Selection && PA.Selection.keep ? PA.Selection.keep() : null;
+  // (the title's ledge as this machine kept it, selection.js keep: asked for now, taken if it has come when the portrait
+  // is made, made afresh if not; nothing waits for it)
+  if (root.document && PA.Snap && PA.Snap.ok && PA.Selection && PA.Selection.keep) PA.Selection.keep();
   // (the baked start, snap.js decode: for a page with no climb to take up, whose baked island has not been climbed
   // already)
   const baked = () => {

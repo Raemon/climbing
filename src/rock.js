@@ -246,7 +246,7 @@
   // colour (paVis), so the rock keeps its colour and look as the climber comes nearer and only gains detail.
   const STONE = `
     varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;
-    uniform float uTime, uIce, uWet, uFacet, uDetail, uQuiet;
+    uniform float uTime, uIce, uWet, uFacet, uDetail;
     uniform vec3 uPWall[8]; uniform vec3 uPWall2[8]; uniform vec3 uPWall3[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
     uniform vec4 uPRock[8]; uniform vec4 uPCov[8]; uniform vec4 uPMore[8];
     uniform vec4 uPlace; uniform vec4 uTiers; uniform float uStartA;
@@ -750,7 +750,7 @@
           sc_ = mix(sc_, bd < 0.35 ? paTone(mix(sc_, L.soil, 0.35), 0.9, 1.15) : bd > 0.7 ? paTone(sc_, 1.12, 0.75) : sc_, 0.8);
           float sl = (paHash(vec2(row.x, 7.0)) - 0.5) * 1.2, cb = abs(fract((w.x * sl + w.y - row.z) / 0.022) - 0.5);
           sc_ *= 1.0 - 0.07 * (1.0 - smoothstep(0.08, 0.2, cb)) * mv;
-          sc_ = mix(sc_, paTone(sc_, 0.72, 1.1), rx * 0.6);
+          sc_ = mix(sc_, paTone(sc_, 0.72, 1.1), rx * 0.6 * (1.0 - 0.8 * qq));
         } else if (kind < 2.5) { // limestone: the runnels hold a little shadow; a fossil now and then
           sc_ *= 1.0 - 0.07 * rx;
           float fo = step(0.92, fract(sd * 19.3)) * mv;
@@ -876,13 +876,14 @@
     // the whole surface of a block of the mountain, Reforged: P the point, w where on the face, U and V the face's
     // directions along w, top: a top or a face. g (out): which way the face is tilted there, along U and V; by (out):
     // how bright the surface is here before it is textured (a top is lifted by this, so its texture is kept)
-    vec3 paSurfRF(vec3 P, vec3 N, vec2 w, vec3 U, vec3 V, float top, vec3 bc, vec4 bh, PaPal L, float earth, float moss, float hold, out vec2 g, out float by){
+    vec3 paSurfRF(vec3 P, vec3 N, vec2 w, vec3 U, vec3 V, float top, vec3 bc, vec4 bh, PaPal L, float earth, float moss, float hold, float qk, out vec2 g, out float by){
       float kind = paKindRF(L.rock, fract(bh.y * 7.31)), slab = paN3(bc * 0.3 + 5.0) * 1.4 - 0.2;
       // parallax: close to, the face is drawn as if seen into, its joints and hollows sunk below the stones' crowns and
       // shifting against them as the eye moves (the view's ray followed down into the relief a few steps)
-      // (uQuiet, Reforged: on a face of rock where hands go, none of this, and the stones painted and raised quietly, so
-      // a face reads as flat and only a hold's lip as a pale top over a shadow; tops, ground and earth keep it all)
-      float qf = uQuiet * (1.0 - top) * (1.0 - hold) * (1.0 - earth);
+      // (qk, Reforged: on a face of rock where hands go, holds' faces too, none of this, and the stones painted quietly
+      // and not raised at all, so a face reads as flat and only a hold's lip as a pale top over a shadow; tops, ground
+      // and earth keep it all)
+      float qf = qk * (1.0 - top) * (1.0 - earth);
       float pv = paVisR(0.12) * (1.0 - qf);
       if (pv > 0.0) {
         vec3 E_ = normalize(cameraPosition - P); float en = max(dot(E_, N), 0.35);
@@ -908,7 +909,7 @@
       // the relief: the stones' (or the clods' and tufts') own, smooth, out to where they can be told apart, and the
       // texels' while they can be
       float gc = top > 0.5 ? paGrassCov(q, moss) : 0.0;
-      float sv = mix(paVisR(paKindSz(kind, top) * 0.5) * mix(1.0, 0.5, mo) * (0.55 + 0.45 * fq) * (1.0 - 0.8 * qf), paVisR(0.05), earth), tv = paVisR(1.0 / PA_TX) * (1.0 - 0.4 * qf);
+      float sv = mix(paVisR(paKindSz(kind, top) * 0.5) * mix(1.0, 0.5, mo) * (0.55 + 0.45 * fq) * (1.0 - qf), paVisR(0.05), earth), tv = paVisR(1.0 / PA_TX) * (1.0 - 0.4 * qf);
       g = vec2(0.0);
       if (sv > 0.0) {
         float d = max(paPxR, 0.003), h0 = paSmoothHRF(kind, w, top, earth, gc);
@@ -999,8 +1000,8 @@
                 ao = mix(ao, mix(1.0, vMisc.w > 1.5 ? vMisc.w - 2.0 : 1.0, 0.7), uDetail);
                 vec3 Uw = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), X = vec3(1.0, 0.0, 0.0), Y = vec3(0.0, 1.0, 0.0), Z = vec3(0.0, 0.0, 1.0);
                 vec2 gw = vec2(0.0), gt = vec2(0.0); float bw = 0.0, bt = 0.0;
-                if (topW < 0.999) cw = paSurfRF(P, N, wuv, Uw, Y, 0.0, bc, bh, L, earth, moss, hold, gw, bw);
-                if (topW > 0.001) ct = paSurfRF(P, N, tuv, X, Z, 1.0, bc, bh, L, earth, moss, hold, gt, bt);
+                if (topW < 0.999) cw = paSurfRF(P, N, wuv, Uw, Y, 0.0, bc, bh, L, earth, moss, hold, 1.0 - step(0.5, uGhost), gw, bw);
+                if (topW > 0.001) ct = paSurfRF(P, N, tuv, X, Z, 1.0, bc, bh, L, earth, moss, hold, 1.0 - step(0.5, uGhost), gt, bt);
                 paBaseY = mix(bw, bt, topW); paLiftK = mix(1.3, 1.1, earth);
                 // (a normal map: the face tilted as its relief runs, laid on the light in place of the pen's bumps)
                 paNW = -mix(gw.x * Uw + gw.y * Y, gt.x * X + gt.y * Z, topW);
