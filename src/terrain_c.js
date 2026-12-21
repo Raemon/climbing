@@ -102,6 +102,8 @@
     // below that, with a bench between; the others are one long bench under their cliff. (zoneBand: the bands whose
     // risers are those cliffs.)
     bands() {
+      // (W.hillsShore, W.hillsRoll: off from the first, while the summit, the start and the waymarks are found: hillsOff)
+      if (!this._hillsDone && (this.W.hillsShore || this.W.hillsRoll)) this._hillsOff = true;
       // (W.summitTor: the Summit's own cliff is left out until the summit is found (findStart draws the bands again with it),
       // so the summit's height, and every cliff below, are as they were without it)
       const TL = this.constructor.TIERS || Terrain.TIERS, TT = this.W.summitTor && !this._summitTier ? TL.slice(0, Terrain.TIERS.length) : TL;
@@ -205,7 +207,7 @@
     // (the hills options taken off while the way is laid out, and put back: what was worked out meanwhile let go)
     hillsOff(off) {
       if (!this.W.hillsShore && !this.W.hillsRoll) return;
-      this._hillsOff = off; this._bl = null; this._blkC = null; this._bn = null;
+      this._hillsOff = off; this._hillsDone = !off; this._bl = null; this._blkC = null; this._bn = null;
       if (this.fellLand) this.fellLand.forget();
     }
     // (the fields, and the land of the other stretches where this world has its own rock)
