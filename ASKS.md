@@ -8,7 +8,7 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 
 ## The night of 20-21 Dec: what the 3D engine's changes broke, and what the owner asked after playing
 
-Brought up to date 21 Dec, 05:30. Each is with a worker; main has what is marked on main.
+Brought up to date 21 Dec, 05:40, after an audit of every ask against main. Each is with a worker; main has what is marked on main.
 
 32. **Loading** (23:15): "The home page and game now take a long time to load instead of being close to
     instantaneous." Then (00:14): "4s is better but we want < 1s". Mostly, pending the owner's own numbers.
@@ -16,13 +16,15 @@ Brought up to date 21 Dec, 05:30. Each is with a worker; main has what is marked
       - a still of the title (the poster) on screen at 0.25 s, faded to the live title once its programs are made;
       - the game made at 0.8-1.0 s (was 4.6 s; the first frame was 89 s);
       - a click at 0.5 s or 1 s shown within 0.5-1.0 s (was 11 s);
-      - Climb to the first frame 4.5 s (one indivisible SwiftShader first draw; well under 1 s expected on a GPU).
+      - Climb to the first frame 4.5 s (one indivisible SwiftShader first draw; expected well under 1 s on a GPU,
+        but not yet measured there, so not yet met).
     - What changed: the shaders built once, for the target drawn into, with the style's detail fixed (stone programs 6
       to 2); no 3D drawn while the poster covers it, one program built a frame; the title's ledge and the climbers'
       heads made in a worker; the island's waymarks carried in the bake; the sounds out of the page (4.9 to 2.9 MB,
       0.9 MB on the wire); fonts not blocking; the baked start preloaded. Merging: programs 47 to 43.
     - "Copy load timings" (under ?perf) is live, for the owner's real GPU and connection: the only measure of "< 1s"
-      that counts. Not yet received.
+      that counts. Not yet received. Until then "< 1s" is met only by a stand-in (a still of the title in headless
+      SwiftShader over localhost), not as the owner would measure it.
 33. **Cliffs** (23:15): "at least on the Fells, the cliffs do not have the right mix of climb ability. I had asked to
     have a variety of realistic outcrops and pits that you could climb that were stamina draining, with places to rest
     at 1/2 or 1/3 and 2/3 up the cliff. Instead now the cliffs just seem unscalable." Then (01:40): "the climbing still
@@ -45,6 +47,13 @@ Brought up to date 21 Dec, 05:30. Each is with a worker; main has what is marked
     - Merging (with the hills): clusters with bare rock between, sparser higher up; 26 of 26 up; on seed 3's
       Blockfield cliff the climber rests standing at 0.34 and 0.68 of its height; a reader called that cliff natural
       rock in 4 of 4 views. Next: the shore's holds fewer, more varied and slanting, still with no throw.
+    - Outcrops and pits: on the cliffs above the shore only (cliffForms: blocks standing proud with tops to stand on,
+      and scoops), and only where a cliff is about 8 m or more and the form 4.6 m or more over the ground. The shore,
+      the first cliff met, has none: there a buttress or scoop let a body round its climb. Being tried again as scoops
+      cut into the face only, high up.
+    - Stamina and rests: the shore leaves a careful climber about 0.72 of its stamina (only mildly draining, by
+      design for the first cliff); higher cliffs drain more (to about 0.15). A standing rest at 1/3 and 2/3 has been
+      shown on one cliff (seed 3's Blockfield, 0.34 and 0.68); a table of every cliff's rests is being made.
     - What still reads as built, for the owner to weigh: the cliffs' blocky shapes (slanting cliffs are 0.5 m stair
       facets of the voxel grid) and the field rock's level rows of slots in the Rift (its wall-runs depend on them).
 34. **Reforged** (23:15): "the new conquest reforged look's design makes it too hard to distinguish small handholds
@@ -73,8 +82,9 @@ Brought up to date 21 Dec, 05:30. Each is with a worker; main has what is marked
       in the picture only (the body's ground unchanged).
 36. **No leaps up a cliff early** (01:40): "I want the cliffs to involve no required 'leaps' to proceed up the
     middle, until at least the second tier of cliff further inland (and even then have it fairly rare until the final
-    tier)". (The lead reads "leaps" as throws from hold to hold.) Done on main, by climber.js over five seeds: no throw
-    on the shore (tier 1) or out of the Causeway (tier 2); one cliff with one throw in the Rift; none above (main had
+    tier)". (The lead reads "leaps" as throws from hold to hold; the owner was not asked.) Done on main, by climber.js
+    over five seeds: no throw on the shore (tier 1) or out of the Causeway (tier 2); in the Rift (tier 3) one cliff
+    with one throw; in the Blockfield (tier 5) one cliff with one throw; none at the summit (before tonight main had
     throws on 3 of 4 shore cliffs, and on 4 of 5 seeds no way to the summit without one).
 37. **The Causeway** (01:40): "the causeway changed to being a bunch of too-small pillars, I want a wider variety of
     sizes and most should be larger. I also want it to be reliably the case that you can climb back up to the top at
@@ -100,7 +110,8 @@ Brought up to date 21 Dec, 05:30. Each is with a worker; main has what is marked
     origin main"; predict every call's time and its earliest sign of trouble, judged by what a frontier model can do
     ("I don't want you to spend unnecessary time waiting for things"); "proactively think about how to anticipate and
     resolve bottleneck, especially for anything relating to measuring"; and (01:40) "make sure all requests are
-    handled". Done and followed: a worker for each, a fresh reviewer for each plan, each piece merged when the full
+    handled". Done and followed: a worker for each, a fresh reviewer for each plan (the loading plans' reviews were
+    sent to their workers by message and are not written into docs/plans/load-*.md), each piece merged when the full
     suite passes, the rule in CLAUDE.md. Publishing now puts the game out as soon as the tests pass, before the worlds
     page's pictures.
 
