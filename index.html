@@ -59,6 +59,8 @@ kbd.hold::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3
 .screen.on { display: flex; overflow-y: auto; }
 .screen > .panel { margin: auto; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+/* (the title the page opens on is there at once: it is painted before the game is made, which holds the page a while) */
+.screen.now { animation: none; }
 #s-title {
   padding:0; color:#fff5df; background:linear-gradient(180deg,rgba(11,21,25,.49),transparent 18%,transparent 65%,rgba(8,16,22,.75) 82%,#091116 104%);
   text-shadow:0 1px 12px #121e23aa; align-items:flex-start; justify-content:space-between;
@@ -186,7 +188,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 <div id="map" class="layer" aria-hidden="true"><div id="map-svg"></div></div>
 
 <div id="screens" class="layer">
-  <section id="s-title" class="screen on" aria-label="Choose a climber and a world">
+  <section id="s-title" class="screen on now" aria-label="Choose a climber and a world">
     <h1><svg aria-hidden="true" viewBox="0 0 60 40"><path d="M2 34 24 5l14 19m-25 10L24 19l6 8 12-15 16 22H25l6-8"/></svg>Onsight</h1>
     <a id="all-worlds" href="worlds.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg>All worlds</a>
     <div id="turn" title="Drag to turn the climber"></div>
@@ -16846,6 +16848,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
       this._g = new Float64Array(BARE + 1); this._sp = new Float64Array(SHAPE_KEYS.length);
+      // (the waymarks, where a terrain of this seed laid out before found them, handed back so they are not looked for
+      // again (Terrain.KNOWN, as the region is given it, known.marks: the build's bake, tools/bake.js); and with them the
+      // ways over the fissures worked out while it was laid out, which come out otherwise when worked out after it)
+      {
+        const k = Terrain.KNOWN; Terrain.KNOWN = null;
+        this._knownMarks = (k && k.marks) || null;
+        if (k && k.marks && k.crossings) this._xr = new Map(JSON.parse(JSON.stringify(k.crossings)));
+      }
       { const t = Terrain.TAPE; Terrain.TAPE = null; this._tape = t === 'rec' ? { v: new Float64Array(1 << 18), i: 0, depth: 0, play: false } : t ? { v: t, i: 0, depth: 0, play: true } : null; }
       // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
       // bands of the terraces fall where the terraces are
@@ -17242,6 +17252,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // wandering from side to side. What each one is, ruins.js builds (and the renderer lights) from what is kept here:
     // { x, z, y (the ground), kind, n (its place in the chain), tone }.
     findMarks(r) {
+      if (this._knownMarks) { this.marks = this._knownMarks.map((m) => ({ x: m.x, z: m.z, y: m.y, kind: m.kind, n: m.n, tone: m.tone })); return; }
       const S = this.summit, st = this.start, out = [], KINDS = this.markKinds || ['tower', 'tree', 'arch', 'stele'];
       for (let i = KINDS.length - 1; i > 0; i--) { const j = r.int(0, i); [KINDS[i], KINDS[j]] = [KINDS[j], KINDS[i]]; }
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
@@ -18468,7 +18479,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // four are found, a few more tries, the most found kept)
       super.findMarks(r);
       let best = this.marks;
-      for (let t = 0; t < 6 && this.fields && best.length < 4; t++) {
+      for (let t = 0; t < 6 && this.fields && best.length < 4 && !this._knownMarks; t++) {
         super.findMarks(new PA.RNG(PA.hashInt(this.seed, 0x3a1 + t)));
         if (this.marks.length > best.length) best = this.marks;
       }
@@ -18482,7 +18493,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (this.fieldAt(m.x, m.z, super.heightG(m.x, m.z, g)[4]) !== 'pillars') continue;
         this.mesas.push({ x: m.x, z: m.z, top: Math.floor(g[0] / Terrain.YL) * Terrain.YL, ph: (m.n * 2.3) % 6.28, bare: 0 });
       }
-      for (const m of this.marks) m.y = this.height(m.x, m.z);
+      // (marks handed back have their heights already: working them out asks for the crossings round each, which come
+      // when they are first wanted)
+      if (!this._knownMarks) for (const m of this.marks) m.y = this.height(m.x, m.z);
     }
     // (what was worked out from ground asked for at points of its own while the island was laid out is let go)
     forgetLaidOut() { this._bn = null; if (this.fellLand) this.fellLand.forget(); }
@@ -21198,7 +21211,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // colour (paVis), so the rock keeps its colour and look as the climber comes nearer and only gains detail.
   const STONE = `
     varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;
-    uniform float uTime, uIce, uWet, uFacet, uDetail, uQuiet;
+    uniform float uTime, uIce, uWet, uFacet, uDetail;
     uniform vec3 uPWall[8]; uniform vec3 uPWall2[8]; uniform vec3 uPWall3[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
     uniform vec4 uPRock[8]; uniform vec4 uPCov[8]; uniform vec4 uPMore[8];
     uniform vec4 uPlace; uniform vec4 uTiers; uniform float uStartA;
@@ -21702,7 +21715,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           sc_ = mix(sc_, bd < 0.35 ? paTone(mix(sc_, L.soil, 0.35), 0.9, 1.15) : bd > 0.7 ? paTone(sc_, 1.12, 0.75) : sc_, 0.8);
           float sl = (paHash(vec2(row.x, 7.0)) - 0.5) * 1.2, cb = abs(fract((w.x * sl + w.y - row.z) / 0.022) - 0.5);
           sc_ *= 1.0 - 0.07 * (1.0 - smoothstep(0.08, 0.2, cb)) * mv;
-          sc_ = mix(sc_, paTone(sc_, 0.72, 1.1), rx * 0.6);
+          sc_ = mix(sc_, paTone(sc_, 0.72, 1.1), rx * 0.6 * (1.0 - 0.8 * qq));
         } else if (kind < 2.5) { // limestone: the runnels hold a little shadow; a fossil now and then
           sc_ *= 1.0 - 0.07 * rx;
           float fo = step(0.92, fract(sd * 19.3)) * mv;
@@ -21828,13 +21841,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // the whole surface of a block of the mountain, Reforged: P the point, w where on the face, U and V the face's
     // directions along w, top: a top or a face. g (out): which way the face is tilted there, along U and V; by (out):
     // how bright the surface is here before it is textured (a top is lifted by this, so its texture is kept)
-    vec3 paSurfRF(vec3 P, vec3 N, vec2 w, vec3 U, vec3 V, float top, vec3 bc, vec4 bh, PaPal L, float earth, float moss, float hold, out vec2 g, out float by){
+    vec3 paSurfRF(vec3 P, vec3 N, vec2 w, vec3 U, vec3 V, float top, vec3 bc, vec4 bh, PaPal L, float earth, float moss, float hold, float qk, out vec2 g, out float by){
       float kind = paKindRF(L.rock, fract(bh.y * 7.31)), slab = paN3(bc * 0.3 + 5.0) * 1.4 - 0.2;
       // parallax: close to, the face is drawn as if seen into, its joints and hollows sunk below the stones' crowns and
       // shifting against them as the eye moves (the view's ray followed down into the relief a few steps)
-      // (uQuiet, Reforged: on a face of rock where hands go, none of this, and the stones painted and raised quietly, so
-      // a face reads as flat and only a hold's lip as a pale top over a shadow; tops, ground and earth keep it all)
-      float qf = uQuiet * (1.0 - top) * (1.0 - hold) * (1.0 - earth);
+      // (qk, Reforged: on a face of rock where hands go, holds' faces too, none of this, and the stones painted quietly
+      // and not raised at all, so a face reads as flat and only a hold's lip as a pale top over a shadow; tops, ground
+      // and earth keep it all)
+      float qf = qk * (1.0 - top) * (1.0 - earth);
       float pv = paVisR(0.12) * (1.0 - qf);
       if (pv > 0.0) {
         vec3 E_ = normalize(cameraPosition - P); float en = max(dot(E_, N), 0.35);
@@ -21860,7 +21874,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // the relief: the stones' (or the clods' and tufts') own, smooth, out to where they can be told apart, and the
       // texels' while they can be
       float gc = top > 0.5 ? paGrassCov(q, moss) : 0.0;
-      float sv = mix(paVisR(paKindSz(kind, top) * 0.5) * mix(1.0, 0.5, mo) * (0.55 + 0.45 * fq) * (1.0 - 0.8 * qf), paVisR(0.05), earth), tv = paVisR(1.0 / PA_TX) * (1.0 - 0.4 * qf);
+      float sv = mix(paVisR(paKindSz(kind, top) * 0.5) * mix(1.0, 0.5, mo) * (0.55 + 0.45 * fq) * (1.0 - qf), paVisR(0.05), earth), tv = paVisR(1.0 / PA_TX) * (1.0 - 0.4 * qf);
       g = vec2(0.0);
       if (sv > 0.0) {
         float d = max(paPxR, 0.003), h0 = paSmoothHRF(kind, w, top, earth, gc);
@@ -21948,8 +21962,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
                 ao = mix(ao, mix(1.0, vMisc.w > 1.5 ? vMisc.w - 2.0 : 1.0, 0.7), uDetail);
                 vec3 Uw = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), X = vec3(1.0, 0.0, 0.0), Y = vec3(0.0, 1.0, 0.0), Z = vec3(0.0, 0.0, 1.0);
                 vec2 gw = vec2(0.0), gt = vec2(0.0); float bw = 0.0, bt = 0.0;
-                if (topW < 0.999) cw = paSurfRF(P, N, wuv, Uw, Y, 0.0, bc, bh, L, earth, moss, hold, gw, bw);
-                if (topW > 0.001) ct = paSurfRF(P, N, tuv, X, Z, 1.0, bc, bh, L, earth, moss, hold, gt, bt);
+                if (topW < 0.999) cw = paSurfRF(P, N, wuv, Uw, Y, 0.0, bc, bh, L, earth, moss, hold, 1.0 - step(0.5, uGhost), gw, bw);
+                if (topW > 0.001) ct = paSurfRF(P, N, tuv, X, Z, 1.0, bc, bh, L, earth, moss, hold, 1.0 - step(0.5, uGhost), gt, bt);
                 paBaseY = mix(bw, bt, topW); paLiftK = mix(1.3, 1.1, earth);
                 // (a normal map: the face tilted as its relief runs, laid on the light in place of the pen's bumps)
                 paNW = -mix(gw.x * Uw + gw.y * Y, gt.x * X + gt.y * Z, topW);
@@ -22558,10 +22572,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // first, so that they lay their terrain out while this one is laid out here)
       this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: !!W.plans, lazy, planned: !!opts.planned }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
+      PA.Terrain.KNOWN = (opts && opts.known) || null;
       this.T = (opts && opts.T) || W.make(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
       // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
       this.known = opts && opts.known ? opts.known : null;
-      PA.Terrain.TAPE = null;
+      PA.Terrain.TAPE = null; PA.Terrain.KNOWN = null;
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.rings = new Map(); this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
@@ -28124,7 +28139,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-5d69b6c7e0.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -29155,6 +29170,8 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
           // (rock in shade is a light middling tone and the underside of a lip darker, so a hold reads as a pale top
           // over a shadow against a quiet wall; and a side even in full sun stays well under a top, in sun or not)
           shadeK *= 1.0 + 0.2 * (1.0 - top) * (1.0 - under) + 0.45 * top; turn *= 1.0 - 0.22 * under;
+          // (Reforged: the underside of a lip darker still, so a hold's pale top sits over a plain dark shadow)
+          turn *= 1.0 - 0.3 * under * uDetail * (1.0 - step(0.5, uGhost));
           litK = mix(min(litK, mix(0.74, 0.84, toward)), litK, top);
           #endif
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
@@ -29211,14 +29228,14 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
   };
 
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
-  // the flat it is; inkK: the weight of the line; inkNear: how much weightier it is within a few metres (where a hand's holds are chosen); inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
-  // detail: every block painted as a dense texture rather than a flat fill; quiet: (with detail) the faces of rock where
-  // hands go painted and raised quietly, so a hold's lip is what stands out on them; wash: how far the tones are lifted; split: how far
+  // the flat it is; inkK: the weight of the line; inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
+  // detail: every block painted as a dense texture rather than a flat fill (and, outside
+  // Ghostlight, the faces of rock where hands go painted quietly: rock.js paSurfRF); wash: how far the tones are lifted; split: how far
   // shadows lean cool and lights warm; curve: how firm the contrast is;
   // pixelScale: drawn as pixels under the moon (Ghostlight), this many times the Detail setting's own along each axis
   const STYLES = {
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, inkK: 1, sat: 0.75 },
-    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, quiet: 1, inkK: 0.5, inkNear: 0.45, inkTint: 1, sat: 1.0, detail: 1, wash: 0.2, split: 1.8, curve: 0.2 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, inkK: 0.5, inkTint: 1, sat: 1.0, detail: 1, wash: 0.2, split: 1.8, curve: 0.2 },
     ghostlightFine: { name: 'Ghostlight · Fine Pixel', pixelScale: 1.25, bevel: 0.3, jit: 0.25, facet: 0.5, inkK: 0, sat: 1, wash: 0, detail: 1 },
   };
   const STYLE_ORDER = ['ink', 'reforged', 'ghostlightFine'];
@@ -29315,7 +29332,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
         uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 }, uQuiet: { value: 0 },
+        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -29578,10 +29595,10 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
         if (this.cur) { this.applyLook(); this.makeEnv(); }
       }
       const detail = U.uDetail.value;
-      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0; U.uQuiet.value = S.quiet || 0;
+      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0;
       // (the stone's programs have the detail fixed in them, rock.js detailFixed: built again for the new one)
       if (U.uDetail.value !== detail) this.scene.traverse((o) => { const m = o.material; if (m && m.defines && 'PA_DETAIL' in m.defines) m.needsUpdate = true; });
-      F.uInkK.value = S.inkK; F.uInkNear.value = S.inkNear || 0; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
+      F.uInkK.value = S.inkK; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -29636,12 +29653,12 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uInkK: { value: 1 }, uInkNear: { value: 0 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
+        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uInkK, uInkNear, uInkTint, uWash, uSplit, uCurve;
+        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -29732,9 +29749,11 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
             float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
             float edge = max(E3.y, 0.6 * E2.y) * near;
             float corner = 0.6 * E3.z * near;
-            float ink = max(sil, max(0.9 * edge, corner));
+            // (where the line is a shade of what it bounds, Reforged's, the creases and corners nearby are drawn at Ink's
+            // full weight: the lip of a hold is a crease, and it must outweigh anything painted on the face round it)
+            float ink = max(sil * uInkK, max(0.9 * edge, corner) * mix(uInkK, 1.0, uInkTint * near));
             vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
-            col = mix(col, lineCol, clamp(ink * 0.92 * (uInkK + uInkNear * (1.0 - smoothstep(4.0, 14.0, zf))) * uInkBoost, 0.0, 1.0));
+            col = mix(col, lineCol, clamp(ink * 0.92 * uInkBoost, 0.0, 1.0));
             float gap = behindAt(uv, zc, w * 2.4);
             col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
           }
@@ -32377,7 +32396,8 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
       this.meta = Object.assign({ attempts: 0, lit: 0, seen: {}, hidden: {}, learned: {}, best: 0 }, saved.meta || {});
       this.canvas = $('view');
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style, climber: 'classic' });
-      this.selection = new PA.Selection(this.R);
+      // (the climber on the title and the ledge they stand on are made once the title has been drawn: portrait())
+      this.selection = null; this.selWanted = true;
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
       this.state = 'title';
       this.held = {}; this.latch = {};
@@ -32405,7 +32425,9 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
       // (the watcher of stalls, stall.js; and what it wrote down the last times the page stopped, shown for a while)
       try {
         const gl = this.R.r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
-        this.gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 120) : 'gpu unknown';
+        // (asked for when first said: asking waits on the GPU, here for the programs it has just been given to build)
+        let gpu = null;
+        Object.defineProperty(this, 'gpu', { configurable: true, get: () => { if (gpu === null) { try { gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).slice(0, 120) : 'gpu unknown'; } catch (e) { gpu = 'gpu unknown'; } } return gpu; } });
         this.canvas.addEventListener('webglcontextlost', () => { PA.Stall.crumb('WEBGL CONTEXT LOST'); this.perf && this.perf.log.push('onsight: the WebGL context was lost'); if (root.console) root.console.error('onsight: the WebGL context was lost'); });
       } catch (e) { this.gpu = 'gpu unknown'; }
       PA.Stall.start();
@@ -32415,6 +32437,19 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
         if (a.length) { this.stallNote = this.clock + 25; }
       });
       root.requestAnimationFrame(this.frame);
+    }
+
+    // The climber shown on the title, on their ledge (selection.js): made after the title's first frame, when the page
+    // has a moment, so the title is not held for it; till then the title shows the land alone.
+    portrait() {
+      this.selAsked = true;
+      const make = () => {
+        if (!this.selWanted || this.selection) return;
+        this.selection = new PA.Selection(this.R);
+        this.selection.choose(this.set.climber);
+        if (this.region) this.selection.world(this.run, this.region, !this.resume && !(this.asked && this.asked.at !== null));
+      };
+      if (root.requestIdleCallback) root.requestIdleCallback(make, { timeout: 300 }); else root.setTimeout(make, 50);
     }
 
     save() { writeSave({ set: this.set, meta: this.meta }); }
@@ -32585,7 +32620,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
       $('cue').innerHTML = MS('l');
       const choose = id => {
         S.climber = PA.CLIMBERS.includes(id) ? id : PA.CLIMBERS[0];
-        this.selection.choose(S.climber);
+        if (this.selection) this.selection.choose(S.climber);
         this.snd.climber = S.climber;
       };
       choose(S.climber);
@@ -32642,7 +32677,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
     }
 
     show(id) {
-      for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id);
+      for (const s of document.querySelectorAll('.screen')) { s.classList.toggle('on', s.id === id); if (s.id !== id) s.classList.remove('now'); }
       $('hud').classList.toggle('on', !id);
       if (id) { const b = $(id).querySelector('.btn.prime') || $(id); setTimeout(() => b.focus({ preventScroll: true }), 30); }
     }
@@ -32706,6 +32741,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
     play() {
       this.wantPlay = false;
       if (this.state === 'over' || this.state === 'won') return;
+      this.selWanted = false;
       if (this.selection) {
         this.R.climbers.select(this.set.climber, this.selection.portrait.models);
         this.selection.dispose();
@@ -33041,6 +33077,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
       const P = (this.perf = this.perf || { t: {}, log: [] }), f0 = root.performance.now();
       for (const k in P.t) P.t[k] = 0;
       this.advance(dt);
+      if (this.selWanted && !this.selection && !this.selAsked) this.portrait();
       const took = root.performance.now() - f0;
       // (and a long wait between frames that the page's own work does not account for: the browser's, or the GPU's)
       if (raw > 0.3 && raw < 30 && took < raw * 500 && this.state === 'play' && this.perfGap !== undefined && t - (this.perfGapT || -10) > 5) {
@@ -33325,7 +33362,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina, cold: pl.mode === 'dead' ? (this.deathCause === 'cold' ? 1 : 0) : pl.chill || 0,
       };
-      if (opening) this.selection.draw(this.lastS, this.set.calm);
+      if (opening && this.selection) this.selection.draw(this.lastS, this.set.calm);
       else R.frame(this.lastS);
       this.hud(dt, low);
       // footfalls as the legs land them: harder down a slope, heavier up one
@@ -33448,7 +33485,18 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-92f483836a.bin","seed":1013}};
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
     let done = false, timer = 0;
-    const go = (s) => { if (!done) { done = true; root.clearTimeout(timer); start(s); } };
+    // (the title is painted before the game is made: a frame is let through first, or a moment where none comes, as
+    // in a tab not shown)
+    // (with the names it will have, as ui() and syncWorld() will put them)
+    try {
+      const set = loadSave().set || {}, c = PA.CLIMBERS.includes(set.climber) ? set.climber : PA.CLIMBERS[0], A = asked(), r = A ? null : loadRun();
+      const w = PA.Worlds.get(A ? A.world : r ? r.world : statusOf(set.world) === 'finished' ? set.world : PA.Worlds.default), st = statusOf(w.id);
+      $('player-name').textContent = c[0].toUpperCase() + c.slice(1);
+      $('worlds').textContent = w.name;
+      $('world-label').textContent = st === 'finished' ? 'World' : 'World · ' + st;
+    } catch (e) { /* named when the game is made */ }
+    const painted = new Promise((ok) => { root.requestAnimationFrame(() => root.setTimeout(ok, 0)); root.setTimeout(ok, 250); });
+    const go = (s) => { if (!done) { done = true; root.clearTimeout(timer); painted.then(() => start(s)); } };
     // (what this machine kept comes first; only with none, the start the build baked: fetched then, and given three
     // seconds to come)
     const bk = () => { const b = baked(); if (!b) return go(null); root.clearTimeout(timer); timer = root.setTimeout(() => go(null), 3000); b.then(go, () => go(null)); };
