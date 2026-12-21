@@ -31,6 +31,7 @@
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
     fissRough: true, // (the lead, 20 Dec: the pits and fissures looked dug; nothing should look built that is not meant to)
+    roundMouths: true, // (the lead, 21 Dec: the mouths of slots looked cut square; drawn with their corners eaten away, held as before)
     bluntFins: true, bluntTeeth: true, bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     // (cracks 2 m apart and rests 2.6 m wide: with 2.6 and 1.8, seeds 1013, 1 and 2 had no way up some cliffs, the
@@ -72,7 +73,7 @@
     // a squared frame. (The even steps of the hill behind come of the profile above: below the Rift it is a straight line, a
     // third of the height in the first quarter of the way in, so the shore is one steep bench of soil. Bending that line
     // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
-    // seeds of five in the Rift and the Slabs, so it is left as it was.)
+    // seeds of five in the Rift and the Slabs, so it is left as it was: the shore is drawn out instead, hillsShore below.)
     courseTierOff: [true, false, false, false, false],
     // The Summit, over a cliff of its own above the Blockfield (TerrainFells.TIERS), brings three together: the summit is a
     // tor ringed by a moat, and the one way onto it is a crossing of two fins (run one, leap to the other, run it) that
@@ -87,7 +88,7 @@
     hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
     hillsBump: [0.3, 0.55],
   };
-  const FELLS_GEN = 'fells-27h';
+  const FELLS_GEN = 'fells-28h';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);

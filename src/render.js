@@ -574,12 +574,12 @@
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
+        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 }, uCamW: { value: new THREE.Matrix4() },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve;
+        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve; uniform mat4 uCamW;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -670,6 +670,18 @@
             float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
             float edge = max(E3.y, 0.6 * E2.y) * near;
             float corner = 0.6 * E3.z * near;
+            // (Reforged: round the mouth of a hole the line is no picture frame. Under a lip, where the hole lies just
+            // above, it is drawn whole, the cue a hand goes by; everywhere else near the eye it is thinner and broken, in
+            // stretches fixed to the rock)
+            if (uInkTint > 0.5 && zf < 20.0) {
+              float sp = max(2.0 * sc, 1.0), zu = 1.0 / max(iz(uvI + vec2(0.0, sp) * uTexel), 1e-6);
+              float lip = step(0.015 + 0.004 * zf, zu - zf);
+              vec3 Pw = (uCamW * vec4(vec3((uvI - 0.5) / uTexel / uFocal, -1.0) * zf, 1.0)).xyz;
+              vec2 ap = vec2(Pw.x + Pw.z, Pw.y);
+              float brk = mix(0.3, 1.0, smoothstep(0.45, 0.6, 0.7 * sn2(ap * 14.0) + 0.3 * sn2(ap * 40.0 + 3.0)));
+              float fr = mix(1.0, max(lip, brk), 1.0 - smoothstep(10.0, 20.0, zf));
+              sil *= fr; edge *= fr; corner *= fr;
+            }
             // (where the line is a shade of what it bounds, Reforged's, the creases and corners nearby are drawn at Ink's
             // full weight: the lip of a hold is a crease, and it must outweigh anything painted on the face round it)
             float ink = max(sil * uInkK, max(0.9 * edge, corner) * mix(uInkK, 1.0, uInkTint * near));
@@ -1601,7 +1613,7 @@
       }
       const F = this.mFinal.uniforms;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
-      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
+      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uCamW.value.copy(cam.matrixWorld); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
