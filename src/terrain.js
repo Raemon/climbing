@@ -150,6 +150,9 @@
       if (cg === null) return null;
       // (a sure crack, T._sure: an edge at every step of 0.7 m up it, as shallow as the cliff's height makes edges)
       if (cg && this.T._sure) {
+        // (W.cliffSureTop: and one edge that far under the top of the face, so the last reach is to the lip, not past it)
+        const st = this.T.W.cliffSureTop;
+        if (st && Math.abs(y - (this.T._sureTop - st)) < YL / 2) return { dd: 0.065, w: 0.3, h: 0.07, top: 0.7, off: 0 };
         const iy = Math.floor(y / 0.7);
         if (Math.abs(y - (iy + 0.5) * 0.7) >= YL / 2) return null;
         const h = PA.hashInt(PA.hashInt(Math.floor((x * -nz + z * nx) / 0.5) * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f), q = (h >>> 24) & 255;
