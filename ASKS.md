@@ -8,53 +8,73 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 
 ## The night of 20-21 Dec: what the 3D engine's changes broke, and what the owner asked after playing
 
-Brought up to date 21 Dec, 01:45. Each of these is with a worker; main has what is marked done.
+Brought up to date 21 Dec, 03:10. Each is with a worker; main has what is marked on main.
 
 32. **Loading** (23:15): "The home page and game now take a long time to load instead of being close to
-    instantaneous." Then (00:14): "4s is better but we want < 1s". Partly.
-    - On main: the shaders built once and for the style in use; the title's ledge 10x cheaper and made off the page's
-      thread; a still of the title (the poster) shown at once and faded to the live title; the island's waymarks
-      carried in the bake.
-    - Headless SwiftShader, localhost, with the bake: the poster at 0.25 s, the game made at 0.8-1.0 s (were 18.6 s
-      and 4.6 s).
-    - Not yet:
-      - responsiveness after the first second (clicks wait on shader programs built one at a time);
-      - the sounds out of the page;
-      - fonts not blocking;
-      - the timing marks and "Copy load timings" button, so the owner can send numbers from a real GPU (the only
-        measure of "< 1s" that counts).
+    instantaneous." Then (00:14): "4s is better but we want < 1s". Mostly, pending the owner's own numbers.
+    - On main, measured in headless SwiftShader over localhost with the bake, a first visit in a fresh profile:
+      - a still of the title (the poster) on screen at 0.25 s, faded to the live title once its programs are made;
+      - the game made at 0.8-1.0 s (was 4.6 s; the first frame was 89 s);
+      - a click at 0.5 s or 1 s shown within 0.5-1.0 s (was 11 s);
+      - Climb to the first frame 4.5 s (one indivisible SwiftShader first draw; well under 1 s expected on a GPU).
+    - What changed: the shaders built once, for the target drawn into, with the style's detail fixed (stone programs 6
+      to 2); no 3D drawn while the poster covers it, one program built a frame; the title's ledge and the climbers'
+      heads made in a worker; the island's waymarks carried in the bake; the sounds out of the page (4.9 to 2.9 MB,
+      0.9 MB on the wire); fonts not blocking; the baked start preloaded. Merging: programs 47 to 43.
+    - "Copy load timings" (under ?perf) is live, for the owner's real GPU and connection: the only measure of "< 1s"
+      that counts. Not yet received.
 33. **Cliffs** (23:15): "at least on the Fells, the cliffs do not have the right mix of climb ability. I had asked to
     have a variety of realistic outcrops and pits that you could climb that were stamina draining, with places to rest
     at 1/2 or 1/3 and 2/3 up the cliff. Instead now the cliffs just seem unscalable." Then (01:40): "the climbing still
     feeling like a ladder instead of an interesting patchwork of challenging handholds". Partly.
     - On main: the shore cliff under the Causeway given back its holds (an option meant for the Causeway's clefts had
       blanked it: 5 holds where about 200 were meant).
-    - Found: the survey counted a step of up to 1.3 m between holds as plain climbing, while the game never lets a
-      hand go more than 0.82 m over the other. So most cliffs needed throws, and "no seed needs a throw" was wrong.
-    - Not yet: a patchwork of holds of mixed kinds and sizes in clusters, not along cracks at a pitch; outcrops and
-      pits; rests at 1/2, or 1/3 and 2/3; a climbing driver that climbs as a person would (tools/survey/climber.js),
-      validated on fells_before.
+    - On main: tools/survey/climber.js, a driven climber with the game's input at a person's pace, using only holds in
+      reach, resting where the game gives stamina back; validated on fells_before (which the owner climbed): 9-10 of
+      10 cliffs up. And the survey's reach set to the game's (a hand never more than 0.82 m over the other; it had
+      counted 1.3 m as plain climbing, so "no seed needs a throw" was wrong).
+    - Measured on main by it: 18 of 31 cliffs up over five seeds; on 4 of 5 seeds no way to the summit without a throw.
+      Its "ladder" measure says the old Fells' cliffs were true ladders (even steps, 83-100% whole-hand holds).
+    - In progress (claude/fells-cliff-rests): holds of many kinds in patches (knobs, diagonal flakes, edges, slopers,
+      the odd jug, few pockets) with bare rock between; rests as ledges to stand on at 1/2, or 1/3 and 2/3; harder
+      higher up. Zones as on main. Waiting on photographs, a reader's "rock, ladder or windows?" and the climber's table.
 34. **Reforged** (23:15): "the new conquest reforged look's design makes it too hard to distinguish small handholds
-    from flat cliff with deep looking textures and normal maps." Mostly.
+    from flat cliff with deep looking textures and normal maps." Done, as far as the style goes.
     - On main: in Reforged, faces where hands go are quiet (no parallax, no stone relief, no painted fake ledges); the
-      lip line is drawn at Ink's weight near the eye; a knob's front is one plain pale stone.
-    - Fresh readers, each shown one style, find small holds in Reforged as well as in Ink (18 of 32 in both), with no
-      more false marks.
-    - Not yet: holds look like crisp rectangular slots in every style (the owner asked that nothing look built), so
-      their rims are to be painted irregular in Reforged.
+      lip line drawn at Ink's weight near the eye; a knob's front one plain pale stone; the line round a hole whole at
+      its lip, thinner elsewhere.
+    - Fresh readers, each shown one style, find small holds in Reforged as well as in Ink, with no more false marks.
+    - Also on main, in every style: a slot's mouth drawn with an irregular outline (roundMouths; physics unchanged). A
+      reader scored the faces 2.5 of 5 for "natural rock" (1 built, 5 natural) against 1.3 before. What still reads
+      as built is the stacked-slab faces of the voxel grid, and straight-sided, flat-floored holes: the cliff worker's
+      new hold kinds, and a larger question for the owner later.
 35. **The hills** (01:40): "the hills before the cliffs are bumpy in a way that feels both annoying to play and
-    unrealistic (should be more like smooth hills most of the time)". Not yet.
+    unrealistic (should be more like smooth hills most of the time)". In progress (claude/hills).
+    - Found: most of the jolt is the 0.25 m raster and a stiff camera spring, not the grade alone (the old Fells were
+      as bumpy: shore jolt 40 against 36 now); the shore is a ~100% soil ramp; "stepped slope ledges read as stairs".
+    - Made: a softer camera spring for steps (shore jolt 36 to 8.7, big jolts per 10 m 64 to 1.9), body physics
+      unchanged; it lands together with a gentler shore (20-25%), since on a steep slope the view lags up to 0.6 m.
 36. **No leaps up a cliff early** (01:40): "I want the cliffs to involve no required 'leaps' to proceed up the
     middle, until at least the second tier of cliff further inland (and even then have it fairly rare until the final
-    tier)". (The lead reads "leaps" as throws from hold to hold.) Not yet. Measured per cliff, by tier, with climber.js.
+    tier)". (The lead reads "leaps" as throws from hold to hold.) Not yet.
+    - Measured on main by climber.js: tier 1 (the shore) needs a throw on 3 of 4 cliffs (up to 6 on one); the old
+      Fells needed none on tiers 1 and 2. The cliff worker's branch aims at none on tier 1.
 37. **The Causeway** (01:40): "the causeway changed to being a bunch of too-small pillars, I want a wider variety of
     sizes and most should be larger. I also want it to be reliably the case that you can climb back up to the top at
     the beginning of the causeway section, but they get deeper/taller as you progress so that if you fall halfway
     through you have to go back to the beginning. Some of them should be large enough and far enough apart that they
-    require/encourage running jumps." Not yet.
+    require/encourage running jumps." Built, not yet on main (claude/causeway).
+    - Tops' typical width 0.7 m to 2.7-4.9 m; tops under 1 m from 75-178 a seed to 2-10.
+    - Clefts 1.8 m deep for 13 m past the start (a way out within 3 m from every cell), deepening to 6 m over a ramp;
+      past the ramp no way out but back at the start, on all five seeds; nothing shut in; falls under 7 m.
+    - Hops 1.4-1.8 m; wide gaps 2.4-2.8 m cleared by every full run and by no walk; the leap required 5 of 5.
+    - Held back from main: page and workers disagreed by under a millimetre at about 100 points a seed (t_known); being
+      mended. And a reader called its photographs "mostly built: a street grid of buildings"; columns at their own
+      heights, broken tops, uneven clefts and rubble are being added.
 38. **Further inland** (01:40): "I haven't tested further in but it should still require additional moves to progress
-    further inland and eventually require combining different moves". Held: the board's zones as they were (one move
-    required per zone, then two together, then three) must not be lost by 35 to 37.
+    further inland and eventually require combining different moves". Held so far: every merge keeps the board's zones
+    (one move required per zone, then two together, then three) on five seeds; the Causeway's rework loosens seed 1's
+    Slabs (crawling avoidable at +19 s).
 39. **How the work is done** (23:17-23:33): "get started fixing all three with different sub agents have other sub
     agents review the plans of the first sub agents do all of them in parallel ... as each piece finishes merge it into
     origin main"; predict every call's time and its earliest sign of trouble, judged by what a frontier model can do
