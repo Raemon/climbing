@@ -140,3 +140,14 @@ Pictures: `hills/after-shore-1013-*.png` (the real game at the start, and 25 m o
 
 - Single half-metre columns a quarter-metre low on the shore, from the fine erosion noise (`hillsFine`, next).
 - The ink outlining every 0.25 m step: a slope of 15% still shows a line every 1.7 m (render.js; not this worker's).
+
+## A fresh reader, told nothing (four photographs of the real game, 1013's shore, unlabelled)
+
+- Before, ahead: "mostly steps", 2 of 5 to run over: "a stepped ziggurat ... ledge edges turn back on themselves in square zigzags".
+- Before, to the side: "steps/stairs", 1 of 5: "small rectangular pedestals and shelves ... look like steps or furniture" (the slate ribs).
+- After, to the side: "mostly natural", 4 of 5: "broad gently sloping sand ... contour lines curve along the shore"; the grey boxes on the skyline read as buildings.
+- After, 25 m on, looking up the hill to the first cliff: "steps/stairs", 2 of 5: "risers repeat at exactly regular height and spacing ... reads as built terracing".
+- Ranked: after-side > before-ahead > after-25m > before-side. Shared fault: every rise the same height, flat-topped,
+  sheer-faced; where they fall at even spacing the eye reads stairs. Where the slope steepens toward a cliff the even
+  0.25 m courses still read as a stepped hill: the next piece is there (irregular courses, or the ink's outline on
+  a 0.25 m rise softened), and the single low columns of the fine noise.
