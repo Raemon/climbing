@@ -106,9 +106,11 @@
     const m = new THREE.MeshPhysicalMaterial({ color: SKIN, roughness: 0.74, metalness: 0.0, sheen: 0.22, sheenRoughness: 0.7, sheenColor: 0xe0a888, envMapIntensity: 0.42 });
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
+      // (how grimed, a uniform: the hands' two skins are one program)
+      sh.uniforms.uGrime = { value: grime };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObjP; varying vec3 vObjN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjP = position; vObjN = normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vObjP; varying vec3 vObjN; uniform float uGlow;
+        varying vec3 vObjP; varying vec3 vObjN; uniform float uGlow, uGrime;
         float paHs(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
         float paVn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(mix(paHs(i), paHs(i + vec3(1,0,0)), f.x), mix(paHs(i + vec3(0,1,0)), paHs(i + vec3(1,1,0)), f.x), f.y),
@@ -117,14 +119,14 @@
         .replace('#include <color_fragment>', `#include <color_fragment>
         { float big = paVn(vObjP * 48.0), mid = paVn(vObjP * 120.0 + 7.0);
           float palm = smoothstep(0.15, -0.7, vObjN.y);
-          paWorn = smoothstep(0.42, 0.8, mid * 0.55 + big * 0.3 + palm * 0.45) * (0.3 + 0.7 * palm) * ${grime.toFixed(2)};
+          paWorn = smoothstep(0.42, 0.8, mid * 0.55 + big * 0.3 + palm * 0.45) * (0.3 + 0.7 * palm) * uGrime;
           diffuseColor.rgb *= 0.87 + 0.22 * big;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 0.9, 0.85), 0.4 * smoothstep(0.5, 0.8, paVn(vObjP * 75.0 + 3.0)));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.7, 0.63, 0.56), paWorn * 0.6);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 0.85, 0.8), (1.0 - uGlow) * 0.3); }`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, paWorn * 0.7);');
     };
-    m.customProgramCacheKey = () => 'pa-skin' + grime;
+    m.customProgramCacheKey = () => 'pa-skin';
     return m;
   }
 
