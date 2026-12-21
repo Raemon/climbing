@@ -32,6 +32,7 @@
     // both more obvious: set here, by whoever does that work)
     fissRough: true, // (the lead, 20 Dec: the pits and fissures looked dug; nothing should look built that is not meant to)
     roundMouths: true, // (the lead, 21 Dec: the mouths of slots looked cut square; drawn with their corners eaten away, held as before)
+    roundNubs: true, // (21 Dec: knobs drawn with a broken, rounded outline, their top edge true; held as before)
     bluntFins: true, bluntTeeth: true, bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     // (cracks 2 m apart and rests 2.6 m wide: with 2.6 and 1.8, seeds 1013, 1 and 2 had no way up some cliffs, the
