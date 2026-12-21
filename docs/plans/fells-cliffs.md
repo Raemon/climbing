@@ -119,3 +119,30 @@ bumped.
   rock (variety, choices); crag.dead lowered to [0, 0.2] so a crack mostly reaches the next rest. No sure ladder.
 - Measures: t_route_moves ONLY=climb (game physics over the line), crag.js, tools/survey/hangs.js (each hold hung
   from: feet, drain, longest step on the best line), photographs in one page load.
+
+## Where it stands (21 Dec, ~01:30)
+
+What was wrong, measured:
+- The cliff into the Causeway had no holds on its face: `colBlankUp`, meant for the clefts between the columns, blanked
+  every face in the columns' field that looks down the hill, the stretch's own cliff included (seed 7: 5 holds where the
+  generator offered about 200). Landed alone as ec27f6c (`cliffColRiser`), on main.
+- Elsewhere the holds ran up single cracks 1.0 to 1.3 m apart, past a hanging hand's 0.85 m reach. With the survey's
+  reach capped at 0.85 m (`REACH=0.85 node tools/survey/route.js`), main stops at the first cliffs: 1013 at 17 s, 3 at 4.5 s,
+  7 and 2 at the shore cliff.
+
+What changed (FELLS only; `fells_before` fingerprints unchanged):
+- `cliffRests`: a stance by fractions of each cliff's height (1/2 under 7 m, 1/3 and 2/3 over), never under 4.2 m above
+  the foot; `crag.pair` 2.0 so the feet stand in the lower seam.
+- `cliffDense`: edges 0.5 m apart along the cracks (feet find edges under the hands); `cliffScatter`: knobs and slots
+  between the cracks; `crag.dead` [0, 0.2]; `cliffSure` 1 and `cliffSureTop` 0.55: no gap over reach, an edge under the lip.
+- `cliffCrackVary` 0.35: each crack its own grade, one thin, the next kind; tips/half graded 20/50 at the foot to 75/25
+  at the top.
+
+Measured after:
+- REACH=0.85: the summit is reached on 1013, 7, 1, 2 and 3.
+- crag.js with REACH=0.85 FEET=0.75 (feet smearing): a body that never stops falls on most big cliffs; a body that
+  stops at the rests gets up every cliff on all five seeds, 0.45 to 0.97 left at the top.
+- faceclimb.js (the game's input at a person's pace): the Summit tor goes up on 1013 and 7 (least 0.62, 0.74). Elsewhere
+  it still stalls in ways that are its own (it does not traverse well); not a verdict on the rock.
+
+Not done: photographs before and after in the real game (Ink and Reforged); a real-game climb.
