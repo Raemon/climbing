@@ -62,6 +62,13 @@
     // The Slabs, above the Rift, bring two moves together: their fissures are crossed by a one-wall run that ends in a catch,
     // the landing two metres over the shelf.
     fields: [null, 'pillars', 'vents', 'vents', null], tbLandBy: [0, 0, 0, 3, 0], crossTries: 12, colGap: [1.5, 2.1], colDeep: 4.75, colBlankUp: true,
+    // The Causeway (the owner, 21 Dec 01:40: "a bunch of too-small pillars, I want a wider variety of sizes and most should
+    // be larger ... you can climb back up to the top at the beginning of the causeway section, but they get deeper/taller as
+    // you progress so that if you fall halfway through you have to go back to the beginning. Some of them should be large
+    // enough and far enough apart that they require/encourage running jumps"): clusters about S metres apart, lone columns
+    // rare; hops between most, a running jump's gap between some big ones level with each other; clefts deep[0] for
+    // shallow metres past the strip at the foot of each bench (a catch out), then over ramp metres to deep[1], every wall blank (fell_land.js causewayCluster, terrain_c.js fieldG)
+    causeway: { S: [6, 16], lone: 0, big: 9, hop: [1.2, 1.6], wide: [2.4, 2.8], wideP: 0.7, level: 0.5, deep: [1.8, 6], shallow: [13, 8], ramp: 9, off: 0.5 },
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
@@ -81,7 +88,7 @@
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
   };
-  const FELLS_GEN = 'fells-29';
+  const FELLS_GEN = 'fells-30';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
