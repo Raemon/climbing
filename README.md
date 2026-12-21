@@ -136,11 +136,13 @@ How long a hand lasts depends on what it is holding. From quickest to slowest to
 node build.js
 ```
 
-This folds `src/` into a single `index.html`, and writes `worlds.html` beside it from `src/worlds_page.html` and the list of worlds. Pictures of the worlds in `docs/worlds/` are copied to `worlds/`. For each world whose record asks for it (`bake: [seed, metres]`, today the Fells) the start a first visit opens on is made now and written as `open-<id>-<hash>.bin`; `NOBAKE=1` leaves that out. `node build.js dist` writes all of it into `dist/`. There are no dependencies to install.
+This folds `src/` into a single `index.html`, and writes `worlds.html` beside it from `src/worlds_page.html` and the list of worlds. Pictures of the worlds in `docs/worlds/` are copied to `worlds/`. For each world whose record asks for it (`bake: [seed, metres]`, today the Fells) the start a first visit opens on is made now and written as `open-<id>-<hash>.bin`; `NOBAKE=1` leaves that out. The recorded sounds (`src/samples/`) go beside the page as one file, `sounds-<hash>.bin`, fetched when sound starts; and the still the title shows at once, `src/poster.webp`, as `poster-<hash>.webp`. `node build.js dist` writes all of it into `dist/`. There are no dependencies to install.
+
+The poster is a picture of the real title, made in a headless browser, so it is committed rather than made by the build (Vercel's build has no browser). Make it again whenever the title's look changes (the climbers, the ledge, the light or style, the Fells' start or bake seed): `node build.js && node tools/poster.js` (about a minute and a half).
 
 ## Publishing
 
-GitHub Pages serves the `gh-pages` branch, which holds what the build writes: `index.html`, `worlds.html`, `worlds/` and the `open-*.bin` files. Every push to `main` runs `npm test`, builds into `dist/` and publishes all of it there (`.github/workflows/publish.yml`), taking away the last build's `open-*.bin` and `worlds/` first; a failing test stops the publish. It can also be run by hand from the Actions tab. Run by hand on a branch other than `main`, it publishes that branch's build under `preview/` on the same site and leaves the rest untouched. `vercel.json` describes the same build for Vercel: `node build.js dist`, served from `dist/`.
+GitHub Pages serves the `gh-pages` branch, which holds what the build writes: `index.html`, `worlds.html`, `worlds/`, the `open-*.bin` files, `sounds-*.bin` and `poster-*.webp`. Every push to `main` runs `npm test`, builds into `dist/` and publishes all of it there (`.github/workflows/publish.yml`), taking away the last build's `open-*.bin`, `sounds-*.bin`, `poster-*.webp` and `worlds/` first; a failing test stops the publish. It can also be run by hand from the Actions tab. Run by hand on a branch other than `main`, it publishes that branch's build under `preview/` on the same site and leaves the rest untouched. `vercel.json` describes the same build for Vercel: `node build.js dist`, served from `dist/`.
 
 ## Layout
 
