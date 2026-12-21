@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
-<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-98efbafc01.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
+<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-13ecdc8603.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
 <link rel="preload" as="image" href="poster-2b2c573935.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18038,12 +18038,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
       // and with each face, how much it is earth rather than bare rock (0..255)
-      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), pz = new Uint8Array(cap), curMat = 0, curEarth = 0, curPaint = 0;
+      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), pz = new Uint8Array(cap), sf = new Uint8Array(cap), curMat = 0, curEarth = 0, curPaint = 0, curSoft = 0;
       const tops = [], nubRanges = [];
       const grow = () => {
         cap *= 2;
-        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap), z = new Uint8Array(cap);
-        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); e.set(ea); z.set(pz); pos = p; nrm = n; shade = sh; mt = m; ea = e; pz = z;
+        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap), z = new Uint8Array(cap), f = new Uint8Array(cap);
+        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); e.set(ea); z.set(pz); f.set(sf); pos = p; nrm = n; shade = sh; mt = m; ea = e; pz = z; sf = f;
       };
       // per column, how much it is earth: a bench or gentle hillside is, steep hillside and a crevasse's walls are not,
       // and the face of a riser (wherever it has been pushed in or out to) is rock even where it steps back cell by cell
@@ -18070,6 +18070,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && solid(ci + a, k - 1, cj + b) && !solid(ci + a, k + 2, cj + b)) n++;
         return Math.round(255 * Math.min(ET[(cj + 1) * CN + ci + 1], smoothstep(3.5, 7.5, n)));
       };
+      // (W.hillsInk: whether faces of earth one layer high are marked soft; lvl1: the column at (ci, cj) tops out within
+      // one layer of k, a top at k)
+      const INK = !!(this.W && this.W.hillsInk), lvl1 = (ci, k, cj) => (solid(ci, k + 1, cj) || solid(ci, k, cj) || solid(ci, k - 1, cj)) && !solid(ci, k + 2, cj);
       const QV = new Float64Array(12), QS = new Float64Array(4), ORD = [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]];
       // one open face. ax: 0 = x (a: z, b: y), 1 = y (a: x, b: z), 2 = z (a: x, b: y); sg: which way it faces
       const quad = (ax, sg, plane, a0, a1, b0, b1, ci, k, cj, tint) => {
@@ -18097,7 +18100,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const q = ord[t], i3 = nv * 3;
           pos[i3] = QV[q * 3]; pos[i3 + 1] = QV[q * 3 + 1]; pos[i3 + 2] = QV[q * 3 + 2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = ax === 1 ? sg : 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = QS[q];
+          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = QS[q];
         }
       };
       // a triangle on a face's plane (ax, sg as quad), its corners [a, b] three pairs; wound to face the way sg does
@@ -18110,7 +18113,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         for (const q of o) {
           const i3 = nv * 3; pos[i3] = q[0]; pos[i3 + 1] = q[1]; pos[i3 + 2] = q[2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = tint;
+          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = tint;
         }
       };
       // The mouth of a slot not cut square: each of its corners eaten away along a curve, by its own amount, on the
@@ -18173,7 +18176,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         let ca = 0, cy = 0;
         for (const q of KO) { ca += q[0]; cy += q[1]; }
         ca /= KO.length; cy /= KO.length;
-        const put = (p3, nx, ny, nz, sh) => { const i3 = nv * 3; pos[i3] = p3[0]; pos[i3 + 1] = p3[1]; pos[i3 + 2] = p3[2]; nrm[i3] = nx; nrm[i3 + 1] = ny; nrm[i3 + 2] = nz; mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = sh; };
+        const put = (p3, nx, ny, nz, sh) => { const i3 = nv * 3; pos[i3] = p3[0]; pos[i3 + 1] = p3[1]; pos[i3 + 2] = p3[2]; nrm[i3] = nx; nrm[i3 + 1] = ny; nrm[i3 + 2] = nz; mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = sh; };
         const at = (a, y, d) => { const q = P(a, y); if (ax === 0) q[0] = d; else q[2] = d; return q; };
         // the face: a fan from the middle, wound to face sg
         const fn = [ax === 0 ? sg : 0, 0, ax === 2 ? sg : 0];
@@ -18225,12 +18228,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
               const dx = s === 0 ? -1 : s === 1 ? 1 : 0, dz = s === 2 ? -1 : s === 3 ? 1 : 0;
               const ax = dx ? 0 : 2, sg = dx || dz, plane = EE[s];
               curEarth = curMat ? 0 : sideEarth(ci, k, cj, dx, dz);
+              // (W.hillsInk: a bank of earth one layer high, between two tops, is soft: the ink leaves it be)
+              curSoft = INK && curEarth >= 128 && !solid(ci, k + 1, cj) && !solid(ci + dx, k, cj + dz) && solid(ci + dx, k - 1, cj + dz) ? 1 : 0;
               const lo0 = dx ? EE[2] : EE[0], hi0 = dx ? EE[3] : EE[1];
               if (nt && nt.s === s) {
                 const a0 = slotAt(nt, lo0, hi0);
                 if (a0 === a0) {
                   // the face either side of the slot, its back, its two cheeks, its floor (the edge) and its roof
                   const a1 = a0 + nt.w, back = plane - sg * nt.dd, d0 = Math.min(plane, back), d1 = Math.max(plane, back), wax = dx ? 2 : 0;
+                  curSoft = 0;
                   quad(ax, sg, plane, lo0, a0, ya, yb, ci, k, cj, tint); quad(ax, sg, plane, a1, hi0, ya, yb, ci, k, cj, tint);
                   quad(ax, sg, back, a0, a1, ya, yb, ci, k, cj, tint * 0.6);
                   if (this.W && this.W.roundMouths) mouth(ax, sg, plane, a0, a1, ya, yb, ci, k, cj, tint);
@@ -18248,7 +18254,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             }
             // a nub: its face, top, underside and cheeks
             const nb = nubAt(ci, k, cj), nbx = nb && nubBox(nb, k, EE);
-            curEarth = 0;
+            curEarth = 0; curSoft = 0;
             if (nbx) {
               const start = nv;
               const lat = nb.s < 2, sg = nb.s & 1 ? 1 : -1, ax = lat ? 0 : 2, wax = lat ? 2 : 0;
@@ -18264,6 +18270,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             }
             // top
             curEarth = curMat ? 0 : topEarth(ci, k, cj);
+            // (a top of earth whose four neighbours are each within one layer of it, and none of them over a nub's)
+            curSoft = INK && curEarth >= 128 && !nbx && !solid(ci, k + 1, cj) && lvl1(ci - 1, k, cj) && lvl1(ci + 1, k, cj) && lvl1(ci, k, cj - 1) && lvl1(ci, k, cj + 1) ? 1 : 0;
             const emitTop = (x0, x1, z0, z1) => {
               quad(1, 1, yb, x0, x1, z0, z1, ci, k, cj, tint);
               tops.push((x0 + x1) / 2, yb, (z0 + z1) / 2, curMat >= MAT0 && (curMat - MAT0) >> 3 !== 5 ? 0 : (x1 - x0) * (z1 - z0)); // (nothing grows on what was built, but turf)
@@ -18272,7 +18280,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             else rectDiff(EE, ext(ci, k + 1, cj, N2), emitTop);
             // underside
             if (ya > BOTTOM + 1e-6) {
-              curEarth = 0;
+              curEarth = 0; curSoft = 0;
               const emitBot = (x0, x1, z0, z1) => quad(1, -1, ya, x0, x1, z0, z1, ci, k, cj, tint * 0.9);
               if (!solid(ci, k - 1, cj)) emitBot(EE[0], EE[1], EE[2], EE[3]);
               else rectDiff(EE, ext(ci, k - 1, cj, N2), emitBot);
@@ -18311,7 +18319,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), paint: this.paintAt ? pz.slice(0, nv) : null, nubRanges },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), soft: INK ? sf.slice(0, nv) : null, paint: this.paintAt ? pz.slice(0, nv) : null, nubRanges },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };
@@ -18542,8 +18550,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // the hills: none on the beach nor on the summit's dome
       // (these bend the bands' lines, so the risers wander; the rolling of the benches themselves is roll's)
       const e = smoothstep(0.0, 0.1, 1 - t) * (1 - smoothstep(0.55, 0.85, body)) * calm;
-      if (e > 0) h += e * (3.5 * N.n2(x / 105 + 1.3, z / 105 - 7.9) + 1.2 * N.n2(x / 44 + 7.1, z / 44 - 3.3));
-      return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) * calm - 9 * smoothstep(0.88, 1.2, t) + 1.5;
+      // (W.hillsShore: on the shore drawn out, the small hills and the noise as much lower as the shore is longer, so
+      // they are no steeper on it than they were)
+      const hk = HS ? 1 - (1 - 1 / HS[1]) * smoothstep(1 - HS[0] - 0.04, 1 - HS[0], t0) : 1;
+      if (e > 0) h += hk * e * (3.5 * N.n2(x / 105 + 1.3, z / 105 - 7.9) + 1.2 * N.n2(x / 44 + 7.1, z / 44 - 3.3));
+      return h + hk * 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) * calm - 9 * smoothstep(0.88, 1.2, t) + 1.5;
     }
 
     // The bands, bottom up, each ending in a riser of six to eight metres, taller than the mountain's (too tall to get
@@ -18555,7 +18566,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // risers are those cliffs.)
     bands() {
       // (W.hillsShore, W.hillsRoll: off from the first, while the summit, the start and the waymarks are found: hillsOff)
-      if (!this._hillsDone && (this.W.hillsShore || this.W.hillsRoll)) this._hillsOff = true;
+      if (!this._hillsDone && (this.W.hillsShore || this.W.hillsRoll || this.W.hillsRollLow)) this._hillsOff = true;
       // (W.summitTor: the Summit's own cliff is left out until the summit is found (findStart draws the bands again with it),
       // so the summit's height, and every cliff below, are as they were without it)
       const TL = this.constructor.TIERS || Terrain.TIERS, TT = this.W.summitTor && !this._summitTier ? TL.slice(0, Terrain.TIERS.length) : TL;
@@ -18658,7 +18669,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
     // (the hills options taken off while the way is laid out, and put back: what was worked out meanwhile let go)
     hillsOff(off) {
-      if (!this.W.hillsShore && !this.W.hillsRoll) return;
+      if (!this.W.hillsShore && !this.W.hillsRoll && !this.W.hillsRollLow) return;
       this._hillsOff = off; this._hillsDone = !off; this._bl = null; this._blkC = null; this._bn = null;
       // (W.hillsShoreCliff: the cliff at the top of the shore no taller than that, its bench taking the rest of the band,
       // so a slip from its top does not kill; set once the summit and the waymarks are found, so nothing above moves)
@@ -19859,7 +19870,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (w <= 0) return o;
       let v = 0, gx = 0, gz = 0;
       const add = (a, L, ox, oz) => { const d = N.n2d(x / L + ox, z / L + oz); v += a * d[0]; gx += (a * d[1]) / L; gz += (a * d[2]) / L; };
-      add(4.2, 72, 3.7, -1.9); add(1.5, 30, -6.2, 5.3);
+      // (W.hillsRollLow [share, up to]: the broad swells that much lower below that share of the summit's height, the shore)
+      const HL = this._hillsOff ? null : this.W.hillsRollLow, kl = HL ? lerp(HL[0], 1, smoothstep(HL[1] - 0.03, HL[1] + 0.02, h / this.top)) : 1;
+      add(4.2 * kl, 72, 3.7, -1.9); add(1.5 * kl, 30, -6.2, 5.3);
       const p = N.n2d(x / 240 + 4.4, z / 240 - 8.8), pv = p[0], px = p[1] / 240, pz = p[2] / 240, P0 = 0.05, PW = 0.35;
       const S = smoothstep(P0, P0 + PW, pv);
       if (S > 0) {
@@ -19900,7 +19913,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
     cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
-    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0,
+    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0, hillsInk: false, hillsRollLow: null,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
@@ -20846,11 +20859,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // the rock's small bumps on open ground at a third)
     hillsShore: [0.1, 1.8],
     hillsShoreCliff: 10.6, // (the shore's cliff: a slip from its top falls under 9.5 m; 1013 is where every new player starts)
+    hillsRollLow: [0.4, 0.13], // (and the broad swells at two fifths on the shore: they made the way up to the first cliff a stair of 0.5 m banks)
     hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
     hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
     hillsBump: [0.3, 0.55],
+    hillsInk: true, // (no ink line along a bank of earth one layer high on walkable ground: a gentle slope, not stairs)
   };
-  const FELLS_GEN = 'fells-33';
+  const FELLS_GEN = 'fells-33h';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
@@ -22686,7 +22701,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (uFacet > 0.0) { vec3 fN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); fN *= sign(dot(fN, normal) + 1e-6);
             normal = normalize(mix(normal, fN, uFacet)); nonPerturbedNormal = normal; }`)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = paBump(-vViewPosition, normal, paH);\nif (uDetail > 0.5) normal = normalize(normal + mat3(viewMatrix) * paNW);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;')
+        // (a soft face of earth, terrain.js hillsInk, says so in the scene's alpha: the ink leaves it be)
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (abs(vMisc.x - 0.5) < 0.01 && vMisc.y < 0.5) gl_FragColor.a = 0.98;');
     };
     m.customProgramCacheKey = () => 'pa-stone';
     detailFixed(m, U);
@@ -22899,7 +22916,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
     }
     t.boxes = { n, a, f, s };
-    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : [], m.paint ? [m.paint.buffer] : []);
+    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : [], m.paint ? [m.paint.buffer] : [], m.soft ? [m.soft.buffer] : []);
   }
 
   const DEPTH = 2, now = () => (root.performance ? root.performance.now() : Date.now());
@@ -28717,7 +28734,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-98efbafc01.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-13ecdc8603.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -30219,7 +30236,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-98efbafc01.bin","seed":1013}};
           for (int i = 0; i < N; i++) {
             vec4 s = texture2D(tScene, clamp(p, 0.002, 0.998));
             float near = 1.0 - smoothstep(0.0, 0.8, length((p - uSun) * vec2(uAspect, 1.0)));
-            acc += min(s.rgb, vec3(6.0)) * (1.0 - clamp(s.a, 0.0, 1.0)) * near * near * w; w *= 0.962; p += stp;
+            acc += min(s.rgb, vec3(6.0)) * (1.0 - clamp(s.a + step(0.97, s.a), 0.0, 1.0)) * near * near * w; // (0.98: a soft face of earth, solid all the same) w *= 0.962; p += stp;
           }
           gl_FragColor = vec4(acc / float(N) * uAmt, 1.0);
         }`);
@@ -30271,6 +30288,8 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-98efbafc01.bin","seed":1013}};
           E.yz *= 1.0 - 0.4 * smoothstep(0.55, 0.85, up / (up + across + 1e-3));
           return E;
         }
+        // (1 on a soft face of earth: its alpha just under one; sky is 0, all else 1)
+        float softAt(vec2 p){ float a = texture2D(tScene, p).a; return step(0.9, a) * step(a, 0.995); }
         // how much nearer something stands r pixels round here (seen from what lies behind it)
         float behindAt(vec2 uv, float zc, float r){
           float m = 0.0;
@@ -30344,6 +30363,14 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-98efbafc01.bin","seed":1013}};
             // (where the line is a shade of what it bounds, Reforged's, the creases and corners nearby are drawn at Ink's
             // full weight: the lip of a hold is a crease, and it must outweigh anything painted on the face round it)
             float ink = max(sil * uInkK, max(0.9 * edge, corner) * mix(uInkK, 1.0, uInkTint * near));
+            // (a soft face of earth, terrain.js hillsInk, its alpha just under one: a bank one layer high on walkable ground.
+            // Where it and all round it within the pen's reach are soft, no line: a gentle slope reads as hillside)
+            float soft = softAt(uvI);
+            for (int k = 0; k < 4; k++) {
+              vec2 o = (k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(0.0, 1.0) : k == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071)) * w * uTexel;
+              soft *= softAt(uvI - o) * softAt(uvI + o);
+            }
+            ink *= 1.0 - soft;
             vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
             col = mix(col, lineCol, clamp(ink * 0.92 * uInkBoost, 0.0, 1.0));
             float gap = behindAt(uv, zc, w * 2.4);
@@ -30764,6 +30791,8 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-98efbafc01.bin","seed":1013}};
         // the mountain's own rock (painted by the shader from where it is), or cut stone (its tone chosen by whoever built there)
         const mc = mt >= 12 ? matCol(mt) : null, base = mc ? mc.c : mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
+        // (a soft face of earth, terrain.js hillsInk: aMisc.x 0.5, which the ink leaves be)
+        if (M.soft && M.soft[i] && !mt) misc[i * 4] = 0.5;
         misc[i * 4 + 1] = mc ? mc.k : mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 4095) === 4095) yield;
       }
