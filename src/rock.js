@@ -246,7 +246,7 @@
   // colour (paVis), so the rock keeps its colour and look as the climber comes nearer and only gains detail.
   const STONE = `
     varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;
-    uniform float uTime, uIce, uWet, uFacet, uDetail;
+    uniform float uTime, uIce, uWet, uFacet, uDetail, uQuiet;
     uniform vec3 uPWall[8]; uniform vec3 uPWall2[8]; uniform vec3 uPWall3[8]; uniform vec3 uPSoil[8]; uniform vec3 uPGrass[8]; uniform vec3 uPAcc[8]; uniform vec3 uPFlower[8];
     uniform vec4 uPRock[8]; uniform vec4 uPCov[8]; uniform vec4 uPMore[8];
     uniform vec4 uPlace; uniform vec4 uTiers; uniform float uStartA;
@@ -725,14 +725,17 @@
       vec4 rk = L.rock; float gr = step(3.5, kind);
       float sv = paVisR(paKindSz(kind, top) * 0.7), tv = paVisR(1.0 / PA_TX), mv = paVisR(0.03);
       vec3 W = L.wall;
+      // (how quietly a face is painted: 0 as it was, 1 where hands go in Reforged; fq 0.6 is a face as it was)
+      float qq = clamp((0.6 - fq) / 0.48, 0.0, 1.0);
       // the stone's own shade, warmer or cooler
       float sd = st.y, s2 = fract(sd * 13.7), s3 = fract(sd * 71.3), odd = fract(sd * 37.1);
       vec3 warm = mix(W, L.soil, 0.5), cool = paTone(W, 1.0, 0.35);
       // (stones differ in value as they do in a painted texture: a few notably pale, a few dark, most between)
       float vv = sd < 0.12 ? 0.78 : sd > 0.88 ? 1.2 : 0.9 + 0.2 * (sd - 0.12) / 0.76;
+      vv = 1.0 + (vv - 1.0) * (1.0 - 0.7 * qq);
       vec3 sc_ = paTone(mix(W, s2 > 0.5 ? warm : cool, abs(s2 - 0.5) * 0.3), vv, 0.9 + 0.2 * s3);
       // now and then an odd stone: of the rock's accent, or pale
-      sc_ = mix(sc_, mix(W, L.acc, 0.35), step(0.975, odd) * 0.5);
+      sc_ = mix(sc_, mix(W, L.acc, 0.35), step(0.975, odd) * 0.5 * (1.0 - 0.6 * qq));
       sc_ = mix(sc_, paTone(W, 1.15, 0.6), step(0.94, odd) * step(odd, 0.975) * 0.5);
       if (top < 0.5) {
         if (kind < 0.5) { // slate: each plate its own tone, now and then a rusty one, a sheen along the top of some
@@ -743,7 +746,7 @@
           sc_ *= 1.0 - 0.07 * rx * mv;
         } else if (kind < 1.5) { // sandstone: the beds banded cream to rust, laid across in fine cross-bedding; pits darker
           float bd = paHash(vec2(row.x, 5.0));
-          sc_ *= 0.86 + 0.24 * fract(row.x * 0.5 + 0.25 * bd); // (bed by bed, lighter and darker)
+          sc_ *= 1.0 + (0.24 * fract(row.x * 0.5 + 0.25 * bd) - 0.14) * (1.0 - 0.7 * qq); // (bed by bed, lighter and darker)
           sc_ = mix(sc_, bd < 0.35 ? paTone(mix(sc_, L.soil, 0.35), 0.9, 1.15) : bd > 0.7 ? paTone(sc_, 1.12, 0.75) : sc_, 0.8);
           float sl = (paHash(vec2(row.x, 7.0)) - 0.5) * 1.2, cb = abs(fract((w.x * sl + w.y - row.z) / 0.022) - 0.5);
           sc_ *= 1.0 - 0.07 * (1.0 - smoothstep(0.08, 0.2, cb)) * mv;
@@ -761,7 +764,7 @@
         }
         // the rain's dark streaks down the face (least on slate, none on basalt)
         float rs = smoothstep(0.6, 0.82, paN3(vec3(w.x * 6.0, w.y * 0.35, 21.0))) * (kind < 0.5 ? 0.35 : kind < 2.5 ? 1.0 : kind < 3.5 ? 0.0 : 0.6);
-        sc_ = mix(sc_, paTone(sc_, 0.72, 0.75), rs * 0.45 * mv);
+        sc_ = mix(sc_, paTone(sc_, 0.72, 0.75), rs * 0.45 * mv * (1.0 - 0.7 * qq));
       } else {
         if (kind > 0.5 && kind < 1.5) sc_ *= 1.0 + 0.05 * (rx - 0.5) * mv; // the ripples
         if (kind > 1.5 && kind < 2.5) sc_ = mix(sc_, paTone(mix(sc_, L.grass, 0.15), 0.8, 1.0), rx * 0.6); // a pan, damp
@@ -777,7 +780,7 @@
       float upper = smoothstep(-0.3, 0.7, -dot(tw, ld));
       vec3 c = sc_ * mix(1.0 - 0.24 * fq, 1.0, e) * (1.0 + rim * fq * (0.3 * upper - 0.12 * (1.0 - upper)));
       vec3 jc = paTone(W, top > 0.5 ? 0.5 : 0.38, 1.1);
-      c = mix(c, jc, joint * (0.2 + 0.8 * fq) * (kind > 1.5 && kind < 2.5 && top > 0.5 ? 1.25 : top > 0.5 ? 0.75 : 1.0));
+      c = mix(c, jc, joint * (0.2 + 0.8 * fq) * (1.0 - 0.6 * qq) * (kind > 1.5 && kind < 2.5 && top > 0.5 ? 1.25 : top > 0.5 ? 0.75 : 1.0));
       // cracks wandering across the stones
       float cn = paN3(q * vec3(1.3, 0.7, 1.3) + 21.0);
       // (fine and faint: in granite and limestone, where the stone is massive, and hardly at all in bedded rock)
@@ -877,7 +880,10 @@
       float kind = paKindRF(L.rock, fract(bh.y * 7.31)), slab = paN3(bc * 0.3 + 5.0) * 1.4 - 0.2;
       // parallax: close to, the face is drawn as if seen into, its joints and hollows sunk below the stones' crowns and
       // shifting against them as the eye moves (the view's ray followed down into the relief a few steps)
-      float pv = paVisR(0.12);
+      // (uQuiet, Reforged: on a face of rock where hands go, none of this, and the stones painted and raised quietly, so
+      // a face reads as flat and only a hold's lip as a pale top over a shadow; tops, ground and earth keep it all)
+      float qf = uQuiet * (1.0 - top) * (1.0 - hold) * (1.0 - earth);
+      float pv = paVisR(0.12) * (1.0 - qf);
       if (pv > 0.0) {
         vec3 E_ = normalize(cameraPosition - P); float en = max(dot(E_, N), 0.35);
         vec2 et = vec2(dot(E_, U), dot(E_, V)) / en, off = vec2(0.0);
@@ -887,7 +893,7 @@
       }
       vec3 q = paTq(P, N); vec2 wq = paTq2(w);
       // (on a face, where hands go, its stones are drawn and raised more quietly: so the edges of its holds stand out)
-      float fq = top > 0.5 ? 1.0 : 0.6;
+      float fq = top > 0.5 ? 1.0 : mix(0.6, 0.12, qf);
       float cm = step(0.72 - (slab < 0.3 ? 0.22 : 0.0), paN3(q * 0.22 + 31.0)), e;
       vec3 r = paRockRF(kind, q, wq, top, L, cm, fq, e);
       // lichen: small, close to the rock's own colour, and only where it can be made out
@@ -902,14 +908,14 @@
       // the relief: the stones' (or the clods' and tufts') own, smooth, out to where they can be told apart, and the
       // texels' while they can be
       float gc = top > 0.5 ? paGrassCov(q, moss) : 0.0;
-      float sv = mix(paVisR(paKindSz(kind, top) * 0.5) * mix(1.0, 0.5, mo) * (0.55 + 0.45 * fq), paVisR(0.05), earth), tv = paVisR(1.0 / PA_TX);
+      float sv = mix(paVisR(paKindSz(kind, top) * 0.5) * mix(1.0, 0.5, mo) * (0.55 + 0.45 * fq) * (1.0 - 0.8 * qf), paVisR(0.05), earth), tv = paVisR(1.0 / PA_TX) * (1.0 - 0.4 * qf);
       g = vec2(0.0);
       if (sv > 0.0) {
         float d = max(paPxR, 0.003), h0 = paSmoothHRF(kind, w, top, earth, gc);
         g = vec2(paSmoothHRF(kind, w + vec2(d, 0.0), top, earth, gc) - h0, paSmoothHRF(kind, w + vec2(0.0, d), top, earth, gc) - h0) / d * sv;
         // the shadow a stone casts, as a painted texture has it: on a face from above, on a top from the sun's usual quarter
         float hs = paSmoothHRF(kind, w + (top > 0.5 ? vec2(-0.02, 0.026) : vec2(0.004, 0.032)), top, earth, gc);
-        r *= 1.0 - 0.42 * smoothstep(0.002, 0.012, hs - h0) * sv * (1.0 - earth);
+        r *= 1.0 - 0.42 * smoothstep(0.002, 0.012, hs - h0) * sv * (1.0 - earth) * (1.0 - 0.9 * qf);
       }
       if (tv > 0.0) {
         float t0 = paTexHRF(q, top, L, earth, moss, hold, cm, jb);
