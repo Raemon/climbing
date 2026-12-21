@@ -213,17 +213,19 @@
       this.white = loopBuf(ctx, 3, 1, GEN.white); this.pink = loopBuf(ctx, 7.3, 1, GEN.pink); this.brown = loopBuf(ctx, 6.1, 1, GEN.brown);
       this.grit = loopBuf(ctx, 3, 1, GEN.grit); this.crackle = loopBuf(ctx, 5.3, 1, GEN.crackle); this.flutter = loopBuf(ctx, 4.7, 1, GEN.flutter);
       this.crickBuf = loopBuf(ctx, 7, 2, GEN.crickets); this.cicadaBuf = loopBuf(ctx, 7.7, 2, GEN.cicadas);
-      // the recorded sounds carried in the page (PA.SAMPLES), decoded as they come; until then (or without them) what
-      // they stand for is made here
+      // the recorded sounds, in one file beside the page (PA.SOUNDS; where each lies in it, PA.SAMPLES), fetched now
+      // and decoded as they come; until then (or without them) what they stand for is made here
       this.buf = {};
-      const S = PA.SAMPLES || {};
-      for (const k in S) {
+      const S = PA.SAMPLES || {}, decode = (k, ab) => {
         try {
-          const bin = root.atob ? root.atob(S[k]) : '', u8 = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-          const p = ctx.decodeAudioData(u8.buffer, (b) => { this.buf[k] = b; this.sampled(k); }, () => {});
+          const p = ctx.decodeAudioData(ab, (b) => { this.buf[k] = b; this.sampled(k); }, () => {});
           if (p && p.catch) p.catch(() => {});
         } catch (err) { /* no sample: the synthesised stand-in it is */ }
+      };
+      if (PA.SOUNDS && root.fetch && Object.keys(S).length) {
+        root.fetch(PA.SOUNDS).then((r) => (r.ok ? r.arrayBuffer() : null)).then((all) => {
+          if (all) for (const k in S) decode(k, all.slice(S[k][0], S[k][0] + S[k][1]));
+        }).catch(() => {});
       }
 
       // outdoors: a few hard reflections off nearby rock, no hall

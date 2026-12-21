@@ -14,3 +14,4 @@ open-*.bin
 docs/worlds/*
 !docs/worlds/board.json
 /poster-*.webp
+/sounds-*.bin
