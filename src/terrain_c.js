@@ -1200,9 +1200,24 @@
       const P = !this._cliffOff && this.W.cliffPatch;
       if (P && !(this._torLine && this._cn)) {
         const sz = lerp(P.scale[0], P.scale[1], t), v = 0.7 * M.n2(sc / sz + 13.7, y / (sz * P.tall) - 4.1) + 0.3 * M.n2(sc / (sz * 0.45) - 2.3, y / (sz * 0.45 * P.tall) + 6.6);
-        if (!(P.foot && y - base < P.foot) && v < 1 - 2 * lerp(P.cover[0], P.cover[1], P.coverPow ? Math.pow(t, P.coverPow) : t)) return null;
+        // (P.shore.lines: on the shore's cliffs, instead of patches, a few lines up the face (cracks and flakes) P.every apart,
+        // each slanting and wandering, P.wide across, with bare rock between them but for the odd knob)
+        const SL = P.shore && this._tierBelow === 0 && P.shore.lines;
+        if (SL) {
+          let on = false;
+          for (let i = Math.round(sc / SL.every) - 1, i1 = i + 2; i <= i1 && !on; i++) {
+            const hi = PA.hashInt(this.seed, 7193 + i * 31), c = (i + (PA.hash01(hi, 1) - 0.5) * 0.4) * SL.every + (PA.hash01(hi, 2) - 0.5) * 2 * SL.slant * (y - base) + SL.wander * M.n2(i * 7.1 + 0.3, y / 2.5);
+            if (Math.abs(sc - c) < SL.wide / 2) on = true;
+          }
+          if (!on && PA.hash01(PA.hashInt(this.seed, 7211), Math.floor(sc * 2) * 977 + Math.floor(y * 2)) > SL.odd) return null;
+        } else if (!(P.foot && y - base < P.foot) && v < 1 - 2 * lerp(P.cover[0], P.cover[1], P.coverPow ? Math.pow(t, P.coverPow) : t)) return null;
+        // (P.lip [over, from, to]: on a cliff taller than `over`, no hold from `to` to `from` metres under its lip, where a
+        // hold makes a vault over the top the quick way, and a missed vault the long fall)
+        if (P.lip && this._crH > P.lip[0] && y > base + this._crH - P.lip[2] && y < base + this._crH - P.lip[1]) return null;
+        // (P.shore: the shore's cliffs, the first a body climbs, their own grade)
+        const shore = P.shore && this._tierBelow === 0, tp = shore && P.shore.tips ? P.shore.tips : lerp(G.tips[0], G.tips[1], t), hf = shore && P.shore.half ? P.shore.half : lerp(G.half[0], G.half[1], t);
         const o = this._cg || (this._cg = [0, 0]), g = M.n2(sc / (sz * 1.3) + 40.1, y / (sz * 1.3) - 17.3) * P.vary;
-        o[0] = clamp(lerp(G.tips[0], G.tips[1], t) + g, 0, 1); o[1] = Math.min(lerp(G.half[0], G.half[1], t) + (g < 0 ? -g * 0.5 : 0), 1 - o[0]);
+        o[0] = clamp(tp + g, 0, 1); o[1] = Math.min(hf + (g < 0 ? -g * 0.5 : 0), 1 - o[0]);
         this._patch = true;
         return o;
       }
