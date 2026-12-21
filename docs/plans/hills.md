@@ -89,3 +89,54 @@ Each step is pushed alone, with the numbers above for 1013 and 7, so what each d
 - The board (`node tools/survey/board.js`) on 1013, 7, 1, 2, 3 against main: summit reached, each zone's required
   move still required, no way round a cliff or the Causeway's leap.
 - `golden.js fells_before 1013` 8d7c40689fb1a257 and `fells_before 7` 8dc0e74f595bb0d9; `npm test` (t_fells).
+
+## Revised after review (the lead, 21 Dec)
+
+1. The view's own step spring first (done, 25cf72c): most of the jolt was the 0.25 m raster and the camera following
+   every step on the body's stiff spring. Bounding its lag to 0.3 m by stiffening with the lag sent the shore's jolt to
+   104 m/s², so it ships with the shore eased instead, where the lag is small.
+2. No risers added to the shore (each would be a hand-climb); the shore drawn out instead (`hillsShore`).
+3. The options act on whole stretches, not near the way.
+4. `hillsRoll` and `hillsBump` only on the low ground; `hillsLand` below the Rift (in the Blockfield the land is
+   what makes the burrow the way).
+
+## What was built (fells-28h, in the FELLS block)
+
+- `hillsShore: [0.1, 1.8]`: the island's ground below a tenth of the way in drawn out 1.8 times, the sea's edge with it.
+- `hillsRoll: [0.35, 2, 0.55]`: the roll's steep patches a third as high and twice as broad, below 0.55 of the summit.
+- `hillsLand: [0.1, 0.35, 0.33]`: the land's rock in patches about a hundred metres across, open ground between,
+  below the Rift.
+- `hillsBump: [0.3, 0.55]`: the rock's small bumps on open ground at a third, below the Slabs.
+- The summit, the bands, the start and the waymarks are found with `hillsShore` and `hillsRoll` off, and what is laid
+  out from the start (the Vents' fissures, the easy cliffs round it) stays where the start was found; only the body's
+  start is then walked out along its bearing to the new coast. Without this the waymarks moved (the summit's height
+  moved 0.2 m) and every cliff on the way was a different one.
+- `fells_before` 1013 8d7c40689fb1a257, `fells_before` 7 8dc0e74f595bb0d9 and the Haar 1013 4593839541cb7f8f hold.
+
+## Results
+
+Sprinting along the way (`hills.js`; main measured with the view as it was drawn, eye + stepOff):
+
+| seed, stretch | up/10 m | down/10 m | jolt RMS m/s² | jolts > 25/10 m |
+|---|---|---|---|---|
+| 1013 shore | 9.2 → 7.7 | 5.5 → 1.5 | 36 → 6.5 | 64 → 0.6 |
+| 3 shore | 10.1 → 4.4 | 1.2 → 0.5 | 35 → 5.2 | 52 → 0.3 |
+| 7 shore | 8.3 → 4.6 | 5.0 → 0.7 | 29 → 5.4 | 44 → 0 |
+| 1013 whole way | 4.6 → 4.8 | 1.4 → 1.0 | 22 → 5.6 | 21 → 0.4 |
+| 3 whole way | 4.1 → 4.3 | 1.6 → 1.2 | 21 → 5.5 | 20 → 0.7 |
+| 7 whole way | 4.9 → 5.1 | 1.9 → 1.1 | 24 → 5.7 | 23 → 0.5 |
+
+The shore is longer (1013: 59 → 131 m of it on the way; seed 3's start is 50 m further out). The Causeway's lowest
+bench steps up more often on 3 and 7 (5.6 → 7.6, 4.1 → 9.0 per 10 m) but down less.
+
+The board on 1013, 7, 1, 2, 3 against main (both with main's new throw rule, under which main needs a throw on four
+of five): every zone forces what it did on main, with two more: the Rift the wall-run on 5/5 (4/5), the Slabs a
+pair on 4/5 (3/5). Throws on 4/5 as main, at main's places. `drive_way.js` on 1, 2, 3: every wall-run crossing got
+over all four ways; a jump away from the wall falls at each.
+
+Pictures: `hills/after-shore-1013-*.png` (the real game at the start, and 25 m on; the survey's look).
+
+## Left
+
+- Single half-metre columns a quarter-metre low on the shore, from the fine erosion noise (`hillsFine`, next).
+- The ink outlining every 0.25 m step: a slope of 15% still shows a line every 1.7 m (render.js; not this worker's).
