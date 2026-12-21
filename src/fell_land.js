@@ -391,7 +391,17 @@
       if (ms && !P.strip) for (let k = 0; k < ms.length; k++) if (Math.hypot(P.x - ms[k].x, P.z - ms[k].z) < TC.MESA_REACH + 1.2) return -2 - k;
       return P.id;
     }
-    cleftWidth(A, B) { const G = this.T.W.colGap || CGAP; return G[0] + (G[1] - G[0]) * hash01(PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), 1); }
+    cleftWidth(A, B) {
+      const h = PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), K = this.T.W.causeway;
+      // (W.causeway: between two big clusters now and then a gap a running jump clears and a stand does not; a hop elsewhere.
+      // The width is the cluster pair's, not the column pair's, so one cleft keeps its width along its length)
+      if (K) {
+        const a = Math.min(A.id, B.id), b = Math.max(A.id, B.id), hc = PA.hashInt(PA.hashInt(a | 0, b | 0), this.seed ^ SALT.cleft), G = A.cS >= K.big && B.cS >= K.big && hash01(hc, 2) < K.wideP ? K.wide : K.hop;
+        return G[0] + (G[1] - G[0]) * hash01(hc, 1);
+      }
+      const G = this.T.W.colGap || CGAP;
+      return G[0] + (G[1] - G[0]) * hash01(h, 1);
+    }
     // the column of hexagon (i, j): where it stands (truer where the causeway is regular), its cluster and its top
     makeCol(i, j, u) {
       const bx = (i + (j & 1) * 0.5) * CC, bz = j * CC * 0.866, skew = (0.1 + 0.32 * this.patch(bx, bz, 55, 6.6, -0.4, 0.4)) * CC;
@@ -400,10 +410,14 @@
       if (g[5] < 4 || T.fieldAt(x, z, g[4]) !== 'pillars') return P;
       const d = T.benchAt(x, z, g);
       if (d[0] < TC.PLIP + CSTRIP || d[1] < TC.PFOOT + CSTRIP) return P;
-      P.strip = false; P.id = this.cluster(x, z, u, P.key);
+      P.strip = false;
+      const K = T.W.causeway;
+      if (K) this.causewayCluster(x, z, u, P);
+      else P.id = this.cluster(x, z, u, P.key);
       // (on steep ground, where the hill already sets each a metre or two over the last, they differ less)
-      const s = clamp(1 - 2 * Math.hypot(g[1], g[2]), 0.15, 1), off = 0.6 * this.N.n2(x / 24 + 1.9, z / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)] + CSTEP[Math.floor(u(4) * 4)];
-      P.top = qy(g[0] + s * off) - (u(5) < 0.07 ? 1.5 : 0);
+      // (W.causeway: the tops within K.off of the bench, so that the clefts' depth is what sets a wall's height)
+      const s = clamp(1 - 2 * Math.hypot(g[1], g[2]), 0.15, 1) * (K ? K.off : 1), off = 0.6 * this.N.n2(x / 24 + 1.9, z / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)] + CSTEP[Math.floor(u(4) * 4)];
+      P.top = qy(g[0] + s * off) - (u(5) < 0.07 && !K ? 1.5 : 0);
       P.bare = u(6) < 0.6 ? 1 : 0.15;
       return P;
     }
@@ -420,6 +434,29 @@
       }
       return id;
     }
+
+    // W.causeway: which cluster a column at (x, z) is of: the nearest of points scattered over the field, about K.S
+    // metres apart (the spacing itself wandering over the field, so the tops are of many sizes); unless, now and then,
+    // it stands alone. P gets its id and cS, the spacing where its cluster's point is (how big the cluster is, near enough).
+    causewayCluster(x, z, u, P) {
+      const K = this.T.W.causeway, C = 4;
+      if (u(3) < K.lone) { P.id = PA.hashInt(P.key, this.seed ^ SALT.col); P.cS = 0; return; }
+      const i0 = Math.floor(x / C), j0 = Math.floor(z / C);
+      let best = Infinity, id = P.key, cS = 0;
+      for (let r = 0; r <= 6 && best > (r - 1) * (r - 1) * C * C; r++) {
+        for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+          if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
+          const hh = PA.hashInt(PA.hashInt(i0 + a + 811, j0 + b - 409), this.seed + SALT.cluster), px = (i0 + a + hash01(hh, 1)) * C, pz = (j0 + b + hash01(hh, 2)) * C;
+          const S = this.causewaySpacing(px, pz);
+          if (hash01(hh, 3) > (C * C) / (S * S)) continue;
+          const d = (px - x) ** 2 + (pz - z) ** 2;
+          if (d < best) { best = d; id = hh; cS = S; }
+        }
+      }
+      P.id = id; P.cS = cS;
+    }
+    // how far apart the causeway's clusters are about (x, z)
+    causewaySpacing(x, z) { const S = this.T.W.causeway.S; return S[0] + (S[1] - S[0]) * this.patch(x, z, 60, 5.3, -0.5, 0.5); }
 
     // (what was kept from ground asked for at points of its own, while the island was being laid out, is let go)
     forget() { this.kept = {}; }

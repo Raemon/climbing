@@ -440,7 +440,8 @@ function analyse(T, tiles, opts) {
     }
     return best;
   };
-  const start = nearest(T.start, 6), sm = T.summit;
+  // (opts.from {x, y, z}: the way from there instead of from the start, as for a body that has fallen into a cleft)
+  const start = nearest(opts.from || T.start, 6), sm = T.summit;
   const goals = [];
   for (let dj = -6; dj <= 6; dj++) for (let di = -6; di <= 6; di++) {
     const c = cellAt(sm.x + di * CELL, sm.z + dj * CELL);
