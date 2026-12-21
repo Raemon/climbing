@@ -208,6 +208,10 @@
     hillsOff(off) {
       if (!this.W.hillsShore && !this.W.hillsRoll) return;
       this._hillsOff = off; this._hillsDone = !off; this._bl = null; this._blkC = null; this._bn = null;
+      // (W.hillsShoreCliff: the cliff at the top of the shore no taller than that, its bench taking the rest of the band,
+      // so a slip from its top does not kill; set once the summit and the waymarks are found, so nothing above moves)
+      const SC = this.W.hillsShoreCliff, i = this.zoneBand ? this.zoneBand[0] : -1;
+      if (!off && SC && i >= 0 && (1 - this.BT[i]) * this.BH[i] > SC) this.BT[i] = 1 - SC / this.BH[i];
       if (this.fellLand) this.fellLand.forget();
     }
     // (the fields, and the land of the other stretches where this world has its own rock)
@@ -1321,7 +1325,7 @@
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
     cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
-    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null,
+    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
