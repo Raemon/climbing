@@ -19,6 +19,7 @@ const G = require('./gen');
 const { Image } = require('./png');
 
 const CELL = 0.5, MINW = 0.12;
+const HAND = 0.82; // (how far a hand goes over the other: player.js feasibleWith, hi + shoulderDrop - R > lo + hangTopMax)
 const THROW = 1 << 15; // (a throw from hold to hold: only where there is no way without one)
 const KINDS = ['walk', 'step', 'drop', 'vault', 'catch', 'kick', 'jump', 'climb', 'wallrun', 'crawl'];
 const K = Object.fromEntries(KINDS.map((k, i) => [k, i]));
@@ -412,10 +413,12 @@ function analyse(T, tiles, opts) {
       for (const h2 of arr) {
         if (h2 === h) continue;
         const dy = HY[h2] - y, side = (lat !== 0 || nor !== 0 ? 0.6 : 0), slow2 = HCLS[h2] === 0 ? 0.5 : HCLS[h2] === 1 ? 0.2 : 0;
-        if (dy > (opts.reach || (opts.noThrow ? 1.3 : 2.4)) || dy < -1.3) continue;
+        // (a hand goes no more than HAND over the other, however high the body pulls up: the game's feasibleWith; a hold
+        // higher than that over the last is a throw, found by climber.js to be what the driven body needs there)
+        if (dy > (opts.reach || (opts.noThrow ? HAND : 2.4)) || dy < -1.3) continue;
         if (dy > 1.3 && (lat !== 0 || nor !== 0)) continue;
         if (dy >= 0) {
-          const grade = dy <= 0.82 && nor <= 0 ? 0 : dy <= 1.3 ? 1 : 3;
+          const grade = dy <= HAND ? (nor <= 0 ? 0 : 1) : 3;
           E.add(n, NS + h2, (grade === 3 ? 8 : dy / 0.4 + 0.3 + grade * 0.6) + side + slow2, K.climb, up, grade === 3 ? THROW : 0, grade);
         } else E.add(n, NS + h2, -dy / 1.2 + 0.3 + side + slow2, K.climb, up, 0, 0);
       }

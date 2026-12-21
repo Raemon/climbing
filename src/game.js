@@ -96,6 +96,8 @@
       // (tools/poster.js takes the still of the live title itself)
       if (this.posterEl && /[?&]noposter\b/.test((root.location && root.location.search) || '')) this.unposter(true);
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style, climber: 'classic' });
+      // (the renderer told the canvas is covered by the poster, where it can be: render.js R.covered)
+      if (this.posterEl && 'covered' in this.R) this.R.covered = true;
       // (the climber on the title and the ledge they stand on are made once the title has been drawn: portrait())
       this.selection = null; this.selWanted = true;
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
@@ -145,8 +147,11 @@
       this.selAsked = true;
       const make = (made) => {
         if (!this.selWanted || this.selection) return;
-        this.selection = new PA.Selection(this.R, made);
-        this.selection.choose(this.set.climber);
+        const S = (this.selection = new PA.Selection(this.R, made));
+        S.choose(this.set.climber);
+        // (while the poster covers the canvas the renderer draws nothing and builds programs one at a time, R.covered;
+        // once the portrait's are built it draws again, under the poster, which goes once the live title is drawn)
+        if (this.R.covered && this.R.prepare) this.R.prepare(S.portrait.scene, S.portrait.camera, S.rt).then(() => { this.R.covered = false; }, () => { this.R.covered = false; });
         if (this.region) this.selection.world(this.run, this.region, !this.resume && !(this.asked && this.asked.at !== null));
       };
       // (its ledge made meanwhile by a worker, where there is one: ledgeAway)
@@ -384,6 +389,7 @@
     }
 
     begin() {
+      if (PA.Marks) PA.Marks.note('climb');
       this.snd.start(); this.snd.suspend(false);
       this.wantPlay = true;
       if (this.free) { this.play(); return; }
@@ -444,9 +450,11 @@
       const el = this.posterEl;
       if (!el) return;
       this.posterEl = null;
+      if (this.R.covered) this.R.covered = false;
       if (now) { el.remove(); return; }
-      // (when the live title took over, for tools/loadtitle.js)
+      // (when the live title took over: loadmarks.js, tools/loadtitle.js)
       if (root.performance && root.performance.mark) root.performance.mark('onsight:live');
+      if (PA.Marks) PA.Marks.note('live');
       el.classList.add('gone');
       root.setTimeout(() => el.remove(), 1000);
     }
@@ -460,7 +468,8 @@
         this.R.climbers.select(this.set.climber, this.selection.portrait.models);
         this.selection.dispose();
         this.selection = null;
-      }
+      } else this.R.climbers.select(this.set.climber);
+      // (Climb pressed before the title's portrait was made: the climber chosen is made here)
       if (this.saved) { this.saved = null; this.syncRuns(); }
       const first = this.state === 'title' || this.state === 'ready';
       this.state = this.player.mode === 'dead' ? 'dead' : 'play';
@@ -791,6 +800,7 @@
       const P = (this.perf = this.perf || { t: {}, log: [] }), f0 = root.performance.now();
       for (const k in P.t) P.t[k] = 0;
       this.advance(dt);
+      if (PA.Marks) PA.Marks.note(this.state === 'play' ? 'play' : 'frame');
       if (this.selWanted && !this.selection && !this.selAsked) this.portrait();
       const took = root.performance.now() - f0;
       // (and a long wait between frames that the page's own work does not account for: the browser's, or the GPU's)
@@ -1076,13 +1086,26 @@
         distress: low * 0.8, pulse: fx.pulse * 0.6 + low * beat * 0.5, fade, fadeCol, ab: fx.ab * 0.05, marks: this.marks, budget: st === 'title' ? 12 : 5,
         flame: pl.mode === 'dead' ? 0 : 0.15 + 0.85 * pl.stamina, cold: pl.mode === 'dead' ? (this.deathCause === 'cold' ? 1 : 0) : pl.chill || 0,
       };
-      if (opening && this.selection) {
-        this.selection.draw(this.lastS, this.set.calm);
-        // (the still of the title let go once the live one, the climber and the land behind, has been drawn twice)
-        const V = this.selection.view;
-        if (this.posterEl && V && (V.ready || V.cached) && (this.posterN = (this.posterN || 0) + 1) > 2) this.unposter();
+      // (load speed, render.js prepare: the programs made one a frame, before what draws with them; the title's climber's
+      // first. While the still of the title covers the canvas and the climber's programs are not made, nothing of the 3D
+      // is drawn; a climb begun before the scene's programs are made is dark till they are, then faded in. Not when
+      // driven by hand, as the tests and tools are.)
+      if (this.selection && !this.selPrep) { this.selPrep = true; const P = this.selection.portrait; R.prepare(P.scene, P.camera, this.selection.rt, true).then(() => { this.selReady = true; }); }
+      R.covered = !this.manual && !!this.posterEl && !this.selReady;
+      if (st !== 'title') R.sceneOnly();
+      // (dark at the start of a climb only where the GPU builds the programs alongside the page, R.par: elsewhere waiting
+      // spares nothing, the first frame builds them as soon)
+      if (!this.manual && (R.covered || (st !== 'title' && R.compiling && R.par))) { R.tick(); if (!R.covered) { R.blank(); this.fade = 1; } }
+      else {
+        if (opening && this.selection) {
+          this.selection.draw(this.lastS, this.set.calm);
+          // (the still of the title let go once the live one, the climber and the land behind, has been drawn twice)
+          const V = this.selection.view;
+          if (this.posterEl && V && (V.ready || V.cached) && (this.posterN = (this.posterN || 0) + 1) > 2) this.unposter();
+        }
+        else R.frame(this.lastS);
+        R.tick();
       }
-      else R.frame(this.lastS);
       this.hud(dt, low);
       // footfalls as the legs land them: harder down a slope, heavier up one
       const falls = R.body ? R.body.falls : null;
@@ -1201,29 +1224,49 @@
     }
   }
 
-  // The title's ledge (ledge.js): as this machine kept it (selection.js keep); else made by a worker of its own from the
-  // page's generator text while the page makes the game and draws the title. A promise of { rock, step } (arrays), or of
-  // null where it cannot be, when the page makes it itself. Asked for as soon as the page is ready.
+  // The title's ledge (ledge.js), and the heads of the climbers (climberHead.js meshes), made by a worker of its own from
+  // the page's generator text while the page makes the game and draws the title: the head of the climber chosen first,
+  // then the ledge, then the other head. The ledge as this machine kept it (selection.js keep) where it was. A promise
+  // of the ledge ({ rock, step }, or null where it cannot be had, when the page makes it itself), once the chosen
+  // climber's head has come too (it is handed to climberHead.js, prime). Asked for as soon as the page is ready.
   let LEDGE = null;
   function ledgeAway() {
     const kept = root.document && PA.Snap && PA.Snap.ok && PA.Selection && PA.Selection.keep ? PA.Selection.keep() : Promise.resolve(null);
-    return kept.then((v) => v || ledgeMade(), () => ledgeMade());
+    const W = away();
+    return Promise.all([kept.then((v) => v || W.ledge, () => W.ledge), W.head]).then(([v]) => v);
   }
-  function ledgeMade() {
-    if (!PA.GEN || !root.Worker || !root.Blob || !root.URL) return Promise.resolve(null);
+  function away() {
+    const none = { ledge: Promise.resolve(null), head: Promise.resolve(null) };
+    if (!PA.GEN || !root.Worker || !root.Blob || !root.URL || !PA.ClimberHead || !PA.ClimberHead.prime) return none;
     try {
-      const main = () => {
-        const L = self.PA.Ledge, a = L.rock(false, L.Color), b = L.rock(true, L.Color), buf = (o) => Object.values(o).map((v) => v.buffer);
-        self.postMessage({ rock: a, step: b }, buf(a).concat(buf(b)));
+      const id = (loadSave().set || {}).climber, red = (PA.CLIMBERS.includes(id) ? id : PA.CLIMBERS[0]) !== 'rook';
+      const main = (red) => {
+        const P = self.PA, bufs = (o) => Object.values(o).map((v) => v.buffer);
+        const head = (r) => {
+          const m = P.ClimberHead.meshes(r), t = (x) => ({ P: Float64Array.from(x.P), I: Uint32Array.from(x.I) });
+          m.skin = t(m.skin); m.cap = t(m.cap);
+          self.postMessage({ head: m }, [m.skin.P.buffer, m.skin.I.buffer, m.cap.P.buffer, m.cap.I.buffer]);
+        };
+        head(red);
+        const L = P.Ledge, a = L.rock(false, L.Color), b = L.rock(true, L.Color);
+        self.postMessage({ rock: a, step: b }, bufs(a).concat(bufs(b)));
+        head(!red);
+        self.postMessage({ end: true });
       };
-      const url = root.URL.createObjectURL(new root.Blob([PA.GEN, '\n;(' + main.toString() + ')();'], { type: 'text/javascript' })), w = new root.Worker(url);
-      return new Promise((ok) => {
-        let timer = 0;
-        const done = (v) => { root.clearTimeout(timer); w.terminate(); root.URL.revokeObjectURL(url); ok(v && v.rock && v.step ? v : null); };
-        w.onmessage = (e) => done(e.data); w.onerror = () => done(null);
-        timer = root.setTimeout(() => done(null), 20000);
-      });
-    } catch (e) { return Promise.resolve(null); }
+      const url = root.URL.createObjectURL(new root.Blob([PA.GEN, '\n;(' + main.toString() + ')(' + JSON.stringify(red) + ');'], { type: 'text/javascript' })), w = new root.Worker(url);
+      let okL, okH, timer = 0;
+      const out = { ledge: new Promise((ok) => (okL = ok)), head: new Promise((ok) => (okH = ok)) };
+      const end = () => { root.clearTimeout(timer); w.terminate(); root.URL.revokeObjectURL(url); okL(null); okH(null); };
+      w.onmessage = (e) => {
+        const d = e.data || {};
+        if (d.head) { try { PA.ClimberHead.prime(d.head); } catch (err) { /* made here then */ } if (d.head.red === red) okH(true); }
+        if (d.rock && d.step) okL(d);
+        if (d.end) end();
+      };
+      w.onerror = end;
+      timer = root.setTimeout(end, 30000);
+      return out;
+    } catch (e) { return none; }
   }
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
@@ -1265,6 +1308,7 @@
     try {
       const g = new Game(snap);
       PA.game = g;
+      if (PA.Marks) PA.Marks.note('game');
       // hooks for automated checks
       PA.debug = {
         begin() { g.manual = true; g.free = true; g.wantPlay = true; g.play(); },

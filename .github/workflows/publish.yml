@@ -10,16 +10,18 @@ on:
 permissions:
   contents: write
 
+# Two jobs, each with its own queue. `publish` tests the game and puts it out; `pictures` then makes the worlds page's
+# pictures (seven minutes) and puts out only the worlds page. So the next publish of the game does not wait on the last
+# run's pictures, and a newer run's pictures replace an older run's still being made.
 # (a group for main and one for previews: GitHub keeps only one run waiting in a group, and a preview must not push a
 # waiting publish of main out. The two write different folders, and each push to gh-pages is tried again on top of
 # whatever the other has pushed meanwhile.)
-concurrency:
-  group: publish-${{ github.ref == 'refs/heads/main' && 'main' || 'preview' }}
-  cancel-in-progress: false
-
 jobs:
   publish:
     runs-on: ubuntu-latest
+    concurrency:
+      group: publish-${{ github.ref == 'refs/heads/main' && 'main' || 'preview' }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,29 +30,33 @@ jobs:
       # (a preview from another branch is for looking at: it does not wait for the tests; main always runs them)
       - run: npm test
         if: github.ref == 'refs/heads/main'
-      # (where this run has made no picture or numbers of a world yet, those already published stand in: the game goes
-      # out first with them, and a survey that fails takes nothing away)
+      # (the pictures already published stand in on the worlds page until the `pictures` job has made this run's)
       - name: Fall back on the pictures already published
         continue-on-error: true
-        run: |
-          from=worlds; [ "$GITHUB_REF" = "refs/heads/main" ] || from=preview/worlds
-          git fetch --depth=1 origin gh-pages
-          mkdir -p docs/worlds old
-          git archive FETCH_HEAD "$from" | tar -x -C old
-          for f in old/"$from"/*.png old/"$from"/*.json; do
-            [ -e "$f" ] && [ ! -e "docs/worlds/$(basename "$f")" ] && cp "$f" docs/worlds/
-          done
-          true
-      # (the game is published as soon as the tests pass: the worlds page's pictures take seven minutes more to make,
-      # and the game does not wait for them)
+        run: bash .github/fallback_pictures.sh
       - run: node build.js dist
       - name: Push the game to gh-pages
         run: bash .github/push_pages.sh game
+
+  pictures:
+    needs: publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pictures-${{ github.ref == 'refs/heads/main' && 'main' || 'preview' }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       # (each world's pictures and numbers for the worlds page, made here and not kept in the repository: a card, the
       # fastest way and every leg, a minute or so a world on every core; the page keeps the ones already published for
       # any that fail)
       - run: node tools/survey.js keep-all docs/worlds
         continue-on-error: true
-      - run: node build.js dist
+      - name: Fall back on the pictures already published
+        continue-on-error: true
+        run: bash .github/fallback_pictures.sh
+      - run: NOBAKE=1 node build.js dist
       - name: Push the worlds page's pictures to gh-pages
         run: bash .github/push_pages.sh pictures
