@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
+<link rel="preload" as="image" href="__POSTER__" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
@@ -19,6 +20,9 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; background: var(--ink); color: var(--bone); overflow: hidden; font-family: var(--sans); -webkit-font-smoothing: antialiased; }
 body { user-select: none; -webkit-user-select: none; touch-action: none; }
+/* the still of the title shown at once (tools/poster.js; or the one this machine kept), till the live title is drawn */
+#poster { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: opacity 0.8s ease; }
+#poster.gone { opacity: 0; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; background: var(--ink); }
 .layer { position: fixed; inset: 0; pointer-events: none; }
 
@@ -171,6 +175,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Onsight, a first-person climbing game"></canvas>
+<img id="poster" src="__POSTER__" alt="" fetchpriority="high" elementtiming="poster">
 
 <div id="hud" class="layer" aria-hidden="true">
   <svg id="reticle" viewBox="-66 -66 132 132">

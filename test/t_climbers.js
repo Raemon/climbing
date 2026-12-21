@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const { Rig, wallWorld, PA, THREE } = require('./rig');
 require('../src/climberPaint');
+require('../src/ledge');
 require('../src/climberHead');
 require('../src/climbers');
 require('../src/selection');
