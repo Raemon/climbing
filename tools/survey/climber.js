@@ -20,6 +20,23 @@
 //    both hands on good holds with feet on a hold, or elbows over a top) and it is below REST_BELOW, it waits until fresh.
 //  - On a stance part way up (loco, on its feet) it gets its breath back, and gets on again from there.
 //  - At the top, a hand on the lip and W held: over.
+//  - Where the next hold is more than 0.8 m over the other hand it throws (Space held for as long as the height wants,
+//    let go, hands clicked at the top of the flight): the game lets no hand go higher than that over the other however
+//    high the body pulls up (player.js feasibleWith), so a step of 0.82 m or more is a throw or nothing.
+//  - Before letting go of a hold it asks the game what the hand would take, looking at the target (findGrip, as the
+//    game shows a player); a hold the game does not offer (out of sight round rock, round a fin) is given up on.
+//  - Holds under a roof (no room in front of them for a body to hang and pull up) are not made for.
+//  - Fallen to the foot alive, it gets on again, twice.
+//
+// What it stands in for, and what not (checked on fells_before, the Fells the owner climbed: 1013 and 7, 10 of 10 up):
+//  - A careful, competent player who knows the game's rules: does the face go, how often must they throw, where can
+//    they rest, how low does stamina get. Its UP is good evidence that a person can get up; its stamina is a person's
+//    who moves at about a second a move and never wastes a pull.
+//  - Its FAIL is weaker evidence. The reason it gives says where (height, what the next hold is). "no hold in reach"
+//    with the next hold over 0.8 m up and none to throw for is the rock. "spent"/"stuck" may be the driver: it does
+//    not traverse far, does not bridge, plans over holds within 2.5 m of the route's line only, and a throw it plans
+//    can miss where a person's would not. Read --trace before taking a FAIL to the rock's account.
+//  - It does not stand in for a new player who does not know about throwing, or who looks at the wrong hold.
 'use strict';
 const path = require('path'), fs = require('fs');
 const G = require('./gen');
@@ -78,6 +95,7 @@ function local(T, tiles, x, z, r) {
 // every ledge within 2.5 m (across) of the route's line up the cliff, from the foot to just over the top, sampled
 // every 0.25 m: { x, y, z, nx, nz, cls, i }
 function holdsOf(W, c) {
+  const probe = new PA.Player(W);
   const seen = new Set(), hs = [], buf = [];
   const ys = c.line.map((p) => p[1]);
   for (let k = 0; k < c.line.length; k++) {
@@ -98,8 +116,13 @@ function holdsOf(W, c) {
   hs.forEach((h, i) => {
     h.i = i;
     // (a top a body can stand on, over the hold: a stance to mantle onto and get on again from)
-    const cx = h.x - h.nx * 0.4, cz = h.z - h.nz * 0.4;
-    h.stand = !W.blocked(cx - 0.24, h.y + 0.03, cz - 0.24, cx + 0.24, h.y + 1.75, cz + 0.24) && W.blocked(cx - 0.1, h.y - 0.12, cz - 0.1, cx + 0.1, h.y - 0.02, cz + 0.1);
+    // (the game's own test: a spot to stand or crouch on behind the edge, from a body hanging in front of it)
+    const from = { x: h.x + h.nx * 0.3, y: h.y - 1.6, z: h.z + h.nz * 0.3 };
+    h.stand = !h.L.box.thin && !!probe.standSpot(h.x, h.y, h.z, h.nx, h.nz, 0.3, from);
+    // (room for a body to hang from it and pull up on it: the column in front of it, from the hips to a little over the
+    // hold, clear of rock; under a roof a body cannot come up to it)
+    const ax = h.x + h.nx * 0.1, az = h.z + h.nz * 0.1, bx = h.x + h.nx * 0.5, bz = h.z + h.nz * 0.5, lx = h.nx ? 0 : 0.15, lz = h.nx ? 0.15 : 0;
+    h.hang = !W.blocked(Math.min(ax, bx) - lx, h.y - 1.3, Math.min(az, bz) - lz, Math.max(ax, bx) + lx, h.y + 0.3, Math.max(az, bz) + lz);
   });
   void ys;
   return hs;
@@ -109,14 +132,16 @@ function holdsOf(W, c) {
 // (hold, side of the hand last put on it): from (i, s) the other hand (-s) goes to a hold j that two hands can hold
 // with i (the game's own feasibleWith) and not past the hand on i (hands do not cross). Returns the first move,
 // { side, hold }, or null. tired (0..1) weighs small holds; bad: holds tried and missed.
-function plan(pl, hs, A, sA, B, G, tired, bad) {
-  const top = G.y, atG = (o) => o.y >= top - 0.12 && (G.wide || Math.hypot(o.x - G.x, o.z - G.z) < 1.6);
+function plan(pl, hs, A, sA, B, G, tired, bad, starts) {
+  const top = G.y, atG = (o) => o.y >= top - 0.12 && (o.stand || (o.y <= top + 0.35 && Math.hypot(o.x - G.x, o.z - G.z) < 1.0)) && !(o.overBad);
   const n = hs.length, N = 2 * n, d = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N), via = new Uint8Array(N);
   const near = (o) => { let best = -1, bd = 0.3; for (const h of hs) { const q = Math.hypot(h.x - o.x, h.y - o.y, h.z - o.z); if (q < bd) { bd = q; best = h.i; } } return best; };
   const si = (i, s) => 2 * i + (s > 0 ? 1 : 0);
   const a = near(A), b = B ? near(B) : -1;
   if (a >= 0) d[si(a, sA)] = 0;
   if (b >= 0) d[si(b, -sA)] = 0.3; // (the upper hand moving first: a little dearer)
+  // (or, from the feet: any of several holds to get on by, each at its own cost)
+  if (starts) for (const q of starts) if (!bad.has(q.h.i)) d[2 * q.h.i] = d[2 * q.h.i + 1] = q.c;
   const cost = (h) => 1 + (h.cls < 1 ? 0.5 + 2 * tired : h.cls < 2 ? 0.15 + 0.6 * tired : 0);
   const hand = [{ side: -1 }, { side: 1 }], oth = { side: 0, hold: null };
   let goal = -1;
@@ -131,8 +156,10 @@ function plan(pl, hs, A, sA, B, G, tired, bad) {
     if (o.stand) {
       for (let j = 0; j < n; j++) {
         const q = hs[j];
-        if (bad.has(j) || q.y < o.y + 0.6 || q.y > o.y + GROUND || Math.hypot(q.x - o.x, q.z - o.z) > 1.6) continue;
-        for (const v of [2 * j, 2 * j + 1]) if (!done[v] && d[u] + 3 < d[v]) { d[v] = d[u] + 3; prev[v] = u; via[v] = 1; }
+        if (bad.has(j) || q.y < o.y + 0.6 || q.y > o.y + 3.1 || Math.hypot(q.x - o.x, q.z - o.z) > 1.6) continue;
+        // (up to GROUND from its feet a hand takes it; higher, up to what a standing jump catches, jumped for)
+        const c3 = d[u] + (q.y > o.y + GROUND ? 5 : 3);
+        for (const v of [2 * j, 2 * j + 1]) if (!done[v] && c3 < d[v]) { d[v] = c3; prev[v] = u; via[v] = 1; }
       }
     }
     oth.side = s; oth.hold = o;
@@ -142,16 +169,21 @@ function plan(pl, hs, A, sA, B, G, tired, bad) {
       const v = 2 * j + (s > 0 ? 0 : 1);
       if (done[v] || bad.has(j) || j === i) continue;
       const q = hs[j], dy = q.y - o.y;
+      if (q.hang === false && !atG(q)) continue;
+      // (from the hands as they are, the moving hand's own hold is no move)
+      if (prev[u] < 0 && d[u] <= 0.3 && ((u >> 1) === a ? B : A) && Math.hypot(q.x - ((u >> 1) === a ? B : A).x, q.y - ((u >> 1) === a ? B : A).y, q.z - ((u >> 1) === a ? B : A).z) < 0.2) continue;
       if (dy > THROW || dy < -0.5) continue;
       const along = (q.x - o.x) * rx + (q.z - o.z) * rz;
-      if (along * -s < -0.02 || Math.abs(along) > ALONG + 0.3) continue;
+      if (along * -s < -0.02 || Math.abs(along) > ALONG) continue;
+      if (q.nx * o.nx + q.nz * o.nz < -0.1) continue; // (the far side of a fin)
       if (Math.abs(dy) < 0.05 && Math.abs(along) < 0.15) continue;
-      if (q.nx * o.nx + q.nz * o.nz < -0.1) continue;
+      // (an edge the body would have to turn to needs room for a chest in front of it: the game's gripSpotOK)
+      if (q.nx * o.nx + q.nz * o.nz < 0.35) { if (q.room === undefined) q.room = pl.roomBelow(q.x, q.y, q.z, q.nx, q.nz); if (!q.room) continue; }
       if (dy <= STEP && !pl.feasibleWith(h, q.x, q.y, q.z, q.nx, q.nz, oth)) continue;
       if (dy > STEP) {
         // (out of reach of a hand moved from the other: a throw for it, both hands off, caught in the air)
-        if (dy > THROW || Math.abs(along) > 0.6) continue;
-        for (const v2 of [2 * j, 2 * j + 1]) { const c2 = d[u] + 4 + 4 * tired + (dy - STEP) * 2; if (!done[v2] && c2 < d[v2]) { d[v2] = c2; prev[v2] = u; via[v2] = 2; } }
+        if (dy > THROW || Math.hypot(q.x - o.x, q.z - o.z) > 0.6 || q.nx * o.nx + q.nz * o.nz < 0.9) continue;
+        for (const v2 of [2 * j, 2 * j + 1]) { const c2 = d[u] + 6 + 4 * tired + (dy - STEP) * 2; if (!done[v2] && c2 < d[v2]) { d[v2] = c2; prev[v2] = u; via[v2] = 2; } }
         continue;
       }
       // (a move that does not gain height costs more)
@@ -159,16 +191,22 @@ function plan(pl, hs, A, sA, B, G, tired, bad) {
       if (d[u] + w < d[v]) { d[v] = d[u] + w; prev[v] = u; via[v] = 0; }
     }
   }
-  if (goal < 0) return null;
+  if (goal < 0) { if (process.env.PLANDBG) { let m = null; for (let q = 0; q < N; q++) if (done[q] && (!m || hs[q >> 1].y > m.y)) m = hs[q >> 1]; console.log('plan: no line; highest', m && [m.x, m.y, m.z, m.nx, m.nz, m.stand].map((v) => typeof v === 'number' ? +v.toFixed(2) : v).join(','), 'goal y', top); } return null; }
   const seq = [];
   for (let u = goal; u >= 0; u = prev[u]) seq.push(u);
   seq.reverse();
-  if (seq.length < 2) return { side: 0, hold: null, steps: 0 };
+  const start = hs[seq[0] >> 1];
+  if (seq.length < 2) return { side: 0, hold: null, steps: 0, start };
   const f = seq[1];
-  if (via[f] === 1) return { mantle: hs[seq[0] >> 1], steps: seq.length - 1 };
-  if (via[f] === 2) return { throw: hs[f >> 1], steps: seq.length - 1 };
-  return { side: (f & 1) ? 1 : -1, hold: hs[f >> 1], steps: seq.length - 1 };
+  if (via[f] === 1) return { mantle: hs[seq[0] >> 1], steps: seq.length - 1, start };
+  if (via[f] === 2) return { throw: hs[f >> 1], steps: seq.length - 1, start };
+  return { side: (f & 1) ? 1 : -1, hold: hs[f >> 1], steps: seq.length - 1, start };
 }
+
+// which tier of the mountain a cliff rises out of, by the stretch at its foot: the Fells' stretches, shore to summit
+// (other worlds: the stretch's own name)
+const TIER = { f_skerries: 1, f_causeway: 2, f_tors: 2, f_rift: 3, f_clints: 3, f_slabs: 4, f_blocks: 5, f_summit: 6 };
+const tierOf = (stretch) => TIER[stretch] || stretch;
 
 // ------------------------------------------------------------------ one cliff
 function climbOne(W, c, opts) {
@@ -186,6 +224,10 @@ function climbOne(W, c, opts) {
   pl.reset({ x: foot[0], y: foot[1] + 0.05, z: foot[2], yaw: yaw0 });
   pl.gripMode = 'toggle';
   const bad = new Set(), rests = [];
+  const overBad = new Set();
+  let falls = 0, missed = 0, wasUp = false, relY = 0, pullY = 0, hangT = 0, drained = 0;
+  const took = [];
+  const shortT = {};
   let state = 'approach', geton = null, target = null, mantle = null, thrown = null, throws = 0, k = 0, tS = 0, moves = 0, least = 1, why = '', last = -9, resting = null, tries = 0;
   let highest = foot[1], highT = 0, prevHold = null, jumped = -9;
   const frac = (y) => Math.round(Math.max(0, Math.min(1, (y - foot[1]) / H)) * 100) / 100;
@@ -200,6 +242,8 @@ function climbOne(W, c, opts) {
     for (const q of hs) if (Math.abs(q.y - o.y) < 0.02 && Math.hypot(q.x - o.x, q.z - o.z) < 0.12) return;
     hs.push({ x: o.x, y: o.y, z: o.z, nx: o.nx, nz: o.nz, cls: o.cls - (o.two ? 0.5 : 0), i: hs.length, stand: false });
   };
+  // (a hold given up on, with any other sampled at the same spot)
+  const badAt = (o) => { for (const q of hs) if (Math.abs(q.y - o.y) < 0.03 && Math.hypot(q.x - o.x, q.z - o.z) < 0.4) bad.add(q.i); };
   const log = opts.trace ? (...a) => console.log(pl.time.toFixed(2).padStart(6), ...a) : () => {};
   const limit = opts.seconds || 240;
   run(pl, limit, (t, w, b) => {
@@ -209,23 +253,28 @@ function climbOne(W, c, opts) {
     const y = b.mode === 'hang' ? Math.min(...grips().map((h) => h.hold.y), 1e9) : b.pos.y;
     if (b.pos.y > highest + 0.15) { highest = b.pos.y; highT = t; }
     if (t - highT > 45) { why = why || 'stuck at ' + frac(highest) + ' (' + state + ')'; return 'stop'; }
-    if (b.mode === 'hang') least = Math.min(least, b.stamina);
+    if (b.mode === 'hang') { hangT += 1 / 120; drained += Math.max(0, -b.drain) / 120; least = Math.min(least, b.stamina); if (b.pos.y > foot[1] + 0.8) wasUp = true; }
 
     // --- on its feet: at the foot, on a stance part way up, or fallen back to the foot
     if (b.mode !== 'hang') {
       target = null; mantle = null;
       if (!b.onGround) {
         // in the air (a throw, or a jump to get on): look at what it is going for, click the free hands at it
-        if (thrown) thrown.flew = true;
+        if (thrown) { if (!thrown.flew) log('  launch eye', (b.eye.y - foot[1]).toFixed(2), 'v', b.vel.x.toFixed(1), b.vel.y.toFixed(1), b.vel.z.toFixed(1), 'ch', thrown.ch.toFixed(2)); thrown.flew = true; thrown.apex = Math.max(thrown.apex || -1e9, b.eye.y); }
         const q = thrown ? thrown.to : geton ? geton.pick : null;
         if (q) aimAt(b, w, q.x, q.y + 0.05, q.z); else w.pitch = 0.4;
-        for (let i = 0; i < 2; i++) if (b.hands[i].state === 'free' && !b.hands[i].armed && ((b.tickN + i * 3) % 6) === 0) w.grab[i] = true;
+        // (a throw: the hands go out at the top of it, not on the way past the holds under it)
+        const late = !thrown || b.vel.y < 1.2 || b.eye.y > thrown.to.y - 0.35;
+        for (let i = 0; i < 2; i++) if (late && b.hands[i].state === 'free' && !b.hands[i].armed && ((b.tickN + i * 3) % 6) === 0) w.grab[i] = true;
         return;
       }
-      if (thrown) { why = why || 'missed a throw at ' + frac(thrown.to.y); thrown = null; }
-      if (b.pos.y < foot[1] + 0.5 && moves > 0 && state !== 'approach') {
+      if (thrown) { log('missed a throw at', (thrown.to.y - foot[1]).toFixed(2)); missed++; badAt(thrown.to); thrown = null; }
+      if (b.pos.y < foot[1] + 0.5 && wasUp) {
+        wasUp = false;
         if (b.exhausted || b.stamina < 0.2) { why = why || 'spent at ' + frac(highest) + ', fell off'; return 'stop'; }
-        why = why || 'came off at ' + frac(highest);
+        // (came off, alive, back at the foot: a person tries again, twice)
+        if (++falls <= 2 && !b.exhausted) { log('fell, again'); geton = null; state = 'approach'; thrown = null; mantle = null; target = null; resting = null; highT = t; return; }
+        why = why || 'came off at ' + frac(highest) + (falls > 1 ? ', ' + falls + ' times' : '');
         return 'stop';
       }
       // rest on a stance
@@ -234,15 +283,22 @@ function climbOne(W, c, opts) {
         w.yaw = yaw0; w.pitch = 0.4; return;
       }
       if (resting) { rests.push(frac(resting.y) + resting.how); resting = null; }
-      // the hold to get on by (chosen once, then kept a few seconds): the highest in reach from here that a line goes on
+      // (the top no higher than a step or a vault over the feet: walk on to it, jumping)
+      if (top - b.pos.y < 1.25 && b.pos.y > foot[1] + 1) {
+        state = 'walk'; w.yaw = Math.atan2(-(c.top[0] - b.pos.x), -(c.top[2] - b.pos.z)); w.pitch = 0; w.mz = 1;
+        if (top - b.pos.y > 0.45 && ((b.tickN % 60) === 0)) w.jump = true;
+        return;
+      }
+            // the hold to get on by (chosen once, then kept a few seconds): the highest in reach from here that a line goes on
       // from; if none, the lowest above that does, jumped for
       if (!geton || t - geton.t > 4) {
         if (geton) { bad.add(geton.pick.i); log('could not get on at', (geton.pick.y - foot[1]).toFixed(2)); }
         const eyeY = b.pos.y, Gl = goalOver(eyeY + 0.4), R = b.eye.y + 0.65 - eyeY; // (the shoulder's reach from the ground)
-        const reach = hs.filter((h) => h.y > eyeY + 0.6 && h.y < eyeY + R && !bad.has(h.i) && Math.hypot(h.x - b.pos.x, h.z - b.pos.z) < 3).sort((a, b2) => b2.y - a.y);
-        let pick = reach.slice(0, 40).find((h) => canGo(h, Gl));
-        if (!pick) pick = hs.filter((h) => h.y >= eyeY + R && h.y < eyeY + 3.1 && !bad.has(h.i) && Math.hypot(h.x - b.pos.x, h.z - b.pos.z) < 2.5).sort((a, b2) => a.y - b2.y).slice(0, 40).find((h) => canGo(h, Gl));
-        if (!pick) { why = why || 'no line up from the feet at ' + frac(eyeY) + ' (' + reach.length + ' holds in reach)'; return 'stop'; }
+        // (every hold it could take from here, standing or with a standing jump, the dearer the further and the higher)
+        const starts = hs.filter((h) => h.y > eyeY + 0.6 && h.y < eyeY + 3.1 && !bad.has(h.i) && Math.hypot(h.x - b.pos.x, h.z - b.pos.z) < 3).map((h) => ({ h, c: (h.y - eyeY >= R ? 2.5 : 0) + 0.5 * Math.hypot(h.x - b.pos.x, h.z - b.pos.z) }));
+        const p = starts.length ? plan(pl, hs, { x: 1e9, y: 1e9, z: 1e9 }, 1, null, Gl, tired(), bad, starts) : null;
+        if (!p || !p.start) { why = why || 'no line up from the feet at ' + frac(eyeY) + ' (' + starts.length + ' holds in reach)'; return 'stop'; }
+        const pick = p.start;
         geton = { pick, t, jump: pick.y - eyeY >= R };
         state = 'geton'; log('get on by', (pick.y - foot[1]).toFixed(2), geton.jump ? 'jumping' : '');
       }
@@ -261,14 +317,19 @@ function climbOne(W, c, opts) {
 
     // --- hanging
     if (state === 'geton' || state === 'approach') { state = 'climb'; geton = null; log('on', frac(y)); }
-    if (thrown && thrown.flew && b.mode === 'hang') { log('caught', (y - foot[1]).toFixed(2)); thrown = null; state = 'climb'; target = null; last = t; }
+    if (thrown && thrown.flew && b.mode === 'hang') { log('caught', (y - foot[1]).toFixed(2), 'apex', ((thrown.apex || 0) - foot[1]).toFixed(2)); if (y < thrown.to.y - 0.3) { const key = thrown.to.i; shortT[key] = (shortT[key] || 0) + 1; if (shortT[key] >= 2) badAt(thrown.to); } thrown = null; state = 'climb'; target = null; last = t; }
     const g = grips();
     if (!g.length) return;
     const hi = Math.max(...g.map((h) => h.hold.y)), Gh = goalOver(hi - 0.15);
     // over the top (or onto the stance it was making for)
-    if (hi >= Gh.y - 0.12 && (g.length === 2 || target === null)) {
-      const up = g.find((h) => h.hold.y === hi).hold; aimAt(b, w, up.x - up.nx * 0.5, Gh.y + 0.4, up.z - up.nz * 0.5); w.pitch = -0.2; w.mz = 1; target = null; state = 'over';
-      if (t - tS > 4 && state === 'over') { tS = t; }
+    const upH = g.find((h) => h.hold.y === hi).hold;
+    const upN = hs.find((q) => Math.abs(q.y - upH.y) < 0.03 && Math.hypot(q.x - upH.x, q.z - upH.z) < 0.15);
+    const atTop = hi >= Gh.y - 0.12 && (upN ? upN.stand || (hi <= Gh.y + 0.35 && Math.hypot(upH.x - c.top[0], upH.z - c.top[2]) < 1.0) : hi <= Gh.y + 0.35);
+    if (atTop && (g.length === 2 || target === null) && !overBad.has(Math.round(upH.x * 4) + ',' + Math.round(upH.z * 4) + ',' + Math.round(hi * 4))) {
+      if (state !== 'over') { state = 'over'; tS = t; }
+      aimAt(b, w, upH.x - upH.nx * 0.5, Gh.y + 0.4, upH.z - upH.nz * 0.5); w.pitch = -0.2; w.mz = 1; target = null;
+      // (it will not go over here: climb on from it as from any hold)
+      if (t - tS > 3) { overBad.add(Math.round(upH.x * 4) + ',' + Math.round(upH.z * 4) + ',' + Math.round(hi * 4)); for (const q of hs) if (Math.abs(q.y - upH.y) < 0.03 && Math.hypot(q.x - upH.x, q.z - upH.z) < 0.4) q.overBad = true; state = 'climb'; log('will not go over at', (hi - foot[1]).toFixed(2)); }
       return;
     }
     if (thrown) {
@@ -282,7 +343,8 @@ function climbOne(W, c, opts) {
     if (mantle) {
       // onto the stance over the hold: look over it and hold W (a few seconds at most)
       aimAt(b, w, mantle.x - mantle.nx * 0.6, mantle.y + 0.5, mantle.z - mantle.nz * 0.6); w.pitch = -0.2; w.mz = 1;
-      if (t - tS > 4) { bad.add(mantle.i); mantle = null; state = 'climb'; }
+      // (the game will not put it over there: it is no stance after all)
+      if (t - tS > 2.5) { for (const q of hs) if (Math.abs(q.y - mantle.y) < 0.03 && Math.hypot(q.x - mantle.x, q.z - mantle.z) < 0.6) q.stand = false; log('will not mantle at', (mantle.y - foot[1]).toFixed(2)); mantle = null; state = 'climb'; }
       return;
     }
     if (target === null) {
@@ -313,7 +375,12 @@ function climbOne(W, c, opts) {
       if (p && p.hold) { k = p.side < 0 ? 0 : 1; target = p.hold; }
       if (mantle) return;
       if (!target && opts.trace) { for (const hh of H2) log('hand', hh.side, [hh.hold.x, hh.hold.y - foot[1], hh.hold.z, hh.hold.nx, hh.hold.nz].map((v) => +v.toFixed(2)).join(',')); for (const q of hs) if (q.y > hi - 0.3 && q.y < hi + 1 && Math.hypot(q.x - b.pos.x, q.z - b.pos.z) < 1.5) log('  near', [q.x, q.y - foot[1], q.z, q.nx, q.nz, q.cls].map((v) => +v.toFixed(2)).join(',')); }
-      if (!target) { why = 'no hold in reach at ' + frac(hi) + ' (' + (hi - foot[1]).toFixed(1) + ' m up, making for ' + (Gh.y - hi).toFixed(2) + ' m over the upper hand)'; return 'stop'; }
+      if (!target) {
+        // (what is missing: the nearest hold over the upper hand, within a metre across)
+        const nx2 = hs.filter((q) => q.y > hi + 0.05 && Math.hypot(q.x - upH.x, q.z - upH.z) < 1.0 && q.nx * upH.nx + q.nz * upH.nz > -0.1).sort((a2, b2) => a2.y - b2.y)[0];
+        why = 'no hold in reach at ' + frac(hi) + ' (' + (hi - foot[1]).toFixed(1) + ' m up, ' + (Gh.y - hi).toFixed(1) + ' m under the top; next hold ' + (nx2 ? (nx2.y - hi).toFixed(2) + ' m higher, ' + Math.hypot(nx2.x - upH.x, nx2.z - upH.z).toFixed(1) + ' m across' + (nx2.hang === false ? ', under a roof' : '') : 'none within 1 m across') + ')';
+        return 'stop';
+      }
       state = 'pull'; tS = t; tries = 0; prevHold = H2[k].hold;
       log('move', k, 'from', (prevHold.y - foot[1]).toFixed(2), 'to', (target.y - foot[1]).toFixed(2), 'cls', target.cls, 'st', b.stamina.toFixed(2));
     }
@@ -322,27 +389,41 @@ function climbOne(W, c, opts) {
     if (state === 'pull') {
       // pull up until the shoulder is in reach of the hold (or the pull stops getting anywhere)
       const need = target.y - 0.75;
-      if (b.eye.y < need && t - tS < 1.2 && !(b.stallT > 0.35)) { w.mz = 1; return; }
+      // (a pull comes a heave at a time, with a gather before each: stalled only when a whole heave gains nothing)
+      if (t - tS < 0.02) pullY = b.eye.y;
+      if ((b.eye.y < need && t - tS < 2.2 && !(t - tS > 1.2 && b.eye.y < pullY + 0.05)) || t - tS < 0.1) { w.mz = 1; return; }
+      // (what the game shows the hand would take, looked at from here: if not that hold, another line)
+      const pre = b.findGrip(h, true, true, false, true);
+      if (!pre || (Math.hypot(pre.x - target.x, pre.y - target.y, pre.z - target.z) > 0.3 && !(pre.y >= target.y - 0.05 && Math.hypot(pre.x - target.x, pre.z - target.z) < 0.8))) {
+        if (t - tS < 0.5) { w.mz = 1; return; }
+        if (opts.trace) { const o = b.hands[1 - k].hold; log('   why: across', o ? b.pastOther(h, target.x, target.z, o, target.nx, target.nz).toFixed(2) : '-', 'pre(no ask)', (b.findGrip(h, true, true, false, false) || { y: NaN }).y - foot[1], 'nearest', (b.findGrip(h, true, true, true, false) || { y: NaN }).y - foot[1], 'feasible', o ? b.feasibleWith(h, target.x, target.y, target.z, target.nx, target.nz, b.hands[1 - k]) : '-', 'eye', (b.eye.y - foot[1]).toFixed(2), 'look', b.look.x.toFixed(2), b.look.y.toFixed(2), b.look.z.toFixed(2), 'tgt', [target.x, target.y - foot[1], target.z, target.nx, target.nz].map((v) => +v.toFixed(2)).join(','), 'other', o ? [o.x, o.y - foot[1], o.z].map((v) => +v.toFixed(2)).join(',') : '-', 'hand', h.state, h.hold ? (h.hold.y - foot[1]).toFixed(2) : ''); }
+        badAt(target); log('not offered', (target.y - foot[1]).toFixed(2), pre ? 'but ' + (pre.y - foot[1]).toFixed(2) : 'nothing');
+        target = null; state = 'climb'; return;
+      }
       state = 'free'; tS = t;
     }
-    w.mz = 1; // (held, so the body does not sag on one hand)
+    // (W held only to keep the body from sagging on one hand: pulling against rock that will not let it up only tires)
+    if (state === 'free' && h.state === 'grip') relY = b.eye.y;
+    w.mz = b.eye.y < relY - 0.03 ? 1 : 0;
     if (state === 'free') {
       if (h.state === 'grip') { if (t - tS < 0.05) w.grab[k] = true; return; }
       state = 'reach'; tS = t; return;
     }
     if (state === 'reach') {
+      if (opts.trace && (b.tickN % 15) === 0) log('  reach', k, h.state + (h.armed ? 'A' : ''), 'eye', (b.eye.y - foot[1]).toFixed(2), 'pos', b.pos.x.toFixed(2), b.pos.z.toFixed(2), 'tgt', [target.x, target.y - foot[1], target.z].map((v) => v.toFixed(2)).join(','), 'other', b.hands[1 - k].hold ? [b.hands[1 - k].hold.x, b.hands[1 - k].hold.y - foot[1], b.hands[1 - k].hold.z, b.hands[1 - k].hold.nx, b.hands[1 - k].hold.nz].map((v) => +v.toFixed(2)).join(',') : '-', 'feet', b.feet, 'st', b.stamina.toFixed(2));
       if (h.state === 'grip') {
-        moves++; last = t;
-        if (Math.hypot(h.hold.x - target.x, h.hold.y - target.y, h.hold.z - target.z) > 0.3) log('took another', (h.hold.y - foot[1]).toFixed(2));
+        moves++; last = t; took.push(h.hold);
+        // (it took some other hold, lower: the body could not get up to that one; a person tries something else)
+        if (Math.hypot(h.hold.x - target.x, h.hold.y - target.y, h.hold.z - target.z) > 0.3) { log('took another', (h.hold.y - foot[1]).toFixed(2)); if (h.hold.y < target.y - 0.2 && target.i >= 0) badAt(target); }
         target = null; state = 'climb'; return;
       }
       if (h.state === 'reach') return;
       // free: click it at the hold
       const dt = t - tS;
-      if (!h.armed && dt > 0.08 && ((dt * 1000 | 0) % 700) < 12) { w.grab[k] = true; tries++; }
+      if (!h.armed && dt > 0.08 && ((dt * 1000 | 0) % 350) < 12) { w.grab[k] = true; tries++; }
       if (tries > 3) {
         // cannot get it: mark it, and put the hand back where it was
-        bad.add(target.i); log('miss', (target.y - foot[1]).toFixed(2));
+        badAt(target); log('miss', (target.y - foot[1]).toFixed(2));
         if (prevHold) { target = { x: prevHold.x, y: prevHold.y, z: prevHold.z, i: -1 }; prevHold = null; tries = 0; tS = t; }
         else { target = null; state = 'climb'; }
       }
@@ -351,7 +432,13 @@ function climbOne(W, c, opts) {
   if (resting) rests.push(frac(resting.y) + resting.how);
   const up = pl.mode === 'loco' && pl.onGround && pl.pos.y > top - 0.35;
   if (!up && !why) why = (pl.mode === 'hang' ? 'still hanging' : pl.mode) + ' at ' + frac(highest) + ' after ' + limit + ' s';
-  return Object.assign(out, { up, why: up ? '' : why, rests: rests.filter((r) => parseFloat(r) > 0.02 && parseFloat(r) < 0.98), least: Math.round(least * 100) / 100, moves, throws, seconds: Math.round(pl.time), high: frac(highest) });
+  // how much like a ladder: the steps up between the holds the hands took in turn (their spread over their mean: a
+  // ladder's are all alike, near 0), the share of those holds that take a whole hand, and the drain a second on the wall
+  const ups = [];
+  for (let i = 1; i < took.length; i++) { const d = took[i].y - took[i - 1].y; if (d > 0.05) ups.push(d); }
+  const mean = ups.reduce((a, v) => a + v, 0) / (ups.length || 1), sd = Math.sqrt(ups.reduce((a, v) => a + (v - mean) * (v - mean), 0) / (ups.length || 1));
+  const ladder = { spread: ups.length > 2 ? Math.round(sd / mean * 100) / 100 : null, whole: took.length ? Math.round(took.filter((o) => o.cls >= 2 && !o.two).length / took.length * 100) / 100 : null, drain: hangT ? Math.round(drained / hangT * 1000) / 1000 : 0 };
+  return Object.assign(out, { ladder, tier: tierOf(c.stretch), up, why: up ? '' : why, rests: rests.filter((r) => parseFloat(r) > 0.02 && parseFloat(r) < 0.98), least: Math.round(least * 100) / 100, moves, throws, missed, falls, seconds: Math.round(pl.time), high: frac(highest) });
 }
 
 function climbAll(world, seed, opts) {
@@ -372,12 +459,27 @@ function climbAll(world, seed, opts) {
 function show(R) {
   console.log(R.world + ':' + R.seed + (R.reached ? '' : '  (the way did not reach the summit)'));
   for (const c of R.cliffs) {
-    console.log('  #' + String(c.i).padEnd(3) + 'foot ' + String(c.foot).padStart(6) + '  high ' + String(c.height).padStart(5) + '  holds ' + String(c.holds).padStart(4) + '  ' +
-      (c.up ? 'UP  ' : 'FAIL') + '  least ' + c.least.toFixed(2) + '  moves ' + String(c.moves).padStart(3) + (c.throws ? ' throws ' + c.throws : '') + '  ' + String(c.seconds).padStart(3) + ' s' +
-      '  rests ' + (c.rests.join(',') || '-').padEnd(16) + ' ' + (c.up ? '' : c.why + '  ') + '[' + c.stretch + '] ' + (c.ms / 1000).toFixed(1) + 's');
+    console.log('  #' + String(c.i).padEnd(3) + 'T' + c.tier + ' foot ' + String(c.foot).padStart(6) + '  high ' + String(c.height).padStart(5) + '  holds ' + String(c.holds).padStart(4) + '  ' +
+      (c.up ? 'UP  ' : 'FAIL') + '  least ' + c.least.toFixed(2) + '  moves ' + String(c.moves).padStart(3) + (c.throws ? ' throws ' + c.throws + (c.missed ? ' (' + c.missed + ' missed)' : '') : '') + (c.falls ? ' falls ' + c.falls : '') + '  ' + String(c.seconds).padStart(3) + ' s' +
+      '  rests ' + (c.rests.join(',') || '-').padEnd(16) + ' ladder ' + (c.ladder.spread === null ? '-' : c.ladder.spread.toFixed(2)) + '/' + (c.ladder.whole === null ? '-' : c.ladder.whole.toFixed(2)) + '/' + c.ladder.drain.toFixed(3) + ' ' + (c.up ? '' : c.why + '  ') + '[' + c.stretch + '] ' + (c.ms / 1000).toFixed(1) + 's');
   }
   const n = R.cliffs.length, u = R.cliffs.filter((c) => c.up).length;
   console.log('  up ' + u + '/' + n);
+}
+
+// by tier, over every world and seed given: cliffs, how many go, how many need a throw, throws in all, the most on one
+// cliff; and the ladder measure (median step spread, share of whole-hand holds, drain a second)
+function tiers(outs) {
+  const by = {};
+  for (const o of outs) for (const c of o.cliffs) (by[o.world + ' T' + c.tier] = by[o.world + ' T' + c.tier] || []).push(c);
+  const med = (a) => { a = a.filter((v) => v !== null).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
+  console.log('\nby tier (' + outs.map((o) => o.world + ':' + o.seed).join(' ') + ')');
+  console.log('  tier            cliffs   up   need a throw   throws (most)   step spread   whole-hand   drain/s   least stamina');
+  for (const k of Object.keys(by).sort()) {
+    const a = by[k], f = (v, n) => String(v === null ? '-' : v).padStart(n);
+    console.log('  ' + k.padEnd(16) + f(a.length, 6) + f(a.filter((c) => c.up).length, 5) + f(a.filter((c) => c.throws > 0).length, 15) + f(a.reduce((q, c) => q + c.throws, 0), 10) + ' (' + Math.max(...a.map((c) => c.throws)) + ')' +
+      f(med(a.map((c) => c.ladder.spread)), 12) + f(med(a.map((c) => c.ladder.whole)), 13) + f(med(a.map((c) => c.ladder.drain)), 10) + f(med(a.map((c) => c.least)), 14));
+  }
 }
 
 if (require.main === module) {
@@ -390,7 +492,7 @@ if (require.main === module) {
     jobs.forEach(([wd, sd], i) => {
       const p = spawn(process.execPath, [__filename, wd, sd, '--json'].concat(flags.has('--fresh') ? ['--fresh'] : []), { stdio: ['ignore', 'pipe', 'inherit'] });
       let s = ''; p.stdout.on('data', (d) => { s += d; });
-      p.on('close', () => { try { outs[i] = JSON.parse(s.trim().split('\n').pop()); } catch (e) { outs[i] = { world: wd, seed: sd, cliffs: [], err: s.slice(-400) }; } if (--left === 0) for (const o of outs) { if (o.err) console.log(o.world + ':' + o.seed + ' ERROR ' + o.err); else show(o); } });
+      p.on('close', () => { try { outs[i] = JSON.parse(s.trim().split('\n').pop()); } catch (e) { outs[i] = { world: wd, seed: sd, cliffs: [], err: s.slice(-400) }; } if (--left === 0) { for (const o of outs) { if (o.err) console.log(o.world + ':' + o.seed + ' ERROR ' + o.err); else show(o); } tiers(outs.filter((o) => !o.err)); } });
     });
   } else {
     const [world, seed, one] = pos;

@@ -158,6 +158,18 @@
         const h = PA.hashInt(PA.hashInt(Math.floor((x * -nz + z * nx) / 0.5) * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f), q = (h >>> 24) & 255;
         return { dd: q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11, w: 0.12 + 0.24 * (((h >>> 12) & 15) / 15), h: 0.07, top: 0.7, off: 0 };
       }
+      // (T._patch, W.cliffPatch: in a patch, flakes first: thin edges a cell wide that run on the slant for a metre or
+      // two across several cells, one every few metres; then knobs of mixed size, the odd sloper and the odd jug)
+      if (cg && this.T._patch) {
+        const P = this.T.W.cliffPatch, sc = x * -nz + z * nx, A = P.flake[0], B = P.flake[1], ia = Math.floor(sc / A), ib = Math.floor(y / B);
+        for (let a = ia - 1; a <= ia + 1; a++) for (let b = ib - 1; b <= ib + 1; b++) {
+          const fh = PA.hashInt(PA.hashInt(a * 73856093 + 11, b * 19349663 + 7), this.seed ^ 0x1b873593), f = (k) => ((fh >>> (k * 4)) & 15) / 15;
+          if (f(0) > P.flake[2]) continue;
+          const cs = (a + 0.2 + 0.6 * f(1)) * A, cy = (b + 0.2 + 0.6 * f(2)) * B, L = 0.8 + 1.8 * f(3), sl = (f(4) - 0.5) * 1.4;
+          if (Math.abs(sc - cs) > L / 2 || Math.abs(y - (cy + sl * (sc - cs))) >= YL / 2) continue;
+          return { dd: f(5) < cg[0] / Math.max(0.01, cg[0] + cg[1]) ? 0.03 : 0.065, w: 0.42, h: 0.045 + 0.03 * f(6), top: 0.5 + 0.4 * f(7), off: 0 };
+        }
+      }
       const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.nub : this.T.W.cliffDense), sc0 = cg && this.T._scat;
       const sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : dn ? dn[2] : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
@@ -169,7 +181,7 @@
       if ((g & 7) === 0) return { dd: q < 128 ? 0.03 : 0.05, w: 0.3 + 0.14 * (((g >>> 12) & 15) / 15), h: 0.045 + 0.02 * (((g >>> 6) & 3) / 3), top, off: sc - ps };
       return {
         dd: cg ? (q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11) : q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((g >>> 12) & 15) / 15),
-        h: 0.07 + 0.07 * (((g >>> 6) & 3) / 3), top, off: sc - ps,
+        h: (this.T._patch ? 0.06 + 0.14 * (((g >>> 6) & 3) / 3) : 0.07 + 0.07 * (((g >>> 6) & 3) / 3)), top, off: sc - ps,
       };
     }
     // where the first hold is out of reach from the ground: jump for it, or kick off the wall

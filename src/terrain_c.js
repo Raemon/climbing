@@ -1035,7 +1035,7 @@
         const R = this.W.cliffRests, H = this._crH, fr = H < R.split ? R.short : R.tall, yw = y + 0.4 * M.n2(x / 9 - 4, z / 9 + 2);
         for (let q = 0; q < fr.length; q++) {
           const up = clamp(H * (fr[q] + (PA.hash01(this.seed, 8191 + Math.round(base * 4) * 7 + q) - 0.5) * 2 * R.jit), Math.max(G.pair + 1, R.low || 0), H - 1.2), d = yw - (base + up - G.pair);
-          if (!(d >= 0 && d < 0.25) && !(d >= G.pair && d < G.pair + 0.25)) continue;
+          if (R.noSlots || (!(d >= 0 && d < 0.25) && !(d >= G.pair && d < G.pair + 0.25))) continue;
           this.crackAt(this._cs, y - d);
           return this._cd < G.wide / 2 && PA.hash01(PA.hashInt(this.seed, 9173 + this._ck * 131), q + 17) >= R.gap;
         }
@@ -1071,7 +1071,7 @@
       for (let q = 0; q < fr.length; q++) {
         const hq = PA.hashInt(this.seed, 6131 + Math.round(base * 4) * 7 + q);
         const ys0 = base + clamp(H * fr[q], LO, H - F.room);
-        if (y < ys0 - 3 || y > ys0 + F.room + 0.8) continue;
+        if (y < base - 0.5 || y > ys0 + F.room + 0.8) continue;
         const u = sc / F.every + PA.hash01(hq, 1), i = Math.floor(u), p = (u - i) * F.every, hi = PA.hashInt(hq, i);
         const h = (k) => PA.hash01(hi, k), wob2 = 0.5 * wob + 0.3 * M.n2(sc / 0.9 - 4.4, y / 0.9 + 8.1);
         if (h(1) < F.none) continue;
@@ -1085,8 +1085,10 @@
           const m = 1 + Math.floor(h(8) * 3), u2 = (dp + 1) / 2 * m, j = Math.min(m - 1, Math.floor(u2)), f2 = u2 - j;
           if (m > 1 && ((j > 0 && f2 < 0.1) || (j < m - 1 && f2 > 0.9))) continue;
           const hj = (k) => PA.hash01(PA.hashInt(hi, 31 + j), k), top = ys + (j ? (hj(1) - 0.5) * 0.6 : 0) + 0.2 * (hj(2) - 0.5) * dp * 2;
-          const tall = 1 + 1.25 * h(7), Pj = P * (0.75 + 0.4 * hj(3));
-          if (y <= top && y > top - tall + wob2) return Pj * (0.65 + 0.35 * clamp((y - (top - tall)) / tall, 0, 1));
+          // (a buttress: from the cliff's foot up to its top, a little more proud low down than high, so nothing
+          // overhangs a body climbing beside or under it: no roof)
+          const Pj = P * (0.75 + 0.4 * hj(3));
+          if (y <= top) return Pj * (1 + 0.25 * clamp((top - y) / Math.max(1, top - base), 0, 1));
         } else {
           // (a scoop: its floor flat, its back rounded across and domed over the floor)
           const ty = (y - ys) / (F.room + 0.25 * h(7));

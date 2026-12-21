@@ -35,18 +35,18 @@
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     // (cracks 2 m apart and rests 2.6 m wide: with 2.6 and 1.8, seeds 1013, 1 and 2 had no way up some cliffs, the
     // first off the shore among them, but by a throw from hold to hold; now none of 1013, 7, 1, 2, 3 needs one)
-    crag: { rest: [2.4, 9], top: 0.8, pair: 2.0, wide: 2.6, gap: 0.35, lines: 2.0, dead: [0, 0.2], tips: [0.2, 0.75], half: [0.5, 0.25], bare: [true, false, false, true, false] },
+    crag: { rest: [2.4, 9], top: 0.8, pair: 2.0, wide: 2.6, gap: 0.35, lines: 2.0, dead: [0, 0.2], tips: [0.25, 0.75], half: [0.65, 0.25], bare: [true, false, false, true, false] },
     // (the owner, 20 Dec 23:15: "a variety of realistic outcrops and pits that you could climb that were stamina draining,
     // with places to rest at 1/2 or 1/3 and 2/3 up the cliff. Instead now the cliffs just seem unscalable." A hanging body
     // reaches 0.85 m over its hands, and a move with the feet on nothing costs a tenth of its stamina: so the rests by
     // the cliff's height, a stance at each (a pair of seams, the feet in the lower, standing); the edges along the cracks
     // as close as on the Fells as they were, so the feet find edges under the hands, their depth what makes a stretch
     // hard; and knobs and pockets scattered between the cracks)
-    cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffSureTop: 0.55,
+    cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2, noSlots: true }, cliffSureTop: 0.55,
     // (the owner, 21 Dec 01:40: "an interesting patchwork of challenging handholds", not a ladder; no throw needed on the
     // shore's cliffs, rarely on those above, commonly only at the top: the holds in patches, large and close at the foot
     // of the mountain, smaller and further apart at its top, each patch thin or kind; inset/nub: the lattice in a patch)
-    cliffPatch: { scale: [2.6, 1.8], tall: 2.5, cover: [0.6, 0.45], vary: 0.3, inset: [0.6, 90], nub: [0.55, 205] },
+    cliffPatch: { scale: [2.6, 1.8], tall: 2.5, cover: [0.75, 0.45], vary: 0.3, inset: [0.7, 55], nub: [0.5, 215], flake: [2.2, 1.6, 0.6] },
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
     cliffOffInner: [false, true, false, false, false], cliffInnerCrag: { pair: 1.25, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25] },
@@ -94,7 +94,7 @@
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
   };
-  const FELLS_GEN = 'fells-27';
+  const FELLS_GEN = 'fells-27k';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
