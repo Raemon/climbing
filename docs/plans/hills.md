@@ -151,3 +151,24 @@ Pictures: `hills/after-shore-1013-*.png` (the real game at the start, and 25 m o
   sheer-faced; where they fall at even spacing the eye reads stairs. Where the slope steepens toward a cliff the even
   0.25 m courses still read as a stepped hill: the next piece is there (irregular courses, or the ink's outline on
   a 0.25 m rise softened), and the single low columns of the fine noise.
+
+## The ink on soft banks (hillsInk), and the shore's swells (hillsRollLow)
+
+- The mesher (terrain.js, `hillsInk`) marks a face soft where it is earth and either the side of a column's top layer
+  whose neighbour's top is one 0.25 m layer lower, or a top whose four neighbours are each within a layer of it. Rock,
+  holds, nubs, slots and rises of 0.5 m or more are never soft. render.js puts it in aMisc.x (0.5); the stone shader
+  writes the scene's alpha 0.98 there; the final pass draws no ink where the pixel and all it samples round it are
+  soft; the rays pass counts 0.98 as solid. Ghostlight draws its edges on the cube, not in this pass, so it is unchanged.
+- `hillsRollLow: [0.4, 0.13]`: the roll's broad swells at two fifths on the shore; the shore's small hills and noise
+  damped by as much as it is drawn out. The way up to 1013's first cliff: 30-40% for 15 m before, about 25% now.
+- Holds (holds_look.js, cliff 0 of 1013, all three styles, ink on against off, and off against off again): the
+  frames are not repeatable run to run (grass, birds), so judged by the holds' numbers: ratio and fake the same at
+  1, 2.5 and 5 m and hanging in every style, and within run-to-run noise at 10 and 15 m.
+- Board on 1013, 7, 1, 2, 3: identical with and without `hillsRollLow`; summit with no throw on all five; no deadly
+  miss in the first third on any. npm test: EXIT 0 (t_ghostlight ok).
+- A fresh reader, blind (hills/ink-shore-1013-*.png): the 25 m view up toward the first cliff 2/5 "mostly steps"
+  (it was 1/5 "steps/stairs", a ziggurat); to the side 3/5 on the open ground, "gently undulating", the slope to the
+  right still "a flight of stairs"; 40 m on 2/5. Not the 4/5 aimed at: with the line gone the banks still read by
+  their sheer, shaded faces and their level, evenly spaced edges. What the reader says would do most: banks that vary
+  in height and spacing and fade into the slope instead of ending sheer: the visual mesh of a one-layer bank drawn as
+  a slope (the body's boxes left as they are), which is the next thing to try.
