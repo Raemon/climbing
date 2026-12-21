@@ -295,5 +295,7 @@
     return out;
   }
 
-  PA.Ledge = { STEP, polygonize, vnoise, fbm, Color, rock: (step, C) => rock(step, C || (root.THREE && root.THREE.Color) || Color) };
+  // (code: the text of what makes it, to name what is kept of it by: selection.js keep)
+  const code = () => [rock, polygonize, vnoise, fbm, toLinear, Color, PA.hashInt, PA.RNG, PA.clamp].map(String).join('|') + STEP;
+  PA.Ledge = { STEP, polygonize, vnoise, fbm, Color, code, rock: (step, C) => rock(step, C || (root.THREE && root.THREE.Color) || Color) };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

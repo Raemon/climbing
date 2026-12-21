@@ -6,7 +6,7 @@ The shaders (render.js, rock.js) are the other load worker's; this plan is the p
 
 ## How it is measured
 
-`tools/loadtime.js [dir]` serves the built page over http (gzipped, as a host would), opens it in a fresh context with
+`tools/loadtitle.js [dir]` serves the built page over http (gzipped, as a host would), opens it in a fresh context with
 SwiftShader, and prints: HTML received, first paint, first contentful paint (the title's text), `PA.game`, the
 game's first `R.frame`, the bytes fetched, and with `--profile f` a CPU profile's self times. A build with
 `performance.mark`s put in at the start of each piece (scratch copy, not committed) gives the breakdown below.

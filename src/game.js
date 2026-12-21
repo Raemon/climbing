@@ -445,7 +445,7 @@
       if (!el) return;
       this.posterEl = null;
       if (now) { el.remove(); return; }
-      // (when the live title took over, for tools/loadtime.js)
+      // (when the live title took over, for tools/loadtitle.js)
       if (root.performance && root.performance.mark) root.performance.mark('onsight:live');
       el.classList.add('gone');
       root.setTimeout(() => el.remove(), 1000);
@@ -1201,11 +1201,15 @@
     }
   }
 
-  // The title's ledge (ledge.js), made by a worker of its own from the page's generator text while the page makes the
-  // game and draws the title: a promise of { rock, step } (arrays), or of null where it cannot be, when the page makes it
-  // itself. Asked for as soon as the page is ready.
+  // The title's ledge (ledge.js): as this machine kept it (selection.js keep); else made by a worker of its own from the
+  // page's generator text while the page makes the game and draws the title. A promise of { rock, step } (arrays), or of
+  // null where it cannot be, when the page makes it itself. Asked for as soon as the page is ready.
   let LEDGE = null;
   function ledgeAway() {
+    const kept = root.document && PA.Snap && PA.Snap.ok && PA.Selection && PA.Selection.keep ? PA.Selection.keep() : Promise.resolve(null);
+    return kept.then((v) => v || ledgeMade(), () => ledgeMade());
+  }
+  function ledgeMade() {
     if (!PA.GEN || !root.Worker || !root.Blob || !root.URL) return Promise.resolve(null);
     try {
       const main = () => {

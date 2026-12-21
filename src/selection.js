@@ -336,6 +336,12 @@
     rockMaterials.set(T, m);
     return m;
   }
+  // The ledge and the step are the same every time: once made they are kept on this machine (snap.js), under a name
+  // drawn from the code that makes them (ledge.js), and the next visit takes them as they were kept (game.js ledgeAway).
+  const keptName = () => 'ledge:' + PA.hashStr(PA.Ledge.code());
+  function keep() {
+    return PA.Snap.load(keptName()).then((v) => (v && v.rock && v.step ? Object.assign(v, { kept: true }) : null), () => null);
+  }
   // the ledge (ledge.js): made here, or handed in already made (by a worker, game.js portrait)
   function outcrop(scene, step = false, made = null) {
     T = root.THREE;
@@ -345,6 +351,7 @@
     g.setAttribute('color', new T.BufferAttribute(col, 3));
     g.setIndex(Array.from(index));
     g.computeVertexNormals();
+    if (!kept) MADE[step ? 'step' : 'ledge'] = { pos, col, I: g.index.array };
     const ledge = new T.Mesh(g, rockMaterial());
     ledge.receiveShadow = true;
     ledge.castShadow = !step;
@@ -389,8 +396,11 @@
       this.actor = new T.Group();
       this.actor.add(P.body.root, P.hands.root);
       P.scene.add(this.actor);
-      outcrop(P.scene, false, made && made.rock);
-      this.step = outcrop(this.actor, true, made && made.step);
+      // (made by a worker, or kept on this machine; else made here)
+      const m = made || { rock: PA.Ledge.rock(false), step: PA.Ledge.rock(true) };
+      outcrop(P.scene, false, m.rock);
+      this.step = outcrop(this.actor, true, m.step);
+      if (!m.kept && PA.Snap && PA.Snap.ok && PA.Snap.saveVista) PA.Snap.saveVista(keptName(), { rock: m.rock, step: m.step });
       // the sky fills less than the sun lights: a ratio a photographer would choose outdoors
       P.models.material.envMapIntensity = 0.75;
       const sun = P.key;
@@ -543,8 +553,9 @@
       }
       let drew = false;
       Vw.age += dt;
-      // (not while the rock's programs are still being built alongside the page: render.js warm)
-      if (!Vw.ready && Vw.age >= Vw.next && !R.compiling) {
+      // (not in the first frame, which shows the climber alone, and not while the rock's programs are still being built
+      // alongside the page: render.js warm)
+      if (!Vw.ready && Vw.age >= Vw.next && R.shown !== 0 && !R.compiling) {
         const reg = Vw.region,
           sp = reg.spawn;
         const ready = reg.settled && !R.farJob && !reg.pending(sp.x, sp.z, 38) && (!R.busy || Vw.age > 7);
@@ -624,4 +635,5 @@
   PA.Selection = Selection;
   // (for the tests: the ledge alone, made into a scene that only needs add)
   Selection.outcrop = outcrop;
+  Selection.keep = keep;
 })(globalThis);
