@@ -97,7 +97,7 @@ for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       if (isCleft(k2)) continue;
       if (isCol(k2) && id[k2] !== id[k]) {
         const gc = (s - 1) * H * Math.hypot(di, dj), key = Math.min(id[k], id[k2]) + ',' + Math.max(id[k], id[k2]), p = pairs.get(key);
-        if (p && gc > p.g + 1) break;
+        if (p && gc > p.gMin + 1) break;
         // (measured finely along the ray: where the top ends, and where the far one begins)
         const n = Math.hypot(di, dj), ux = di / n, uz = dj / n, x = CX(i), z = CZ(j), y0 = top[k];
         let se = -1, sl = -1, y1 = 0;
@@ -107,7 +107,13 @@ for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
         }
         if (se < 0 || sl < 0) break;
         const g = sl - se;
-        if (!p || g < p.g) pairs.set(key, { g, dh: Math.abs(y1 - y0), at: up[k], x: x + ux * (se - 0.05), z: z + uz * (se - 0.05), d: [ux, uz], y0, y1 });
+        // (the run-up behind the take-off: until the ground falls or rises a metre, up to 6 m)
+        let room = 0;
+        for (let t = 0.25; t <= 6; t += 0.25) { if (Math.abs(T.heightG(x + ux * (se - 0.05 - t), z + uz * (se - 0.05 - t), o)[0] - y0) > 1) break; room = t; }
+        // (per pair, the narrowest gap; and among those within 0.3 m of it, the one with the longest run-up)
+        const rec = { g, gMin: p ? Math.min(p.gMin, g) : g, room, dh: Math.abs(y1 - y0), at: up[k], x: x + ux * (se - 0.05), z: z + uz * (se - 0.05), d: [ux, uz], y0, y1 };
+        if (!p) pairs.set(key, rec);
+        else { p.gMin = Math.min(p.gMin, g); if (g < p.gMin + 0.3 && (room > p.room + 0.5 || (g < p.g && room >= p.room - 0.5)) ) pairs.set(key, Object.assign(rec, { gMin: p.gMin })); }
       }
       break;
     }
@@ -158,20 +164,23 @@ const reach = (want) => {
 const anyOut = reach((e) => e > 0), lateOut = reach((e) => e === 2);
 let deepN = 0, deepLate = 0, shut = 0, shallowN = 0, shallowNear = 0, cleftN = 0;
 const lateAt = [], shutAt = [];
+let pin = 0;
+const missAt = [];
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
   const k = j * NX + i;
   if (!isCleft(k)) continue;
   cleftN++;
-  if (!anyOut[k]) { shut++; if (shutAt.length < 3) shutAt.push(CX(i).toFixed(1) + ',' + CZ(j).toFixed(1) + ' up ' + up[k].toFixed(0)); }
+  if (!anyOut[k]) { let nb = 0; for (const [di, dj] of N8.slice(0, 4)) if (isCleft((j + dj) * NX + i + di)) nb++; if (nb === 0) { pin++; continue; } shut++; if (shutAt.length < 3) shutAt.push(CX(i).toFixed(1) + ',' + CZ(j).toFixed(1) + ' up ' + up[k].toFixed(0)); }
   if (up[k] >= zoneA[k] + RAMP) { deepN++; if (lateOut[k]) { deepLate++; if (lateAt.length < 3) lateAt.push(CX(i).toFixed(0) + ',' + CZ(j).toFixed(0)); } }
   if (up[k] <= zoneA[k] && dn[k] >= 8 + RAMP) {
     shallowN++;
     let near = false;
     for (let b = -6; b <= 6 && !near; b++) for (let a = -6; a <= 6 && !near; a++) { const k2 = (j + b) * NX + i + a; if (a * a + b * b <= 36 && k2 >= 0 && k2 < NN && exitAt[k2] === 1) near = true; }
     if (near) shallowNear++;
+    else if (missAt.length < 3) missAt.push(CX(i).toFixed(1) + ',' + CZ(j).toFixed(1) + ' up ' + up[k].toFixed(0) + ' floor ' + top[k].toFixed(1));
   }
 }
-console.log('  clefts ' + (cleftN * H * H).toFixed(0) + ' m2: shallow zone, a way out within 3 m ' + shallowNear + '/' + shallowN + '; past the ramp, a way out past the shallow zone ' + deepLate + '/' + deepN + (lateAt.length ? ' (at ' + lateAt.join(' ') + ')' : '') + '; shut in ' + shut + (shutAt.length ? ' (at ' + shutAt.join('; ') + ')' : '') + (deepLate || shut || shallowNear < shallowN ? '  FAIL' : '  pass'));
+console.log('  clefts ' + (cleftN * H * H).toFixed(0) + ' m2: shallow zone, a way out within 3 m ' + shallowNear + '/' + shallowN + (missAt.length ? ' (not at ' + missAt.join('; ') + ')' : '') + '; past the ramp, a way out past the shallow zone ' + deepLate + '/' + deepN + (lateAt.length ? ' (at ' + lateAt.join(' ') + ')' : '') + '; shut in ' + shut + (pin ? ' (and ' + pin + ' single pinholes, narrower than a body)' : '') + (shutAt.length ? ' (at ' + shutAt.join('; ') + ')' : '') + (deepLate || shut || shallowNear < shallowN ? '  FAIL' : '  pass'));
 // the depth: floor under the lowest top beside it, by metres up the bench past the strip
 const bins = {};
 let maxFall = 0;
