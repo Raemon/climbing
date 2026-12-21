@@ -96,6 +96,8 @@
       // (tools/poster.js takes the still of the live title itself)
       if (this.posterEl && /[?&]noposter\b/.test((root.location && root.location.search) || '')) this.unposter(true);
       this.R = new PA.Renderer(this.canvas, { quality: this.set.quality, style: this.set.style, climber: 'classic' });
+      // (the renderer told the canvas is covered by the poster, where it can be: render.js R.covered)
+      if (this.posterEl && 'covered' in this.R) this.R.covered = true;
       // (the climber on the title and the ledge they stand on are made once the title has been drawn: portrait())
       this.selection = null; this.selWanted = true;
       this.snd = new PA.Sound(); this.snd.vol = this.set.vol;
@@ -145,8 +147,11 @@
       this.selAsked = true;
       const make = (made) => {
         if (!this.selWanted || this.selection) return;
-        this.selection = new PA.Selection(this.R, made);
-        this.selection.choose(this.set.climber);
+        const S = (this.selection = new PA.Selection(this.R, made));
+        S.choose(this.set.climber);
+        // (while the poster covers the canvas the renderer draws nothing and builds programs one at a time, R.covered;
+        // once the portrait's are built it draws again, under the poster, which goes once the live title is drawn)
+        if (this.R.covered && this.R.prepare) this.R.prepare(S.portrait.scene, S.portrait.camera, S.rt).then(() => { this.R.covered = false; }, () => { this.R.covered = false; });
         if (this.region) this.selection.world(this.run, this.region, !this.resume && !(this.asked && this.asked.at !== null));
       };
       // (its ledge made meanwhile by a worker, where there is one: ledgeAway)
@@ -445,6 +450,7 @@
       const el = this.posterEl;
       if (!el) return;
       this.posterEl = null;
+      if (this.R.covered) this.R.covered = false;
       if (now) { el.remove(); return; }
       // (when the live title took over: loadmarks.js, tools/loadtitle.js)
       if (root.performance && root.performance.mark) root.performance.mark('onsight:live');
@@ -462,7 +468,8 @@
         this.R.climbers.select(this.set.climber, this.selection.portrait.models);
         this.selection.dispose();
         this.selection = null;
-      }
+      } else this.R.climbers.select(this.set.climber);
+      // (Climb pressed before the title's portrait was made: the climber chosen is made here)
       if (this.saved) { this.saved = null; this.syncRuns(); }
       const first = this.state === 'title' || this.state === 'ready';
       this.state = this.player.mode === 'dead' ? 'dead' : 'play';
