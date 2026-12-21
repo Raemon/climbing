@@ -32,22 +32,25 @@ function climb(W, mv, pl, hs, nx, nz) {
       if (t - last < PACE) { w.yaw = F.yaw; w.pitch = 0.4; return; }
       k = b.hands[0].state !== 'grip' ? 0 : b.hands[1].state !== 'grip' ? 1 : b.hands[0].hold.y <= b.hands[1].hold.y ? 0 : 1;
       const side = b.hands[k].side, oh = b.hands[1 - k].state === 'grip' ? b.hands[1 - k].hold : null, other = oh ? oh.y : hi;
-      const up = hs.filter((q) => q[1] > other + 0.05 && q[1] < other + 0.86 && !(oh && Math.abs(q[1] - oh.y) < 0.01));
-      const bt = F.t(b.pos.x, b.pos.z), own = up.filter((q) => (F.t(q[0], q[2]) - bt) * side >= -0.05 && Math.abs(F.t(q[0], q[2]) - bt) < 0.7);
+      const free = b.hands[k].state !== 'grip', up = hs.filter((q) => q[1] > other + (free ? -0.6 : 0.05) && q[1] < other + 0.86 && !(oh && Math.abs(q[1] - oh.y) < 0.01 && Math.hypot(q[0] - oh.x, q[2] - oh.z) < 0.25));
+      const bt = F.t(b.pos.x, b.pos.z), own = up.filter((q) => (F.t(q[0], q[2]) - bt) * side >= -0.05 && Math.abs(F.t(q[0], q[2]) - bt) < 0.95);
       const lip = F.at(mv.s1 - 0.01, 0.2 * side);
-      let pick = (own.length ? own : up.filter((q) => Math.abs(F.t(q[0], q[2]) - bt) < 0.7))[0] || null;
+      let pick = (own.length ? own : up.filter((q) => Math.abs(F.t(q[0], q[2]) - bt) < 0.95))[0] || null;
+      // (none above in reach: a step across, toward the nearest hold above that is out of reach, at the height of the other hand)
+      if (!pick) { const far = hs.filter((q) => q[1] > other + 0.05 && q[1] < other + 1.3).sort((a, b) => Math.abs(F.t(a[0], a[2]) - bt) - Math.abs(F.t(b[0], b[2]) - bt))[0]; if (far) { const dir = Math.sign(F.t(far[0], far[2]) - bt); const side = hs.filter((q) => q[1] > other - 0.35 && q[1] <= other + 0.05 && (F.t(q[0], q[2]) - bt) * dir > 0.25 && (F.t(q[0], q[2]) - bt) * dir < 0.95 && !(oh && Math.abs(q[1] - oh.y) < 0.01 && Math.hypot(q[0] - oh.x, q[2] - oh.z) < 0.2)).sort((a, b) => b[1] - a[1]); if (side.length && b.hands[k].side * dir > 0) pick = side[0]; } }
       if (!pick && top > other + 0.05 && top < other + 0.86) pick = [lip[0], top, lip[1]];
       if (!pick) { w.mz = 1; w.yaw = F.yaw; w.pitch = 0.6; pulled += 1 / 120; if (pulled > 3) { const nx2 = hs.filter((q) => q[1] > other + 0.05).map((q) => [q[1] - other, Math.abs(F.t(q[0], q[2]) - bt)]).sort((a, b) => a[0] - b[0])[0]; why = 'no hold in reach: next ' + (nx2 ? nx2[0].toFixed(2) + ' up, ' + nx2[1].toFixed(2) + ' across' : 'none') + ', lip ' + (top - other).toFixed(2); return 'stop'; } return; }
       if (b.eye.y < pick[1] - 1.2 && pulled < PULL) { w.mz = 1; w.yaw = F.yaw; w.pitch = 0.6; pulled += 1 / 120; return; }
       target = pick; t0 = t; pulled = 0;
     }
     aimAt(b, w, target[0], target[1] + 0.02, target[2]);
-    w.mz = 1;
+    // (pulling up only while the eye is far under the hold)
+    w.mz = b.eye.y < target[1] - 1.1 ? 1 : 0;
     const h = b.hands[k], dt = t - t0;
     if (h.state === 'grip' && Math.abs(h.hold.y - target[1]) < 0.03) { target = null; last = t; return; }
     if (h.state === 'grip' && dt < 0.05) w.grab[k] = true;
-    else if (h.state === 'free' && !h.armed && dt > 0.1) { w.grab[k] = true; t0 = t - 0.1; }
-    if (dt > 1.2) { hs = hs.filter((q) => q !== target); target = null; }
+    else if (h.state === 'free' && !h.armed && dt > 0.1 && (Math.floor(dt / 0.25) % 2 === 0)) w.grab[k] = true;
+    if (dt > 1.6) { hs = hs.filter((q) => q !== target); target = null; }
   });
   return least;
 }

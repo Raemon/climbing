@@ -42,7 +42,7 @@
     // the cliff's height, a stance at each (a pair of seams, the feet in the lower, standing); the edges along the cracks
     // as close as on the Fells as they were, so the feet find edges under the hands, their depth what makes a stretch
     // hard; and knobs and pockets scattered between the cracks)
-    cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffDense: [0.5, 215, 0.7, 215], cliffScatter: true, cliffSure: 1, cliffSureTop: 0.55,
+    cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffDense: [0.5, 215, 0.7, 215], cliffScatter: true, cliffSure: 1, cliffSureTop: 0.55, cliffCrackVary: 0.35,
     // (and the cliff under the Causeway's columns was blank on its face that looks down the hill: colBlankUp, meant for the
     // clefts between the columns, took it too; it is a cliff to climb)
     cliffColRiser: true,
@@ -86,7 +86,7 @@
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
   };
-  const FELLS_GEN = 'fells-26';
+  const FELLS_GEN = 'fells-27';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
