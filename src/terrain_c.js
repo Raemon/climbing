@@ -990,6 +990,7 @@
       // (the riser nearest: the one that ends the band below the nearest whole band coordinate; its foot and its
       // height as the bands were drawn, the same for every column of the face, above its lip and below)
       const i = Math.max(0, Math.round(o[4]) - 1), base = this.B0[i] + this.BH[i] * this.BT[i];
+      this._crH = this.BH[i] * (1 - this.BT[i]);
       // (W.crag.top: the share of the summit's height by which a cliff's foot makes it as hard as cliffs get)
       this._ct = clamp(base / (this.summit.y * (this.W.crag.top || 1)), 0, 1) * (1 - this.easy(x, z));
       // (W.summitTor.ct: the tor's face as hard as that; cliffCt: the cliff into the Summit)
@@ -1019,6 +1020,19 @@
     cragRest(x, y, z) {
       const G = this.W.crag, M = this.M, base = this.cragFoot(x, z), I = lerp(G.rest[0], G.rest[1], this._ct);
       if (!this._cr) return this.M.n2(x / 26 + 1.5, z / 26 + 3.25) >= 0.18 && ((y + 0.7 * this.M.n2(x / 9 - 4, z / 9 + 2)) / 2.7) % 1 < 0.09 && y > 0;
+      // (W.cliffRests: the rests by the cliff's own height, not every so many metres: one pair of seams with its upper
+      // seam about half way up a cliff under R.split metres, two at about a third and two thirds of a taller one, each
+      // set R.jit of the height up or down by the cliff, and on all but R.gap of the cracks; none elsewhere on the face)
+      if (this.W.cliffRests) {
+        const R = this.W.cliffRests, H = this._crH, fr = H < R.split ? R.short : R.tall, yw = y + 0.4 * M.n2(x / 9 - 4, z / 9 + 2);
+        for (let q = 0; q < fr.length; q++) {
+          const up = clamp(H * (fr[q] + (PA.hash01(this.seed, 8191 + Math.round(base * 4) * 7 + q) - 0.5) * 2 * R.jit), Math.max(G.pair + 1, R.low || 0), H - 1.2), d = yw - (base + up - G.pair);
+          if (!(d >= 0 && d < 0.25) && !(d >= G.pair && d < G.pair + 0.25)) continue;
+          this.crackAt(this._cs, y - d);
+          return this._cd < G.wide / 2 && PA.hash01(PA.hashInt(this.seed, 9173 + this._ck * 131), q + 17) >= R.gap;
+        }
+        return false;
+      }
       // (by the height itself, not from the foot: the ground rolls, and a seam does not roll with it)
       const L = (y + 0.4 * M.n2(x / 9 - 4, z / 9 + 2)) / I + PA.hash01(this.seed, 811 + Math.round(base * 4)), k = Math.floor(L), d = (L - k) * I;
       if (!(d < 0.25 || (d >= G.pair && d < G.pair + 0.25))) return false;
@@ -1029,7 +1043,7 @@
       const G = this.W.crag, M = this.M;
       this.cragFoot(x, z);
       // (rock that is no riser has no bedding to rest on: its knobs are left as they lie, all over)
-      this._sure = false;
+      this._sure = false; this._scat = false;
       if (!this._cr) return false;
       const t = this._ct, dead = lerp(G.dead[0], G.dead[1], t) * 2 - 1;
       // (the cracks that go up, wandering; and the ones that slant across)
@@ -1037,7 +1051,8 @@
       const k = this._ck;
       // (W.summitTor.sure: on the cliff into the Summit one crack in every `sure` never dies out and has an edge at every
       // step up it (terrain.js inset), small but within reach: a way up the hardest cliff with no throw from hold to hold)
-      const n = this._sumCliff && this.W.summitTor.sure;
+      // (W.cliffSure: and so on every crag, one crack in every cliffSure: none of its cliffs needs a throw or a long lock-off)
+      const n = (this._sumCliff && this.W.summitTor.sure) || this.W.cliffSure;
       // (and so does the crack up the tor from each foothold: W.summitTor's line, _torLine)
       if ((n && this._cd < 0.36 && ((k % n) + n) % n === 0) || (this._torLine && this.W.summitTor.sure)) { this._sure = true; const o = this._cg || (this._cg = [0, 0]); o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t); return o; }
       // (W.summitTor: a crack goes straight up the tor from each foothold)
@@ -1046,6 +1061,8 @@
         const w = (sc + 0.7 * y) / (G.lines * 1.7) + 0.3 * M.n2(sc / 6 - 8.1, y / 6 + 2.2), q = Math.round(w);
         on = Math.abs(w - q) * G.lines * 1.7 < 0.25 && M.n2(q * 2.37 - 4.5, sc / 4 + q * 1.9) >= dead + 0.25;
       }
+      // (W.cliffScatter: between the cracks, knobs and pockets as far apart as on sparse rock, as shallow as the crack's)
+      if (!on && this.W.cliffScatter) this._scat = on = true;
       if (!on) return null;
       const o = this._cg || (this._cg = [0, 0]);
       o[0] = lerp(G.tips[0], G.tips[1], t); o[1] = lerp(G.half[0], G.half[1], t);
@@ -1154,7 +1171,10 @@
       // a body down a cleft climbs back onto the column it left, below it, and the way on is the leap)
       if (this.W.colBlankUp && this.fieldsReady) {
         const g = this._bk || (this._bk = new Float64Array(this._g.length)), o = this.heightG(x, z, g), h0 = o[0], ux = o[UDIR], uz = o[UDIR + 1];
-        if (o[5] >= 4 && this.fieldAt(x, z, o[4]) === 'pillars') {
+        // (W.cliffColRiser: but not the band's own cliff under the field, within 2.4 m of its line, as cragFoot tells a
+        // riser from a field's rock: that is the cliff into the stretch, to be climbed by the hands)
+        const fr = o[4] - Math.floor(o[4]), onRiser = this.W.cliffColRiser && Math.min(fr, 1 - fr) / Math.max(1e-3, o[6]) < 2.4;
+        if (o[5] >= 4 && !onRiser && this.fieldAt(x, z, o[4]) === 'pillars') {
           for (let k = 0; k < 8; k++) {
             const nx = Math.cos(k * Math.PI / 4), nz = Math.sin(k * Math.PI / 4), up = nx * ux + nz * uz;
             const dh = this.heightG(x + nx * 0.75, z + nz * 0.75, g)[0] - h0;
@@ -1251,7 +1271,7 @@
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
     // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
     // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, cliffRests: null, cliffSure: 0, cliffDense: null, cliffScatter: false, cliffColRiser: false, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to

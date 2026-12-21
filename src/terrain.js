@@ -126,10 +126,13 @@
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
       // (and there fewer, further apart up the crack, so they do not stand in rows)
-      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg ? 0.75 : 0.5;
+      // (W.cliffDense: along a crag's cracks as close as on rock that is no crag, so the feet find edges under the
+      // hands; T._scat: an edge on the face between the cracks, as far apart as on sparse rock)
+      const dn = cg && this.T.W.cliffDense, sc0 = cg && this.T._scat;
+      const sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg && !dn ? 0.75 : dn ? dn[0] : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
-      if ((h & 255) > (cg ? 175 : 215)) return null;
+      if ((h & 255) > (sc0 ? 215 : dn ? dn[1] : cg ? 175 : 215)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
@@ -152,10 +155,11 @@
         const h = PA.hashInt(PA.hashInt(Math.floor((x * -nz + z * nx) / 0.5) * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f), q = (h >>> 24) & 255;
         return { dd: q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11, w: 0.12 + 0.24 * (((h >>> 12) & 15) / 15), h: 0.07, top: 0.7, off: 0 };
       }
-      const sp = !cg && this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : 1.2;
+      const dn = cg && this.T.W.cliffDense, sc0 = cg && this.T._scat;
+      const sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : dn ? dn[2] : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
-      if ((h & 255) > (cg && this.T._cn ? 215 : 90)) return null;
+      if ((h & 255) > (sc0 ? 120 : cg && this.T._cn ? 215 : dn ? dn[3] : 90)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255, g = PA.hashInt(h, 0x6c8e9cf5), top = 0.6 + 0.25 * (((g >>> 20) & 7) / 7);

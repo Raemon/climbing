@@ -35,7 +35,17 @@
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     // (cracks 2 m apart and rests 2.6 m wide: with 2.6 and 1.8, seeds 1013, 1 and 2 had no way up some cliffs, the
     // first off the shore among them, but by a throw from hold to hold; now none of 1013, 7, 1, 2, 3 needs one)
-    crag: { rest: [2.4, 9], top: 0.8, pair: 1.25, wide: 2.6, gap: 0.35, lines: 2.0, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25], bare: [true, false, false, true, false] },
+    crag: { rest: [2.4, 9], top: 0.8, pair: 2.0, wide: 2.6, gap: 0.35, lines: 2.0, dead: [0, 0.2], tips: [0.2, 0.75], half: [0.5, 0.25], bare: [true, false, false, true, false] },
+    // (the owner, 20 Dec 23:15: "a variety of realistic outcrops and pits that you could climb that were stamina draining,
+    // with places to rest at 1/2 or 1/3 and 2/3 up the cliff. Instead now the cliffs just seem unscalable." A hanging body
+    // reaches 0.85 m over its hands, and a move with the feet on nothing costs a tenth of its stamina: so the rests by
+    // the cliff's height, a stance at each (a pair of seams, the feet in the lower, standing); the edges along the cracks
+    // as close as on the Fells as they were, so the feet find edges under the hands, their depth what makes a stretch
+    // hard; and knobs and pockets scattered between the cracks)
+    cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffDense: [0.5, 215, 0.7, 215], cliffScatter: true,
+    // (and the cliff under the Causeway's columns was blank on its face that looks down the hill: colBlankUp, meant for the
+    // clefts between the columns, took it too; it is a cliff to climb)
+    cliffColRiser: true,
     // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
     // dark blank dyke, the far landing a tongue of it, a pale vein at its foot. The two-wall crossings come after, their
     // fins of the same dark blank rock. (No cairn on a shelf; a dyke's tail short of the next shelf.)
@@ -76,7 +86,7 @@
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
   };
-  const FELLS_GEN = 'fells-25';
+  const FELLS_GEN = 'fells-26';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
