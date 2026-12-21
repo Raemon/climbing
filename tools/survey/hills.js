@@ -10,15 +10,13 @@
 'use strict';
 const path = require('path'), G = require('./gen');
 const SPACE = 6, RUN = 14, CORR = 30;
+// (--old-camera: the jolt of the view as drawn before the camera had its own step spring, eye + stepOff)
+const CAMY = !process.argv.includes('--old-camera');
+// (--legs n: only the first n legs of the way, the shore first: seconds, not minutes)
+const LEGS = process.argv.includes('--legs') ? +process.argv[process.argv.indexOf('--legs') + 1] : Infinity;
 function setup(world, seed) {
   const PA = G.load();
-  // (--set key=json ...: try the world with some of its sheet's options changed, for this run alone)
-  const sets = process.argv.filter((a, i) => process.argv[i - 1] === '--set');
-  if (sets.length) {
-    const def = PA.Worlds.get(world), probe = def.make(seed), C = probe.constructor, over = {};
-    for (const s of sets) { const k = s.slice(0, s.indexOf('=')); over[k] = JSON.parse(s.slice(k.length + 1)); }
-    C.prototype.W = Object.assign({}, C.prototype.W, over);
-  }
+  if (process.env.TUNE) Object.assign(PA.TUNE, JSON.parse(process.env.TUNE));
   require(path.join(G.ROOT, 'src', 'region.js'));
   const H = require(path.join(G.ROOT, 'test', 'harness.js')), T = G.make(world, seed), R = new PA.Region(seed, 'fells', { T });
   // (no growing of the whole way ahead on every update: only what is round the body)
@@ -30,7 +28,7 @@ function measure(world, seed, staticOnly) {
   const S = (id) => by[id] || (by[id] = { m: 0, up: 0, down: 0, j2: 0, jn: 0, n: 0, air: 0, spd: 0, pairs: 0, step: 0, bump: 0, r2: 0, rn: 0 });
   const stretch = (x, y, z) => T.placeAt(x, y, z);
   // the body
-  for (let i = 0; !staticOnly && i + 1 < rt.length; i++) {
+  for (let i = 0; !staticOnly && i + 1 < rt.length && i < LEGS; i++) {
     const [ax, az] = rt[i], [bx, bz] = rt[i + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, yaw = Math.atan2(-dx, -dz);
     for (let s = 2; s < L - 2; s += SPACE) {
       const x0 = ax + dx * s, z0 = az + dz * s;
@@ -59,7 +57,7 @@ function measure(world, seed, staticOnly) {
       let j2 = 0, jn = 0, n = 0;
       for (let q = 2; q < lg.length - k; q++) {
         if (!lg[q].g || !lg[q - 1].g || !lg[q + 1].g) continue;
-        const a = (lg[q + 1].y - 2 * lg[q].y + lg[q - 1].y) / (1 / 120) ** 2;
+        const Y = CAMY ? 'cy' : 'y', a = (lg[q + 1][Y] - 2 * lg[q][Y] + lg[q - 1][Y]) / (1 / 120) ** 2;
         j2 += a * a; n++; if (Math.abs(a) > 25) jn++;
       }
       const id = stretch(x0, R.groundAt(x0, z0), z0), o = S(id);
@@ -69,7 +67,7 @@ function measure(world, seed, staticOnly) {
   }
   // the ground in a corridor: every half-metre column within CORR of the way (the tops a body stands on)
   const seen = new Set();
-  for (let i = 0; i + 1 < rt.length; i++) {
+  for (let i = 0; i + 1 < rt.length && i < LEGS; i++) {
     const [ax, az] = rt[i], [bx, bz] = rt[i + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
     for (let s = 0; s < L; s += 2) {
       R.update(ax + dx * s, az + dz * s, Infinity, 24);

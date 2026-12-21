@@ -27,7 +27,7 @@ function run(pl, seconds, ctrl, opts) {
     pl.tick(DT, inp);
     for (const e of pl.events) { e.t = pl.time; events.push(e); if (opts.verbose) console.log(pl.time.toFixed(3), e.type, JSON.stringify(e)); }
     pl.events.length = 0;
-    log.push({ t: pl.time, x: pl.eye.x, y: pl.eye.y + pl.stepOff, z: pl.eye.z, mode: pl.mode, st: pl.stamina, vy: pl.vel.y, g: pl.onGround });
+    log.push({ t: pl.time, x: pl.eye.x, y: pl.eye.y + pl.stepOff, cy: pl.eye.y + (pl.camStep || 0), z: pl.eye.z, mode: pl.mode, st: pl.stamina, vy: pl.vel.y, g: pl.onGround });
   }
   return { log, events };
 }

@@ -19,6 +19,11 @@ function make(world, seed) {
   load();
   const W = PA.Worlds.get(world);
   if (!W) throw new Error('no world called ' + world + ' (there are: ' + PA.Worlds.ids().join(', ') + ')');
+  // (SET='{"key": value, ...}' in the environment: the world tried with those sheet options changed, for this run alone)
+  if (process.env.SET && !W._set) {
+    const C = W.make(seed, W.eras && PA.eraOf ? PA.eraOf(seed) : undefined).constructor;
+    C.prototype.W = Object.assign({}, C.prototype.W, JSON.parse(process.env.SET)); W._set = true;
+  }
   return W.make(seed, W.eras && PA.eraOf ? PA.eraOf(seed) : undefined);
 }
 
