@@ -101,7 +101,7 @@
       if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
     }
     t.boxes = { n, a, f, s };
-    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : [], m.paint ? [m.paint.buffer] : []);
+    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : [], m.paint ? [m.paint.buffer] : [], m.soft ? [m.soft.buffer] : []);
   }
 
   const DEPTH = 2, now = () => (root.performance ? root.performance.now() : Date.now());
