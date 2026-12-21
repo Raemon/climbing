@@ -420,7 +420,12 @@
       if (K) {
         // (and only where the two tops are within K.level of each other, so a full run lands it or catches the lip)
         const a = Math.min(A.id, B.id), b = Math.max(A.id, B.id), hc = PA.hashInt(PA.hashInt(a | 0, b | 0), this.seed ^ SALT.cleft);
-        const G = A.cS >= K.big && B.cS >= K.big && hash01(hc, 2) < K.wideP && Math.abs(this.causewayTop(A) - this.causewayTop(B)) <= K.level ? K.wide : K.hop;
+        // (K.wideNear: near the way up, between big clusters, more of them, so the way meets a running jump)
+        // ([metres, share, big, level]: and there clusters a little smaller and less level count)
+        // (and past the shallow start: there the clefts are shallow anyway, and small clusters cut all round leave an open floor)
+        const mx = (A.cx + B.cx) / 2, mz = (A.cz + B.cz) / 2;
+        const N = K.wideNear && this.T.fieldsReady && this.T.offRoute(mx, mz) < K.wideNear[0] && this.T.bench(mx, mz)[0] >= TC.PLIP + CSTRIP + K.shallow[0] ? K.wideNear : null;
+        const big = N ? N[2] : K.big, G = A.cS >= big && B.cS >= big && hash01(hc, 2) < (N ? N[1] : K.wideP) && (N ? Math.abs(this.causewayOff(A) - this.causewayOff(B)) <= N[3] : Math.abs(this.causewayTop(A) - this.causewayTop(B)) <= K.level) ? K.wide : K.hop;
         // (colJitter: and wider or narrower column by column along it, a hop's never under its least; a running gap's only wider)
         const j = K.colJitter ? K.colJitter * (2 * hash01(h, 3) - 1) : 0;
         return G === K.wide ? G[0] + (G[1] - G[0]) * hash01(hc, 1) + Math.abs(j) : Math.max(G[0], G[0] + (G[1] - G[0]) * hash01(hc, 1) + j);
@@ -504,12 +509,12 @@
     causewayTop(P) {
       const M = this.kept.cwTop || (this.kept.cwTop = new Map());
       let v = M.get(P.id);
-      if (v === undefined) {
-        const g = this.T.bed(P.cx, P.cz, this.gCol);
-        M.set(P.id, (v = g[0] + this.T.W.causeway.off * (0.6 * this.N.n2(P.cx / 24 + 1.9, P.cz / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)])));
-      }
+      if (v === undefined) M.set(P.id, (v = this.T.bed(P.cx, P.cz, this.gCol)[0] + this.causewayOff(P)));
       return v;
     }
+    // how far the tops of the cluster of the column P stand over or under the bench, about (where its point is): two
+    // clusters whose offsets agree meet about level across the cleft between them, on a slope or not
+    causewayOff(P) { return this.T.W.causeway.off * (0.6 * this.N.n2(P.cx / 24 + 1.9, P.cz / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)]); }
     // how far apart the causeway's clusters are about (x, z)
     causewaySpacing(x, z) { const S = this.T.W.causeway.S; return S[0] + (S[1] - S[0]) * this.patch(x, z, 60, 5.3, -0.5, 0.5); }
 
