@@ -302,6 +302,7 @@
   // The ledge under the boots: slabs of bedded rock, sculpted as a distance field (rounded, chipped, split along their
   // beds) and meshed, coloured by weathering (paler where the sky has bleached it, lichen on the tops, dark in the
   // cracks), with tufts of dry grass in clumps along the lips. The top under the feet stays flat where they stand.
+  // (the same lattice noise as ever, to the bit, without a closure a corner: the four columns' hashes are shared)
   const vnoise = (x, y, z) => {
     const xi = Math.floor(x),
       yi = Math.floor(y),
@@ -312,9 +313,15 @@
     const u = fx * fx * (3 - 2 * fx),
       v = fy * fy * (3 - 2 * fy),
       w = fz * fz * (3 - 2 * fz);
-    const h = (i, j, k) => (PA.hashInt(PA.hashInt(xi + i, yi + j), zi + k) & 0xffff) / 65535;
-    const l = (a, b, t) => a + (b - a) * t;
-    return l(l(l(h(0, 0, 0), h(1, 0, 0), u), l(h(0, 1, 0), h(1, 1, 0), u), v), l(l(h(0, 0, 1), h(1, 0, 1), u), l(h(0, 1, 1), h(1, 1, 1), u), v), w) * 2 - 1;
+    const H = PA.hashInt,
+      a = H(xi, yi),
+      b = H(xi + 1, yi),
+      c = H(xi, yi + 1),
+      d = H(xi + 1, yi + 1),
+      z1 = zi + 1;
+    const h = (q, k) => (H(q, k) & 0xffff) / 65535;
+    const l = (p, q, t) => p + (q - p) * t;
+    return l(l(l(h(a, zi), h(b, zi), u), l(h(c, zi), h(d, zi), u), v), l(l(h(a, z1), h(b, z1), u), l(h(c, z1), h(d, z1), u), v), w) * 2 - 1;
   };
   const fbm = (x, y, z) => 0.55 * vnoise(x, y, z) + 0.28 * vnoise(x * 2.1 + 5, y * 2.1, z * 2.1) + 0.17 * vnoise(x * 4.3, y * 4.3 + 9, z * 4.3);
   const rockMaterials = new Map();
@@ -351,6 +358,7 @@
     return m;
   }
   function outcrop(scene, step = false) {
+    T = root.THREE;
     const rng = new PA.RNG(241),
       rnd = (a, b) => rng.range(a, b);
     // [x, z, top, half-width, half-depth, colour, grass]
@@ -368,36 +376,73 @@
           r = rnd(0.012, 0.05);
         if (Math.abs(x) > 0.34 || Math.abs(z) > 0.24) stones.push([x, r * 0.35, z, r * rnd(0.9, 1.4), r * 0.55, r]);
       }
+    // (each pebble with its shortest and longest radius, for the bound below, in one array)
+    const S = Float64Array.from(stones.flatMap((st) => [...st, Math.min(st[3], st[4], st[5]), Math.max(st[3], st[4], st[5])]));
     const depth = step ? 0.3 : 1.7;
+    // (a slab or pebble whose least possible distance here, its noise at its bounds, fbm being within [-1, 1], is no
+    // nearer than one already found cannot be the nearest, and is not worked out: the field is the same to the bit,
+    // and the ledge is made in a fraction of the time)
+    const slab = (x, y, z, cx, cz, top, w, dd) => {
+      const ax = (x - cx) / w,
+        az = (z - cz) / dd;
+      // an outline broken by the rock's own grain, wider toward the bottom, and the beds it splits along
+      const r = Math.hypot(ax, az),
+        m = Math.min(w, dd);
+      const ragged = 0.07 * fbm(x * 3 + cx, y * 2, z * 3) + 0.02 * fbm(x * 11, y * 11, z * 11);
+      const beds = 0.02 * Math.max(0, Math.sin((y - top) * 30 + 3 * fbm(x * 2, y, z * 2))) ** 3;
+      // joints: the rock split straight down along a couple of directions
+      const joint = 0.03 * Math.max(0, 1 - Math.abs(Math.sin((x * 0.8 + z * 0.6) * 9 + 2 * fbm(x, 0, z))) * 14);
+      const side = (r - 1) * m - ragged + beds + joint - 0.04 * PA.clamp((top - y) / 0.6, 0, 1);
+      const flat = r < 0.6 ? 0 : (r - 0.6) / 0.4;
+      const lid = y - top - 0.008 * flat * fbm(x * 6, 0, z * 6) + 0.012 * Math.max(0, r - 0.92) * 10;
+      const below = top - depth - y;
+      const k = 0.014;
+      let s = Math.max(side, lid, below);
+      const h = Math.max(k - Math.abs(side - lid), 0) / k;
+      s += h * h * k * 0.25;
+      return s;
+    };
+    const slabLeast = (x, y, z, cx, cz, top, w, dd) => {
+      const r = Math.hypot((x - cx) / w, (z - cz) / dd),
+        flat = r < 0.6 ? 0 : (r - 0.6) / 0.4;
+      return Math.max((r - 1) * Math.min(w, dd) - 0.09 - 0.04 * PA.clamp((top - y) / 0.6, 0, 1), y - top - 0.008 * flat + 0.012 * Math.max(0, r - 0.92) * 10, top - depth - y) - 1e-9;
+    };
+    const least = new Float64Array(slabs.length);
     const sdf = (x, y, z) => {
-      let d = Infinity;
-      for (const [cx, cz, top, w, dd] of slabs) {
-        const ax = (x - cx) / w,
-          az = (z - cz) / dd;
-        // an outline broken by the rock's own grain, wider toward the bottom, and the beds it splits along
-        const r = Math.hypot(ax, az),
-          m = Math.min(w, dd);
-        const ragged = 0.07 * fbm(x * 3 + cx, y * 2, z * 3) + 0.02 * fbm(x * 11, y * 11, z * 11);
-        const beds = 0.02 * Math.max(0, Math.sin((y - top) * 30 + 3 * fbm(x * 2, y, z * 2))) ** 3;
-        // joints: the rock split straight down along a couple of directions
-        const joint = 0.03 * Math.max(0, 1 - Math.abs(Math.sin((x * 0.8 + z * 0.6) * 9 + 2 * fbm(x, 0, z))) * 14);
-        const side = (r - 1) * m - ragged + beds + joint - 0.04 * PA.clamp((top - y) / 0.6, 0, 1);
-        const flat = r < 0.6 ? 0 : (r - 0.6) / 0.4;
-        const lid = y - top - 0.008 * flat * fbm(x * 6, 0, z * 6) + 0.012 * Math.max(0, r - 0.92) * 10;
-        const below = top - depth - y;
-        const k = 0.014;
-        let s = Math.max(side, lid, below);
-        const h = Math.max(k - Math.abs(side - lid), 0) / k;
-        s += h * h * k * 0.25;
-        d = Math.min(d, s);
+      let first = 0;
+      for (let i = 0; i < slabs.length; i++) {
+        const [cx, cz, top, w, dd] = slabs[i];
+        least[i] = slabLeast(x, y, z, cx, cz, top, w, dd);
+        if (least[i] < least[first]) first = i;
       }
-      for (const [cx, cy, cz, rx, ry, rz] of stones) {
+      let d = Infinity;
+      for (let n = -1; n < slabs.length; n++) {
+        const i = n < 0 ? first : n;
+        if (n === first || least[i] >= d) continue;
+        const [cx, cz, top, w, dd] = slabs[i];
+        d = Math.min(d, slab(x, y, z, cx, cz, top, w, dd));
+      }
+      for (let j = 0; j < S.length; j += 8) {
+        const cx = S[j],
+          cy = S[j + 1],
+          cz = S[j + 2],
+          rx = S[j + 3],
+          ry = S[j + 4],
+          rz = S[j + 5],
+          lo = S[j + 6],
+          hi = S[j + 7];
+        // (k0 is at least the distance over the longest radius; for k0 past 1, the field at least (k0 - 1) times the
+        // shortest)
+        const far = (Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz)) * (1 - 1e-9)) / hi;
+        if (far > 1 && (far - 1) * lo - 0.004 - 1e-9 >= d) continue;
         const qx = (x - cx) / rx,
           qy = (y - cy) / ry,
           qz = (z - cz) / rz,
           k0 = Math.hypot(qx, qy, qz),
-          k1 = Math.hypot(qx / rx, qy / ry, qz / rz);
-        d = Math.min(d, (k0 * (k0 - 1)) / k1 + 0.004 * fbm(x * 60, y * 60, z * 60));
+          k1 = Math.hypot(qx / rx, qy / ry, qz / rz),
+          e = (k0 * (k0 - 1)) / k1;
+        if (e - 0.004 - 1e-9 >= d) continue;
+        d = Math.min(d, e + 0.004 * fbm(x * 60, y * 60, z * 60));
       }
       return d;
     };
@@ -670,7 +715,8 @@
       }
       let drew = false;
       Vw.age += dt;
-      if (!Vw.ready && Vw.age >= Vw.next) {
+      // (not while the rock's programs are still being built alongside the page: render.js warm)
+      if (!Vw.ready && Vw.age >= Vw.next && !R.compiling) {
         const reg = Vw.region,
           sp = reg.spawn;
         const ready = reg.settled && !R.farJob && !reg.pending(sp.x, sp.z, 38) && (!R.busy || Vw.age > 7);
@@ -748,4 +794,6 @@
   PA.Portrait = Portrait;
   PA.opening = opening;
   PA.Selection = Selection;
+  // (for the tests: the ledge alone, made into a scene that only needs add)
+  Selection.outcrop = outcrop;
 })(globalThis);

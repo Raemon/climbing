@@ -945,6 +945,15 @@
   // per stretch (look) the same material: the stretch is found from where each point is. U: the shared uniforms
   // (paint: the geometry says which stretch each vertex is painted as, aPaint; without it, by height. A define, not a
   // missing attribute read as 0: a disabled attribute reads whatever value was last set at its index)
+  // (load speed) The style's detail (uDetail: 0 in Ink, 1 in Reforged and Ghostlight) is fixed when the stone's
+  // program is compiled, so the compiler drops what the style does not draw: Ink's program is a quarter the work to
+  // build, and is drawn the same. The value is read whenever three builds the program; render.js setStyle marks every
+  // stone material to be built again when it changes. (Keyed on the name uDetail: if it is renamed, nothing is fixed.)
+  function detailFixed(m, U) {
+    Object.defineProperty(m.defines, 'PA_DETAIL', { enumerable: true, get: () => { const v = +U.uDetail.value; return Number.isInteger(v) ? v + '.0' : String(v); } });
+    const ob = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => { ob(s, r); s.fragmentShader = s.fragmentShader.replace(/uniform float[^;]*\buDetail\b[^;]*;/, '$&\n#define uDetail PA_DETAIL\n'); };
+  }
   function stoneMaterial(U, paint) {
     THREE = root.THREE;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 });
@@ -1216,6 +1225,7 @@
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;');
     };
     m.customProgramCacheKey = () => 'pa-stone';
+    detailFixed(m, U);
     return m;
   }
 

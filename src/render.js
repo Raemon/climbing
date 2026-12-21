@@ -513,7 +513,10 @@
         if (this.rt) this.allocTargets();
         if (this.cur) { this.applyLook(); this.makeEnv(); }
       }
+      const detail = U.uDetail.value;
       U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0;
+      // (the stone's programs have the detail fixed in them, rock.js detailFixed: built again for the new one)
+      if (U.uDetail.value !== detail) this.scene.traverse((o) => { const m = o.material; if (m && m.defines && 'PA_DETAIL' in m.defines) m.needsUpdate = true; });
       F.uInkK.value = S.inkK; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
@@ -1379,9 +1382,12 @@
     // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
     // there: one geometry, one draw
     setLands(T) {
-      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); this.lands.material.dispose(); }
+      const was = this.lands;
+      if (was) { this.scene.remove(was); was.geometry.dispose(); }
       this.lands = this.landGeo(T, this.farMat(true));
       if (this.lands) this.scene.add(this.lands);
+      // (the new material takes up the program before the old lets it go, so the program is not built again)
+      if (was) { if (this.lands) this.warm(); was.material.dispose(); }
     }
     landGeo(T, mat) {
       const geo = new PA.Rock.Geo(), K = PA.Rock.K, tag = [];
@@ -1598,7 +1604,28 @@
 
     pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam); }
 
-    warm() { this.r.compile(this.scene, this.camera); }
+    // (the programs the frame will draw with, so the GPU builds them while the page goes on: compiled for the target the
+    // scene is drawn into, whose output is linear, not for the screen's, whose programs differ by a line and were
+    // thrown away and built again at the first frame)
+    // Where the GPU builds programs alongside the page (KHR_parallel_shader_compile), they are waited for without
+    // stopping it: this.compiling stands until they are built, and the title holds its view of the land till then
+    // (selection.js), so the page is not frozen while the rock's programs are built. Elsewhere, as ever.
+    warm() {
+      const r = this.r, was = r.getRenderTarget(), par = !!r.getContext().getExtension('KHR_parallel_shader_compile');
+      r.setRenderTarget(this.rt || null);
+      const mats = r.compile(this.scene, this.camera);
+      r.setRenderTarget(was);
+      if (!par || !mats || !r.properties) return;
+      // (as three's compileAsync, but a material let go of meanwhile, a tile built again, is not waited for; nor is
+      // anything after five seconds)
+      const job = (this.compiling = {}), t0 = root.performance.now();
+      const poll = () => {
+        if (this.compiling !== job) return;
+        for (const m of mats) { const pr = r.properties.get(m).currentProgram; if (!pr || pr.isReady()) mats.delete(m); }
+        if (!mats.size || root.performance.now() - t0 > 5000) this.compiling = null; else root.setTimeout(poll, 16);
+      };
+      poll();
+    }
   }
 
   PA.Renderer = Renderer;
