@@ -21,14 +21,15 @@ const server = http.createServer((q, r) => {
 // (marks taken inside the page: the game's first frame, and the first with the outcrop's climbers drawn)
 const INIT = `(() => {
   const m = (window.__lt = {}); const now = () => performance.now();
-  let tries = 0; const hook = () => {
-    const g = window.PA && window.PA.game;
-    if (!g) { if (++tries < 100000) return setTimeout(hook, 2); return; }
+  const hook = (g) => {
     m.game = now();
     const R = g.R, f = R.frame.bind(R);
     R.frame = (s) => { const r = f(s); if (m.frame == null) { m.frame = now(); requestAnimationFrame(() => (m.framePaint = now())); }
-      if (m.rock == null && g.selection && g.selection.ready && g.selection.ready()) m.rock = now(); return r; };
-  }; hook();
+      if (m.rock == null && g.selection) m.rock = now(); return r; };
+  };
+  // (the game caught as it is made: PA.game is set on the page's PA)
+  let pa; Object.defineProperty(window, 'PA', { configurable: true, get: () => pa, set: (v) => { pa = v; let g;
+    Object.defineProperty(v, 'game', { configurable: true, get: () => g, set: (x) => { g = x; if (x && m.game == null) hook(x); } }); } });
   new PerformanceObserver((l) => { for (const e of l.getEntries()) m[e.name] = e.startTime; }).observe({ type: 'paint', buffered: true });
 })();`;
 (async () => {

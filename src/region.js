@@ -31,10 +31,11 @@
       // first, so that they lay their terrain out while this one is laid out here)
       this.pool = opts && opts.remote && !opts.T && PA.Stream ? new PA.Stream.Pool(this.seed, opts.remote, this.kind, opts.era, { plans: !!W.plans, lazy, planned: !!opts.planned }) : null;
       if (lazy) PA.Terrain.TAPE = opts.tape || 'rec';
+      PA.Terrain.KNOWN = (opts && opts.known) || null;
       this.T = (opts && opts.T) || W.make(this.seed, opts && opts.era, { lazy, known: opts && opts.known });
       // (kept with the tape only where the tape was made with it: the laying out asks different questions without)
       this.known = opts && opts.known ? opts.known : null;
-      PA.Terrain.TAPE = null;
+      PA.Terrain.TAPE = null; PA.Terrain.KNOWN = null;
       this.world = new PA.World();
       this.tiles = new Map(); this.chunks = []; this.log = []; this.job = null; this.settled = false; this.stale = new Set(); this.inbox = []; this.taking = null; this.rings = new Map(); this.going = []; this.dead = 0;
       // zones made a slice at a time when no tile in reach is wanting (zones.js); the route ahead, whose tiles come
