@@ -409,7 +409,7 @@
       sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.normalBias = 0.0015;
       sun.shadow.bias = -0.0002;
-      this.sky(R.r);
+      // (its sky is the world's, made in world(); made here only if a draw comes first, draw)
       const canvas = (this.still = root.document.createElement('canvas'));
       this.tex = new T.CanvasTexture(canvas);
       this.tex.minFilter = T.LinearFilter;
@@ -533,6 +533,7 @@
       this.mix.uniforms.land.value = this.tex;
     }
     draw(s, calm) {
+      if (!this.env) this.sky(this.R.r);
       const R = this.R,
         Vw = this.view,
         P = this.portrait,
