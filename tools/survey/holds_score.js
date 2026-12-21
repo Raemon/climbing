@@ -1,6 +1,6 @@
 // holds_score.js — readers' marks of handholds on frames from holds_look.js, scored against the game's own ledges.
 //   node tools/survey/holds_score.js <marks.json> <map.txt> <dir of holds_look's .json> [world-seed, e.g. fells-7]
-// marks.json: {"frame1": [[x, y], ...]}; map.txt: lines "frame1 c1-2.5m" naming which holds_look frame each was.
+// marks.json: {"frame1": [[x, y], ...]}; map.txt: lines "frame1 c1-2.5m" naming which holds_look frame each was (or "frame1 <file>.json", that frame's own).
 // A hold is found if a mark lies within 20 px of its lip; a mark is a false hold if it lies more than 25 px from every
 // ledge in frame. Holds counted are those seen whose lip is 4 px long or more on screen; small: class 0 or 1.
 'use strict';
@@ -10,7 +10,8 @@ const map = Object.fromEntries(fs.readFileSync(mapf, 'utf8').trim().split('\n').
 const dseg = (p, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2)); return Math.hypot(p[0] - a[0] - vx * t, p[1] - a[1] - vy * t); };
 let T = { small: 0, smallHit: 0, all: 0, allHit: 0, marks: 0, falseM: 0 };
 for (const [fr, name] of Object.entries(map)) {
-  const js = fs.readdirSync(dir).find((f) => (!prefix || f.startsWith(prefix + '-')) && f.endsWith('-' + name + '-reforged.json'));
+  // (a name ending .json is the frame's own file, relative to dir)
+  const js = name.endsWith('.json') ? name : fs.readdirSync(dir).find((f) => (!prefix || f.startsWith(prefix + '-')) && f.endsWith('-' + name + '-reforged.json'));
   const L = JSON.parse(fs.readFileSync(path.join(dir, js), 'utf8')).ledges.filter((l) => Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]) >= 4 && [l.a, l.b].some((p) => p[0] >= 0 && p[0] < 960 && p[1] >= 0 && p[1] < 540));
   const M = marks[fr] || [];
   let s = 0, sh = 0, a = 0, ah = 0, f = 0;
