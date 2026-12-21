@@ -43,8 +43,8 @@
     // as close as on the Fells as they were, so the feet find edges under the hands, their depth what makes a stretch
     // hard; and knobs and pockets scattered between the cracks)
     cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffDense: [0.5, 215, 0.7, 215], cliffScatter: true, cliffSure: 1, cliffSureTop: 0.55, cliffCrackVary: 0.35,
-    // (and the cliff under the Causeway's columns was blank on its face that looks down the hill: colBlankUp, meant for the
-    // clefts between the columns, took it too; it is a cliff to climb)
+    // (the owner, 20 Dec 23:15: the cliffs "just seem unscalable". The cliff into the Causeway was blank on its face that
+    // looks down the hill: colBlankUp, meant for the clefts between the columns, took it too. It is a cliff to climb)
     cliffColRiser: true,
     // The Rift's lowest bench (or, where it is one bench, its first fissure) is crossed by one wall, made as the Table's are: the shelf pinching out along a
     // dark blank dyke, the far landing a tongue of it, a pale vein at its foot. The two-wall crossings come after, their

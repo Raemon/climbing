@@ -1179,8 +1179,8 @@
       // a body down a cleft climbs back onto the column it left, below it, and the way on is the leap)
       if (this.W.colBlankUp && this.fieldsReady) {
         const g = this._bk || (this._bk = new Float64Array(this._g.length)), o = this.heightG(x, z, g), h0 = o[0], ux = o[UDIR], uz = o[UDIR + 1];
-        // (W.cliffColRiser: but not the cliff into the field's stretch from the one below, within 2.4 m of its line, as cragFoot tells a
-        // riser from a field's rock: that is the cliff into the stretch, to be climbed by the hands)
+        // (W.cliffColRiser: but not the cliff into the field's stretch from the one below, within 2.4 m of its line, as
+        // cragFoot tells a riser from a field's rock: that is the cliff into the stretch, to be climbed by the hands)
         const fr = o[4] - Math.floor(o[4]), rb = Math.round(o[4]), onRiser = this.W.cliffColRiser && Math.min(fr, 1 - fr) / Math.max(1e-3, o[6]) < 2.4 && this.tierOf(rb - 0.5) !== this.tierOf(rb + 0.5);
         if (o[5] >= 4 && !onRiser && this.fieldAt(x, z, o[4]) === 'pillars') {
           for (let k = 0; k < 8; k++) {
