@@ -105,3 +105,17 @@ file URL, so the world is grown on the main thread), longer than `test/browser.j
 5. No new uniform: Reforged is `uDetail` with `uGhost < 0.5` in the stone shader; `setStyle` and `STYLES` are as they
    were. Ink and Ghostlight frames are compared before/after for identity.
 6. Style is the outer loop; the page is served over http.
+
+## What was tried after (21 Dec, 01:20-02:40), and what is left
+
+- Ghostlight's corner push in Reforged: at sizes that keep the rock watertight it only shifts a pocket (the lattice is
+  coarser than a pocket); a finer push opens cracks at pocket corners. Not kept. Pictures: docs/reforged-holds/jit/.
+- A ragged band painted round a pocket's mouth (final pass): natural-or-built 1.2 -> 2.0 of 5, holds slightly worse.
+  Reverted.
+- `W.roundMouths` (terrain.js, no world sets it): a slot's mouth drawn with eaten, wavering corners, bites from its
+  roof and bulges from its cheeks, on the face's plane; the slot a body holds is as it was. Natural 1.2 -> 2.4. With
+  the outline round a hole whole under its lip and broken elsewhere (tried in d59f4b2, reverted): 2.5; holds found no
+  worse than Ink on the same frames. Under the mark of 3, so off.
+- What still reads as built, in the readers' words: straight sides and flat, cut-looking floors and backs, and faces of
+  stacked rectangular slabs ("masonry or a pueblo") with rows of notches. The first is the holds' geometry (the cliff
+  worker's new kinds). The second comes from the voxel grid itself: a later, larger question for the owner.
