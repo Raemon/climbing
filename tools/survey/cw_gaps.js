@@ -31,9 +31,15 @@ for (const p of pairs) {
       // (over: standing on the far top, or hanging from its lip)
       return r.pl.mode !== 'dead' && ((r.pl.onGround && s > mv.s1 && r.pl.pos.y > y1 - 0.6) || (r.pl.mode === 'hang' && s > mv.s1 - 0.8));
     };
-    const tests = kind === 'hop' ? [['walk 0.5', go(0.5, 'walk'), true]] : [['walk 3', go(3, 'walk'), false], ['Shift 2', go(2, 'jog'), true]];
+    // (a full run-up: Shift from as far back as the top goes, up to 5 m: until the ground behind falls or rises a metre)
+    let room = 0;
+    for (let t = 0.3; t <= 5.3; t += 0.25) { if (Math.abs(R.groundAt(o[0] - d[0] * t, o[1] - d[1] * t) - (back ? p.y1 : p.y0)) > 1) break; room = t - 0.3; }
+    // (a wide gap is driven only from a take-off with 2 m of top behind it: from a sliver the body starts over the cleft)
+    if (kind === 'wide' && room < 2) { const k = 'wide with under 2 m of run-up there (not driven)'; tally[k] = tally[k] || [0, 0]; tally[k][1]++; continue; }
+    if (kind === 'hop' && room < 0.5) continue;
+    const tests = kind === 'hop' ? [['walk 0.5', go(0.5, 'walk'), true]] : [['walk 3', go(Math.min(3, room), 'walk'), false], ['Shift 2', go(2, 'jog'), true], ['Shift full (' + room.toFixed(1) + ' m)', go(room, 'jog'), true]];
     for (const [name, got, want] of tests) {
-      const key = kind + ' ' + name + (want ? ' goes' : ' fails');
+      const key = kind + ' ' + name.replace(/ \(.*\)/, '') + (want ? ' goes' : ' fails');
       tally[key] = tally[key] || [0, 0];
       tally[key][1]++;
       if (got === want) tally[key][0]++;
