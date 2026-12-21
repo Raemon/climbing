@@ -55,7 +55,7 @@
       if (!kind) return o;
       const h = o[0];
       o[BARE] = -1;
-      const y = this[kind](x, z, o, this.room(x, z, o) * this.sparse(x, z));
+      const y = this[kind](x, z, o, this.room(x, z, o) * this.sparse(x, z, o[0]));
       if (y === h) { o[BARE] = 0; return o; }
       // (what stands up out of the ground is bare rock, what is sunk into it is not, unless the land said)
       if (o[BARE] < 0) o[BARE] = y > h + 0.2 ? 1 : 0;
@@ -94,11 +94,14 @@
     }
     // (W.hillsLand [lo, hi]: the land only in patches, a hundred metres or so across, where a broad noise is over lo,
     // and whole where it is over hi; between, open ground. 1 everywhere without it)
-    sparse(x, z) {
+    // (HL[2]: only below that share of the summit's height, eased off over the next twentieth)
+    sparse(x, z, h) {
       const HL = this.T.W.hillsLand;
       if (!HL) return 1;
       const N = this.N;
-      return smoothstep(HL[0], HL[1], N.n2(x / 70 - 3.9, z / 70 + 6.1) + 0.35 * N.n2(x / 23 + 1.3, z / 23 - 8.2));
+      const up = HL[2] === undefined ? 1 : 1 - smoothstep(HL[2], HL[2] + 0.05, h / this.T.top);
+      if (up <= 0) return 1;
+      return lerp(1, smoothstep(HL[0], HL[1], N.n2(x / 70 - 3.9, z / 70 + 6.1) + 0.35 * N.n2(x / 23 + 1.3, z / 23 - 8.2)), up);
     }
     // how much of the land may stand at (x, z), 0..1: none in the room kept, eased in past it
     room(x, z, o) {

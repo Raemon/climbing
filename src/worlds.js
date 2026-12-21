@@ -84,8 +84,8 @@
     // the rock's small bumps on open ground at a third)
     hillsShore: [0.1, 1.8],
     hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
-    hillsLand: [0.1, 0.35],
-    hillsBump: 0.3,
+    hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
+    hillsBump: [0.3, 0.55],
   };
   const FELLS_GEN = 'fells-27h';
   class TerrainFells extends PA.TerrainC {}

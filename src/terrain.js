@@ -808,7 +808,9 @@
       // has pockets and seams cut back into it, but nothing ever sticks out of it to stand on.
       // (W.hillsBump: the share of the rock's bumps kept on open ground away from the risers; they scatter single
       // blocks and zig-zag edges over a hillside)
-      const HB = this.W && this.W.hillsBump !== null && this.W.hillsBump !== undefined ? this.W.hillsBump : 1;
+      // ([share, up to]: only below that share of the summit's height, eased off over the next twentieth)
+      const HBW = this.W && this.W.hillsBump, HBk = HBW ? HBW[0] : 1, HBu = HBW ? HBW[1] : 1, TOP = this.top;
+      const HB = (h) => (HBW ? lerp(HBk, 1, smoothstep(HBu, HBu + 0.05, h / TOP)) : 1);
       const density = (ci, k, cj) => {
         const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
         // (a top laid exactly is flat, its sides sheer)
@@ -823,7 +825,7 @@
           if (y > Math.max(H[g] - 0.5, pl - 2.5)) return 0.5;
         }
         const w = (0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2)) * SB[g];
-        if (dr < 3.2) return H[g] - y + 0.3 * HB * w;
+        if (dr < 3.2) return H[g] - y + 0.3 * HB(H[g]) * w;
         const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
         let disp = 0, wr = 0;
         // (a slab reaches as far in from the riser's line as its top stands back)
