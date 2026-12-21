@@ -54,7 +54,7 @@
         float fogT = uFogA * 0.62 * exp(-uFogB * (cameraPosition.y - uFogY)) * max(fogD - 14.0, 0.0) * fk;
         #ifdef PA_LAND
         // (a landmark is seen through less of the mist than the land round it, from fifty metres off; not from inside the haar)
-        float paRel = vLand > 0.5 && (cameraPosition.y < uCloudLo || cameraPosition.y > uCloudHi) ? mix(1.0, uLandFog, smoothstep(50.0, 90.0, fogD)) : 1.0;
+        float paRel = (uLandOn > 0.5 ? vLand : 0.0) > 0.5 && (cameraPosition.y < uCloudLo || cameraPosition.y > uCloudHi) ? mix(1.0, uLandFog, smoothstep(50.0, 90.0, fogD)) : 1.0;
         fogT *= paRel;
         #endif
         #if defined(STANDARD) && defined(OPAQUE) && NUM_DIR_LIGHTS > 0
@@ -1002,16 +1002,21 @@
     // the mask's green)
     farMat(land, ring) {
       const mat = PA.Rock.stoneMaterial(this.U), ob = mat.onBeforeCompile, M = this.mask, TILE = PA.Terrain.TILE;
-      const built = land || ring ? 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5' : 'max(texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r, texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).g) > 0.5';
+      // (load speed) The far mountain, the far ground near the climber and the landmarks are one program: what differs
+      // between them is in uniforms, so only one is built. uMaskG: whether the mask's green (where the ring stands) hides
+      // the far mountain too; uLandOn: whether the geometry has aLand (without it vLand is not read: an attribute the
+      // geometry does not have reads whatever was last set at its index).
+      const T = 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS)', built = `max(${T}.r, ${T}.g * uMaskG) > 0.5`, landV = '(uLandOn > 0.5 ? vLand : 0.0)';
       mat.onBeforeCompile = (sh) => {
         ob(sh);
         sh.uniforms.uMask = { value: M.tex }; sh.uniforms.uMaskO = { value: new THREE.Vector2(M.mx0 * TILE, M.mz0 * TILE) }; sh.uniforms.uMaskS = { value: M.mt * TILE };
-        if (land) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLand; varying float vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = aLand;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS;' + (land ? ' varying float vLand; uniform float uLandFog, uTowerLo, uTowerHi;' : ''))
-          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + (land ? `vLand < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` : built) + ') discard;');
+        sh.uniforms.uMaskG = { value: land || ring ? 0 : 1 }; sh.uniforms.uLandOn = { value: land ? 1 : 0 };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLand; varying float vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = aLand;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS, uMaskG, uLandOn; varying float vLand; uniform float uLandFog, uTowerLo, uTowerHi;')
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + `${landV} < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` + ') discard;');
       };
-      if (land) mat.defines.PA_LAND = '';
-      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : ring ? 'pa-stone-ring' : 'pa-stone-far');
+      mat.defines.PA_LAND = '';
+      mat.customProgramCacheKey = () => 'pa-stone-far';
       return mat;
     }
     // The far ground in a square near the climber (region.js ring: heights R.step apart, one sample more all round than

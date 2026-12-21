@@ -956,12 +956,15 @@
   function stoneMaterial(U, paint) {
     THREE = root.THREE;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, envMapIntensity: 0.5 });
-    m.defines = paint ? { PA_STONE: '', PA_PAINT: '' } : { PA_STONE: '' };
+    // (load speed: painted or not is a uniform, uPaintOn, not a define, so both are one program; without paint aPaint is
+    // not read, see above)
+    m.defines = { PA_STONE: '' };
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, U);
+      s.uniforms.uPaintOn = { value: paint ? 1 : 0 };
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;\n#ifdef PA_PAINT\nattribute float aPaint;\n#endif\n' + DISP)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;\n#ifdef PA_PAINT\nvPaint = aPaint;\n#else\nvPaint = 0.0;\n#endif\n');
+        .replace('#include <common>', '#include <common>\nattribute vec4 aMisc; varying vec4 vMisc; varying vec3 vWP; varying vec3 vWN; varying float vPaint;\nattribute float aPaint; uniform float uPaintOn;\n' + DISP)
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMisc = aMisc; vWP = position; vWN = normal; transformed += paDisp(position, aMisc.y) + aBevel * uBevel;\nvPaint = uPaintOn > 0.5 ? aPaint : 0.0;\n');
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\n' + STONE)
         .replace('#include <color_fragment>', `#include <color_fragment>
