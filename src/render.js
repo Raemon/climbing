@@ -1608,22 +1608,39 @@
     // thrown away and built again at the first frame)
     // Where the GPU builds programs alongside the page (KHR_parallel_shader_compile), they are waited for without
     // stopping it: this.compiling stands until they are built, and the title holds its view of the land till then
-    // (selection.js), so the page is not frozen while the rock's programs are built. Elsewhere, as ever.
+    // (selection.js), so the page is not frozen while the rock's programs are built; elsewhere they are taken up one a
+    // frame (prepare).
     // (and not before the first frame is on the screen: the title's own few programs first, then the scene's, so the
     // first frame never waits for the rock's; this.shown counts the frames put on the screen, pass)
     warm() {
       if (!this.shown) { this.warmLater = true; return; }
-      const r = this.r, par = !!r.getContext().getExtension('KHR_parallel_shader_compile'), mats = this.compileScene();
-      if (!par || !mats || !r.properties) return;
-      // (as three's compileAsync, but a material let go of meanwhile, a tile built again, is not waited for; nor is
-      // anything after five seconds)
-      const job = (this.compiling = {}), t0 = root.performance.now();
-      const poll = () => {
-        if (this.compiling !== job) return;
-        for (const m of mats) { const pr = r.properties.get(m).currentProgram; if (!pr || pr.isReady()) mats.delete(m); }
-        if (!mats.size || root.performance.now() - t0 > 5000) this.compiling = null; else root.setTimeout(poll, 16);
-      };
-      poll();
+      const job = (this.compiling = this.prepare(this.scene, this.camera, this.rt || null).then(() => { if (this.compiling === job) this.compiling = null; }));
+    }
+    // Every program under top built, compiled with top's own lights for the target it will be drawn into (null: the
+    // screen), without stopping a frame: where the GPU builds programs alongside the page (KHR_parallel_shader_compile)
+    // they are all asked for at once and looked at every 16 ms; elsewhere they are asked for at once and taken up one
+    // a frame (the first use of a program waits for it to be built). Resolves once all are built (not drawn: SwiftShader
+    // compiles a program again at its first draw, which nothing before the draw can spare), or after ten seconds; a
+    // material let go of meanwhile is not waited for.
+    prepare(top, camera, target) {
+      const r = this.r, par = !!r.getContext().getExtension('KHR_parallel_shader_compile');
+      const was = r.getRenderTarget();
+      r.setRenderTarget(target || null);
+      let mats;
+      try { mats = r.compile(top, camera); } finally { r.setRenderTarget(was); }
+      if (!mats || !r.properties) return Promise.resolve();
+      const t0 = root.performance ? root.performance.now() : Date.now();
+      return new Promise((done) => {
+        const poll = () => {
+          for (const m of mats) {
+            const pr = r.properties.get(m).currentProgram;
+            if (!pr) { mats.delete(m); continue; }
+            if (par) { if (pr.isReady()) mats.delete(m); } else { pr.getUniforms(); mats.delete(m); break; }
+          }
+          if (!mats.size || (root.performance ? root.performance.now() : Date.now()) - t0 > 10000) done(); else root.setTimeout(poll, 16);
+        };
+        poll();
+      });
     }
     compileScene() { const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt || null); const m = r.compile(this.scene, this.camera); r.setRenderTarget(was); return m; }
   }
