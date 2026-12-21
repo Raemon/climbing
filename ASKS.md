@@ -6,6 +6,64 @@ bodies) are in CLAUDE.md: they are ways of checking, not requirements.
 
 Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 20 Dec, 03:45, from the board over seeds 1013, 7, 1, 2, 3 (the zone measure: a move is "required" in a zone on a seed when the fastest-way search finds no way through that zone without it).
 
+## The night of 20-21 Dec: what the 3D engine's changes broke, and what the owner asked after playing
+
+Brought up to date 21 Dec, 01:45. Each of these is with a worker; main has what is marked done.
+
+32. **Loading** (23:15): "The home page and game now take a long time to load instead of being close to
+    instantaneous." Then (00:14): "4s is better but we want < 1s". Partly.
+    - On main: the shaders built once and for the style in use; the title's ledge 10x cheaper and made off the page's
+      thread; a still of the title (the poster) shown at once and faded to the live title; the island's waymarks
+      carried in the bake.
+    - Headless SwiftShader, localhost, with the bake: the poster at 0.25 s, the game made at 0.8-1.0 s (were 18.6 s
+      and 4.6 s).
+    - Not yet:
+      - responsiveness after the first second (clicks wait on shader programs built one at a time);
+      - the sounds out of the page;
+      - fonts not blocking;
+      - the timing marks and "Copy load timings" button, so the owner can send numbers from a real GPU (the only
+        measure of "< 1s" that counts).
+33. **Cliffs** (23:15): "at least on the Fells, the cliffs do not have the right mix of climb ability. I had asked to
+    have a variety of realistic outcrops and pits that you could climb that were stamina draining, with places to rest
+    at 1/2 or 1/3 and 2/3 up the cliff. Instead now the cliffs just seem unscalable." Then (01:40): "the climbing still
+    feeling like a ladder instead of an interesting patchwork of challenging handholds". Partly.
+    - On main: the shore cliff under the Causeway given back its holds (an option meant for the Causeway's clefts had
+      blanked it: 5 holds where about 200 were meant).
+    - Found: the survey counted a step of up to 1.3 m between holds as plain climbing, while the game never lets a
+      hand go more than 0.82 m over the other. So most cliffs needed throws, and "no seed needs a throw" was wrong.
+    - Not yet: a patchwork of holds of mixed kinds and sizes in clusters, not along cracks at a pitch; outcrops and
+      pits; rests at 1/2, or 1/3 and 2/3; a climbing driver that climbs as a person would (tools/survey/climber.js),
+      validated on fells_before.
+34. **Reforged** (23:15): "the new conquest reforged look's design makes it too hard to distinguish small handholds
+    from flat cliff with deep looking textures and normal maps." Mostly.
+    - On main: in Reforged, faces where hands go are quiet (no parallax, no stone relief, no painted fake ledges); the
+      lip line is drawn at Ink's weight near the eye; a knob's front is one plain pale stone.
+    - Fresh readers, each shown one style, find small holds in Reforged as well as in Ink (18 of 32 in both), with no
+      more false marks.
+    - Not yet: holds look like crisp rectangular slots in every style (the owner asked that nothing look built), so
+      their rims are to be painted irregular in Reforged.
+35. **The hills** (01:40): "the hills before the cliffs are bumpy in a way that feels both annoying to play and
+    unrealistic (should be more like smooth hills most of the time)". Not yet.
+36. **No leaps up a cliff early** (01:40): "I want the cliffs to involve no required 'leaps' to proceed up the
+    middle, until at least the second tier of cliff further inland (and even then have it fairly rare until the final
+    tier)". (The lead reads "leaps" as throws from hold to hold.) Not yet. Measured per cliff, by tier, with climber.js.
+37. **The Causeway** (01:40): "the causeway changed to being a bunch of too-small pillars, I want a wider variety of
+    sizes and most should be larger. I also want it to be reliably the case that you can climb back up to the top at
+    the beginning of the causeway section, but they get deeper/taller as you progress so that if you fall halfway
+    through you have to go back to the beginning. Some of them should be large enough and far enough apart that they
+    require/encourage running jumps." Not yet.
+38. **Further inland** (01:40): "I haven't tested further in but it should still require additional moves to progress
+    further inland and eventually require combining different moves". Held: the board's zones as they were (one move
+    required per zone, then two together, then three) must not be lost by 35 to 37.
+39. **How the work is done** (23:17-23:33): "get started fixing all three with different sub agents have other sub
+    agents review the plans of the first sub agents do all of them in parallel ... as each piece finishes merge it into
+    origin main"; predict every call's time and its earliest sign of trouble, judged by what a frontier model can do
+    ("I don't want you to spend unnecessary time waiting for things"); "proactively think about how to anticipate and
+    resolve bottleneck, especially for anything relating to measuring"; and (01:40) "make sure all requests are
+    handled". Done and followed: a worker for each, a fresh reviewer for each plan, each piece merged when the full
+    suite passes, the rule in CLAUDE.md. Publishing now puts the game out as soon as the tests pass, before the worlds
+    page's pictures.
+
 ## The goal now (22:07)
 
 1. **The Fells meet every requirement below.** Not yet. The new Fells meet several; see each item below. (On the owner's word at 01:40, "merge incremental progress onto origin/main each time it seems to be an improvement", the new Fells go to main as each step passes the tests.) 02:30: held back from main for a throw needed on the
