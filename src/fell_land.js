@@ -385,8 +385,7 @@
       // (W.causeway: no slot narrower than a hop: a cleft point with rock on both sides of it within FILL is rock, the
       // nearest column's)
       if (P || !this.T.W.causeway) return P;
-      const F = 0.6;
-      for (const [a, b] of [[F, 0], [0, F], [F * 0.7, F * 0.7], [F * 0.7, -F * 0.7]]) {
+      for (const F of [0.25, 0.4, 0.6]) for (const [a, b] of [[F, 0], [0, F], [F * 0.7, F * 0.7], [F * 0.7, -F * 0.7]]) {
         const A = this.columnRaw(x + a, z + b), B = A && this.columnRaw(x - a, z - b);
         if (B) return A.strip ? B : A;
       }
@@ -422,7 +421,9 @@
         // (and only where the two tops are within K.level of each other, so a full run lands it or catches the lip)
         const a = Math.min(A.id, B.id), b = Math.max(A.id, B.id), hc = PA.hashInt(PA.hashInt(a | 0, b | 0), this.seed ^ SALT.cleft);
         const G = A.cS >= K.big && B.cS >= K.big && hash01(hc, 2) < K.wideP && Math.abs(this.causewayTop(A) - this.causewayTop(B)) <= K.level ? K.wide : K.hop;
-        return G[0] + (G[1] - G[0]) * hash01(hc, 1);
+        // (colJitter: and wider or narrower column by column along it, a hop's never under its least; a running gap's only wider)
+        const j = K.colJitter ? K.colJitter * (2 * hash01(h, 3) - 1) : 0;
+        return G === K.wide ? G[0] + (G[1] - G[0]) * hash01(hc, 1) + Math.abs(j) : Math.max(G[0], G[0] + (G[1] - G[0]) * hash01(hc, 1) + j);
       }
       const G = this.T.W.colGap || CGAP;
       return G[0] + (G[1] - G[0]) * hash01(h, 1);
@@ -443,6 +444,9 @@
       // (W.causeway: the tops within K.off of the bench, so that the clefts' depth is what sets a wall's height)
       const s = clamp(1 - 2 * Math.hypot(g[1], g[2]), 0.15, 1) * (K ? K.off : 1), off = 0.6 * this.N.n2(x / 24 + 1.9, z / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)] + CSTEP[Math.floor(u(4) * 4)];
       P.top = qy(g[0] + s * off) - (u(5) < 0.07 && !K ? 1.5 : 0);
+      // (W.causeway colStep: each column a step of its own over or under its cluster's, so a top is broken columns and
+      // not a floor)
+      if (K && K.colStep) P.top += K.colStep[Math.floor(u(7) * K.colStep.length)];
       P.bare = u(6) < 0.6 ? 1 : 0.15;
       return P;
     }
