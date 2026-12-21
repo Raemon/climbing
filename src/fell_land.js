@@ -381,6 +381,18 @@
     // it is of the mesa's cluster), or null in a cleft: the nearest column, cleft from any neighbour of another cluster
     // within half the cleft's width of the joint between them.
     columnOver(x, z) {
+      const P = this.columnRaw(x, z);
+      // (W.causeway: no slot narrower than a hop: a cleft point with rock on both sides of it within FILL is rock, the
+      // nearest column's)
+      if (P || !this.T.W.causeway) return P;
+      const F = 0.6;
+      for (const [a, b] of [[F, 0], [0, F], [F * 0.7, F * 0.7], [F * 0.7, -F * 0.7]]) {
+        const A = this.columnRaw(x + a, z + b), B = A && this.columnRaw(x - a, z - b);
+        if (B) return A.strip ? B : A;
+      }
+      return null;
+    }
+    columnRaw(x, z) {
       const row = CC * 0.866, j0 = Math.round(z / row), C = this.cand, D = this.dist;
       let n = 0, A = null, dA = Infinity;
       for (let j = j0 - 2; j <= j0 + 2; j++) {
@@ -402,7 +414,19 @@
       if (ms && !P.strip) for (let k = 0; k < ms.length; k++) if (Math.hypot(P.x - ms[k].x, P.z - ms[k].z) < TC.MESA_REACH + 1.2) return -2 - k;
       return P.id;
     }
-    cleftWidth(A, B) { const G = this.T.W.colGap || CGAP; return G[0] + (G[1] - G[0]) * hash01(PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), 1); }
+    cleftWidth(A, B) {
+      const h = PA.hashInt(PA.hashInt(Math.min(A.key, B.key), Math.max(A.key, B.key)), this.seed ^ SALT.cleft), K = this.T.W.causeway;
+      // (W.causeway: between two big clusters now and then a gap a running jump clears and a stand does not; a hop elsewhere.
+      // The width is the cluster pair's, not the column pair's, so one cleft keeps its width along its length)
+      if (K) {
+        // (and only where the two tops are within K.level of each other, so a full run lands it or catches the lip)
+        const a = Math.min(A.id, B.id), b = Math.max(A.id, B.id), hc = PA.hashInt(PA.hashInt(a | 0, b | 0), this.seed ^ SALT.cleft);
+        const G = A.cS >= K.big && B.cS >= K.big && hash01(hc, 2) < K.wideP && Math.abs(this.causewayTop(A) - this.causewayTop(B)) <= K.level ? K.wide : K.hop;
+        return G[0] + (G[1] - G[0]) * hash01(hc, 1);
+      }
+      const G = this.T.W.colGap || CGAP;
+      return G[0] + (G[1] - G[0]) * hash01(h, 1);
+    }
     // the column of hexagon (i, j): where it stands (truer where the causeway is regular), its cluster and its top
     makeCol(i, j, u) {
       const bx = (i + (j & 1) * 0.5) * CC, bz = j * CC * 0.866, skew = (0.1 + 0.32 * this.patch(bx, bz, 55, 6.6, -0.4, 0.4)) * CC;
@@ -411,10 +435,14 @@
       if (g[5] < 4 || T.fieldAt(x, z, g[4]) !== 'pillars') return P;
       const d = T.benchAt(x, z, g);
       if (d[0] < TC.PLIP + CSTRIP || d[1] < TC.PFOOT + CSTRIP) return P;
-      P.strip = false; P.id = this.cluster(x, z, u, P.key);
+      P.strip = false;
+      const K = T.W.causeway;
+      if (K) { this.colIJ = [i, j]; this.causewayCluster(x, z, u, P); }
+      else P.id = this.cluster(x, z, u, P.key);
       // (on steep ground, where the hill already sets each a metre or two over the last, they differ less)
-      const s = clamp(1 - 2 * Math.hypot(g[1], g[2]), 0.15, 1), off = 0.6 * this.N.n2(x / 24 + 1.9, z / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)] + CSTEP[Math.floor(u(4) * 4)];
-      P.top = qy(g[0] + s * off) - (u(5) < 0.07 ? 1.5 : 0);
+      // (W.causeway: the tops within K.off of the bench, so that the clefts' depth is what sets a wall's height)
+      const s = clamp(1 - 2 * Math.hypot(g[1], g[2]), 0.15, 1) * (K ? K.off : 1), off = 0.6 * this.N.n2(x / 24 + 1.9, z / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)] + CSTEP[Math.floor(u(4) * 4)];
+      P.top = qy(g[0] + s * off) - (u(5) < 0.07 && !K ? 1.5 : 0);
       P.bare = u(6) < 0.6 ? 1 : 0.15;
       return P;
     }
@@ -431,6 +459,55 @@
       }
       return id;
     }
+
+    // W.causeway: which cluster a column at (x, z) is of: the nearest of points scattered over the field, about K.S
+    // metres apart (the spacing itself wandering over the field, so the tops are of many sizes); unless, now and then,
+    // it stands alone. P gets its id and cS, the spacing where its cluster's point is (how big the cluster is, near enough).
+    causewayCluster(x, z, u, P) {
+      const K = this.T.W.causeway;
+      if (u(3) < K.lone) { P.id = PA.hashInt(P.key, this.seed ^ SALT.col); P.cS = 0; P.cx = x; P.cz = z; return; }
+      let N = this.causewayPoint(x, z);
+      // (a column whose neighbours are nearly all of one other cluster is of that one: else it is cut away on every side,
+      // a shaft a hand wide in the middle of a top)
+      const [i, j] = this.colIJ, o = j & 1, nb = [[i - 1, j], [i + 1, j], [i - 1 + o, j - 1], [i + o, j - 1], [i - 1 + o, j + 1], [i + o, j + 1]];
+      const n = new Map();
+      for (const [a, b] of nb) { const q = this.colXZ(a, b), M = this.causewayPoint(q[0], q[1]), c = n.get(M.id); if (c) c.n++; else n.set(M.id, { n: 1, M }); }
+      for (const c of n.values()) if (c.M.id !== N.id && c.n >= 4) N = c.M;
+      P.id = N.id; P.cS = N.cS; P.cx = N.cx; P.cz = N.cz;
+    }
+    // where the column of hexagon (i, j) stands (as makeCol puts it)
+    colXZ(i, j) {
+      const h = PA.hashInt(PA.hashInt(i + 3571, j - 7919), this.seed + GRID.col.salt), bx = (i + (j & 1) * 0.5) * CC, bz = j * CC * 0.866, skew = (0.1 + 0.32 * this.patch(bx, bz, 55, 6.6, -0.4, 0.4)) * CC;
+      return [bx + skew * (2 * hash01(h, 1) - 1), bz + skew * (2 * hash01(h, 2) - 1)];
+    }
+    // the nearest of the points scattered over the field about K.S apart: { id, cS: the spacing there, cx, cz }
+    causewayPoint(x, z) {
+      const C = 4, i0 = Math.floor(x / C), j0 = Math.floor(z / C), out = { id: 0, cS: 0, cx: x, cz: z };
+      let best = Infinity;
+      for (let r = 0; r <= 6 && best > (r - 1) * (r - 1) * C * C; r++) {
+        for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+          if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue;
+          const hh = PA.hashInt(PA.hashInt(i0 + a + 811, j0 + b - 409), this.seed + SALT.cluster), px = (i0 + a + hash01(hh, 1)) * C, pz = (j0 + b + hash01(hh, 2)) * C;
+          const S = this.causewaySpacing(px, pz);
+          if (hash01(hh, 3) > (C * C) / (S * S)) continue;
+          const d = (px - x) ** 2 + (pz - z) ** 2;
+          if (d < best) { best = d; out.id = hh; out.cS = S; out.cx = px; out.cz = pz; }
+        }
+      }
+      return out;
+    }
+    // about how high the tops of the cluster of the column P stand (where its point is), kept by the cluster
+    causewayTop(P) {
+      const M = this.kept.cwTop || (this.kept.cwTop = new Map());
+      let v = M.get(P.id);
+      if (v === undefined) {
+        const g = this.T.bed(P.cx, P.cz, this.gCol);
+        M.set(P.id, (v = g[0] + this.T.W.causeway.off * (0.6 * this.N.n2(P.cx / 24 + 1.9, P.cz / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)])));
+      }
+      return v;
+    }
+    // how far apart the causeway's clusters are about (x, z)
+    causewaySpacing(x, z) { const S = this.T.W.causeway.S; return S[0] + (S[1] - S[0]) * this.patch(x, z, 60, 5.3, -0.5, 0.5); }
 
     // (what was kept from ground asked for at points of its own, while the island was being laid out, is let go)
     forget() { this.kept = {}; }
