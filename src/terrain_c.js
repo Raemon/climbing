@@ -475,10 +475,16 @@
         // (a cleft's floor is under the boulders strewn on the bench: one lying in it would raise it within a kick of
         // the bench)
         else {
-          // (W.causeway: the clefts K.deep[0] deep at the start of the bench, K.deep[1] from K.at[1] of the way up it; no
-          // sink before the next cliff)
-          const K = this.W.causeway, t = K ? d[0] / Math.max(1e-3, d[0] + dA) : 0;
-          out[0] = (out[BLK] ? this.bed(x, z)[0] : out[0]) - (K ? lerp(K.deep[0], K.deep[1], smoothstep(K.at[0], K.at[1], t)) : (this.W.colDeep || PDEEP) + PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA)));
+          // (W.causeway: the clefts K.deep[0] deep for K.shallow metres past the strip at the foot of the bench (the first
+          // of the stretch's benches, and K.shallow[1] on the others), then eased over K.ramp metres to K.deep[1]; no sink before
+          // the next cliff)
+          const K = this.W.causeway;
+          let D;
+          if (K) {
+            const first = this.tierOf(Math.floor(U) - 0.5) !== this.tierOf(U), a0 = PLIP + 2.5 + K.shallow[first ? 0 : 1];
+            D = lerp(K.deep[0], K.deep[1], smoothstep(a0, a0 + K.ramp, d[0]));
+          } else D = (this.W.colDeep || PDEEP) + PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
+          out[0] = (out[BLK] ? this.bed(x, z)[0] : out[0]) - D;
         }
         out[LAID] = 1;
       } else {
@@ -1163,16 +1169,21 @@
         const g = this._bk || (this._bk = new Float64Array(this._g.length)), o = this.heightG(x, z, g), h0 = o[0], ux = o[UDIR], uz = o[UDIR + 1];
         // (W.cliffColRiser: but not the cliff into the field's stretch from the one below, within 2.4 m of its line, as
         // cragFoot tells a riser from a field's rock: that is the cliff into the stretch, to be climbed by the hands)
-        const fr = o[4] - Math.floor(o[4]), rb = Math.round(o[4]), onRiser = this.W.cliffColRiser && Math.min(fr, 1 - fr) / Math.max(1e-3, o[6]) < 2.4 && this.tierOf(rb - 0.5) !== this.tierOf(rb + 0.5);
+        const fr = o[4] - Math.floor(o[4]), rb = Math.round(o[4]);
+        let onRiser = this.W.cliffColRiser && Math.min(fr, 1 - fr) / Math.max(1e-3, o[6]) < 2.4 && this.tierOf(rb - 0.5) !== this.tierOf(rb + 0.5);
+        // (W.causeway: but a face over a cleft is a cleft's wall, near a cliff or not: else a body down a cleft climbs
+        // onto the strip at the cliff's foot, round the leap)
+        if (onRiser && this.W.causeway && this.fellLand) for (let d = 0.5; d <= 2.5 && onRiser; d += 0.5) for (const s of [-0.7, 0, 0.7]) { const ax = x - (ux - s * uz) * d, az = z - (uz + s * ux) * d; if (this.fieldHere(ax, az) === 'pillars' && !this.mesaOver(ax, az) && !this.fellLand.columnOver(ax, az)) { onRiser = false; break; } }
         if (o[5] >= 4 && !onRiser && this.fieldAt(x, z, o[4]) === 'pillars') {
+          // (W.causeway: nothing in the field has a hold on it but the cliffs: every wall of every cleft, whichever way it looks,
+          // so a body down a cleft walks out at the start)
+          if (this.W.causeway) return true;
           for (let k = 0; k < 8; k++) {
             const nx = Math.cos(k * Math.PI / 4), nz = Math.sin(k * Math.PI / 4), up = nx * ux + nz * uz;
             const dh = this.heightG(x + nx * 0.75, z + nz * 0.75, g)[0] - h0;
             // (a face of this cell looking out along n; or this cell at the foot of a face that looks back along -n)
-            // (W.causeway: every face of a cleft, whichever way it looks: a body down a cleft walks out at the start)
-            const any = !!this.W.causeway;
-            if (dh < -2.5 && (any || up <= 0.5)) return true;
-            if (dh > 2.5 && (any || -up <= 0.5)) return true;
+            if (dh < -2.5 && up <= 0.5) return true;
+            if (dh > 2.5 && -up <= 0.5) return true;
           }
         }
       }

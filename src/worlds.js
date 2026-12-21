@@ -64,9 +64,9 @@
     // be larger ... you can climb back up to the top at the beginning of the causeway section, but they get deeper/taller as
     // you progress so that if you fall halfway through you have to go back to the beginning. Some of them should be large
     // enough and far enough apart that they require/encourage running jumps"): clusters about S metres apart, lone columns
-    // rare; hops between most, a running jump's gap between some big ones; clefts deep[0] at the start of the bench to
-    // deep[1] from at[1] of the way up, every wall blank (fell_land.js causewayCluster, terrain_c.js fieldG)
-    causeway: { S: [6, 16], lone: 0.03, big: 10, hop: [1.3, 1.9], wide: [2.6, 3.3], wideP: 0.4, deep: [1.75, 5.75], at: [0.12, 0.45], off: 0.6 },
+    // rare; hops between most, a running jump's gap between some big ones level with each other; clefts deep[0] for
+    // shallow metres past the strip at the foot of each bench (a catch out), then over ramp metres to deep[1], every wall blank (fell_land.js causewayCluster, terrain_c.js fieldG)
+    causeway: { S: [6, 16], lone: 0, big: 10, hop: [1.4, 1.8], wide: [2.6, 3.4], wideP: 0.4, level: 0.5, deep: [1.8, 6], shallow: [13, 8], ramp: 9, off: 0.5 },
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
