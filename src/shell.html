@@ -59,6 +59,8 @@ kbd.hold::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3
 .screen.on { display: flex; overflow-y: auto; }
 .screen > .panel { margin: auto; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+/* (the title the page opens on is there at once: it is painted before the game is made, which holds the page a while) */
+.screen.now { animation: none; }
 #s-title {
   padding:0; color:#fff5df; background:linear-gradient(180deg,rgba(11,21,25,.49),transparent 18%,transparent 65%,rgba(8,16,22,.75) 82%,#091116 104%);
   text-shadow:0 1px 12px #121e23aa; align-items:flex-start; justify-content:space-between;
@@ -186,7 +188,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 <div id="map" class="layer" aria-hidden="true"><div id="map-svg"></div></div>
 
 <div id="screens" class="layer">
-  <section id="s-title" class="screen on" aria-label="Choose a climber and a world">
+  <section id="s-title" class="screen on now" aria-label="Choose a climber and a world">
     <h1><svg aria-hidden="true" viewBox="0 0 60 40"><path d="M2 34 24 5l14 19m-25 10L24 19l6 8 12-15 16 22H25l6-8"/></svg>Onsight</h1>
     <a id="all-worlds" href="worlds.html"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15m6-12v15"/></svg>All worlds</a>
     <div id="turn" title="Drag to turn the climber"></div>

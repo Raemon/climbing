@@ -203,6 +203,14 @@
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
       this._g = new Float64Array(BARE + 1); this._sp = new Float64Array(SHAPE_KEYS.length);
+      // (the waymarks, where a terrain of this seed laid out before found them, handed back so they are not looked for
+      // again (Terrain.KNOWN, as the region is given it, known.marks: the build's bake, tools/bake.js); and with them the
+      // ways over the fissures worked out while it was laid out, which come out otherwise when worked out after it)
+      {
+        const k = Terrain.KNOWN; Terrain.KNOWN = null;
+        this._knownMarks = (k && k.marks) || null;
+        if (k && k.marks && k.crossings) this._xr = new Map(JSON.parse(JSON.stringify(k.crossings)));
+      }
       { const t = Terrain.TAPE; Terrain.TAPE = null; this._tape = t === 'rec' ? { v: new Float64Array(1 << 18), i: 0, depth: 0, play: false } : t ? { v: t, i: 0, depth: 0, play: true } : null; }
       // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
       // bands of the terraces fall where the terraces are
@@ -599,6 +607,7 @@
     // wandering from side to side. What each one is, ruins.js builds (and the renderer lights) from what is kept here:
     // { x, z, y (the ground), kind, n (its place in the chain), tone }.
     findMarks(r) {
+      if (this._knownMarks) { this.marks = this._knownMarks.map((m) => ({ x: m.x, z: m.z, y: m.y, kind: m.kind, n: m.n, tone: m.tone })); return; }
       const S = this.summit, st = this.start, out = [], KINDS = this.markKinds || ['tower', 'tree', 'arch', 'stele'];
       for (let i = KINDS.length - 1; i > 0; i--) { const j = r.int(0, i); [KINDS[i], KINDS[j]] = [KINDS[j], KINDS[i]]; }
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
