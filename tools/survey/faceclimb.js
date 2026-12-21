@@ -54,22 +54,23 @@ function climb(W, mv, pl, hs, nx, nz) {
 list.forEach((c, ci) => {
   if (one !== undefined && ci !== +one) return;
   const W = C.local(T, tiles, c.face.x, c.face.z, 14);
-  const all = W.ledgesNear(c.face.x, c.face.z, 4, [], c.foot.y + 0.3, c.top + 0.1).filter((L) => L.hi - L.lo >= 0.06);
-  const by = {};
-  for (const L of all) if (L.y > c.foot.y + 2 && L.y < c.top - 1) { const k = L.nx + ',' + L.nz; by[k] = (by[k] || 0) + 1; }
-  const nk = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
-  if (!nk) { console.log('  #' + ci + ' no face'); return; }
-  const [nx, nz] = nk.split(',').map(Number), tx = -nz, tz = nx, t0 = c.foot.x * tx + c.foot.z * tz;
-  const es = all.filter((L) => L.nx === nx && L.nz === nz && L.y > c.foot.y + 2 && L.y < c.top - 1).map((L) => L.e * (L.alongZ ? nx : nz)).sort((a, b) => a - b), e0 = es[es.length >> 1];
+  // (the face looks back down the way: from the hold the way first takes toward the foot; a face on the slant is a
+  // stair of short faces along the grid, so holds on either of its two are taken)
+  let fnx = c.foot.x - c.face.x, fnz = c.foot.z - c.face.z, fl = Math.hypot(fnx, fnz);
+  if (fl < 0.05) { fnx = c.face.n[0]; fnz = c.face.n[1]; fl = 1; }
+  fnx /= fl; fnz /= fl;
+  const all = W.ledgesNear(c.face.x, c.face.z, 4, [], c.foot.y + 0.3, c.top + 0.1).filter((L) => L.hi - L.lo >= 0.06 && L.nx * fnx + L.nz * fnz > 0.3);
+  const ptOf = (L) => [L.alongZ ? L.e : (L.lo + L.hi) / 2, L.alongZ ? (L.lo + L.hi) / 2 : L.e];
+  const es = all.filter((L) => L.y > c.foot.y + 2 && L.y < c.top - 1).map((L) => { const p = ptOf(L); return p[0] * fnx + p[1] * fnz; }).sort((a, b) => a - b);
+  if (!es.length) { console.log('  #' + ci + ' no face'); return; }
+  const e0 = es[es.length >> 1], tx = -fnz, tz = fnx, t0 = c.foot.x * tx + c.foot.z * tz, nx = fnx, nz = fnz;
   const holds = [];
   for (const L of all) {
-    if (L.nx !== nx || L.nz !== nz || Math.abs(L.e * (L.alongZ ? nx : nz) - e0) > 0.8) continue;
-    for (let t = L.lo + 0.05; t <= L.hi - 0.05 + 1e-6; t += 0.25) { const x = L.alongZ ? L.e : t, z = L.alongZ ? t : L.e; if (Math.abs(x * tx + z * tz - t0) < 1.0) holds.push([x, L.y, z]); }
+    for (let t = L.lo + 0.05; t <= L.hi - 0.05 + 1e-6; t += 0.25) { const x = L.alongZ ? L.e : t, z = L.alongZ ? t : L.e; if (Math.abs(x * fnx + z * fnz - e0) < 1.2 && Math.abs(x * tx + z * tz - t0) < 1.0) holds.push([x, L.y, z]); }
   }
   holds.sort((a, b) => b[1] - a[1]);
   // the frame of the move: from 2 m out from the face, toward it
-  const fx = (c.foot.x * Math.abs(nz)) + (nx ? e0 * nx * Math.abs(nx) : c.foot.x) * 0, sF = 2;
-  const ox = nx ? e0 * nx + nx * sF : c.foot.x, oz = nz ? e0 * nz + nz * sF : c.foot.z;
+  const sF = 2, ox = c.foot.x + fnx * (sF - (c.foot.x - c.face.x) * fnx - (c.foot.z - c.face.z) * fnz), oz = c.foot.z + fnz * (sF - (c.foot.x - c.face.x) * fnx - (c.foot.z - c.face.z) * fnz);
   const mv = { o: [ox, oz], d: [-nx, -nz], y0: c.foot.y, y1: c.top, s1: sF - 0.25, face: sF - 0.05, holds: holds.slice().sort((a, b) => a[1] - b[1]) };
   // getting on: the two lowest holds in reach from the ground (jump for them if none)
   const F = D.frame(mv), pl = D.body(W, F, mv.face - 0.34, 0, mv.y0, 0);
