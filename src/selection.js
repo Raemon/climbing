@@ -715,7 +715,8 @@
       }
       let drew = false;
       Vw.age += dt;
-      if (!Vw.ready && Vw.age >= Vw.next) {
+      // (not while the rock's programs are still being built alongside the page: render.js warm)
+      if (!Vw.ready && Vw.age >= Vw.next && !R.compiling) {
         const reg = Vw.region,
           sp = reg.spawn;
         const ready = reg.settled && !R.farJob && !reg.pending(sp.x, sp.z, 38) && (!R.busy || Vw.age > 7);

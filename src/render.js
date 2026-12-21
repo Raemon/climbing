@@ -1602,7 +1602,25 @@
     // (the programs the frame will draw with, so the GPU builds them while the page goes on: compiled for the target the
     // scene is drawn into, whose output is linear, not for the screen's, whose programs differ by a line and were
     // thrown away and built again at the first frame)
-    warm() { const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt || null); r.compile(this.scene, this.camera); r.setRenderTarget(was); }
+    // Where the GPU builds programs alongside the page (KHR_parallel_shader_compile), they are waited for without
+    // stopping it: this.compiling stands until they are built, and the title holds its view of the land till then
+    // (selection.js), so the page is not frozen while the rock's programs are built. Elsewhere, as ever.
+    warm() {
+      const r = this.r, was = r.getRenderTarget(), par = !!r.getContext().getExtension('KHR_parallel_shader_compile');
+      r.setRenderTarget(this.rt || null);
+      const mats = r.compile(this.scene, this.camera);
+      r.setRenderTarget(was);
+      if (!par || !mats || !r.properties) return;
+      // (as three's compileAsync, but a material let go of meanwhile, a tile built again, is not waited for; nor is
+      // anything after five seconds)
+      const job = (this.compiling = {}), t0 = root.performance.now();
+      const poll = () => {
+        if (this.compiling !== job) return;
+        for (const m of mats) { const pr = r.properties.get(m).currentProgram; if (!pr || pr.isReady()) mats.delete(m); }
+        if (!mats.size || root.performance.now() - t0 > 5000) this.compiling = null; else root.setTimeout(poll, 16);
+      };
+      poll();
+    }
   }
 
   PA.Renderer = Renderer;
