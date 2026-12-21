@@ -227,6 +227,14 @@
       const sa = r.range(0, Math.PI * 2);
       this.sh = [Math.cos(sa) * 130, Math.sin(sa) * 130];
       this._g = new Float64Array(BARE + 1); this._sp = new Float64Array(SHAPE_KEYS.length);
+      // (the waymarks, where a terrain of this seed laid out before found them, handed back so they are not looked for
+      // again (Terrain.KNOWN, as the region is given it, known.marks: the build's bake, tools/bake.js); and with them the
+      // ways over the fissures worked out while it was laid out, which come out otherwise when worked out after it)
+      {
+        const k = Terrain.KNOWN; Terrain.KNOWN = null;
+        this._knownMarks = (k && k.marks) || null;
+        if (k && k.marks && k.crossings) this._xr = new Map(JSON.parse(JSON.stringify(k.crossings)));
+      }
       { const t = Terrain.TAPE; Terrain.TAPE = null; this._tape = t === 'rec' ? { v: new Float64Array(1 << 18), i: 0, depth: 0, play: false } : t ? { v: t, i: 0, depth: 0, play: true } : null; }
       // the bands are drawn for a guess at the summit's height, and drawn again once it is known, so that the wide
       // bands of the terraces fall where the terraces are
@@ -623,6 +631,7 @@
     // wandering from side to side. What each one is, ruins.js builds (and the renderer lights) from what is kept here:
     // { x, z, y (the ground), kind, n (its place in the chain), tone }.
     findMarks(r) {
+      if (this._knownMarks) { this.marks = this._knownMarks.map((m) => ({ x: m.x, z: m.z, y: m.y, kind: m.kind, n: m.n, tone: m.tone })); return; }
       const S = this.summit, st = this.start, out = [], KINDS = this.markKinds || ['tower', 'tree', 'arch', 'stele'];
       for (let i = KINDS.length - 1; i > 0; i--) { const j = r.int(0, i); [KINDS[i], KINDS[j]] = [KINDS[j], KINDS[i]]; }
       const FR = [0.15, 0.31, 0.47, 0.63, 0.79];
@@ -1393,6 +1402,50 @@
           mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = QS[q];
         }
       };
+      // a triangle on a face's plane (ax, sg as quad), its corners [a, b] three pairs; wound to face the way sg does
+      const tri = (ax, sg, plane, A, tint) => {
+        if (nv + 3 > cap) grow();
+        const P = (i) => ax === 0 ? [plane, A[i * 2 + 1], A[i * 2]] : [A[i * 2], A[i * 2 + 1], plane];
+        const p0 = P(0), p1 = P(1), p2 = P(2);
+        const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+        const c = ax === 0 ? uy * vz - uz * vy : ux * vy - uy * vx, o = c * sg > 0 ? [p0, p1, p2] : [p0, p2, p1];
+        for (const q of o) {
+          const i3 = nv * 3; pos[i3] = q[0]; pos[i3 + 1] = q[1]; pos[i3 + 2] = q[2];
+          nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
+          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = tint;
+        }
+      };
+      // The mouth of a slot not cut square: each of its corners eaten away along a curve, by its own amount, on the
+      // face's plane (what is drawn only: the slot a body holds is as it was). The top corners by much, the bottom ones,
+      // either end of the edge a hand takes, by little, so that edge is drawn true across most of its width.
+      const MA = new Float64Array(6);
+      const mouth = (ax, sg, plane, a0, a1, ya, yb, ci, k, cj, tint) => {
+        const w = a1 - a0, h = yb - ya, hs = (i) => (PA.hashInt((ci + tx * TN) * 7 + i * 131, (cj + tz * TN) * 13 + k * 29) & 1023) / 1023;
+        for (let c = 0; c < 4; c++) {
+          const top = c >= 2, left = (c & 1) === 0;
+          const ra = w * (top ? 0.18 + 0.32 * hs(c) : 0.06 + 0.12 * hs(c)), rb = h * (top ? 0.3 + 0.45 * hs(c + 4) : 0.2 + 0.35 * hs(c + 4));
+          const ka = left ? a0 : a1, kb = top ? yb : ya, sa = left ? 1 : -1, sb = top ? -1 : 1, ca = ka + sa * ra, cb = kb + sb * rb;
+          // the fan from the corner across the quarter of an ellipse about (ca, cb), from the side to the top or floor,
+          // the curve wavering in and out as broken rock does (its ends on the sides, where they meet the next piece, true)
+          const wob = (i) => (i === 0 || i === 5 ? 1 : 0.7 + 0.6 * hs(c * 8 + i + 16));
+          for (let i = 0; i < 5; i++) {
+            const t0 = (i / 5) * Math.PI / 2, t1 = ((i + 1) / 5) * Math.PI / 2, w0 = wob(i), w1 = wob(i + 1);
+            MA[0] = ka; MA[1] = kb;
+            MA[2] = ka + sa * ra * (1 - Math.cos(t0)) * w0; MA[3] = kb + sb * rb * (1 - Math.sin(t0)) * w0;
+            MA[4] = ka + sa * ra * (1 - Math.cos(t1)) * w1; MA[5] = kb + sb * rb * (1 - Math.sin(t1)) * w1;
+            tri(ax, sg, plane, MA, tint);
+          }
+        }
+        // a bite out of the roof somewhere along it, and a bulge from one cheek, each its own size
+        for (let r = 0; r < 2; r++) {
+          const u = r ? 0.55 + 0.3 * hs(49) : 0.15 + 0.3 * hs(40), bw = w * (0.1 + 0.15 * hs(41 + r * 10)), bd = h * (0.06 + 0.16 * hs(42 + r * 10));
+          MA[0] = a0 + u * w - bw; MA[1] = yb; MA[2] = a0 + u * w + bw; MA[3] = yb; MA[4] = a0 + u * w + (hs(43 + r * 10) - 0.5) * bw; MA[5] = yb - bd; tri(ax, sg, plane, MA, tint);
+        }
+        for (let r = 0; r < 2; r++) {
+          const cl = r === 0, cx = cl ? a0 : a1, cv = ya + h * (0.35 + 0.4 * hs(45 + r * 10)), ch = h * (0.15 + 0.2 * hs(46 + r * 10)), cw = w * (0.03 + 0.1 * hs(47 + r * 10));
+          MA[0] = cx; MA[1] = cv - ch; MA[2] = cx; MA[3] = cv + ch; MA[4] = cx + (cl ? cw : -cw); MA[5] = cv + (hs(48 + r * 10) - 0.5) * ch; tri(ax, sg, plane, MA, tint);
+        }
+      };
       const rectDiff = cutRect;
       const N2 = new Float64Array(4), EE = new Float64Array(4);
       // rock with rock all round it shows no face, so long as none of that rock is cut back anywhere (an open side
@@ -1426,6 +1479,7 @@
                   const a1 = a0 + nt.w, back = plane - sg * nt.dd, d0 = Math.min(plane, back), d1 = Math.max(plane, back), wax = dx ? 2 : 0;
                   quad(ax, sg, plane, lo0, a0, ya, yb, ci, k, cj, tint); quad(ax, sg, plane, a1, hi0, ya, yb, ci, k, cj, tint);
                   quad(ax, sg, back, a0, a1, ya, yb, ci, k, cj, tint * 0.6);
+                  if (this.W && this.W.roundMouths) mouth(ax, sg, plane, a0, a1, ya, yb, ci, k, cj, tint);
                   quad(wax, 1, a0, d0, d1, ya, yb, ci, k, cj, tint * 0.75); quad(wax, -1, a1, d0, d1, ya, yb, ci, k, cj, tint * 0.75);
                   const fx0 = dx ? d0 : a0, fx1 = dx ? d1 : a1, fz0 = dx ? a0 : d0, fz1 = dx ? a1 : d1;
                   quad(1, 1, ya, fx0, fx1, fz0, fz1, ci, k, cj, tint); quad(1, -1, yb, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);

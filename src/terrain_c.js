@@ -208,7 +208,7 @@
       // four are found, a few more tries, the most found kept)
       super.findMarks(r);
       let best = this.marks;
-      for (let t = 0; t < 6 && this.fields && best.length < 4; t++) {
+      for (let t = 0; t < 6 && this.fields && best.length < 4 && !this._knownMarks; t++) {
         super.findMarks(new PA.RNG(PA.hashInt(this.seed, 0x3a1 + t)));
         if (this.marks.length > best.length) best = this.marks;
       }
@@ -222,7 +222,9 @@
         if (this.fieldAt(m.x, m.z, super.heightG(m.x, m.z, g)[4]) !== 'pillars') continue;
         this.mesas.push({ x: m.x, z: m.z, top: Math.floor(g[0] / Terrain.YL) * Terrain.YL, ph: (m.n * 2.3) % 6.28, bare: 0 });
       }
-      for (const m of this.marks) m.y = this.height(m.x, m.z);
+      // (marks handed back have their heights already: working them out asks for the crossings round each, which come
+      // when they are first wanted)
+      if (!this._knownMarks) for (const m of this.marks) m.y = this.height(m.x, m.z);
     }
     // (what was worked out from ground asked for at points of its own while the island was laid out is let go)
     forgetLaidOut() { this._bn = null; if (this.fellLand) this.fellLand.forget(); }

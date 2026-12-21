@@ -89,6 +89,8 @@
           // (rock in shade is a light middling tone and the underside of a lip darker, so a hold reads as a pale top
           // over a shadow against a quiet wall; and a side even in full sun stays well under a top, in sun or not)
           shadeK *= 1.0 + 0.2 * (1.0 - top) * (1.0 - under) + 0.45 * top; turn *= 1.0 - 0.22 * under;
+          // (Reforged: the underside of a lip darker still, so a hold's pale top sits over a plain dark shadow)
+          turn *= 1.0 - 0.3 * under * uDetail * (1.0 - step(0.5, uGhost));
           litK = mix(min(litK, mix(0.74, 0.84, toward)), litK, top);
           #endif
           vec3 E = mix(shadeE * shadeK, litE * litK, inSun) * turn;
@@ -145,14 +147,14 @@
   };
 
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
-  // the flat it is; inkK: the weight of the line; inkNear: how much weightier it is within a few metres (where a hand's holds are chosen); inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
-  // detail: every block painted as a dense texture rather than a flat fill; quiet: (with detail) the faces of rock where
-  // hands go painted and raised quietly, so a hold's lip is what stands out on them; wash: how far the tones are lifted; split: how far
+  // the flat it is; inkK: the weight of the line; inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
+  // detail: every block painted as a dense texture rather than a flat fill (and, outside
+  // Ghostlight, the faces of rock where hands go painted quietly: rock.js paSurfRF); wash: how far the tones are lifted; split: how far
   // shadows lean cool and lights warm; curve: how firm the contrast is;
   // pixelScale: drawn as pixels under the moon (Ghostlight), this many times the Detail setting's own along each axis
   const STYLES = {
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, inkK: 1, sat: 0.75 },
-    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, quiet: 1, inkK: 0.5, inkNear: 0.45, inkTint: 1, sat: 1.0, detail: 1, wash: 0.2, split: 1.8, curve: 0.2 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, inkK: 0.5, inkTint: 1, sat: 1.0, detail: 1, wash: 0.2, split: 1.8, curve: 0.2 },
     ghostlightFine: { name: 'Ghostlight · Fine Pixel', pixelScale: 1.25, bevel: 0.3, jit: 0.25, facet: 0.5, inkK: 0, sat: 1, wash: 0, detail: 1 },
   };
   const STYLE_ORDER = ['ink', 'reforged', 'ghostlightFine'];
@@ -249,7 +251,7 @@
         uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 }, uQuiet: { value: 0 },
+        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -494,7 +496,9 @@
       this.chunks = new Map(); this.jobs = [];
       this.cur = null; this.tgt = null;
       this.buildPost();
-      this.time = 0;
+      this.time = 0; this.shown = 0; this.pq = []; this.covered = false; this.compiling = null;
+      // (whether the GPU builds programs alongside the page)
+      this.par = !!this.r.getContext().getExtension('KHR_parallel_shader_compile');
       this.W = 2; this.H = 2;
       this._v = v3(); this._v2 = v3(); this._v3 = v3(); this._q = [];
       this.exposure = 1; this.grade = new THREE.Vector3(1, 1, 1); this.dark = 0;
@@ -512,10 +516,10 @@
         if (this.cur) { this.applyLook(); this.makeEnv(); }
       }
       const detail = U.uDetail.value;
-      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0; U.uQuiet.value = S.quiet || 0;
+      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0;
       // (the stone's programs have the detail fixed in them, rock.js detailFixed: built again for the new one)
       if (U.uDetail.value !== detail) this.scene.traverse((o) => { const m = o.material; if (m && m.defines && 'PA_DETAIL' in m.defines) m.needsUpdate = true; });
-      F.uInkK.value = S.inkK; F.uInkNear.value = S.inkNear || 0; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
+      F.uInkK.value = S.inkK; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -570,12 +574,12 @@
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uInkK: { value: 1 }, uInkNear: { value: 0 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
+        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 }, uCamW: { value: new THREE.Matrix4() },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uInkK, uInkNear, uInkTint, uWash, uSplit, uCurve;
+        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve; uniform mat4 uCamW;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -666,9 +670,23 @@
             float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
             float edge = max(E3.y, 0.6 * E2.y) * near;
             float corner = 0.6 * E3.z * near;
-            float ink = max(sil, max(0.9 * edge, corner));
+            // (Reforged: round the mouth of a hole the line is no picture frame. Under a lip, where the hole lies just
+            // above, it is drawn whole, the cue a hand goes by; everywhere else near the eye it is thinner and broken, in
+            // stretches fixed to the rock)
+            if (uInkTint > 0.5 && zf < 20.0) {
+              float sp = max(2.0 * sc, 1.0), zu = 1.0 / max(iz(uvI + vec2(0.0, sp) * uTexel), 1e-6);
+              float lip = step(0.015 + 0.004 * zf, zu - zf);
+              vec3 Pw = (uCamW * vec4(vec3((uvI - 0.5) / uTexel / uFocal, -1.0) * zf, 1.0)).xyz;
+              vec2 ap = vec2(Pw.x + Pw.z, Pw.y);
+              float brk = mix(0.3, 1.0, smoothstep(0.45, 0.6, 0.7 * sn2(ap * 14.0) + 0.3 * sn2(ap * 40.0 + 3.0)));
+              float fr = mix(1.0, max(lip, brk), 1.0 - smoothstep(10.0, 20.0, zf));
+              sil *= fr; edge *= fr; corner *= fr;
+            }
+            // (where the line is a shade of what it bounds, Reforged's, the creases and corners nearby are drawn at Ink's
+            // full weight: the lip of a hold is a crease, and it must outweigh anything painted on the face round it)
+            float ink = max(sil * uInkK, max(0.9 * edge, corner) * mix(uInkK, 1.0, uInkTint * near));
             vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
-            col = mix(col, lineCol, clamp(ink * 0.92 * (uInkK + uInkNear * (1.0 - smoothstep(4.0, 14.0, zf))) * uInkBoost, 0.0, 1.0));
+            col = mix(col, lineCol, clamp(ink * 0.92 * uInkBoost, 0.0, 1.0));
             float gap = behindAt(uv, zc, w * 2.4);
             col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
           }
@@ -1002,16 +1020,21 @@
     // the mask's green)
     farMat(land, ring) {
       const mat = PA.Rock.stoneMaterial(this.U), ob = mat.onBeforeCompile, M = this.mask, TILE = PA.Terrain.TILE;
-      const built = land || ring ? 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r > 0.5' : 'max(texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).r, texture2D(uMask, (vWP.xz - uMaskO) / uMaskS).g) > 0.5';
+      // (load speed) The far mountain, the far ground near the climber and the landmarks are one program: what differs
+      // between them is in uniforms, so only one is built. uMaskG: whether the mask's green (where the ring stands) hides
+      // the far mountain too; uLandOn: whether the geometry has aLand (without it aLand is not read, vLand is 0: an attribute
+      // the geometry does not have reads whatever was last set at its index).
+      const T = 'texture2D(uMask, (vWP.xz - uMaskO) / uMaskS)', built = `max(${T}.r, ${T}.g * uMaskG) > 0.5`;
       mat.onBeforeCompile = (sh) => {
         ob(sh);
         sh.uniforms.uMask = { value: M.tex }; sh.uniforms.uMaskO = { value: new THREE.Vector2(M.mx0 * TILE, M.mz0 * TILE) }; sh.uniforms.uMaskS = { value: M.mt * TILE };
-        if (land) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLand; varying float vLand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = aLand;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS;' + (land ? ' varying float vLand; uniform float uLandFog, uTowerLo, uTowerHi;' : ''))
-          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + (land ? `vLand < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` : built) + ') discard;');
+        sh.uniforms.uMaskG = { value: land || ring ? 0 : 1 }; sh.uniforms.uLandOn = { value: land ? 1 : 0 };
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLand; varying float vLand; uniform float uLandOn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLand = uLandOn > 0.5 ? aLand : 0.0;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uMask; uniform vec2 uMaskO; uniform float uMaskS, uMaskG; varying float vLand; uniform float uLandFog, uTowerLo, uTowerHi;')
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (' + `vLand < 1.5 ? ${built} : (vWP.y >= uTowerLo && vWP.y <= uTowerHi)` + ') discard;');
       };
-      if (land) mat.defines.PA_LAND = '';
-      mat.customProgramCacheKey = () => (land ? 'pa-stone-land' : ring ? 'pa-stone-ring' : 'pa-stone-far');
+      mat.defines.PA_LAND = '';
+      mat.customProgramCacheKey = () => 'pa-stone-far';
       return mat;
     }
     // The far ground in a square near the climber (region.js ring: heights R.step apart, one sample more all round than
@@ -1383,7 +1406,7 @@
       this.lands = this.landGeo(T, this.farMat(true));
       if (this.lands) this.scene.add(this.lands);
       // (the new material takes up the program before the old lets it go, so the program is not built again)
-      if (was) { if (this.lands) this.warm(); was.material.dispose(); }
+      if (was) { if (this.lands) this.compileScene(); was.material.dispose(); }
     }
     landGeo(T, mat) {
       const geo = new PA.Rock.Geo(), K = PA.Rock.K, tag = [];
@@ -1590,7 +1613,7 @@
       }
       const F = this.mFinal.uniforms;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
-      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
+      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uCamW.value.copy(cam.matrixWorld); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
@@ -1598,30 +1621,98 @@
       this.pass(this.mFinal, s.output || null);
     }
 
-    pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam); }
-
-    // (the programs the frame will draw with, so the GPU builds them while the page goes on: compiled for the target the
-    // scene is drawn into, whose output is linear, not for the screen's, whose programs differ by a line and were
-    // thrown away and built again at the first frame)
-    // Where the GPU builds programs alongside the page (KHR_parallel_shader_compile), they are waited for without
-    // stopping it: this.compiling stands until they are built, and the title holds its view of the land till then
-    // (selection.js), so the page is not frozen while the rock's programs are built. Elsewhere, as ever.
-    warm() {
-      const r = this.r, was = r.getRenderTarget(), par = !!r.getContext().getExtension('KHR_parallel_shader_compile');
-      r.setRenderTarget(this.rt || null);
-      const mats = r.compile(this.scene, this.camera);
-      r.setRenderTarget(was);
-      if (!par || !mats || !r.properties) return;
-      // (as three's compileAsync, but a material let go of meanwhile, a tile built again, is not waited for; nor is
-      // anything after five seconds)
-      const job = (this.compiling = {}), t0 = root.performance.now();
-      const poll = () => {
-        if (this.compiling !== job) return;
-        for (const m of mats) { const pr = r.properties.get(m).currentProgram; if (!pr || pr.isReady()) mats.delete(m); }
-        if (!mats.size || root.performance.now() - t0 > 5000) this.compiling = null; else root.setTimeout(poll, 16);
-      };
-      poll();
+    pass(mat, target) {
+      this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam);
+      if (!target) this.shown++;
     }
+
+    // ---- the programs, made before they are drawn (load speed)
+    // A program costs the most the first time it is used: a GPU builds it when it is linked and the page waits for it
+    // at its first use; SwiftShader (headless Chromium) builds it again at its first draw, seconds for the rock's. So
+    // what a frame will draw is made beforehand, one program a frame, while the title is up (R.tick, from game.js), and
+    // the page answers between them. Where the GPU builds programs alongside the page (KHR_parallel_shader_compile)
+    // they are all asked for at once and only looked at each frame.
+    // prepare(top, camera, target, urgent): every program under top, with top's own lights, for the target it will be
+    // drawn into (null: the screen). Resolves when each has been linked and drawn once (or, alongside, built).
+    // urgent: before what is queued already. R.covered: nothing of the 3D is drawn (game.js; something covers the
+    // canvas), only the programs made. R.compiling: the scene's own are not all made yet.
+    prepare(top, camera, target, urgent) {
+      const items = [], seen = new Set();
+      top.traverse((o) => {
+        if (!(o.isMesh || o.isPoints || o.isLine) || !o.material) return;
+        for (const m of [].concat(o.material)) {
+          const k = m.uuid + (o.isSkinnedMesh ? 's' : '') + (o.morphTargetInfluences ? 'm' : '') + (o.isInstancedMesh ? 'i' : '') + (o.isPoints ? 'p' : o.isLine ? 'l' : '');
+          if (!seen.has(k)) { seen.add(k); items.push(o); }
+        }
+      });
+      return new Promise((done) => { const job = { top, camera, target: target || null, items, done, linked: null }; if (urgent) this.pq.unshift(job); else this.pq.push(job); });
+    }
+    get pending() { return this.pq.reduce((n, j) => n + (j.linked && this.par ? j.linked.size : j.items.length), 0); }
+    // (the title is gone: what is not the scene's is let go of)
+    sceneOnly() { if (this.pq.some((j) => j.top !== this.scene)) this.pq = this.pq.filter((j) => j.top === this.scene || (j.done(), false)); }
+    tick() {
+      const job = this.pq[0];
+      if (!job) return;
+      const r = this.r, par = this.par;
+      if (!job.linked) {
+        // (all linked at once: a link does not stop the page, only a program's first use does)
+        const was = r.getRenderTarget();
+        r.setRenderTarget(job.target);
+        try { job.linked = r.compile(job.top, job.camera) || new Set(); } finally { r.setRenderTarget(was); }
+        // (one object for each program: the rock's tiles each have a material of their own, and share a program)
+        const progs = new Set();
+        job.items = job.items.filter((o) => {
+          let fresh = false;
+          for (const m of [].concat(o.material)) {
+            const pr = r.properties.get(m).currentProgram, k = (pr ? pr.id : m.uuid) + (o.isSkinnedMesh ? 's' : '') + (o.morphTargetInfluences ? 'm' : '') + (o.isInstancedMesh ? 'i' : '');
+            if (!progs.has(k)) { progs.add(k); fresh = true; }
+          }
+          return fresh;
+        });
+        // (the rock's last: by far the longest to build, so what comes before it, the page's answers to a click among
+        // them, waits behind the small ones only)
+        const rock = (o) => ([].concat(o.material).some((m) => m.defines && 'PA_STONE' in m.defines) ? 1 : 0);
+        job.items.sort((a, b) => rock(a) - rock(b));
+        if (!par) return;
+      }
+      if (par) {
+        for (const m of job.linked) { const pr = r.properties.get(m).currentProgram; if (!pr || pr.isReady()) job.linked.delete(m); }
+        if (job.linked.size) return;
+      } else {
+        // (one object a frame drawn into a target of four pixels, alone but for the scene's lights)
+        const o = job.items.shift();
+        if (o && o.parent) this.drawOne(job.top, job.camera, o, job.target);
+        if (job.items.length) return;
+      }
+      this.pq.shift();
+      job.done();
+    }
+    // (into a target of four pixels made as the one it will be drawn into is, its formats and samples: SwiftShader keeps
+    // what it builds by those as well)
+    drawOne(top, camera, o, target) {
+      const r = this.r, L = 31, cam = this.oneCam || (this.oneCam = new THREE.PerspectiveCamera()), T = (this.oneRTs = this.oneRTs || new Map());
+      let tiny = T.get(target);
+      if (!tiny) { tiny = target ? target.clone() : new THREE.WebGLRenderTarget(2, 2); tiny.setSize(2, 2); T.set(target, tiny); }
+      cam.copy(camera, false); cam.layers.set(L);
+      const keep = [], lights = [];
+      for (let p = o; p; p = p.parent) { keep.push([p, p.visible]); p.visible = true; }
+      top.traverse((x) => { if (x.isLight) { lights.push([x, x.layers.mask]); x.layers.enable(L); } });
+      const mask = o.layers.mask, culled = o.frustumCulled, sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate, was = r.getRenderTarget();
+      o.layers.set(L); o.frustumCulled = false; sm.autoUpdate = false; sm.needsUpdate = false;
+      try { r.setRenderTarget(tiny); r.render(top, cam); } finally {
+        r.setRenderTarget(was); o.layers.mask = mask; o.frustumCulled = culled; sm.autoUpdate = au; sm.needsUpdate = nu;
+        for (const [x, m] of lights) x.layers.mask = m;
+        for (const [p, v] of keep) p.visible = v;
+      }
+    }
+    // (the screen dark, a frame put on it without the scene)
+    blank() { const r = this.r, a = r.getClearAlpha(); r.setRenderTarget(null); r.setClearColor(0x000000, 1); r.clear(true, false, false); r.setClearColor(0x000000, a); this.shown++; }
+    // (the scene's programs: those the frame will draw, for the target the scene is drawn into, whose output is linear)
+    warm() {
+      const job = (this.compiling = this.prepare(this.scene, this.camera, this.rt || null).then(() => { if (this.compiling === job) this.compiling = null; }));
+    }
+    // (the same, at once: what the landmarks' new material needs before the old lets its program go)
+    compileScene() { const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt || null); const m = r.compile(this.scene, this.camera); r.setRenderTarget(was); return m; }
   }
 
   PA.Renderer = Renderer;
