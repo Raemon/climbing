@@ -572,12 +572,12 @@
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 }, uCamW: { value: new THREE.Matrix4() },
+        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve; uniform mat4 uCamW;
+        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -673,28 +673,6 @@
             float ink = max(sil * uInkK, max(0.9 * edge, corner) * mix(uInkK, 1.0, uInkTint * near));
             vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
             col = mix(col, lineCol, clamp(ink * 0.92 * uInkBoost, 0.0, 1.0));
-            // (Reforged: nearby, the mouth of a pocket or a slot is not cut square. On the face beside its roof and its
-            // sides, the rock is eroded back in a ragged band, darker, so the dark of the mouth wanders; below its lip,
-            // where fingers go, nothing is drawn, so the lip stays true. The band is fixed to the rock, not the screen.)
-            if (uInkTint > 0.5 && zf < 12.0) {
-              vec3 Pw = (uCamW * vec4(vec3((uvI - 0.5) / uTexel / uFocal, -1.0) * zf, 1.0)).xyz;
-              float wM = 0.09, stepPx = max(wM * uFocal / zf / 10.0, 0.5), dn = 9.0;
-              for (int k = 0; k < 3; k++) {
-                vec2 d = k == 0 ? vec2(0.0, -1.0) : k == 1 ? vec2(-1.0, 0.0) : vec2(1.0, 0.0);
-                float zb = 1.0 / max(iz(uvI - d * stepPx * uTexel), 1e-6);
-                for (int t = 1; t <= 10; t++) {
-                  float zs = 1.0 / max(iz(uvI + d * stepPx * float(t) * uTexel), 1e-6);
-                  // farther than the face's own plane by more than a couple of centimetres: a hole there
-                  if (zs - (zf + (zf - zb) * float(t)) > 0.02 && dn > 8.0) dn = float(t) / 10.0;
-                }
-              }
-              if (dn < 2.0) {
-                vec2 ap = vec2(Pw.x + Pw.z, Pw.y);
-                float rag = 0.1 + 0.9 * smoothstep(0.3, 0.75, 0.8 * sn2(ap * 16.0) + 0.2 * sn2(ap * 45.0 + 7.0));
-                float er = (1.0 - smoothstep(rag - 0.2, rag + 0.03, dn)) * (1.0 - 0.5 * dn) * smoothstep(0.9, 1.4, zf) * (1.0 - smoothstep(6.0, 12.0, zf)); // (not right up against the face, where the search's steps would show)
-                col = mix(col, paTone(col, 0.62, 1.1), er * 0.8);
-              }
-            }
             float gap = behindAt(uv, zc, w * 2.4);
             col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
           }
@@ -1616,7 +1594,7 @@
       }
       const F = this.mFinal.uniforms;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
-      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uCamW.value.copy(cam.matrixWorld); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
+      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
