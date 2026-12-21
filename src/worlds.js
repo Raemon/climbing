@@ -116,7 +116,7 @@
     hillsBump: [0.3, 0.55],
     hillsInk: true, // (no ink line along a bank of earth one layer high on walkable ground: a gentle slope, not stairs)
   };
-  const FELLS_GEN = 'fells-33h';
+  const FELLS_GEN = 'fells-34c';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
