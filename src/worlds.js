@@ -83,7 +83,9 @@
     // enough and far enough apart that they require/encourage running jumps"): clusters about S metres apart, lone columns
     // rare; hops between most, a running jump's gap between some big ones level with each other; clefts deep[0] for
     // shallow metres past the strip at the foot of each bench (a catch out), then over ramp metres to deep[1], every wall blank (fell_land.js causewayCluster, terrain_c.js fieldG)
-    causeway: { S: [6, 16], lone: 0, big: 9, hop: [1.2, 1.6], wide: [2.4, 2.8], wideP: 0.7, level: 0.5, deep: [1.8, 6], shallow: [13, 8], ramp: 9, off: 0.5 },
+    causeway: { S: [6, 16], lone: 0, big: 9, hop: [1.2, 1.6], wide: [2.4, 2.8], wideP: 0.7, level: 0.5, deep: [1.8, 6.25], shallow: [13, 8], ramp: 9, off: 0.5,
+      // (a fresh reader saw the tops as a street grid of buildings: each column its own step, clefts that vary along their length, rubble on their floors)
+      colStep: [-0.25, 0, 0, 0.25, 0.5, 0.75], colJitter: 0.2, rubble: 0.5 },
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
@@ -112,7 +114,7 @@
     hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
     hillsBump: [0.3, 0.55],
   };
-  const FELLS_GEN = 'fells-30ch';
+  const FELLS_GEN = 'fells-33';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);

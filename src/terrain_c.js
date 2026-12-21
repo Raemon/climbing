@@ -312,6 +312,19 @@
     // which field (x, z) lies in, if any (see fieldAt)
     fieldHere(x, z) { return this.fieldAt(x, z, this.bandAt(x, z)); }
 
+    // (W.causeway rubble: blocks fallen from the columns lying on a cleft's floor, one to a cell 1.5 m across now and then,
+    // a quarter to H metres high)
+    causewayRubble(x, z, H) {
+      const C = 1.5, i = Math.floor(x / C), j = Math.floor(z / C);
+      let y = 0;
+      for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
+        const h = PA.hashInt(PA.hashInt(a + 4049, b - 2111), this.seed + 0x6b1);
+        if (PA.hash01(h, 1) > 0.35) continue;
+        const cx = (a + PA.hash01(h, 2)) * C, cz = (b + PA.hash01(h, 3)) * C, r = 0.35 + 0.45 * PA.hash01(h, 4);
+        if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) y = Math.max(y, 0.25 * Math.ceil(PA.hash01(h, 5) * H * 4));
+      }
+      return y;
+    }
     // Which field (x, z) lies in, where U is its band coordinate: 'pillars' (the Terraces), 'vents', or null. By the
     // stretch it is in (see placeAt), only once the start is known; never on the summit's dome.
     fieldAt(x, z, U) {
@@ -522,6 +535,8 @@
             D = lerp(K.deep[0], K.deep[1], Math.max(smoothstep(a0, a0 + K.ramp, d0), smoothstep(a1 + K.ramp, a1, dA)));
           } else D = (this.W.colDeep || PDEEP) + PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
           out[0] = (out[BLK] || K ? this.bed(x, z)[0] : out[0]) - D;
+          // (K.rubble: pieces of fallen column on the floor, at most that high: not a way out of a deep cleft)
+          if (K && K.rubble) out[0] += this.causewayRubble(x, z, K.rubble);
         }
         out[LAID] = 1;
       } else {
