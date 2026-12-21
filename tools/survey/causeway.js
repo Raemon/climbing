@@ -1,6 +1,6 @@
 // causeway.js — the Causeway's columns measured near the way up, in seconds: how big the tops are, how far apart, and
 // where a body that falls into a cleft can get out.
-//   node tools/survey/causeway.js <world> <seed> [--png out.png] [--r metres: 30]
+//   node tools/survey/causeway.js <world> <seed> [--png out.png] [--r metres: 30] [--gaps out.json: every pair's narrowest gap, for cw_gaps.js]
 // Every half metre within r of the way across the Causeway's field: a top (which cluster of columns, the strip left whole
 // at a cliff, a waymark's mesa), or a cleft floor; and how far it is up its bench (metres past the cliff below).
 //   tops     per cluster, the widest disc inside its top (p10/50/90); thin: top cells in no 1 m disc wholly of top (ASKS 9)
@@ -30,7 +30,7 @@ let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
 for (const [x, z] of pts) { x0 = Math.min(x0, x - R); x1 = Math.max(x1, x + R); z0 = Math.min(z0, z - R); z1 = Math.max(z1, z + R); }
 const NX = Math.ceil((x1 - x0) / H), NZ = Math.ceil((z1 - z0) / H), NN = NX * NZ;
 // id: NaN unseen, -2 a cleft, -1 the strip or other ground, a cluster's id, or -100-k a mesa
-const id = new Float64Array(NN).fill(NaN), top = new Float64Array(NN).fill(NaN), up = new Float64Array(NN), zoneA = new Float64Array(NN);
+const id = new Float64Array(NN).fill(NaN), top = new Float64Array(NN).fill(NaN), up = new Float64Array(NN), dn = new Float64Array(NN), zoneA = new Float64Array(NN);
 const CX = (i) => x0 + (i + 0.5) * H, CZ = (j) => z0 + (j + 0.5) * H;
 for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
   const x = CX(i), z = CZ(j);
@@ -42,7 +42,7 @@ for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
   top[k] = o[0];
   if (T._fk !== 'pillars') { id[k] = -1; continue; }
   const d = T.benchAt(x, z, o), first = T.tierOf(Math.floor(o[4]) - 0.5) !== T.tierOf(o[4]);
-  up[k] = d[0]; zoneA[k] = STRIP + SH[first ? 0 : 1];
+  up[k] = d[0]; dn[k] = d[1]; zoneA[k] = STRIP + SH[first ? 0 : 1];
   const M = T.mesaOver(x, z), P = M || FL.columnOver(x, z);
   id[k] = M ? -100 - T.mesas.indexOf(M) : P ? (P.strip ? -1 : P.id) : -2;
 }
@@ -96,12 +96,27 @@ for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
       const k2 = b * NX + a;
       if (isCleft(k2)) continue;
       if (isCol(k2) && id[k2] !== id[k]) {
-        const g = (s - 1) * H * Math.hypot(di, dj), key = Math.min(id[k], id[k2]) + ',' + Math.max(id[k], id[k2]), p = pairs.get(key);
-        if (!p || g < p.g) pairs.set(key, { g, dh: Math.abs(top[k2] - top[k]), at: up[k] });
+        const gc = (s - 1) * H * Math.hypot(di, dj), key = Math.min(id[k], id[k2]) + ',' + Math.max(id[k], id[k2]), p = pairs.get(key);
+        if (p && gc > p.g + 1) break;
+        // (measured finely along the ray: where the top ends, and where the far one begins)
+        const n = Math.hypot(di, dj), ux = di / n, uz = dj / n, x = CX(i), z = CZ(j), y0 = top[k];
+        let se = -1, sl = -1, y1 = 0;
+        for (let t = 0; t < 7; t += 0.1) {
+          const h = T.heightG(x + ux * t, z + uz * t, o)[0];
+          if (se < 0) { if (h < y0 - 1) se = t; } else if (h > Math.min(y0, top[k2]) - 0.6) { sl = t; y1 = h; break; }
+        }
+        if (se < 0 || sl < 0) break;
+        const g = sl - se;
+        if (!p || g < p.g) pairs.set(key, { g, dh: Math.abs(y1 - y0), at: up[k], x: x + ux * (se - 0.05), z: z + uz * (se - 0.05), d: [ux, uz], y0, y1 });
       }
       break;
     }
   }
+}
+const gapsAt = opt('--gaps', null);
+if (gapsAt) {
+  const wayD = (x, z) => Math.sqrt(Math.min(...pts.map(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2)));
+  require('fs').writeFileSync(gapsAt, JSON.stringify([...pairs.values()].map((p) => Object.assign({ way: +wayD(p.x, p.z).toFixed(1) }, p))));
 }
 const gl = [...pairs.values()], gw = gl.map((p) => p.g).sort((a, b) => a - b);
 const wideG = gl.filter((p) => p.g >= 2.4);
@@ -149,7 +164,7 @@ for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
   cleftN++;
   if (!anyOut[k]) { shut++; if (shutAt.length < 3) shutAt.push(CX(i).toFixed(1) + ',' + CZ(j).toFixed(1) + ' up ' + up[k].toFixed(0)); }
   if (up[k] >= zoneA[k] + RAMP) { deepN++; if (lateOut[k]) { deepLate++; if (lateAt.length < 3) lateAt.push(CX(i).toFixed(0) + ',' + CZ(j).toFixed(0)); } }
-  if (up[k] <= zoneA[k]) {
+  if (up[k] <= zoneA[k] && dn[k] >= 8 + RAMP) {
     shallowN++;
     let near = false;
     for (let b = -6; b <= 6 && !near; b++) for (let a = -6; a <= 6 && !near; a++) { const k2 = (j + b) * NX + i + a; if (a * a + b * b <= 36 && k2 >= 0 && k2 < NN && exitAt[k2] === 1) near = true; }

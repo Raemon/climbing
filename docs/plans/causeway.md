@@ -57,3 +57,20 @@ The board (seeds 1013, 7, 1, 2, 3): Causeway `jump! 5/5, climb! 5/5`.
 - Pictures: the sheet's overhead and eye frames, and photographs of the real game, for anything that looks built (rows of
   equal columns, a grid).
 - Fingerprints of `fells_before` 1013 and 7 unchanged; `npm test` (t_fells) passes; FELLS_GEN to fells-27c.
+
+## Revised after the review (21 Dec)
+
+- The shallow zone is counted in metres: the cleft floor 1.8 m under the bench for 13 m past the 5.5 m strip at the foot
+  of the stretch's first bench (8 m on its later benches), then a 9 m ramp to 6 m. "The beginning" is the foot of each
+  bench: a cleft on a second bench cannot drain back over the cliff below it, so without a shallow start of its own it
+  would be a pit with no way out (one life).
+- Tops within half the old offset of the bench; no sunk columns; no lone columns; no slot under 1.2 m (Voronoi notches
+  filled); a column whose neighbours are nearly all of one other cluster is of that one; the cleft floor follows the bed.
+- Hops 1.4 to 1.8 m; 2.6 to 3.4 m only between clusters of 10 m spacing or more whose tops are within 0.5 m, hashed per
+  cluster pair.
+- Holds: in the Causeway's field nothing has a hold but the cliffs (every riser in the field, the one between two
+  benches of the stretch included), and a cliff's face not where a cleft lies within 2.5 m below it. (Found by the flood
+  fill: the strip's front face at the foot of the cliff out kept its holds, and blank() sampled past a cleft's narrow tail.)
+- tools/survey/causeway.js: tops (widest disc, thin cells by a 1 m opening), each cluster pair's narrowest gap measured
+  finely along its ray with the height difference, and a flood fill of the cleft floors. tools/survey/cw_gaps.js drives
+  bodies over those gaps (hops from a near stand; wide gaps walked and with Shift from 2 m back).
