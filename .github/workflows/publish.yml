@@ -28,12 +28,8 @@ jobs:
       # (a preview from another branch is for looking at: it does not wait for the tests; main always runs them)
       - run: npm test
         if: github.ref == 'refs/heads/main'
-      # (each world's pictures and numbers for the worlds page, made here and not kept in the repository: a card, the
-      # fastest way and every leg, a minute or so a world on every core; the page is published without any that fail)
-      - run: node tools/survey.js keep-all docs/worlds
-        continue-on-error: true
-      # (where this run made no picture or numbers of a world, those already published stand in: a survey that fails
-      # takes nothing away)
+      # (where this run has made no picture or numbers of a world yet, those already published stand in: the game goes
+      # out first with them, and a survey that fails takes nothing away)
       - name: Fall back on the pictures already published
         continue-on-error: true
         run: |
@@ -45,32 +41,16 @@ jobs:
             [ -e "$f" ] && [ ! -e "docs/worlds/$(basename "$f")" ] && cp "$f" docs/worlds/
           done
           true
+      # (the game is published as soon as the tests pass: the worlds page's pictures take seven minutes more to make,
+      # and the game does not wait for them)
       - run: node build.js dist
-      # (all of dist/: index.html, worlds.html, worlds/ and the baked starts, open-*.bin. What an older build left of
-      # those is taken away first. From main it goes to the root, and preview/ is left as it is; from any other ref it
-      # goes to preview/, and the root is left as it is.)
-      - name: Push the pages to gh-pages
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then what="Publish ${GITHUB_SHA::7}"; else what="Preview ${GITHUB_SHA::7} of ${GITHUB_REF_NAME}"; fi
-          # (done afresh on the newest gh-pages each try: another run may have pushed since)
-          for try in 1 2 3 4 5; do
-            git fetch --depth=1 origin gh-pages
-            if [ -d pages ]; then git -C pages checkout -q --detach -f FETCH_HEAD && git -C pages clean -qfdx; else git worktree add --detach pages FETCH_HEAD; fi
-            touch pages/.nojekyll
-            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-              rm -f pages/open-*.bin pages/poster-*.webp
-              rm -rf pages/worlds
-              cp -r dist/. pages/
-              git -C pages add -A -- . ':(exclude)preview'
-            else
-              rm -rf pages/preview
-              mkdir -p pages/preview
-              cp -r dist/. pages/preview/
-              git -C pages add -A -- preview .nojekyll
-            fi
-            if git -C pages diff --cached --quiet; then echo "Nothing new to publish"; exit 0; fi
-            git -C pages -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "$what"
-            if git -C pages push origin HEAD:gh-pages; then exit 0; fi
-            echo "gh-pages moved on; trying again ($try)"; sleep $((try * 5))
-          done
-          echo "Could not push to gh-pages"; exit 1
+      - name: Push the game to gh-pages
+        run: bash .github/push_pages.sh game
+      # (each world's pictures and numbers for the worlds page, made here and not kept in the repository: a card, the
+      # fastest way and every leg, a minute or so a world on every core; the page keeps the ones already published for
+      # any that fail)
+      - run: node tools/survey.js keep-all docs/worlds
+        continue-on-error: true
+      - run: node build.js dist
+      - name: Push the worlds page's pictures to gh-pages
+        run: bash .github/push_pages.sh pictures
