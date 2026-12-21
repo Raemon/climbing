@@ -88,3 +88,20 @@ a new uniform (`uFaceQuiet`, 0 except in Reforged), so Ghostlight's look and `t_
 Note for the lead: the page now takes about 80-100 s to open from file:// here (the bake cannot be fetched from a
 file URL, so the world is grown on the main thread), longer than `test/browser.js`'s 60 s wait for `PA.game`;
 `holds_look.js` waits longer.
+
+## Revised after the review (21 Dec, 00:20; the review reached me after the first piece, 24dc6df, was pushed)
+
+1. The crease (a lip's line) in Reforged is drawn at Ink's full weight wherever `near` is 1 (within 20 m), gated on
+   `uInkTint` (1 only in Reforged); the outline of what stands in front stays at Reforged's 0.5. Painted joints on a
+   face are lighter than that line (about 0.12 of the way to the joint colour).
+2. `holds_look.js` reports `fake`: the share of face round the holds whose own lip step is at least the median small
+   hold's. Lower is better; it is the false lips the ratio cannot see.
+3. On faces (holds' faces included) the stones' relief is flattened, not scaled: the smooth relief is off, so proud beds,
+   basalt's crack ledges and prisms are gone from the light; honeycomb pits barely darkened; undersides of lips darker
+   in Reforged. The texel grain stays.
+4. Readers: 96 px crops on small-hold lips and on the face's most lip-like spots, Ink and Reforged before and after
+   shuffled together, each answered "hold or flat rock"; hits and false alarms per style. Views at 10 m and hanging
+   (0.7 m off, 35 degrees up) added.
+5. No new uniform: Reforged is `uDetail` with `uGhost < 0.5` in the stone shader; `setStyle` and `STYLES` are as they
+   were. Ink and Ghostlight frames are compared before/after for identity.
+6. Style is the outer loop; the page is served over http.
