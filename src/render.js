@@ -145,13 +145,14 @@
   };
 
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
-  // the flat it is; inkK: the weight of the line; inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
-  // detail: every block painted as a dense texture rather than a flat fill; wash: how far the tones are lifted; split: how far
+  // the flat it is; inkK: the weight of the line; inkNear: how much weightier it is within a few metres (where a hand's holds are chosen); inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
+  // detail: every block painted as a dense texture rather than a flat fill; quiet: (with detail) the faces of rock where
+  // hands go painted and raised quietly, so a hold's lip is what stands out on them; wash: how far the tones are lifted; split: how far
   // shadows lean cool and lights warm; curve: how firm the contrast is;
   // pixelScale: drawn as pixels under the moon (Ghostlight), this many times the Detail setting's own along each axis
   const STYLES = {
     ink: { name: 'Ink', bevel: 0, jit: 0, facet: 0, inkK: 1, sat: 0.75 },
-    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, inkK: 0.5, inkTint: 1, sat: 1.0, detail: 1, wash: 0.2, split: 1.8, curve: 0.2 },
+    reforged: { name: 'Reforged', bevel: 0, jit: 0, facet: 0, quiet: 1, inkK: 0.5, inkNear: 0.45, inkTint: 1, sat: 1.0, detail: 1, wash: 0.2, split: 1.8, curve: 0.2 },
     ghostlightFine: { name: 'Ghostlight · Fine Pixel', pixelScale: 1.25, bevel: 0.3, jit: 0.25, facet: 0.5, inkK: 0, sat: 1, wash: 0, detail: 1 },
   };
   const STYLE_ORDER = ['ink', 'reforged', 'ghostlightFine'];
@@ -248,7 +249,7 @@
         uLandFog: { value: 0.4 }, uTowerLo: { value: 1e9 }, uTowerHi: { value: -1e9 },
         uWet: { value: 0 }, uIce: { value: 0 },
         uGlow: { value: 1 }, uGlowCol: { value: new THREE.Color(1.5, 0.62, 0.16) },
-        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 },
+        uGhost: { value: 0 }, uJit: { value: 0 }, uFacet: { value: 0 }, uBevel: { value: 0 }, uDetail: { value: 0 }, uQuiet: { value: 0 },
       }, PA.Rock.paletteUniforms()));
       this.stoneDepth = PA.Rock.stoneDepthMaterial(U);
       this.share = (mat, key, fn) => PA.Life.share(mat, U, key, fn);
@@ -510,8 +511,11 @@
         if (this.rt) this.allocTargets();
         if (this.cur) { this.applyLook(); this.makeEnv(); }
       }
-      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0;
-      F.uInkK.value = S.inkK; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
+      const detail = U.uDetail.value;
+      U.uJit.value = S.jit; U.uFacet.value = S.facet; U.uBevel.value = S.bevel; U.uDetail.value = S.detail || 0; U.uQuiet.value = S.quiet || 0;
+      // (the stone's programs have the detail fixed in them, rock.js detailFixed: built again for the new one)
+      if (U.uDetail.value !== detail) this.scene.traverse((o) => { const m = o.material; if (m && m.defines && 'PA_DETAIL' in m.defines) m.needsUpdate = true; });
+      F.uInkK.value = S.inkK; F.uInkNear.value = S.inkNear || 0; F.uSplit.value = S.split === undefined ? 1 : S.split; F.uCurve.value = S.curve === undefined ? 0.1 : S.curve; F.uInkTint.value = S.inkTint || 0; F.uSat.value = S.sat; F.uWash.value = S.wash === undefined ? 1 : S.wash;
       if (this.r.shadowMap) this.r.shadowMap.needsUpdate = true;
     }
     // the rock casts its shadow from where it is drawn, pushed off true as it is
@@ -566,12 +570,12 @@
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
+        uInkK: { value: 1 }, uInkNear: { value: 0 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve;
+        uniform float uGhost, uInkK, uInkNear, uInkTint, uWash, uSplit, uCurve;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -664,7 +668,7 @@
             float corner = 0.6 * E3.z * near;
             float ink = max(sil, max(0.9 * edge, corner));
             vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
-            col = mix(col, lineCol, clamp(ink * 0.92 * uInkK * uInkBoost, 0.0, 1.0));
+            col = mix(col, lineCol, clamp(ink * 0.92 * (uInkK + uInkNear * (1.0 - smoothstep(4.0, 14.0, zf))) * uInkBoost, 0.0, 1.0));
             float gap = behindAt(uv, zc, w * 2.4);
             col = mix(col, mix(col, vec3(1.0), 0.3), smoothstep(0.08, 0.4, gap) * smoothstep(0.15, 0.6, haze) * 0.55 * uRelief * (1.0 - ink));
           }
@@ -1374,9 +1378,12 @@
     // the waymarks and landmarks as they look from a long way off, until the rock round each is grown and they stand
     // there: one geometry, one draw
     setLands(T) {
-      if (this.lands) { this.scene.remove(this.lands); this.lands.geometry.dispose(); this.lands.material.dispose(); }
+      const was = this.lands;
+      if (was) { this.scene.remove(was); was.geometry.dispose(); }
       this.lands = this.landGeo(T, this.farMat(true));
       if (this.lands) this.scene.add(this.lands);
+      // (the new material takes up the program before the old lets it go, so the program is not built again)
+      if (was) { if (this.lands) this.warm(); was.material.dispose(); }
     }
     landGeo(T, mat) {
       const geo = new PA.Rock.Geo(), K = PA.Rock.K, tag = [];
@@ -1593,7 +1600,28 @@
 
     pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam); }
 
-    warm() { this.r.compile(this.scene, this.camera); }
+    // (the programs the frame will draw with, so the GPU builds them while the page goes on: compiled for the target the
+    // scene is drawn into, whose output is linear, not for the screen's, whose programs differ by a line and were
+    // thrown away and built again at the first frame)
+    // Where the GPU builds programs alongside the page (KHR_parallel_shader_compile), they are waited for without
+    // stopping it: this.compiling stands until they are built, and the title holds its view of the land till then
+    // (selection.js), so the page is not frozen while the rock's programs are built. Elsewhere, as ever.
+    warm() {
+      const r = this.r, was = r.getRenderTarget(), par = !!r.getContext().getExtension('KHR_parallel_shader_compile');
+      r.setRenderTarget(this.rt || null);
+      const mats = r.compile(this.scene, this.camera);
+      r.setRenderTarget(was);
+      if (!par || !mats || !r.properties) return;
+      // (as three's compileAsync, but a material let go of meanwhile, a tile built again, is not waited for; nor is
+      // anything after five seconds)
+      const job = (this.compiling = {}), t0 = root.performance.now();
+      const poll = () => {
+        if (this.compiling !== job) return;
+        for (const m of mats) { const pr = r.properties.get(m).currentProgram; if (!pr || pr.isReady()) mats.delete(m); }
+        if (!mats.size || root.performance.now() - t0 > 5000) this.compiling = null; else root.setTimeout(poll, 16);
+      };
+      poll();
+    }
   }
 
   PA.Renderer = Renderer;
