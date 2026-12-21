@@ -119,12 +119,38 @@
     // insets: slots cut into the face, on a lattice of their own. The edge each leaves is as deep as a fingertip, half
     // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
+    // (W.cliffPatch.scatter: in a patch, the holds at points scattered over the face, not one to a cell of a lattice: in each
+    // cell of S.cx by S.cy one to S.n points anywhere in it, or, in S.crack of them, a short crack: four points on a slanting
+    // line S.step or so apart; each point a slot (S.slots of them) or a knob. The hold at the cell of the face centred on
+    // (sc, y), if a point of the kind wanted falls in it: { off: how far along from the cell's middle, g: a hash for its
+    // make }; else null)
+    patchHold(sc, y, want) {
+      const S = this.T.W.cliffPatch.scatter, i0 = Math.floor(sc / S.cx), j0 = Math.floor(y / S.cy);
+      for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
+        const h = PA.hashInt(PA.hashInt(i * 92821 + 3, j * 68917 + 5), this.seed ^ 0x51ed27a3), r = (k) => PA.hash01(h, k);
+        const crack = r(0) < S.crack, n = crack ? 4 : 1 + Math.floor(r(1) * S.n), ang = (r(2) - 0.5) * 2.2;
+        for (let m = 0; m < n; m++) {
+          let px, py;
+          if (crack) { const t = (m - 1.5) * S.step * (0.75 + 0.5 * r(10 + m)); px = (i + 0.2 + 0.6 * r(3)) * S.cx + Math.sin(ang) * t; py = (j + 0.2 + 0.6 * r(4)) * S.cy + Math.cos(ang) * t; }
+          else { px = (i + r(20 + 2 * m)) * S.cx; py = (j + r(21 + 2 * m)) * S.cy; }
+          if (Math.abs(sc - px) >= 0.25 || Math.abs(y - py) >= YL / 2) continue;
+          return (r(40 + m) < S.slots ? 'inset' : 'nub') === want ? { off: sc - px, g: PA.hashInt(h, 77 + m) } : null;
+        }
+      }
+      return null;
+    }
     inset(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z, y)) return null;
       // (on a crag: only along its cracks, and no deeper than the height allows: cg[0] and cg[1] are the shares of
       // fingertip and of half-pad edges)
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
+      if (cg && this.T._patch && this.T.W.cliffPatch.scatter) {
+        const q = this.patchHold(x * -nz + z * nx, y, 'inset');
+        if (!q) return null;
+        const u = (q.g >>> 24) / 255;
+        return { dd: u < cg[0] ? 0.028 : u < cg[0] + cg[1] ? 0.065 : 0.15, w: ((q.g >>> 3) & 3) === 0 ? 0.075 : 0.12 + 0.3 * (((q.g >>> 12) & 15) / 15), off: q.off };
+      }
       // (and there fewer, further apart up the crack, so they do not stand in rows)
       // (W.cliffDense: along a crag's cracks as close as on rock that is no crag, so the feet find edges under the
       // hands; T._scat: an edge on the face between the cracks, as far apart as on sparse rock)
@@ -169,6 +195,14 @@
           if (Math.abs(sc - cs) > L / 2 || Math.abs(y - (cy + sl * (sc - cs))) >= YL / 2) continue;
           return { dd: f(5) < cg[0] / Math.max(0.01, cg[0] + cg[1]) ? 0.03 : 0.065, w: 0.42, h: 0.045 + 0.03 * f(6), top: 0.5 + 0.4 * f(7), off: 0 };
         }
+      }
+      if (cg && this.T._patch && this.T.W.cliffPatch.scatter) {
+        const q = this.patchHold(x * -nz + z * nx, y, 'nub');
+        if (!q) return null;
+        const g = q.g, u = (g >>> 24) / 255, top = 0.5 + 0.4 * (((g >>> 20) & 7) / 7);
+        // (a sloper now and then: wide and shallow; else a knob of any size from two fingers to a hand and a half)
+        if ((g & 7) === 0) return { dd: 0.03, w: 0.3 + 0.12 * (((g >>> 12) & 15) / 15), h: 0.05 + 0.03 * (((g >>> 6) & 3) / 3), top, off: q.off };
+        return { dd: u < cg[0] ? 0.03 : u < cg[0] + cg[1] ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.1 + 0.3 * (((g >>> 12) & 15) / 15), h: 0.06 + 0.16 * (((g >>> 6) & 7) / 7), top, off: q.off };
       }
       const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.nub : this.T.W.cliffDense), sc0 = cg && this.T._scat;
       const cn = cg && this.T._cn && !this.T._patch, sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cn ? 0.7 : dn ? dn[2] : 1.2;
