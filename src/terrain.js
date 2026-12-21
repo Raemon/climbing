@@ -128,7 +128,7 @@
       // (and there fewer, further apart up the crack, so they do not stand in rows)
       // (W.cliffDense: along a crag's cracks as close as on rock that is no crag, so the feet find edges under the
       // hands; T._scat: an edge on the face between the cracks, as far apart as on sparse rock)
-      const dn = cg && !this.T._cliffOff && this.T.W.cliffDense, sc0 = cg && this.T._scat;
+      const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.inset : this.T.W.cliffDense), sc0 = cg && this.T._scat;
       const sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg && !dn ? 0.75 : dn ? dn[0] : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
@@ -158,7 +158,7 @@
         const h = PA.hashInt(PA.hashInt(Math.floor((x * -nz + z * nx) / 0.5) * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f), q = (h >>> 24) & 255;
         return { dd: q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11, w: 0.12 + 0.24 * (((h >>> 12) & 15) / 15), h: 0.07, top: 0.7, off: 0 };
       }
-      const dn = cg && !this.T._cliffOff && this.T.W.cliffDense, sc0 = cg && this.T._scat;
+      const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.nub : this.T.W.cliffDense), sc0 = cg && this.T._scat;
       const sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : dn ? dn[2] : 1.2;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);

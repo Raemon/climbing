@@ -42,7 +42,11 @@
     // the cliff's height, a stance at each (a pair of seams, the feet in the lower, standing); the edges along the cracks
     // as close as on the Fells as they were, so the feet find edges under the hands, their depth what makes a stretch
     // hard; and knobs and pockets scattered between the cracks)
-    cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffDense: [0.5, 215, 0.7, 215], cliffScatter: true, cliffSure: 1, cliffSureTop: 0.55, cliffCrackVary: 0.35,
+    cliffRests: { split: 7, short: [0.5], tall: [1 / 3, 2 / 3], jit: 0.06, gap: 0.2, low: 4.2 }, cliffSureTop: 0.55,
+    // (the owner, 21 Dec 01:40: "an interesting patchwork of challenging handholds", not a ladder; no throw needed on the
+    // shore's cliffs, rarely on those above, commonly only at the top: the holds in patches, large and close at the foot
+    // of the mountain, smaller and further apart at its top, each patch thin or kind; inset/nub: the lattice in a patch)
+    cliffPatch: { scale: [2.6, 1.8], tall: 2, cover: [0.8, 0.55], vary: 0.3, inset: [0.55, 195], nub: [0.8, 140] },
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
     cliffOffInner: [false, true, false, false, false], cliffInnerCrag: { pair: 1.25, dead: [0.15, 0.4], tips: [0, 0.75], half: [0.1, 0.25] },
