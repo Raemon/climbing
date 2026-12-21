@@ -8,7 +8,7 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 
 ## The night of 20-21 Dec: what the 3D engine's changes broke, and what the owner asked after playing
 
-Brought up to date 21 Dec, 05:40, after an audit of every ask against main. Each is with a worker; main has what is marked on main.
+Brought up to date 21 Dec, 06:05, after an audit of every ask against main and a measure of every cliff. Each is with a worker; main has what is marked on main.
 
 32. **Loading** (23:15): "The home page and game now take a long time to load instead of being close to
     instantaneous." Then (00:14): "4s is better but we want < 1s". Mostly, pending the owner's own numbers.
@@ -51,9 +51,18 @@ Brought up to date 21 Dec, 05:40, after an audit of every ask against main. Each
       and scoops), and only where a cliff is about 8 m or more and the form 4.6 m or more over the ground. The shore,
       the first cliff met, has none: there a buttress or scoop let a body round its climb. Being tried again as scoops
       cut into the face only, high up.
-    - Stamina and rests: the shore leaves a careful climber about 0.72 of its stamina (only mildly draining, by
-      design for the first cliff); higher cliffs drain more (to about 0.15). A standing rest at 1/3 and 2/3 has been
-      shown on one cliff (seed 3's Blockfield, 0.34 and 0.68); a table of every cliff's rests is being made.
+    - Measured on main (climber.js, 5 seeds, every cliff of the way, 06:00): all 27 up; 2 throws in all (tiers 3
+      and 5). Least stamina, median by tier: shore 0.70, out of the Causeway 0.79, Rift 0.33, Slabs 0.16, Blockfield
+      0.82, summit 0.40: the low tiers barely drain, the higher ones do. Rests (tools/survey/rests.js): by the game's
+      rule nearly every hold with a foothold under it gives stamina back, so hand rests are everywhere (16 to 58 per
+      third of height on the 10 m shore cliffs) and there is no "safe section to safe resting section" structure.
+      Real stances (the feet on rock) are on or near the line on only 9 of 27 cliffs; none of the four 10.5 m shore
+      cliffs has one. The 1/3 and 2/3 pattern is used on one cliff (seed 3's Blockfield).
+    - 14 of the 27 cliffs on the way are only 3 to 5 m tall, and 13 of those are low notches in a riser that is 10 to
+      17 m tall within 15 m along it: the way finds the cliffs' low points, so a player meets few full cliffs.
+    - Merging: the shore's holds in 2 to 4 wandering crack lines with bare rock between (least stamina 0.33 to 0.56,
+      hand rests used, no throw; a reader at 5 m "natural rock", at 15 m still "tight vertical columns on a flat
+      face").
     - What still reads as built, for the owner to weigh: the cliffs' blocky shapes (slanting cliffs are 0.5 m stair
       facets of the voxel grid) and the field rock's level rows of slots in the Rift (its wall-runs depend on them).
 34. **Reforged** (23:15): "the new conquest reforged look's design makes it too hard to distinguish small handholds
@@ -67,7 +76,7 @@ Brought up to date 21 Dec, 05:40, after an audit of every ask against main. Each
       as built is the stacked-slab faces of the voxel grid, and straight-sided, flat-floored holes: the cliff worker's
       new hold kinds, and a larger question for the owner later.
 35. **The hills** (01:40): "the hills before the cliffs are bumpy in a way that feels both annoying to play and
-    unrealistic (should be more like smooth hills most of the time)". Mostly, on main (0c8a518).
+    unrealistic (should be more like smooth hills most of the time)". Done, on main (0c8a518, 45ff6f3, 83417bf).
     - Found: most of the jolt was the 0.25 m raster and a stiff camera spring, not the grade alone (the old Fells were
       as bumpy); the shore was a ~100% soil ramp.
     - On main: the view has its own softer step spring (body physics unchanged); the shore drawn out to a gentle
@@ -75,11 +84,11 @@ Brought up to date 21 Dec, 05:40, after an audit of every ask against main. Each
       thinned; the shore's first cliff capped so a slip from its top is survivable. Sprinting, the view's jolt over
       the shore went from about 30-36 to 5-6.5, over the whole way from about 22 to 5.6; big jolts per 10 m 21 to 0.4.
       Every zone as it was; every wall-run crossing still got over all four ways.
-    - A reader: the shore from the side "mostly natural, contours curve"; steeper approaches still read as terracing
-      (the ink outlining every 0.25 m rise). On main (45ff6f3): that ink dropped on one-layer earth banks, never on rock
-      or holds, and the shore's broad swells eased (the way up to 1013's first cliff from 30-40% to about 25%); a
-      reader then 2/5 from 25 m (was 1/5, "ziggurat") and 3/5 from the side. In progress: such banks drawn as slopes
-      in the picture only (the body's ground unchanged).
+    - On main (45ff6f3, 83417bf): the ink dropped on one-layer earth banks, the shore's broad swells eased (the way up
+      to 1013's first cliff from 30-40% to about 25%), and such banks drawn as slopes in the picture, the body's ground
+      unchanged and the feet set on the drawn slope (86% within 3 cm walking). A fresh reader: 5/5 "mostly natural, a
+      smooth rolling slope" from 25 m and 5/5 "natural hillside" from the side (were 1/5 "ziggurat" and 2/5
+      "stair-stepped shelves"). Left: small dark wedges at some bank corners; the land's slabs and grey blocks.
 36. **No leaps up a cliff early** (01:40): "I want the cliffs to involve no required 'leaps' to proceed up the
     middle, until at least the second tier of cliff further inland (and even then have it fairly rare until the final
     tier)". (The lead reads "leaps" as throws from hold to hold; the owner was not asked.) Done on main, by climber.js
@@ -91,20 +100,37 @@ Brought up to date 21 Dec, 05:40, after an audit of every ask against main. Each
     the beginning of the causeway section, but they get deeper/taller as you progress so that if you fall halfway
     through you have to go back to the beginning. Some of them should be large enough and far enough apart that they
     require/encourage running jumps." Done on main, but for the look.
-    - Tops' typical width 0.7 m to 2.7-4.9 m; tops under 1 m from 75-178 a seed to 2-10.
-    - Clefts 1.8 m deep for 13 m past the start (a way out within 3 m from every cell), deepening to 6 m over a ramp;
-      past the ramp no way out but back at the start, on all five seeds; nothing shut in; falls under 7 m.
-    - Hops 1.4-1.8 m; wide gaps 2.4-2.8 m cleared by every full run and by no walk; the leap required 5 of 5.
-    - On main (4d9289f), after a fix that made the page's terrain and the workers' agree exactly.
-    - A reader called its photographs "mostly built: a street grid of buildings". Columns at their own heights,
-      wobbling clefts and rubble did not change that verdict (in progress as a piece all the same). What would
-      (tops stepped column by column, or clefts broken into pools) fights the big tops with run-ups and the cleft
-      network that carries a fallen body back to the start: a question for the owner.
+    - Measured on main (causeway.js, 5 seeds, 05:38): tops' widest disc p50 2.5 to 4.9 m (was 0.7 on all five), tops
+      under 1 m 2 to 15 a seed (were 75 to 178); the shallow start has a way out within 3 m from every cell; past the
+      ramp no way out but back at the start, on every seed; nothing shut in that a body fits; longest fall into a
+      cleft 7.3 to 8.0 m; hops from a near-stand 89 of 94 up.
+    - Running jumps: on main only 5 of 23 designed wide gaps had a run-up, none on seeds 1, 2 or 7. Merging: every
+      pair of big clusters near the way gets a 2.7-2.9 m gap; gaps with 4 m or more of run-up 2 to 14 a seed; driven,
+      a walk fails 18 of 19 and a full sprint clears 15 of 19 (the 4 misses traced to the tool's landing test, not
+      proven), so every seed has at least one gap that needs a run.
+    - Its look: a reader called it "mostly built: a street grid of buildings"; columns at their own heights, wobbling
+      clefts and rubble (on main) did not change that. What would (tops stepped column by column, or clefts broken
+      into pools) fights the big tops with run-ups and the cleft network that carries a fallen body back to the start:
+      a question for the owner.
 38. **Further inland** (01:40): "I haven't tested further in but it should still require additional moves to progress
     further inland and eventually require combining different moves". Held so far: every merge keeps the board's zones
     (one move required per zone, then two together, then three) on five seeds; the Causeway's rework loosened seed 1's
     Slabs (crawling avoidable at +19 s). With the hills and the cliffs, no deadly miss in the first third on 1013, 7
     and 2, and the summit reached on all five.
+**Open questions for the owner** (21 Dec, 06:05; nothing above waits on them, but each decides the next step):
+- Rests: the game gives stamina back on any two half-hand edges with a foothold, so rests are everywhere. "Cliffs
+  shouldn't have too many places where you can rest an entire hand" suggests only whole-hand holds and stances should
+  rest you. That is a change to the game's rule (src/player.js updateStamina), not the cliffs': yes or no?
+- The way finds the cliffs' low notches (3-5 m), so a player meets few full cliffs: should the cliffs keep their
+  height along the way (no notches near it)?
+- The Causeway's look: accept the street-grid look, or trade the big run-up tops (stepped columns) or the cleft
+  network back to the start (broken clefts) for a more natural one?
+- The cliffs' shapes: what still reads as built is the rock itself (0.5 m stair facets on slanting cliffs, flat
+  four-sided faces, the Rift's rows of slots that carry its wall-runs). Worth changing how rock is built?
+- The shore: dense holds keep it throw-free but read as rows from 15 m; fewer holds read as rock but drain harder.
+  Which way?
+- Loading: the "Copy load timings" paste from the owner's machine (?perf), the only measure of "< 1s" that counts.
+
 39. **How the work is done** (23:17-23:33): "get started fixing all three with different sub agents have other sub
     agents review the plans of the first sub agents do all of them in parallel ... as each piece finishes merge it into
     origin main"; predict every call's time and its earliest sign of trouble, judged by what a frontier model can do
