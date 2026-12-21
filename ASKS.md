@@ -8,7 +8,7 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 
 ## The night of 20-21 Dec: what the 3D engine's changes broke, and what the owner asked after playing
 
-Brought up to date 21 Dec, 04:45. Each is with a worker; main has what is marked on main.
+Brought up to date 21 Dec, 05:30. Each is with a worker; main has what is marked on main.
 
 32. **Loading** (23:15): "The home page and game now take a long time to load instead of being close to
     instantaneous." Then (00:14): "4s is better but we want < 1s". Mostly, pending the owner's own numbers.
@@ -67,7 +67,10 @@ Brought up to date 21 Dec, 04:45. Each is with a worker; main has what is marked
       the shore went from about 30-36 to 5-6.5, over the whole way from about 22 to 5.6; big jolts per 10 m 21 to 0.4.
       Every zone as it was; every wall-run crossing still got over all four ways.
     - A reader: the shore from the side "mostly natural, contours curve"; steeper approaches still read as terracing
-      (the ink outlining every 0.25 m rise). In progress: that ink softened on walkable earth, never on rock or holds.
+      (the ink outlining every 0.25 m rise). On main (45ff6f3): that ink dropped on one-layer earth banks, never on rock
+      or holds, and the shore's broad swells eased (the way up to 1013's first cliff from 30-40% to about 25%); a
+      reader then 2/5 from 25 m (was 1/5, "ziggurat") and 3/5 from the side. In progress: such banks drawn as slopes
+      in the picture only (the body's ground unchanged).
 36. **No leaps up a cliff early** (01:40): "I want the cliffs to involve no required 'leaps' to proceed up the
     middle, until at least the second tier of cliff further inland (and even then have it fairly rare until the final
     tier)". (The lead reads "leaps" as throws from hold to hold.) Done on main, by climber.js over five seeds: no throw

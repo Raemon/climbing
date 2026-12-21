@@ -560,7 +560,7 @@
           for (int i = 0; i < N; i++) {
             vec4 s = texture2D(tScene, clamp(p, 0.002, 0.998));
             float near = 1.0 - smoothstep(0.0, 0.8, length((p - uSun) * vec2(uAspect, 1.0)));
-            acc += min(s.rgb, vec3(6.0)) * (1.0 - clamp(s.a, 0.0, 1.0)) * near * near * w; w *= 0.962; p += stp;
+            acc += min(s.rgb, vec3(6.0)) * (1.0 - clamp(s.a + step(0.97, s.a), 0.0, 1.0)) * near * near * w; // (0.98: a soft face of earth, solid all the same) w *= 0.962; p += stp;
           }
           gl_FragColor = vec4(acc / float(N) * uAmt, 1.0);
         }`);
@@ -612,6 +612,8 @@
           E.yz *= 1.0 - 0.4 * smoothstep(0.55, 0.85, up / (up + across + 1e-3));
           return E;
         }
+        // (1 on a soft face of earth: its alpha just under one; sky is 0, all else 1)
+        float softAt(vec2 p){ float a = texture2D(tScene, p).a; return step(0.9, a) * step(a, 0.995); }
         // how much nearer something stands r pixels round here (seen from what lies behind it)
         float behindAt(vec2 uv, float zc, float r){
           float m = 0.0;
@@ -685,6 +687,14 @@
             // (where the line is a shade of what it bounds, Reforged's, the creases and corners nearby are drawn at Ink's
             // full weight: the lip of a hold is a crease, and it must outweigh anything painted on the face round it)
             float ink = max(sil * uInkK, max(0.9 * edge, corner) * mix(uInkK, 1.0, uInkTint * near));
+            // (a soft face of earth, terrain.js hillsInk, its alpha just under one: a bank one layer high on walkable ground.
+            // Where it and all round it within the pen's reach are soft, no line: a gentle slope reads as hillside)
+            float soft = softAt(uvI);
+            for (int k = 0; k < 4; k++) {
+              vec2 o = (k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(0.0, 1.0) : k == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071)) * w * uTexel;
+              soft *= softAt(uvI - o) * softAt(uvI + o);
+            }
+            ink *= 1.0 - soft;
             vec3 lineCol = mix(mix(uInkC + col * 0.12, paTone(col, 0.45, 1.35), uInkTint), col * 0.58, recede / uInkBoost);
             col = mix(col, lineCol, clamp(ink * 0.92 * uInkBoost, 0.0, 1.0));
             float gap = behindAt(uv, zc, w * 2.4);
@@ -1105,6 +1115,8 @@
         // the mountain's own rock (painted by the shader from where it is), or cut stone (its tone chosen by whoever built there)
         const mc = mt >= 12 ? matCol(mt) : null, base = mc ? mc.c : mt >= 2 ? stone[(mt - 2) & 7] : mt === 1 ? stone[(lvl.tx * 3 + lvl.tz) & 7] : white;
         col[i * 3] = base[0] * sh; col[i * 3 + 1] = base[1] * sh; col[i * 3 + 2] = base[2] * sh;
+        // (a soft face of earth, terrain.js hillsInk: aMisc.x 0.5, which the ink leaves be)
+        if (M.soft && M.soft[i] && !mt) misc[i * 4] = 0.5;
         misc[i * 4 + 1] = mc ? mc.k : mt ? K.stone : K.rock; misc[i * 4 + 2] = M.earth ? M.earth[i] / 255 : 0; misc[i * 4 + 3] = 2 + sh; // above 2: how open the corner is
         if ((i & 4095) === 4095) yield;
       }

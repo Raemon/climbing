@@ -1380,12 +1380,12 @@
 
       // ---- the surface: every open face, with corners darkened where rock closes in (ambient occlusion)
       // and with each face, how much it is earth rather than bare rock (0..255)
-      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), pz = new Uint8Array(cap), curMat = 0, curEarth = 0, curPaint = 0;
+      let cap = 1 << 15, nv = 0, pos = new Float32Array(cap * 3), nrm = new Int8Array(cap * 3), shade = new Float32Array(cap), mt = new Uint8Array(cap), ea = new Uint8Array(cap), pz = new Uint8Array(cap), sf = new Uint8Array(cap), curMat = 0, curEarth = 0, curPaint = 0, curSoft = 0;
       const tops = [], nubRanges = [];
       const grow = () => {
         cap *= 2;
-        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap), z = new Uint8Array(cap);
-        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); e.set(ea); z.set(pz); pos = p; nrm = n; shade = sh; mt = m; ea = e; pz = z;
+        const p = new Float32Array(cap * 3), n = new Int8Array(cap * 3), sh = new Float32Array(cap), m = new Uint8Array(cap), e = new Uint8Array(cap), z = new Uint8Array(cap), f = new Uint8Array(cap);
+        p.set(pos); n.set(nrm); sh.set(shade); m.set(mt); e.set(ea); z.set(pz); f.set(sf); pos = p; nrm = n; shade = sh; mt = m; ea = e; pz = z; sf = f;
       };
       // per column, how much it is earth: a bench or gentle hillside is, steep hillside and a crevasse's walls are not,
       // and the face of a riser (wherever it has been pushed in or out to) is rock even where it steps back cell by cell
@@ -1412,6 +1412,9 @@
         for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && solid(ci + a, k - 1, cj + b) && !solid(ci + a, k + 2, cj + b)) n++;
         return Math.round(255 * Math.min(ET[(cj + 1) * CN + ci + 1], smoothstep(3.5, 7.5, n)));
       };
+      // (W.hillsInk: whether faces of earth one layer high are marked soft; lvl1: the column at (ci, cj) tops out within
+      // one layer of k, a top at k)
+      const INK = !!(this.W && this.W.hillsInk), lvl1 = (ci, k, cj) => (solid(ci, k + 1, cj) || solid(ci, k, cj) || solid(ci, k - 1, cj)) && !solid(ci, k + 2, cj);
       const QV = new Float64Array(12), QS = new Float64Array(4), ORD = [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]];
       // one open face. ax: 0 = x (a: z, b: y), 1 = y (a: x, b: z), 2 = z (a: x, b: y); sg: which way it faces
       const quad = (ax, sg, plane, a0, a1, b0, b1, ci, k, cj, tint) => {
@@ -1439,7 +1442,7 @@
           const q = ord[t], i3 = nv * 3;
           pos[i3] = QV[q * 3]; pos[i3 + 1] = QV[q * 3 + 1]; pos[i3 + 2] = QV[q * 3 + 2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = ax === 1 ? sg : 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = QS[q];
+          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = QS[q];
         }
       };
       // a triangle on a face's plane (ax, sg as quad), its corners [a, b] three pairs; wound to face the way sg does
@@ -1452,7 +1455,7 @@
         for (const q of o) {
           const i3 = nv * 3; pos[i3] = q[0]; pos[i3 + 1] = q[1]; pos[i3 + 2] = q[2];
           nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
-          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = tint;
+          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = tint;
         }
       };
       // The mouth of a slot not cut square: each of its corners eaten away along a curve, by its own amount, on the
@@ -1515,7 +1518,7 @@
         let ca = 0, cy = 0;
         for (const q of KO) { ca += q[0]; cy += q[1]; }
         ca /= KO.length; cy /= KO.length;
-        const put = (p3, nx, ny, nz, sh) => { const i3 = nv * 3; pos[i3] = p3[0]; pos[i3 + 1] = p3[1]; pos[i3 + 2] = p3[2]; nrm[i3] = nx; nrm[i3 + 1] = ny; nrm[i3 + 2] = nz; mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = sh; };
+        const put = (p3, nx, ny, nz, sh) => { const i3 = nv * 3; pos[i3] = p3[0]; pos[i3 + 1] = p3[1]; pos[i3 + 2] = p3[2]; nrm[i3] = nx; nrm[i3 + 1] = ny; nrm[i3 + 2] = nz; mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = sh; };
         const at = (a, y, d) => { const q = P(a, y); if (ax === 0) q[0] = d; else q[2] = d; return q; };
         // the face: a fan from the middle, wound to face sg
         const fn = [ax === 0 ? sg : 0, 0, ax === 2 ? sg : 0];
@@ -1567,12 +1570,15 @@
               const dx = s === 0 ? -1 : s === 1 ? 1 : 0, dz = s === 2 ? -1 : s === 3 ? 1 : 0;
               const ax = dx ? 0 : 2, sg = dx || dz, plane = EE[s];
               curEarth = curMat ? 0 : sideEarth(ci, k, cj, dx, dz);
+              // (W.hillsInk: a bank of earth one layer high, between two tops, is soft: the ink leaves it be)
+              curSoft = INK && curEarth >= 128 && !solid(ci, k + 1, cj) && !solid(ci + dx, k, cj + dz) && solid(ci + dx, k - 1, cj + dz) ? 1 : 0;
               const lo0 = dx ? EE[2] : EE[0], hi0 = dx ? EE[3] : EE[1];
               if (nt && nt.s === s) {
                 const a0 = slotAt(nt, lo0, hi0);
                 if (a0 === a0) {
                   // the face either side of the slot, its back, its two cheeks, its floor (the edge) and its roof
                   const a1 = a0 + nt.w, back = plane - sg * nt.dd, d0 = Math.min(plane, back), d1 = Math.max(plane, back), wax = dx ? 2 : 0;
+                  curSoft = 0;
                   quad(ax, sg, plane, lo0, a0, ya, yb, ci, k, cj, tint); quad(ax, sg, plane, a1, hi0, ya, yb, ci, k, cj, tint);
                   quad(ax, sg, back, a0, a1, ya, yb, ci, k, cj, tint * 0.6);
                   if (this.W && this.W.roundMouths) mouth(ax, sg, plane, a0, a1, ya, yb, ci, k, cj, tint);
@@ -1590,7 +1596,7 @@
             }
             // a nub: its face, top, underside and cheeks
             const nb = nubAt(ci, k, cj), nbx = nb && nubBox(nb, k, EE);
-            curEarth = 0;
+            curEarth = 0; curSoft = 0;
             if (nbx) {
               const start = nv;
               const lat = nb.s < 2, sg = nb.s & 1 ? 1 : -1, ax = lat ? 0 : 2, wax = lat ? 2 : 0;
@@ -1606,6 +1612,8 @@
             }
             // top
             curEarth = curMat ? 0 : topEarth(ci, k, cj);
+            // (a top of earth whose four neighbours are each within one layer of it, and none of them over a nub's)
+            curSoft = INK && curEarth >= 128 && !nbx && !solid(ci, k + 1, cj) && lvl1(ci - 1, k, cj) && lvl1(ci + 1, k, cj) && lvl1(ci, k, cj - 1) && lvl1(ci, k, cj + 1) ? 1 : 0;
             const emitTop = (x0, x1, z0, z1) => {
               quad(1, 1, yb, x0, x1, z0, z1, ci, k, cj, tint);
               tops.push((x0 + x1) / 2, yb, (z0 + z1) / 2, curMat >= MAT0 && (curMat - MAT0) >> 3 !== 5 ? 0 : (x1 - x0) * (z1 - z0)); // (nothing grows on what was built, but turf)
@@ -1614,7 +1622,7 @@
             else rectDiff(EE, ext(ci, k + 1, cj, N2), emitTop);
             // underside
             if (ya > BOTTOM + 1e-6) {
-              curEarth = 0;
+              curEarth = 0; curSoft = 0;
               const emitBot = (x0, x1, z0, z1) => quad(1, -1, ya, x0, x1, z0, z1, ci, k, cj, tint * 0.9);
               if (!solid(ci, k - 1, cj)) emitBot(EE[0], EE[1], EE[2], EE[3]);
               else rectDiff(EE, ext(ci, k - 1, cj, N2), emitBot);
@@ -1653,7 +1661,7 @@
       if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
         tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
-        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), paint: this.paintAt ? pz.slice(0, nv) : null, nubRanges },
+        mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), soft: INK ? sf.slice(0, nv) : null, paint: this.paintAt ? pz.slice(0, nv) : null, nubRanges },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
       };

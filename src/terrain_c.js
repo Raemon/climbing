@@ -90,8 +90,11 @@
       // the hills: none on the beach nor on the summit's dome
       // (these bend the bands' lines, so the risers wander; the rolling of the benches themselves is roll's)
       const e = smoothstep(0.0, 0.1, 1 - t) * (1 - smoothstep(0.55, 0.85, body)) * calm;
-      if (e > 0) h += e * (3.5 * N.n2(x / 105 + 1.3, z / 105 - 7.9) + 1.2 * N.n2(x / 44 + 7.1, z / 44 - 3.3));
-      return h + 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) * calm - 9 * smoothstep(0.88, 1.2, t) + 1.5;
+      // (W.hillsShore: on the shore drawn out, the small hills and the noise as much lower as the shore is longer, so
+      // they are no steeper on it than they were)
+      const hk = HS ? 1 - (1 - 1 / HS[1]) * smoothstep(1 - HS[0] - 0.04, 1 - HS[0], t0) : 1;
+      if (e > 0) h += hk * e * (3.5 * N.n2(x / 105 + 1.3, z / 105 - 7.9) + 1.2 * N.n2(x / 44 + 7.1, z / 44 - 3.3));
+      return h + hk * 2 * N.fbm2(x / 55 + 2.2, z / 55 - 6.1, 2) * (0.35 + body) * calm - 9 * smoothstep(0.88, 1.2, t) + 1.5;
     }
 
     // The bands, bottom up, each ending in a riser of six to eight metres, taller than the mountain's (too tall to get
@@ -103,7 +106,7 @@
     // risers are those cliffs.)
     bands() {
       // (W.hillsShore, W.hillsRoll: off from the first, while the summit, the start and the waymarks are found: hillsOff)
-      if (!this._hillsDone && (this.W.hillsShore || this.W.hillsRoll)) this._hillsOff = true;
+      if (!this._hillsDone && (this.W.hillsShore || this.W.hillsRoll || this.W.hillsRollLow)) this._hillsOff = true;
       // (W.summitTor: the Summit's own cliff is left out until the summit is found (findStart draws the bands again with it),
       // so the summit's height, and every cliff below, are as they were without it)
       const TL = this.constructor.TIERS || Terrain.TIERS, TT = this.W.summitTor && !this._summitTier ? TL.slice(0, Terrain.TIERS.length) : TL;
@@ -206,7 +209,7 @@
     }
     // (the hills options taken off while the way is laid out, and put back: what was worked out meanwhile let go)
     hillsOff(off) {
-      if (!this.W.hillsShore && !this.W.hillsRoll) return;
+      if (!this.W.hillsShore && !this.W.hillsRoll && !this.W.hillsRollLow) return;
       this._hillsOff = off; this._hillsDone = !off; this._bl = null; this._blkC = null; this._bn = null;
       // (W.hillsShoreCliff: the cliff at the top of the shore no taller than that, its bench taking the rest of the band,
       // so a slip from its top does not kill; set once the summit and the waymarks are found, so nothing above moves)
@@ -1412,7 +1415,9 @@
       if (w <= 0) return o;
       let v = 0, gx = 0, gz = 0;
       const add = (a, L, ox, oz) => { const d = N.n2d(x / L + ox, z / L + oz); v += a * d[0]; gx += (a * d[1]) / L; gz += (a * d[2]) / L; };
-      add(4.2, 72, 3.7, -1.9); add(1.5, 30, -6.2, 5.3);
+      // (W.hillsRollLow [share, up to]: the broad swells that much lower below that share of the summit's height, the shore)
+      const HL = this._hillsOff ? null : this.W.hillsRollLow, kl = HL ? lerp(HL[0], 1, smoothstep(HL[1] - 0.03, HL[1] + 0.02, h / this.top)) : 1;
+      add(4.2 * kl, 72, 3.7, -1.9); add(1.5 * kl, 30, -6.2, 5.3);
       const p = N.n2d(x / 240 + 4.4, z / 240 - 8.8), pv = p[0], px = p[1] / 240, pz = p[2] / 240, P0 = 0.05, PW = 0.35;
       const S = smoothstep(P0, P0 + PW, pv);
       if (S > 0) {
@@ -1453,7 +1458,7 @@
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
     cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
-    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0,
+    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0, hillsInk: false, hillsRollLow: null,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

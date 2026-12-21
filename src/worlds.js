@@ -113,11 +113,13 @@
     // the rock's small bumps on open ground at a third)
     hillsShore: [0.1, 1.8],
     hillsShoreCliff: 10.6, // (the shore's cliff: a slip from its top falls under 9.5 m; 1013 is where every new player starts)
+    hillsRollLow: [0.4, 0.13], // (and the broad swells at two fifths on the shore: they made the way up to the first cliff a stair of 0.5 m banks)
     hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
     hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
     hillsBump: [0.3, 0.55],
+    hillsInk: true, // (no ink line along a bank of earth one layer high on walkable ground: a gentle slope, not stairs)
   };
-  const FELLS_GEN = 'fells-33';
+  const FELLS_GEN = 'fells-33h';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
