@@ -78,8 +78,16 @@
     // tor ringed by a moat, and the one way onto it is a crossing of two fins (run one, leap to the other, run it) that
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
+    // (the owner, 21 Dec 01:40: "the hills before the cliffs are bumpy in a way that feels both annoying to play and
+    // unrealistic (should be more like smooth hills most of the time)". The shore under the first cliff drawn out 1.8
+    // times as far, so its rise is a hill and not a staircase; the land's rock in patches with open ground between;
+    // the rock's small bumps on open ground at a third)
+    hillsShore: [0.1, 1.8],
+    hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
+    hillsLand: [0.1, 0.35],
+    hillsBump: 0.3,
   };
-  const FELLS_GEN = 'fells-26';
+  const FELLS_GEN = 'fells-27h';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);

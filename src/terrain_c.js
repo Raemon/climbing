@@ -71,7 +71,7 @@
       const lobe = 1 + 0.24 * N.n2((X / r) * 1.4 + 5.5, (Z / r) * 1.4 - 2.5) + 0.1 * N.n2((X / r) * 3.1 - 9.2, (Z / r) * 3.1 + 4.4);
       // (a world's sheet may give the island another plan (how far out a point is, 0 at the top to 1 at the shore) and
       // another profile (how high it stands for how far in it is): W.plan, W.profile; the Fells have the cone's)
-      const W = this.W, HS = W.hillsShore, t0 = W.plan ? W.plan(this, X, Z, lobe) : r / (W.rad * lobe);
+      const W = this.W, HS = this._hillsOff ? null : W.hillsShore, t0 = W.plan ? W.plan(this, X, Z, lobe) : r / (W.rad * lobe);
       // (W.hillsShore [b, k]: the island's ground below b of the way in (1 - t) drawn out k times as far, and the sea's edge
       // with it: a longer, gentler shore under the first cliff, everything above it where it was)
       const t = HS && t0 > 1 - HS[0] ? 1 - HS[0] + (t0 - 1 + HS[0]) / HS[1] : t0;
@@ -172,6 +172,9 @@
       if (this.W.summitTor && !this._summitTier) { this._summitTier = true; this.bands(); this._bl = null; this._blkC = null; }
       const S = this.summit, first = this.zoneBand[0] + 1, g = new Float64Array(this._g.length);
       const at = (x, z) => this.heightG(x, z, g);
+      // (W.hillsShore, W.hillsRoll: the start and the waymarks are looked for on the ground as it was without them, so the
+      // way up is the way it was; findMarks then walks the start out along its bearing to the new coast)
+      this.hillsOff(true);
       for (let tries = 0; tries < 40; tries++) {
         const a0 = r.range(0, Math.PI * 2), a = this.W.bearing ? this.W.bearing(this, a0, tries) : a0, dx = Math.cos(a), dz = Math.sin(a);
         // (W.startFrom: how far out from the summit the shore is looked for from, where nearer water lies between)
@@ -199,6 +202,12 @@
       super.findStart(r);
       this.layFields();
     }
+    // (the hills options taken off while the way is laid out, and put back: what was worked out meanwhile let go)
+    hillsOff(off) {
+      if (!this.W.hillsShore && !this.W.hillsRoll) return;
+      this._hillsOff = off; this._bl = null; this._blkC = null; this._bn = null;
+      if (this.fellLand) this.fellLand.forget();
+    }
     // (the fields, and the land of the other stretches where this world has its own rock)
     // (a world with a cleft has no courses: one laid in the cleft would stop it up)
     layFields() { this.fields = true; if (this.W.cleft) this.courses = false; if (this.ownRock) this.fellLand = new PA.FellLand(this); }
@@ -216,6 +225,7 @@
         if (this.marks.length > best.length) best = this.marks;
       }
       this.marks = best;
+      this.hillsOff(false);
       // The crossings, the narrows and the land are laid round the marks, so only once they are final: and before the
       // first call to route(), which keeps the way it first finds.
       this.fieldsReady = !!this.fields;
@@ -228,6 +238,18 @@
       // (marks handed back have their heights already: working them out asks for the crossings round each, which come
       // when they are first wanted)
       if (!this._knownMarks) for (const m of this.marks) m.y = this.height(m.x, m.z);
+      // (W.hillsShore: the start, found on the coast as it was, walked out along its bearing to the coast as it is)
+      const st = this.start, S = this.summit;
+      if (this.W.hillsShore && st && st.a !== undefined) {
+        const dx = Math.cos(st.a), dz = Math.sin(st.a), P = this.pads.find((p) => p.x === st.x && p.z === st.z);
+        let d = Math.hypot(st.x - S.x, st.z - S.z);
+        while (d < 700 && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
+        while (d > 40 && this.height(S.x + dx * d, S.z + dz * d) < 1.8) d -= 0.5;
+        const x = S.x + dx * (d - 1.5), z = S.z + dz * (d - 1.5), y = this.heightG(x, z, g)[0];
+        Object.assign(st, { x, z, y });
+        if (P) Object.assign(P, { x, z, y: Math.max(2.2, y) });
+        this._route = null; this._viaDone = false;
+      }
     }
     // (what was worked out from ground asked for at points of its own while the island was laid out is let go)
     forgetLaidOut() { this._bn = null; if (this.fellLand) this.fellLand.forget(); }
@@ -1237,7 +1259,7 @@
         v = 0; gx = 0; gz = 0;
         // (W.hillsRoll [height, width, up to]: below that share of the summit's height, eased off over the next twentieth,
         // the steep patches that much lower and that much broader)
-        const HR = this.W.hillsRoll, e = HR ? 1 - smoothstep(HR[2], HR[2] + 0.05, h / this.top) : 0;
+        const HR = this._hillsOff ? null : this.W.hillsRoll, e = HR ? 1 - smoothstep(HR[2], HR[2] + 0.05, h / this.top) : 0;
         if (e < 1) { add(10.5 * (1 - e), 42, -2.6, 7.4); add(2.2 * (1 - e), 18, 9.1, -4.8); }
         if (e > 0) { add(10.5 * HR[0] * e, 42 * HR[1], -2.6, 7.4); add(2.2 * HR[0] * e, 18 * HR[1], 9.1, -4.8); }
         const q = (pv - P0) / PW, dS = q < 1 ? (6 * q * (1 - q)) / PW : 0;
