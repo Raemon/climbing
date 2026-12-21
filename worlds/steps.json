@@ -15,18 +15,18 @@
  },
  "way": {
   "cautious": {
-   "seconds": 230,
+   "seconds": 232,
    "deadly": 0
   },
-  "baitOnLine": 90,
-  "baitNear": 114,
+  "baitOnLine": 91,
+  "baitNear": 113,
   "reached": true,
-  "seconds": 230,
+  "seconds": 232,
   "metres": 864,
   "by": {
    "walk": 104,
    "step": 2,
-   "climb": 93,
+   "climb": 94,
    "vault": 1,
    "wallrun": 1,
    "jump": 28
@@ -36,11 +36,11 @@
    "jump",
    "climb"
   ],
-  "bait": 90,
+  "bait": 91,
   "deadly": 0,
-  "longest": "24 s of climb",
+  "longest": "25 s of climb",
   "stops": null,
-  "ms": 94345,
+  "ms": 99027,
   "first": {
    "climb": 28,
    "spring": 52,
@@ -62,24 +62,24 @@
    },
    {
     "lead": "climb",
-    "share": 43,
+    "share": 42,
     "second": "jump",
-    "walking": 38
+    "walking": 39
    },
    {
     "lead": "climb",
     "share": 51,
     "second": null,
-    "walking": 40
+    "walking": 39
    },
    {
     "lead": "climb",
-    "share": 52,
+    "share": 54,
     "second": null,
-    "walking": 42
+    "walking": 40
    }
   ],
-  "zones": "f_skerries climb! | f_clints jump! climb! | f_rift climb! jump~80s [2x1] | f_causeway climb! [3x1] | f_summit -",
+  "zones": "f_skerries climb! | f_clints jump! climb! | f_rift climb! jump~89s [2x1] | f_causeway jump! climb! [3x1] | f_summit -",
   "zoneRule": {
    "firstForcing": 3,
    "firstOf": 3,

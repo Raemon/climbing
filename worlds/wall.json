@@ -16,22 +16,22 @@
  },
  "way": {
   "cautious": {
-   "seconds": 201,
-   "deadly": 1
+   "seconds": 230,
+   "deadly": 2
   },
   "baitOnLine": 1,
-  "baitNear": 10,
+  "baitNear": 11,
   "reached": true,
-  "seconds": 195,
-  "metres": 377,
+  "seconds": 213,
+  "metres": 420,
   "by": {
-   "walk": 35,
-   "step": 9,
+   "walk": 41,
+   "step": 8,
    "jump": 5,
-   "climb": 134,
+   "climb": 147,
    "kick": 6,
-   "vault": 4,
-   "catch": 2
+   "catch": 2,
+   "vault": 3
   },
   "forced": [
    "walk",
@@ -39,47 +39,47 @@
   ],
   "bait": 1,
   "deadly": 5,
-  "longest": "29 s of climb",
+  "longest": "33 s of climb",
   "stops": null,
-  "ms": 48157,
+  "ms": 47248,
   "first": {
    "jump": 2,
    "climb": 6,
-   "spring": 57
+   "spring": 59
   },
   "acts": [
    {
     "lead": "climb",
-    "share": 65,
+    "share": 68,
     "second": null,
-    "walking": 33
+    "walking": 30
    },
    {
     "lead": "climb",
-    "share": 67,
+    "share": 62,
     "second": "spring",
-    "walking": 13
-   },
-   {
-    "lead": "climb",
-    "share": 75,
-    "second": null,
     "walking": 19
    },
    {
     "lead": "climb",
-    "share": 74,
+    "share": 69,
     "second": null,
     "walking": 26
    },
    {
     "lead": "climb",
-    "share": 63,
+    "share": 78,
+    "second": null,
+    "walking": 22
+   },
+   {
+    "lead": "climb",
+    "share": 68,
     "second": "spring",
-    "walking": 21
+    "walking": 18
    }
   ],
-  "zones": "f_skerries climb! | f_tors climb~27s | f_clints climb! spring~12s [2x3] | f_slabs climb! | f_blocks climb! [2x1 3x1] | f_summit -",
+  "zones": "f_skerries climb! | f_tors climb~27s | f_clints climb! spring~13s [2x3] | f_slabs climb! | f_blocks climb! [3x1] | f_summit -",
   "zoneRule": {
    "firstForcing": 2,
    "firstOf": 3,
@@ -97,9 +97,9 @@
     "climb",
     "spring"
    ],
-   "pairs": 4,
+   "pairs": 3,
    "triples": 1
   },
-  "naive": "A 10% (best 10%) stuck at climb, f_skerries | B 10% (best 10%) stuck at climb, f_skerries | 19 spells: A passes 8, only B 1, neither 10 (jump 1/5, climb 7/8, kick 2/2)"
+  "naive": "A 8% (best 8%) stuck at climb, f_skerries | B 8% (best 10%) stuck at climb, f_skerries | 20 spells: A passes 9, only B 1, neither 10 (jump 1/6, climb 7/8, kick 2/2)"
  }
 }

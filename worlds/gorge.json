@@ -16,21 +16,21 @@
  },
  "way": {
   "cautious": {
-   "seconds": 228,
+   "seconds": 241,
    "deadly": 0
   },
-  "baitOnLine": 19,
-  "baitNear": 38,
+  "baitOnLine": 20,
+  "baitNear": 74,
   "reached": true,
-  "seconds": 227,
-  "metres": 771,
+  "seconds": 235,
+  "metres": 777,
   "by": {
-   "walk": 96,
+   "walk": 99,
    "crawl": 1,
-   "climb": 99,
-   "jump": 13,
-   "step": 8,
+   "climb": 105,
+   "jump": 12,
    "catch": 4,
+   "step": 6,
    "vault": 5,
    "wallrun": 1
   },
@@ -38,51 +38,51 @@
    "walk",
    "climb"
   ],
-  "bait": 19,
+  "bait": 20,
   "deadly": 2,
-  "longest": "27 s of climb",
+  "longest": "29 s of climb",
   "stops": null,
-  "ms": 69181,
+  "ms": 69522,
   "first": {
    "crawl": 15,
    "climb": 18,
    "jump": 43,
-   "spring": 113,
-   "wallrun": 218
+   "spring": 120,
+   "wallrun": 225
   },
   "acts": [
    {
     "lead": "climb",
-    "share": 51,
+    "share": 50,
     "second": null,
-    "walking": 44
+    "walking": 43
+   },
+   {
+    "lead": "climb",
+    "share": 38,
+    "second": null,
+    "walking": 54
    },
    {
     "lead": "climb",
     "share": 50,
-    "second": "jump",
-    "walking": 34
-   },
-   {
-    "lead": "climb",
-    "share": 35,
     "second": null,
-    "walking": 61
+    "walking": 41
    },
    {
     "lead": "climb",
-    "share": 48,
+    "share": 50,
     "second": "spring",
-    "walking": 37
+    "walking": 36
    },
    {
     "lead": "climb",
-    "share": 34,
+    "share": 36,
     "second": null,
-    "walking": 53
+    "walking": 51
    }
   ],
-  "zones": "f_skerries climb! | f_causeway climb! [2x1] | f_rift climb! | f_clints climb! [3x1] | f_blocks - [2x1] | f_summit -",
+  "zones": "f_skerries climb! | f_causeway climb! [3x1] | f_rift climb! [2x1] | f_clints climb! [3x1] | f_blocks - [2x1] | f_summit -",
   "zoneRule": {
    "firstForcing": 3,
    "firstOf": 3,
@@ -100,8 +100,8 @@
     "climb"
    ],
    "pairs": 2,
-   "triples": 1
+   "triples": 2
   },
-  "naive": "A 12% (best 12%) stuck at crawl, f_skerries | B 12% (best 12%) stuck at crawl, f_skerries | 24 spells: A passes 14, only B 3, neither 7 (crawl 1/1, climb 3/4, jump 2/11, wallrun 1/1)"
+  "naive": "A 12% (best 12%) stuck at crawl, f_skerries | B 12% (best 12%) stuck at crawl, f_skerries | 22 spells: A passes 15, only B 1, neither 6 (crawl 1/1, climb 3/4, jump 1/9, wallrun 1/1)"
  }
 }

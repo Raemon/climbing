@@ -16,94 +16,92 @@
  },
  "way": {
   "cautious": {
-   "seconds": 283,
+   "seconds": 286,
    "deadly": 0
   },
-  "baitOnLine": 51,
-  "baitNear": 91,
+  "baitOnLine": 48,
+  "baitNear": 92,
   "reached": true,
-  "seconds": 279,
-  "metres": 955,
+  "seconds": 283,
+  "metres": 957,
   "by": {
    "walk": 102,
-   "climb": 118,
-   "jump": 40,
-   "step": 3,
-   "wallrun": 7,
+   "climb": 121,
+   "jump": 41,
    "vault": 1,
+   "wallrun": 7,
+   "step": 2,
    "drop": 3,
    "catch": 2,
    "kick": 3
   },
   "forced": [
    "walk",
-   "jump",
    "climb"
   ],
-  "bait": 51,
+  "bait": 48,
   "deadly": 1,
   "longest": "24 s of climb",
   "stops": null,
-  "ms": 76525,
+  "ms": 74712,
   "first": {
    "climb": 8,
    "jump": 29,
-   "wallrun": 57,
-   "spring": 73
+   "spring": 56,
+   "wallrun": 58
   },
   "acts": [
    {
     "lead": "climb",
     "share": 68,
     "second": null,
-    "walking": 26
+    "walking": 25
    },
    {
     "lead": "climb",
-    "share": 34,
+    "share": 35,
     "second": "wallrun",
-    "walking": 47
+    "walking": 46
    },
    {
     "lead": "jump",
-    "share": 38,
+    "share": 39,
     "second": null,
-    "walking": 62
+    "walking": 61
    },
    {
     "lead": "climb",
     "share": 47,
     "second": "jump",
-    "walking": 34
+    "walking": 35
    },
    {
     "lead": "climb",
-    "share": 61,
+    "share": 64,
     "second": null,
-    "walking": 24
+    "walking": 22
    }
   ],
-  "zones": "f_skerries climb~11s | f_causeway climb! jump~10s [2x1] | f_rift jump! climb! wallrun~12s spring~10s [2x3] | f_slabs (not gone through) [2x2 3x1] | f_blocks climb! [3x1] | f_summit climb!",
+  "zones": "f_skerries - | f_causeway climb! [3x1] | f_rift climb! jump~121s wallrun~12s spring~10s [2x2 3x1] | f_slabs (not gone through) [2x2 3x1] | f_blocks climb! [3x1] | f_summit climb!",
   "zoneRule": {
    "firstForcing": 2,
    "firstOf": 3,
    "firstMoves": [
     "-",
     "climb",
-    "jump/climb"
+    "climb"
    ],
    "allDifferent": false,
-   "oneEach": 1,
+   "oneEach": 2,
    "aboveCombo": 0,
    "aboveTriple": 0,
    "aboveOf": 3,
    "forcedWorld": [
-    "jump",
     "climb"
    ],
-   "pairs": 6,
-   "triples": 2
+   "pairs": 4,
+   "triples": 4
   },
-  "naive": "A 5% (best 5%) stuck at climb, f_skerries | B 4% (best 11%) stuck at walk, f_skerries | 57 spells: A passes 39, only B 7, neither 11 (climb 5/8, jump 1/41, wallrun 3/4, drop 1/1, kick 1/1)"
+  "naive": "A 5% (best 5%) stuck at climb, f_skerries | B 4% (best 11%) stuck at walk, f_skerries | 59 spells: A passes 40, only B 7, neither 12 (climb 5/8, jump 1/42, wallrun 4/4, drop 1/1, kick 1/1)"
  }
 }

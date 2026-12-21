@@ -15,23 +15,23 @@
  },
  "way": {
   "cautious": {
-   "seconds": 279,
+   "seconds": 280,
    "deadly": 0
   },
-  "baitOnLine": 34,
-  "baitNear": 42,
+  "baitOnLine": 32,
+  "baitNear": 45,
   "reached": true,
   "seconds": 279,
-  "metres": 1115,
+  "metres": 1104,
   "by": {
-   "walk": 116,
+   "walk": 115,
    "kick": 30,
    "wallrun": 24,
    "vault": 10,
-   "jump": 20,
-   "step": 6,
+   "jump": 19,
+   "step": 5,
    "catch": 6,
-   "climb": 66
+   "climb": 69
   },
   "forced": [
    "walk",
@@ -39,11 +39,11 @@
    "climb",
    "wallrun"
   ],
-  "bait": 34,
+  "bait": 32,
   "deadly": 1,
-  "longest": "28 s of climb",
+  "longest": "29 s of climb",
   "stops": null,
-  "ms": 131011,
+  "ms": 130129,
   "first": {
    "spring": 5,
    "wallrun": 11,
@@ -65,24 +65,24 @@
    },
    {
     "lead": "climb",
-    "share": 47,
+    "share": 48,
     "second": "wallrun",
-    "walking": 25
+    "walking": 24
    },
    {
     "lead": "spring",
     "share": 21,
-    "second": "wallrun",
-    "walking": 50
+    "second": "jump",
+    "walking": 51
    },
    {
     "lead": "climb",
-    "share": 39,
+    "share": 42,
     "second": null,
-    "walking": 36
+    "walking": 34
    }
   ],
-  "zones": "f_skerries wallrun! spring~15s [2x3 3x2] | f_causeway - | f_clints climb! wallrun! spring! 2! [2x9 3x6] | f_blocks (not gone through) | f_summit -",
+  "zones": "f_skerries wallrun! spring~16s jump~11s [2x3 3x2] | f_causeway - | f_clints climb! wallrun! spring! 2! [2x10 3x5] | f_blocks (not gone through) | f_summit -",
   "zoneRule": {
    "firstForcing": 2,
    "firstOf": 3,
@@ -101,9 +101,9 @@
     "wallrun",
     "spring"
    ],
-   "pairs": 12,
-   "triples": 8
+   "pairs": 13,
+   "triples": 7
   },
-  "naive": "A 3% (best 3%) stuck at kick, f_skerries | B 5% (best 5%) stuck at wallrun, f_skerries | 72 spells: A passes 38, only B 2, neither 32 (kick 8/10, wallrun 14/15, jump 3/20, climb 7/10)"
+  "naive": "A 3% (best 3%) stuck at kick, f_skerries | B 5% (best 5%) stuck at wallrun, f_skerries | 71 spells: A passes 38, only B 2, neither 31 (kick 8/10, wallrun 14/15, jump 2/19, climb 7/10)"
  }
 }

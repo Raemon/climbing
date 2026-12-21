@@ -16,7 +16,7 @@
  },
  "way": {
   "cautious": {
-   "seconds": 275,
+   "seconds": 276,
    "deadly": 0
   },
   "baitOnLine": 18,
@@ -31,18 +31,19 @@
    "catch": 11,
    "jump": 32,
    "wallrun": 13,
-   "climb": 36,
+   "climb": 37,
    "vault": 1
   },
   "forced": [
    "walk",
+   "jump",
    "climb"
   ],
   "bait": 18,
   "deadly": 2,
-  "longest": "16 s of climb",
+  "longest": "17 s of climb",
   "stops": null,
-  "ms": 106235,
+  "ms": 107764,
   "first": {
    "spring": 1,
    "jump": 20,
@@ -64,7 +65,7 @@
    },
    {
     "lead": "spring",
-    "share": 51,
+    "share": 52,
     "second": "climb",
     "walking": 28
    },
@@ -96,6 +97,7 @@
    "aboveTriple": 0,
    "aboveOf": 3,
    "forcedWorld": [
+    "jump",
     "climb"
    ],
    "pairs": 6,

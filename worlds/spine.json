@@ -18,20 +18,20 @@
  },
  "way": {
   "cautious": {
-   "seconds": 264,
+   "seconds": 275,
    "deadly": 0
   },
   "baitOnLine": 7,
-  "baitNear": 9,
+  "baitNear": 8,
   "reached": true,
-  "seconds": 264,
-  "metres": 735,
+  "seconds": 275,
+  "metres": 750,
   "by": {
-   "walk": 82,
+   "walk": 85,
    "step": 8,
-   "climb": 128,
-   "jump": 20,
-   "kick": 15,
+   "climb": 135,
+   "jump": 18,
+   "kick": 18,
    "vault": 5,
    "catch": 6
   },
@@ -41,9 +41,9 @@
   ],
   "bait": 7,
   "deadly": 0,
-  "longest": "22 s of climb",
+  "longest": "29 s of climb",
   "stops": null,
-  "ms": 75748,
+  "ms": 72784,
   "first": {
    "climb": 3,
    "jump": 34,
@@ -52,33 +52,33 @@
   "acts": [
    {
     "lead": "climb",
-    "share": 47,
+    "share": 45,
     "second": "jump",
-    "walking": 37
+    "walking": 38
    },
    {
     "lead": "climb",
-    "share": 52,
+    "share": 54,
     "second": "spring",
-    "walking": 33
+    "walking": 30
    },
    {
     "lead": "climb",
-    "share": 37,
+    "share": 31,
     "second": "spring",
-    "walking": 31
-   },
-   {
-    "lead": "climb",
-    "share": 50,
-    "second": null,
     "walking": 40
    },
    {
     "lead": "climb",
-    "share": 56,
+    "share": 60,
+    "second": "spring",
+    "walking": 29
+   },
+   {
+    "lead": "climb",
+    "share": 55,
     "second": null,
-    "walking": 30
+    "walking": 31
    }
   ],
   "zones": "f_skerries climb! | f_tors - [2x3] | f_causeway climb! | f_clints - [2x2 3x2] | f_rift climb! | f_slabs - [2x2] | f_blocks climb! [2x1] | f_summit -",
@@ -101,6 +101,6 @@
    "pairs": 8,
    "triples": 2
   },
-  "naive": "A 2% (best 2%) stuck at climb, f_skerries | B 8% (best 25%) stuck at climb, f_skerries | 35 spells: A passes 15, only B 12, neither 8 (climb 6/13, kick 1/5, vault 1/3)"
+  "naive": "A 2% (best 2%) stuck at climb, f_skerries | B 7% (best 24%) stuck at climb, f_skerries | 35 spells: A passes 15, only B 13, neither 7 (climb 4/13, kick 2/6, vault 1/3)"
  }
 }

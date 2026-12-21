@@ -17,42 +17,42 @@
  },
  "way": {
   "cautious": {
-   "seconds": 240,
+   "seconds": 244,
    "deadly": 0
   },
-  "baitOnLine": 10,
-  "baitNear": 27,
+  "baitOnLine": 11,
+  "baitNear": 29,
   "reached": true,
-  "seconds": 240,
-  "metres": 929,
+  "seconds": 244,
+  "metres": 932,
   "by": {
-   "walk": 110,
-   "jump": 35,
-   "step": 12,
-   "climb": 58,
+   "walk": 111,
+   "jump": 37,
+   "step": 11,
+   "climb": 62,
    "catch": 18,
-   "vault": 8
+   "vault": 6
   },
   "forced": [
    "walk",
    "climb"
   ],
-  "bait": 10,
+  "bait": 11,
   "deadly": 0,
   "longest": "26 s of climb",
   "stops": null,
-  "ms": 84253,
+  "ms": 81876,
   "first": {
    "jump": 1,
    "climb": 13,
-   "spring": 41
+   "spring": 54
   },
   "acts": [
    {
     "lead": "climb",
-    "share": 54,
-    "second": null,
-    "walking": 35
+    "share": 53,
+    "second": "jump",
+    "walking": 36
    },
    {
     "lead": "jump",
@@ -68,18 +68,18 @@
    },
    {
     "lead": "climb",
-    "share": 35,
+    "share": 36,
     "second": null,
-    "walking": 57
+    "walking": 54
    },
    {
     "lead": "spring",
-    "share": 20,
+    "share": 18,
     "second": "jump",
-    "walking": 61
+    "walking": 60
    }
   ],
-  "zones": "f_skerries climb! [2x1] | f_tors - [2x1 3x1] | f_causeway climb! [2x4 3x2] | f_clints (not gone through) [2x2] | f_slabs - [2x1] | f_blocks - [2x3] | f_summit - [2x1]",
+  "zones": "f_skerries climb! [2x1] | f_tors (not gone through) [2x2 3x1] | f_causeway climb! [2x4 3x2] | f_clints (not gone through) [2x2] | f_slabs - | f_blocks - [2x3] | f_summit - [2x1]",
   "zoneRule": {
    "firstForcing": 2,
    "firstOf": 3,
@@ -99,6 +99,6 @@
    "pairs": 13,
    "triples": 3
   },
-  "naive": "A 8% (best 8%) stuck at climb, f_skerries | B 8% (best 8%) stuck at climb, f_skerries | 47 spells: A passes 40, only B 2, neither 5 (jump 2/24, climb 3/4)"
+  "naive": "A 8% (best 8%) stuck at climb, f_skerries | B 9% (best 36%) stuck at climb, f_skerries | 46 spells: A passes 39, only B 3, neither 4 (jump 2/24, climb 2/4)"
  }
 }
