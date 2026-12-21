@@ -1665,7 +1665,7 @@
   // less; all of it within easyR[0] metres of the start, fading to none by easyR[1]. None on the mountain.
   Terrain.prototype.easyR = null;
   Terrain.prototype.easy = function (x, z) {
-    const E = this.easyR, S = this.start;
+    const E = this.easyR, S = this._start0 || this.start; // (_start0: where the start was found, TerrainC hillsShore)
     if (!E || !S) return 0;
     const d = Math.hypot(x - S.x, z - S.z);
     return d <= E[0] ? 1 : d >= E[1] ? 0 : (E[1] - d) / (E[1] - E[0]);

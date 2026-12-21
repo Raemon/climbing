@@ -246,6 +246,8 @@
         while (d < 700 && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
         while (d > 40 && this.height(S.x + dx * d, S.z + dz * d) < 1.8) d -= 0.5;
         const x = S.x + dx * (d - 1.5), z = S.z + dz * (d - 1.5), y = this.heightG(x, z, g)[0];
+        // (what is laid out from where the start was, the Vents and the easy cliffs round it, stays where it was)
+        this._start0 = { x: st.x, z: st.z, y: st.y, a: st.a };
         Object.assign(st, { x, z, y });
         if (P) Object.assign(P, { x, z, y: Math.max(2.2, y) });
         this._route = null; this._viaDone = false;
@@ -559,8 +561,8 @@
     // (W.ventsGrid: the fissures laid by plain distance along the way of the grid nearest the climb, not by the bench:
     // on a level bench the distance up the bench is no measure at all, and the fissures came out broken. Each runs
     // straight across the climb, wandering a little, whole from side to side of the field, through the risers too.)
-    ventAxis() { if (!this._va) { const dx = this.summit.x - this.start.x, dz = this.summit.z - this.start.z; this._va = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; } return this._va; }
-    ventU(x, z) { const A = this.ventAxis(); return (x - this.start.x) * A[0] + (z - this.start.z) * A[1] + 4 * this.M.n2(x / 70 + 3.3, z / 70 - 1.1); }
+    ventAxis() { if (!this._va) { const st = this._start0 || this.start, dx = this.summit.x - st.x, dz = this.summit.z - st.z; this._va = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; } return this._va; }
+    ventU(x, z) { const A = this.ventAxis(), st = this._start0 || this.start; return (x - st.x) * A[0] + (z - st.z) * A[1] + 4 * this.M.n2(x / 70 + 3.3, z / 70 - 1.1); }
     gridVents(x, z, out) {
       const A = this.ventAxis(), per = this.W.dykePer, w = this.ventWidth(x, z), u = this.ventU(x, z), a = u - Math.floor(u / per) * per;
       const g2 = this._fg || (this._fg = new Float64Array(this._g.length));
