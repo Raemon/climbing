@@ -1227,7 +1227,9 @@
           if (uFacet > 0.0) { vec3 fN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); fN *= sign(dot(fN, normal) + 1e-6);
             normal = normalize(mix(normal, fN, uFacet)); nonPerturbedNormal = normal; }`)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = paBump(-vViewPosition, normal, paH);\nif (uDetail > 0.5) normal = normalize(normal + mat3(viewMatrix) * paNW);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += paEmit;')
+        // (a soft face of earth, terrain.js hillsInk, says so in the scene's alpha: the ink leaves it be)
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (abs(vMisc.x - 0.5) < 0.01 && vMisc.y < 0.5) gl_FragColor.a = 0.98;');
     };
     m.customProgramCacheKey = () => 'pa-stone';
     detailFixed(m, U);
