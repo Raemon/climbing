@@ -467,8 +467,9 @@
       if (!kind) return out;
       out[LAID] = 2;
       if (kind === 'pillars') {
-        const d = this.benchAt(x, z, out), dA = d[1];
-        if (d[0] < PNEAR || dA < PNEAR_FOOT) return out;
+        // (d0, dA copied: benchAt's array is scratch, and a column made for the first time below asks it again)
+        const d = this.benchAt(x, z, out), d0 = d[0], dA = d[1];
+        if (d0 < PNEAR || dA < PNEAR_FOOT) return out;
         const P = this.mesaOver(x, z) || this.fellLand.columnOver(x, z);
         if (P && P.strip) return out;
         if (P) { out[0] = P.top; out[1] = out[2] = 0; out[BARE] = P.bare; }
@@ -485,7 +486,7 @@
             // (and deep before the cliff at the top of the bench too, from 3 m short of the strip at its foot, so that a short
             // bench, all within the shallow zone, is not walked over by its clefts)
             const a1 = PFOOT + 2.5 + 3;
-            D = lerp(K.deep[0], K.deep[1], Math.max(smoothstep(a0, a0 + K.ramp, d[0]), smoothstep(a1 + K.ramp, a1, dA)));
+            D = lerp(K.deep[0], K.deep[1], Math.max(smoothstep(a0, a0 + K.ramp, d0), smoothstep(a1 + K.ramp, a1, dA)));
           } else D = (this.W.colDeep || PDEEP) + PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
           out[0] = (out[BLK] || K ? this.bed(x, z)[0] : out[0]) - D;
         }
