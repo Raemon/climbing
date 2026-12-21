@@ -172,3 +172,17 @@ Pictures: `hills/after-shore-1013-*.png` (the real game at the start, and 25 m o
   their sheer, shaded faces and their level, evenly spaced edges. What the reader says would do most: banks that vary
   in height and spacing and fade into the slope instead of ending sheer: the visual mesh of a one-layer bank drawn as
   a slope (the body's boxes left as they are), which is the next thing to try.
+
+## Banks drawn as slopes (hillsSlope)
+
+- A soft bank (one layer of earth) is drawn as a slope from the upper top's edge down across the cell below (0.5 m
+  run), its ends lit as ground; the cell's own top left under it. The boxes are as they were: the body, the board and
+  every move are unchanged. The tile keeps the slopes it drew (`ramps`), the region hands them to the world
+  (`World.addRamps`, `rampAt`), and `Body.ground` puts the feet on them.
+- Feet against the drawn ground (`test/p_banks.js`, 1013's shore, walking, the lowest point of each step): median 0,
+  90th percentile 4.7 cm, worst 9.7 cm, 86% within 3 cm (against the boxes before: 90th percentile 6.3 cm). Running is
+  looser (worst 0.33 m), mostly feet in the air.
+- A fresh reader, blind (`hills/slope-shore-1013-*.png` against `ink-shore-1013-*.png`): the 25 m view up toward the
+  first cliff 5/5 "mostly natural, a smooth rolling slope" (it was 1-2/5 "rows of terraces"); to the side 5/5
+  "natural hillside" (it was 2/5 "stair-stepped shelves"). Left: small dark wedges at some corners of the banks, and
+  the slabs and grey blocks of the land.

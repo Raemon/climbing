@@ -1416,6 +1416,30 @@
       // one layer of k, a top at k)
       const INK = !!(this.W && this.W.hillsInk), lvl1 = (ci, k, cj) => (solid(ci, k + 1, cj) || solid(ci, k, cj) || solid(ci, k - 1, cj)) && !solid(ci, k + 2, cj);
       const QV = new Float64Array(12), QS = new Float64Array(4), ORD = [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]];
+      // A soft bank drawn as a slope (W.hillsSlope): from the top's edge at yb down to the far side of the cell below at
+      // ya, along a0..a1, with a cheek at each end; the cell's own top left under it. Its normal is drawn as up (the
+      // normals are whole numbers); it faces up. (Seen only: the body stands on the boxes, and body.js puts the feet on it)
+      const SLOPE = INK && !!this.W.hillsSlope;
+      const rampP = (ax, a, d, y) => (ax === 0 ? [d, y, a] : [a, y, d]);
+      // (wound to face nx, ny, nz; drawn with the normal up when up is set)
+      const triN = (p0, p1, p2, nx, ny, nz, sh, up) => {
+        if (nv + 3 > cap) grow();
+        const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, o = cx * nx + cy * ny + cz * nz >= 0 ? [p0, p1, p2] : [p0, p2, p1];
+        for (const q of o) { const i3 = nv * 3; pos[i3] = q[0]; pos[i3 + 1] = q[1]; pos[i3 + 2] = q[2]; nrm[i3] = up ? 0 : nx; nrm[i3 + 1] = up ? 1 : ny; nrm[i3 + 2] = up ? 0 : nz; mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = sh; }
+      };
+      const RAMPS = [];
+      const ramp = (ax, sg, plane, a0, a1, ya, yb, tint) => {
+        // (and kept, so the feet are put on it: world.js rampAt)
+        RAMPS.push(ax, sg, plane, a0, a1, ya);
+        const far = plane + sg * XZ, A = rampP(ax, a0, plane, yb), B = rampP(ax, a1, plane, yb), C = rampP(ax, a1, far, ya), D = rampP(ax, a0, far, ya);
+        triN(A, B, C, 0, 1, 0, tint); triN(A, C, D, 0, 1, 0, tint);
+        // (the cheeks, under the slope at each end; where the next bank along has its own slope they are hidden)
+        const lat = ax === 0 ? [0, 0, 1] : [1, 0, 0];
+        // (lit as the slope is, so where a bank turns its end reads as the same ground, not a wall)
+        triN(A, rampP(ax, a0, plane, ya), D, -lat[0], 0, -lat[2], tint, true);
+        triN(B, rampP(ax, a1, plane, ya), C, lat[0], 0, lat[2], tint, true);
+      };
       // one open face. ax: 0 = x (a: z, b: y), 1 = y (a: x, b: z), 2 = z (a: x, b: y); sg: which way it faces
       const quad = (ax, sg, plane, a0, a1, b0, b1, ci, k, cj, tint) => {
         if (a1 - a0 < 1e-4 || b1 - b0 < 1e-4) return;
@@ -1588,7 +1612,11 @@
                   continue;
                 }
               }
-              if (!solid(ci + dx, k, cj + dz)) { quad(ax, sg, plane, lo0, hi0, ya, yb, ci, k, cj, tint); continue; }
+              if (!solid(ci + dx, k, cj + dz)) {
+                // (W.hillsSlope: a soft bank is drawn as a slope down across the cell below it, not a sheer face)
+                if (curSoft && SLOPE) { ramp(ax, sg, plane, lo0, hi0, ya, yb, tint); continue; }
+                quad(ax, sg, plane, lo0, hi0, ya, yb, ci, k, cj, tint); continue;
+              }
               ext(ci + dx, k, cj + dz, N2);
               const nlo = dx ? N2[2] : N2[0], nhi = dx ? N2[3] : N2[1];
               if (nlo > lo0) quad(ax, sg, plane, lo0, Math.min(nlo, hi0), ya, yb, ci, k, cj, tint);
@@ -1660,7 +1688,7 @@
       // (and where the land itself asks for a move: the Fells' crossings)
       if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
-        tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
+        tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props, ramps: RAMPS.length ? new Float32Array(RAMPS) : null,
         mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), soft: INK ? sf.slice(0, nv) : null, paint: this.paintAt ? pz.slice(0, nv) : null, nubRanges },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
