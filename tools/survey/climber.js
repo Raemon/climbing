@@ -254,6 +254,7 @@ function climbOne(W, c, opts) {
     if (b.mode === 'loco' && b.onGround && b.pos.y > top - 0.35) return 'stop';
     const y = b.mode === 'hang' ? Math.min(...grips().map((h) => h.hold.y), 1e9) : b.pos.y;
     if (b.pos.y > highest + 0.15) { highest = b.pos.y; highT = t; }
+    if (resting) highT = t; // (resting is not being stuck)
     if (t - highT > 45) { why = why || 'stuck at ' + frac(highest) + ' (' + state + ')'; return 'stop'; }
     if (b.mode === 'hang') { hangT += 1 / 120; drained += Math.max(0, -b.drain) / 120; least = Math.min(least, b.stamina); if (b.pos.y > foot[1] + 0.8) wasUp = true; }
 
@@ -365,9 +366,12 @@ function climbOne(W, c, opts) {
       // both on: look a moment; rest where the game gives it back
       if (t - last < PACE) { w.yaw = yaw0; w.pitch = 0.4; return; }
       if (resting) {
-        if (b.stamina >= REST_TO || b.drain <= 0 || t - resting.t > 60) { rests.push(frac(resting.y) + resting.how); resting = null; }
+        // (fresh, or the rest gives nothing; on a slow hand rest, on once it has had a while and is fairly fresh)
+        const rt = t - resting.t;
+        if (b.stamina >= REST_TO || b.drain <= 0 || (rt > 8 && b.stamina >= 0.8) || rt > 25) { rests.push(frac(resting.y) + resting.how); resting = null; }
         else { w.yaw = yaw0; w.pitch = 0.4; return; }
-      } else if (b.drain > 0.005 && b.stamina < REST_BELOW) {
+      // (rest when it pays: a good rest once below REST_BELOW, a slow one only when low)
+      } else if (b.drain > 0.005 && (b.stamina < 0.45 || (b.stamina < REST_BELOW && b.drain > 0.03))) {
         resting = { y, how: b.feet === 'ground' || b.elbows() ? 's' : 'h', t }; log('rest', frac(y), b.feet, b.stamina.toFixed(2));
         return;
       }
@@ -458,7 +462,10 @@ function climbAll(world, seed, opts) {
     // (a cliff not got up is tried again, twice, knowing which holds would not do: as a person would, from the foot)
     const t0 = Date.now();
     let r = climbOne(W, c, opts), tries = 1;
-    while (!r.up && tries < 3 && !opts.trace) { const r2 = climbOne(W, c, Object.assign({}, opts, { bad: r.bad })); tries++; r2.bad = new Set([...r.bad, ...r2.bad]); r = r2; }
+    let best = r;
+    while (!r.up && tries < 3 && !opts.trace) { const r2 = climbOne(W, c, Object.assign({}, opts, { bad: r.bad })); tries++; r2.bad = new Set([...r.bad, ...r2.bad]); r = r2; if (r.up || r.high > best.high) best = r; }
+    // (what is told is the best of the tries: up, or the highest it got)
+    if (best !== r) { best.bad = r.bad; r = best; }
     delete r.bad; r.tries = tries;
     r.i = i; r.ms = Date.now() - t0;
     res.push(r);
