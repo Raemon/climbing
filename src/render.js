@@ -148,8 +148,8 @@
 
   // How the mountain is drawn. bevel: how far the edges of the voxel rock are blunted; jit: how far its corners are pushed off true; facet: how much each pushed face is lit as
   // the flat it is; inkK: the weight of the line; inkTint: how far the line is a deep shade of what it bounds rather than ink; sat;
-  // detail: every block painted as a dense texture rather than a flat fill; quiet: (with detail) the faces of rock where
-  // hands go painted and raised quietly, so a hold's lip is what stands out on them; wash: how far the tones are lifted; split: how far
+  // detail: every block painted as a dense texture rather than a flat fill (and, outside
+  // Ghostlight, the faces of rock where hands go painted quietly: rock.js paSurfRF); wash: how far the tones are lifted; split: how far
   // shadows lean cool and lights warm; curve: how firm the contrast is;
   // pixelScale: drawn as pixels under the moon (Ghostlight), this many times the Detail setting's own along each axis
   const STYLES = {
