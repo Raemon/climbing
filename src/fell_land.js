@@ -436,8 +436,6 @@
       // (W.causeway colStep: each column a step of its own over or under its cluster's, so a top is broken columns and
       // not a floor)
       if (K && K.colStep) P.top += K.colStep[Math.floor(u(7) * K.colStep.length)];
-      // (K.stump [share, how much lower]: now and then a column broken off short, inside a top)
-      if (K && K.stump && P.inner && u(8) < K.stump[0]) P.top -= K.stump[1];
       P.bare = u(6) < 0.6 ? 1 : 0.15;
       return P;
     }
@@ -469,8 +467,6 @@
       for (const [a, b] of nb) { const q = this.colXZ(a, b), M = this.causewayPoint(q[0], q[1]), c = n.get(M.id); if (c) c.n++; else n.set(M.id, { n: 1, M }); }
       for (const c of n.values()) if (c.M.id !== N.id && c.n >= 4) N = c.M;
       P.id = N.id; P.cS = N.cS; P.cx = N.cx; P.cz = N.cz;
-      // (inner: all six neighbours of its cluster, so a stump here is a hollow in a top and never lowers a cleft's wall)
-      P.inner = (n.get(N.id) || { n: 0 }).n === 6;
     }
     // where the column of hexagon (i, j) stands (as makeCol puts it)
     colXZ(i, j) {
