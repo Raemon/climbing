@@ -351,7 +351,6 @@
     g.setAttribute('color', new T.BufferAttribute(col, 3));
     g.setIndex(Array.from(index));
     g.computeVertexNormals();
-    if (!kept) MADE[step ? 'step' : 'ledge'] = { pos, col, I: g.index.array };
     const ledge = new T.Mesh(g, rockMaterial());
     ledge.receiveShadow = true;
     ledge.castShadow = !step;
