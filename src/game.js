@@ -140,13 +140,14 @@
     // has a moment, so the title is not held for it; till then the title shows the land alone.
     portrait() {
       this.selAsked = true;
-      const make = () => {
+      const make = (made) => {
         if (!this.selWanted || this.selection) return;
-        this.selection = new PA.Selection(this.R);
+        this.selection = new PA.Selection(this.R, made);
         this.selection.choose(this.set.climber);
         if (this.region) this.selection.world(this.run, this.region, !this.resume && !(this.asked && this.asked.at !== null));
       };
-      if (root.requestIdleCallback) root.requestIdleCallback(make, { timeout: 300 }); else root.setTimeout(make, 50);
+      // (its ledge made meanwhile by a worker, where there is one: ledgeAway)
+      (LEDGE || Promise.resolve(null)).then((made) => { if (root.requestIdleCallback) root.requestIdleCallback(() => make(made), { timeout: 300 }); else root.setTimeout(() => make(made), 50); });
     }
 
     save() { writeSave({ set: this.set, meta: this.meta }); }
@@ -1179,8 +1180,29 @@
     }
   }
 
+  // The title's ledge (ledge.js), made by a worker of its own from the page's generator text while the page makes the
+  // game and draws the title: a promise of { rock, step } (arrays), or of null where it cannot be, when the page makes it
+  // itself. Asked for as soon as the page is ready.
+  let LEDGE = null;
+  function ledgeAway() {
+    if (!PA.GEN || !root.Worker || !root.Blob || !root.URL) return Promise.resolve(null);
+    try {
+      const main = () => {
+        const L = self.PA.Ledge, a = L.rock(false, L.Color), b = L.rock(true, L.Color), buf = (o) => Object.values(o).map((v) => v.buffer);
+        self.postMessage({ rock: a, step: b }, buf(a).concat(buf(b)));
+      };
+      const url = root.URL.createObjectURL(new root.Blob([PA.GEN, '\n;(' + main.toString() + ')();'], { type: 'text/javascript' })), w = new root.Worker(url);
+      return new Promise((ok) => {
+        let timer = 0;
+        const done = (v) => { root.clearTimeout(timer); w.terminate(); root.URL.revokeObjectURL(url); ok(v && v.rock && v.step ? v : null); };
+        w.onmessage = (e) => done(e.data); w.onerror = () => done(null);
+        timer = root.setTimeout(() => done(null), 20000);
+      });
+    } catch (e) { return Promise.resolve(null); }
+  }
   // (what was kept of the island the page is to open on, snap.js, is asked for first: with it the start is shown at once)
   function boot() {
+    LEDGE = ledgeAway();
     let done = false, timer = 0;
     // (the title is painted before the game is made: a frame is let through first, or a moment where none comes, as
     // in a tab not shown)
