@@ -48,7 +48,10 @@
     // (the owner, 21 Dec 01:40: "an interesting patchwork of challenging handholds", not a ladder; no throw needed on the
     // shore's cliffs, rarely on those above, commonly only at the top: the holds in patches, large and close at the foot
     // of the mountain, smaller and further apart at its top, each patch thin or kind; inset/nub: the lattice in a patch)
-    cliffPatch: { scale: [2.6, 3.2], tall: 2.5, cover: [0.8, 0.6], coverPow: 0.5, foot: 2.5, vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 } },
+    cliffPatch: { scale: [2.6, 3.2], tall: 2.5, cover: [0.8, 0.6], coverPow: 0.5, foot: 2.5, vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 },
+      // (the lead, 21 Dec 05:00: the shore the gentlest cliff of the mountain, the first a new player meets: holds closer, kinder, more of
+      // them on slanting cracks and fewer in slots)
+      shore: { tips: 0.15, half: 0.55, scatter: { cy: 0.32, crack: 0.45, step: 0.45, slots: 0.04 } } },
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
     // (the cliffs out of the Causeway take patches too: the Causeway's own blank rule keeps the strip over its clefts bare)

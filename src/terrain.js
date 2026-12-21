@@ -125,7 +125,7 @@
     // (sc, y), if a point of the kind wanted falls in it: { off: how far along from the cell's middle, g: a hash for its
     // make }; else null)
     patchHold(sc, y, want) {
-      const S = this.T.W.cliffPatch.scatter, i0 = Math.floor(sc / S.cx), j0 = Math.floor(y / S.cy);
+      const P = this.T.W.cliffPatch, S = P.shore && P.shore.scatter && this.T._tierBelow === 0 ? Object.assign({}, P.scatter, P.shore.scatter) : P.scatter, i0 = Math.floor(sc / S.cx), j0 = Math.floor(y / S.cy);
       for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
         const h = PA.hashInt(PA.hashInt(i * 92821 + 3, j * 68917 + 5), this.seed ^ 0x51ed27a3), r = (k) => PA.hash01(h, k);
         const crack = r(0) < S.crack, n = crack ? 4 : 1 + Math.floor(r(1) * S.n), ang = (r(2) - 0.5) * 2.2;
