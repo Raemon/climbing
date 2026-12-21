@@ -119,17 +119,46 @@
     // insets: slots cut into the face, on a lattice of their own. The edge each leaves is as deep as a fingertip, half
     // a pad or a whole hand, and sometimes only wide enough for two fingers. For the cell centred on (x, y, z): null,
     // or { dd: depth, w: width, off: how far the slot's middle is from the cell's }
+    // (W.cliffPatch.scatter: in a patch, the holds at points scattered over the face, not one to a cell of a lattice: in each
+    // cell of S.cx by S.cy one to S.n points anywhere in it, or, in S.crack of them, a short crack: four points on a slanting
+    // line S.step or so apart; each point a slot (S.slots of them) or a knob. The hold at the cell of the face centred on
+    // (sc, y), if a point of the kind wanted falls in it: { off: how far along from the cell's middle, g: a hash for its
+    // make }; else null)
+    patchHold(sc, y, want) {
+      const S = this.T.W.cliffPatch.scatter, i0 = Math.floor(sc / S.cx), j0 = Math.floor(y / S.cy);
+      for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
+        const h = PA.hashInt(PA.hashInt(i * 92821 + 3, j * 68917 + 5), this.seed ^ 0x51ed27a3), r = (k) => PA.hash01(h, k);
+        const crack = r(0) < S.crack, n = crack ? 4 : 1 + Math.floor(r(1) * S.n), ang = (r(2) - 0.5) * 2.2;
+        for (let m = 0; m < n; m++) {
+          let px, py;
+          if (crack) { const t = (m - 1.5) * S.step * (0.75 + 0.5 * r(10 + m)); px = (i + 0.2 + 0.6 * r(3)) * S.cx + Math.sin(ang) * t; py = (j + 0.2 + 0.6 * r(4)) * S.cy + Math.cos(ang) * t; }
+          else { px = (i + r(20 + 2 * m)) * S.cx; py = (j + r(21 + 2 * m)) * S.cy; }
+          if (Math.abs(sc - px) >= 0.25 || Math.abs(y - py) >= YL / 2) continue;
+          return (r(40 + m) < S.slots ? 'inset' : 'nub') === want ? { off: sc - px, g: PA.hashInt(h, 77 + m) } : null;
+        }
+      }
+      return null;
+    }
     inset(x, y, z, nx, nz) {
       if (this.T.blank && this.T.blank(x, z, y)) return null;
       // (on a crag: only along its cracks, and no deeper than the height allows: cg[0] and cg[1] are the shares of
       // fingertip and of half-pad edges)
       const cg = this.T.cragOn && this.T.cragOn() ? this.T.cragCrack(x, y, z, x * -nz + z * nx) : undefined;
       if (cg === null) return null;
+      if (cg && this.T._patch && this.T.W.cliffPatch.scatter) {
+        const q = this.patchHold(x * -nz + z * nx, y, 'inset');
+        if (!q) return null;
+        const u = (q.g >>> 24) / 255;
+        return { dd: u < cg[0] ? 0.028 : u < cg[0] + cg[1] ? 0.065 : 0.15, w: ((q.g >>> 3) & 3) === 0 ? 0.075 : 0.12 + 0.3 * (((q.g >>> 12) & 15) / 15), off: q.off };
+      }
       // (and there fewer, further apart up the crack, so they do not stand in rows)
-      const sp = !cg && this.sparse(x, z), sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg ? 0.75 : 0.5;
+      // (W.cliffDense: along a crag's cracks as close as on rock that is no crag, so the feet find edges under the
+      // hands; T._scat: an edge on the face between the cracks, as far apart as on sparse rock)
+      const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.inset : this.T.W.cliffDense), sc0 = cg && this.T._scat;
+      const sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.6 : 0.5, sy = sp ? 1.9 : cg && !dn ? 0.75 : dn ? dn[0] : 0.5;
       const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
       const h = PA.hashInt(PA.hashInt(is * 19349663, iy * 50331653), this.seed ^ 0x5bd1e995);
-      if ((h & 255) > (cg ? 175 : 215)) return null;
+      if ((h & 255) > (sc0 ? 215 : dn ? dn[1] : cg ? 175 : 215)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255;
@@ -147,22 +176,49 @@
       if (cg === null) return null;
       // (a sure crack, T._sure: an edge at every step of 0.7 m up it, as shallow as the cliff's height makes edges)
       if (cg && this.T._sure) {
+        // (W.cliffSureTop: and one edge that far under the top of the face, so the last reach is to the lip, not past it)
+        const st = this.T.W.cliffSureTop;
+        if (st && Math.abs(y - (this.T._sureTop - st)) < YL / 2) return { dd: 0.065, w: 0.3, h: 0.07, top: 0.7, off: 0 };
         const iy = Math.floor(y / 0.7);
         if (Math.abs(y - (iy + 0.5) * 0.7) >= YL / 2) return null;
         const h = PA.hashInt(PA.hashInt(Math.floor((x * -nz + z * nx) / 0.5) * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f), q = (h >>> 24) & 255;
         return { dd: q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11, w: 0.12 + 0.24 * (((h >>> 12) & 15) / 15), h: 0.07, top: 0.7, off: 0 };
       }
-      const sp = !cg && this.sparse(x, z), sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cg && this.T._cn ? 0.7 : 1.2;
-      const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
+      // (T._patch, W.cliffPatch: in a patch, flakes first: thin edges a cell wide that run on the slant for a metre or
+      // two across several cells, one every few metres; then knobs of mixed size, the odd sloper and the odd jug)
+      if (cg && this.T._patch) {
+        const P = this.T.W.cliffPatch, sc = x * -nz + z * nx, A = P.flake[0], B = P.flake[1], ia = Math.floor(sc / A), ib = Math.floor(y / B);
+        for (let a = ia - 1; a <= ia + 1; a++) for (let b = ib - 1; b <= ib + 1; b++) {
+          const fh = PA.hashInt(PA.hashInt(a * 73856093 + 11, b * 19349663 + 7), this.seed ^ 0x1b873593), f = (k) => ((fh >>> (k * 4)) & 15) / 15;
+          if (f(0) > P.flake[2]) continue;
+          const cs = (a + 0.2 + 0.6 * f(1)) * A, cy = (b + 0.2 + 0.6 * f(2)) * B, L = 0.8 + 1.8 * f(3), sl = (f(4) - 0.5) * 1.4;
+          if (Math.abs(sc - cs) > L / 2 || Math.abs(y - (cy + sl * (sc - cs))) >= YL / 2) continue;
+          return { dd: f(5) < cg[0] / Math.max(0.01, cg[0] + cg[1]) ? 0.03 : 0.065, w: 0.42, h: 0.045 + 0.03 * f(6), top: 0.5 + 0.4 * f(7), off: 0 };
+        }
+      }
+      if (cg && this.T._patch && this.T.W.cliffPatch.scatter) {
+        const q = this.patchHold(x * -nz + z * nx, y, 'nub');
+        if (!q) return null;
+        const g = q.g, u = (g >>> 24) / 255, top = 0.5 + 0.4 * (((g >>> 20) & 7) / 7);
+        // (a sloper now and then: wide and shallow; else a knob of any size from two fingers to a hand and a half)
+        if ((g & 7) === 0) return { dd: 0.03, w: 0.3 + 0.12 * (((g >>> 12) & 15) / 15), h: 0.05 + 0.03 * (((g >>> 6) & 3) / 3), top, off: q.off };
+        return { dd: u < cg[0] ? 0.03 : u < cg[0] + cg[1] ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.1 + 0.3 * (((g >>> 12) & 15) / 15), h: 0.06 + 0.16 * (((g >>> 6) & 7) / 7), top, off: q.off };
+      }
+      const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.nub : this.T.W.cliffDense), sc0 = cg && this.T._scat;
+      const cn = cg && this.T._cn && !this.T._patch, sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cn ? 0.7 : dn ? dn[2] : 1.2;
+      // (in a patch each row of knobs set along by its own amount, so the knobs of one row never stand over those of the
+      // next: no columns)
+      const iy = Math.floor(y / sy), so = cg && this.T._patch ? PA.hash01(this.seed ^ 0x2c1b3c6d, iy) * sx : 0;
+      const sc = x * -nz + z * nx + so, is = Math.floor(sc / sx);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
-      if ((h & 255) > (cg && this.T._cn ? 215 : 90)) return null;
+      if ((h & 255) > (sc0 ? 120 : cn ? 215 : dn ? dn[3] : 90)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
       if (Math.abs(sc - ps) >= 0.25 || Math.abs(y - py) >= YL / 2) return null;
       const q = (h >>> 24) & 255, g = PA.hashInt(h, 0x6c8e9cf5), top = 0.6 + 0.25 * (((g >>> 20) & 7) / 7);
       if ((g & 7) === 0) return { dd: q < 128 ? 0.03 : 0.05, w: 0.3 + 0.14 * (((g >>> 12) & 15) / 15), h: 0.045 + 0.02 * (((g >>> 6) & 3) / 3), top, off: sc - ps };
       return {
         dd: cg ? (q < 256 * cg[0] ? 0.03 : q < 256 * (cg[0] + cg[1]) ? 0.065 : 0.11) : q < 90 ? 0.03 : q < 185 ? 0.065 : 0.11, w: ((g >>> 3) & 7) === 0 ? 0.075 : 0.12 + 0.24 * (((g >>> 12) & 15) / 15),
-        h: 0.07 + 0.07 * (((g >>> 6) & 3) / 3), top, off: sc - ps,
+        h: (this.T._patch ? 0.06 + 0.14 * (((g >>> 6) & 3) / 3) : 0.07 + 0.07 * (((g >>> 6) & 3) / 3)), top, off: sc - ps,
       };
     }
     // where the first hold is out of reach from the ground: jump for it, or kick off the wall
@@ -174,6 +230,8 @@
     face(x, y, z, r, base, nx, nz, ln, rg, jt, fl) {
       const rr = clamp(r, 0, 1);
       let d = this.lean(x, z) * ln * Math.pow(rr, 1.6) + 0.22 * rg * this.M.n2(x / 2.7 + 3, z / 2.7 - 1);
+      // (T.cliffForm: blocks standing proud and scoops cut in, at a crag's rests: W.cliffForms)
+      if (this.T.W && this.T.W.cliffForms) { const f = this.T.cliffForm(x, y, z, nx, nz); if (f) return d + f; }
       // blocks and columns run the full height of the face, so neither leaves anything to stand on
       if (jt > 0.01 || fl > 0.01) {
         const sc = x * -nz + z * nx;
