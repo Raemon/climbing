@@ -8,7 +8,7 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
 
 ## The night of 20-21 Dec: what the 3D engine's changes broke, and what the owner asked after playing
 
-Brought up to date 21 Dec, 06:05, after an audit of every ask against main and a measure of every cliff. Each is with a worker; main has what is marked on main.
+Brought up to date 21 Dec, 06:45, after an audit of every ask against main and a measure of every cliff. Each is with a worker; main has what is marked on main.
 
 32. **Loading** (23:15): "The home page and game now take a long time to load instead of being close to
     instantaneous." Then (00:14): "4s is better but we want < 1s". Mostly, pending the owner's own numbers.
@@ -60,9 +60,10 @@ Brought up to date 21 Dec, 06:05, after an audit of every ask against main and a
       cliffs has one. The 1/3 and 2/3 pattern is used on one cliff (seed 3's Blockfield).
     - 14 of the 27 cliffs on the way are only 3 to 5 m tall, and 13 of those are low notches in a riser that is 10 to
       17 m tall within 15 m along it: the way finds the cliffs' low points, so a player meets few full cliffs.
-    - Merging: the shore's holds in 2 to 4 wandering crack lines with bare rock between (least stamina 0.33 to 0.56,
-      hand rests used, no throw; a reader at 5 m "natural rock", at 15 m still "tight vertical columns on a flat
-      face").
+    - On main (ff4e757): the shore's holds in 2 to 4 wandering crack lines with bare rock between (least stamina 0.33
+      to 0.56, hand rests used, no throw; a reader at 5 m "natural rock", at 15 m still "tight vertical columns on a
+      flat face"). A denser, gentler shore that read as "a hold ladder" is kept on claude/fells-cliff-rests (ed812d9)
+      as the other option.
     - What still reads as built, for the owner to weigh: the cliffs' blocky shapes (slanting cliffs are 0.5 m stair
       facets of the voxel grid) and the field rock's level rows of slots in the Rift (its wall-runs depend on them).
 34. **Reforged** (23:15): "the new conquest reforged look's design makes it too hard to distinguish small handholds
@@ -86,7 +87,7 @@ Brought up to date 21 Dec, 06:05, after an audit of every ask against main and a
       Every zone as it was; every wall-run crossing still got over all four ways.
     - On main (45ff6f3, 83417bf): the ink dropped on one-layer earth banks, the shore's broad swells eased (the way up
       to 1013's first cliff from 30-40% to about 25%), and such banks drawn as slopes in the picture, the body's ground
-      unchanged and the feet set on the drawn slope (86% within 3 cm walking). A fresh reader: 5/5 "mostly natural, a
+      unchanged and the feet set on the drawn slope while walking only, never on the wall (86% within 3 cm). A fresh reader: 5/5 "mostly natural, a
       smooth rolling slope" from 25 m and 5/5 "natural hillside" from the side (were 1/5 "ziggurat" and 2/5
       "stair-stepped shelves"). Left: small dark wedges at some bank corners; the land's slabs and grey blocks.
 36. **No leaps up a cliff early** (01:40): "I want the cliffs to involve no required 'leaps' to proceed up the
@@ -104,8 +105,8 @@ Brought up to date 21 Dec, 06:05, after an audit of every ask against main and a
       under 1 m 2 to 15 a seed (were 75 to 178); the shallow start has a way out within 3 m from every cell; past the
       ramp no way out but back at the start, on every seed; nothing shut in that a body fits; longest fall into a
       cleft 7.3 to 8.0 m; hops from a near-stand 89 of 94 up.
-    - Running jumps: on main only 5 of 23 designed wide gaps had a run-up, none on seeds 1, 2 or 7. Merging: every
-      pair of big clusters near the way gets a 2.7-2.9 m gap; gaps with 4 m or more of run-up 2 to 14 a seed; driven,
+    - Running jumps: at first only 5 of 23 designed wide gaps had a run-up, none on seeds 1, 2 or 7. On main
+      (fac8980): every pair of big clusters near the way gets a 2.7-2.9 m gap; gaps with 4 m or more of run-up 2 to 14 a seed; driven,
       a walk fails 18 of 19 and a full sprint clears 15 of 19 (the 4 misses traced to the tool's landing test, not
       proven), so every seed has at least one gap that needs a run.
     - Its look: a reader called it "mostly built: a street grid of buildings"; columns at their own heights, wobbling
