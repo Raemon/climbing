@@ -31,6 +31,7 @@
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
     fissRough: true, // (the lead, 20 Dec: the pits and fissures looked dug; nothing should look built that is not meant to)
+    roundMouths: true, // (the lead, 21 Dec: the mouths of slots looked cut square; drawn with their corners eaten away, held as before)
     bluntFins: true, bluntTeeth: true, bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     // (cracks 2 m apart and rests 2.6 m wide: with 2.6 and 1.8, seeds 1013, 1 and 2 had no way up some cliffs, the
@@ -79,7 +80,7 @@
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
   };
-  const FELLS_GEN = 'fells-26';
+  const FELLS_GEN = 'fells-27';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
