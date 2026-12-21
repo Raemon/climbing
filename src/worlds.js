@@ -48,11 +48,11 @@
     // (the owner, 21 Dec 01:40: "an interesting patchwork of challenging handholds", not a ladder; no throw needed on the
     // shore's cliffs, rarely on those above, commonly only at the top: the holds in patches, large and close at the foot
     // of the mountain, smaller and further apart at its top, each patch thin or kind; inset/nub: the lattice in a patch)
-    cliffPatch: { scale: [2.6, 1.8], tall: 2.5, cover: [0.75, 0.6], vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 } },
+    cliffPatch: { scale: [2.6, 3.2], tall: 2.5, cover: [0.8, 0.6], coverPow: 0.5, foot: 2.5, vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 } },
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
     // (the cliffs out of the Causeway take patches too: the Causeway's own blank rule keeps the strip over its clefts bare)
-    cliffForms: { off: [true, false, false, false, false, false], clear: 4.6, low: 6, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
+    cliffForms: { scoopWide: 2.4, off: [true, false, false, false, false, false], clear: 4.6, low: 6, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
     // (the owner, 20 Dec 23:15: the cliffs "just seem unscalable". The cliff into the Causeway was blank on its face that
     // looks down the hill: colBlankUp, meant for the clefts between the columns, took it too. It is a cliff to climb)
     cliffColRiser: true,

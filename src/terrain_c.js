@@ -1131,7 +1131,7 @@
         const u = sc / F.every + PA.hash01(hq, 1), i = Math.floor(u), p = (u - i) * F.every, hi = PA.hashInt(hq, i);
         const h = (k) => PA.hash01(hi, k), wob2 = 0.5 * wob + 0.3 * M.n2(sc / 0.9 - 4.4, y / 0.9 + 8.1);
         if (h(1) < F.none) continue;
-        const w = F.wide[0] + (F.wide[1] - F.wide[0]) * h(2), c = F.every * (0.2 + 0.6 * h(3));
+        const scoop = !(h(6) < F.blocks), w = Math.max(scoop && F.scoopWide || 0, F.wide[0] + (F.wide[1] - F.wide[0]) * h(2)), c = F.every * (0.2 + 0.6 * h(3));
         const half = w / 2 + wob2, dp = (p - c) / Math.max(0.3, half);
         if (Math.abs(dp) > 1) continue;
         const ys = Math.max(base + LO, ys0 + (h(4) - 0.5) * 0.6), P = F.proud[0] + (F.proud[1] - F.proud[0]) * h(5);
@@ -1182,7 +1182,7 @@
       const P = !this._cliffOff && this.W.cliffPatch;
       if (P && !(this._torLine && this._cn)) {
         const sz = lerp(P.scale[0], P.scale[1], t), v = 0.7 * M.n2(sc / sz + 13.7, y / (sz * P.tall) - 4.1) + 0.3 * M.n2(sc / (sz * 0.45) - 2.3, y / (sz * 0.45 * P.tall) + 6.6);
-        if (v < 1 - 2 * lerp(P.cover[0], P.cover[1], t)) return null;
+        if (!(P.foot && y - base < P.foot) && v < 1 - 2 * lerp(P.cover[0], P.cover[1], P.coverPow ? Math.pow(t, P.coverPow) : t)) return null;
         const o = this._cg || (this._cg = [0, 0]), g = M.n2(sc / (sz * 1.3) + 40.1, y / (sz * 1.3) - 17.3) * P.vary;
         o[0] = clamp(lerp(G.tips[0], G.tips[1], t) + g, 0, 1); o[1] = Math.min(lerp(G.half[0], G.half[1], t) + (g < 0 ? -g * 0.5 : 0), 1 - o[0]);
         this._patch = true;
