@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
-<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-6763a5f934.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
+<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-75b76e977c.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
 <link rel="preload" as="image" href="poster-2b2c573935.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -774,7 +774,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // walking is the default; Shift runs, and a run builds to full speed over momentumTime
     walkSpeed: 2.8, runSpeed: 6.2, crouchSpeed: 1.4, momentumTime: 0.7, jogFrac: 0.4,
     groundAccel: 34, groundDecel: 46, airAccel: 12.5,
-    coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54,
+    coyote: 0.11, jumpBuffer: 0.13, stepH: 0.52, stepDown: 0.54, camStepW: 10,
     // a jump vaults onto a top this high over the feet, and catches a lip as high as catchTop; anything over vaultTop, or
     // over tallTop above the ground it jumped from (taller than the climber, kicked up to or not), is a slow pull-up
     vaultTop: 1.25, catchTop: 2.1, tallTop: 1.6,
@@ -891,7 +891,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.stamina = 1; this.exhausted = false; this.feet = 'none'; this.feetCls = 2; this.feetTick = 0; this.footBoxes = []; this.hangGrounded = false;
       this.charging = false; this.charge = 0; this.wHold = 0; this.latSign = 1; this.mt = null; this.vaultCool = 0;
       this.baseY = sp.y; this.lead = 1; this.impactAt = -1; this.hangAt = -1;
-      this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.stride = 0; this.deadT = 0; this.deathCause = null;
+      this.time = 0; this.stepOff = 0; this.stepS = { x: 0, v: 0 }; this.camS = { x: 0, v: 0 }; this.camStep = 0; this.stepKick = 0; this.stride = 0; this.deadT = 0; this.deathCause = null;
       this.fallPeak = sp.y; this.exert = 0; this.moveUp = 0; this.lift = 0; this.heavePh = 0; this.heave = 0; this.elbowAt = -9;
       this.stats = { grips: 0, climbed: 0, maxY: sp.y };
       this.cold = 0; this.chill = 0;
@@ -1007,6 +1007,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.updateStamina(dt, inp);
       if (this.stepS.x !== 0 || this.stepS.v !== 0) { PA.spring(this.stepS, 0, 24, 1, dt); if (Math.abs(this.stepS.x) < 1e-5 && Math.abs(this.stepS.v) < 1e-4) this.stepS.x = this.stepS.v = 0; }
       this.stepOff = this.stepS.x;
+      // The camera's own step: each step up or down a column moves it by the whole step, as stepS, but it eases back on
+      // a softer spring, so a run over stepped ground does not jolt the view (the owner, 21 Dec: the hills "bumpy in a
+      // way that feels annoying to play"). Only game.js draws by it; the body and the scramble keep stepS.
+      this.camS.x += this.stepKick; this.stepKick = 0;
+      if (this.camS.x !== 0 || this.camS.v !== 0) { PA.spring(this.camS, 0, T.camStepW, 1, dt); if (Math.abs(this.camS.x) < 1e-5 && Math.abs(this.camS.v) < 1e-4) this.camS.x = this.camS.v = 0; }
+      this.camStep = this.camS.x;
       if (this.pos.y > this.stats.maxY) this.stats.maxY = this.pos.y;
       const w = this.world.water;
       if (w) {
@@ -1149,7 +1155,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
               p.y += dn;
               const rise = p.y - oy;
               if (rise > 0.005) {
-                this.stepS.x -= rise;
+                this.stepS.x -= rise; this.stepKick -= rise;
                 if (ax === rx) bx = false;
                 if (az === rz) bz = false;
               } else if (rise < -0.005) { p.x = ox; p.y = oy; p.z = oz; }
@@ -1277,7 +1283,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (this.onGround) {
         const d = this.probeDown(T.stepDown);
         if (d < 0) this.onGround = false;
-        else if (d > 1e-4) { p.y -= d; this.stepS.x += d; }
+        else if (d > 1e-4) { p.y -= d; this.stepS.x += d; this.stepKick += d; }
         // footsteps
         const moved = Math.hypot(v.x, v.z) * dt;
         if (!this.sliding) {
@@ -1866,7 +1872,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       this.height = T.hangH; this.eyeOff = this.eyeOffT = T.hangEye; this.eyeV = 0;
       this.pos.x = e.x; this.pos.z = e.z; this.pos.y = e.y - T.hangEye;
       if (!this.fits(e.x, this.pos.y, e.z, T.hangH)) {
-        for (let k = 1; k <= 4; k++) if (this.fits(e.x, this.pos.y + k * 0.05, e.z, T.hangH)) { this.pos.y += k * 0.05; this.stepS.x -= k * 0.05; break; }
+        for (let k = 1; k <= 4; k++) if (this.fits(e.x, this.pos.y + k * 0.05, e.z, T.hangH)) { this.pos.y += k * 0.05; this.stepS.x -= k * 0.05; this.stepKick -= k * 0.05; break; }
       }
       this.syncEye();
       this.hq.x = e.x; this.hq.y = e.y; this.hq.z = e.z;
@@ -17153,7 +17159,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // height and its share of slope are drawn once for the whole mountain, so they do not drift from place to place.
       const v = hs + this.dip[0] * x + this.dip[1] * z, n = this.bandOf(v), bh = this.BH[n];
       const U = n + (v - this.B0[n]) / bh, f = U - n;
-      const ter = smoothstep(3, 7, h);
+      // (W.hillsTer [from, to]: the heights over which the bands come in; below them the ground is one ramp of soil)
+      const HT = this.W && this.W.hillsTer, ter = HT ? smoothstep(HT[0], HT[1], h) : smoothstep(3, 7, h);
       let drop = ter * (1 - this.BT[n]) * bh;
       const gU = Math.hypot(gsx + this.dip[0], gsz + this.dip[1]) / bh, dfx = (gsx + this.dip[0]) / bh, dfz = (gsz + this.dip[1]) / bh;
       // (all of it only where there is a riser: hillside, the shore and the sea floor are left as they lie)
@@ -17515,6 +17522,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // the rock as a density, positive inside. Near a riser the face is moved in or out (disp, in metres, outward
       // positive) by shifting where along the band the point reads itself to be: so the face leans out as it rises and
       // has pockets and seams cut back into it, but nothing ever sticks out of it to stand on.
+      // (W.hillsBump: the share of the rock's bumps kept on open ground away from the risers; they scatter single
+      // blocks and zig-zag edges over a hillside)
+      // ([share, up to]: only below that share of the summit's height, eased off over the next twentieth)
+      const HBW = this.W && this.W.hillsBump, HBk = HBW ? HBW[0] : 1, HBu = HBW ? HBW[1] : 1, TOP = this.top;
+      const HB = (h) => (HBW ? lerp(HBk, 1, smoothstep(HBu, HBu + 0.05, h / TOP)) : 1);
       const density = (ci, k, cj) => {
         const g = G(ci, cj), x = X0 + (ci + 0.5) * XZ, y = (k + 0.5) * YL, z = Z0 + (cj + 0.5) * XZ;
         // (a top laid exactly is flat, its sides sheer)
@@ -17529,7 +17541,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (y > Math.max(H[g] - 0.5, pl - 2.5)) return 0.5;
         }
         const w = (0.8 * M.n3(x / 6.5, y / 4.5, z / 6.5) + 0.3 * M.n3(x / 2.2, y / 1.6, z / 2.2)) * SB[g];
-        if (dr < 3.2) return H[g] - y + 0.3 * w;
+        if (dr < 3.2) return H[g] - y + 0.3 * HB(H[g]) * w;
         const dBelow = f / gu, dAbove = (1 - f) / gu, near = Math.min(dBelow, dAbove);
         let disp = 0, wr = 0;
         // (a slab reaches as far in from the riser's line as its top stands back)
@@ -18428,7 +18440,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // less; all of it within easyR[0] metres of the start, fading to none by easyR[1]. None on the mountain.
   Terrain.prototype.easyR = null;
   Terrain.prototype.easy = function (x, z) {
-    const E = this.easyR, S = this.start;
+    const E = this.easyR, S = this._start0 || this.start; // (_start0: where the start was found, TerrainC hillsShore)
     if (!E || !S) return 0;
     const d = Math.hypot(x - S.x, z - S.z);
     return d <= E[0] ? 1 : d >= E[1] ? 0 : (E[1] - d) / (E[1] - E[0]);
@@ -18511,7 +18523,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const lobe = 1 + 0.24 * N.n2((X / r) * 1.4 + 5.5, (Z / r) * 1.4 - 2.5) + 0.1 * N.n2((X / r) * 3.1 - 9.2, (Z / r) * 3.1 + 4.4);
       // (a world's sheet may give the island another plan (how far out a point is, 0 at the top to 1 at the shore) and
       // another profile (how high it stands for how far in it is): W.plan, W.profile; the Fells have the cone's)
-      const W = this.W, t = W.plan ? W.plan(this, X, Z, lobe) : r / (W.rad * lobe);
+      const W = this.W, HS = this._hillsOff ? null : W.hillsShore, t0 = W.plan ? W.plan(this, X, Z, lobe) : r / (W.rad * lobe);
+      // (W.hillsShore [b, k]: the island's ground below b of the way in (1 - t) drawn out k times as far, and the sea's edge
+      // with it: a longer, gentler shore under the first cliff, everything above it where it was)
+      const t = HS && t0 > 1 - HS[0] ? 1 - HS[0] + (t0 - 1 + HS[0]) / HS[1] : t0;
       const ridge = N.ridged2(X / 150 + 3.1, Z / 150 + 8.4, 3);
       const body = W.profile ? W.profile(Math.max(0, 1 - t), this, X, Z) : Math.pow(Math.max(0, 1 - t), 1.15);
       const sx = X - this.sh[0], sz = Z - this.sh[1], sh = W.shoulder * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
@@ -18539,6 +18554,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // below that, with a bench between; the others are one long bench under their cliff. (zoneBand: the bands whose
     // risers are those cliffs.)
     bands() {
+      // (W.hillsShore, W.hillsRoll: off from the first, while the summit, the start and the waymarks are found: hillsOff)
+      if (!this._hillsDone && (this.W.hillsShore || this.W.hillsRoll)) this._hillsOff = true;
       // (W.summitTor: the Summit's own cliff is left out until the summit is found (findStart draws the bands again with it),
       // so the summit's height, and every cliff below, are as they were without it)
       const TL = this.constructor.TIERS || Terrain.TIERS, TT = this.W.summitTor && !this._summitTier ? TL.slice(0, Terrain.TIERS.length) : TL;
@@ -18609,6 +18626,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (this.W.summitTor && !this._summitTier) { this._summitTier = true; this.bands(); this._bl = null; this._blkC = null; }
       const S = this.summit, first = this.zoneBand[0] + 1, g = new Float64Array(this._g.length);
       const at = (x, z) => this.heightG(x, z, g);
+      // (W.hillsShore, W.hillsRoll: the start and the waymarks are looked for on the ground as it was without them, so the
+      // way up is the way it was; findMarks then walks the start out along its bearing to the new coast)
+      this.hillsOff(true);
       for (let tries = 0; tries < 40; tries++) {
         const a0 = r.range(0, Math.PI * 2), a = this.W.bearing ? this.W.bearing(this, a0, tries) : a0, dx = Math.cos(a), dz = Math.sin(a);
         // (W.startFrom: how far out from the summit the shore is looked for from, where nearer water lies between)
@@ -18636,6 +18656,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       super.findStart(r);
       this.layFields();
     }
+    // (the hills options taken off while the way is laid out, and put back: what was worked out meanwhile let go)
+    hillsOff(off) {
+      if (!this.W.hillsShore && !this.W.hillsRoll) return;
+      this._hillsOff = off; this._hillsDone = !off; this._bl = null; this._blkC = null; this._bn = null;
+      // (W.hillsShoreCliff: the cliff at the top of the shore no taller than that, its bench taking the rest of the band,
+      // so a slip from its top does not kill; set once the summit and the waymarks are found, so nothing above moves)
+      const SC = this.W.hillsShoreCliff, i = this.zoneBand ? this.zoneBand[0] : -1;
+      if (!off && SC && i >= 0 && (1 - this.BT[i]) * this.BH[i] > SC) this.BT[i] = 1 - SC / this.BH[i];
+      if (this.fellLand) this.fellLand.forget();
+    }
     // (the fields, and the land of the other stretches where this world has its own rock)
     // (a world with a cleft has no courses: one laid in the cleft would stop it up)
     layFields() { this.fields = true; if (this.W.cleft) this.courses = false; if (this.ownRock) this.fellLand = new PA.FellLand(this); }
@@ -18653,6 +18683,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (this.marks.length > best.length) best = this.marks;
       }
       this.marks = best;
+      this.hillsOff(false);
       // The crossings, the narrows and the land are laid round the marks, so only once they are final: and before the
       // first call to route(), which keeps the way it first finds.
       this.fieldsReady = !!this.fields;
@@ -18665,6 +18696,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (marks handed back have their heights already: working them out asks for the crossings round each, which come
       // when they are first wanted)
       if (!this._knownMarks) for (const m of this.marks) m.y = this.height(m.x, m.z);
+      // (W.hillsShore: the start, found on the coast as it was, walked out along its bearing to the coast as it is)
+      const st = this.start, S = this.summit;
+      if (this.W.hillsShore && st && st.a !== undefined) {
+        const dx = Math.cos(st.a), dz = Math.sin(st.a), P = this.pads.find((p) => p.x === st.x && p.z === st.z);
+        let d = Math.hypot(st.x - S.x, st.z - S.z);
+        while (d < 700 && this.height(S.x + dx * d, S.z + dz * d) > 1.2) d += 2;
+        while (d > 40 && this.height(S.x + dx * d, S.z + dz * d) < 1.8) d -= 0.5;
+        const x = S.x + dx * (d - 1.5), z = S.z + dz * (d - 1.5), y = this.heightG(x, z, g)[0];
+        // (what is laid out from where the start was, the Vents and the easy cliffs round it, stays where it was)
+        this._start0 = { x: st.x, z: st.z, y: st.y, a: st.a };
+        Object.assign(st, { x, z, y });
+        if (P) Object.assign(P, { x, z, y: Math.max(2.2, y) });
+        this._route = null; this._viaDone = false;
+      }
     }
     // (what was worked out from ground asked for at points of its own while the island was laid out is let go)
     forgetLaidOut() { this._bn = null; if (this.fellLand) this.fellLand.forget(); }
@@ -18989,8 +19034,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (W.ventsGrid: the fissures laid by plain distance along the way of the grid nearest the climb, not by the bench:
     // on a level bench the distance up the bench is no measure at all, and the fissures came out broken. Each runs
     // straight across the climb, wandering a little, whole from side to side of the field, through the risers too.)
-    ventAxis() { if (!this._va) { const dx = this.summit.x - this.start.x, dz = this.summit.z - this.start.z; this._va = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; } return this._va; }
-    ventU(x, z) { const A = this.ventAxis(); return (x - this.start.x) * A[0] + (z - this.start.z) * A[1] + 4 * this.M.n2(x / 70 + 3.3, z / 70 - 1.1); }
+    ventAxis() { if (!this._va) { const st = this._start0 || this.start, dx = this.summit.x - st.x, dz = this.summit.z - st.z; this._va = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; } return this._va; }
+    ventU(x, z) { const A = this.ventAxis(), st = this._start0 || this.start; return (x - st.x) * A[0] + (z - st.z) * A[1] + 4 * this.M.n2(x / 70 + 3.3, z / 70 - 1.1); }
     gridVents(x, z, out) {
       const A = this.ventAxis(), per = this.W.dykePer, w = this.ventWidth(x, z), u = this.ventU(x, z), a = u - Math.floor(u / per) * per;
       const g2 = this._fg || (this._fg = new Float64Array(this._g.length));
@@ -19782,6 +19827,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     crevasse(x, z, o, CW, CV, g) {
       // (W.crevasses false: a world whose sheet says so has none at all)
       if (o[LAID] || this.W.crevasses === false) { CW[g] = 0; CV[g] = 0; return; }
+      // (W.hillsShore: none on the shore drawn out, below the first cliff: a hill, not a field of slots)
+      if (this.W.hillsShore && o[0] < 0.13 * this.top) { CW[g] = 0; CV[g] = 0; return; }
       super.crevasse(x, z, o, CW, CV, g);
     }
 
@@ -19803,7 +19850,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (S > 0) {
         const v0 = v, gx0 = gx, gz0 = gz;
         v = 0; gx = 0; gz = 0;
-        add(10.5, 42, -2.6, 7.4); add(2.2, 18, 9.1, -4.8);
+        // (W.hillsRoll [height, width, up to]: below that share of the summit's height, eased off over the next twentieth,
+        // the steep patches that much lower and that much broader)
+        const HR = this._hillsOff ? null : this.W.hillsRoll, e = HR ? 1 - smoothstep(HR[2], HR[2] + 0.05, h / this.top) : 0;
+        if (e < 1) { add(10.5 * (1 - e), 42, -2.6, 7.4); add(2.2 * (1 - e), 18, 9.1, -4.8); }
+        if (e > 0) { add(10.5 * HR[0] * e, 42 * HR[1], -2.6, 7.4); add(2.2 * HR[0] * e, 18 * HR[1], 9.1, -4.8); }
         const q = (pv - P0) / PW, dS = q < 1 ? (6 * q * (1 - q)) / PW : 0;
         gx = gx0 + S * gx + dS * px * v; gz = gz0 + S * gz + dS * pz * v; v = v0 + S * v;
       }
@@ -19834,6 +19885,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
     cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
@@ -19921,7 +19973,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (!kind) return o;
       const h = o[0];
       o[BARE] = -1;
-      const y = this[kind](x, z, o, this.room(x, z, o));
+      const y = this[kind](x, z, o, this.room(x, z, o) * this.sparse(x, z, o[0]));
       if (y === h) { o[BARE] = 0; return o; }
       // (what stands up out of the ground is bare rock, what is sunk into it is not, unless the land said)
       if (o[BARE] < 0) o[BARE] = y > h + 0.2 ? 1 : 0;
@@ -19957,6 +20009,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       for (const P of this.T.pads) d = Math.min(d, Math.hypot(x - P.x, z - P.z) - P.r - 4);
       for (const M of this.T.marks) d = Math.min(d, Math.hypot(x - M.x, z - M.z) - 8);
       return d;
+    }
+    // (W.hillsLand [lo, hi]: the land only in patches, a hundred metres or so across, where a broad noise is over lo,
+    // and whole where it is over hi; between, open ground. 1 everywhere without it)
+    // (HL[2]: only below that share of the summit's height, eased off over the next twentieth)
+    sparse(x, z, h) {
+      const HL = this.T.W.hillsLand;
+      if (!HL) return 1;
+      const N = this.N;
+      const up = HL[2] === undefined ? 1 : 1 - smoothstep(HL[2], HL[2] + 0.05, h / this.T.top);
+      if (up <= 0) return 1;
+      return lerp(1, smoothstep(HL[0], HL[1], N.n2(x / 70 - 3.9, z / 70 + 6.1) + 0.35 * N.n2(x / 23 + 1.3, z / 23 - 8.2)), up);
     }
     // how much of the land may stand at (x, z), 0..1: none in the room kept, eased in past it
     room(x, z, o) {
@@ -20750,14 +20813,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // a squared frame. (The even steps of the hill behind come of the profile above: below the Rift it is a straight line, a
     // third of the height in the first quarter of the way in, so the shore is one steep bench of soil. Bending that line
     // as the cone's was bent (the way in to the power 1.5 or 2) brought the rocky shore back and stranded the way on two
-    // seeds of five in the Rift and the Slabs, so it is left as it was.)
+    // seeds of five in the Rift and the Slabs, so it is left as it was: the shore is drawn out instead, hillsShore below.)
     courseTierOff: [true, false, false, false, false],
     // The Summit, over a cliff of its own above the Blockfield (TerrainFells.TIERS), brings three together: the summit is a
     // tor ringed by a moat, and the one way onto it is a crossing of two fins (run one, leap to the other, run it) that
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
+    // (the owner, 21 Dec 01:40: "the hills before the cliffs are bumpy in a way that feels both annoying to play and
+    // unrealistic (should be more like smooth hills most of the time)". The shore under the first cliff drawn out 1.8
+    // times as far, so its rise is a hill and not a staircase; the land's rock in patches with open ground between;
+    // the rock's small bumps on open ground at a third)
+    hillsShore: [0.1, 1.8],
+    hillsShoreCliff: 10.6, // (the shore's cliff: a slip from its top falls under 9.5 m; 1013 is where every new player starts)
+    hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
+    hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
+    hillsBump: [0.3, 0.55],
   };
-  const FELLS_GEN = 'fells-30c';
+  const FELLS_GEN = 'fells-30ch';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
@@ -28624,7 +28696,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-6763a5f934.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-75b76e977c.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -33565,9 +33637,9 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-6763a5f934.bin","seed":1013}};
       const a = pl.aim, C = this.cam3;
       a.on = this.set.view === 'third' && C.init;
       if (a.on) { const cp = Math.cos(this.pitch); this.aimFrom(C.pos, -Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp, a); }
-      this.camPY = pl.eye.y + pl.stepOff;
+      this.camPY = pl.eye.y + pl.camStep;
       pl.tick(DT, inp);
-      this.camY = pl.eye.y + pl.stepOff;
+      this.camY = pl.eye.y + pl.camStep;
       for (const e of pl.events) { if (!e.surface) e.surface = this.surface; this.onEvent(e); }
       pl.events.length = 0;
       // the knee spring steps with the sim and is interpolated with the eye, so an impact and its give land on the same frame
@@ -34267,7 +34339,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-6763a5f934.bin","seed":1013}};
         sim(n) { g.noDraw = true; for (let i = 0; i < n - 12; i++) g.advance(1 / 60); g.noDraw = false; for (let i = 0; i < Math.min(n, 12); i++) g.advance(1 / 60); },
         key(k, down) { g.held[k] = !!down; if (down) g.latch[k] = true; },
         look(yaw, pitch) { g.yaw = yaw; g.pitch = pitch; },
-        tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
+        tp(x, y, z) { const p = g.player; p.pos.x = x; p.pos.y = y; p.pos.z = z; p.vel.x = p.vel.y = p.vel.z = 0; p.syncEye(); p.camS.x = p.camS.v = 0; p.camStep = 0; p.prevEye.x = p.eye.x; p.prevEye.y = p.eye.y; p.prevEye.z = p.eye.z; g.camPY = g.camY = p.eye.y; },
         // stand somewhere else on the mountain (x, z): the rock there is grown first
         go(x, z, yaw) { g.region.update(x, z, Infinity); g.drain(true); const y = g.region.groundAt(x, z); this.tp(x, y + 0.02, z); if (yaw !== undefined) g.yaw = yaw; return y; },
         // re-render the last frame from outside the body (to look at the hands)
