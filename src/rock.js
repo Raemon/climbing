@@ -998,6 +998,8 @@
                 vec3 Uw = an.x > an.z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), X = vec3(1.0, 0.0, 0.0), Y = vec3(0.0, 1.0, 0.0), Z = vec3(0.0, 0.0, 1.0);
                 vec2 gw = vec2(0.0), gt = vec2(0.0); float bw = 0.0, bt = 0.0;
                 if (topW < 0.999) cw = paSurfRF(P, N, wuv, Uw, Y, 0.0, bc, bh, L, earth, moss, hold, 1.0 - step(0.5, uGhost), gw, bw);
+                // (Reforged: a nub, a knob standing out of the face, has a front of one plain pale stone, a cue only holds have)
+                cw = mix(cw, paTone(L.wall, 1.12, 0.85), step(vMisc.x, -0.5) * (1.0 - step(0.5, uGhost)) * 0.85);
                 if (topW > 0.001) ct = paSurfRF(P, N, tuv, X, Z, 1.0, bc, bh, L, earth, moss, hold, 1.0 - step(0.5, uGhost), gt, bt);
                 paBaseY = mix(bw, bt, topW); paLiftK = mix(1.3, 1.1, earth);
                 // (a normal map: the face tilted as its relief runs, laid on the light in place of the pen's bumps)
