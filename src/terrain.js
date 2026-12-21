@@ -172,7 +172,10 @@
       }
       const dn = cg && !this.T._cliffOff && (this.T._patch ? this.T.W.cliffPatch.nub : this.T.W.cliffDense), sc0 = cg && this.T._scat;
       const cn = cg && this.T._cn && !this.T._patch, sp = (!cg && this.sparse(x, z)) || sc0, sx = sp ? 1.9 : 0.9, sy = sp ? 2.3 : cn ? 0.7 : dn ? dn[2] : 1.2;
-      const sc = x * -nz + z * nx, is = Math.floor(sc / sx), iy = Math.floor(y / sy);
+      // (in a patch each row of knobs set along by its own amount, so the knobs of one row never stand over those of the
+      // next: no columns)
+      const iy = Math.floor(y / sy), so = cg && this.T._patch ? PA.hash01(this.seed ^ 0x2c1b3c6d, iy) * sx : 0;
+      const sc = x * -nz + z * nx + so, is = Math.floor(sc / sx);
       const h = PA.hashInt(PA.hashInt(is * 2654435761, iy * 40503), this.seed ^ 0x27d4eb2f);
       if ((h & 255) > (sc0 ? 120 : cn ? 215 : dn ? dn[3] : 90)) return null;
       const ps = (is + 0.3 + 0.4 * (((h >>> 8) & 255) / 255)) * sx, py = (iy + 0.25 + 0.5 * (((h >>> 16) & 255) / 255)) * sy;
