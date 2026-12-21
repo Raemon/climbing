@@ -12,7 +12,7 @@
 const G = require('./gen'), Route = require('./route');
 // (the drain a second: the hands' strain by class, feet on a middling hold, and the pull, less what two hands on get
 // back: set against a driven body, which came up 12 m of the Fells in 25 s with half its stamina)
-const STRAIN = [0.085, 0.048, 0.026], TWO = 1.5, FEET = 0.42, PULL = 0.004, THROW = 0.25, REGEN = 0.027, STAND = 0.34;
+const STRAIN = [0.085, 0.048, 0.026], TWO = 1.5, FEET = +process.env.FEET || 0.42, PULL = 0.004, THROW = 0.25, REGEN = 0.027, STAND = 0.34;
 
 // A body with the game's own physics sent up one cliff of the fastest way (as naive.js's B: forward held, looking up,
 // the lower hand sent up again and again). careful: with both hands on whole-hand holds and its feet on the rock, or
@@ -67,7 +67,7 @@ function driven(PA, res, from, to, careful) {
 }
 
 function cliffs(world, seed) {
-  const T = G.make(world, seed), tiles = new G.Tiles(T), res = Route.analyse(T, tiles, {}), g = res.graph;
+  const T = G.make(world, seed), tiles = new G.Tiles(T), res = Route.analyse(T, tiles, { reach: +process.env.REACH || undefined }), g = res.graph;
   const { NS, HY, HPX, HPZ, X, Y, Z, E, adj, order, pathEdges } = g, W = g.world, CL = 7, buf = [];
   // the class of the hold a hanging body's hands are on: 0 fingertips, 1 half the pads, 2 the whole hand (a rest);
   // half a class less for one only two fingers wide

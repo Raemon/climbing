@@ -17,7 +17,7 @@ const pts = [7, 3.5].map((m) => { const px = x - (dx / l) * m, pz = z - (dz / l)
 (async () => {
   const { browser, page } = await open({ w: 960, h: 540 });
   await page.goto('file://' + path.join(ROOT, 'index.html') + '?world=' + a[0] + '&seed=' + S.seed);
-  await page.waitForFunction(() => window.PA && window.PA.game, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.PA && window.PA.game, null, { timeout: 200000 });
   await page.waitForFunction(() => window.PA.game.region.settled, null, { timeout: 240000 });
   await page.evaluate(() => window.PA.debug.begin());
   for (let i = 0; i < pts.length; i++) {
