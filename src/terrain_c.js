@@ -1154,7 +1154,10 @@
       // a body down a cleft climbs back onto the column it left, below it, and the way on is the leap)
       if (this.W.colBlankUp && this.fieldsReady) {
         const g = this._bk || (this._bk = new Float64Array(this._g.length)), o = this.heightG(x, z, g), h0 = o[0], ux = o[UDIR], uz = o[UDIR + 1];
-        if (o[5] >= 4 && this.fieldAt(x, z, o[4]) === 'pillars') {
+        // (W.cliffColRiser: but not the cliff into the field's stretch from the one below, within 2.4 m of its line, as
+        // cragFoot tells a riser from a field's rock: that is the cliff into the stretch, to be climbed by the hands)
+        const fr = o[4] - Math.floor(o[4]), rb = Math.round(o[4]), onRiser = this.W.cliffColRiser && Math.min(fr, 1 - fr) / Math.max(1e-3, o[6]) < 2.4 && this.tierOf(rb - 0.5) !== this.tierOf(rb + 0.5);
+        if (o[5] >= 4 && !onRiser && this.fieldAt(x, z, o[4]) === 'pillars') {
           for (let k = 0; k < 8; k++) {
             const nx = Math.cos(k * Math.PI / 4), nz = Math.sin(k * Math.PI / 4), up = nx * ux + nz * uz;
             const dh = this.heightG(x + nx * 0.75, z + nz * 0.75, g)[0] - h0;
@@ -1251,7 +1254,7 @@
     // along that) or 'single' (one wall the whole way over, the far side brought in to gap metres: a run alone)
     // (colGap [least, most]: how wide the clefts between the Causeway's clusters of columns are, where not a hop's
     // width: wide enough and the way over is a leap from cluster to cluster; colDeep: how deep the clefts lie)
-    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false,
+    vwide: 8, vlip: VLIP, crossing: 'double', gap: 6.5, dykeRock: null, tierBands: null, breaks: null, crag: null, cliffColRiser: false, calm: null, ledgeP: 0, whole: false, markWide: 0, markOk: null, dip: null, allRound: false, landFull: 0, tbGaps: null, tbWholeBy: null, tbFarBlankBy: null, tbFarLipBy: null, colGap: null, colDeep: 0, crossTries: 0, crossNear: 0, tbDykes: 1, tbSkip: 0, dykeTongue: 0, dykePitDark: false, dykeBlank: false, dykeTaper: 0, dykeVein: null, dykeVeinWide: 0, tbShelfWide: 0, tbTaperBy: null, tbTongueBy: null, tbPierBy: null, tbLandBy: null, tbTail: 0, tbCairnsOff: false, tbCalmLow: null, tbDeepBy: null, tbGapBy: null, landRoom: null, crevasses: true, tbWholeBy: null, dykeFirst: 0, dykeFins: false, dykeFarBlank: false, dykeNoNarrows: false, dykeCalm: null, dykeWideMax: 0, dykeStep: false, crossFit: false, tbWideBy: null, crossSecond: false, dykeFarBlankNear: 0, colBlankUp: false,
     // (one wall: the fissures of a bench the way goes over crossed on one line, one dyke across the bench; how wide
     // the landing of the dyke's rock beyond the fissure is, where wider than the shelf before it)
     // dykeShelf: the shelf before the fissure that far over its near side, stepped down behind; dykePer: a fissure to
