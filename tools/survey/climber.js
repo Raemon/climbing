@@ -447,7 +447,7 @@ function climbOne(W, c, opts) {
   for (let i = 1; i < took.length; i++) { const d = took[i].y - took[i - 1].y; if (d > 0.05) ups.push(d); }
   const mean = ups.reduce((a, v) => a + v, 0) / (ups.length || 1), sd = Math.sqrt(ups.reduce((a, v) => a + (v - mean) * (v - mean), 0) / (ups.length || 1));
   const ladder = { spread: ups.length > 2 ? Math.round(sd / mean * 100) / 100 : null, whole: took.length ? Math.round(took.filter((o) => o.cls >= 2 && !o.two).length / took.length * 100) / 100 : null, drain: hangT ? Math.round(drained / hangT * 1000) / 1000 : 0 };
-  out.bad = bad;
+  out.bad = bad; out.took = took.map((o) => ({ x: o.x, y: o.y, z: o.z, nx: o.nx, nz: o.nz, cls: o.cls }));
   return Object.assign(out, { ladder, tier: tierOf(c.stretch), up, why: up ? '' : why, rests: rests.filter((r) => parseFloat(r) > 0.02 && parseFloat(r) < 0.98), least: Math.round(least * 100) / 100, moves, throws, missed, falls, seconds: Math.round(pl.time), high: frac(highest) });
 }
 
@@ -466,7 +466,7 @@ function climbAll(world, seed, opts) {
     while (!r.up && tries < 3 && !opts.trace) { const r2 = climbOne(W, c, Object.assign({}, opts, { bad: r.bad })); tries++; r2.bad = new Set([...r.bad, ...r2.bad]); r = r2; if (r.up || r.high > best.high) best = r; }
     // (what is told is the best of the tries: up, or the highest it got)
     if (best !== r) { best.bad = r.bad; r = best; }
-    delete r.bad; r.tries = tries;
+    delete r.bad; if (!opts.took) delete r.took; r.tries = tries;
     r.i = i; r.ms = Date.now() - t0;
     res.push(r);
   });
