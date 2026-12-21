@@ -277,9 +277,10 @@
     ground(w, x, y0, z, up, down) {
       const t = w.raycast(x, y0 + up, z, 0, -(up + down), 0);
       if (t > 1) return null;
-      // (on a bank of earth drawn as a slope, the feet go on the slope drawn: world.js rampAt)
+      // (walking, on a bank of earth drawn as a slope, the feet go on the slope drawn: world.js rampAt; never on the
+      // wall, hanging or mantling, where a foot is put on a place)
       const y = y0 + up - (up + down) * t;
-      return w.rampAt ? w.rampAt(x, z, y) : y;
+      return this.onEarth && w.rampAt ? w.rampAt(x, z, y) : y;
     }
 
     update(dt, c) {
@@ -298,6 +299,7 @@
       const sk = this.sink;
       const e = this.deadEye || (fo || sk > 1e-4 ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - (fo ? fo.x : 0), c.eye.y - (fo ? fo.y : 0) - sk, c.eye.z - (fo ? fo.z : 0)) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
       const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
+      this.onEarth = mode === 'loco';
       const mt = mode === 'mantle' && pl.mt, fast = mt && mt.kind === 'vault';
       const over = mt ? PA.overLip(mt) : 0;
       const tuck = smoothstep(0, 0.41, over) * (1 - smoothstep(0.49, 1, over));
