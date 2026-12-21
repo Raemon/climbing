@@ -4,14 +4,21 @@ const fs = require('fs'), path = require('path');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 const zs = fs.readdirSync(path.join(__dirname, 'src')).filter((f) => /^zones_.+\.js$/.test(f)).sort().map((f) => f.slice(0, -3));
 const order = ['core', 'noise', 'world', 'player', 'places', 'ruins', 'eras', 'prims', 'zcheck', 'grammar', 'claim', 'wfc', 'growth', 'cave', 'kit_iron', 'kit_ruin', 'kit_sail', 'zones', ...zs, 'tower', 'haar_graph', 'land', 'courses', 'harbour', 'terrain', 'terrain_c', 'fell_land', 'terrain_d', 'worlds', 'drafts', 'judged', 'rock', 'stream', 'region', 'ledge', 'hands', 'body', 'climberPaint', 'climberHead', 'climbers', 'selection', 'feel', 'snap', 'stall', 'life', 'ghostlight', 'render', 'audio', 'music', 'game'];
-// recorded sounds (src/samples): carried in the page as base64, decoded by the music (music.js) when sound starts
+// recorded sounds (src/samples): one file beside the page, the mp3s end to end (sounds-<hash>.bin), fetched and decoded
+// when sound starts (audio.js); the page carries where each one lies in it, PA.SAMPLES { name: [from, length] }
 const sdir = path.join(__dirname, 'src', 'samples');
-const samples = fs.existsSync(sdir) ? fs.readdirSync(sdir).filter((f) => f.endsWith('.mp3')).sort().map((f) => JSON.stringify(f.slice(0, -4)) + ':' + JSON.stringify(fs.readFileSync(path.join(sdir, f)).toString('base64'))) : [];
+const sfiles = fs.existsSync(sdir) ? fs.readdirSync(sdir).filter((f) => f.endsWith('.mp3')).sort() : [];
+const sbufs = sfiles.map((f) => fs.readFileSync(path.join(sdir, f)));
+let sat = 0;
+const samples = sfiles.map((f, i) => { const s = JSON.stringify(f.slice(0, -4)) + ':[' + sat + ',' + sbufs[i].length + ']'; sat += sbufs[i].length; return s; });
+const sbin = Buffer.concat(sbufs), sname = 'sounds-' + require('crypto').createHash('sha1').update(sbin).digest('hex').slice(0, 10) + '.bin';
 // (what comes before GEN_END is the generator, pure: the page keeps its text to start its workers from, stream.js)
 const GEN = "\n/*GEN_END*/\nglobalThis.PA.GEN = globalThis.document && document.currentScript ? document.currentScript.textContent.split('/*GEN' + '_END*/')[0] : null;\n";
 // `node build.js` writes index.html here; `node build.js dist` writes it into dist/ (what gets deployed)
 const outDir = path.join(__dirname, process.argv[2] || '.');
 fs.mkdirSync(outDir, { recursive: true });
+for (const f of fs.readdirSync(outDir)) if (/^sounds-[0-9a-f]+\.bin$/.test(f)) fs.unlinkSync(path.join(outDir, f));
+if (sfiles.length) fs.writeFileSync(path.join(outDir, sname), sbin);
 // The worlds there are (src/worlds.js, src/drafts.js), read by loading the generator here as tools/bake.js does.
 const { bake, load } = require('./tools/bake.js'), GEN_ORDER = order.slice(0, order.indexOf('hands')), Worlds = load(GEN_ORDER).Worlds;
 // The start the page opens on the first time it is ever opened, baked now (tools/bake.js) for one seed of each world
@@ -30,7 +37,7 @@ if (!process.env.NOBAKE) {
     console.log(name, (gz.length / 1024).toFixed(0) + ' KiB (' + (raw.length / 1048576).toFixed(1) + ' MiB unpacked)');
   }
 }
-const js = order.map((f) => (f === 'hands' ? GEN : '') + (f === 'snap' ? 'globalThis.PA.BAKE = ' + JSON.stringify(baked) + ';\n' : '') + (f === 'music' ? '(globalThis.PA || (globalThis.PA = {})).SAMPLES = {' + samples.join(',') + '};\n' : '') + src(f + '.js')).join('\n');
+const js = order.map((f) => (f === 'hands' ? GEN : '') + (f === 'snap' ? 'globalThis.PA.BAKE = ' + JSON.stringify(baked) + ';\n' : '') + (f === 'music' ? '(globalThis.PA || (globalThis.PA = {})).SAMPLES = {' + samples.join(',') + '}; globalThis.PA.SOUNDS = ' + JSON.stringify(sfiles.length ? sname : null) + ';\n' : '') + src(f + '.js')).join('\n');
 if (js.includes('</script')) throw new Error('script terminator inside source');
 // (three.js goes in the page too, from vendor/: one file to fetch, and nothing to wait on from another host)
 const three = fs.readFileSync(path.join(__dirname, 'vendor', 'three.min.js'), 'utf8'), TAG = '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>';
@@ -43,6 +50,10 @@ if (fs.existsSync(path.join(__dirname, 'src', 'poster.webp'))) {
   fs.writeFileSync(path.join(outDir, name), jpg);
   shell = shell.split('__POSTER__').join(name);
 } else shell = shell.replace(/<link rel="preload" as="image" href="__POSTER__"[^>]*>\n/, '').replace(/<img id="poster"[^>]*>\n/, '');
+// (on a first visit, nothing kept on this machine and no world asked for, the baked start of the world the title opens on
+// is asked for from the head, with the page: game.js baked() then has it the sooner)
+const B0 = baked[Worlds.default];
+if (B0) shell = shell.replace('<title>Onsight</title>\n', () => '<title>Onsight</title>\n<script>try { if (!localStorage.getItem(\'onsight/1\') && !localStorage.getItem(\'onsight/run\') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement(\'link\'); l.rel = \'preload\'; l.as = \'fetch\'; l.crossOrigin = \'anonymous\'; l.href = ' + JSON.stringify(B0.url) + '; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>\n');
 const html = shell.replace(TAG, () => '<script>\n' + three + '\n</script>').replace('/*__JS__*/', () => js);
 const out = path.join(outDir, 'index.html');
 fs.writeFileSync(out, html);
