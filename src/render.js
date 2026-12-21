@@ -496,7 +496,9 @@
       this.chunks = new Map(); this.jobs = [];
       this.cur = null; this.tgt = null;
       this.buildPost();
-      this.time = 0; this.shown = 0; this.warmLater = false;
+      this.time = 0; this.shown = 0; this.pq = []; this.covered = false; this.compiling = null;
+      // (whether the GPU builds programs alongside the page)
+      this.par = !!this.r.getContext().getExtension('KHR_parallel_shader_compile');
       this.W = 2; this.H = 2;
       this._v = v3(); this._v2 = v3(); this._v3 = v3(); this._q = [];
       this.exposure = 1; this.grade = new THREE.Vector3(1, 1, 1); this.dark = 0;
@@ -1609,49 +1611,95 @@
 
     pass(mat, target) {
       this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.pscene, this.pcam);
-      // (the first frame is on the screen: the scene's programs may be built now, warm)
-      if (!target && !this.shown++ && this.warmLater) { this.warmLater = false; root.setTimeout(() => this.warm(), 0); }
+      if (!target) this.shown++;
     }
 
-    // (the programs the frame will draw with, so the GPU builds them while the page goes on: compiled for the target the
-    // scene is drawn into, whose output is linear, not for the screen's, whose programs differ by a line and were
-    // thrown away and built again at the first frame)
-    // Where the GPU builds programs alongside the page (KHR_parallel_shader_compile), they are waited for without
-    // stopping it: this.compiling stands until they are built, and the title holds its view of the land till then
-    // (selection.js), so the page is not frozen while the rock's programs are built; elsewhere they are taken up one a
-    // frame (prepare).
-    // (and not before the first frame is on the screen: the title's own few programs first, then the scene's, so the
-    // first frame never waits for the rock's; this.shown counts the frames put on the screen, pass)
+    // ---- the programs, made before they are drawn (load speed)
+    // A program costs the most the first time it is used: a GPU builds it when it is linked and the page waits for it
+    // at its first use; SwiftShader (headless Chromium) builds it again at its first draw, seconds for the rock's. So
+    // what a frame will draw is made beforehand, one program a frame, while the title is up (R.tick, from game.js), and
+    // the page answers between them. Where the GPU builds programs alongside the page (KHR_parallel_shader_compile)
+    // they are all asked for at once and only looked at each frame.
+    // prepare(top, camera, target, urgent): every program under top, with top's own lights, for the target it will be
+    // drawn into (null: the screen). Resolves when each has been linked and drawn once (or, alongside, built).
+    // urgent: before what is queued already. R.covered: nothing of the 3D is drawn (game.js; something covers the
+    // canvas), only the programs made. R.compiling: the scene's own are not all made yet.
+    prepare(top, camera, target, urgent) {
+      const items = [], seen = new Set();
+      top.traverse((o) => {
+        if (!(o.isMesh || o.isPoints || o.isLine) || !o.material) return;
+        for (const m of [].concat(o.material)) {
+          const k = m.uuid + (o.isSkinnedMesh ? 's' : '') + (o.morphTargetInfluences ? 'm' : '') + (o.isInstancedMesh ? 'i' : '') + (o.isPoints ? 'p' : o.isLine ? 'l' : '');
+          if (!seen.has(k)) { seen.add(k); items.push(o); }
+        }
+      });
+      return new Promise((done) => { const job = { top, camera, target: target || null, items, done, linked: null }; if (urgent) this.pq.unshift(job); else this.pq.push(job); });
+    }
+    get pending() { return this.pq.reduce((n, j) => n + (j.linked && this.par ? j.linked.size : j.items.length), 0); }
+    // (the title is gone: what is not the scene's is let go of)
+    sceneOnly() { if (this.pq.some((j) => j.top !== this.scene)) this.pq = this.pq.filter((j) => j.top === this.scene || (j.done(), false)); }
+    tick() {
+      const job = this.pq[0];
+      if (!job) return;
+      const r = this.r, par = this.par;
+      if (!job.linked) {
+        // (all linked at once: a link does not stop the page, only a program's first use does)
+        const was = r.getRenderTarget();
+        r.setRenderTarget(job.target);
+        try { job.linked = r.compile(job.top, job.camera) || new Set(); } finally { r.setRenderTarget(was); }
+        // (one object for each program: the rock's tiles each have a material of their own, and share a program)
+        const progs = new Set();
+        job.items = job.items.filter((o) => {
+          let fresh = false;
+          for (const m of [].concat(o.material)) {
+            const pr = r.properties.get(m).currentProgram, k = (pr ? pr.id : m.uuid) + (o.isSkinnedMesh ? 's' : '') + (o.morphTargetInfluences ? 'm' : '') + (o.isInstancedMesh ? 'i' : '');
+            if (!progs.has(k)) { progs.add(k); fresh = true; }
+          }
+          return fresh;
+        });
+        // (the rock's last: by far the longest to build, so what comes before it, the page's answers to a click among
+        // them, waits behind the small ones only)
+        const rock = (o) => ([].concat(o.material).some((m) => m.defines && 'PA_STONE' in m.defines) ? 1 : 0);
+        job.items.sort((a, b) => rock(a) - rock(b));
+        if (!par) return;
+      }
+      if (par) {
+        for (const m of job.linked) { const pr = r.properties.get(m).currentProgram; if (!pr || pr.isReady()) job.linked.delete(m); }
+        if (job.linked.size) return;
+      } else {
+        // (one object a frame drawn into a target of four pixels, alone but for the scene's lights)
+        const o = job.items.shift();
+        if (o && o.parent) this.drawOne(job.top, job.camera, o, job.target);
+        if (job.items.length) return;
+      }
+      this.pq.shift();
+      job.done();
+    }
+    // (into a target of four pixels made as the one it will be drawn into is, its formats and samples: SwiftShader keeps
+    // what it builds by those as well)
+    drawOne(top, camera, o, target) {
+      const r = this.r, L = 31, cam = this.oneCam || (this.oneCam = new THREE.PerspectiveCamera()), T = (this.oneRTs = this.oneRTs || new Map());
+      let tiny = T.get(target);
+      if (!tiny) { tiny = target ? target.clone() : new THREE.WebGLRenderTarget(2, 2); tiny.setSize(2, 2); T.set(target, tiny); }
+      cam.copy(camera, false); cam.layers.set(L);
+      const keep = [], lights = [];
+      for (let p = o; p; p = p.parent) { keep.push([p, p.visible]); p.visible = true; }
+      top.traverse((x) => { if (x.isLight) { lights.push([x, x.layers.mask]); x.layers.enable(L); } });
+      const mask = o.layers.mask, culled = o.frustumCulled, sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate, was = r.getRenderTarget();
+      o.layers.set(L); o.frustumCulled = false; sm.autoUpdate = false; sm.needsUpdate = false;
+      try { r.setRenderTarget(tiny); r.render(top, cam); } finally {
+        r.setRenderTarget(was); o.layers.mask = mask; o.frustumCulled = culled; sm.autoUpdate = au; sm.needsUpdate = nu;
+        for (const [x, m] of lights) x.layers.mask = m;
+        for (const [p, v] of keep) p.visible = v;
+      }
+    }
+    // (the screen dark, a frame put on it without the scene)
+    blank() { const r = this.r, a = r.getClearAlpha(); r.setRenderTarget(null); r.setClearColor(0x000000, 1); r.clear(true, false, false); r.setClearColor(0x000000, a); this.shown++; }
+    // (the scene's programs: those the frame will draw, for the target the scene is drawn into, whose output is linear)
     warm() {
-      if (!this.shown) { this.warmLater = true; return; }
       const job = (this.compiling = this.prepare(this.scene, this.camera, this.rt || null).then(() => { if (this.compiling === job) this.compiling = null; }));
     }
-    // Every program under top built, compiled with top's own lights for the target it will be drawn into (null: the
-    // screen), without stopping a frame: where the GPU builds programs alongside the page (KHR_parallel_shader_compile)
-    // they are all asked for at once and looked at every 16 ms; elsewhere they are asked for at once and taken up one
-    // a frame (the first use of a program waits for it to be built). Resolves once all are built (not drawn: SwiftShader
-    // compiles a program again at its first draw, which nothing before the draw can spare), or after ten seconds; a
-    // material let go of meanwhile is not waited for.
-    prepare(top, camera, target) {
-      const r = this.r, par = !!r.getContext().getExtension('KHR_parallel_shader_compile');
-      const was = r.getRenderTarget();
-      r.setRenderTarget(target || null);
-      let mats;
-      try { mats = r.compile(top, camera); } finally { r.setRenderTarget(was); }
-      if (!mats || !r.properties) return Promise.resolve();
-      const t0 = root.performance ? root.performance.now() : Date.now();
-      return new Promise((done) => {
-        const poll = () => {
-          for (const m of mats) {
-            const pr = r.properties.get(m).currentProgram;
-            if (!pr) { mats.delete(m); continue; }
-            if (par) { if (pr.isReady()) mats.delete(m); } else { pr.getUniforms(); mats.delete(m); break; }
-          }
-          if (!mats.size || (root.performance ? root.performance.now() : Date.now()) - t0 > 10000) done(); else root.setTimeout(poll, 16);
-        };
-        poll();
-      });
-    }
+    // (the same, at once: what the landmarks' new material needs before the old lets its program go)
     compileScene() { const r = this.r, was = r.getRenderTarget(); r.setRenderTarget(this.rt || null); const m = r.compile(this.scene, this.camera); r.setRenderTarget(was); return m; }
   }
 
