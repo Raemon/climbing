@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
-<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-13ecdc8603.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
+<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-83043493dd.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
 <link rel="preload" as="image" href="poster-2b2c573935.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -564,6 +564,32 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     }
 
     // segment cast against body-blocking boxes. returns t in [0,1] or 2 if none.
+    // The slopes a bank of earth one layer high is drawn as (terrain.js hillsSlope): seen only, the body stands on the
+    // boxes; body.js puts the feet on them. R: [axis 0 x / 2 z, which way down, the bank's plane, along from, to, the
+    // lower top] per slope; owner: what they go with (gone once it is not alive).
+    addRamps(R, owner) {
+      const G = this.ramps || (this.ramps = new Map());
+      for (let i = 0; i < R.length; i += 6) {
+        const ax = R[i], sg = R[i + 1], pl = R[i + 2], a0 = R[i + 3], a1 = R[i + 4], y = R[i + 5], d = pl + sg * 0.25;
+        const cx = Math.floor((ax === 0 ? d : (a0 + a1) / 2) / 0.5), cz = Math.floor((ax === 0 ? (a0 + a1) / 2 : d) / 0.5), key = cx * 65536 + cz;
+        const L = (G.get(key) || []).filter((e) => e.owner.alive !== false);
+        L.push({ ax, sg, pl, a0, a1, y, owner }); G.set(key, L);
+      }
+    }
+    // the height drawn at (x, z) over a top at y: y, or higher on a slope
+    rampAt(x, z, y) {
+      const L = this.ramps && this.ramps.get(Math.floor(x / 0.5) * 65536 + Math.floor(z / 0.5));
+      if (!L) return y;
+      let h = y;
+      for (const e of L) {
+        if (e.owner.alive === false || Math.abs(e.y - y) > 0.02) continue;
+        const a = e.ax === 0 ? z : x, d = ((e.ax === 0 ? x : z) - e.pl) * e.sg;
+        if (a < e.a0 - 1e-3 || a > e.a1 + 1e-3 || d < 0 || d > 0.5) continue;
+        h = Math.max(h, e.y + 0.25 * (1 - d / 0.5));
+      }
+      return h;
+    }
+
     raycast(ox, oy, oz, dx, dy, dz, info) {
       const out = this.query(Math.min(ox, ox + dx) - 0.01, Math.min(oy, oy + dy) - 0.01, Math.min(oz, oz + dz) - 0.01,
         Math.max(ox, ox + dx) + 0.01, Math.max(oy, oy + dy) + 0.01, Math.max(oz, oz + dz) + 0.01, this._rq || (this._rq = []));
@@ -18074,6 +18100,30 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // one layer of k, a top at k)
       const INK = !!(this.W && this.W.hillsInk), lvl1 = (ci, k, cj) => (solid(ci, k + 1, cj) || solid(ci, k, cj) || solid(ci, k - 1, cj)) && !solid(ci, k + 2, cj);
       const QV = new Float64Array(12), QS = new Float64Array(4), ORD = [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]];
+      // A soft bank drawn as a slope (W.hillsSlope): from the top's edge at yb down to the far side of the cell below at
+      // ya, along a0..a1, with a cheek at each end; the cell's own top left under it. Its normal is drawn as up (the
+      // normals are whole numbers); it faces up. (Seen only: the body stands on the boxes, and body.js puts the feet on it)
+      const SLOPE = INK && !!this.W.hillsSlope;
+      const rampP = (ax, a, d, y) => (ax === 0 ? [d, y, a] : [a, y, d]);
+      // (wound to face nx, ny, nz; drawn with the normal up when up is set)
+      const triN = (p0, p1, p2, nx, ny, nz, sh, up) => {
+        if (nv + 3 > cap) grow();
+        const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, o = cx * nx + cy * ny + cz * nz >= 0 ? [p0, p1, p2] : [p0, p2, p1];
+        for (const q of o) { const i3 = nv * 3; pos[i3] = q[0]; pos[i3 + 1] = q[1]; pos[i3 + 2] = q[2]; nrm[i3] = up ? 0 : nx; nrm[i3 + 1] = up ? 1 : ny; nrm[i3 + 2] = up ? 0 : nz; mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; sf[nv] = curSoft; shade[nv++] = sh; }
+      };
+      const RAMPS = [];
+      const ramp = (ax, sg, plane, a0, a1, ya, yb, tint) => {
+        // (and kept, so the feet are put on it: world.js rampAt)
+        RAMPS.push(ax, sg, plane, a0, a1, ya);
+        const far = plane + sg * XZ, A = rampP(ax, a0, plane, yb), B = rampP(ax, a1, plane, yb), C = rampP(ax, a1, far, ya), D = rampP(ax, a0, far, ya);
+        triN(A, B, C, 0, 1, 0, tint); triN(A, C, D, 0, 1, 0, tint);
+        // (the cheeks, under the slope at each end; where the next bank along has its own slope they are hidden)
+        const lat = ax === 0 ? [0, 0, 1] : [1, 0, 0];
+        // (lit as the slope is, so where a bank turns its end reads as the same ground, not a wall)
+        triN(A, rampP(ax, a0, plane, ya), D, -lat[0], 0, -lat[2], tint, true);
+        triN(B, rampP(ax, a1, plane, ya), C, lat[0], 0, lat[2], tint, true);
+      };
       // one open face. ax: 0 = x (a: z, b: y), 1 = y (a: x, b: z), 2 = z (a: x, b: y); sg: which way it faces
       const quad = (ax, sg, plane, a0, a1, b0, b1, ci, k, cj, tint) => {
         if (a1 - a0 < 1e-4 || b1 - b0 < 1e-4) return;
@@ -18246,7 +18296,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
                   continue;
                 }
               }
-              if (!solid(ci + dx, k, cj + dz)) { quad(ax, sg, plane, lo0, hi0, ya, yb, ci, k, cj, tint); continue; }
+              if (!solid(ci + dx, k, cj + dz)) {
+                // (W.hillsSlope: a soft bank is drawn as a slope down across the cell below it, not a sheer face)
+                if (curSoft && SLOPE) { ramp(ax, sg, plane, lo0, hi0, ya, yb, tint); continue; }
+                quad(ax, sg, plane, lo0, hi0, ya, yb, ci, k, cj, tint); continue;
+              }
               ext(ci + dx, k, cj + dz, N2);
               const nlo = dx ? N2[2] : N2[0], nhi = dx ? N2[3] : N2[1];
               if (nlo > lo0) quad(ax, sg, plane, lo0, Math.min(nlo, hi0), ya, yb, ci, k, cj, tint);
@@ -18318,7 +18372,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (and where the land itself asks for a move: the Fells' crossings)
       if (this.hintsIn) for (const h of this.hintsIn(X0, Z0, X0 + TILE, Z0 + TILE)) hints.push(h);
       return {
-        tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props,
+        tx, tz, x0: X0, z0: Z0, x1: X0 + TILE, z1: Z0 + TILE, y0, y1, boxes, props, ramps: RAMPS.length ? new Float32Array(RAMPS) : null,
         mesh: { pos: pos.slice(0, nv * 3), nrm: nrm.slice(0, nv * 3), shade: shade.slice(0, nv), mat: mt.slice(0, nv), earth: ea.slice(0, nv), soft: INK ? sf.slice(0, nv) : null, paint: this.paintAt ? pz.slice(0, nv) : null, nubRanges },
         extras, hints, ruins: rz.map((R) => R.kind),
         tops: new Float32Array(tops),
@@ -19913,7 +19967,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
     cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
-    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0, hillsInk: false, hillsRollLow: null,
+    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null, hillsShoreCliff: 0, hillsInk: false, hillsRollLow: null, hillsSlope: false,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is
@@ -20863,6 +20917,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     hillsRoll: [0.35, 2, 0.55], // (the roll's steep patches a third as high and twice as broad below the Slabs)
     hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
     hillsBump: [0.3, 0.55],
+    hillsSlope: true, // (and drawn as a slope down across the cell below; the body's boxes as they were)
     hillsInk: true, // (no ink line along a bank of earth one layer high on walkable ground: a gentle slope, not stairs)
   };
   const FELLS_GEN = 'fells-33h';
@@ -22916,7 +22971,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (sl) for (let k = 0; k < sl.length && k < 3; k++) s[i * 3 + k] = sl[k];
     }
     t.boxes = { n, a, f, s };
-    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : [], m.paint ? [m.paint.buffer] : [], m.soft ? [m.soft.buffer] : []);
+    return [m.pos.buffer, m.nrm.buffer, m.shade.buffer, m.mat.buffer, m.earth.buffer, t.tops.buffer, a.buffer, f.buffer, s.buffer].concat(m.bevel ? [m.bevel.buffer] : [], m.paint ? [m.paint.buffer] : [], m.soft ? [m.soft.buffer] : [], t.ramps ? [t.ramps.buffer] : []);
   }
 
   const DEPTH = 2, now = () => (root.performance ? root.performance.now() : Date.now());
@@ -23366,7 +23421,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, cy = (t.y0 + t.y1) / 2;
       const c = {
         key: this.keyOf(t.tx, t.tz), tx: t.tx, tz: t.tz, tile: true, seed: PA.hashInt(this.seed, t.tx * 7349 + t.tz * 131),
-        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false, solid: false, spec: { boxes: t.boxes, extras: t.extras || [] },
+        place: PA.PLACES[T.placeAt(cx, cy, cz)], world: W, alive: true, dirty: false, solid: false, spec: { boxes: t.boxes, extras: t.extras || [], ramps: t.ramps || null },
         boxes: [], props: t.props, pieces: [], lanterns: [], gates: [], hints: t.hints || [], lamp: null, ruins: t.ruins || [],
         mesh: t.mesh, tops: t.tops, bounds: { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y0: t.y0, y1: t.y1 }, origin: { x: t.x0, y: 0, z: t.z0 },
       };
@@ -23387,6 +23442,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       let n = 0;
       // (as a worker sent them, numbers in a row: stream.js; or as objects, grown here)
       const P = t.boxes;
+      // (the slopes a soft bank of earth is drawn as, terrain.js hillsSlope: the feet are put on them, world.js rampAt)
+      if (t.ramps && W.addRamps) W.addRamps(t.ramps, c);
       if (P.a) for (let i = 0; i < P.n; i++) {
         const a = P.a, o = i * 6, sl = P.f[i] >> 1;
         const b = W.add(a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4], a[o + 5], { kind: 'wall', wild: true, noLedge: !!(P.f[i] & 1), slab: sl ? Array.from(P.s.subarray(i * 3, i * 3 + sl)) : undefined });
@@ -25839,7 +25896,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     // ground under (x, z), searched from y0 + up to y0 - down; null if none
     ground(w, x, y0, z, up, down) {
       const t = w.raycast(x, y0 + up, z, 0, -(up + down), 0);
-      return t <= 1 ? y0 + up - (up + down) * t : null;
+      if (t > 1) return null;
+      // (on a bank of earth drawn as a slope, the feet go on the slope drawn: world.js rampAt)
+      const y = y0 + up - (up + down) * t;
+      return w.rampAt ? w.rampAt(x, z, y) : y;
     }
 
     update(dt, c) {
@@ -28734,7 +28794,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-13ecdc8603.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-83043493dd.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
