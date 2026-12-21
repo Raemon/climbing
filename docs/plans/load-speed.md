@@ -92,3 +92,40 @@ upper bound on GPU work and exact on script work.
 - `compileAsync` is three r158+; the vendored three is r160. Where the extension is missing (SwiftShader) it falls back
   to blocking compile, as now.
 - The outcrop's bounds must truly bound: a wrong bound would change the rock's shape. Guarded by the hash check.
+
+## What was done, and what it gave (claude/load-speed)
+
+Measured with `tools/loadtime.js` (headless Chromium, SwiftShader, 1280x720, the page served over http as the site
+is; with the bake, `node build.js`). Times from the start of navigation.
+
+| | main (e5d4c78) | now |
+|---|---|---|
+| game made, first visit | 15.7 s | 5.1 s |
+| first frame done, first visit | 89 s | 15.3 s |
+| game made, reload (after DOMContentLoaded) | 13.6 s | 1.6 s |
+| first frame done, reload | 62 s | 15.4 s |
+| first visit, no bake, from file:// (the lead's measure): first frame done | ~90 s | 14.7 s |
+
+1. The title's ledge: its distance field skips slabs and pebbles that cannot be the nearest (bounds from fbm being in
+   [-1, 1]), and its noise shares its hashes: 20.9 s -> 1.95 s in node, the mesh hashing the same. Then kept in
+   IndexedDB once made (snap.js, named by a hash of the code that makes it); a reload reads it back, the same to the
+   bit (checked in the page).
+2. The stone shader: `uDetail` fixed at compile (rock.js `detailFixed`; render.js `setStyle` rebuilds the stone
+   programs when the style's detail changes). SwiftShader's first draw of a stone program: 15.3 s -> 3.3 s in Ink,
+   11.6 s in Reforged.
+3. `warm()` compiles for the linear render target the scene is drawn into (it compiled for the screen, so all three
+   stone programs were thrown away and built again); the landmarks' new material takes up the program before the old is
+   let go. Stone programs built per load: 6 -> 3.
+4. Where `KHR_parallel_shader_compile` exists (real GPUs in Chrome; not SwiftShader), the title waits for the stone
+   programs without blocking the page, holding its view of the land until they are built (5 s at most). Tested with a
+   stand-in extension only.
+
+Pictures: the title and a game view (`?world=fells&seed=1013`, stepped by hand) in Ink, Reforged and Ghostlight, before
+and after. Titles: identical in all three styles. Ink game: one pixel off by one level (constant folding). Reforged and
+Ghostlight game views differ from run to run of the same build (Reforged 0.5% of pixels by up to 4 levels; Ghostlight
+up to 9%), and before vs after falls within that: a second Ghostlight run of the new build matched the old to the pixel.
+
+Left as it was: `newRun` growing the island (2 s with the bake; the Fells' generator), the climber's face and hair made
+at the title (0.6 s), a first sky (PMREM) that the world's own sky replaces at once (0.4 s), and Reforged's shader size
+itself (another worker's ground). On a real GPU the remaining first-frame cost is the driver compiling three stone
+programs, now once each and, in Ink, without Reforged's code.

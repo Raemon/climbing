@@ -11,7 +11,7 @@
   const ease = PA.smoothstep;
   const beat = (t, a, b, c, d) => ease(a, b, t) * (1 - ease(c, d, t));
 
-  const STEP = 0.21;
+  const STEP = PA.Ledge.STEP;
   const noise = (x, k) => PA.noise1(x + 37.1 * k);
   // A timeline of what a climber does while waiting, drawn once per choice from a seed, so that a given moment always
   // looks the same: for each kind of act, when each one starts, how long it lasts, and a number to vary it by.
@@ -303,27 +303,6 @@
   // beds) and meshed, coloured by weathering (paler where the sky has bleached it, lichen on the tops, dark in the
   // cracks), with tufts of dry grass in clumps along the lips. The top under the feet stays flat where they stand.
   // (the same lattice noise as ever, to the bit, without a closure a corner: the four columns' hashes are shared)
-  const vnoise = (x, y, z) => {
-    const xi = Math.floor(x),
-      yi = Math.floor(y),
-      zi = Math.floor(z);
-    const fx = x - xi,
-      fy = y - yi,
-      fz = z - zi;
-    const u = fx * fx * (3 - 2 * fx),
-      v = fy * fy * (3 - 2 * fy),
-      w = fz * fz * (3 - 2 * fz);
-    const H = PA.hashInt,
-      a = H(xi, yi),
-      b = H(xi + 1, yi),
-      c = H(xi, yi + 1),
-      d = H(xi + 1, yi + 1),
-      z1 = zi + 1;
-    const h = (q, k) => (H(q, k) & 0xffff) / 65535;
-    const l = (p, q, t) => p + (q - p) * t;
-    return l(l(l(h(a, zi), h(b, zi), u), l(h(c, zi), h(d, zi), u), v), l(l(h(a, z1), h(b, z1), u), l(h(c, z1), h(d, z1), u), v), w) * 2 - 1;
-  };
-  const fbm = (x, y, z) => 0.55 * vnoise(x, y, z) + 0.28 * vnoise(x * 2.1 + 5, y * 2.1, z * 2.1) + 0.17 * vnoise(x * 4.3, y * 4.3 + 9, z * 4.3);
   const rockMaterials = new Map();
   function rockMaterial() {
     if (rockMaterials.has(T)) return rockMaterials.get(T);
@@ -357,176 +336,30 @@
     rockMaterials.set(T, m);
     return m;
   }
-  function outcrop(scene, step = false) {
+  // The ledge and the step are the same every time: once made they are kept on this machine (snap.js), under a name
+  // drawn from the code that makes them (ledge.js), and the next visit takes them as they were kept (game.js ledgeAway).
+  const keptName = () => 'ledge:' + PA.hashStr(PA.Ledge.code());
+  function keep() {
+    return PA.Snap.load(keptName()).then((v) => (v && v.rock && v.step ? Object.assign(v, { kept: true }) : null), () => null);
+  }
+  // the ledge (ledge.js): made here, or handed in already made (by a worker, game.js portrait)
+  function outcrop(scene, step = false, made = null) {
     T = root.THREE;
-    const rng = new PA.RNG(241),
-      rnd = (a, b) => rng.range(a, b);
-    // [x, z, top, half-width, half-depth, colour, grass]
-    const slabs = step
-      ? [[-0.217, -0.31, STEP, 0.227, 0.295, 0x877766, false]]
-      : [
-          [0, 0, 0, 0.86, 0.61, 0x817566, false], [0.96, -0.16, -0.07, 0.56, 0.48, 0x5e5a53, true], [0.77, 0.39, -0.025, 0.59, 0.34, 0x817263, true],
-          [-0.55, 0.17, -0.17, 0.47, 0.56, 0x726356, true], [-0.92, -0.07, -0.39, 0.58, 0.66, 0x58504a, true], [2, 0, -0.14, 1.38, 0.76, 0x686257, true],
-        ];
-    const stones = [];
-    if (!step)
-      for (let i = 0; i < 26; i++) {
-        const x = rnd(-0.64, 0.64),
-          z = rnd(-0.3, 0.31),
-          r = rnd(0.012, 0.05);
-        if (Math.abs(x) > 0.34 || Math.abs(z) > 0.24) stones.push([x, r * 0.35, z, r * rnd(0.9, 1.4), r * 0.55, r]);
-      }
-    // (each pebble with its shortest and longest radius, for the bound below, in one array)
-    const S = Float64Array.from(stones.flatMap((st) => [...st, Math.min(st[3], st[4], st[5]), Math.max(st[3], st[4], st[5])]));
-    const depth = step ? 0.3 : 1.7;
-    // (a slab or pebble whose least possible distance here, its noise at its bounds, fbm being within [-1, 1], is no
-    // nearer than one already found cannot be the nearest, and is not worked out: the field is the same to the bit,
-    // and the ledge is made in a fraction of the time)
-    const slab = (x, y, z, cx, cz, top, w, dd) => {
-      const ax = (x - cx) / w,
-        az = (z - cz) / dd;
-      // an outline broken by the rock's own grain, wider toward the bottom, and the beds it splits along
-      const r = Math.hypot(ax, az),
-        m = Math.min(w, dd);
-      const ragged = 0.07 * fbm(x * 3 + cx, y * 2, z * 3) + 0.02 * fbm(x * 11, y * 11, z * 11);
-      const beds = 0.02 * Math.max(0, Math.sin((y - top) * 30 + 3 * fbm(x * 2, y, z * 2))) ** 3;
-      // joints: the rock split straight down along a couple of directions
-      const joint = 0.03 * Math.max(0, 1 - Math.abs(Math.sin((x * 0.8 + z * 0.6) * 9 + 2 * fbm(x, 0, z))) * 14);
-      const side = (r - 1) * m - ragged + beds + joint - 0.04 * PA.clamp((top - y) / 0.6, 0, 1);
-      const flat = r < 0.6 ? 0 : (r - 0.6) / 0.4;
-      const lid = y - top - 0.008 * flat * fbm(x * 6, 0, z * 6) + 0.012 * Math.max(0, r - 0.92) * 10;
-      const below = top - depth - y;
-      const k = 0.014;
-      let s = Math.max(side, lid, below);
-      const h = Math.max(k - Math.abs(side - lid), 0) / k;
-      s += h * h * k * 0.25;
-      return s;
-    };
-    const slabLeast = (x, y, z, cx, cz, top, w, dd) => {
-      const r = Math.hypot((x - cx) / w, (z - cz) / dd),
-        flat = r < 0.6 ? 0 : (r - 0.6) / 0.4;
-      return Math.max((r - 1) * Math.min(w, dd) - 0.09 - 0.04 * PA.clamp((top - y) / 0.6, 0, 1), y - top - 0.008 * flat + 0.012 * Math.max(0, r - 0.92) * 10, top - depth - y) - 1e-9;
-    };
-    const least = new Float64Array(slabs.length);
-    const sdf = (x, y, z) => {
-      let first = 0;
-      for (let i = 0; i < slabs.length; i++) {
-        const [cx, cz, top, w, dd] = slabs[i];
-        least[i] = slabLeast(x, y, z, cx, cz, top, w, dd);
-        if (least[i] < least[first]) first = i;
-      }
-      let d = Infinity;
-      for (let n = -1; n < slabs.length; n++) {
-        const i = n < 0 ? first : n;
-        if (n === first || least[i] >= d) continue;
-        const [cx, cz, top, w, dd] = slabs[i];
-        d = Math.min(d, slab(x, y, z, cx, cz, top, w, dd));
-      }
-      for (let j = 0; j < S.length; j += 8) {
-        const cx = S[j],
-          cy = S[j + 1],
-          cz = S[j + 2],
-          rx = S[j + 3],
-          ry = S[j + 4],
-          rz = S[j + 5],
-          lo = S[j + 6],
-          hi = S[j + 7];
-        // (k0 is at least the distance over the longest radius; for k0 past 1, the field at least (k0 - 1) times the
-        // shortest)
-        const far = (Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz)) * (1 - 1e-9)) / hi;
-        if (far > 1 && (far - 1) * lo - 0.004 - 1e-9 >= d) continue;
-        const qx = (x - cx) / rx,
-          qy = (y - cy) / ry,
-          qz = (z - cz) / rz,
-          k0 = Math.hypot(qx, qy, qz),
-          k1 = Math.hypot(qx / rx, qy / ry, qz / rz),
-          e = (k0 * (k0 - 1)) / k1;
-        if (e - 0.004 - 1e-9 >= d) continue;
-        d = Math.min(d, e + 0.004 * fbm(x * 60, y * 60, z * 60));
-      }
-      return d;
-    };
-    const lo = step ? [-0.48, STEP - 0.34, -0.64] : [-1.62, -2.15, -0.75],
-      hi = step ? [0.04, STEP + 0.05, 0.02] : [3.45, 0.08, 0.8];
-    const { P: mm, I } = PA.ClimberHead.polygonize((x, y, z) => sdf(x / 1000, y / 1000, z / 1000) * 1000, lo.map((v) => v * 1000), hi.map((v) => v * 1000), step ? 12 : 26);
-    const pos = new Float32Array(mm.length),
-      col = new Float32Array(mm.length),
-      c = new T.Color();
-    for (let i = 0; i < mm.length; i += 3) {
-      const x = (pos[i] = mm[i] / 1000),
-        y = (pos[i + 1] = mm[i + 1] / 1000),
-        z = (pos[i + 2] = mm[i + 2] / 1000);
-      // the nearest slab's stone, bleached on top, darker down its sides and in its beds, lichen on the tops
-      let best = slabs[0],
-        bd = Infinity;
-      for (const sl of slabs) {
-        const dd = Math.hypot((x - sl[0]) / sl[3], (z - sl[1]) / sl[4]) + Math.max(0, y - sl[2]) * 3;
-        if (dd < bd) {
-          bd = dd;
-          best = sl;
-        }
-      }
-      c.set(best[5]);
-      const below = PA.clamp((best[2] - y) / 0.9, 0, 1),
-        bed = 0.5 + 0.5 * Math.sin((y - best[2]) * 34 + 3 * fbm(x * 2, y, z * 2));
-      c.multiplyScalar((1.06 - 0.45 * below) * (0.9 + 0.12 * bed) * (0.92 + 0.16 * fbm(x * 5, y * 5, z * 5)));
-      const lichen = Math.max(0, fbm(x * 7 + 3, y * 7, z * 7) - 0.25) * 2.2 * PA.clamp(1 - Math.abs(y - best[2]) / 0.06, 0, 1);
-      c.lerp(new T.Color(0x9a9a7a), 0.45 * Math.min(1, lichen));
-      col[i] = c.r;
-      col[i + 1] = c.g;
-      col[i + 2] = c.b;
-    }
+    const { pos, col, index, gp, gc, gi } = made || PA.Ledge.rock(step);
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
     g.setAttribute('color', new T.BufferAttribute(col, 3));
-    g.setIndex(I);
+    g.setIndex(Array.from(index));
     g.computeVertexNormals();
     const ledge = new T.Mesh(g, rockMaterial());
     ledge.receiveShadow = true;
     ledge.castShadow = !step;
     scene.add(ledge);
     if (!step) {
-      // dry grass in clumps along the lips: thin blades bent over by their own weight and the wind, straw to sage
-      const gp = [],
-        gc = [],
-        gi = [];
-      const blade = (x, y, z, hgt, lean, turn, tone) => {
-        const base = gp.length / 3,
-          seg = 5,
-          w = 0.0035 * (0.7 + 0.6 * tone);
-        const dirx = Math.cos(turn),
-          dirz = Math.sin(turn);
-        for (let j = 0; j <= seg; j++) {
-          const t = j / seg,
-            bend = lean * t * t,
-            px = x + dirx * bend * hgt,
-            pz = z + dirz * bend * hgt,
-            py = y + hgt * t * (1 - 0.35 * lean * t),
-            ww = w * (1 - 0.92 * t);
-          gp.push(px - dirz * ww, py, pz + dirx * ww, px + dirz * ww, py, pz - dirx * ww);
-          c.setRGB(0.31 + 0.25 * tone + 0.25 * t, 0.27 + 0.2 * tone + 0.2 * t, 0.13 + 0.07 * tone + 0.12 * t, T.SRGBColorSpace).multiplyScalar(0.55 + 0.45 * t);
-          gc.push(c.r, c.g, c.b, c.r, c.g, c.b);
-          if (j) gi.push(base + 2 * j - 2, base + 2 * j - 1, base + 2 * j, base + 2 * j - 1, base + 2 * j + 1, base + 2 * j);
-        }
-      };
-      for (const [cx, cz, top, w, dd, , grass] of slabs) {
-        if (!grass) continue;
-        for (let k = 0; k < 14; k++) {
-          const a = rnd(0, Math.PI * 2),
-            rr = rnd(0.72, 0.95),
-            x = cx + w * rr * Math.cos(a),
-            z = cz + dd * rr * Math.sin(a);
-          if (z > 0.3 || (Math.abs(x) < 0.55 && Math.abs(z) < 0.45)) continue;
-          const n = Math.round(rnd(30, 60)),
-            hgt = rnd(0.12, 0.3);
-          for (let m = 0; m < n; m++)
-            blade(x + rnd(-0.04, 0.04), top - 0.01, z + rnd(-0.03, 0.03), hgt * rnd(0.55, 1.1), rnd(0.15, 0.85), rnd(-1.1, 0.4), rng.f());
-        }
-      }
       const gg = new T.BufferGeometry();
-      gg.setAttribute('position', new T.Float32BufferAttribute(gp, 3));
-      gg.setAttribute('color', new T.Float32BufferAttribute(gc, 3));
-      gg.setIndex(gi);
+      gg.setAttribute('position', new T.BufferAttribute(gp, 3));
+      gg.setAttribute('color', new T.BufferAttribute(gc, 3));
+      gg.setIndex(Array.from(gi));
       gg.computeVertexNormals();
       const tufts = new T.Mesh(gg, new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.75, envMapIntensity: 0.7 }));
       tufts.receiveShadow = true;
@@ -555,14 +388,18 @@
   // The expensive landscape is a still from the game's render pass. Keep one image per
   // world, replacing it only after the close ground, distant ridges and light are ready.
   class Selection {
-    constructor(R) {
+    // (made: the ledge and the step already made, ledge.js, by a worker: game.js portrait)
+    constructor(R, made) {
       this.R = R;
       const P = (this.portrait = new Portrait());
       this.actor = new T.Group();
       this.actor.add(P.body.root, P.hands.root);
       P.scene.add(this.actor);
-      outcrop(P.scene);
-      this.step = outcrop(this.actor, true);
+      // (made by a worker, or kept on this machine; else made here)
+      const m = made || { rock: PA.Ledge.rock(false), step: PA.Ledge.rock(true) };
+      outcrop(P.scene, false, m.rock);
+      this.step = outcrop(this.actor, true, m.step);
+      if (!m.kept && PA.Snap && PA.Snap.ok && PA.Snap.saveVista) PA.Snap.saveVista(keptName(), { rock: m.rock, step: m.step });
       // the sky fills less than the sun lights: a ratio a photographer would choose outdoors
       P.models.material.envMapIntensity = 0.75;
       const sun = P.key;
@@ -715,8 +552,9 @@
       }
       let drew = false;
       Vw.age += dt;
-      // (not while the rock's programs are still being built alongside the page: render.js warm)
-      if (!Vw.ready && Vw.age >= Vw.next && !R.compiling) {
+      // (not in the first frame, which shows the climber alone, and not while the rock's programs are still being built
+      // alongside the page: render.js warm)
+      if (!Vw.ready && Vw.age >= Vw.next && R.shown !== 0 && !R.compiling) {
         const reg = Vw.region,
           sp = reg.spawn;
         const ready = reg.settled && !R.farJob && !reg.pending(sp.x, sp.z, 38) && (!R.busy || Vw.age > 7);
@@ -796,4 +634,5 @@
   PA.Selection = Selection;
   // (for the tests: the ledge alone, made into a scene that only needs add)
   Selection.outcrop = outcrop;
+  Selection.keep = keep;
 })(globalThis);

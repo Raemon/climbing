@@ -6,7 +6,7 @@ The shaders (render.js, rock.js) are the other load worker's; this plan is the p
 
 ## How it is measured
 
-`tools/loadtime.js [dir]` serves the built page over http (gzipped, as a host would), opens it in a fresh context with
+`tools/loadtitle.js [dir]` serves the built page over http (gzipped, as a host would), opens it in a fresh context with
 SwiftShader, and prints: HTML received, first paint, first contentful paint (the title's text), `PA.game`, the
 game's first `R.frame`, the bytes fetched, and with `--profile f` a CPU profile's self times. A build with
 `performance.mark`s put in at the start of each piece (scratch copy, not committed) gives the breakdown below.
@@ -55,3 +55,31 @@ Script before the first frame (profile): about 4.2 s of our JS, the rest GPU/dri
   ~2.8 MB page + baked start (smaller after 5). The first 3D frame under 1 s also needs the shader work.
 - `node tools/survey/golden.js fells_before 1013` → 8d7c40689fb1a257; `npm test`; title and game pictures compared
   before and after.
+
+## What was done, and what it gave (bake on, localhost, SwiftShader, fresh profile; tools/loadtitle.js)
+
+| | 4f83afe | now |
+|---|---|---|
+| title's text painted (FCP) | 18 600 ms | 250 ms |
+| poster on screen (Element Timing) | — | 250 ms (throttled 20 Mbit/s, 40 ms: 300 ms) |
+| `PA.game` | 4 600 ms | 800 to 1 000 ms (throttled: 2 200 ms) |
+| our script before the first frame | ~4 200 ms | ~600 ms |
+| page | 4.9 MB, 2.3 MB on the wire | 2.9 MB, 0.9 MB on the wire |
+
+1. A frame is let through before the game is made, and the title's first showing is not faded in from nothing: the
+   title (with its names filled in) is painted at once.
+2. The waymarks, and the ways over the fissures worked out while the terrain is laid out, ride in the bake's `known`
+   (tools/bake.js knownOf; terrain.js Terrain.KNOWN): the page skips the 1.4 s search. The marks alone are not enough
+   (the crossings worked out during the layout differ from those worked out after: heights off by up to 18 m);
+   test/t_known.js holds the page's terrain to a worker's, height for height round every mark and along the whole way.
+3. The climber's portrait is made after the title's first frame; its ledge (src/ledge.js) by a worker of its own from
+   the page's generator text (the same to the bit), or as this machine kept it (load-speed's IndexedDB copy).
+4. The GPU's name is read when first said (it forced a sync on the programs just sent to be built: 380 ms).
+5. The poster: src/poster.webp (tools/poster.js), preloaded, over the canvas till the live title is drawn.
+6. The sounds out of the page (sounds-<hash>.bin, fetched when sound starts); the fonts' sheet non-blocking; the baked
+   start asked for from `<head>` on a first visit.
+
+Not met, and not this worker's: under SwiftShader every frame after the first builds three.js programs synchronously
+(seconds each), so the page does not answer a click from about 1 s until the programs are built, and the live title
+does not take over within 40 s. On a GPU with KHR_parallel_shader_compile the renderer's R.prepare builds them
+alongside. Next lever on the wire: the baked start (2 MB, 18 tiles of ~1 MB raw mesh each).
