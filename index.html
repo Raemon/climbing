@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
-<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-5d69b6c7e0.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
+<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-c3b4fec394.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
 <link rel="preload" as="image" href="poster-2b2c573935.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18030,6 +18030,50 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = QS[q];
         }
       };
+      // a triangle on a face's plane (ax, sg as quad), its corners [a, b] three pairs; wound to face the way sg does
+      const tri = (ax, sg, plane, A, tint) => {
+        if (nv + 3 > cap) grow();
+        const P = (i) => ax === 0 ? [plane, A[i * 2 + 1], A[i * 2]] : [A[i * 2], A[i * 2 + 1], plane];
+        const p0 = P(0), p1 = P(1), p2 = P(2);
+        const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2], vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+        const c = ax === 0 ? uy * vz - uz * vy : ux * vy - uy * vx, o = c * sg > 0 ? [p0, p1, p2] : [p0, p2, p1];
+        for (const q of o) {
+          const i3 = nv * 3; pos[i3] = q[0]; pos[i3 + 1] = q[1]; pos[i3 + 2] = q[2];
+          nrm[i3] = ax === 0 ? sg : 0; nrm[i3 + 1] = 0; nrm[i3 + 2] = ax === 2 ? sg : 0;
+          mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = tint;
+        }
+      };
+      // The mouth of a slot not cut square: each of its corners eaten away along a curve, by its own amount, on the
+      // face's plane (what is drawn only: the slot a body holds is as it was). The top corners by much, the bottom ones,
+      // either end of the edge a hand takes, by little, so that edge is drawn true across most of its width.
+      const MA = new Float64Array(6);
+      const mouth = (ax, sg, plane, a0, a1, ya, yb, ci, k, cj, tint) => {
+        const w = a1 - a0, h = yb - ya, hs = (i) => (PA.hashInt((ci + tx * TN) * 7 + i * 131, (cj + tz * TN) * 13 + k * 29) & 1023) / 1023;
+        for (let c = 0; c < 4; c++) {
+          const top = c >= 2, left = (c & 1) === 0;
+          const ra = w * (top ? 0.18 + 0.32 * hs(c) : 0.06 + 0.12 * hs(c)), rb = h * (top ? 0.3 + 0.45 * hs(c + 4) : 0.2 + 0.35 * hs(c + 4));
+          const ka = left ? a0 : a1, kb = top ? yb : ya, sa = left ? 1 : -1, sb = top ? -1 : 1, ca = ka + sa * ra, cb = kb + sb * rb;
+          // the fan from the corner across the quarter of an ellipse about (ca, cb), from the side to the top or floor,
+          // the curve wavering in and out as broken rock does (its ends on the sides, where they meet the next piece, true)
+          const wob = (i) => (i === 0 || i === 5 ? 1 : 0.7 + 0.6 * hs(c * 8 + i + 16));
+          for (let i = 0; i < 5; i++) {
+            const t0 = (i / 5) * Math.PI / 2, t1 = ((i + 1) / 5) * Math.PI / 2, w0 = wob(i), w1 = wob(i + 1);
+            MA[0] = ka; MA[1] = kb;
+            MA[2] = ka + sa * ra * (1 - Math.cos(t0)) * w0; MA[3] = kb + sb * rb * (1 - Math.sin(t0)) * w0;
+            MA[4] = ka + sa * ra * (1 - Math.cos(t1)) * w1; MA[5] = kb + sb * rb * (1 - Math.sin(t1)) * w1;
+            tri(ax, sg, plane, MA, tint);
+          }
+        }
+        // a bite out of the roof somewhere along it, and a bulge from one cheek, each its own size
+        for (let r = 0; r < 2; r++) {
+          const u = r ? 0.55 + 0.3 * hs(49) : 0.15 + 0.3 * hs(40), bw = w * (0.1 + 0.15 * hs(41 + r * 10)), bd = h * (0.06 + 0.16 * hs(42 + r * 10));
+          MA[0] = a0 + u * w - bw; MA[1] = yb; MA[2] = a0 + u * w + bw; MA[3] = yb; MA[4] = a0 + u * w + (hs(43 + r * 10) - 0.5) * bw; MA[5] = yb - bd; tri(ax, sg, plane, MA, tint);
+        }
+        for (let r = 0; r < 2; r++) {
+          const cl = r === 0, cx = cl ? a0 : a1, cv = ya + h * (0.35 + 0.4 * hs(45 + r * 10)), ch = h * (0.15 + 0.2 * hs(46 + r * 10)), cw = w * (0.03 + 0.1 * hs(47 + r * 10));
+          MA[0] = cx; MA[1] = cv - ch; MA[2] = cx; MA[3] = cv + ch; MA[4] = cx + (cl ? cw : -cw); MA[5] = cv + (hs(48 + r * 10) - 0.5) * ch; tri(ax, sg, plane, MA, tint);
+        }
+      };
       const rectDiff = cutRect;
       const N2 = new Float64Array(4), EE = new Float64Array(4);
       // rock with rock all round it shows no face, so long as none of that rock is cut back anywhere (an open side
@@ -18063,6 +18107,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
                   const a1 = a0 + nt.w, back = plane - sg * nt.dd, d0 = Math.min(plane, back), d1 = Math.max(plane, back), wax = dx ? 2 : 0;
                   quad(ax, sg, plane, lo0, a0, ya, yb, ci, k, cj, tint); quad(ax, sg, plane, a1, hi0, ya, yb, ci, k, cj, tint);
                   quad(ax, sg, back, a0, a1, ya, yb, ci, k, cj, tint * 0.6);
+                  if (this.W && this.W.roundMouths) mouth(ax, sg, plane, a0, a1, ya, yb, ci, k, cj, tint);
                   quad(wax, 1, a0, d0, d1, ya, yb, ci, k, cj, tint * 0.75); quad(wax, -1, a1, d0, d1, ya, yb, ci, k, cj, tint * 0.75);
                   const fx0 = dx ? d0 : a0, fx1 = dx ? d1 : a1, fz0 = dx ? a0 : d0, fz1 = dx ? a1 : d1;
                   quad(1, 1, ya, fx0, fx1, fz0, fz1, ci, k, cj, tint); quad(1, -1, yb, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
@@ -20315,6 +20360,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (the owner, 19 Dec: the Fells must force a wall-run of one wall before it brings in the two-wall crossing, and make
     // both more obvious: set here, by whoever does that work)
     fissRough: true, // (the lead, 20 Dec: the pits and fissures looked dug; nothing should look built that is not meant to)
+    roundMouths: true, // (the lead, 21 Dec: the mouths of slots looked cut square; drawn with their corners eaten away, held as before)
     bluntFins: true, bluntTeeth: true, bluntTops: true, // (the owner, 19 Dec: no pointed tops under a metre across)
     // (the owner, 19 Dec: cliffs harder the higher, few places to rest a whole hand, from rest to rest with choices between)
     // (cracks 2 m apart and rests 2.6 m wide: with 2.6 and 1.8, seeds 1013, 1 and 2 had no way up some cliffs, the
@@ -20363,7 +20409,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // ends in a catch onto a ledge against the tor, whose face above is climbed by the hands; below the ledge it is blank.
     summitTor: { r: 13, moat: 10, drop: 7, deep: 2.25, land: 2.25, fin: 4.75, noise: 3, apron: 8, ct: 0.75, cliffCt: 0.75, held: true, sure: 3 },
   };
-  const FELLS_GEN = 'fells-26';
+  const FELLS_GEN = 'fells-28';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
@@ -28227,7 +28273,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-5d69b6c7e0.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-c3b4fec394.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
@@ -29743,12 +29789,12 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-5d69b6c7e0.bin","seed":1013}};
         uTime: { value: 0 }, uVig: { value: 0.36 }, uDistress: { value: 0 }, uPulse: { value: 0 }, uFade: { value: 0 }, uFadeCol: { value: new THREE.Color(0, 0, 0) }, uAb: { value: 0 }, uCold: { value: 0 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uS: { value: 1 }, uNear: { value: 0.05 }, uFar: { value: 3000 },
         uInkC: { value: new THREE.Color(0.07, 0.055, 0.09) }, uSat: { value: 0.75 }, uFocal: { value: 500 }, uHazeK: { value: 0.01 }, uRelief: { value: 1 }, uInkBoost: { value: 1 },
-        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 },
+        uInkK: { value: 1 }, uInkTint: { value: 0 }, uWash: { value: 1 }, uSplit: { value: 1 }, uCurve: { value: 0.1 }, uCamW: { value: new THREE.Matrix4() },
       }, `
         uniform sampler2D tScene; uniform sampler2D tDepth; uniform sampler2D tBloom; uniform sampler2D tRays;
         uniform float uBloom, uRays, uExposure, uTime, uVig, uDistress, uPulse, uFade, uAb, uS, uNear, uFar, uSat, uCold; uniform vec3 uGrade; uniform vec3 uFadeCol;
         uniform vec2 uTexel; uniform vec3 uInkC; uniform float uFocal, uHazeK, uRelief, uInkBoost; varying vec2 vUv;
-        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve;
+        uniform float uGhost, uInkK, uInkTint, uWash, uSplit, uCurve; uniform mat4 uCamW;
         float sh2(vec2 p){ p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
         float sn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           return mix(mix(sh2(i), sh2(i + vec2(1.0, 0.0)), f.x), mix(sh2(i + vec2(0.0, 1.0)), sh2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -29839,6 +29885,18 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-5d69b6c7e0.bin","seed":1013}};
             float sil = max(E2.x, 0.6 * E1.x) * mix(1.0, 0.7, haze);
             float edge = max(E3.y, 0.6 * E2.y) * near;
             float corner = 0.6 * E3.z * near;
+            // (Reforged: round the mouth of a hole the line is no picture frame. Under a lip, where the hole lies just
+            // above, it is drawn whole, the cue a hand goes by; everywhere else near the eye it is thinner and broken, in
+            // stretches fixed to the rock)
+            if (uInkTint > 0.5 && zf < 20.0) {
+              float sp = max(2.0 * sc, 1.0), zu = 1.0 / max(iz(uvI + vec2(0.0, sp) * uTexel), 1e-6);
+              float lip = step(0.015 + 0.004 * zf, zu - zf);
+              vec3 Pw = (uCamW * vec4(vec3((uvI - 0.5) / uTexel / uFocal, -1.0) * zf, 1.0)).xyz;
+              vec2 ap = vec2(Pw.x + Pw.z, Pw.y);
+              float brk = mix(0.3, 1.0, smoothstep(0.45, 0.6, 0.7 * sn2(ap * 14.0) + 0.3 * sn2(ap * 40.0 + 3.0)));
+              float fr = mix(1.0, max(lip, brk), 1.0 - smoothstep(10.0, 20.0, zf));
+              sil *= fr; edge *= fr; corner *= fr;
+            }
             // (where the line is a shade of what it bounds, Reforged's, the creases and corners nearby are drawn at Ink's
             // full weight: the lip of a hold is a crease, and it must outweigh anything painted on the face round it)
             float ink = max(sil * uInkK, max(0.9 * edge, corner) * mix(uInkK, 1.0, uInkTint * near));
@@ -30770,7 +30828,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-5d69b6c7e0.bin","seed":1013}};
       }
       const F = this.mFinal.uniforms;
       F.tDepth.value = this.rt.depthTexture; F.uTexel.value.set(1 / this.W, 1 / this.H); F.uS.value = this.H / 720; F.uNear.value = cam.near; F.uFar.value = cam.far;
-      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
+      F.uFocal.value = this.H / (2 * Math.tan(cam.fov * Math.PI / 360)); F.uCamW.value.copy(cam.matrixWorld); F.uHazeK.value = U.uFogA.value * 0.62; if (this.cur) { F.uRelief.value = this.cur.relief; F.uInkBoost.value = this.cur.inkBoost; }
       F.tScene.value = this.rt.texture; F.tBloom.value = this.bu[0].texture; F.tRays.value = this.rtRays.texture; F.uRays.value = rays;
       F.uBloom.value = (s.bloom === undefined ? 1 : s.bloom) * 0.08; F.uExposure.value = this.exposure; F.uGrade.value.copy(this.grade); F.uTime.value = s.time;
       F.uCold.value = s.cold || 0; F.uDistress.value = s.distress || 0; F.uPulse.value = s.pulse || 0; F.uFade.value = s.fade || 0; F.uAb.value = (s.ab || 0) + (s.distress || 0) * 0.02;
