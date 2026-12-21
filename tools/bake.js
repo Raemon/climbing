@@ -9,14 +9,21 @@ function load(order) {
   for (const f of order.concat(['snap'])) require(path.join(__dirname, '..', 'src', f + '.js'));
   return globalThis.PA;
 }
+// what a terrain's laying out found, to be handed back to the page's (region.js known, terrain.js Terrain.KNOWN): the
+// waymarks, and the ways over the fissures worked out while it was laid out. Taken straight after it is made, before
+// anything else is asked of it. (test/t_known.js holds a terrain made with it to one made without.)
+function knownOf(T) {
+  const known = { marks: JSON.parse(JSON.stringify(T.marks)), crossings: T._xr ? JSON.parse(JSON.stringify([...T._xr])) : null };
+  if (T.benches) known.benches = T.benches;
+  return known;
+}
 // order: the generator's sources, as build.js lists them (up to the region)
 function bake(order, world, seed, reach) {
   const PA = load(order), TILE = PA.Terrain.TILE, W = PA.Worlds.get(world) || PA.Worlds.get(PA.Worlds.default), era = W.eras && PA.eraOf ? PA.eraOf(seed) : null;
   const T = W.make(seed, era || undefined), sp = T.start, S = T.summit;
   // what the laying out found, for the page to be handed back (region.js known, terrain.js Terrain.KNOWN): the waymarks,
   // and the ways over the fissures worked out while it was laid out, taken now, before anything else is asked of it
-  const known = { marks: JSON.parse(JSON.stringify(T.marks)), crossings: T._xr ? JSON.parse(JSON.stringify([...T._xr])) : null };
-  if (T.benches) known.benches = T.benches;
+  const known = knownOf(T);
   const dist = (tx, tz) => Math.hypot(Math.max(tx * TILE - sp.x, 0, sp.x - (tx + 1) * TILE), Math.max(tz * TILE - sp.z, 0, sp.z - (tz + 1) * TILE));
   const tiles = [], r = Math.ceil(reach / TILE) + 1, cx = Math.floor(sp.x / TILE), cz = Math.floor(sp.z / TILE);
   for (let tx = cx - r; tx <= cx + r; tx++) for (let tz = cz - r; tz <= cz + r; tz++) {
@@ -46,7 +53,7 @@ function bake(order, world, seed, reach) {
   if (bad.length) throw new Error('the baked start has what JSON cannot keep: ' + bad.slice(0, 8).join(', '));
   return PA.Snap.encode(snap);
 }
-module.exports = { bake, load };
+module.exports = { bake, load, knownOf };
 if (require.main === module) {
   const order = eval(/const order = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(__dirname, '..', 'build.js'), 'utf8').replace('...zs', "'zones_cave','zones_high','zones_hill','zones_mid','zones_mine','zones_sea','zones_town'"))[1]);
   const t0 = Date.now(), out = bake(order.slice(0, order.indexOf('hands')), process.argv[2] || 'fells', +process.argv[3] || 1013, +process.argv[4] || 30);
