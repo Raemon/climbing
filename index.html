@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
-<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-75b76e977c.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
+<script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-98efbafc01.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
 <link rel="preload" as="image" href="poster-2b2c573935.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18764,6 +18764,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // which field (x, z) lies in, if any (see fieldAt)
     fieldHere(x, z) { return this.fieldAt(x, z, this.bandAt(x, z)); }
 
+    // (W.causeway rubble: blocks fallen from the columns lying on a cleft's floor, one to a cell 1.5 m across now and then,
+    // a quarter to H metres high)
+    causewayRubble(x, z, H) {
+      const C = 1.5, i = Math.floor(x / C), j = Math.floor(z / C);
+      let y = 0;
+      for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
+        const h = PA.hashInt(PA.hashInt(a + 4049, b - 2111), this.seed + 0x6b1);
+        if (PA.hash01(h, 1) > 0.35) continue;
+        const cx = (a + PA.hash01(h, 2)) * C, cz = (b + PA.hash01(h, 3)) * C, r = 0.35 + 0.45 * PA.hash01(h, 4);
+        if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) y = Math.max(y, 0.25 * Math.ceil(PA.hash01(h, 5) * H * 4));
+      }
+      return y;
+    }
     // Which field (x, z) lies in, where U is its band coordinate: 'pillars' (the Terraces), 'vents', or null. By the
     // stretch it is in (see placeAt), only once the start is known; never on the summit's dome.
     fieldAt(x, z, U) {
@@ -18974,6 +18987,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             D = lerp(K.deep[0], K.deep[1], Math.max(smoothstep(a0, a0 + K.ramp, d0), smoothstep(a1 + K.ramp, a1, dA)));
           } else D = (this.W.colDeep || PDEEP) + PSINK * (1 - smoothstep(PFOOT + 4.5, PFOOT + 7.5, dA));
           out[0] = (out[BLK] || K ? this.bed(x, z)[0] : out[0]) - D;
+          // (K.rubble: pieces of fallen column on the floor, at most that high: not a way out of a deep cleft)
+          if (K && K.rubble) out[0] += this.causewayRubble(x, z, K.rubble);
         }
         out[LAID] = 1;
       } else {
@@ -19583,7 +19598,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const u = sc / F.every + PA.hash01(hq, 1), i = Math.floor(u), p = (u - i) * F.every, hi = PA.hashInt(hq, i);
         const h = (k) => PA.hash01(hi, k), wob2 = 0.5 * wob + 0.3 * M.n2(sc / 0.9 - 4.4, y / 0.9 + 8.1);
         if (h(1) < F.none) continue;
-        const w = F.wide[0] + (F.wide[1] - F.wide[0]) * h(2), c = F.every * (0.2 + 0.6 * h(3));
+        const scoop = !(h(6) < F.blocks), w = Math.max(scoop && F.scoopWide || 0, F.wide[0] + (F.wide[1] - F.wide[0]) * h(2)), c = F.every * (0.2 + 0.6 * h(3));
         const half = w / 2 + wob2, dp = (p - c) / Math.max(0.3, half);
         if (Math.abs(dp) > 1) continue;
         const ys = Math.max(base + LO, ys0 + (h(4) - 0.5) * 0.6), P = F.proud[0] + (F.proud[1] - F.proud[0]) * h(5);
@@ -19634,7 +19649,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const P = !this._cliffOff && this.W.cliffPatch;
       if (P && !(this._torLine && this._cn)) {
         const sz = lerp(P.scale[0], P.scale[1], t), v = 0.7 * M.n2(sc / sz + 13.7, y / (sz * P.tall) - 4.1) + 0.3 * M.n2(sc / (sz * 0.45) - 2.3, y / (sz * 0.45 * P.tall) + 6.6);
-        if (v < 1 - 2 * lerp(P.cover[0], P.cover[1], t)) return null;
+        if (!(P.foot && y - base < P.foot) && v < 1 - 2 * lerp(P.cover[0], P.cover[1], P.coverPow ? Math.pow(t, P.coverPow) : t)) return null;
         const o = this._cg || (this._cg = [0, 0]), g = M.n2(sc / (sz * 1.3) + 40.1, y / (sz * 1.3) - 17.3) * P.vary;
         o[0] = clamp(lerp(G.tips[0], G.tips[1], t) + g, 0, 1); o[1] = Math.min(lerp(G.half[0], G.half[1], t) + (g < 0 ? -g * 0.5 : 0), 1 - o[0]);
         this._patch = true;
@@ -20303,8 +20318,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (W.causeway: no slot narrower than a hop: a cleft point with rock on both sides of it within FILL is rock, the
       // nearest column's)
       if (P || !this.T.W.causeway) return P;
-      const F = 0.6;
-      for (const [a, b] of [[F, 0], [0, F], [F * 0.7, F * 0.7], [F * 0.7, -F * 0.7]]) {
+      for (const F of [0.25, 0.4, 0.6]) for (const [a, b] of [[F, 0], [0, F], [F * 0.7, F * 0.7], [F * 0.7, -F * 0.7]]) {
         const A = this.columnRaw(x + a, z + b), B = A && this.columnRaw(x - a, z - b);
         if (B) return A.strip ? B : A;
       }
@@ -20340,7 +20354,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         // (and only where the two tops are within K.level of each other, so a full run lands it or catches the lip)
         const a = Math.min(A.id, B.id), b = Math.max(A.id, B.id), hc = PA.hashInt(PA.hashInt(a | 0, b | 0), this.seed ^ SALT.cleft);
         const G = A.cS >= K.big && B.cS >= K.big && hash01(hc, 2) < K.wideP && Math.abs(this.causewayTop(A) - this.causewayTop(B)) <= K.level ? K.wide : K.hop;
-        return G[0] + (G[1] - G[0]) * hash01(hc, 1);
+        // (colJitter: and wider or narrower column by column along it, a hop's never under its least; a running gap's only wider)
+        const j = K.colJitter ? K.colJitter * (2 * hash01(h, 3) - 1) : 0;
+        return G === K.wide ? G[0] + (G[1] - G[0]) * hash01(hc, 1) + Math.abs(j) : Math.max(G[0], G[0] + (G[1] - G[0]) * hash01(hc, 1) + j);
       }
       const G = this.T.W.colGap || CGAP;
       return G[0] + (G[1] - G[0]) * hash01(h, 1);
@@ -20361,6 +20377,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       // (W.causeway: the tops within K.off of the bench, so that the clefts' depth is what sets a wall's height)
       const s = clamp(1 - 2 * Math.hypot(g[1], g[2]), 0.15, 1) * (K ? K.off : 1), off = 0.6 * this.N.n2(x / 24 + 1.9, z / 24 - 4.4) + CO[Math.floor(hash01(P.id, 1) * CO.length)] + CSTEP[Math.floor(u(4) * 4)];
       P.top = qy(g[0] + s * off) - (u(5) < 0.07 && !K ? 1.5 : 0);
+      // (W.causeway colStep: each column a step of its own over or under its cluster's, so a top is broken columns and
+      // not a floor)
+      if (K && K.colStep) P.top += K.colStep[Math.floor(u(7) * K.colStep.length)];
       P.bare = u(6) < 0.6 ? 1 : 0.15;
       return P;
     }
@@ -20765,11 +20784,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // (the owner, 21 Dec 01:40: "an interesting patchwork of challenging handholds", not a ladder; no throw needed on the
     // shore's cliffs, rarely on those above, commonly only at the top: the holds in patches, large and close at the foot
     // of the mountain, smaller and further apart at its top, each patch thin or kind; inset/nub: the lattice in a patch)
-    cliffPatch: { scale: [2.6, 1.8], tall: 2.5, cover: [0.75, 0.6], vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 } },
+    cliffPatch: { scale: [2.6, 3.2], tall: 2.5, cover: [0.8, 0.6], coverPow: 0.5, foot: 2.5, vary: 0.3, inset: [0.7, 55], nub: [0.6, 150], flake: [2.2, 1.6, 0.6], scatter: { cx: 0.9, cy: 0.4, n: 2, crack: 0.25, step: 0.5, slots: 0.12 } },
     // (the lead and a review, 21 Dec: the owner's "outcrops and pits", to be seen from the foot: at each rest a block
     // standing proud with its top to stand on, or a scoop with a floor; F.room the headroom over a scoop's floor)
     // (the cliffs out of the Causeway take patches too: the Causeway's own blank rule keeps the strip over its clefts bare)
-    cliffForms: { off: [true, false, false, false, false, false], clear: 4.6, low: 6, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
+    cliffForms: { scoopWide: 2.4, off: [true, false, false, false, false, false], clear: 4.6, low: 6, every: 4.5, none: 0.25, wide: [1.5, 2.75], proud: [0.6, 1.1], blocks: 0.55, room: 2.1 },
     // (the owner, 20 Dec 23:15: the cliffs "just seem unscalable". The cliff into the Causeway was blank on its face that
     // looks down the hill: colBlankUp, meant for the clefts between the columns, took it too. It is a cliff to climb)
     cliffColRiser: true,
@@ -20800,7 +20819,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // enough and far enough apart that they require/encourage running jumps"): clusters about S metres apart, lone columns
     // rare; hops between most, a running jump's gap between some big ones level with each other; clefts deep[0] for
     // shallow metres past the strip at the foot of each bench (a catch out), then over ramp metres to deep[1], every wall blank (fell_land.js causewayCluster, terrain_c.js fieldG)
-    causeway: { S: [6, 16], lone: 0, big: 9, hop: [1.2, 1.6], wide: [2.4, 2.8], wideP: 0.7, level: 0.5, deep: [1.8, 6], shallow: [13, 8], ramp: 9, off: 0.5 },
+    causeway: { S: [6, 16], lone: 0, big: 9, hop: [1.2, 1.6], wide: [2.4, 2.8], wideP: 0.7, level: 0.5, deep: [1.8, 6.25], shallow: [13, 8], ramp: 9, off: 0.5,
+      // (a fresh reader saw the tops as a street grid of buildings: each column its own step, clefts that vary along their length, rubble on their floors)
+      colStep: [-0.25, 0, 0, 0.25, 0.5, 0.75], colJitter: 0.2, rubble: 0.5 },
     // The Blockfield, under the summit, brings three together: its cliffs are blank, and so is the cliff into it, and the
     // way up each is a burrow: crawled and climbed by turns inside the rock, and where the bench above has room, out by
     // steps between two fins to a run along the wall over a pit that ends in a lip to catch.
@@ -20829,7 +20850,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     hillsLand: [0.1, 0.35, 0.33], // (below the Rift: in the Blockfield the land is what makes the burrow the way)
     hillsBump: [0.3, 0.55],
   };
-  const FELLS_GEN = 'fells-30ch';
+  const FELLS_GEN = 'fells-33';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
@@ -28696,7 +28717,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.Feel = Feel;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 
-globalThis.PA.BAKE = {"fells":{"url":"open-fells-75b76e977c.bin","seed":1013}};
+globalThis.PA.BAKE = {"fells":{"url":"open-fells-98efbafc01.bin","seed":1013}};
 // snap.js — what was standing, kept on this machine (IndexedDB) to be shown at once the next time the page is opened:
 // the rock round the start of the island the page will open on (or round where a climb was left), the far ground, and
 // what the planner brought. Each is kept under the generator it was made by (VER), so a new build never shows an old
