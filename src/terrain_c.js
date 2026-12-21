@@ -71,7 +71,10 @@
       const lobe = 1 + 0.24 * N.n2((X / r) * 1.4 + 5.5, (Z / r) * 1.4 - 2.5) + 0.1 * N.n2((X / r) * 3.1 - 9.2, (Z / r) * 3.1 + 4.4);
       // (a world's sheet may give the island another plan (how far out a point is, 0 at the top to 1 at the shore) and
       // another profile (how high it stands for how far in it is): W.plan, W.profile; the Fells have the cone's)
-      const W = this.W, t = W.plan ? W.plan(this, X, Z, lobe) : r / (W.rad * lobe);
+      const W = this.W, HS = W.hillsShore, t0 = W.plan ? W.plan(this, X, Z, lobe) : r / (W.rad * lobe);
+      // (W.hillsShore [b, k]: the island's ground below b of the way in (1 - t) drawn out k times as far, and the sea's edge
+      // with it: a longer, gentler shore under the first cliff, everything above it where it was)
+      const t = HS && t0 > 1 - HS[0] ? 1 - HS[0] + (t0 - 1 + HS[0]) / HS[1] : t0;
       const ridge = N.ridged2(X / 150 + 3.1, Z / 150 + 8.4, 3);
       const body = W.profile ? W.profile(Math.max(0, 1 - t), this, X, Z) : Math.pow(Math.max(0, 1 - t), 1.15);
       const sx = X - this.sh[0], sz = Z - this.sh[1], sh = W.shoulder * Math.exp(-(sx * sx + sz * sz) / (2 * 70 * 70));
@@ -1232,7 +1235,11 @@
       if (S > 0) {
         const v0 = v, gx0 = gx, gz0 = gz;
         v = 0; gx = 0; gz = 0;
-        add(10.5, 42, -2.6, 7.4); add(2.2, 18, 9.1, -4.8);
+        // (W.hillsRoll [height, width, up to]: below that share of the summit's height, eased off over the next twentieth,
+        // the steep patches that much lower and that much broader)
+        const HR = this.W.hillsRoll, e = HR ? 1 - smoothstep(HR[2], HR[2] + 0.05, h / this.top) : 0;
+        if (e < 1) { add(10.5 * (1 - e), 42, -2.6, 7.4); add(2.2 * (1 - e), 18, 9.1, -4.8); }
+        if (e > 0) { add(10.5 * HR[0] * e, 42 * HR[1], -2.6, 7.4); add(2.2 * HR[0] * e, 18 * HR[1], 9.1, -4.8); }
         const q = (pv - P0) / PW, dS = q < 1 ? (6 * q * (1 - q)) / PW : 0;
         gx = gx0 + S * gx + dS * px * v; gz = gz0 + S * gz + dS * pz * v; v = v0 + S * v;
       }
@@ -1263,6 +1270,7 @@
     // every that many metres up the bench)
     // cleft: { wide, slot, deep, pitP, short }: see cleftLine
     cleft: null, tunnelOnly: false, tunnelChimney: 0, tunnelRun: false, courseFootOff: null, courseTierOff: null, dykeLine: false, ventsGrid: false, dykeLand: 0, dykePitTurf: false, dykeShelf: 0, dykePer: 9 + VRIB,
+    hillsTer: null, hillsRoll: null, hillsLand: null, hillsShore: null, hillsBump: null,
   };
   TerrainC.prototype.erode = 1.4;
   // holds further apart than on the mountain over more of every face, so more throws, and more risers whose foot is

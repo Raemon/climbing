@@ -10,6 +10,8 @@
 'use strict';
 const path = require('path'), G = require('./gen');
 const SPACE = 6, RUN = 14, CORR = 30;
+// (--walk: without Shift, at a walk)
+const WALK = process.argv.includes('--walk');
 // (--old-camera: the jolt of the view as drawn before the camera had its own step spring, eye + stepOff)
 const CAMY = !process.argv.includes('--old-camera');
 // (--legs n: only the first n legs of the way, the shore first: seconds, not minutes)
@@ -35,11 +37,11 @@ function measure(world, seed, staticOnly) {
       R.update(x0, z0, Infinity, 24);
       const pl = new PA.Player(R.world);
       pl.reset({ x: x0, y: R.groundAt(x0, z0) + 0.05, z: z0, yaw });
-      pl.vel.x = dx * TU.runSpeed; pl.vel.z = dz * TU.runSpeed; pl.momentum = 1;
+      const V0 = WALK ? TU.walkSpeed : TU.runSpeed; pl.vel.x = dx * V0; pl.vel.z = dz * V0; pl.momentum = WALK ? 0 : 1;
       let lastY = null, prevG = true, gone = 0, t0 = 0, air = 0, ticks = 0, spd = 0, stuck = 0;
       const ups = [], downs = [];
-      const res = H.run(pl, RUN / TU.runSpeed + 1.5, (t, wn, b) => {
-        wn.yaw = yaw; wn.pitch = 0; wn.mz = 1; wn.mx = 0; wn.run = true; wn.jump = false; wn.crouch = false;
+      const res = H.run(pl, RUN / (WALK ? TU.walkSpeed : TU.runSpeed) + 1.5, (t, wn, b) => {
+        wn.yaw = yaw; wn.pitch = 0; wn.mz = 1; wn.mx = 0; wn.run = !WALK; wn.jump = false; wn.crouch = false;
         if (b.mode !== 'loco') return 'stop';
         gone = (b.pos.x - x0) * dx + (b.pos.z - z0) * dz;
         if (gone > RUN) return 'stop';
@@ -93,7 +95,7 @@ function measure(world, seed, staticOnly) {
   }
   for (const id in by) {
     const o = by[id];
-    out[id] = { m: Math.round(o.m), stepsUp10: +((10 * o.up) / (o.m || 1)).toFixed(2), stepsDown10: +((10 * o.down) / (o.m || 1)).toFixed(2), joltRMS: +Math.sqrt(o.j2 / (o.n || 1)).toFixed(1), jolts10: +((10 * o.jn) / (o.m || 1)).toFixed(2), air: +(o.air / (o.ticks || 1)).toFixed(3), speed: +(o.spd / (o.ticks || 1) / TU.runSpeed).toFixed(2), step: +(o.step / (o.pairs || 1)).toFixed(3), bump: +(o.bump / (o.pairs || 1)).toFixed(3), rough: +Math.sqrt(o.r2 / (o.rn || 1)).toFixed(3), steep25: +((o.g25 || 0) / (o.gn || 1)).toFixed(3), steep50: +((o.g50 || 0) / (o.gn || 1)).toFixed(3) };
+    out[id] = { m: Math.round(o.m), stepsUp10: +((10 * o.up) / (o.m || 1)).toFixed(2), stepsDown10: +((10 * o.down) / (o.m || 1)).toFixed(2), joltRMS: +Math.sqrt(o.j2 / (o.n || 1)).toFixed(1), jolts10: +((10 * o.jn) / (o.m || 1)).toFixed(2), air: +(o.air / (o.ticks || 1)).toFixed(3), speed: +(o.spd / (o.ticks || 1) / (WALK ? TU.walkSpeed : TU.runSpeed)).toFixed(2), step: +(o.step / (o.pairs || 1)).toFixed(3), bump: +(o.bump / (o.pairs || 1)).toFixed(3), rough: +Math.sqrt(o.r2 / (o.rn || 1)).toFixed(3), steep25: +((o.g25 || 0) / (o.gn || 1)).toFixed(3), steep50: +((o.g50 || 0) / (o.gn || 1)).toFixed(3) };
   }
   return out;
 }
