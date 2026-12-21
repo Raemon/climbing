@@ -120,7 +120,7 @@
     hillsSlope: true, // (and drawn as a slope down across the cell below; the body's boxes as they were)
     hillsInk: true, // (no ink line along a bank of earth one layer high on walkable ground: a gentle slope, not stairs)
   };
-  const FELLS_GEN = 'fells-33h';
+  const FELLS_GEN = 'fells-35';
   class TerrainFells extends PA.TerrainC {}
   // (the Summit a stretch of its own, over the Blockfield's top cliff)
   TerrainFells.TIERS = PA.Terrain.TIERS.concat([[0.86, 'summit']]);
