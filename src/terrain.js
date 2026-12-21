@@ -1480,6 +1480,62 @@
           MA[0] = cx; MA[1] = cv - ch; MA[2] = cx; MA[3] = cv + ch; MA[4] = cx + (cl ? cw : -cw); MA[5] = cv + (hs(48 + r * 10) - 0.5) * ch; tri(ax, sg, plane, MA, tint);
         }
       };
+      // A knob (W.roundNubs) drawn not as a box but as a prism of broken outline: its top edge, where the hand takes it,
+      // level and true across most of its width, its top corners nicked a little, its lower corners rounded away by
+      // their own amounts along wavering curves; its sides run straight back to the face. What is drawn only: the knob
+      // a body holds is the box it was. (The sides take the nearest axis's normal: the stone's edge blunting assumes it.)
+      const KO = [];
+      const knob = (ax, sg, front, back, a0, a1, y0, y1, ci, k, cj, tint) => {
+        const w = a1 - a0, h = y1 - y0, hs = (i) => (PA.hashInt((ci + tx * TN) * 11 + i * 97 + Math.round(a0 * 400), (cj + tz * TN) * 5 + k * 37 + Math.round(y1 * 400)) & 1023) / 1023;
+        const P = (a, y) => ax === 0 ? [0, y, a] : [a, y, 0];
+        KO.length = 0;
+        const tc0 = w * 0.1 * hs(1), tc1 = w * 0.1 * hs(2);
+        // (the outline, going round: top left, top right, down the right side, along the bottom, up the left)
+        KO.push([a0 + tc0, y1], [a1 - tc1, y1], [a1, y1 - Math.min(tc1, h * 0.3)]);
+        const corner = (ka, kb, sa, sb, i) => {
+          const ra = Math.min(w * (0.2 + 0.3 * hs(i)), h * 2), rb = h * (0.3 + 0.4 * hs(i + 1));
+          for (let j = 0; j <= 4; j++) {
+            const t = (j / 4) * Math.PI / 2, f = j === 0 || j === 4 ? 1 : 0.75 + 0.5 * hs(i + 2 + j);
+            // from the side (j 0) to the bottom (j 4) of a corner at (ka, kb), eaten toward the knob's middle
+            KO.push([ka + sa * ra * (1 - Math.cos(t)) * f, kb + sb * rb * (1 - Math.sin(t)) * f]);
+          }
+        };
+        corner(a1, y0, -1, 1, 10);
+        const n0 = KO.length;
+        corner(a0, y0, 1, 1, 20);
+        // (the left corner's points run from its side to its bottom; along the outline we need bottom to side)
+        const lc = KO.splice(n0); lc.reverse(); for (const q of lc) KO.push(q);
+        KO.push([a0, y1 - Math.min(tc0, h * 0.3)]);
+        let ca = 0, cy = 0;
+        for (const q of KO) { ca += q[0]; cy += q[1]; }
+        ca /= KO.length; cy /= KO.length;
+        const put = (p3, nx, ny, nz, sh) => { const i3 = nv * 3; pos[i3] = p3[0]; pos[i3 + 1] = p3[1]; pos[i3 + 2] = p3[2]; nrm[i3] = nx; nrm[i3 + 1] = ny; nrm[i3 + 2] = nz; mt[nv] = curMat; ea[nv] = curEarth; pz[nv] = curPaint; shade[nv++] = sh; };
+        const at = (a, y, d) => { const q = P(a, y); if (ax === 0) q[0] = d; else q[2] = d; return q; };
+        // the face: a fan from the middle, wound to face sg
+        const fn = [ax === 0 ? sg : 0, 0, ax === 2 ? sg : 0];
+        for (let i = 0; i < KO.length; i++) {
+          const p = KO[i], q = KO[(i + 1) % KO.length];
+          if (nv + 3 > cap) grow();
+          const tri3 = [at(ca, cy, front), at(p[0], p[1], front), at(q[0], q[1], front)];
+          // (the outline runs clockwise in (a, y) seen from +a x +y; flip as quad's ORD does)
+          const cr = (p[0] - ca) * (q[1] - cy) - (p[1] - cy) * (q[0] - ca), want = ax === 2 ? sg : -sg;
+          const o = cr * want > 0 ? [0, 1, 2] : [0, 2, 1];
+          for (const t of o) put(tri3[t], fn[0], fn[1], fn[2], tint * 1.05);
+          // the side from this edge back to the face: its normal the edge's outward one, rounded to an axis
+          let ea_ = q[1] - p[1], ey = -(q[0] - p[0]);
+          if (ea_ * (p[0] + q[0] - 2 * ca) + ey * (p[1] + q[1] - 2 * cy) < 0) { ea_ = -ea_; ey = -ey; }
+          const up = Math.abs(ey) >= Math.abs(ea_), ny = up ? Math.sign(ey) : 0, na = up ? 0 : Math.sign(ea_);
+          const nx = ax === 0 ? 0 : na, nz = ax === 0 ? na : 0, st = up ? (ny > 0 ? 1.1 : 0.6) : 0.85;
+          const S = [at(p[0], p[1], front), at(q[0], q[1], front), at(q[0], q[1], back), at(p[0], p[1], back)];
+          // winding: the side's outward normal (in world) against the triangle's own
+          const nW = ax === 0 ? [0, ey, ea_] : [ea_, ey, 0];
+          const ux = S[1][0] - S[0][0], uy = S[1][1] - S[0][1], uz = S[1][2] - S[0][2], vx = S[2][0] - S[0][0], vy = S[2][1] - S[0][1], vz = S[2][2] - S[0][2];
+          const cw = (uy * vz - uz * vy) * nW[0] + (uz * vx - ux * vz) * nW[1] + (ux * vy - uy * vx) * nW[2];
+          const ord = cw > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+          if (nv + 6 > cap) grow();
+          for (const t of ord) put(S[t], nx, ny, nz, tint * st);
+        }
+      };
       const rectDiff = cutRect;
       const N2 = new Float64Array(4), EE = new Float64Array(4);
       // rock with rock all round it shows no face, so long as none of that rock is cut back anywhere (an open side
@@ -1533,10 +1589,13 @@
               const start = nv;
               const lat = nb.s < 2, sg = nb.s & 1 ? 1 : -1, ax = lat ? 0 : 2, wax = lat ? 2 : 0;
               const d0 = lat ? nbx.x0 : nbx.z0, d1 = lat ? nbx.x1 : nbx.z1, a0 = lat ? nbx.z0 : nbx.x0, a1 = lat ? nbx.z1 : nbx.x1;
+              if (this.W && this.W.roundNubs) knob(ax, sg, sg > 0 ? d1 : d0, sg > 0 ? d0 : d1, a0, a1, nbx.y0, nbx.y1, ci, k, cj, tint);
+              else {
               quad(ax, sg, sg > 0 ? d1 : d0, a0, a1, nbx.y0, nbx.y1, ci, k, cj, tint * 1.05);
               quad(wax, -1, a0, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85); quad(wax, 1, a1, d0, d1, nbx.y0, nbx.y1, ci, k, cj, tint * 0.85);
               const fx0 = lat ? d0 : a0, fx1 = lat ? d1 : a1, fz0 = lat ? a0 : d0, fz1 = lat ? a1 : d1;
               quad(1, 1, nbx.y1, fx0, fx1, fz0, fz1, ci, k, cj, tint * 1.1); quad(1, -1, nbx.y0, fx0, fx1, fz0, fz1, ci, k, cj, tint * 0.6);
+              }
               nubRanges.push(start, nv);
             }
             // top
