@@ -15,8 +15,7 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'test', 'out', 'poses', process.env.OUT || '');
 fs.mkdirSync(OUT, { recursive: true });
 const src = (f) => fs.readFileSync(path.join(ROOT, 'src', f + '.js'), 'utf8');
-// (the kits' heads are in a file of their own once it is there)
-const mods = ['core', 'world', 'player', 'hands', 'body', 'climberPaint', ...(fs.existsSync(path.join(ROOT, 'src', 'climberHead.js')) ? ['ledge', 'climberHead'] : []), 'climbers', 'feel'];
+const mods = ['core', 'world', 'player', 'hands', 'body', 'climberPaint', 'ledge', 'climberHead', 'emberHead', 'emberKit', 'climbers', 'feel'];
 const js = mods.map(src).join('\n;\n') + '\n;\n' + fs.readFileSync(path.join(__dirname, 'poses_stage.js'), 'utf8');
 const page_ = path.join(OUT, '.stage.html');
 fs.writeFileSync(page_, '<!doctype html><html><body style="margin:0"><script src="' + path.join(ROOT, 'vendor', 'three.min.js') + '"></script><script>' + js.replace(/<\/script/g, '<\\/script') + '</script></body></html>');

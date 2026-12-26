@@ -4,6 +4,8 @@ const { Rig, wallWorld, PA, THREE } = require('./rig');
 require('../src/climberPaint');
 require('../src/ledge');
 require('../src/climberHead');
+require('../src/emberHead');
+require('../src/emberKit');
 require('../src/climbers');
 require('../src/selection');
 require('../src/audio');

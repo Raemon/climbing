@@ -37,11 +37,10 @@
   };
   const smax = (a, b, k) => -smin(-a, -b, k);
 
-  // Where things are, for one head. g scales the whole (Ember's head is a little smaller and finer).
-  function plan(red) {
-    const g = red ? 0.94 : 1;
+  // Where things are, for Rook's head (Ember's is in emberHead.js). g scales the whole.
+  function plan() {
+    const g = 1;
     return {
-      red,
       g,
       eye: [31 * g, 0, -71 * g],
       lid: 13.3 * g,
@@ -65,7 +64,6 @@
     [0, -46], [20, -46.5], [30, -45], [44, -40], [56, -16], [90, -16],
   ];
   function beardAt(H, x, y, z) {
-    if (H.red) return 0;
     const ax = Math.abs(x);
     let top = BEARD[BEARD.length - 1][1];
     for (let i = 1; i < BEARD.length; i++)
@@ -83,17 +81,16 @@
   // the lips' centres and heights: [, y, z, , height]
   let LU, LL;
   function skinSDF(H) {
-    const g = H.g,
-      red = H.red;
-    LU = [0, red ? -55.5 : -57.5, -85, 0, red ? 4.4 : 3.8];
-    LL = [0, red ? -65 : -67.5, -83, 0, red ? 5.2 : 4.6];
+    const g = H.g;
+    LU = [0, -57.5, -85, 0, 3.8];
+    LL = [0, -67.5, -83, 0, 4.6];
     const [ex, ey, ez] = H.eye,
       s = H.skull;
     // Each feature is tried only where it could change the surface: outside its bounding ball by more than its blend,
     // a union leaves d as it is, and a cut changes nothing it does not reach. (Most of the head is far from most of it.)
     const far = (px, py, pz, cx, cy, cz, r) => len3(px - cx, py - cy, pz - cz) - r * g;
-    const jx = (red ? 44 : 50) * g,
-      nt = red ? -31 : -34;
+    const jx = 50 * g,
+      nt = -34;
     return (x, y, z) => {
       const ax = Math.abs(x);
       let d = ell(x, y, z, 0, s[1], s[2], s[3], s[4], s[5]);
@@ -105,17 +102,17 @@
       };
       add(far(x, y, z, 0, -36 * g, -38 * g, 62), 20, () => ell(x, y, z, 0, -36 * g, -38 * g, 50 * g, 62 * g, 50 * g));
       // the front of the jaw, from under the lip to the chin
-      add(far(x, y, z, 0, -90 * g, -66 * g, 26), 14, () => ell(x, y, z, 0, -90 * g, -66 * g, (red ? 22 : 26) * g, 20 * g, 16 * g));
+      add(far(x, y, z, 0, -90 * g, -66 * g, 26), 14, () => ell(x, y, z, 0, -90 * g, -66 * g, 26 * g, 20 * g, 16 * g));
       // the jaw: up from its angle to the ear, forward from it to the chin; then the chin
-      add(far(ax, y, z, jx, -58 * g, 5 * g, 34), 22, () => cone(ax, y, z, jx + 2 * g, -36 * g, 10 * g, jx - 2 * g, -80 * g, 0, 8 * g, (red ? 8 : 10) * g));
-      const cy = (red ? -99 : -106) * g;
-      add(far(ax, y, z, (jx + 15 * g) / 2, -93 * g, -32 * g, 49), red ? 22 : 18, () => cone(ax, y, z, jx - 2 * g, (red ? -76 : -80) * g, 0, (red ? 13 : 17) * g, cy, -64 * g, (red ? 7 : 10) * g, (red ? 7.5 : 9.5) * g));
-      add(far(x, y, z, 0, cy + 3 * g, -73 * g, 20), 12, () => ell(x, y, z, 0, cy + 3 * g, -73 * g, (red ? 14 : 20) * g, (red ? 11 : 12) * g, 13 * g));
+      add(far(ax, y, z, jx, -58 * g, 5 * g, 34), 22, () => cone(ax, y, z, jx + 2 * g, -36 * g, 10 * g, jx - 2 * g, -80 * g, 0, 8 * g, 10 * g));
+      const cy = -106 * g;
+      add(far(ax, y, z, (jx + 15 * g) / 2, -93 * g, -32 * g, 49), 18, () => cone(ax, y, z, jx - 2 * g, -80 * g, 0, 17 * g, cy, -64 * g, 10 * g, 9.5 * g));
+      add(far(x, y, z, 0, cy + 3 * g, -73 * g, 20), 12, () => ell(x, y, z, 0, cy + 3 * g, -73 * g, 20 * g, 12 * g, 13 * g));
       // cheekbones, and the soft cheek under them
       add(far(ax, y, z, 45 * g, -17 * g, -60 * g, 18), 13, () => ell(ax, y, z, 45 * g, -17 * g, -60 * g, 15 * g, 10 * g, 18 * g));
       add(far(ax, y, z, 38 * g, -40 * g, -57 * g, 22), 16, () => ell(ax, y, z, 38 * g, -40 * g, -57 * g, 19 * g, 22 * g, 18 * g));
       // brow ridge, the sockets under it, and the lids
-      add(far(ax, y, z, 20.5 * g, 17.5 * g, -81 * g, 31), 12, () => cone(ax, y, z, 0, 17 * g, -84 * g, 41 * g, 18 * g, -78 * g, (red ? 7 : 9.5) * g, (red ? 5 : 7) * g));
+      add(far(ax, y, z, 20.5 * g, 17.5 * g, -81 * g, 31), 12, () => cone(ax, y, z, 0, 17 * g, -84 * g, 41 * g, 18 * g, -78 * g, 9.5 * g, 7 * g));
       cut(far(ax, y, z, ex, 3 * g, -81 * g, 16), 9, () => sph(ax, y, z, ex, 3 * g, -81 * g, 16 * g));
       add(far(ax, y, z, ex, ey, ez, H.lid / g), 3.5, () => sph(ax, y, z, ex, ey, ez, H.lid));
       // the fold of the upper lid, and the bag under the lower
@@ -123,10 +120,10 @@
       add(far(ax, y, z, ex + g, -10 * g, ez - 6 * g, 9), 4, () => ell(ax, y, z, ex + 1 * g, -10 * g, ez - 6 * g, 9 * g, 1.8 * g, 3 * g));
       if (Math.hypot(ax - ex, y - ey) - 14 * g < 1.2 * g - d) d = smax(d, -opening(ax - ex, y - ey, z - ez, g), 1.2 * g);
       // nose: bridge, tip, wings, nostrils
-      add(far(x, y, z, 0, -16 * g, -94 * g, 24), 6, () => cone(x, y, z, 0, -2 * g, -87 * g, 0, (nt + 4) * g, -102 * g, (red ? 4.5 : 5.5) * g, (red ? 6 : 7.5) * g));
-      add(far(x, y, z, 0, nt * g, -103 * g, 9.5), 5, () => sph(x, y, z, 0, nt * g, -103 * g, (red ? 7 : 9.5) * g));
-      add(far(ax, y, z, (red ? 9.5 : 11) * g, (nt - 4) * g, -95 * g, 8), 5, () => ell(ax, y, z, (red ? 9.5 : 11) * g, (nt - 4) * g, -95 * g, (red ? 6.5 : 8) * g, 6 * g, 7.5 * g));
-      cut(far(ax, y, z, (red ? 5.5 : 6.5) * g, (nt - 9.5) * g, -99 * g, 4.2), 1.5, () => ell(ax, y, z, (red ? 5.5 : 6.5) * g, (nt - 9.5) * g, -99 * g, 3.2 * g, 1.6 * g, 4.2 * g));
+      add(far(x, y, z, 0, -16 * g, -94 * g, 24), 6, () => cone(x, y, z, 0, -2 * g, -87 * g, 0, (nt + 4) * g, -102 * g, 5.5 * g, 7.5 * g));
+      add(far(x, y, z, 0, nt * g, -103 * g, 9.5), 5, () => sph(x, y, z, 0, nt * g, -103 * g, 9.5 * g));
+      add(far(ax, y, z, 11 * g, (nt - 4) * g, -95 * g, 8), 5, () => ell(ax, y, z, 11 * g, (nt - 4) * g, -95 * g, 8 * g, 6 * g, 7.5 * g));
+      cut(far(ax, y, z, 6.5 * g, (nt - 9.5) * g, -99 * g, 4.2), 1.5, () => ell(ax, y, z, 6.5 * g, (nt - 9.5) * g, -99 * g, 3.2 * g, 1.6 * g, 4.2 * g));
       // lips, the line between them, the philtrum
       add(far(x, y, z, 0, LU[1] * g, LU[2] * g, 22), 4, () => ell(x, y, z, 0, LU[1] * g, LU[2] * g, 22 * g, LU[4] * g, 7 * g));
       add(far(x, y, z, 0, LL[1] * g, LL[2] * g, 19), 4, () => ell(x, y, z, 0, LL[1] * g, LL[2] * g, 19 * g, LL[4] * g, 7 * g));
@@ -136,13 +133,34 @@
       add(far(ax, y, z, 68 * g, -10 * g, 10 * g, 27), 5, () => ell(ax, y, z, 68 * g, -10 * g, 10 * g, 6.5 * g, 27 * g, 15 * g));
       cut(far(ax, y, z, 74 * g, -12 * g, 11 * g, 12), 2.5, () => ell(ax, y, z, 74 * g, -12 * g, 11 * g, 4 * g, 12 * g, 7 * g));
       // into the neck (the collar's own neck takes over below)
-      add(far(x, y, z, 0, -94 * g, 27 * g, 83), 8, () => cone(x, y, z, 0, -60 * g, 26 * g, 0, -128 * g, 28 * g, (red ? 40 : 48) * g, (red ? 41 : 49) * g));
+      add(far(x, y, z, 0, -94 * g, 27 * g, 83), 8, () => cone(x, y, z, 0, -60 * g, 26 * g, 0, -128 * g, 28 * g, 48 * g, 49 * g));
       return d;
     };
   }
 
   // Surface nets over f in a box at a step (ledge.js, where the title's ledge is made with it too)
   const polygonize = (f, lo, hi, step) => PA.Ledge.polygonize(f, lo, hi, step);
+
+  // A blink, for a head's shapes: the upper lid turned down over the eye about its centre, the lower one up a little.
+  // (upper and lower give the lids' edges at qx from the eye's centre)
+  const blinkShape = (eye, lid, upper, lower, g) => (x, y, z, d, j) => {
+    const qx = Math.abs(x) - eye[0],
+      qy = y,
+      qz = z - eye[2],
+      r = len3(qx, qy, qz);
+    if (r > lid + 4 || qz > -1) return;
+    const top = upper(qx),
+      bottom = lower(qx),
+      side = 1 - sstep(10 * g, 13.5 * g, Math.abs(qx));
+    let a = 0;
+    if (qy > top - 0.6) a = -0.9 * (1 - sstep(top, 12 * g, qy)) * side;
+    else if (qy < bottom + 0.6) a = 0.16 * (1 - sstep(-bottom, 9 * g, -qy)) * side;
+    if (!a) return;
+    const c = Math.cos(a),
+      s = Math.sin(a);
+    d[j + 1] = 0.001 * (qy * c - qz * s - qy);
+    d[j + 2] = 0.001 * (qy * s + qz * c - qz);
+  };
 
   // the first point along a ray where f turns negative (sphere tracing)
   function hit(f, ox, oy, oz, dx, dy, dz, far = 300) {
@@ -172,21 +190,18 @@
     if (m) { MADE.delete(key); return m; }
     return polygonize(f, box[0], box[1], box[2]);
   };
-  const CACHE = new Map();
-  function skin(red) {
-    if (CACHE.has(red)) return CACHE.get(red);
-    const H = plan(red),
+  let SKINNED = null;
+  function skin() {
+    if (SKINNED) return SKINNED;
+    const H = plan(),
       f = skinSDF(H);
-    const mesh = made('skin:' + red, f, SKIN);
-    const out = { H, f, mesh };
-    CACHE.set(red, out);
-    return out;
+    return (SKINNED = { H, f, mesh: made('skin', f, SKIN) });
   }
 
   // The face: the sculpted skin, painted, with brows, the line of the lashes, and three shapes to move it
   // (a hard pull, an expectant glance, a blink).
-  function face(b, k, red) {
-    const { H, f, mesh } = skin(red),
+  function face(b, k) {
+    const { H, f, mesh } = skin(),
       g = H.g,
       [ex, , ez] = H.eye;
     const base = rgb(k.skin),
@@ -226,14 +241,12 @@
       if (qz < -4 && Math.abs(qx) < 13.5 * g && len3(qx, qy, qz) < H.lid + 1.5) mul(1 - 0.75 * (1 - sstep(0.4, 1.8, edge)) * (0.6 + 0.4 * sstep(-10, 10, qx)), 1 - 0.78 * (1 - sstep(0.4, 1.8, edge)), 1 - 0.7 * (1 - sstep(0.4, 1.8, edge)));
       // a day's growth, and the beard
       let cls = null;
-      if (!red) {
-        const beard = beardAt(H, x, y, z),
-          stubble = clamp(beardAt(H, x, y + 6, z) * 1.3, 0, 1);
-        mul(1 - 0.16 * stubble, 1 - 0.2 * stubble, 1 - 0.14 * stubble);
-        const crisp = sstep(0.15, 0.85, beard);
-        mix(0.9 * crisp, beardC);
-        if (crisp > 0.5) cls = [0, 0, 0, 0, 0.5, 0];
-      }
+      const beard = beardAt(H, x, y, z),
+        stubble = clamp(beardAt(H, x, y + 6, z) * 1.3, 0, 1);
+      mul(1 - 0.16 * stubble, 1 - 0.2 * stubble, 1 - 0.14 * stubble);
+      const crisp = sstep(0.15, 0.85, beard);
+      mix(0.9 * crisp, beardC);
+      if (crisp > 0.5) cls = [0, 0, 0, 0, 0.5, 0];
       return { color: c, cls: cls || [0, 0, 1, 0, 0, 0], tangent: cls ? [0.15 * Math.sign(x), -1, 0.1] : null };
     });
     // brows, each hair laid toward the temple
@@ -242,10 +255,10 @@
       for (let i = 0; i <= 8; i++) {
         const t = i / 8,
           x = (11 + t * 38) * g,
-          y = (13 + (red ? 6 : 4) * Math.sin(Math.PI * Math.min(1, t * 1.3)) - (red ? 3 : 1.5) * t * t) * g;
+          y = (13 + 4 * Math.sin(Math.PI * Math.min(1, t * 1.3)) - 1.5 * t * t) * g;
         const p = hit(f, s * x, y, -160, 0, 0, 1);
         if (!p) continue;
-        const w = (red ? 2.2 : 3) * (1 - 0.6 * t) * (0.55 + 0.45 * sstep(0, 0.2, t)) + 0.3;
+        const w = 3 * (1 - 0.6 * t) * (0.55 + 0.45 * sstep(0, 0.2, t)) + 0.3;
         pts.push([p[0], p[1], p[2] - 0.25, w, 0.45]);
       }
       b.stroke(k.hair, pts, 3, 0.45, [0, 1, 0]);
@@ -285,38 +298,17 @@
         d[j + 1] = 0.0034 * brow + 0.0022 * corner;
         d[j] = 0.0008 * corner;
       }),
-      // a blink: the upper lid turned down over the eye about its centre, the lower one up a little
-      shape((x, y, z, d, j) => {
-        const ax = Math.abs(x),
-          qx = ax - ex,
-          qy = y,
-          qz = z - ez,
-          r = len3(qx, qy, qz);
-        if (r > H.lid + 4 || qz > -1) return;
-        const top = upperEdge(qx, g),
-          bottom = lowerEdge(qx, g);
-        let a = 0;
-        if (qy > top - 0.6) a = -0.9 * (1 - sstep(top, 12 * g, qy)) * (1 - sstep(10 * g, 13.5 * g, Math.abs(qx)));
-        else if (qy < bottom + 0.6) a = 0.16 * (1 - sstep(-bottom, 9 * g, -qy)) * (1 - sstep(10 * g, 13.5 * g, Math.abs(qx)));
-        if (!a) return;
-        const c = Math.cos(a),
-          s = Math.sin(a);
-        const ny = qy * c - qz * s,
-          nz = qy * s + qz * c;
-        d[j + 1] = 0.001 * (ny - qy);
-        d[j + 2] = 0.001 * (nz - qz);
-      }),
+      shape(blinkShape(H.eye, H.lid, (qx) => upperEdge(qx, g), (qx) => lowerEdge(qx, g), g)),
     ];
   }
   const ink = 0x21202a;
 
   // An eyeball, its iris looking down -Z: a sphere with the cornea's dome over the iris, rings drawn closer together
   // toward the front.
-  function eyeball(b, k, red) {
-    const H = plan(red),
-      R = H.ball,
-      iris = rgb(red ? 0x3f7a62 : 0x5b3a1e),
-      deep = rgb(red ? 0x1f4033 : 0x2a1a0e),
+  const eyeball = (b) => ball(b, plan().ball, 0x5b3a1e, 0x2a1a0e);
+  function ball(b, R, irisHex, deepHex) {
+    const iris = rgb(irisHex),
+      deep = rgb(deepHex),
       sclera = rgb(0xe9ded6),
       vein = rgb(0xd9a79c),
       pupil = rgb(0x070608);
@@ -359,24 +351,22 @@
       let d = ell(x, y, z, 0, s[1], s[2], s[3] + t, s[4] + t, s[5] + t);
       d = smax(d, -out, 2 * g);
       d = smax(d, -ell(ax, y, z, 73 * g, -14 * g, 6 * g, 15 * g, 36 * g, 25 * g), 4 * g);
-      const floor = (H.red ? -14 : -24) * g + (-58 * g + 14 * g) * sstep(-10 * g, 60 * g, z);
+      const floor = -24 * g + (-58 * g + 14 * g) * sstep(-10 * g, 60 * g, z);
       return smax(d, floor - y, 3 * g);
     };
   }
-  const CAPS = new Map();
-  function cap(red) {
-    if (CAPS.has(red)) return CAPS.get(red);
-    const H = plan(red),
-      f = capSDF(H, red ? 7 : 5);
-    const out = { H, f, mesh: made('cap:' + red, f, CAP) };
-    CAPS.set(red, out);
-    return out;
+  let CAPPED = null;
+  function cap() {
+    if (CAPPED) return CAPPED;
+    const H = plan(),
+      f = capSDF(H, 5);
+    return (CAPPED = { H, f, mesh: made('cap', f, CAP) });
   }
-  // where the hair is gathered and tied: Ember high at the crown, Rook low at the back
-  function anchor(red) {
-    const { H, f } = cap(red),
+  // where the hair is gathered and tied: low at the back
+  function anchor() {
+    const { H, f } = cap(),
       s = H.skull,
-      dir = red ? [0, 0.72, 0.69] : [0, 0.12, 0.99];
+      dir = [0, 0.12, 0.99];
     const p = hit(f, s[0] + dir[0] * 160, s[1] + dir[1] * 160, s[2] + dir[2] * 160, -dir[0], -dir[1], -dir[2]);
     return p || [0, 100, 80];
   }
@@ -392,9 +382,9 @@
     return [p[0] + (dx / l) * lift, p[1] + (dy / l) * lift, p[2] + (dz / l) * lift];
   }
 
-  function hair(b, k, red) {
-    const { H, f, mesh } = cap(red),
-      A = anchor(red),
+  function hair(b, k) {
+    const { H, f, mesh } = cap(),
+      A = anchor(),
       g = H.g;
     const base = rgb(k.hair),
       mid = rgb(k.mid);
@@ -415,11 +405,10 @@
       const w = 0.5 + 0.5 * Math.sin(x * 0.21 + 0.7 * Math.sin(z * 0.05)) * Math.sin(z * 0.09 + y * 0.05);
       return { color: lerpC(base, mid, 0.35 * w), cls: [0, 0, 0, 0, 1, 0], tangent: [tx, ty, tz] };
     });
-    const rng = new PA.RNG(red ? 77 : 91);
-    // locks from the scalp to the tie, each following the hair's surface: flat for Ember's combed hair, round for
-    // Rook's locs. Roots spread evenly (a Fibonacci spiral), none too near the tie itself.
+    const rng = new PA.RNG(91);
+    // locks from the scalp to the tie, each following the hair's surface: round locs. Roots spread evenly (a Fibonacci spiral), none too near the tie itself.
     const roots = [];
-    const tries = red ? 420 : 300;
+    const tries = 300;
     for (let i = 0; i < tries; i++) {
       const u = (i + 0.5) / tries,
         th = Math.acos(1 - 2 * u),
@@ -427,7 +416,7 @@
       const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
       if (d[1] < -0.35 || (d[2] > 0.8 && d[1] < 0.5)) continue;
       const p = onCap(H, f, sc[0] + d[0] * 100, sc[1] + d[1] * 100, sc[2] + d[2] * 100, 0);
-      if (Math.abs(f(p[0], p[1], p[2])) > 0.6 || ell(p[0], p[1], p[2], 0, sc[1], sc[2], sc[3] + 1, sc[4] + 1, sc[5] + 1) < 0 || len3(p[0] - A[0], p[1] - A[1], p[2] - A[2]) < (red ? 22 : 35)) continue;
+      if (Math.abs(f(p[0], p[1], p[2])) > 0.6 || ell(p[0], p[1], p[2], 0, sc[1], sc[2], sc[3] + 1, sc[4] + 1, sc[5] + 1) < 0 || len3(p[0] - A[0], p[1] - A[1], p[2] - A[2]) < 35) continue;
       roots.push(p);
     }
     for (const r of roots) {
@@ -435,28 +424,28 @@
         wob = rng.range(-1, 1),
         n = [r[0] - sc[0], r[1] - sc[1], r[2] - sc[2]];
       const steps = 10,
-        wide = red ? rng.range(4, 6.5) : 4.2;
+        wide = 4.2;
       for (let i = 0; i <= steps; i++) {
         const t = i / steps,
           p = lerpC(r, A, t);
-        const lift = red ? 0.9 + 1.4 * Math.sin(Math.PI * t) * rng.range(0.6, 1) : 3.6 + 1.2 * Math.sin(Math.PI * t);
+        const lift = 3.6 + 1.2 * Math.sin(Math.PI * t);
         const c = onCap(H, f, p[0] + wob * 5 * Math.sin(Math.PI * t), p[1], p[2], lift);
         // a combed lock thins as it gathers toward the tie, and starts fine at the hairline
-        const k0 = red ? (0.35 + 0.65 * sstep(0, 0.15, t)) * (1 - 0.45 * t) : 1 - 0.15 * t;
-        pts.push(red ? [c[0], c[1], c[2], 1.1, wide * k0] : [c[0], c[1], c[2], 4.2 * k0, 4 * k0]);
+        const k0 = 1 - 0.15 * t;
+        pts.push([c[0], c[1], c[2], 4.2 * k0, 4 * k0]);
       }
       const pick = rng.f();
-      b.lock(pick < 0.35 ? k.mid : pick < 0.45 && red ? k.light : k.hair, pts, red ? 1.1 : 4.2, red ? wide : 4, red ? n : [1, 0, 0]);
+      b.lock(pick < 0.35 ? k.mid : k.hair, pts, 4.2, 4, [1, 0, 0]);
     }
     // the band and the goggles, sat on the hair over the forehead
-    const bandY = (red ? 58 : 50) * g;
+    const bandY = 50 * g;
     const ring = (y, grow) => {
-      const t = red ? 7 : 5,
+      const t = 5,
         ry = (y - sc[1]) / (sc[4] + t),
         k0 = Math.sqrt(Math.max(0.05, 1 - ry * ry));
       return [y, (sc[3] + t) * k0 + grow, (sc[5] + t) * k0 + grow, sc[2]];
     };
-    b.at(0, 0, 0, red ? -0.16 : -0.1, 0, 0, () => {
+    b.at(0, 0, 0, -0.1, 0, 0, () => {
       b.cut(leather, [ring(bandY + 8, 0.6), ring(bandY + 7, 2.2), ring(bandY - 7, 2.2), ring(bandY - 8, 0.6)], 1, 40);
       b.cut(saddle, [ring(bandY + 4, 2.8), ring(bandY - 4, 2.8)], 1, 40);
     });
@@ -473,58 +462,58 @@
         rx = Math.atan2(ny / nl, -nz / nl) - 0.2;
       b.at(p[0] + (nx / nl) * 9, p[1] + (ny / nl) * 9, p[2] + (nz / nl) * 9, rx, ry, 0, () => {
         b.oval(ink, 0, 0, 7, 25, 19, 9, 0.75, 28);
-        b.oval(red ? brass : steel, 0, 0, 2, 23, 17, 8, 0.7, 28);
+        b.oval(steel, 0, 0, 2, 23, 17, 8, 0.7, 28);
         b.oval(ink, 0, 0, -2, 20, 14.5, 6, 0.72, 28);
-        b.oval(red ? 0x633934 : 0x21384c, 0, 0, -4, 18, 13, 5, 0.75, 28);
+        b.oval(0x21384c, 0, 0, -4, 18, 13, 5, 0.75, 28);
       });
     }
     b.box(steel, 0, bandY + 6 * g, -88 * g, 9, 4, 4);
   }
 
   // what hangs from the tie (the mesh's origin is the tie): Ember's tail, Rook's bundle of locs
-  function tail(b, k, red) {
-    const rng = new PA.RNG(red ? 413 : 271),
+  function tail(b, k) {
+    const rng = new PA.RNG(271),
       cols = [k.hair, k.mid, k.mid, k.light];
     // the tie itself
-    b.at(0, 0, 0, red ? -0.75 : -1.45, 0, 0, () => {
-      b.cut(red ? k.scarf || leather : leather, [
+    b.at(0, 0, 0, -1.45, 0, 0, () => {
+      b.cut(leather, [
         [7, 8, 8], [5, 13, 13], [-5, 13, 13], [-7, 8, 8],
       ], 1, 24);
-      if (!red) b.cut(saddle, [
+      b.cut(saddle, [
         [-8, 9, 9], [-11, 11.5, 11.5], [-19, 11, 11], [-22, 8, 8],
       ], 1, 24);
     });
     // clumps of strands: out of the tie, up and back, then over and down under their own weight, each strand of a
     // clump on its clump's path a little apart, the clump fanning from the rest and tapering to points
-    const clumps = red ? 16 : 16;
+    const clumps = 16;
     for (let i = 0; i < clumps; i++) {
       const a = (i / clumps) * Math.PI * 2 + rng.range(-0.2, 0.2),
-        r0 = red ? rng.range(4, 10) : rng.range(2, 8);
-      const len = red ? rng.range(190, 280) : rng.range(110, 210),
+        r0 = rng.range(2, 8);
+      const len = rng.range(110, 210),
         spread = rng.range(0.5, 1),
         steps = 14,
         ds = len / steps;
       let p = [r0 * Math.cos(a), r0 * Math.sin(a), 0],
-        dir = red ? [0.06 * Math.cos(a), 0.55 + 0.05 * Math.sin(a), 0.83] : [0.05 * Math.cos(a), -0.35, 0.94];
+        dir = [0.05 * Math.cos(a), -0.35, 0.94];
       const path = [];
       for (let j = 0; j <= steps; j++) {
         path.push(p);
-        dir = [dir[0] + spread * (red ? 0.045 : 0.03) * Math.cos(a) + 0.015 * Math.sin(j * 1.1 + i), dir[1] - (red ? 0.19 : 0.26), dir[2] - (red ? 0.035 : 0.07)];
+        dir = [dir[0] + spread * 0.03 * Math.cos(a) + 0.015 * Math.sin(j * 1.1 + i), dir[1] - 0.26, dir[2] - 0.07];
         const l = len3(...dir);
         dir = dir.map((c) => c / l);
-        p = [p[0] + dir[0] * ds, p[1] + dir[1] * ds, Math.max(p[2] + dir[2] * ds, (red ? -10 : 4) + 0.05 * Math.abs(p[1]))];
+        p = [p[0] + dir[0] * ds, p[1] + dir[1] * ds, Math.max(p[2] + dir[2] * ds, 4 + 0.05 * Math.abs(p[1]))];
       }
-      const strands = red ? 6 : 1;
+      const strands = 1;
       for (let q = 0; q < strands; q++) {
         const off = [rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)],
-          w0 = red ? rng.range(4, 6) : rng.range(4.4, 5.4),
-          cut = red ? rng.range(0.72, 1) : 1;
+          w0 = rng.range(4.4, 5.4),
+          cut = 1;
         const pts = [];
         for (let j = 0; j <= Math.round(steps * cut); j++) {
           const t = j / steps,
-            spreadOut = (red ? 5 : 1) * Math.sin(Math.PI * Math.min(1, t * 1.4));
-          const w = red ? w0 * (1 - 0.9 * Math.pow(t / cut, 1.3)) + 0.35 : w0 * (1 - 0.18 * t);
-          pts.push([path[j][0] + off[0] * spreadOut, path[j][1] + off[1] * spreadOut, path[j][2] + off[2] * spreadOut, w, w * (red ? 0.6 : 1)]);
+            spreadOut = Math.sin(Math.PI * Math.min(1, t * 1.4));
+          const w = w0 * (1 - 0.18 * t);
+          pts.push([path[j][0] + off[0] * spreadOut, path[j][1] + off[1] * spreadOut, path[j][2] + off[2] * spreadOut, w, w]);
         }
         b.lock(cols[(i + q) % cols.length], pts, w0, w0 * 0.6);
       }
@@ -537,13 +526,16 @@
 
   // the skin's and the cap's meshes of one climber's head (red: Ember's), made as skin() and cap() make them: for a worker
   const meshes = (red) => {
-    const H = plan(red);
-    return { red, skin: polygonize(skinSDF(H), SKIN[0], SKIN[1], SKIN[2]), cap: polygonize(capSDF(H, red ? 7 : 5), CAP[0], CAP[1], CAP[2]) };
+    if (red) return { red, ...PA.EmberHead.meshes() };
+    const H = plan();
+    return { red, skin: polygonize(skinSDF(H), SKIN[0], SKIN[1], SKIN[2]), cap: polygonize(capSDF(H, 5), CAP[0], CAP[1], CAP[2]) };
   };
   // (and handed back here, for skin() and cap() to take when they are first asked)
   const prime = (m) => {
-    if (!CACHE.has(m.red)) MADE.set('skin:' + m.red, m.skin);
-    if (!CAPS.has(m.red)) MADE.set('cap:' + m.red, m.cap);
+    if (m.red) return PA.EmberHead.prime(m);
+    if (!SKINNED) MADE.set('skin', m.skin);
+    if (!CAPPED) MADE.set('cap', m.cap);
   };
-  PA.ClimberHead = { face, eyeball, hair, tail, anchor, plan, polygonize, meshes, prime };
+  const tools = { clamp, sstep, len3, ell, cone, hit, lerpC, rgb, gauss, blinkShape };
+  PA.ClimberHead = { face, eyeball, ball, hair, tail, anchor, eye: plan().eye, polygonize, meshes, prime, tools };
 })(globalThis);

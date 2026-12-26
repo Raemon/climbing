@@ -38,25 +38,19 @@
     ember: {
       palm: 1.02,
       boot: 1.03,
-      skin: 0xe6ac8c,
-      blush: 0xcf7c68,
-      lip: 0xa85a55,
-      hair: 0x5c1d0f,
-      mid: 0x8c3216,
-      light: 0xb8582a,
-      shell: 0x499992,
-      dark: 0x204651,
-      lightShell: 0x86c1ab,
-      scarf: 0x253643,
-      trim: 0xf96124,
-      pants: 0x49444a,
-      pack: 0x7c8050,
+      skin: 0xf6cbb1,
+      blush: 0xe0876e,
+      lip: 0xb8655c,
+      brow: 0x3a170d,
+      hair: 0x9a3812,
+      mid: 0xbb4a18,
+      light: 0xd6692c,
     },
   };
 
   // Model space in millimetres, Y up, looking down -Z. A row is height, half-width,
   // half-depth, centre Z, centre X, value. Tight pairs of rows make the turned edges of cloth.
-  // A surface class per colour (climberPaint.js): [cloth, hide, skin, metal, hair, gloss].
+  // A surface class per colour (climberPaint.js): [cloth, hide, skin, metal, hair, gloss, quilted (or, below 0, worn)].
   const cloth = [1, 0, 0, 0, 0, 0],
     hide = [0, 1, 0, 0, 0, 0],
     skin = [0, 0, 1, 0, 0, 0],
@@ -65,16 +59,17 @@
     gloss = [0, 0, 0, 0, 0, 1],
     matte = [0, 0, 0, 0, 0, 0];
   const finishByColor = new Map();
-  // a down shell is sewn in baffles
-  const quilted = new Set(Object.values(kits).map((k) => k.shell));
   for (const c of [brass, nickel, steel]) finishByColor.set(c, metal);
   for (const c of [0x633934, 0x21384c, 0xea9243, 0x72bec2, 0x328078, 0xbf7029, 0x201822, 0xffefd4, 0xfffdee, 0xd5e2bf, 0xfffbd1]) finishByColor.set(c, gloss);
   for (const c of [saddle, leather, tan, web, rubber]) finishByColor.set(c, hide);
   for (const k of Object.values(kits)) {
     for (const c of [k.skin, k.lip, k.blush]) finishByColor.set(c, skin);
-    for (const c of [k.hair, k.mid, k.light]) finishByColor.set(c, hairy);
+    for (const c of [k.hair, k.mid, k.light, k.brow ?? k.hair]) finishByColor.set(c, hairy);
     finishByColor.set(ink, matte);
   }
+  // Rook's down shell is sewn in baffles; Ember's colours bring their own (emberKit.js)
+  finishByColor.set(kits.rook.shell, [...cloth, 1]);
+  for (const [c, f] of PA.EmberKit.finishes) finishByColor.set(c, f);
 
   class Surface {
     constructor() {
@@ -115,7 +110,7 @@
             b = first + j * n + ((k + 1) % n);
           point(j, (k * 2 * PI) / n, col);
           this.finish.push(surface[0], surface[1], surface[2], surface[3]);
-          this.kind.push(surface[4], surface[5], quilted.has(color) ? 1 : 0);
+          this.kind.push(surface[4], surface[5], surface[6] || 0);
           if (j) this.i.push(a - n, b - n, a, b - n, b, a);
           if (k > 0 && k < n - 1) {
             if (!j) this.i.push(first, b, a);
@@ -211,7 +206,7 @@
     }
     // Subdivide a lock in position and thickness so the crest and the taper
     // follow the same curve, including the loose tips in silhouette.
-    lock(color, points, width = 10, depth = width, axis = [1, 0, 0]) {
+    lock(color, points, width = 10, depth = width, axis = [1, 0, 0], n = 12) {
       const rows = points.map(([x, y, z, r = width, d = depth]) => [x, y, z, r, d]),
         path = [];
       for (let j = 0; j < rows.length; j++) {
@@ -223,7 +218,7 @@
           next = rows[j + 2] || b;
         path.push(a.map((p, m) => (9 * (p + b[m]) - prev[m] - next[m]) / 16));
       }
-      this.stroke(color, path, width, depth, axis, 12);
+      this.stroke(color, path, width, depth, axis, n);
     }
     // A finished mesh in millimetres, painted point by point: paint(x, y, z) gives the colour (linear), the
     // surface class (as finishByColor's rows) and a hair's direction, if it has one.
@@ -237,7 +232,7 @@
         this.tangent = o.tangent ? v(o.tangent[0], o.tangent[1], o.tangent[2]) : null;
         this.vertex(v(P[q], P[q + 1], P[q + 2]), col, 1);
         this.finish.push(o.cls[0], o.cls[1], o.cls[2], o.cls[3]);
-        this.kind.push(o.cls[4], o.cls[5], 0);
+        this.kind.push(o.cls[4], o.cls[5], o.cls[6] || 0);
       }
       this.tangent = null;
       for (const i of I) this.i.push(first + i);
@@ -261,8 +256,8 @@
     }
   }
 
-  function collar(b, k, red) {
-    const nw = red ? 0.84 : 0.96;
+  function collar(b, k) {
+    const nw = 0.96;
     b.cut(k.skin, [
       [171, 54 * nw, 57 * nw, -8], [63, 57 * nw, 53 * nw, -8], [0, 67 * nw, 68 * nw],
     ]);
@@ -273,7 +268,7 @@
       k.scarf,
       [
         // (Ember's cowl stands up round the neck to the jaw; Rook's neckerchief sits low)
-        ...(red ? [[104, 58, 60, 6], [98, 64, 66, 5], [86, 72, 73, 3]] : []),
+        ...([]),
         [74, 82, 79, 2], [54, 102, 93], [26, 110, 99], [-8, 122, 113], [-36, 105, 107, -8],
       ],
       0.9,
@@ -281,31 +276,27 @@
       0.05,
     );
     for (const s of sides) {
-      b.stroke(s > 0 ? k.scarf : red ? k.dark : 0x93351d, [
+      b.stroke(s > 0 ? k.scarf : 0x93351d, [
         [-s * 95, 40, 52, 24, 25], [-s * 98, 22, -33, 25, 24], [-s * 65, -2, -89, 25, 19], [0, -25, -103, 22, 17], [s * 91, -28, -71, 16, 15],
       ], 22, 20, [0, 1, 0], 12);
     }
-    if (!red) {
-      b.cut(k.scarf, [
-        [-14, 108, 36, -75], [-47, 105, 28, -100], [-110, 61, 23, -119, -7], [-175, 5, 8, -127, -18],
-      ], 0.8, 16, 0.07);
-      b.stroke(0x88301e, [
-        [-92, -18, -98, 6, 4], [-28, -72, -135, 11, 7], [13, -80, -141, 11, 6], [84, -28, -102, 3, 3],
-      ], 6, 6, [0, 1, 0]);
-      b.stroke(0xe25726, [
-        [-74, -28, -114, 6, 4], [-24, -66, -141, 7, 6], [16, -70, -141, 8, 6], [80, -30, -112, 3, 3],
-      ], 6, 6, [0, 1, 0]);
-      b.stroke(k.trim, [
-        [78, -68, -121], [29, -130, -134], [-17, -159, -133], [-56, -105, -137],
-      ], 3);
-    } else
-      b.stroke(k.lightShell, [
-        [-105, 33, 55], [-113, 17, -20], [-81, -19, -78], [-20, -45, -106], [30, -53, -107],
-      ], 4);
+
+    b.cut(k.scarf, [
+      [-14, 108, 36, -75], [-47, 105, 28, -100], [-110, 61, 23, -119, -7], [-175, 5, 8, -127, -18],
+    ], 0.8, 16, 0.07);
+    b.stroke(0x88301e, [
+      [-92, -18, -98, 6, 4], [-28, -72, -135, 11, 7], [13, -80, -141, 11, 6], [84, -28, -102, 3, 3],
+    ], 6, 6, [0, 1, 0]);
+    b.stroke(0xe25726, [
+      [-74, -28, -114, 6, 4], [-24, -66, -141, 7, 6], [16, -70, -141, 8, 6], [80, -30, -112, 3, 3],
+    ], 6, 6, [0, 1, 0]);
+    b.stroke(k.trim, [
+      [78, -68, -121], [29, -130, -134], [-17, -159, -133], [-56, -105, -137],
+    ], 3);
   }
-  function jacket(b, k, red) {
-    const w = red ? 0.9 : 1.03,
-      waist = red ? 116 : 153;
+  function jacket(b, k) {
+    const w = 1.03,
+      waist = 153;
     b.loft(
       k.shell,
       [
@@ -317,34 +308,34 @@
       24,
       0.042,
     );
-    b.cut(red ? k.trim : k.dark, [
+    b.cut(k.dark, [
       [-406, waist + 9, 112], [-411, waist + 14, 115], [-452, waist + 13, 112], [-468, waist, 104],
     ], 0.83, 24, 0.025);
     b.stroke(k.dark, [
       [0, -40, -116], [0, -73, -128], [0, -130, -142], [0, -183, -146], [0, -209, -134], [0, -278, -112], [0, -334, -106], [0, -384, -116], [0, -417, -114],
     ], 9, 5);
-    for (let j = 0; j < 4; j++) b.oval(red ? brass : steel, 0, -190 - j * 63, [-146, -127, -113, -122][j], 5, 5, 4, 1, 8);
+    for (let j = 0; j < 4; j++) b.oval(steel, 0, -190 - j * 63, [-146, -127, -113, -122][j], 5, 5, 4, 1, 8);
     for (const s of sides) {
       const p = [
         [s * 96, -218, 142], [s * 140, -62, 97], [s * 142, -9, 33], [s * 136, -6, -48], [s * 121, -51, -108], [s * 106, -142, -132], [s * 109, -203, -119],
         [s * 128, -270, -79], [s * (waist + 5), -326, -18], [s * 114, -354, 75], [s * 68, -318, 144],
       ];
       b.stroke(ink, p, 27, 12);
-      b.stroke(red ? 0x535052 : leather, p, 24, 14);
+      b.stroke(leather, p, 24, 14);
       // A short bar tack above the adjuster, then a bright keeper below it.
       for (const t of [0.33, 0.44, 0.55]) {
         const x = s * (121 - 15 * t),
           y = -51 - 91 * t,
           z = -123 - 25 * t;
-        b.stroke(red ? 0xb4a690 : tan, [
+        b.stroke(tan, [
           [x - 11, y, z], [x + 11, y, z],
         ], 1.6);
       }
-      b.at(s * 113, -216, -125, 0.45, 0, 0, () => b.box(red ? k.trim : tan, 0, 0, 0, 24, 5, 4));
+      b.at(s * 113, -216, -125, 0.45, 0, 0, () => b.box(tan, 0, 0, 0, 24, 5, 4));
       b.at(s * 107, -176, -132, 0.06, 0, s * 0.06, () => {
         b.box(steel, 0, 0, 0, 25, 20, 6);
         b.box(web, 0, 0, -5, 17, 14, 4);
-        b.box(red ? k.trim : saddle, 0, -13, -9, 14, 15, 3);
+        b.box(saddle, 0, -13, -9, 14, 15, 3);
         b.box(nickel, 0, 7, -9, 19, 3, 3);
       });
       b.stroke(k.lightShell, [
@@ -379,22 +370,15 @@
     b.stroke(k.trim, [
       [-82, -193, -137], [-79, -215, -133], [-71, -232, -124],
     ], 4, 3);
-    if (red) {
-      b.stroke(web, [
-        [-105, -141, -134], [0, -152, -151], [105, -141, -134],
-      ], 11, 6, [0, 1, 0]);
-      b.box(steel, 24, -151, -158, 18, 14, 5);
-      b.box(ink, 24, -151, -162, 10, 11, 3);
-    }
   }
-  function pack(b, k, red) {
-    const w = red ? 128 : 149,
-      h = red ? 143 : 165,
-      z = red ? 178 : 188;
+  function pack(b, k) {
+    const w = 149,
+      h = 165,
+      z = 188;
     b.box(web, 0, -220, 137, w + 4, h + 5, 50, 0.6);
     b.box(k.pack, 0, -218, z, w, h, 76, 0.75);
     b.box(leather, 0, -196 - h * 0.9, z, w + 2, 35, 78, 0.6);
-    b.box(red ? 0x9da26b : 0xe3a54f, 0, -248 + h, z + 19, w + 5, 56, 77, 0.75);
+    b.box(0xe3a54f, 0, -248 + h, z + 19, w + 5, 56, 77, 0.75);
     b.box(saddle, 0, -254, z + 67, w * 0.64, 72, 38, 0.65);
     b.box(tan, 0, -210, z + 79, w * 0.65, 28, 31, 0.55);
     for (const s of sides) {
@@ -411,41 +395,16 @@
     b.stroke(nickel, [
       [5, -263, z + 107], [22, -248, z + 107], [48, -280, z + 107],
     ], 5);
-    if (red) {
-      b.at(0, -67, z + 18, 0, 0, PI / 2, () => {
-        b.cut(0xcdaf76, [
-          [171, 27, 27], [167, 42, 42], [154, 46, 46], [-154, 46, 46], [-167, 42, 42], [-171, 27, 27],
-        ]);
-        for (const s of sides)
-          b.cut(leather, [
-            [s * 92 + 12, 49, 49], [s * 92 - 12, 49, 49],
-          ]);
-      });
-    } else {
-      for (let i = 0; i < 5; i++) {
-        const arc = [];
-        for (let j = 0; j <= 24; j++) arc.push([133 + 16 * Math.cos((j * PI) / 12) + i * 6, -240 + 115 * Math.sin((j * PI) / 12), 224 + 42 * Math.cos((j * PI) / 12)]);
-        b.stroke(i % 2 ? tan : brass, arc, 6);
-      }
-      b.box(leather, 151, -245, 262, 24, 17, 11);
+    for (let i = 0; i < 5; i++) {
+      const arc = [];
+      for (let j = 0; j <= 24; j++) arc.push([133 + 16 * Math.cos((j * PI) / 12) + i * 6, -240 + 115 * Math.sin((j * PI) / 12), 224 + 42 * Math.cos((j * PI) / 12)]);
+      b.stroke(i % 2 ? tan : brass, arc, 6);
     }
+    b.box(leather, 151, -245, 262, 24, 17, 11);
   }
 
-  function sash(b, k) {
-    // A short tied end over the belt. It moves independently of the rack.
-    b.oval(k.trim, 0, 0, 0, 35, 32, 31, 0.77);
-    b.stroke(0xc2411b, [
-      [0, 0, 0, 20, 16], [18, -35, -18, 32, 11], [9, -90, -38, 30, 9], [41, -135, -42, 29, 8], [35, -191, -52, 9, 4],
-    ], 22, 9);
-    b.stroke(k.trim, [
-      [4, 0, 0, 23, 16], [48, -41, 3, 36, 13], [67, -93, 24, 31, 13], [90, -149, 57, 21, 9], [108, -186, 97, 2, 3],
-    ], 23, 8);
-    b.stroke(brass, [
-      [-14, -36, -30], [1, -102, -53], [23, -136, -57],
-    ], 3);
-  }
-  function harness(b, k, red) {
-    const w = red ? 157 : 182;
+  function harness(b, k) {
+    const w = 182;
     b.oval(k.pants, 0, -18, 0, w, 121, 116, 0.82, 20);
     b.cut(web, [
       [79, w - 9, 113], [69, w, 121], [19, w + 7, 126], [11, w, 120],
@@ -462,10 +421,10 @@
       ], 19, 10);
       b.box(ink, s * 110, 51, -104, 13, 31, 13);
     }
-    const side = red ? -1 : 1;
+    const side = 1;
     b.at(side * 174, -9, -44, 0, -side * 0.7, -side * 0.16, () => {
       b.box(leather, 0, 0, 0, 63, 68, 39, 0.62);
-      b.box(red ? 0xc05a2b : 0x984029, 0, -8, -21, 55, 48, 24, 0.6);
+      b.box(0x984029, 0, -8, -21, 55, 48, 24, 0.6);
       b.box(saddle, 0, 26, -15, 62, 27, 37, 0.58);
       b.box(leather, 0, 16, -51, 13, 35, 4);
       b.oval(brass, 0, 0, -56, 6, 6, 4);
@@ -495,8 +454,8 @@
         ], 6);
       });
   }
-  function leg(b, k, red, s) {
-    const w = red ? 82 : 92;
+  function leg(b, k, s) {
+    const w = 92;
     b.loft(
       k.pants,
       [
@@ -511,19 +470,19 @@
       [-92, w + 6, 106], [-99, w + 8, 107], [-126, w + 6, 103], [-131, w + 1, 98],
     ], 0.89);
     b.at(s * (w - 7), -191, 0, 0, (-s * PI) / 2, 0, () => {
-      b.box(red ? 0x5e5450 : 0x727249, 0, 0, 0, 60, 63, 22, 0.65);
-      b.box(red ? 0x73665c : 0x96915e, 0, 37, -7, 62, 26, 22, 0.7);
+      b.box(0x727249, 0, 0, 0, 60, 63, 22, 0.65);
+      b.box(0x96915e, 0, 37, -7, 62, 26, 22, 0.7);
       b.box(saddle, 0, 31, -30, 13, 18, 3);
       b.oval(brass, 0, 22, -33, 4, 4, 3);
     });
   }
-  function calf(b, k, red) {
+  function calf(b, k) {
     b.oval(k.pants, 0, 0, 0, 72, 74, 75);
     b.loft(
       k.pants,
       [
-        [0, 70, 72], [-72, 70, 71], [-113, red ? 64 : 75, 68, 5, 0, 0.63], [-147, red ? 72 : 91, 82, 8, 0, 1.11], [-182, red ? 68 : 85, 81, 6, 0, 0.84],
-        [-209, 56, 62, 6, 0, 0.54], [-226, red ? 67 : 81, 78, 0, 0, 1.15], [-240, 67, 66], [-255, 47, 49],
+        [0, 70, 72], [-72, 70, 71], [-113, 75, 68, 5, 0, 0.63], [-147, 91, 82, 8, 0, 1.11], [-182, 85, 81, 6, 0, 0.84],
+        [-209, 56, 62, 6, 0, 0.54], [-226, 81, 78, 0, 0, 1.15], [-240, 67, 66], [-255, 47, 49],
       ],
       0.9,
       24,
@@ -538,10 +497,10 @@
       [-64, -60, -79], [-50, -84, -83], [0, -94, -93], [50, -84, -83], [64, -60, -79],
     ], 6, 5, [0, 1, 0]);
     b.box(rubber, 0, -17, -63, 65, 76, 28, 0.72);
-    b.box(red ? 0x847d6a : 0x43454b, 0, -16, -81, 56, 64, 18, 0.85);
-    b.box(red ? 0xa2977c : 0x575960, 0, 17, -94, 46, 18, 8, 0.65);
+    b.box(0x43454b, 0, -16, -81, 56, 64, 18, 0.85);
+    b.box(0x575960, 0, 17, -94, 46, 18, 8, 0.65);
     for (const y of [-13, -27, -41])
-      b.stroke(red ? 0x65594c : 0x2a2b31, [
+      b.stroke(0x2a2b31, [
         [-32, y + 4, -99], [0, y, -102], [32, y + 4, -99],
       ], 2.3, 2.2, [0, 1, 0]);
     for (const s of sides) for (const y of [-50, 20]) b.oval(steel, s * 43, y, -100, 4, 4, 3, 1, 8);
@@ -551,7 +510,7 @@
     for (let i = 0; i < 4; i++)
       b.at(0, -240 - i * 24, 0, 0, 0, i % 2 ? 0.1 : -0.17, () => {
         const w = 56 - i * 2;
-        b.cut(i % 2 ? (red ? orange : saddle) : 0xc19d6e, [
+        b.cut(i % 2 ? saddle : 0xc19d6e, [
           [13, w - 2, w - 2], [9, w, w], [-10, w, w], [-13, w - 4, w - 3],
         ]);
       });
@@ -600,8 +559,8 @@
     for (let j = 2; j < b.p.length; j += 3) front = Math.max(front, -b.p[j]);
     for (let j = 2; j < b.p.length; j += 3) if (b.p[j] < 0) b.p[j] *= PA.Body.toeReach / front;
   }
-  function sleeve(b, k, red) {
-    const w = red ? 68 : 84;
+  function sleeve(b, k) {
+    const w = 84;
     b.loft(
       k.shell,
       [
@@ -616,11 +575,11 @@
     b.cut(k.dark, [
       [-97, w, w], [-102, w + 4, w + 3], [-121, w + 2, w + 2], [-138, w, w], [-141, w - 6, w - 5],
     ]);
-    b.cut(red ? k.trim : k.lightShell, [
+    b.cut(k.lightShell, [
       [-108, w + 5, w + 4], [-115, w + 4, w + 4],
     ]);
   }
-  function bracer(b, k, red) {
+  function bracer(b, k) {
     b.oval(k.shell, 0, 0, 0, 63, 60, 64);
     b.loft(
       k.shell,
@@ -631,7 +590,7 @@
       24,
       0.064,
     );
-    b.cut(red ? k.dark : 0xaba361, [
+    b.cut(0xaba361, [
       [-68, 69, 71], [-78, 78, 79], [-109, 75, 75], [-116, 62, 62],
     ], 0.96, 16, 0.043);
     b.cut(k.skin, [
@@ -640,7 +599,7 @@
     for (let j = 0; j < 4; j++)
       b.at(0, -146 - 20 * j, 0, 0, 0, j % 2 ? 0.18 : -0.13, () => {
         const w = 51 - j * 3;
-        b.cut(red ? (j % 2 ? saddle : orange) : j % 2 ? 0xd2a467 : 0xf4d59b, [
+        b.cut(j % 2 ? 0xd2a467 : 0xf4d59b, [
           [14, w, w - 1], [10, w + 2, w], [-14, w, w - 2],
         ]);
       });
@@ -676,6 +635,8 @@
     b.box(k.trim, 0, 26, -44, 17, 2, 3);
     b.oval(web, -28, -7, -45, 21, 17, 29);
   }
+
+  const ROOK = { jacket, collar, pack, harness, rack, leg, calf, boot, sleeve, bracer, glove };
 
   // A jacket is one continuous surface. Blend the lower half (including the
   // webbing and zip) toward the belt frame so that neither separates in a twist.
@@ -751,7 +712,7 @@
         const key = name + (arg ?? '');
         if (!kit.parts.has(key)) {
           const b = new Surface();
-          fn(b, k, red, arg);
+          fn(b, k, arg);
           kit.parts.set(key, b.geometry());
         }
         const mesh = new T.Mesh(kit.parts.get(key), this.material);
@@ -761,15 +722,16 @@
         kit.meshes.push(mesh);
         return mesh;
       };
-      const shell = bind(B.chest, 'shell', jacket);
+      const K = red ? PA.EmberKit : ROOK;
+      const shell = bind(B.chest, 'shell', K.jacket);
       kit.jacket = prepared ? prepared.jacket : new Jacket(shell.geometry);
-      kit.pack = bind(B.chest, 'pack', pack);
+      kit.pack = bind(B.chest, 'pack', K.pack);
       kit.sway = { x: 0, v: 0 };
       kit.bounce = { x: 0, v: 0 };
-      const Head = PA.ClimberHead,
-        eye = Head.plan(red).eye;
+      const Head = red ? PA.EmberHead : PA.ClimberHead,
+        eye = Head.eye;
       kit.face = bind(B.head, 'face', Head.face);
-      kit.upper.push(bind(B.chest, 'cowl', collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
+      kit.upper.push(bind(B.chest, 'cowl', K.collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
       // two eyeballs on one surface, each turned on its own centre to look
       kit.eyes = sides.map((s) => {
         const m = bind(B.head, 'eyeball', Head.eyeball);
@@ -779,26 +741,26 @@
       kit.upper.push(...kit.eyes);
       kit.tail = bind(B.head, 'tie', Head.tail);
       kit.upper.push(kit.tail);
-      kit.tail.position.fromArray(Head.anchor(red)).multiplyScalar(0.001);
-      bind(B.pelvis, 'harness', harness);
+      kit.tail.position.fromArray(Head.anchor()).multiplyScalar(0.001);
+      bind(B.pelvis, 'harness', K.harness);
       if (red) {
-        kit.sash = bind(B.pelvis, 'sash', sash);
-        kit.sash.position.set(0.15, 0.081, -0.051);
+        kit.sash = bind(B.pelvis, 'sash', K.sash);
+        kit.sash.position.set(0.151, 0.066, 0.012);
       }
-      kit.rack = bind(B.pelvis, 'rack', rack);
+      kit.rack = bind(B.pelvis, 'rack', K.rack);
       kit.rack.position.set(red ? 0.191 : -0.2, 0.046, -0.042);
       for (const g of B.legs) {
         const h = H.hands[g.s > 0 ? 1 : 0];
-        kit.legs.push({ g, thigh: bind(g.thigh, 'trousers', leg, g.s), shin: bind(g.shin, 'knee', calf) });
-        const shoe = bind(g.foot, 'boot', boot);
+        kit.legs.push({ g, thigh: bind(g.thigh, 'trousers', K.leg, g.s), shin: bind(g.shin, 'knee', K.calf) });
+        const shoe = bind(g.foot, 'boot', K.boot);
         // Add volume above the sole and behind the toe.
         shoe.scale.set(k.boot, k.boot, 1 + (k.boot - 1) * 0.52);
         shoe.position.set(0, PA.BODY.ankle * (k.boot - 1), PA.Body.toeReach * (shoe.scale.z - 1));
-        bind(h.upper, 'sleeve', sleeve).rotation.x = PI / 2;
-        const wrap = bind(h.fore, 'wrap', bracer);
+        bind(h.upper, 'sleeve', K.sleeve).rotation.x = PI / 2;
+        const wrap = bind(h.fore, 'wrap', K.bracer);
         wrap.rotation.x = PI / 2;
         wrap.scale.set(red ? 1 : 1.1, 1, red ? 1 : 1.1);
-        bind(h.inner, 'glove', glove).scale.y = k.palm;
+        bind(h.inner, 'glove', K.glove).scale.y = k.palm;
       }
       return kit;
     }

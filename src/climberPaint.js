@@ -99,7 +99,9 @@
   // The surface's own colour: the dye never quite even, the hide darker where it creases, the dust of the ground
   // climbing the boots and trouser legs, skin warmer in its thin places.
   const pigment = `
-    float cloth = vFinish.x, hide = vFinish.y, skin = vFinish.z, metal = vFinish.w, hair = vKind.x, gloss = vKind.y, quilt = vKind.z;
+    float cloth = vFinish.x, hide = vFinish.y, skin = vFinish.z, metal = vFinish.w, hair = vKind.x, gloss = vKind.y;
+    // the third kind goes by the surface: on cloth, sewn in baffles (above 0) or worn by weather (below); on skin, freckled
+    float quilt = cloth * max(vKind.z, 0.), worn = cloth * max(-vKind.z, 0.), freckled = skin * max(vKind.z, 0.);
     vec3 P = vRest;
     float fw = length(fwidth(P));
     // a down shell's baffles: puffed between the stitch lines, the stitching itself pulled in and darker
@@ -111,8 +113,23 @@
     // real dyes sit a little off the swatch: less saturated, and uneven
     diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 1. - .16 * cloth - .1 * hide);
     diffuseColor.rgb *= 1. + cloth * (.22 * dye + .09 * mottle * paKeep(fw, 41.)) + hide * (.3 * dye + .16 * mottle * paKeep(fw, 41.)) + skin * (.1 * dye);
+    // cloth long out in the weather: stained, bleached in strokes where it rubs, and here and there worn to its brown
+    float wearA = paFbm(P * 11. + 4.), wearB = paNoise(vec3(P.x * 55., P.y * 21., P.z * 55.) + 9. * wearA);
+    diffuseColor.rgb *= 1. - .42 * worn * smoothstep(.42, .62, paFbm(P * vec3(7., 4.5, 7.) + 9.));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + .025, worn * .6 * smoothstep(.5, .78, wearB));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3, .2, .1) * (.7 + .6 * wearB), worn * .75 * smoothstep(.6, .66, wearA + .05 * wearB));
     // skin: blood under the thin places, a cooler cast where it is thick
     diffuseColor.rgb *= mix(vec3(1.), vec3(1.04, .97, .95) + vec3(.05, -.03, -.03) * mottle, skin);
+    // freckles: a spot in some of the cells of a grid, each of its own size and strength
+    // (two grids turned from one another, so that neither shows)
+    float spot = 0.;
+    for (int i = 0; i < 2; i++) {
+      vec2 fp = (i == 0 ? mat2(.8, .6, -.6, .8) : mat2(.45, -.89, .89, .45)) * P.xy * (i == 0 ? 210. : 290.) + 7., fc = floor(fp);
+      float fr = paHash(vec3(fc, 3.));
+      vec2 at = .5 + .6 * (vec2(paHash(vec3(fc, 9.)), paHash(vec3(fc, 5.))) - .5);
+      spot = max(spot, step(.5, fr) * (.35 + .65 * paHash(vec3(fc, 2.))) * (1. - smoothstep(.03, .08 + .12 * fr, length(fract(fp) - at))));
+    }
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .52, .4), spot * freckled * paKeep(fw, 150.));
     // hair: strands, each its own shade
     vec3 Tm = normalize(vStrandM + vec3(1e-5));
     vec3 across = normalize(cross(Tm, vec3(.31, .87, .38)));

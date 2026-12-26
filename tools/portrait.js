@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const [ids = 'ember,rook', times = '0.5,3,8.5', out = path.join(ROOT, 'test', 'out', 'portrait')] = process.argv.slice(2);
 const [W, H] = (process.env.SIZE || '1280x720').split('x').map(Number);
-const FILES = ['core', 'noise', 'world', 'player', 'hands', 'body', 'climberPaint', 'ledge', 'climberHead', 'climbers', 'selection'];
+const FILES = ['core', 'noise', 'world', 'player', 'hands', 'body', 'climberPaint', 'ledge', 'climberHead', 'emberHead', 'emberKit', 'climbers', 'selection'];
 
 const page = (land) => `<!doctype html><html><head><style>html,body{margin:0;background:#000;overflow:hidden}</style></head><body>
 <div id="turn"></div><strong id="player-name"></strong>
