@@ -615,7 +615,7 @@
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
         const turned = footTurn(g.toe, H, K, A, _a.set(0, 0, -1).applyQuaternion(this.pelvis0)) > 0.02;
         // (a foot the leg cannot keep on its place, for a hip or a knee that does not go that way, comes off it and hangs)
-        g.offT = hang && g.at && g.step <= 0 && (Math.max(g.off, g.slack) > 0.026 || g.deep > 0.052) ? g.offT + dt * (g.deep > 0.07 ? 2 : 1) : 0;
+        g.offT = hang && g.at && g.step <= 0 && (Math.max(g.off, g.slack) > 0.026 || g.deep > 0.045) ? g.offT + dt * (1 + 60 * Math.max(0, g.deep - 0.045)) : 0;
         if (g.offT > 0.1) { g.at = null; g.best = null; g.offT = 0; g.drop = true; }
         if (this.init && (ankleLimit(g.toe, K, A) || turned) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
         if (hang && g.at && g.step <= 0) g.slack = this.footOn(g.at, g.toe, _c).distanceTo(A); else g.slack = 0;
@@ -1264,7 +1264,7 @@
         // (a turn it already has it keeps a little longer than it would take it up)
         const slack = ph <= g.kphi + 0.02 ? 0.012 : 0;
         // (as far as the hip turns, too: what it would be past that counts as so much rock)
-        const dp = Math.max(PA.depthIn(bs, K.x, K.y, K.z, 0.082), PA.depthIn(bs, (K.x + A.x) / 2, (K.y + A.y) / 2, (K.z + A.z) / 2, 0.062)) + 0.2 * PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over;
+        const dp = Math.max(PA.depthIn(bs, K.x, K.y, K.z, 0.082), PA.depthIn(bs, (K.x + A.x) / 2, (K.y + A.y) / 2, (K.z + A.z) / 2, 0.062)) + 0.1 * PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over;
         if (dp <= slack) { pick = ph; break; }
         if (dp < least - 0.004) { least = dp; pick = ph; }
       }
