@@ -450,7 +450,7 @@
       const el = this.posterEl;
       if (!el) return;
       this.posterEl = null;
-      if (this.R.covered) this.R.covered = false;
+      if (this.R && this.R.covered) this.R.covered = false;
       if (now) { el.remove(); return; }
       // (when the live title took over: loadmarks.js, tools/loadtitle.js)
       if (root.performance && root.performance.mark) root.performance.mark('onsight:live');

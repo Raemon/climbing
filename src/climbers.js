@@ -744,6 +744,8 @@
       kit.tail.position.fromArray(Head.anchor()).multiplyScalar(0.001);
       bind(B.pelvis, 'harness', K.harness);
       if (red) {
+        kit.neck = bind(B.chest, 'neck', K.neck);
+        kit.upper.push(kit.neck);
         kit.sash = bind(B.pelvis, 'sash', K.sash);
         kit.sash.position.set(0.151, 0.066, 0.012);
       }
@@ -830,6 +832,12 @@
         pole.applyQuaternion(B.pelvis.quaternion);
         this.orient(thigh, pole);
         this.orient(shin, pole);
+      }
+      if (a.neck) {
+        // (the skull's base, in the chest's frame)
+        const base = this.x.set(0, -0.046, 0.021).applyQuaternion(B.head.quaternion).add(B.head.position).sub(B.chest.position).applyQuaternion(this.q.copy(B.chest.quaternion).invert());
+        a.neck.scale.y = (base.length() * 1000) / PA.EmberKit.NECK;
+        a.neck.quaternion.setFromUnitVectors(this.y.set(0, 1, 0), base.normalize());
       }
       const t = time + (a.red ? 1.4 : 0);
       const blink = Math.min(Math.abs((t % 4.73) - 2.2), Math.abs((t % 7.33) - 5.7));

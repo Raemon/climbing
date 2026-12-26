@@ -128,7 +128,7 @@
   }
 
   const TORSO = form([
-    [26, 60, 50, 62], [8, 100, 66, 84], [-14, 140, 82, 98], [-46, 160, 97, 106], [-100, 160, 113, 108], [-155, 151, 124, 103], [-205, 137, 115, 97],
+    [26, 60, 50, 62], [8, 102, 66, 84], [-14, 148, 80, 96], [-46, 170, 95, 105], [-100, 160, 113, 108], [-155, 151, 124, 103], [-205, 137, 115, 97],
     [-262, 119, 97, 90], [-318, 113, 93, 88], [-368, 121, 98, 95], [-412, 134, 106, 107], [-440, 134, 107, 109],
   ], 0.86);
 
@@ -192,8 +192,12 @@
     }, color);
   }
 
-  function collar(b, k) {
-    b.cut(k.skin, [[66, 30, 32, -4], [48, 41, 43, -4], [0, 58, 60]], 1, 24);
+  // the neck, standing on the chest's origin: climbers.js turns and stretches it to end in the skull's base
+  const NECK = 150;
+  function neck(b, k) {
+    b.cut(k.skin, [[NECK + 18, 26, 28], [NECK + 8, 36, 38], [105, 39, 41], [55, 42, 44], [-10, 50, 50]], 1, 32);
+  }
+  function collar(b) {
     // the scarf: two loose turns, low under the chin, and a fold hanging in front
     const ring = (y, tilt, r, zc, w, h) => {
       const out = [];
@@ -384,7 +388,7 @@
   }
 
   function sleeve(b) {
-    const F = form([[28, 10, 10, 12], [24, 22, 22, 24], [14, 34, 34, 37], [-6, 45, 45, 49], [-50, 52, 53, 56], [-130, 51, 51, 53], [-210, 50, 51, 52], [-280, 53, 54, 53], [-322, 46, 47, 46]], 0.96);
+    const F = form([[14, 8, 8, 10], [11, 19, 20, 22], [3, 31, 32, 35], [-14, 42, 43, 47], [-56, 51, 53, 56], [-130, 51, 51, 53], [-210, 50, 51, 52], [-280, 53, 54, 53], [-322, 46, 47, 46]], 0.96);
     sew(b, C.jacket, F, 30, 36, (a, y) => 10 + 9 * sstep(-170, -270, y) + 4 * sstep(-60, 0, y), 52, 30, 15);
   }
   // strips wound round a limb from y0 down to y1, each turn a little askew and frayed at its edge
@@ -439,5 +443,5 @@
     for (const s of sides) b.oval(C.clip, s * 28, 24, -30, 3, 2, 3, 1, 8);
   }
 
-  PA.EmberKit = { finishes, jacket, collar, pack, harness, sash, rack, leg, calf, boot, sleeve, bracer, glove };
+  PA.EmberKit = { finishes, NECK, jacket, neck, collar, pack, harness, sash, rack, leg, calf, boot, sleeve, bracer, glove };
 })(globalThis);
