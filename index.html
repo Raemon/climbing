@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
 <script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-73a6b51ca2.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
-<link rel="preload" as="image" href="poster-2b2c573935.webp" fetchpriority="high">
+<link rel="preload" as="image" href="poster-e297af525f.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- (the fonts' sheet does not hold the first paint: taken up when it comes; the stand-ins in --disp and --sans till then) -->
@@ -177,7 +177,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Onsight, a first-person climbing game"></canvas>
-<img id="poster" src="poster-2b2c573935.webp" alt="" fetchpriority="high" elementtiming="poster">
+<img id="poster" src="poster-e297af525f.webp" alt="" fetchpriority="high" elementtiming="poster">
 
 <div id="hud" class="layer" aria-hidden="true">
   <svg id="reticle" viewBox="-66 -66 132 132">
@@ -23932,11 +23932,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   };
   const smax = (a, b, k) => -smin(-a, -b, k);
 
-  // Where things are, for one head. g scales the whole (Ember's head is a little smaller and finer).
-  function plan(red) {
-    const g = red ? 0.94 : 1;
+  // Where things are, for Rook's head (Ember's is in emberHead.js). g scales the whole.
+  function plan() {
+    const g = 1;
     return {
-      red,
       g,
       eye: [31 * g, 0, -71 * g],
       lid: 13.3 * g,
@@ -23960,7 +23959,6 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     [0, -46], [20, -46.5], [30, -45], [44, -40], [56, -16], [90, -16],
   ];
   function beardAt(H, x, y, z) {
-    if (H.red) return 0;
     const ax = Math.abs(x);
     let top = BEARD[BEARD.length - 1][1];
     for (let i = 1; i < BEARD.length; i++)
@@ -23978,17 +23976,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   // the lips' centres and heights: [, y, z, , height]
   let LU, LL;
   function skinSDF(H) {
-    const g = H.g,
-      red = H.red;
-    LU = [0, red ? -55.5 : -57.5, -85, 0, red ? 4.4 : 3.8];
-    LL = [0, red ? -65 : -67.5, -83, 0, red ? 5.2 : 4.6];
+    const g = H.g;
+    LU = [0, -57.5, -85, 0, 3.8];
+    LL = [0, -67.5, -83, 0, 4.6];
     const [ex, ey, ez] = H.eye,
       s = H.skull;
     // Each feature is tried only where it could change the surface: outside its bounding ball by more than its blend,
     // a union leaves d as it is, and a cut changes nothing it does not reach. (Most of the head is far from most of it.)
     const far = (px, py, pz, cx, cy, cz, r) => len3(px - cx, py - cy, pz - cz) - r * g;
-    const jx = (red ? 44 : 50) * g,
-      nt = red ? -31 : -34;
+    const jx = 50 * g,
+      nt = -34;
     return (x, y, z) => {
       const ax = Math.abs(x);
       let d = ell(x, y, z, 0, s[1], s[2], s[3], s[4], s[5]);
@@ -24000,17 +23997,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       };
       add(far(x, y, z, 0, -36 * g, -38 * g, 62), 20, () => ell(x, y, z, 0, -36 * g, -38 * g, 50 * g, 62 * g, 50 * g));
       // the front of the jaw, from under the lip to the chin
-      add(far(x, y, z, 0, -90 * g, -66 * g, 26), 14, () => ell(x, y, z, 0, -90 * g, -66 * g, (red ? 22 : 26) * g, 20 * g, 16 * g));
+      add(far(x, y, z, 0, -90 * g, -66 * g, 26), 14, () => ell(x, y, z, 0, -90 * g, -66 * g, 26 * g, 20 * g, 16 * g));
       // the jaw: up from its angle to the ear, forward from it to the chin; then the chin
-      add(far(ax, y, z, jx, -58 * g, 5 * g, 34), 22, () => cone(ax, y, z, jx + 2 * g, -36 * g, 10 * g, jx - 2 * g, -80 * g, 0, 8 * g, (red ? 8 : 10) * g));
-      const cy = (red ? -99 : -106) * g;
-      add(far(ax, y, z, (jx + 15 * g) / 2, -93 * g, -32 * g, 49), red ? 22 : 18, () => cone(ax, y, z, jx - 2 * g, (red ? -76 : -80) * g, 0, (red ? 13 : 17) * g, cy, -64 * g, (red ? 7 : 10) * g, (red ? 7.5 : 9.5) * g));
-      add(far(x, y, z, 0, cy + 3 * g, -73 * g, 20), 12, () => ell(x, y, z, 0, cy + 3 * g, -73 * g, (red ? 14 : 20) * g, (red ? 11 : 12) * g, 13 * g));
+      add(far(ax, y, z, jx, -58 * g, 5 * g, 34), 22, () => cone(ax, y, z, jx + 2 * g, -36 * g, 10 * g, jx - 2 * g, -80 * g, 0, 8 * g, 10 * g));
+      const cy = -106 * g;
+      add(far(ax, y, z, (jx + 15 * g) / 2, -93 * g, -32 * g, 49), 18, () => cone(ax, y, z, jx - 2 * g, -80 * g, 0, 17 * g, cy, -64 * g, 10 * g, 9.5 * g));
+      add(far(x, y, z, 0, cy + 3 * g, -73 * g, 20), 12, () => ell(x, y, z, 0, cy + 3 * g, -73 * g, 20 * g, 12 * g, 13 * g));
       // cheekbones, and the soft cheek under them
       add(far(ax, y, z, 45 * g, -17 * g, -60 * g, 18), 13, () => ell(ax, y, z, 45 * g, -17 * g, -60 * g, 15 * g, 10 * g, 18 * g));
       add(far(ax, y, z, 38 * g, -40 * g, -57 * g, 22), 16, () => ell(ax, y, z, 38 * g, -40 * g, -57 * g, 19 * g, 22 * g, 18 * g));
       // brow ridge, the sockets under it, and the lids
-      add(far(ax, y, z, 20.5 * g, 17.5 * g, -81 * g, 31), 12, () => cone(ax, y, z, 0, 17 * g, -84 * g, 41 * g, 18 * g, -78 * g, (red ? 7 : 9.5) * g, (red ? 5 : 7) * g));
+      add(far(ax, y, z, 20.5 * g, 17.5 * g, -81 * g, 31), 12, () => cone(ax, y, z, 0, 17 * g, -84 * g, 41 * g, 18 * g, -78 * g, 9.5 * g, 7 * g));
       cut(far(ax, y, z, ex, 3 * g, -81 * g, 16), 9, () => sph(ax, y, z, ex, 3 * g, -81 * g, 16 * g));
       add(far(ax, y, z, ex, ey, ez, H.lid / g), 3.5, () => sph(ax, y, z, ex, ey, ez, H.lid));
       // the fold of the upper lid, and the bag under the lower
@@ -24018,10 +24015,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       add(far(ax, y, z, ex + g, -10 * g, ez - 6 * g, 9), 4, () => ell(ax, y, z, ex + 1 * g, -10 * g, ez - 6 * g, 9 * g, 1.8 * g, 3 * g));
       if (Math.hypot(ax - ex, y - ey) - 14 * g < 1.2 * g - d) d = smax(d, -opening(ax - ex, y - ey, z - ez, g), 1.2 * g);
       // nose: bridge, tip, wings, nostrils
-      add(far(x, y, z, 0, -16 * g, -94 * g, 24), 6, () => cone(x, y, z, 0, -2 * g, -87 * g, 0, (nt + 4) * g, -102 * g, (red ? 4.5 : 5.5) * g, (red ? 6 : 7.5) * g));
-      add(far(x, y, z, 0, nt * g, -103 * g, 9.5), 5, () => sph(x, y, z, 0, nt * g, -103 * g, (red ? 7 : 9.5) * g));
-      add(far(ax, y, z, (red ? 9.5 : 11) * g, (nt - 4) * g, -95 * g, 8), 5, () => ell(ax, y, z, (red ? 9.5 : 11) * g, (nt - 4) * g, -95 * g, (red ? 6.5 : 8) * g, 6 * g, 7.5 * g));
-      cut(far(ax, y, z, (red ? 5.5 : 6.5) * g, (nt - 9.5) * g, -99 * g, 4.2), 1.5, () => ell(ax, y, z, (red ? 5.5 : 6.5) * g, (nt - 9.5) * g, -99 * g, 3.2 * g, 1.6 * g, 4.2 * g));
+      add(far(x, y, z, 0, -16 * g, -94 * g, 24), 6, () => cone(x, y, z, 0, -2 * g, -87 * g, 0, (nt + 4) * g, -102 * g, 5.5 * g, 7.5 * g));
+      add(far(x, y, z, 0, nt * g, -103 * g, 9.5), 5, () => sph(x, y, z, 0, nt * g, -103 * g, 9.5 * g));
+      add(far(ax, y, z, 11 * g, (nt - 4) * g, -95 * g, 8), 5, () => ell(ax, y, z, 11 * g, (nt - 4) * g, -95 * g, 8 * g, 6 * g, 7.5 * g));
+      cut(far(ax, y, z, 6.5 * g, (nt - 9.5) * g, -99 * g, 4.2), 1.5, () => ell(ax, y, z, 6.5 * g, (nt - 9.5) * g, -99 * g, 3.2 * g, 1.6 * g, 4.2 * g));
       // lips, the line between them, the philtrum
       add(far(x, y, z, 0, LU[1] * g, LU[2] * g, 22), 4, () => ell(x, y, z, 0, LU[1] * g, LU[2] * g, 22 * g, LU[4] * g, 7 * g));
       add(far(x, y, z, 0, LL[1] * g, LL[2] * g, 19), 4, () => ell(x, y, z, 0, LL[1] * g, LL[2] * g, 19 * g, LL[4] * g, 7 * g));
@@ -24031,13 +24028,34 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       add(far(ax, y, z, 68 * g, -10 * g, 10 * g, 27), 5, () => ell(ax, y, z, 68 * g, -10 * g, 10 * g, 6.5 * g, 27 * g, 15 * g));
       cut(far(ax, y, z, 74 * g, -12 * g, 11 * g, 12), 2.5, () => ell(ax, y, z, 74 * g, -12 * g, 11 * g, 4 * g, 12 * g, 7 * g));
       // into the neck (the collar's own neck takes over below)
-      add(far(x, y, z, 0, -94 * g, 27 * g, 83), 8, () => cone(x, y, z, 0, -60 * g, 26 * g, 0, -128 * g, 28 * g, (red ? 40 : 48) * g, (red ? 41 : 49) * g));
+      add(far(x, y, z, 0, -94 * g, 27 * g, 83), 8, () => cone(x, y, z, 0, -60 * g, 26 * g, 0, -128 * g, 28 * g, 48 * g, 49 * g));
       return d;
     };
   }
 
   // Surface nets over f in a box at a step (ledge.js, where the title's ledge is made with it too)
   const polygonize = (f, lo, hi, step) => PA.Ledge.polygonize(f, lo, hi, step);
+
+  // A blink, for a head's shapes: the upper lid turned down over the eye about its centre, the lower one up a little.
+  // (upper and lower give the lids' edges at qx from the eye's centre)
+  const blinkShape = (eye, lid, upper, lower, g) => (x, y, z, d, j) => {
+    const qx = Math.abs(x) - eye[0],
+      qy = y,
+      qz = z - eye[2],
+      r = len3(qx, qy, qz);
+    if (r > lid + 4 || qz > -1) return;
+    const top = upper(qx),
+      bottom = lower(qx),
+      side = 1 - sstep(10 * g, 13.5 * g, Math.abs(qx));
+    let a = 0;
+    if (qy > top - 0.6) a = -0.9 * (1 - sstep(top, 12 * g, qy)) * side;
+    else if (qy < bottom + 0.6) a = 0.16 * (1 - sstep(-bottom, 9 * g, -qy)) * side;
+    if (!a) return;
+    const c = Math.cos(a),
+      s = Math.sin(a);
+    d[j + 1] = 0.001 * (qy * c - qz * s - qy);
+    d[j + 2] = 0.001 * (qy * s + qz * c - qz);
+  };
 
   // the first point along a ray where f turns negative (sphere tracing)
   function hit(f, ox, oy, oz, dx, dy, dz, far = 300) {
@@ -24067,21 +24085,18 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     if (m) { MADE.delete(key); return m; }
     return polygonize(f, box[0], box[1], box[2]);
   };
-  const CACHE = new Map();
-  function skin(red) {
-    if (CACHE.has(red)) return CACHE.get(red);
-    const H = plan(red),
+  let SKINNED = null;
+  function skin() {
+    if (SKINNED) return SKINNED;
+    const H = plan(),
       f = skinSDF(H);
-    const mesh = made('skin:' + red, f, SKIN);
-    const out = { H, f, mesh };
-    CACHE.set(red, out);
-    return out;
+    return (SKINNED = { H, f, mesh: made('skin', f, SKIN) });
   }
 
   // The face: the sculpted skin, painted, with brows, the line of the lashes, and three shapes to move it
   // (a hard pull, an expectant glance, a blink).
-  function face(b, k, red) {
-    const { H, f, mesh } = skin(red),
+  function face(b, k) {
+    const { H, f, mesh } = skin(),
       g = H.g,
       [ex, , ez] = H.eye;
     const base = rgb(k.skin),
@@ -24121,14 +24136,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       if (qz < -4 && Math.abs(qx) < 13.5 * g && len3(qx, qy, qz) < H.lid + 1.5) mul(1 - 0.75 * (1 - sstep(0.4, 1.8, edge)) * (0.6 + 0.4 * sstep(-10, 10, qx)), 1 - 0.78 * (1 - sstep(0.4, 1.8, edge)), 1 - 0.7 * (1 - sstep(0.4, 1.8, edge)));
       // a day's growth, and the beard
       let cls = null;
-      if (!red) {
-        const beard = beardAt(H, x, y, z),
-          stubble = clamp(beardAt(H, x, y + 6, z) * 1.3, 0, 1);
-        mul(1 - 0.16 * stubble, 1 - 0.2 * stubble, 1 - 0.14 * stubble);
-        const crisp = sstep(0.15, 0.85, beard);
-        mix(0.9 * crisp, beardC);
-        if (crisp > 0.5) cls = [0, 0, 0, 0, 0.5, 0];
-      }
+      const beard = beardAt(H, x, y, z),
+        stubble = clamp(beardAt(H, x, y + 6, z) * 1.3, 0, 1);
+      mul(1 - 0.16 * stubble, 1 - 0.2 * stubble, 1 - 0.14 * stubble);
+      const crisp = sstep(0.15, 0.85, beard);
+      mix(0.9 * crisp, beardC);
+      if (crisp > 0.5) cls = [0, 0, 0, 0, 0.5, 0];
       return { color: c, cls: cls || [0, 0, 1, 0, 0, 0], tangent: cls ? [0.15 * Math.sign(x), -1, 0.1] : null };
     });
     // brows, each hair laid toward the temple
@@ -24137,10 +24150,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       for (let i = 0; i <= 8; i++) {
         const t = i / 8,
           x = (11 + t * 38) * g,
-          y = (13 + (red ? 6 : 4) * Math.sin(Math.PI * Math.min(1, t * 1.3)) - (red ? 3 : 1.5) * t * t) * g;
+          y = (13 + 4 * Math.sin(Math.PI * Math.min(1, t * 1.3)) - 1.5 * t * t) * g;
         const p = hit(f, s * x, y, -160, 0, 0, 1);
         if (!p) continue;
-        const w = (red ? 2.2 : 3) * (1 - 0.6 * t) * (0.55 + 0.45 * sstep(0, 0.2, t)) + 0.3;
+        const w = 3 * (1 - 0.6 * t) * (0.55 + 0.45 * sstep(0, 0.2, t)) + 0.3;
         pts.push([p[0], p[1], p[2] - 0.25, w, 0.45]);
       }
       b.stroke(k.hair, pts, 3, 0.45, [0, 1, 0]);
@@ -24180,38 +24193,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         d[j + 1] = 0.0034 * brow + 0.0022 * corner;
         d[j] = 0.0008 * corner;
       }),
-      // a blink: the upper lid turned down over the eye about its centre, the lower one up a little
-      shape((x, y, z, d, j) => {
-        const ax = Math.abs(x),
-          qx = ax - ex,
-          qy = y,
-          qz = z - ez,
-          r = len3(qx, qy, qz);
-        if (r > H.lid + 4 || qz > -1) return;
-        const top = upperEdge(qx, g),
-          bottom = lowerEdge(qx, g);
-        let a = 0;
-        if (qy > top - 0.6) a = -0.9 * (1 - sstep(top, 12 * g, qy)) * (1 - sstep(10 * g, 13.5 * g, Math.abs(qx)));
-        else if (qy < bottom + 0.6) a = 0.16 * (1 - sstep(-bottom, 9 * g, -qy)) * (1 - sstep(10 * g, 13.5 * g, Math.abs(qx)));
-        if (!a) return;
-        const c = Math.cos(a),
-          s = Math.sin(a);
-        const ny = qy * c - qz * s,
-          nz = qy * s + qz * c;
-        d[j + 1] = 0.001 * (ny - qy);
-        d[j + 2] = 0.001 * (nz - qz);
-      }),
+      shape(blinkShape(H.eye, H.lid, (qx) => upperEdge(qx, g), (qx) => lowerEdge(qx, g), g)),
     ];
   }
   const ink = 0x21202a;
 
   // An eyeball, its iris looking down -Z: a sphere with the cornea's dome over the iris, rings drawn closer together
   // toward the front.
-  function eyeball(b, k, red) {
-    const H = plan(red),
-      R = H.ball,
-      iris = rgb(red ? 0x3f7a62 : 0x5b3a1e),
-      deep = rgb(red ? 0x1f4033 : 0x2a1a0e),
+  const eyeball = (b) => ball(b, plan().ball, 0x5b3a1e, 0x2a1a0e);
+  function ball(b, R, irisHex, deepHex) {
+    const iris = rgb(irisHex),
+      deep = rgb(deepHex),
       sclera = rgb(0xe9ded6),
       vein = rgb(0xd9a79c),
       pupil = rgb(0x070608);
@@ -24254,24 +24246,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       let d = ell(x, y, z, 0, s[1], s[2], s[3] + t, s[4] + t, s[5] + t);
       d = smax(d, -out, 2 * g);
       d = smax(d, -ell(ax, y, z, 73 * g, -14 * g, 6 * g, 15 * g, 36 * g, 25 * g), 4 * g);
-      const floor = (H.red ? -14 : -24) * g + (-58 * g + 14 * g) * sstep(-10 * g, 60 * g, z);
+      const floor = -24 * g + (-58 * g + 14 * g) * sstep(-10 * g, 60 * g, z);
       return smax(d, floor - y, 3 * g);
     };
   }
-  const CAPS = new Map();
-  function cap(red) {
-    if (CAPS.has(red)) return CAPS.get(red);
-    const H = plan(red),
-      f = capSDF(H, red ? 7 : 5);
-    const out = { H, f, mesh: made('cap:' + red, f, CAP) };
-    CAPS.set(red, out);
-    return out;
+  let CAPPED = null;
+  function cap() {
+    if (CAPPED) return CAPPED;
+    const H = plan(),
+      f = capSDF(H, 5);
+    return (CAPPED = { H, f, mesh: made('cap', f, CAP) });
   }
-  // where the hair is gathered and tied: Ember high at the crown, Rook low at the back
-  function anchor(red) {
-    const { H, f } = cap(red),
+  // where the hair is gathered and tied: low at the back
+  function anchor() {
+    const { H, f } = cap(),
       s = H.skull,
-      dir = red ? [0, 0.72, 0.69] : [0, 0.12, 0.99];
+      dir = [0, 0.12, 0.99];
     const p = hit(f, s[0] + dir[0] * 160, s[1] + dir[1] * 160, s[2] + dir[2] * 160, -dir[0], -dir[1], -dir[2]);
     return p || [0, 100, 80];
   }
@@ -24287,9 +24277,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     return [p[0] + (dx / l) * lift, p[1] + (dy / l) * lift, p[2] + (dz / l) * lift];
   }
 
-  function hair(b, k, red) {
-    const { H, f, mesh } = cap(red),
-      A = anchor(red),
+  function hair(b, k) {
+    const { H, f, mesh } = cap(),
+      A = anchor(),
       g = H.g;
     const base = rgb(k.hair),
       mid = rgb(k.mid);
@@ -24310,11 +24300,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const w = 0.5 + 0.5 * Math.sin(x * 0.21 + 0.7 * Math.sin(z * 0.05)) * Math.sin(z * 0.09 + y * 0.05);
       return { color: lerpC(base, mid, 0.35 * w), cls: [0, 0, 0, 0, 1, 0], tangent: [tx, ty, tz] };
     });
-    const rng = new PA.RNG(red ? 77 : 91);
-    // locks from the scalp to the tie, each following the hair's surface: flat for Ember's combed hair, round for
-    // Rook's locs. Roots spread evenly (a Fibonacci spiral), none too near the tie itself.
+    const rng = new PA.RNG(91);
+    // locks from the scalp to the tie, each following the hair's surface: round locs. Roots spread evenly (a Fibonacci spiral), none too near the tie itself.
     const roots = [];
-    const tries = red ? 420 : 300;
+    const tries = 300;
     for (let i = 0; i < tries; i++) {
       const u = (i + 0.5) / tries,
         th = Math.acos(1 - 2 * u),
@@ -24322,7 +24311,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
       if (d[1] < -0.35 || (d[2] > 0.8 && d[1] < 0.5)) continue;
       const p = onCap(H, f, sc[0] + d[0] * 100, sc[1] + d[1] * 100, sc[2] + d[2] * 100, 0);
-      if (Math.abs(f(p[0], p[1], p[2])) > 0.6 || ell(p[0], p[1], p[2], 0, sc[1], sc[2], sc[3] + 1, sc[4] + 1, sc[5] + 1) < 0 || len3(p[0] - A[0], p[1] - A[1], p[2] - A[2]) < (red ? 22 : 35)) continue;
+      if (Math.abs(f(p[0], p[1], p[2])) > 0.6 || ell(p[0], p[1], p[2], 0, sc[1], sc[2], sc[3] + 1, sc[4] + 1, sc[5] + 1) < 0 || len3(p[0] - A[0], p[1] - A[1], p[2] - A[2]) < 35) continue;
       roots.push(p);
     }
     for (const r of roots) {
@@ -24330,28 +24319,28 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         wob = rng.range(-1, 1),
         n = [r[0] - sc[0], r[1] - sc[1], r[2] - sc[2]];
       const steps = 10,
-        wide = red ? rng.range(4, 6.5) : 4.2;
+        wide = 4.2;
       for (let i = 0; i <= steps; i++) {
         const t = i / steps,
           p = lerpC(r, A, t);
-        const lift = red ? 0.9 + 1.4 * Math.sin(Math.PI * t) * rng.range(0.6, 1) : 3.6 + 1.2 * Math.sin(Math.PI * t);
+        const lift = 3.6 + 1.2 * Math.sin(Math.PI * t);
         const c = onCap(H, f, p[0] + wob * 5 * Math.sin(Math.PI * t), p[1], p[2], lift);
         // a combed lock thins as it gathers toward the tie, and starts fine at the hairline
-        const k0 = red ? (0.35 + 0.65 * sstep(0, 0.15, t)) * (1 - 0.45 * t) : 1 - 0.15 * t;
-        pts.push(red ? [c[0], c[1], c[2], 1.1, wide * k0] : [c[0], c[1], c[2], 4.2 * k0, 4 * k0]);
+        const k0 = 1 - 0.15 * t;
+        pts.push([c[0], c[1], c[2], 4.2 * k0, 4 * k0]);
       }
       const pick = rng.f();
-      b.lock(pick < 0.35 ? k.mid : pick < 0.45 && red ? k.light : k.hair, pts, red ? 1.1 : 4.2, red ? wide : 4, red ? n : [1, 0, 0]);
+      b.lock(pick < 0.35 ? k.mid : k.hair, pts, 4.2, 4, [1, 0, 0]);
     }
     // the band and the goggles, sat on the hair over the forehead
-    const bandY = (red ? 58 : 50) * g;
+    const bandY = 50 * g;
     const ring = (y, grow) => {
-      const t = red ? 7 : 5,
+      const t = 5,
         ry = (y - sc[1]) / (sc[4] + t),
         k0 = Math.sqrt(Math.max(0.05, 1 - ry * ry));
       return [y, (sc[3] + t) * k0 + grow, (sc[5] + t) * k0 + grow, sc[2]];
     };
-    b.at(0, 0, 0, red ? -0.16 : -0.1, 0, 0, () => {
+    b.at(0, 0, 0, -0.1, 0, 0, () => {
       b.cut(leather, [ring(bandY + 8, 0.6), ring(bandY + 7, 2.2), ring(bandY - 7, 2.2), ring(bandY - 8, 0.6)], 1, 40);
       b.cut(saddle, [ring(bandY + 4, 2.8), ring(bandY - 4, 2.8)], 1, 40);
     });
@@ -24368,58 +24357,58 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         rx = Math.atan2(ny / nl, -nz / nl) - 0.2;
       b.at(p[0] + (nx / nl) * 9, p[1] + (ny / nl) * 9, p[2] + (nz / nl) * 9, rx, ry, 0, () => {
         b.oval(ink, 0, 0, 7, 25, 19, 9, 0.75, 28);
-        b.oval(red ? brass : steel, 0, 0, 2, 23, 17, 8, 0.7, 28);
+        b.oval(steel, 0, 0, 2, 23, 17, 8, 0.7, 28);
         b.oval(ink, 0, 0, -2, 20, 14.5, 6, 0.72, 28);
-        b.oval(red ? 0x633934 : 0x21384c, 0, 0, -4, 18, 13, 5, 0.75, 28);
+        b.oval(0x21384c, 0, 0, -4, 18, 13, 5, 0.75, 28);
       });
     }
     b.box(steel, 0, bandY + 6 * g, -88 * g, 9, 4, 4);
   }
 
   // what hangs from the tie (the mesh's origin is the tie): Ember's tail, Rook's bundle of locs
-  function tail(b, k, red) {
-    const rng = new PA.RNG(red ? 413 : 271),
+  function tail(b, k) {
+    const rng = new PA.RNG(271),
       cols = [k.hair, k.mid, k.mid, k.light];
     // the tie itself
-    b.at(0, 0, 0, red ? -0.75 : -1.45, 0, 0, () => {
-      b.cut(red ? k.scarf || leather : leather, [
+    b.at(0, 0, 0, -1.45, 0, 0, () => {
+      b.cut(leather, [
         [7, 8, 8], [5, 13, 13], [-5, 13, 13], [-7, 8, 8],
       ], 1, 24);
-      if (!red) b.cut(saddle, [
+      b.cut(saddle, [
         [-8, 9, 9], [-11, 11.5, 11.5], [-19, 11, 11], [-22, 8, 8],
       ], 1, 24);
     });
     // clumps of strands: out of the tie, up and back, then over and down under their own weight, each strand of a
     // clump on its clump's path a little apart, the clump fanning from the rest and tapering to points
-    const clumps = red ? 16 : 16;
+    const clumps = 16;
     for (let i = 0; i < clumps; i++) {
       const a = (i / clumps) * Math.PI * 2 + rng.range(-0.2, 0.2),
-        r0 = red ? rng.range(4, 10) : rng.range(2, 8);
-      const len = red ? rng.range(190, 280) : rng.range(110, 210),
+        r0 = rng.range(2, 8);
+      const len = rng.range(110, 210),
         spread = rng.range(0.5, 1),
         steps = 14,
         ds = len / steps;
       let p = [r0 * Math.cos(a), r0 * Math.sin(a), 0],
-        dir = red ? [0.06 * Math.cos(a), 0.55 + 0.05 * Math.sin(a), 0.83] : [0.05 * Math.cos(a), -0.35, 0.94];
+        dir = [0.05 * Math.cos(a), -0.35, 0.94];
       const path = [];
       for (let j = 0; j <= steps; j++) {
         path.push(p);
-        dir = [dir[0] + spread * (red ? 0.045 : 0.03) * Math.cos(a) + 0.015 * Math.sin(j * 1.1 + i), dir[1] - (red ? 0.19 : 0.26), dir[2] - (red ? 0.035 : 0.07)];
+        dir = [dir[0] + spread * 0.03 * Math.cos(a) + 0.015 * Math.sin(j * 1.1 + i), dir[1] - 0.26, dir[2] - 0.07];
         const l = len3(...dir);
         dir = dir.map((c) => c / l);
-        p = [p[0] + dir[0] * ds, p[1] + dir[1] * ds, Math.max(p[2] + dir[2] * ds, (red ? -10 : 4) + 0.05 * Math.abs(p[1]))];
+        p = [p[0] + dir[0] * ds, p[1] + dir[1] * ds, Math.max(p[2] + dir[2] * ds, 4 + 0.05 * Math.abs(p[1]))];
       }
-      const strands = red ? 6 : 1;
+      const strands = 1;
       for (let q = 0; q < strands; q++) {
         const off = [rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)],
-          w0 = red ? rng.range(4, 6) : rng.range(4.4, 5.4),
-          cut = red ? rng.range(0.72, 1) : 1;
+          w0 = rng.range(4.4, 5.4),
+          cut = 1;
         const pts = [];
         for (let j = 0; j <= Math.round(steps * cut); j++) {
           const t = j / steps,
-            spreadOut = (red ? 5 : 1) * Math.sin(Math.PI * Math.min(1, t * 1.4));
-          const w = red ? w0 * (1 - 0.9 * Math.pow(t / cut, 1.3)) + 0.35 : w0 * (1 - 0.18 * t);
-          pts.push([path[j][0] + off[0] * spreadOut, path[j][1] + off[1] * spreadOut, path[j][2] + off[2] * spreadOut, w, w * (red ? 0.6 : 1)]);
+            spreadOut = Math.sin(Math.PI * Math.min(1, t * 1.4));
+          const w = w0 * (1 - 0.18 * t);
+          pts.push([path[j][0] + off[0] * spreadOut, path[j][1] + off[1] * spreadOut, path[j][2] + off[2] * spreadOut, w, w]);
         }
         b.lock(cols[(i + q) % cols.length], pts, w0, w0 * 0.6);
       }
@@ -24432,15 +24421,494 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
   // the skin's and the cap's meshes of one climber's head (red: Ember's), made as skin() and cap() make them: for a worker
   const meshes = (red) => {
-    const H = plan(red);
-    return { red, skin: polygonize(skinSDF(H), SKIN[0], SKIN[1], SKIN[2]), cap: polygonize(capSDF(H, red ? 7 : 5), CAP[0], CAP[1], CAP[2]) };
+    if (red) return { red, ...PA.EmberHead.meshes() };
+    const H = plan();
+    return { red, skin: polygonize(skinSDF(H), SKIN[0], SKIN[1], SKIN[2]), cap: polygonize(capSDF(H, 5), CAP[0], CAP[1], CAP[2]) };
   };
   // (and handed back here, for skin() and cap() to take when they are first asked)
   const prime = (m) => {
-    if (!CACHE.has(m.red)) MADE.set('skin:' + m.red, m.skin);
-    if (!CAPS.has(m.red)) MADE.set('cap:' + m.red, m.cap);
+    if (m.red) return PA.EmberHead.prime(m);
+    if (!SKINNED) MADE.set('skin', m.skin);
+    if (!CAPPED) MADE.set('cap', m.cap);
   };
-  PA.ClimberHead = { face, eyeball, hair, tail, anchor, plan, polygonize, meshes, prime };
+  const tools = { clamp, sstep, len3, ell, cone, hit, lerpC, rgb, gauss, blinkShape };
+  PA.ClimberHead = { face, eyeball, ball, hair, tail, anchor, eye: plan().eye, polygonize, meshes, prime, tools };
+})(globalThis);
+
+// Ember's head: a sculpted face (a signed distance, meshed finest where the eyes and mouth are), bright hair combed up
+// into a loose knot with locks fallen out of it, and one-piece goggles pushed up on it.
+// Millimetres in the head bone's frame, as in climberHead.js: Y up, looking down -Z, the eyes on y = 0.
+(function (root) {
+  'use strict';
+  const PA = root.PA;
+  const { clamp, sstep, len3, ell, cone, hit, lerpC, rgb, gauss, blinkShape } = PA.ClimberHead.tools;
+  // a union with a softer blend than climberHead.js's: no crease where the blend begins
+  const smin = (a, b, k) => {
+    const h = Math.max(k - Math.abs(a - b), 0) / k;
+    return Math.min(a, b) - (h * h * h * k) / 6;
+  };
+  const smax = (a, b, k) => -smin(-a, -b, k);
+
+  const EYE = [30, 0, -65.5],
+    LID = 13,
+    BALL = 11.7;
+  const SKULL = [0, 30, 12, 69, 84, 90];
+  // the lids' edges at qx from the eye's centre (positive outward), the outer corner a little the higher
+  const TILT = 0.09;
+  const upperEdge = (qx) => -17.9 + Math.sqrt(Math.max(0, 21.2 * 21.2 - qx * qx)) + TILT * qx;
+  const lowerEdge = (qx) => 17.6 - Math.sqrt(Math.max(0, 22.2 * 22.2 - qx * qx)) + TILT * qx;
+  const opening = (qx, qy, qz) => {
+    const y = qy - TILT * qx;
+    return Math.max(Math.hypot(qx, y + 17.9) - 21.2, Math.hypot(qx, y - 17.6) - 22.2, qz + 4);
+  };
+  // the lips lie round the teeth: their z is taken back by the square of x
+  const lipZ = (x, z) => z - 0.015 * x * x;
+  // (a bow in the upper lip, and corners a little lifted)
+  const upperLip = (x, y, z) => ell(x, y - 0.004 * x * x + 1.1 * Math.exp(-((x / 3.5) ** 2)), lipZ(x, z), 0, -54.6, -81.8, 20, 3.4, 6);
+  const lowerLip = (x, y, z) => ell(x, y - 0.006 * x * x, lipZ(x, z), 0, -61.8, -80.6, 16.5, 4.4, 6.5);
+  const mouthLine = (x) => -58.3 + 0.005 * x * x;
+
+  function skinSDF() {
+    const [ex, ey, ez] = EYE;
+    return (x, y, z) => {
+      const ax = Math.abs(x);
+      let d = ell(x, y, z, ...SKULL);
+      const add = (e, k) => (d = smin(d, e, k)),
+        cut = (e, k) => (d = smax(d, -e, k));
+      // forehead, the long soft oval of the face, cheeks
+      add(ell(x, y, z, 0, 36, -26, 60, 54, 60), 30);
+      add(ell(x, y, z, 0, -28, -31, 49.5, 66, 50), 30);
+      add(ell(ax, y, z, 30, -25, -51, 23, 25, 24), 26);
+      add(ell(ax, y, z, 44.5, -14, -38, 17, 13, 25), 26);
+      // the jaw from the ear to a small chin
+      add(cone(ax, y, z, 49, -34, 2, 41, -56, -9, 8, 8.5), 28);
+      add(cone(ax, y, z, 41, -56, -9, 10, -86, -55, 9, 9), 28);
+      add(ell(x, y, z, 0, -86, -64.5, 12.5, 11, 14), 22);
+      if (z < -30 && y < 45 && y > -110 && d < 45) {
+        // the mound of the mouth, the brow, and the hollow the eye lies in
+        add(ell(x, y, z, 0, -56, -62, 26, 25, 20.5), 22);
+        add(cone(ax, y, z, 7, 15, -76, 39, 16.5, -62, 6.5, 5), 20);
+        cut(ell(ax, y, z, 27, 3, -91, 17, 10, 13), 14);
+        add(len3(ax - ex, y - ey, z - ez) - LID, 6);
+        if (Math.hypot(ax - ex, y - ey) < 22) cut(opening(ax - ex, y - ey, z - ez), 1.1);
+        // the nose: a narrow bridge, sides falling to the cheek, a small tip turned a little up
+        add(cone(x, y, z, 0, 8, -76, 0, -26, -94, 5, 5), 13);
+        add(ell(x, y, z, 0, -25, -83, 10.5, 15, 11), 10);
+        add(ell(x, y, z, 0, -29.5, -96.5, 6.6, 6.2, 7.4), 8);
+        add(ell(ax, y, z, 8.4, -33.5, -87.5, 5, 4.9, 7.4), 6);
+        cut(ell(ax, y, z, 4.5, -38.3, -94, 2.4, 2.2, 4.2), 2.4);
+        // the lips and the line between them, the groove above and the hollow below
+        cut(cone(x, y, z, 0, -42, -91, 0, -49, -92.5, 1.8, 2.4), 6);
+        add(upperLip(x, y, z), 4.5);
+        add(lowerLip(x, y, z), 5);
+        cut(ell(x, y - 0.005 * x * x, lipZ(x, z), 0, -58.3, -91, 21, 0.75, 7), 1.6);
+        cut(ell(x, y, z, 0, -72, -93, 15, 4.5, 9), 10);
+      }
+      // ears: a leaf laid back against the head, a rim round a bowl, a lobe
+      if (ax > 42 && Math.abs(z - 8) < 30 && Math.abs(y + 9) < 36) {
+        const u = ax - 63 - 0.3 * (z - 8) - 0.05 * (y + 8),
+          w = z - 8 - 0.22 * (y + 8);
+        let e = ell(u, y, w, 0, -9, 0, 4, 23.5, 12.5);
+        e = smax(e, -ell(u, y, w, 5, -4.5, -1, 4.6, 15, 7.6), 2.5);
+        e = smin(e, cone(u, y, w, 0.5, 4, 3, 0.5, -13, 4, 1.9, 1.9), 3);
+        e = smin(e, ell(u, y, w, 1, -11, -8.5, 2.6, 4.6, 2.8), 3);
+        add(e, 6);
+      }
+      add(cone(x, y, z, 0, -34, 20, 0, -60, 17, 38, 34), 14);
+      return d;
+    };
+  }
+
+  // Meshed through a warp of each axis that draws the grid close together about the eyes, nose and mouth and lets it
+  // out toward the back of the skull: p = at + t (fine + k t^2).
+  const AXES = [
+    [0, 0.62, 3e-5, -100, 100],
+    [-28, 0.68, 1.6e-5, -146, 152],
+    [-88, 0.66, 3.3e-5, -46, 152],
+  ];
+  const WARP = AXES.map(([at, fine, k]) => (t) => at + t * (fine + k * t * t));
+  const STEP = 1.95;
+  function sculpt() {
+    const f = skinSDF(),
+      [wx, wy, wz] = WARP,
+      most = 1.7; // (how far the warp stretches the grid where the face is: it keeps the mesher's skipping of far cells honest)
+    const m = PA.ClimberHead.polygonize((x, y, z) => f(wx(x), wy(y), wz(z)) / most, AXES.map((a) => a[3]), AXES.map((a) => a[4]), STEP);
+    for (let i = 0; i < m.P.length; i += 3) for (let a = 0; a < 3; a++) m.P[i + a] = WARP[a](m.P[i + a]);
+    return m;
+  }
+
+  // The hair: a full head of it over the skull, gathered to the knot. PULL is the way to the knot from the skull's
+  // middle; the hair runs along the great circles that meet there, and is ridged into clumps across them.
+  const PULL = [0, 0.8, 0.6];
+  const across = (nx, ny, nz) => Math.atan2(nx, ny * PULL[2] - nz * PULL[1]);
+  const FULL = 11;
+  function capSDF() {
+    const s = SKULL;
+    return (x, y, z) => {
+      const ax = Math.abs(x);
+      const face = ell(x, y, z, 0, -40, -88, 60, 96, 66);
+      const ear = ell(ax, y, z, 69, -11, 5, 14, 24, 15);
+      const nx = x / s[3],
+        ny = (y - s[1]) / s[4],
+        nz = (z - s[2]) / s[5],
+        along = (nx * PULL[0] + ny * PULL[1] + nz * PULL[2]) / (len3(nx, ny, nz) || 1),
+        ph = across(nx, ny, nz) + 0.12 * Math.sin(5 * along);
+      const clump = Math.abs(Math.sin(ph * 13 + 1.3 * Math.sin(ph * 5))) * 1.9 + Math.abs(Math.sin(ph * 31 + 2 * along)) * 0.8;
+      const t = 1 + (FULL - 2.4 + clump) * sstep(-2, 20, face) * (0.45 + 0.55 * sstep(0, 14, ear));
+      let d = ell(x, y, z, 0, s[1], s[2], s[3] + t, s[4] + t, s[5] + t);
+      d = smax(d, -face, 3);
+      d = smax(d, -ear, 6);
+      return smax(d, -9 - 49 * sstep(-14, 42, z) - y, 6);
+    };
+  }
+  const CAP = [[-96, -76, -110], [96, 138, 128], 2.4];
+
+  const MADE = {};
+  const meshes = () => ({ skin: sculpt(), cap: PA.ClimberHead.polygonize(capSDF(), CAP[0], CAP[1], CAP[2]) });
+  const prime = (m) => {
+    if (!MADE.skin) Object.assign(MADE, { skin: m.skin, cap: m.cap });
+  };
+  const made = () => {
+    if (!MADE.skin) Object.assign(MADE, meshes());
+    return MADE;
+  };
+
+  // the brow's middle line at t from the nose (0) to the temple (1), and its half thickness
+  const brow = (t) => (t < 0.62 ? 16.6 - 4.6 * ((t - 0.62) / 0.62) ** 2 : 16.6 - 5 * ((t - 0.62) / 0.38) ** 2);
+  const browHalf = (t) => 3.3 * (1 - 0.7 * t * t) * sstep(-0.06, 0.12, t);
+
+  function face(b, k) {
+    const f = skinSDF(),
+      mesh = made().skin,
+      [ex, , ez] = EYE;
+    const base = rgb(k.skin),
+      lip = rgb(k.lip),
+      blush = rgb(k.blush),
+      browC = rgb(k.brow),
+      inner = rgb(0xb9736a),
+      dark = rgb(0x24110d);
+    b.mesh(mesh.P, mesh.I, (x, y, z) => {
+      const ax = Math.abs(x),
+        qx = ax - ex,
+        qz = z - ez;
+      let c = base.slice();
+      const mix = (t, to) => (c = lerpC(c, to, t));
+      const front = sstep(-42, -58, z);
+      // the blood in the cheeks, nose, chin and ears
+      mix(
+        clamp(0.16 * gauss(ax, y, z, 37, -26, -70, 19, 14, 30) + 0.3 * gauss(x, y, z, 0, -30, -100, 11, 9, 14) + 0.16 * gauss(x, y, z, 0, -92, -78, 14, 10, 14) + 0.45 * sstep(62, 71, ax) * sstep(-40, -25, y), 0, 0.8),
+        blush,
+      );
+      // a shade in the socket's inner corner and the fold of the lid
+      mix(0.16 * front * gauss(qx, y, 0, -11, 5, 0, 8, 7, 1) + 0.42 * front * gauss(qx, y, 0, 1, 7.4, 0, 13, 1.8, 1), blush);
+      // the lips, the upper the darker, and the line between
+      const up = upperLip(x, y, z),
+        low = lowerLip(x, y, z);
+      if (z < -62) {
+        mix(0.75 * (1 - sstep(-0.3, 1.5, Math.min(up, low))), lip);
+        if (y > mouthLine(x)) mix(0.22 * (1 - sstep(-0.3, 1.5, up)), dark);
+        mix(0.72 * (1 - sstep(0.5, 1.5, Math.abs(y - mouthLine(x)))) * sstep(23, 18, ax), dark);
+        mix(0.6 * (1 - sstep(0.8, 2.8, Math.hypot(ax - 4.5, (y + 37.8) * 1.2))), dark);
+      }
+      const r = len3(qx, y, qz);
+      if (r < LID + 1 && qz > -8 && z < -56 && Math.abs(y) < 7) mix(0.6, inner);
+      // the lashes' root, thickest at the outer corner, and a fainter one below
+      if (r < LID + 2.5 && qz < -2 && Math.abs(qx) < 14.5) {
+        mix(0.9 * (1 - sstep(0.6, 2.1 + 0.07 * (qx + 12), Math.abs(y - upperEdge(qx) - 0.5))), dark);
+        mix(0.35 * (1 - sstep(0.3, 1.5, Math.abs(y - lowerEdge(qx) + 0.3))), dark);
+      }
+      const t = (ax - 9.5) / 37;
+      if (z < -45 && t > -0.03 && t < 1.05) mix(0.92 * (1 - sstep(0.55, 1.25, Math.abs(y - brow(t)) / Math.max(0.4, browHalf(t)))), browC);
+      // freckles over the nose and cheeks (drawn in climberPaint.js, as many as this says)
+      const freckles = front * clamp(gauss(ax, y, 0, 30, -22, 0, 22, 13, 1) + 0.9 * gauss(x, y, 0, 0, -18, 0, 16, 14, 1), 0, 1);
+      return { color: c, cls: [0, 0, 1, 0, 0, 0, freckles] };
+    });
+    const rng = new PA.RNG(29);
+    for (const s of [-1, 1]) {
+      // the brow's hairs, laid up and out toward the temple
+      for (let i = 0; i < 46; i++) {
+        const t = clamp((i + rng.range(-0.5, 0.5)) / 45, 0, 1),
+          h = browHalf(t),
+          x0 = 9.5 + 37 * t,
+          y0 = brow(t) + h * rng.range(-0.8, 0.5),
+          rise = PA.lerp(3.4, -0.6, sstep(0, 0.65, t));
+        const pts = [];
+        for (let j = 0; j <= 3; j++) {
+          const u = j / 3,
+            p = hit(f, s * (x0 + 5 * u), y0 + rise * u, -140, 0, 0, 1);
+          if (p) pts.push([p[0], p[1], p[2] - 0.15 - 0.3 * u, 0.42 * (1 - 0.7 * u), 0.3]);
+        }
+        if (pts.length > 1) b.stroke(k.brow, pts, 0.4, 0.3, [0, 1, 0], 4);
+      }
+      // the lashes: a line along the upper lid's edge, drawn out past the outer corner
+      const lash = [];
+      for (let i = 0; i <= 14; i++) {
+        const qx = -11.5 + 25 * (i / 14),
+          qy = upperEdge(Math.min(qx, 12.6)) + 0.1,
+          r = LID + 0.35;
+        lash.push([s * (EYE[0] + qx), qy, EYE[2] - Math.sqrt(Math.max(4, r * r - qx * qx - qy * qy)), 0.3 + 0.65 * sstep(-11, 7, qx) * sstep(14, 10, qx), 0.8]);
+      }
+      b.stroke(0x24110d, lash, 0.6, 0.6, [0, 1, 0], 6);
+    }
+    // what moves the face, as offsets from its rest
+    const n = b.p.length;
+    const shape = (fn) => {
+      const delta = new Float32Array(n);
+      for (let j = 0; j < n; j += 3) fn(b.p[j] * 1000, b.p[j + 1] * 1000, b.p[j + 2] * 1000, delta, j);
+      return new root.THREE.BufferAttribute(delta, 3);
+    };
+    b.expressions = [
+      // a hard pull: the brows down and together, the lips pressed
+      shape((x, y, z, d, j) => {
+        if (z > -45) return;
+        const w = sstep(5, 13, y) * sstep(38, 24, y) * sstep(56, 26, Math.abs(x)),
+          press = (1 - sstep(4, 12, Math.abs(y + 58))) * sstep(28, 16, Math.abs(x));
+        d[j] = -0.0015 * Math.sign(x) * w;
+        d[j + 1] = -0.0028 * w - 0.0006 * press * Math.sign(y + 58);
+      }),
+      // expectant: a brow lifted, a corner of the mouth up
+      shape((x, y, z, d, j) => {
+        if (z > -45) return;
+        const w = sstep(6, 14, y) * sstep(40, 26, y) * sstep(-10, 20, x) * sstep(58, 30, Math.abs(x)),
+          corner = gauss(x, y, z, 19, -57, -80, 9, 7, 12);
+        d[j + 1] = 0.0022 * w + 0.0022 * corner;
+        d[j] = 0.0008 * corner;
+      }),
+      shape(blinkShape(EYE, LID, upperEdge, lowerEdge, 1)),
+    ];
+  }
+
+  // a point on the hair's (or, lower, the face's) surface out from the skull's middle through q, lifted off it
+  const skinF = skinSDF(),
+    capF = capSDF(),
+    headF = (x, y, z) => Math.min(skinF(x, y, z), capF(x, y, z));
+  function onHead(q, lift, f = headF) {
+    // (below the skull's middle the way out is level, so that a lock hanging by the jaw keeps its height)
+    const cy = Math.min(SKULL[1], q[1]),
+      dx = q[0],
+      dy = q[1] - cy,
+      dz = q[2] - SKULL[2],
+      l = len3(dx, dy, dz) || 1;
+    const p = hit(f, (dx / l) * 200, cy + (dy / l) * 200, SKULL[2] + (dz / l) * 200, -dx / l, -dy / l, -dz / l, 260);
+    return p ? [p[0] + (dx / l) * lift, p[1] + (dy / l) * lift, p[2] + (dz / l) * lift] : q;
+  }
+  const anchor = () => {
+    const r = [SKULL[3], SKULL[4], SKULL[5]].map((v) => v + FULL - 1);
+    return [0, SKULL[1] + PULL[1] * r[1], SKULL[2] + PULL[2] * r[2]];
+  };
+
+  function hair(b, k) {
+    const mesh = made().cap,
+      A = anchor(),
+      base = rgb(k.hair),
+      mid = rgb(k.mid),
+      rng = new PA.RNG(77),
+      pick = () => {
+        const u = rng.f();
+        return u < 0.4 ? k.mid : u < 0.6 ? k.light : k.hair;
+      };
+    const toKnot = (x, y, z) => {
+      const n = [x, y - SKULL[1], z - SKULL[2]],
+        l = len3(...n) || 1,
+        t = [A[0] - x, A[1] - y, A[2] - z],
+        dn = (t[0] * n[0] + t[1] * n[1] + t[2] * n[2]) / (l * l);
+      return t.map((c, i) => c - dn * n[i]);
+    };
+    b.mesh(mesh.P, mesh.I, (x, y, z) => {
+      const ph = across(x / SKULL[3], (y - SKULL[1]) / SKULL[4], (z - SKULL[2]) / SKULL[5]);
+      return { color: lerpC(base, mid, 0.5 + 0.5 * Math.sin(ph * 17 + 2 * Math.sin(ph * 7))), cls: [0, 0, 0, 0, 1, 0], tangent: toKnot(x, y, z) };
+    });
+    // clumps combed over the rest toward the knot: each rises out of the hair and sinks into it again
+    for (let i = 0; i < 260; i++) {
+      const u = (i + 0.5) / 260,
+        th = Math.acos(1 - 2 * u),
+        ph = i * 2.399963,
+        d = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
+      const r = onHead([d[0] * 100, SKULL[1] + d[1] * 100, SKULL[2] + d[2] * 100], 0, capF);
+      if (skinF(...r) < 7 || len3(r[0] - A[0], r[1] - A[1], r[2] - A[2]) < 38) continue;
+      const pts = [],
+        wide = rng.range(3, 6.5),
+        wave = rng.range(-5, 5),
+        loose = rng.range(0.4, 2.6);
+      for (let j = 0; j <= 9; j++) {
+        const t = j / 9,
+          q = lerpC(r, A, t * 0.96),
+          s = Math.sin(Math.PI * t);
+        const c = onHead([q[0] + wave * s, q[1], q[2] + 0.5 * wave * s], -2 + (1.4 + loose) * s, capF);
+        pts.push([...c, 0.3 + wide * s * (1 - 0.35 * t), 0.3 + 2.4 * s]);
+      }
+      b.lock(pick(), pts, wide, 3, [d[2], 0, -d[0]], 6);
+    }
+    // a lock through points given on the head, waved a little, tapering at both ends
+    const strand = (path, wide, thick, lift, wave = 0, col = pick()) => {
+      const curve = new root.THREE.CatmullRomCurve3(path.map((p) => new root.THREE.Vector3(...onHead(p, p[3] ?? lift)))),
+        n = 12,
+        p0 = rng.range(0, 6);
+      const pts = curve.getPoints(n).map((p, j) => {
+        const t = j / n,
+          w = Math.min(1, 0.25 + 4 * t) * Math.pow(1 - t, 0.55) + 0.06;
+        return [p.x + wave * t * Math.sin(5 * t * 2 + p0), p.y, p.z + wave * t * Math.cos(5 * t * 2 + p0), wide * w, thick * w];
+      });
+      b.lock(col, pts, wide, thick, [0, 1, 0], wide < 2 ? 4 : 7);
+    };
+    for (const s of [-1, 1]) {
+      // the fringe, parted off the middle, swept from under the goggles across the temple to the ear
+      for (let i = 0; i < 13; i++) {
+        const t = i / 12,
+          j = () => rng.range(-2.5, 2.5);
+        strand([
+          [s * (1 + 22 * t) + 6, 58, -84, 0], [s * (17 + 22 * t) + 4, 47 - 6 * (1 - t) + j(), -76, 3], [s * (40 + 12 * t), 34 - 12 * (1 - t) + j(), -58, 4], [s * 60, 24 - 18 * (1 - t) + j(), -30, 4], [s * 68, 18 - 22 * (1 - t) + j(), -8, 2],
+        ], rng.range(3.5, 6), 2.4, 3);
+      }
+      // locks fallen loose before the ear, to the jaw
+      for (let i = 0; i < 5; i++) {
+        const o = rng.range(-3, 3), low = rng.range(-92, -48);
+        strand([
+          [s * 50, 40, -44, 2], [s * 60, 14 + o, -32 + o, 4], [s * 62, -22, -24 + 2 * o, 5], [s * 60, low * 0.7, -26 + 2 * o, 6], [s * 57, low, -30 + 3 * o, 9],
+        ], rng.range(1.2, 3), 1.4, 3, 4);
+      }
+      // wisps at the nape
+      for (let i = 0; i < 5; i++) {
+        const x = rng.range(12, 46);
+        strand([[s * x, -20, 80, 0], [s * x, -50, 72, 3], [s * (x + 4), rng.range(-86, -66), 60, 7]], 1.6, 1, 3, 3);
+      }
+    }
+    // one or two across the brow
+    strand([[12, 58, -84, 1], [27, 40, -78, 5], [41, 14, -66, 7], [47, -16, -60, 7], [46, -44, -58, 9]], 1.5, 1, 4, 3);
+    strand([[8, 58, -84, 1], [-20, 42, -80, 5], [-42, 20, -66, 7], [-52, -6, -54, 7]], 1.3, 0.9, 4, 3);
+    // hairs standing off the crown
+    for (let i = 0; i < 26; i++) {
+      const a = rng.range(0, 6.28),
+        r = rng.range(0.35, 1),
+        p = [80 * r * Math.sin(a), 110, 20 + 80 * r * Math.cos(a)],
+        l = rng.range(10, 26);
+      strand([[...p, 0], [p[0] * 0.85, p[1], p[2] * 0.85 + 6, 0.35 * l], [p[0] * 0.7 + rng.range(-9, 9), p[1], p[2] * 0.7 + 14, l]], 0.55, 0.5, 3, 2);
+    }
+    goggles(b);
+  }
+
+  // One-piece goggles on the hair above the forehead: a moulded frame, a wide mirrored lens, a webbing strap.
+  function goggles(b) {
+    const V = root.THREE.Vector3;
+    // a point round the head at a yaw (0 ahead) and a height, d outside the hair
+    const at = (yaw, y, d) => {
+      const e = FULL - 1,
+        k0 = Math.sqrt(Math.max(0.05, 1 - ((y - SKULL[1]) / (SKULL[4] + e)) ** 2));
+      return new V(Math.sin(yaw) * ((SKULL[3] + e) * k0 + d), y, SKULL[2] - Math.cos(yaw) * ((SKULL[5] + e) * k0 + d));
+    };
+    const Y0 = 63,
+      n = 56,
+      pw = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+    const rim = (a, s, d) => {
+      const q = PA.lerp(1, 0.55, sstep(0.3, 1, s)),
+        yaw = -0.8 * s * pw(Math.cos(a), q); // (wound to face outward)
+      let y = 22 * (s < 0.8 ? s : 1 - (1 - s) * 1.9) * pw(Math.sin(a), q + 0.07);
+      if (y < 0) y += 8 * Math.exp(-((yaw / 0.17) ** 2)) * Math.min(1, -y / 14);
+      // (the lens is flatter than the head: further off it in the middle)
+      return at(yaw, Y0 + y, d + 5 * Math.cos(yaw * 1.6));
+    };
+    const frame = [[1.0, -8], [1.05, 0], [1.05, 8], [1.0, 12], [0.93, 12.5], [0.89, 10.5], [0.88, 7]];
+    b.rings(n, frame.length, (j, a, col) => b.vertex(rim(a, frame[j][0], frame[j][1]), col, j === 3 || j === 4 ? 1.15 : 0.85), 0x5c3f33);
+    const inset = [[0.945, 13.1], [0.93, 13.6], [0.91, 13.1]];
+    b.rings(n, inset.length, (j, a, col) => b.vertex(rim(a, inset[j][0], inset[j][1]), col, 1), 0xa57a55);
+    // the mirror: bands of gold, green, blue and rose across it, as a coated lens has
+    const bands = [0x6d3a3c, 0xb98a3a, 0xe0c25e, 0x6f9c7c, 0x4d8791, 0xc9b56a, 0xb0603e].map((h) => rgb(h));
+    const lens = [0.9, 0.75, 0.6, 0.45, 0.3, 0.15, 0.02];
+    b.rings(
+      n,
+      lens.length,
+      (j, a, col) => {
+        const p = rim(a, lens[j], 9 + 3.5 * (1 - lens[j] * lens[j]));
+        const u = clamp(0.5 + p.x / 128 + (p.y - Y0) / 260, 0, 0.999) * (bands.length - 1),
+          i = Math.floor(u),
+          c = lerpC(bands[i], bands[i + 1], sstep(0, 1, u - i)),
+          g = 0.75 + 0.5 * sstep(-16, 18, p.y - Y0);
+        col.setRGB(c[0], c[1], c[2]);
+        b.vertex(p, col, g);
+      },
+      0xe0c25e,
+    );
+    // the strap, back round the head and under the knot, and the clips that hold it to the frame
+    const band = (color, from, to, count, half, thick) => {
+      const drop = (yaw) => Y0 - 16 * sstep(0.8, 2.4, Math.abs(yaw > Math.PI ? yaw - 2 * Math.PI : yaw));
+      const sec = [[-1, 0], [-1, 1], [-0.4, 1.2], [0.4, 1.2], [1, 1], [1, 0], [0.4, -1], [-0.4, -1]];
+      b.rings(8, count, (j, a, col) => {
+        const yaw = from + ((to - from) * j) / (count - 1),
+          [h, d] = sec[Math.round((a * 8) / (2 * Math.PI)) % 8];
+        b.vertex(at(yaw, drop(yaw) + h * half, 4.5 + d * thick), col, 1);
+      }, color);
+    };
+    band(0x53605a, 0.78, 2 * Math.PI - 0.78, 60, 11, 2);
+    band(0x7d8a78, 0.8, 2 * Math.PI - 0.8, 60, 5, 2.6);
+    for (const s of [0, 1])
+      for (const [y, w] of [[0.8, 0.1], [1.06, 0.045]]) {
+        const u = s ? 2 * Math.PI - y - w : y;
+        band(w > 0.08 ? 0x5c3f33 : 0x8f8a7c, u, u + w, 5, 14, 4.5);
+      }
+  }
+
+  // What stands from the tie (the mesh's origin): a loose knot of curls, and the ends that have come out of it.
+  function tail(b, k) {
+    const rng = new PA.RNG(413),
+      cols = [k.hair, k.mid, k.light, k.mid];
+    b.at(0, 0, 0, 0.64, 0, 0, () => b.cut(0x2b2622, [[-6, 15, 15], [-2, 17, 17], [5, 17, 17], [9, 14, 14]], 1, 24));
+    // up is out from the head, back away from the face
+    const U = [0, 0.8, 0.6],
+      B = [0, -0.6, 0.8];
+    const put = (x, u, w) => [x, U[1] * u + B[1] * w, U[2] * u + B[2] * w];
+    // the body of the knot, so that nothing shows through between the curls
+    b.at(...put(0, 46, 12), 0.64, 0, 0, () => b.oval(k.hair, 0, 0, 0, 40, 42, 42, 1, 20));
+    for (let i = 0; i < 64; i++) {
+      // each curl goes up out of the tie, out round the knot and in again underneath or behind
+      const a = i * 2.399963,
+        out = rng.range(0.72, 1.1) * 47,
+        turn = rng.range(-0.9, 0.9),
+        pts = [],
+        w0 = rng.range(4.5, 8);
+      const end = rng.range(2.1, 2.9);
+      for (let j = 0; j <= 11; j++) {
+        const t = j / 11,
+          th = t * end,
+          r = 5 + out * Math.sin(th) * (1 + 0.08 * Math.sin(9 * t + i)),
+          c = a + turn * t;
+        pts.push([...put(r * Math.cos(c), 4 + 44 * (1 - Math.cos(th)), 12 * t + r * Math.sin(c)), w0 * (0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * (1 - 0.75 * t * t * t), 3.6 * (1 - 0.6 * t * t)]);
+      }
+      b.lock(cols[i % 4], pts, w0, 3.6, [Math.sin(a), 0, Math.cos(a)], 7);
+    }
+    // the ends: waving back and down from the knot, thinning to nothing
+    for (let i = 0; i < 44; i++) {
+      const pts = [],
+        len = rng.range(90, i < 30 ? 190 : 240),
+        w0 = i < 30 ? rng.range(4, 8) : rng.range(0.8, 1.6),
+        fan = rng.range(-1, 1),
+        p0 = rng.range(-0.7, 0.7),
+        steps = 18,
+        droop = rng.range(0.05, 0.13);
+      let p = put(fan * 18, rng.range(34, 74), 30),
+        d = [0.4 * fan, 0.25, 0.9];
+      for (let j = 0; j <= steps; j++) {
+        const t = j / steps,
+          wv = (3 + 9 * t) * Math.sin(8.5 * t + p0 + 0.4 * fan);
+        pts.push([p[0] + 0.5 * wv, p[1] + wv, p[2], w0 * Math.pow(1 - t, 0.7) + 0.25, 0.6 * w0 * Math.pow(1 - t, 0.7) + 0.2]);
+        d = [d[0], d[1] - droop, d[2]];
+        const l = len3(...d);
+        d = d.map((c) => c / l);
+        p = p.map((c, a) => c + (d[a] * len) / steps);
+      }
+      b.lock(cols[(i + 1) % 4], pts, w0, w0 * 0.6, [1, 0, 0], w0 < 2 ? 4 : 7);
+    }
+    // and stray hairs off the knot
+    for (let i = 0; i < 16; i++) {
+      const a = rng.range(0, 6.28),
+        r = rng.range(28, 42),
+        h = rng.range(30, 66),
+        l = rng.range(16, 34);
+      b.lock(k.mid, [put(r * Math.cos(a), h, r * Math.sin(a)), put((r + l * 0.5) * Math.cos(a), h + l * 0.6, (r + l * 0.4) * Math.sin(a)), put((r + l) * Math.cos(a + 0.4), h + l * 0.5, 8 + (r + l) * Math.sin(a + 0.4))].map((p, j) => [...p, 0.7 - 0.25 * j, 0.6 - 0.2 * j]), 0.6, 0.6, [1, 0, 0], 4);
+    }
+  }
+
+  const eyeball = (b) => PA.ClimberHead.ball(b, BALL, 0x7f9660, 0x2c3a26);
+  PA.EmberHead = { face, eyeball, hair, tail, anchor, meshes, prime, eye: EYE };
 })(globalThis);
 
 
@@ -26931,7 +27399,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // The surface's own colour: the dye never quite even, the hide darker where it creases, the dust of the ground
   // climbing the boots and trouser legs, skin warmer in its thin places.
   const pigment = `
-    float cloth = vFinish.x, hide = vFinish.y, skin = vFinish.z, metal = vFinish.w, hair = vKind.x, gloss = vKind.y, quilt = vKind.z;
+    float cloth = vFinish.x, hide = vFinish.y, skin = vFinish.z, metal = vFinish.w, hair = vKind.x, gloss = vKind.y;
+    // the third kind goes by the surface: on cloth, sewn in baffles (above 0) or worn by weather (below); on skin, freckled
+    float quilt = cloth * max(vKind.z, 0.), worn = cloth * max(-vKind.z, 0.), freckled = skin * max(vKind.z, 0.);
     vec3 P = vRest;
     float fw = length(fwidth(P));
     // a down shell's baffles: puffed between the stitch lines, the stitching itself pulled in and darker
@@ -26943,8 +27413,23 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     // real dyes sit a little off the swatch: less saturated, and uneven
     diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 1. - .16 * cloth - .1 * hide);
     diffuseColor.rgb *= 1. + cloth * (.22 * dye + .09 * mottle * paKeep(fw, 41.)) + hide * (.3 * dye + .16 * mottle * paKeep(fw, 41.)) + skin * (.1 * dye);
+    // cloth long out in the weather: stained, bleached in strokes where it rubs, and here and there worn to its brown
+    float wearA = paFbm(P * 11. + 4.), wearB = paNoise(vec3(P.x * 55., P.y * 21., P.z * 55.) + 9. * wearA);
+    diffuseColor.rgb *= 1. - .42 * worn * smoothstep(.42, .62, paFbm(P * vec3(7., 4.5, 7.) + 9.));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + .025, worn * .6 * smoothstep(.5, .78, wearB));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.3, .2, .1) * (.7 + .6 * wearB), worn * .75 * smoothstep(.6, .66, wearA + .05 * wearB));
     // skin: blood under the thin places, a cooler cast where it is thick
     diffuseColor.rgb *= mix(vec3(1.), vec3(1.04, .97, .95) + vec3(.05, -.03, -.03) * mottle, skin);
+    // freckles: a spot in some of the cells of a grid, each of its own size and strength
+    // (two grids turned from one another, so that neither shows)
+    float spot = 0.;
+    for (int i = 0; i < 2; i++) {
+      vec2 fp = (i == 0 ? mat2(.8, .6, -.6, .8) : mat2(.45, -.89, .89, .45)) * P.xy * (i == 0 ? 210. : 290.) + 7., fc = floor(fp);
+      float fr = paHash(vec3(fc, 3.));
+      vec2 at = .5 + .6 * (vec2(paHash(vec3(fc, 9.)), paHash(vec3(fc, 5.))) - .5);
+      spot = max(spot, step(.5, fr) * (.35 + .65 * paHash(vec3(fc, 2.))) * (1. - smoothstep(.03, .08 + .12 * fr, length(fract(fp) - at))));
+    }
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .52, .4), spot * freckled * paKeep(fw, 150.));
     // hair: strands, each its own shade
     vec3 Tm = normalize(vStrandM + vec3(1e-5));
     vec3 across = normalize(cross(Tm, vec3(.31, .87, .38)));
@@ -27114,6 +27599,454 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   PA.ClimberPaint = { material, occlusion, sky };
 })(globalThis);
 
+// Ember's clothes and gear: a worn hooded jacket, a wound scarf, a small canvas pack with a flask and a radio on it, a
+// climbing belt, loose trousers with plate knee guards, ragged wraps on the forearms. Each piece is a function of
+// climbers.js's Surface (millimetres, Y up, looking down -Z; the limbs run down -Y from their joint).
+(function (root) {
+  'use strict';
+  const PA = root.PA,
+    PI = Math.PI,
+    sides = [-1, 1];
+  const V = (...a) => new root.THREE.Vector3(...a);
+  const { clamp, sstep } = PA.ClimberHead.tools;
+
+  // colours, and the surface each is of: [cloth, hide, skin, metal, hair, gloss, worn or quilted]
+  const C = {
+    jacket: 0x628f8c, lining: 0x27474a, scarf: 0x4b504b, scarfDark: 0x363b39, wrap: 0xb8501f, wrapDark: 0x8a3816, sash: 0xc2461c,
+    canvas: 0x716b4a, canvasDark: 0x4e4a35, strap: 0x5d5344, strapDark: 0x37322b, pouch: 0x7a5a41, pouchDark: 0x573d2c,
+    trousers: 0x756a4f, patch: 0x3c372d, plate: 0xb9b7a6, plateDark: 0x77756b, buckle: 0x33332f, cream: 0xd9d0b2, tin: 0x9ea2a0,
+    blue: 0x3f6f96, red: 0xb23a28, sock: 0xc9bfa8, boot: 0x3f4937, bootDark: 0x2a2f26, toe: 0x9a7d52, lace: 0xc8b083, sole: 0x2b2723,
+    glove: 0x4a4b47, gloveDark: 0x2b2c2b, frame: 0x5c3f33, frameEdge: 0xa57a55, webbing: 0x53605a, webbingEdge: 0x7d8a78, clip: 0x8f8a7c,
+  };
+  const cloth = [1, 0, 0, 0, 0, 0, 0],
+    worn = [1, 0, 0, 0, 0, 0, -1],
+    hide = [0, 1, 0, 0, 0, 0, 0],
+    scuffed = [0, 0.55, 0, 0.4, 0, 0, 0],
+    metal = [0, 0, 0, 1, 0, 0, 0];
+  const finishes = new Map([
+    [C.jacket, worn], [C.trousers, [1, 0, 0, 0, 0, 0, -0.7]], [C.canvas, [1, 0, 0, 0, 0, 0, -0.6]], [C.plate, scuffed], [C.plateDark, scuffed], [C.tin, metal], [C.clip, metal],
+    ...[C.strap, C.strapDark, C.pouch, C.pouchDark, C.buckle, C.boot, C.bootDark, C.toe, C.sole, C.glove, C.gloveDark, C.frame, C.frameEdge, C.cream, C.blue, C.red].map((c) => [c, hide]),
+    [0xe0c25e, [0, 0, 0, 0.25, 0, 1, 0]], // the goggles' mirror
+  ]);
+
+  // Folds: ridges of a smooth noise, long round a limb and short along it, as cloth pushed up a limb bunches.
+  const hash = (i, j, k) => {
+    const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  function noise(x, y, z) {
+    const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+    const s = (t) => t * t * (3 - 2 * t), u = s(x - i), v = s(y - j), w = s(z - k), L = PA.lerp;
+    const row = (b, c) => L(hash(i, j + b, k + c), hash(i + 1, j + b, k + c), u);
+    return L(L(row(0, 0), row(1, 0), v), L(row(0, 1), row(1, 1), v), w);
+  }
+  // 0 in the hollows to 1 on the ridges
+  const folds = (x, y, z, wide, tall, seed) => {
+    const skew = 0.35 * x + 0.25 * z,
+      n = noise(x / wide + seed, (y + skew) / tall, z / wide + 3.1 * seed),
+      m = noise((x / wide) * 1.9 + seed, ((y - skew) / tall) * 1.7, (z / wide) * 1.9);
+    return 0.68 * (1 - Math.abs(2 * n - 1)) ** 1.6 + 0.32 * (1 - Math.abs(2 * m - 1)) ** 1.6;
+  };
+  const pw = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+
+  // A garment's form: rows of [y, half width, front, back, x, z], smooth between them. at(a, y, off) is a point on it,
+  // a round from its right (+x) by the back (+z).
+  function form(rows, power = 0.9) {
+    const read = (y) => {
+      let i = 0;
+      while (i < rows.length - 2 && y < rows[i + 1][0]) i++;
+      const p = rows[Math.max(0, i - 1)], a = rows[i], b = rows[i + 1], q = rows[Math.min(rows.length - 1, i + 2)],
+        t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1);
+      return [1, 2, 3, 4, 5].map((k) => {
+        const [P, A, B, Q] = [p, a, b, q].map((r) => r[k] || 0),
+          m0 = (B - P) / 2, m1 = (Q - A) / 2;
+        return A + t * (m0 + t * (3 * (B - A) - 2 * m0 - m1 + t * (2 * (A - B) + m0 + m1)));
+      });
+    };
+    const at = (a, y, off = 0) => {
+      const [w, f, b, x, z] = read(y),
+        c = pw(Math.cos(a), power),
+        s = pw(Math.sin(a), power);
+      return V(x + c * (w + off), y, z + s * ((s < 0 ? f : b) + off));
+    };
+    return { at, top: rows[0][0], low: rows[rows.length - 1][0] };
+  }
+  // the garment itself, its folds `deep` (a number, or by a and y) and its ends turned under
+  function sew(b, color, F, count, n, deep, wide = 70, tall = 34, seed = 1) {
+    const d = typeof deep === 'function' ? deep : () => deep;
+    b.rings(
+      n,
+      count + 4,
+      (j, a, col) => {
+        const u = clamp((j - 2) / (count - 1), 0, 1),
+          y = F.top + (F.low - F.top) * u,
+          p = F.at(a, y),
+          h = folds(p.x, p.y, p.z, wide, tall, seed),
+          k = d(a, y);
+        const turn = j < 2 ? j - 2 : j > count + 1 ? count + 1 - j : 0;
+        b.vertex(F.at(a, y - Math.sign(j - 2) * turn * 1.5, k * (h - 0.4) + turn * 7), col, 0.72 + 0.46 * h * Math.min(1, k / 5) + 0.28 * (1 - Math.min(1, k / 5)));
+      },
+      color,
+    );
+  }
+  // A strap laid along points of a form: [a, y, off]. half: its half width; thick: how far it stands.
+  function strap(b, color, F, path, half, thick, more = 3) {
+    const curve = new root.THREE.CatmullRomCurve3(path.map((p) => V(...p))),
+      n = (path.length - 1) * more,
+      pts = [];
+    for (let j = 0; j <= n; j++) {
+      const q = curve.getPoint(j / n),
+        p = F.at(q.x, q.y, q.z),
+        e = F.at(q.x + 0.05, q.y, q.z).sub(F.at(q.x - 0.05, q.y, q.z)),
+        g = F.at(q.x, q.y + 4, q.z).sub(F.at(q.x, q.y - 4, q.z));
+      pts.push([p, g.cross(e).normalize()]);
+    }
+    ribbon(b, color, pts, half, thick);
+  }
+  // a flat band through [point, the way it faces]
+  function ribbon(b, color, pts, half, thick) {
+    const sec = [[-1, 0], [-0.94, 1], [0, 1.15], [0.94, 1], [1, 0], [0.94, -1], [0, -1], [-0.94, -1]],
+      T = V(), X = V();
+    b.rings(8, pts.length, (j, a, col) => {
+      const [p, N] = pts[j],
+        [w, h] = sec[Math.round((a * 4) / PI) % 8];
+      T.subVectors(pts[Math.min(j + 1, pts.length - 1)][0], pts[Math.max(0, j - 1)][0]);
+      X.crossVectors(T, N).normalize();
+      b.vertex(V().copy(p).addScaledVector(X, half * w).addScaledVector(N, thick * h), col, Math.abs(w) > 0.9 && h ? 0.82 : 1);
+    }, color);
+  }
+  // a stitched bag: a rounded box of cloth with a little sag to it
+  function bag(b, color, x, y, z, w, h, d, sag = 4, power = 0.45, seed = 5) {
+    const F = form([[h, w * 0.86, d * 0.8, d * 0.8], [h * 0.78, w * 0.97, d * 0.96, d * 0.96], [0, w, d, d], [-h * 0.72, w * 1.02, d * 1.04, d * 1.04], [-h, w * 0.86, d * 0.84, d * 0.84]], power);
+    b.at(x, y, z, 0, 0, 0, () => sew(b, color, F, 14, 32, sag, 60, 42, seed));
+  }
+  function buckle(b, x, y, z, rx, ry, rz, w = 20, h = 15) {
+    b.at(x, y, z, rx, ry, rz, () => {
+      b.box(C.buckle, 0, 0, 0, w, h, 5);
+      b.box(C.gloveDark, 0, 0, -4, w * 0.62, h * 0.62, 3);
+      b.box(C.plateDark, 0, 0, -7, w * 0.16, h * 0.8, 2);
+    });
+  }
+
+  const TORSO = form([
+    [26, 60, 50, 62], [8, 102, 66, 84], [-14, 148, 80, 96], [-46, 170, 95, 105], [-100, 160, 113, 108], [-155, 151, 124, 103], [-205, 137, 115, 97],
+    [-262, 119, 97, 90], [-318, 113, 93, 88], [-368, 121, 98, 95], [-412, 134, 106, 107], [-440, 134, 107, 109],
+  ], 0.86);
+
+  function jacket(b, k) {
+    // deepest folds where the arms pull at it and where it blouses over the belt
+    sew(b, C.jacket, TORSO, 46, 56, (a, y) => 8 + 11 * sstep(-230, -400, y) + 7 * sstep(-190, -90, y) * Math.abs(Math.cos(a)), 74, 36, 2);
+    // the flap down the front, a little off the middle, and the seam it is sewn along
+    const run = (a, from, to, off) => [0, 1, 2, 3, 4, 5].map((i) => [a, from + ((to - from) * i) / 5, off]);
+    strap(b, C.jacket, TORSO, run(-PI / 2 + 0.05, 2, -436, 6), 21, 3);
+    strap(b, C.lining, TORSO, run(-PI / 2 - 0.12, 2, -436, 5), 3, 2.5);
+    for (let i = 0; i < 5; i++) {
+      const p = TORSO.at(-PI / 2 + 0.05, -60 - 84 * i, 11);
+      b.oval(C.clip, p.x, p.y, p.z, 5.5, 5.5, 3, 1, 10);
+    }
+    for (const s of sides) {
+      const A = (a) => (s > 0 ? a : PI - a);
+      // the pack's strap: over the shoulder, down the chest and back under the arm
+      const over = [[1.05, -78, 7], [0.85, -20, 8], [0.3, 8, 8], [-0.45, 4, 8], [-0.85, -34, 8], [-1.0, -100, 8], [-0.98, -170, 8], [-0.75, -236, 8], [-0.25, -286, 8], [0.45, -316, 8], [1.0, -330, 8]].map(([a, y, o]) => [A(a), y, o]);
+      strap(b, C.strapDark, TORSO, over, 26, 4);
+      strap(b, C.strap, TORSO, over.map(([a, y, o]) => [a, y, o + 4]).slice(0, 8), 19, 4);
+      const p = TORSO.at(A(-0.98), -190, 19);
+      buckle(b, p.x, p.y, p.z, 0.1, -s * 0.35, s * 0.05, 23, 14);
+      // slanted pockets
+      strap(b, C.lining, TORSO, [[A(-0.55), -300, 5], [A(-0.85), -335, 5], [A(-1.1), -372, 5]], 5, 3);
+    }
+    // the broad strap across the chest, under the arms to the pack
+    const belt = [1.1, 0.6, 0.1, -0.4, -0.85, -1.2, -PI / 2, -PI + 1.2, -PI + 0.85, -PI + 0.4, -PI - 0.1, -PI - 0.6, -PI - 1.1].map((a) => [a, -176 - 26 * Math.cos(a) ** 2, 12]);
+    strap(b, C.strapDark, TORSO, belt, 19, 4);
+    strap(b, C.strap, TORSO, belt.map(([a, y, o]) => [a, y, o + 3]), 13, 3.5);
+    const q = TORSO.at(-PI / 2, -176, 22);
+    buckle(b, q.x + 4, q.y, q.z, 0.05, 0, 0, 25, 17);
+    // the bound hem
+    strap(b, C.lining, TORSO, [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, -434, 1]), 8, 4, 2);
+  }
+
+  // a thick roll of cloth round the neck along a ring of points [x, y, z, across, high]
+  function roll(b, color, ring, deep, seed, tall = 26) {
+    const P = ring.map((r) => V(r[0], r[1], r[2])),
+      closed = ring.closed,
+      curve = new root.THREE.CatmullRomCurve3(P, closed),
+      n = 64,
+      T = V(), X = V(), Y = V();
+    b.rings(24, n + 1, (j, a, col) => {
+      const t = j / n,
+        p = curve.getPoint(t),
+        u = t * (closed ? ring.length : ring.length - 1),
+        i = Math.floor(u) % ring.length,
+        i2 = closed ? (i + 1) % ring.length : Math.min(i + 1, ring.length - 1),
+        f = u - Math.floor(u);
+      T.copy(curve.getTangent(t));
+      // across is out from the neck, high is up
+      X.set(p.x, 0, p.z).normalize();
+      Y.crossVectors(X, T).normalize();
+      if (Y.y < 0) Y.negate();
+      const w = PA.lerp(ring[i][3], ring[i2][3], f), h = PA.lerp(ring[i][4], ring[i2][4], f);
+      // the folds run the length of the roll
+      const c = t * 2 * PI,
+        g = folds(a * 26 + 11 * Math.sin(2 * c + seed), 110 * Math.sin(c), 14 * Math.cos(c), 15, 130, seed) * (0.6 + 0.4 * noise(2.5 * Math.cos(c), a + 2.5 * Math.sin(c), seed)),
+        m = 1 + (deep * (g - 0.4)) / tall;
+      b.vertex(V().copy(p).addScaledVector(X, -w * m * Math.cos(a)).addScaledVector(Y, h * m * Math.sin(a)), col, 0.6 + 0.65 * g);
+    }, color);
+  }
+
+  // the neck, standing on the chest's origin: climbers.js turns and stretches it to end in the skull's base
+  const NECK = 150;
+  function neck(b, k) {
+    b.cut(k.skin, [[NECK + 18, 26, 28], [NECK + 8, 36, 38], [105, 39, 41], [55, 42, 44], [-10, 50, 50]], 1, 32);
+  }
+  function collar(b) {
+    // the scarf: two loose turns, low under the chin, and a fold hanging in front
+    const ring = (y, tilt, r, zc, w, h) => {
+      const out = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * 2 * PI;
+        out.push([r * 0.98 * Math.cos(a), y + tilt * Math.sin(a) + 3 * Math.sin(3 * a), zc + r * Math.sin(a), w * (1 + 0.12 * Math.sin(2 * a + y)), h]);
+      }
+      out.reverse().closed = true;
+      return out;
+    };
+    roll(b, C.scarfDark, ring(62, 16, 61, 2, 17, 24), 19, 3);
+    roll(b, C.scarf, ring(34, 20, 76, -2, 23, 24), 24, 7);
+    roll(b, C.scarf, ring(4, 26, 84, -14, 22, 26), 24, 11);
+    // the hood, thrown back: its rim round the shoulders open at the throat, its bag hanging behind
+    const rim = [[-50, -28, -98, 9, 12], [-86, 6, -62, 17, 22], [-106, 34, -8, 23, 32], [-92, 62, 54, 26, 40], [-48, 76, 96, 28, 42], [0, 80, 108, 29, 42], [48, 76, 96, 28, 42], [92, 62, 54, 26, 40], [106, 34, -8, 23, 32], [86, 6, -62, 17, 22], [50, -28, -98, 9, 12]];
+    roll(b, C.jacket, rim, 24, 5, 30);
+    const F = form([[78, 62, 40, 30, 0, 96], [40, 98, 60, 52, 0, 92], [-6, 104, 66, 56, 0, 88], [-46, 84, 50, 44, 0, 86], [-78, 40, 24, 22, 0, 86]], 0.95);
+    sew(b, C.jacket, F, 18, 40, 11, 52, 40, 9);
+  }
+
+  function pack(b) {
+    const z = 170;
+    bag(b, C.strapDark, 0, -214, 120, 104, 138, 34, 2);
+    bag(b, C.canvas, 0, -212, z, 112, 142, 58, 7, 0.55, 3);
+    // the lid, a front pocket, and the straps over both
+    bag(b, C.canvas, 0, -88, z + 4, 118, 34, 68, 6, 0.6, 8);
+    bag(b, C.canvasDark, 0, -262, z + 58, 76, 66, 26, 5, 0.5, 6);
+    bag(b, C.canvas, 0, -212, z + 62, 79, 21, 27, 3, 0.5, 2);
+    for (const s of sides) {
+      const x = s * 47;
+      const F = (y, d) => [V(x, y, z + d), V(0, 0, 1)];
+      ribbon(b, C.strap, [[V(x, -52, z - 20), V(0, 1, 0)], [V(x, -48, z + 30), V(0, 1, 0.2)], [V(x, -62, z + 68), V(0, 0.8, 0.6)], F(-100, 78), F(-150, 72), F(-200, 92), F(-262, 90), F(-326, 80)], 10, 3);
+      buckle(b, x, -146, z + 78, 0, PI, 0, 15, 12);
+      // compression straps round the sides
+      for (const y of [-160, -290]) ribbon(b, C.strap, [[V(s * 106, y, z - 46), V(s, 0, 0)], [V(s * 119, y, z), V(s, 0, 0)], [V(s * 108, y, z + 50), V(s * 0.8, 0, 0.6)], [V(s * 78, y, z + 64), V(0, 0, 1)]], 8, 3);
+    }
+    // on the right: a flask in a sleeve, and the radio's aerial; on the left, a bottle
+    b.at(116, -118, z + 6, 0.12, 0, -0.16, () => {
+      b.cut(C.cream, [[62, 20, 20], [58, 27, 27], [-60, 27, 27], [-64, 24, 24]], 1, 24);
+      b.cut(C.tin, [[84, 13, 13], [81, 17, 17], [64, 17, 17], [60, 21, 21]], 1, 20);
+      for (const y of [30, -34]) b.cut(C.strapDark, [[y + 8, 27, 27], [y + 7, 29.5, 29.5], [y - 7, 29.5, 29.5], [y - 8, 27, 27]], 1, 24);
+    });
+    b.at(82, -52, z + 30, 0.3, 0, -0.3, () => {
+      b.box(C.buckle, 0, 0, 0, 17, 34, 12);
+      b.cut(C.gloveDark, [[172, 2, 2], [168, 3, 3], [60, 3.4, 3.4], [56, 5.5, 5.5], [30, 5.5, 5.5]], 1, 10);
+      b.oval(C.tin, -8, 38, 0, 5, 7, 5, 1, 10);
+    });
+    b.at(-118, -236, z + 8, 0, 0, 0.06, () => {
+      bag(b, C.canvasDark, 0, -34, 0, 34, 52, 34, 4, 0.8);
+      b.cut(C.blue, [[74, 14, 14], [70, 24, 24], [-30, 26, 26], [-34, 22, 22]], 1, 20);
+      b.cut(C.buckle, [[96, 12, 12], [93, 14, 14], [74, 14, 14], [72, 12, 12]], 1, 16);
+    });
+    // a pen of tools and a rag through the straps
+    b.stroke(C.wrapDark, [[70, -300, z + 60, 10, 5], [92, -336, z + 62, 15, 5], [84, -372, z + 64, 11, 4], [90, -398, z + 60, 2, 2]], 9, 5);
+  }
+
+  const HIPS = form([[92, 122, 96, 98], [60, 134, 104, 108], [10, 147, 111, 120], [-40, 149, 110, 122], [-90, 134, 100, 108], [-126, 90, 70, 80]], 0.88);
+  function harness(b) {
+    sew(b, C.trousers, HIPS, 18, 48, 6, 70, 34, 4);
+    // the sash wound under the jacket's hem, over it the belt
+    for (const [y, h, s] of [[92, 21, 3], [68, 19, 8]]) {
+      const ring = [...Array(12)].map((_, i) => {
+        const p = HIPS.at((i * PI) / 6, y + 6 * Math.sin((i * PI) / 6 + s), 3);
+        return [p.x, p.y, p.z, 13, h];
+      });
+      ring.reverse().closed = true;
+      roll(b, C.sash, ring, 11, s, 20);
+    }
+    const round = (y, o) => [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, y, o]);
+    strap(b, C.strapDark, HIPS, round(34, 9), 19, 5, 2);
+    strap(b, C.webbing, HIPS, round(34, 13), 9, 3.5, 2);
+    const q = HIPS.at(-PI / 2, 34, 20);
+    buckle(b, q.x, q.y, q.z, 0, 0, 0, 27, 20);
+    for (const s of sides) {
+      const A = (a) => (s > 0 ? a : PI - a);
+      // the belt's leg loops, from the buckle down round the thigh
+      strap(b, C.strapDark, HIPS, [[A(-1.35), 28, 8], [A(-1.1), -10, 9], [A(-0.6), -52, 9], [A(0), -74, 10], [A(0.6), -84, 10], [A(1.2), -88, 10]], 15, 4);
+      const g = HIPS.at(A(-0.75), 32, 18);
+      b.at(g.x, g.y - 14, g.z, 0, -s * 0.8, 0, () => b.stroke(C.lace, [[-20, 8, 0], [-14, -16, -5], [0, -24, -7], [14, -16, -5], [20, 8, 0]], 3.5));
+    }
+    // the pouch behind the right hip, with a flap, two straps and a loop of hose under it
+    const [px, pz] = [138, 92];
+    b.at(px, -22, pz, 0, 0.75, -0.05, () => {
+      b.at(0, 0, 0, 0, PI, 0, () => {
+        bag(b, C.pouch, 0, -8, 0, 54, 62, 34, 6, 0.5, 4);
+        bag(b, C.pouchDark, 0, 34, -5, 58, 26, 38, 4, 0.55, 9);
+        for (const x of [-26, 26]) {
+          ribbon(b, C.strapDark, [[V(x, 58, 0), V(0, 1, 0)], [V(x, 52, -38), V(0, 0.6, -0.8)], [V(x, 20, -46), V(0, 0, -1)], [V(x, -26, -42), V(0, 0, -1)]], 6, 3);
+          b.box(C.clip, x, -4, -47, 8, 7, 3);
+        }
+      });
+    });
+    b.stroke(C.gloveDark, [[150, -66, 96], [158, -128, 84], [146, -186, 58], [120, -196, 22], [112, -150, 0], [120, -92, -8]].map((p) => [...p, 5, 5]), 5, 5, [1, 0, 0], 10);
+    b.cut(C.clip, [[-112, 7, 7, 87, 157], [-130, 7, 7, 82, 157]], 1, 12);
+    // the red and blue altimeter clipped before it
+    b.at(152, -34, 14, 0, -1.35, 0.08, () => {
+      b.box(C.buckle, 0, 0, 0, 25, 31, 14, 0.4);
+      b.box(C.red, 0, 7, -10, 19, 18, 7, 0.4);
+      b.box(C.cream, 0, 7, -16, 11, 9, 3, 0.4);
+      b.box(C.blue, 0, -22, -9, 17, 6, 6, 0.4);
+    });
+  }
+  // the sash's tied end, hanging at the hip and swinging by itself
+  function sash(b) {
+    b.oval(C.sash, 0, 0, 0, 23, 20, 19, 0.85, 20);
+    for (const [c, path] of [
+      [C.wrapDark, [[0, 0, 0, 14, 9], [7, -32, -8, 21, 6], [2, -74, -13, 20, 5], [13, -112, -15, 17, 4], [9, -140, -18, 5, 2]]],
+      [C.sash, [[2, 0, 0, 15, 9], [22, -34, 5, 22, 7], [30, -72, 9, 19, 6], [42, -104, 18, 12, 5], [46, -124, 24, 2, 2]]],
+    ])
+      b.lock(c, path, 16, 6);
+  }
+  function rack(b) {
+    for (const [x, y, c] of [[-15, 0, C.tin], [6, -14, C.wrap], [26, -4, C.clip]])
+      b.at(x, y, 0, 0, x * 0.021, x * 0.013, () => {
+        b.stroke(c, [[16, -60, 0], [14, -80, 0], [6, -90, 0], [-8, -88, 0], [-18, -80, 0], [-21, -64, 0], [-9, -14, 0], [0, -6, 0], [12, -7, 0], [17, -18, 0], [17, -32, 0]], 4.5);
+        b.stroke(C.tin, [[16, -62, 0], [16, -31, 0]], 3.2);
+      });
+  }
+
+  function leg(b, k, s) {
+    const F = form([[60, 62, 58, 66], [30, 80, 84, 88], [-30, 84, 91, 94], [-110, 80, 88, 90], [-200, 74, 81, 82], [-290, 69, 76, 74], [-350, 66, 73, 70], [-392, 60, 64, 62]], 0.92);
+    sew(b, C.trousers, F, 34, 40, (a, y) => 10 + 9 * sstep(-230, -330, y) + 7 * sstep(-60, 20, y), 58, 40, 6 + s);
+    // a dark patch down the inside, a pocket on the outside
+    b.at(s * 74, -176, 6, 0, (-s * PI) / 2, 0, () => {
+      bag(b, C.trousers, 0, 0, 0, 52, 62, 17, 4, 0.5, 7);
+      bag(b, C.trousers, 0, 42, -4, 55, 21, 18, 3, 0.5, 3);
+      b.box(C.strapDark, 0, 24, -22, 9, 17, 3);
+      b.box(C.clip, 0, 18, -26, 8, 5, 2);
+    });
+    // the knee guard's upper strap
+    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -318, 3]), 9, 2.5);
+  }
+
+  function calf(b) {
+    const F = form([[40, 58, 60, 58], [0, 65, 69, 66], [-60, 63, 65, 70], [-120, 60, 62, 72], [-180, 62, 66, 72], [-222, 63, 68, 70], [-250, 50, 54, 54]], 0.92);
+    sew(b, C.trousers, F, 30, 40, (a, y) => 9 + 13 * sstep(-90, -210, y), 56, 27, 12);
+    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -62, 3]), 9, 2.5);
+    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -222, 5]), 4, 2.5);
+    // The guard: a domed plate of scuffed metal bent round the knee, with a rolled lip and a second plate under it.
+    const plate = (color, y0, w, h, rise, z0, lipped) => {
+      const rows = [[0.86, -7], [1, -5], [1.03, 1], [0.99, 4.5], [0.93, 3.5], [0.88, 3], [0.7, 0.45 * rise], [0.45, 0.78 * rise], [0.22, 0.95 * rise], [0.02, rise]];
+      b.rings(40, rows.length, (j, a, col) => {
+        const [s, d] = rows[j],
+          x = -w * s * pw(Math.cos(a), 0.78) * (1 - 0.16 * Math.sin(a) * (a > PI ? 1 : 0.2)),
+          y = h * s * pw(Math.sin(a), 0.8);
+        const dent = 2.2 * (noise(x / 17 + 5, y / 17, y0) - 0.5) * (1 - s);
+        b.vertex(V(x, y0 + y, z0 - d - dent + x * x * 0.0085 + y * y * 0.0024), col, j < 2 ? 0.5 : j === 5 ? 0.62 : 0.86 + 0.3 * noise(x / 11, y / 11, 2));
+      }, color);
+      if (lipped) for (const s of sides) for (const y of [0.5, -0.45]) {
+        const x = s * w * 0.8;
+        b.oval(C.buckle, x, y0 + y * h, z0 - 4 + x * x * 0.0085 + (y * h) ** 2 * 0.0024, 4.5, 4.5, 3.5, 1, 10);
+      }
+    };
+    plate(C.buckle, -2, 63, 76, 20, -66, false);
+    plate(C.plateDark, -58, 43, 36, 12, -73, false);
+    plate(C.plate, 6, 60, 62, 33, -74, true);
+    // the sock over the boot, and a turn of the orange wrap
+    b.cut(C.sock, [[-236, 44, 46], [-262, 49, 51], [-280, 44, 46], [-296, 48, 50], [-314, 43, 45], [-380, 42, 45]], 1, 24, 0.05);
+    windings(b, C.wrapDark, -268, -300, 47, 46, 2, 10, 3);
+  }
+
+  function boot(b, k) {
+    const sole = [[-44, 57, 118, -52], [-50, 61, 124, -54], [-64, 61, 125, -54], [-78, 58, 122, -54]];
+    b.cut(C.sole, sole, 0.56, 28);
+    b.cut(C.toe, [[-40, 57, 118, -52], [-43, 60, 123, -54], [-52, 60, 123, -54], [-54, 58, 120, -54]], 0.56, 28);
+    // the upper, its cuff padded, the toe capped and the heel counter
+    b.cut(C.boot, [[66, 42, 44, 6], [62, 47, 49, 6], [46, 49, 52, 4], [40, 45, 49, 4], [22, 47, 55, 0], [0, 50, 70, -13], [-20, 54, 100, -39], [-34, 57, 114, -50], [-46, 58, 118, -52]], 0.68, 28, 0.02);
+    b.cut(C.bootDark, [[60, 48, 51, 8], [54, 52, 54, 8], [44, 52, 54, 8], [38, 47, 50, 8]], 0.85, 24);
+    b.oval(C.toe, 0, -39, -126, 56, 27, 49, 0.68, 24);
+    b.oval(C.bootDark, 0, -22, 42, 47, 30, 25, 0.7, 20);
+    // the tongue, with laces crossed over it from hook to hook
+    b.stroke(C.bootDark, [[0, 78, -40, 26, 6], [0, 44, -53, 27, 7], [0, 14, -72, 27, 7], [0, -6, -98, 24, 6], [0, -18, -112, 14, 4]], 26, 6);
+    const hook = (i) => [27 + i, 50 - 16 * i, -44 - 7.5 * i - 1.9 * i * i];
+    for (let i = 0; i < 4; i++)
+      for (const s of sides) {
+        const [x0, y0, z0] = hook(i),
+          [x1, y1, z1] = hook(i + 1);
+        b.stroke(C.lace, [[s * x0, y0, z0], [0, (y0 + y1) / 2 + 3, (z0 + z1) / 2 - 15], [-s * x1, y1, z1]], 3);
+        b.oval(C.clip, s * x0, y0, z0, 4.5, 4.5, 4.5, 1, 8);
+      }
+    for (const s of sides) b.stroke(C.lace, [[0, 52, -58], [s * 17, 60, -66], [s * 29, 46, -64], [s * 14, 40, -62], [0, 50, -58]], 2.6);
+    b.stroke(C.toe, [[-9, 36, 54], [-8, 74, 60], [8, 74, 60], [9, 36, 54]], 4);
+    for (const s of sides) for (let j = 0; j < 5; j++) b.box(C.sole, s * 55, -69, 30 - j * 40, 8, 9, 12, 0.55);
+    // (the toe at the front of the sole that Body.footOn puts on the rock)
+    let front = 0;
+    for (let j = 2; j < b.p.length; j += 3) front = Math.max(front, -b.p[j]);
+    for (let j = 2; j < b.p.length; j += 3) if (b.p[j] < 0) b.p[j] *= PA.Body.toeReach / front;
+  }
+
+  function sleeve(b) {
+    const F = form([[14, 8, 8, 10], [11, 19, 20, 22], [3, 31, 32, 35], [-14, 42, 43, 47], [-56, 51, 53, 56], [-130, 51, 51, 53], [-210, 50, 51, 52], [-280, 53, 54, 53], [-322, 46, 47, 46]], 0.96);
+    sew(b, C.jacket, F, 30, 36, (a, y) => 10 + 9 * sstep(-170, -270, y) + 4 * sstep(-60, 0, y), 52, 30, 15);
+  }
+  // strips wound round a limb from y0 down to y1, each turn a little askew and frayed at its edge
+  function windings(b, color, y0, y1, r0, r1, turns, half, seed) {
+    for (let i = 0; i < turns; i++) {
+      const pts = [],
+        t0 = (i + 0.5) / turns,
+        tilt = (hash(i, seed, 1) - 0.5) * 16;
+      for (let j = 0; j <= 24; j++) {
+        const a = (j / 24) * 2 * PI + i,
+          y = PA.lerp(y0, y1, t0) + tilt * Math.sin(a + seed) + ((y1 - y0) / turns) * (j / 24 - 0.5) * 0.4,
+          r = PA.lerp(r0, r1, clamp((y - y0) / (y1 - y0), 0, 1)) + 1.4 * (i % 3) + 2.2 * noise(4 * Math.cos(a), i * 3.7, 4 * Math.sin(a));
+        pts.push([V(r * Math.cos(a), y, r * Math.sin(a)), V(Math.cos(a), 0.18 * (hash(i, j, seed) - 0.5), Math.sin(a))]);
+      }
+      ribbon(b, color, pts, half * (0.85 + 0.3 * hash(i, 2, seed)), 2.4);
+    }
+  }
+  function bracer(b, k) {
+    // the jacket's cuff, pushed up and turned back
+    const F = form([[44, 40, 40, 40], [20, 51, 51, 51], [-20, 52, 53, 52], [-52, 53, 54, 53], [-74, 54, 55, 54], [-86, 46, 47, 46]], 0.96);
+    sew(b, C.jacket, F, 18, 36, 10, 50, 24, 21);
+    b.cut(k.skin, [[-74, 41, 41], [-141, 38, 38], [-207, 32, 30], [-285, 27, 22]], 1, 24);
+    windings(b, C.wrapDark, -78, -208, 45, 36, 7, 14, 2);
+    windings(b, C.wrap, -72, -212, 47, 37, 8, 11, 9);
+    // ends that have worked loose
+    for (const [a, y, l, w] of [[0.5, -128, 62, 7], [0.95, -168, 48, 5], [2.4, -108, 44, 6], [-0.4, -190, 34, 4]]) {
+      const c = Math.cos(a), s = Math.sin(a), r = 47;
+      b.lock(C.wrap, [[r * c, y, r * s, w, 2], [(r + 9) * c, y - 0.2 * l, (r + 9) * s, w, 2], [(r + 13) * c + 4, y - 0.6 * l, (r + 11) * s, w * 0.8, 1.6], [(r + 10) * c, y - l, (r + 16) * s, 1, 1]], w, 2);
+    }
+    // a splint of plate along the back of the arm, held by the wraps
+    b.at(0, -146, -45, 0.09, 0, 0, () => {
+      b.box(C.plateDark, 0, 0, 0, 17, 58, 6, 0.4);
+      b.box(C.plate, 0, 3, -5, 11, 46, 4, 0.5);
+      for (const y of [46, -48]) b.oval(C.buckle, 0, y, -7, 4, 4, 3, 1, 10);
+    });
+    windings(b, C.wrap, -112, -118, 55, 55, 1, 9, 4);
+    windings(b, C.wrapDark, -178, -184, 48, 48, 1, 8, 5);
+    // the glove's cuff
+    b.cut(C.gloveDark, [[-226, 32, 29], [-230, 37, 33], [-282, 35, 30], [-298, 32, 25]], 0.82, 24);
+    b.cut(C.glove, [[-238, 38, 34], [-241, 40, 36], [-262, 39, 35], [-265, 37, 33]], 0.82, 24);
+    b.box(C.plateDark, 0, -251, -36, 20, 15, 4);
+    b.box(C.buckle, 0, -251, -40, 13, 9, 3);
+  }
+  function glove(b) {
+    b.box(C.gloveDark, 0, 0, -49, 44, 17, 42, 0.65);
+    b.oval(C.gloveDark, 0, 0, -13, 36, 22, 28, 0.88, 20);
+    b.oval(C.gloveDark, -27, -7, -45, 19, 16, 28, 1, 16);
+    // a moulded plate on the back of the hand, and a guard over the knuckles
+    b.box(C.glove, 0, 17, -51, 35, 7, 31, 0.6);
+    b.box(C.plateDark, 0, 23, -50, 24, 3, 20, 0.6);
+    b.box(C.glove, 0, 16, -82, 40, 8, 9, 0.7);
+    for (const s of sides) b.oval(C.clip, s * 28, 24, -30, 3, 2, 3, 1, 8);
+  }
+
+  PA.EmberKit = { finishes, NECK, jacket, neck, collar, pack, harness, sash, rack, leg, calf, boot, sleeve, bracer, glove };
+})(globalThis);
+
 // Two climbing kits for the existing Body and Hands. The contact geometry (including every
 // phalanx) stays on the original rig. Bake the rigid pieces into one colour mesh per joint.
 (function (root) {
@@ -27154,25 +28087,19 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     ember: {
       palm: 1.02,
       boot: 1.03,
-      skin: 0xe6ac8c,
-      blush: 0xcf7c68,
-      lip: 0xa85a55,
-      hair: 0x5c1d0f,
-      mid: 0x8c3216,
-      light: 0xb8582a,
-      shell: 0x499992,
-      dark: 0x204651,
-      lightShell: 0x86c1ab,
-      scarf: 0x253643,
-      trim: 0xf96124,
-      pants: 0x49444a,
-      pack: 0x7c8050,
+      skin: 0xf6cbb1,
+      blush: 0xe0876e,
+      lip: 0xb8655c,
+      brow: 0x3a170d,
+      hair: 0x9a3812,
+      mid: 0xbb4a18,
+      light: 0xd6692c,
     },
   };
 
   // Model space in millimetres, Y up, looking down -Z. A row is height, half-width,
   // half-depth, centre Z, centre X, value. Tight pairs of rows make the turned edges of cloth.
-  // A surface class per colour (climberPaint.js): [cloth, hide, skin, metal, hair, gloss].
+  // A surface class per colour (climberPaint.js): [cloth, hide, skin, metal, hair, gloss, quilted (or, below 0, worn)].
   const cloth = [1, 0, 0, 0, 0, 0],
     hide = [0, 1, 0, 0, 0, 0],
     skin = [0, 0, 1, 0, 0, 0],
@@ -27181,16 +28108,17 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     gloss = [0, 0, 0, 0, 0, 1],
     matte = [0, 0, 0, 0, 0, 0];
   const finishByColor = new Map();
-  // a down shell is sewn in baffles
-  const quilted = new Set(Object.values(kits).map((k) => k.shell));
   for (const c of [brass, nickel, steel]) finishByColor.set(c, metal);
   for (const c of [0x633934, 0x21384c, 0xea9243, 0x72bec2, 0x328078, 0xbf7029, 0x201822, 0xffefd4, 0xfffdee, 0xd5e2bf, 0xfffbd1]) finishByColor.set(c, gloss);
   for (const c of [saddle, leather, tan, web, rubber]) finishByColor.set(c, hide);
   for (const k of Object.values(kits)) {
     for (const c of [k.skin, k.lip, k.blush]) finishByColor.set(c, skin);
-    for (const c of [k.hair, k.mid, k.light]) finishByColor.set(c, hairy);
+    for (const c of [k.hair, k.mid, k.light, k.brow ?? k.hair]) finishByColor.set(c, hairy);
     finishByColor.set(ink, matte);
   }
+  // Rook's down shell is sewn in baffles; Ember's colours bring their own (emberKit.js)
+  finishByColor.set(kits.rook.shell, [...cloth, 1]);
+  for (const [c, f] of PA.EmberKit.finishes) finishByColor.set(c, f);
 
   class Surface {
     constructor() {
@@ -27231,7 +28159,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             b = first + j * n + ((k + 1) % n);
           point(j, (k * 2 * PI) / n, col);
           this.finish.push(surface[0], surface[1], surface[2], surface[3]);
-          this.kind.push(surface[4], surface[5], quilted.has(color) ? 1 : 0);
+          this.kind.push(surface[4], surface[5], surface[6] || 0);
           if (j) this.i.push(a - n, b - n, a, b - n, b, a);
           if (k > 0 && k < n - 1) {
             if (!j) this.i.push(first, b, a);
@@ -27327,7 +28255,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     }
     // Subdivide a lock in position and thickness so the crest and the taper
     // follow the same curve, including the loose tips in silhouette.
-    lock(color, points, width = 10, depth = width, axis = [1, 0, 0]) {
+    lock(color, points, width = 10, depth = width, axis = [1, 0, 0], n = 12) {
       const rows = points.map(([x, y, z, r = width, d = depth]) => [x, y, z, r, d]),
         path = [];
       for (let j = 0; j < rows.length; j++) {
@@ -27339,7 +28267,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           next = rows[j + 2] || b;
         path.push(a.map((p, m) => (9 * (p + b[m]) - prev[m] - next[m]) / 16));
       }
-      this.stroke(color, path, width, depth, axis, 12);
+      this.stroke(color, path, width, depth, axis, n);
     }
     // A finished mesh in millimetres, painted point by point: paint(x, y, z) gives the colour (linear), the
     // surface class (as finishByColor's rows) and a hair's direction, if it has one.
@@ -27353,7 +28281,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         this.tangent = o.tangent ? v(o.tangent[0], o.tangent[1], o.tangent[2]) : null;
         this.vertex(v(P[q], P[q + 1], P[q + 2]), col, 1);
         this.finish.push(o.cls[0], o.cls[1], o.cls[2], o.cls[3]);
-        this.kind.push(o.cls[4], o.cls[5], 0);
+        this.kind.push(o.cls[4], o.cls[5], o.cls[6] || 0);
       }
       this.tangent = null;
       for (const i of I) this.i.push(first + i);
@@ -27377,8 +28305,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     }
   }
 
-  function collar(b, k, red) {
-    const nw = red ? 0.84 : 0.96;
+  function collar(b, k) {
+    const nw = 0.96;
     b.cut(k.skin, [
       [171, 54 * nw, 57 * nw, -8], [63, 57 * nw, 53 * nw, -8], [0, 67 * nw, 68 * nw],
     ]);
@@ -27389,7 +28317,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       k.scarf,
       [
         // (Ember's cowl stands up round the neck to the jaw; Rook's neckerchief sits low)
-        ...(red ? [[104, 58, 60, 6], [98, 64, 66, 5], [86, 72, 73, 3]] : []),
+        ...([]),
         [74, 82, 79, 2], [54, 102, 93], [26, 110, 99], [-8, 122, 113], [-36, 105, 107, -8],
       ],
       0.9,
@@ -27397,31 +28325,27 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       0.05,
     );
     for (const s of sides) {
-      b.stroke(s > 0 ? k.scarf : red ? k.dark : 0x93351d, [
+      b.stroke(s > 0 ? k.scarf : 0x93351d, [
         [-s * 95, 40, 52, 24, 25], [-s * 98, 22, -33, 25, 24], [-s * 65, -2, -89, 25, 19], [0, -25, -103, 22, 17], [s * 91, -28, -71, 16, 15],
       ], 22, 20, [0, 1, 0], 12);
     }
-    if (!red) {
-      b.cut(k.scarf, [
-        [-14, 108, 36, -75], [-47, 105, 28, -100], [-110, 61, 23, -119, -7], [-175, 5, 8, -127, -18],
-      ], 0.8, 16, 0.07);
-      b.stroke(0x88301e, [
-        [-92, -18, -98, 6, 4], [-28, -72, -135, 11, 7], [13, -80, -141, 11, 6], [84, -28, -102, 3, 3],
-      ], 6, 6, [0, 1, 0]);
-      b.stroke(0xe25726, [
-        [-74, -28, -114, 6, 4], [-24, -66, -141, 7, 6], [16, -70, -141, 8, 6], [80, -30, -112, 3, 3],
-      ], 6, 6, [0, 1, 0]);
-      b.stroke(k.trim, [
-        [78, -68, -121], [29, -130, -134], [-17, -159, -133], [-56, -105, -137],
-      ], 3);
-    } else
-      b.stroke(k.lightShell, [
-        [-105, 33, 55], [-113, 17, -20], [-81, -19, -78], [-20, -45, -106], [30, -53, -107],
-      ], 4);
+
+    b.cut(k.scarf, [
+      [-14, 108, 36, -75], [-47, 105, 28, -100], [-110, 61, 23, -119, -7], [-175, 5, 8, -127, -18],
+    ], 0.8, 16, 0.07);
+    b.stroke(0x88301e, [
+      [-92, -18, -98, 6, 4], [-28, -72, -135, 11, 7], [13, -80, -141, 11, 6], [84, -28, -102, 3, 3],
+    ], 6, 6, [0, 1, 0]);
+    b.stroke(0xe25726, [
+      [-74, -28, -114, 6, 4], [-24, -66, -141, 7, 6], [16, -70, -141, 8, 6], [80, -30, -112, 3, 3],
+    ], 6, 6, [0, 1, 0]);
+    b.stroke(k.trim, [
+      [78, -68, -121], [29, -130, -134], [-17, -159, -133], [-56, -105, -137],
+    ], 3);
   }
-  function jacket(b, k, red) {
-    const w = red ? 0.9 : 1.03,
-      waist = red ? 116 : 153;
+  function jacket(b, k) {
+    const w = 1.03,
+      waist = 153;
     b.loft(
       k.shell,
       [
@@ -27433,34 +28357,34 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       24,
       0.042,
     );
-    b.cut(red ? k.trim : k.dark, [
+    b.cut(k.dark, [
       [-406, waist + 9, 112], [-411, waist + 14, 115], [-452, waist + 13, 112], [-468, waist, 104],
     ], 0.83, 24, 0.025);
     b.stroke(k.dark, [
       [0, -40, -116], [0, -73, -128], [0, -130, -142], [0, -183, -146], [0, -209, -134], [0, -278, -112], [0, -334, -106], [0, -384, -116], [0, -417, -114],
     ], 9, 5);
-    for (let j = 0; j < 4; j++) b.oval(red ? brass : steel, 0, -190 - j * 63, [-146, -127, -113, -122][j], 5, 5, 4, 1, 8);
+    for (let j = 0; j < 4; j++) b.oval(steel, 0, -190 - j * 63, [-146, -127, -113, -122][j], 5, 5, 4, 1, 8);
     for (const s of sides) {
       const p = [
         [s * 96, -218, 142], [s * 140, -62, 97], [s * 142, -9, 33], [s * 136, -6, -48], [s * 121, -51, -108], [s * 106, -142, -132], [s * 109, -203, -119],
         [s * 128, -270, -79], [s * (waist + 5), -326, -18], [s * 114, -354, 75], [s * 68, -318, 144],
       ];
       b.stroke(ink, p, 27, 12);
-      b.stroke(red ? 0x535052 : leather, p, 24, 14);
+      b.stroke(leather, p, 24, 14);
       // A short bar tack above the adjuster, then a bright keeper below it.
       for (const t of [0.33, 0.44, 0.55]) {
         const x = s * (121 - 15 * t),
           y = -51 - 91 * t,
           z = -123 - 25 * t;
-        b.stroke(red ? 0xb4a690 : tan, [
+        b.stroke(tan, [
           [x - 11, y, z], [x + 11, y, z],
         ], 1.6);
       }
-      b.at(s * 113, -216, -125, 0.45, 0, 0, () => b.box(red ? k.trim : tan, 0, 0, 0, 24, 5, 4));
+      b.at(s * 113, -216, -125, 0.45, 0, 0, () => b.box(tan, 0, 0, 0, 24, 5, 4));
       b.at(s * 107, -176, -132, 0.06, 0, s * 0.06, () => {
         b.box(steel, 0, 0, 0, 25, 20, 6);
         b.box(web, 0, 0, -5, 17, 14, 4);
-        b.box(red ? k.trim : saddle, 0, -13, -9, 14, 15, 3);
+        b.box(saddle, 0, -13, -9, 14, 15, 3);
         b.box(nickel, 0, 7, -9, 19, 3, 3);
       });
       b.stroke(k.lightShell, [
@@ -27495,22 +28419,15 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     b.stroke(k.trim, [
       [-82, -193, -137], [-79, -215, -133], [-71, -232, -124],
     ], 4, 3);
-    if (red) {
-      b.stroke(web, [
-        [-105, -141, -134], [0, -152, -151], [105, -141, -134],
-      ], 11, 6, [0, 1, 0]);
-      b.box(steel, 24, -151, -158, 18, 14, 5);
-      b.box(ink, 24, -151, -162, 10, 11, 3);
-    }
   }
-  function pack(b, k, red) {
-    const w = red ? 128 : 149,
-      h = red ? 143 : 165,
-      z = red ? 178 : 188;
+  function pack(b, k) {
+    const w = 149,
+      h = 165,
+      z = 188;
     b.box(web, 0, -220, 137, w + 4, h + 5, 50, 0.6);
     b.box(k.pack, 0, -218, z, w, h, 76, 0.75);
     b.box(leather, 0, -196 - h * 0.9, z, w + 2, 35, 78, 0.6);
-    b.box(red ? 0x9da26b : 0xe3a54f, 0, -248 + h, z + 19, w + 5, 56, 77, 0.75);
+    b.box(0xe3a54f, 0, -248 + h, z + 19, w + 5, 56, 77, 0.75);
     b.box(saddle, 0, -254, z + 67, w * 0.64, 72, 38, 0.65);
     b.box(tan, 0, -210, z + 79, w * 0.65, 28, 31, 0.55);
     for (const s of sides) {
@@ -27527,41 +28444,16 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     b.stroke(nickel, [
       [5, -263, z + 107], [22, -248, z + 107], [48, -280, z + 107],
     ], 5);
-    if (red) {
-      b.at(0, -67, z + 18, 0, 0, PI / 2, () => {
-        b.cut(0xcdaf76, [
-          [171, 27, 27], [167, 42, 42], [154, 46, 46], [-154, 46, 46], [-167, 42, 42], [-171, 27, 27],
-        ]);
-        for (const s of sides)
-          b.cut(leather, [
-            [s * 92 + 12, 49, 49], [s * 92 - 12, 49, 49],
-          ]);
-      });
-    } else {
-      for (let i = 0; i < 5; i++) {
-        const arc = [];
-        for (let j = 0; j <= 24; j++) arc.push([133 + 16 * Math.cos((j * PI) / 12) + i * 6, -240 + 115 * Math.sin((j * PI) / 12), 224 + 42 * Math.cos((j * PI) / 12)]);
-        b.stroke(i % 2 ? tan : brass, arc, 6);
-      }
-      b.box(leather, 151, -245, 262, 24, 17, 11);
+    for (let i = 0; i < 5; i++) {
+      const arc = [];
+      for (let j = 0; j <= 24; j++) arc.push([133 + 16 * Math.cos((j * PI) / 12) + i * 6, -240 + 115 * Math.sin((j * PI) / 12), 224 + 42 * Math.cos((j * PI) / 12)]);
+      b.stroke(i % 2 ? tan : brass, arc, 6);
     }
+    b.box(leather, 151, -245, 262, 24, 17, 11);
   }
 
-  function sash(b, k) {
-    // A short tied end over the belt. It moves independently of the rack.
-    b.oval(k.trim, 0, 0, 0, 35, 32, 31, 0.77);
-    b.stroke(0xc2411b, [
-      [0, 0, 0, 20, 16], [18, -35, -18, 32, 11], [9, -90, -38, 30, 9], [41, -135, -42, 29, 8], [35, -191, -52, 9, 4],
-    ], 22, 9);
-    b.stroke(k.trim, [
-      [4, 0, 0, 23, 16], [48, -41, 3, 36, 13], [67, -93, 24, 31, 13], [90, -149, 57, 21, 9], [108, -186, 97, 2, 3],
-    ], 23, 8);
-    b.stroke(brass, [
-      [-14, -36, -30], [1, -102, -53], [23, -136, -57],
-    ], 3);
-  }
-  function harness(b, k, red) {
-    const w = red ? 157 : 182;
+  function harness(b, k) {
+    const w = 182;
     b.oval(k.pants, 0, -18, 0, w, 121, 116, 0.82, 20);
     b.cut(web, [
       [79, w - 9, 113], [69, w, 121], [19, w + 7, 126], [11, w, 120],
@@ -27578,10 +28470,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       ], 19, 10);
       b.box(ink, s * 110, 51, -104, 13, 31, 13);
     }
-    const side = red ? -1 : 1;
+    const side = 1;
     b.at(side * 174, -9, -44, 0, -side * 0.7, -side * 0.16, () => {
       b.box(leather, 0, 0, 0, 63, 68, 39, 0.62);
-      b.box(red ? 0xc05a2b : 0x984029, 0, -8, -21, 55, 48, 24, 0.6);
+      b.box(0x984029, 0, -8, -21, 55, 48, 24, 0.6);
       b.box(saddle, 0, 26, -15, 62, 27, 37, 0.58);
       b.box(leather, 0, 16, -51, 13, 35, 4);
       b.oval(brass, 0, 0, -56, 6, 6, 4);
@@ -27611,8 +28503,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         ], 6);
       });
   }
-  function leg(b, k, red, s) {
-    const w = red ? 82 : 92;
+  function leg(b, k, s) {
+    const w = 92;
     b.loft(
       k.pants,
       [
@@ -27627,19 +28519,19 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       [-92, w + 6, 106], [-99, w + 8, 107], [-126, w + 6, 103], [-131, w + 1, 98],
     ], 0.89);
     b.at(s * (w - 7), -191, 0, 0, (-s * PI) / 2, 0, () => {
-      b.box(red ? 0x5e5450 : 0x727249, 0, 0, 0, 60, 63, 22, 0.65);
-      b.box(red ? 0x73665c : 0x96915e, 0, 37, -7, 62, 26, 22, 0.7);
+      b.box(0x727249, 0, 0, 0, 60, 63, 22, 0.65);
+      b.box(0x96915e, 0, 37, -7, 62, 26, 22, 0.7);
       b.box(saddle, 0, 31, -30, 13, 18, 3);
       b.oval(brass, 0, 22, -33, 4, 4, 3);
     });
   }
-  function calf(b, k, red) {
+  function calf(b, k) {
     b.oval(k.pants, 0, 0, 0, 72, 74, 75);
     b.loft(
       k.pants,
       [
-        [0, 70, 72], [-72, 70, 71], [-113, red ? 64 : 75, 68, 5, 0, 0.63], [-147, red ? 72 : 91, 82, 8, 0, 1.11], [-182, red ? 68 : 85, 81, 6, 0, 0.84],
-        [-209, 56, 62, 6, 0, 0.54], [-226, red ? 67 : 81, 78, 0, 0, 1.15], [-240, 67, 66], [-255, 47, 49],
+        [0, 70, 72], [-72, 70, 71], [-113, 75, 68, 5, 0, 0.63], [-147, 91, 82, 8, 0, 1.11], [-182, 85, 81, 6, 0, 0.84],
+        [-209, 56, 62, 6, 0, 0.54], [-226, 81, 78, 0, 0, 1.15], [-240, 67, 66], [-255, 47, 49],
       ],
       0.9,
       24,
@@ -27654,10 +28546,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       [-64, -60, -79], [-50, -84, -83], [0, -94, -93], [50, -84, -83], [64, -60, -79],
     ], 6, 5, [0, 1, 0]);
     b.box(rubber, 0, -17, -63, 65, 76, 28, 0.72);
-    b.box(red ? 0x847d6a : 0x43454b, 0, -16, -81, 56, 64, 18, 0.85);
-    b.box(red ? 0xa2977c : 0x575960, 0, 17, -94, 46, 18, 8, 0.65);
+    b.box(0x43454b, 0, -16, -81, 56, 64, 18, 0.85);
+    b.box(0x575960, 0, 17, -94, 46, 18, 8, 0.65);
     for (const y of [-13, -27, -41])
-      b.stroke(red ? 0x65594c : 0x2a2b31, [
+      b.stroke(0x2a2b31, [
         [-32, y + 4, -99], [0, y, -102], [32, y + 4, -99],
       ], 2.3, 2.2, [0, 1, 0]);
     for (const s of sides) for (const y of [-50, 20]) b.oval(steel, s * 43, y, -100, 4, 4, 3, 1, 8);
@@ -27667,7 +28559,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     for (let i = 0; i < 4; i++)
       b.at(0, -240 - i * 24, 0, 0, 0, i % 2 ? 0.1 : -0.17, () => {
         const w = 56 - i * 2;
-        b.cut(i % 2 ? (red ? orange : saddle) : 0xc19d6e, [
+        b.cut(i % 2 ? saddle : 0xc19d6e, [
           [13, w - 2, w - 2], [9, w, w], [-10, w, w], [-13, w - 4, w - 3],
         ]);
       });
@@ -27716,8 +28608,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     for (let j = 2; j < b.p.length; j += 3) front = Math.max(front, -b.p[j]);
     for (let j = 2; j < b.p.length; j += 3) if (b.p[j] < 0) b.p[j] *= PA.Body.toeReach / front;
   }
-  function sleeve(b, k, red) {
-    const w = red ? 68 : 84;
+  function sleeve(b, k) {
+    const w = 84;
     b.loft(
       k.shell,
       [
@@ -27732,11 +28624,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     b.cut(k.dark, [
       [-97, w, w], [-102, w + 4, w + 3], [-121, w + 2, w + 2], [-138, w, w], [-141, w - 6, w - 5],
     ]);
-    b.cut(red ? k.trim : k.lightShell, [
+    b.cut(k.lightShell, [
       [-108, w + 5, w + 4], [-115, w + 4, w + 4],
     ]);
   }
-  function bracer(b, k, red) {
+  function bracer(b, k) {
     b.oval(k.shell, 0, 0, 0, 63, 60, 64);
     b.loft(
       k.shell,
@@ -27747,7 +28639,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       24,
       0.064,
     );
-    b.cut(red ? k.dark : 0xaba361, [
+    b.cut(0xaba361, [
       [-68, 69, 71], [-78, 78, 79], [-109, 75, 75], [-116, 62, 62],
     ], 0.96, 16, 0.043);
     b.cut(k.skin, [
@@ -27756,7 +28648,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     for (let j = 0; j < 4; j++)
       b.at(0, -146 - 20 * j, 0, 0, 0, j % 2 ? 0.18 : -0.13, () => {
         const w = 51 - j * 3;
-        b.cut(red ? (j % 2 ? saddle : orange) : j % 2 ? 0xd2a467 : 0xf4d59b, [
+        b.cut(j % 2 ? 0xd2a467 : 0xf4d59b, [
           [14, w, w - 1], [10, w + 2, w], [-14, w, w - 2],
         ]);
       });
@@ -27792,6 +28684,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     b.box(k.trim, 0, 26, -44, 17, 2, 3);
     b.oval(web, -28, -7, -45, 21, 17, 29);
   }
+
+  const ROOK = { jacket, collar, pack, harness, rack, leg, calf, boot, sleeve, bracer, glove };
 
   // A jacket is one continuous surface. Blend the lower half (including the
   // webbing and zip) toward the belt frame so that neither separates in a twist.
@@ -27867,7 +28761,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const key = name + (arg ?? '');
         if (!kit.parts.has(key)) {
           const b = new Surface();
-          fn(b, k, red, arg);
+          fn(b, k, arg);
           kit.parts.set(key, b.geometry());
         }
         const mesh = new T.Mesh(kit.parts.get(key), this.material);
@@ -27877,15 +28771,16 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         kit.meshes.push(mesh);
         return mesh;
       };
-      const shell = bind(B.chest, 'shell', jacket);
+      const K = red ? PA.EmberKit : ROOK;
+      const shell = bind(B.chest, 'shell', K.jacket);
       kit.jacket = prepared ? prepared.jacket : new Jacket(shell.geometry);
-      kit.pack = bind(B.chest, 'pack', pack);
+      kit.pack = bind(B.chest, 'pack', K.pack);
       kit.sway = { x: 0, v: 0 };
       kit.bounce = { x: 0, v: 0 };
-      const Head = PA.ClimberHead,
-        eye = Head.plan(red).eye;
+      const Head = red ? PA.EmberHead : PA.ClimberHead,
+        eye = Head.eye;
       kit.face = bind(B.head, 'face', Head.face);
-      kit.upper.push(bind(B.chest, 'cowl', collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
+      kit.upper.push(bind(B.chest, 'cowl', K.collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
       // two eyeballs on one surface, each turned on its own centre to look
       kit.eyes = sides.map((s) => {
         const m = bind(B.head, 'eyeball', Head.eyeball);
@@ -27895,26 +28790,28 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       kit.upper.push(...kit.eyes);
       kit.tail = bind(B.head, 'tie', Head.tail);
       kit.upper.push(kit.tail);
-      kit.tail.position.fromArray(Head.anchor(red)).multiplyScalar(0.001);
-      bind(B.pelvis, 'harness', harness);
+      kit.tail.position.fromArray(Head.anchor()).multiplyScalar(0.001);
+      bind(B.pelvis, 'harness', K.harness);
       if (red) {
-        kit.sash = bind(B.pelvis, 'sash', sash);
-        kit.sash.position.set(0.15, 0.081, -0.051);
+        kit.neck = bind(B.chest, 'neck', K.neck);
+        kit.upper.push(kit.neck);
+        kit.sash = bind(B.pelvis, 'sash', K.sash);
+        kit.sash.position.set(0.151, 0.066, 0.012);
       }
-      kit.rack = bind(B.pelvis, 'rack', rack);
+      kit.rack = bind(B.pelvis, 'rack', K.rack);
       kit.rack.position.set(red ? 0.191 : -0.2, 0.046, -0.042);
       for (const g of B.legs) {
         const h = H.hands[g.s > 0 ? 1 : 0];
-        kit.legs.push({ g, thigh: bind(g.thigh, 'trousers', leg, g.s), shin: bind(g.shin, 'knee', calf) });
-        const shoe = bind(g.foot, 'boot', boot);
+        kit.legs.push({ g, thigh: bind(g.thigh, 'trousers', K.leg, g.s), shin: bind(g.shin, 'knee', K.calf) });
+        const shoe = bind(g.foot, 'boot', K.boot);
         // Add volume above the sole and behind the toe.
         shoe.scale.set(k.boot, k.boot, 1 + (k.boot - 1) * 0.52);
         shoe.position.set(0, PA.BODY.ankle * (k.boot - 1), PA.Body.toeReach * (shoe.scale.z - 1));
-        bind(h.upper, 'sleeve', sleeve).rotation.x = PI / 2;
-        const wrap = bind(h.fore, 'wrap', bracer);
+        bind(h.upper, 'sleeve', K.sleeve).rotation.x = PI / 2;
+        const wrap = bind(h.fore, 'wrap', K.bracer);
         wrap.rotation.x = PI / 2;
         wrap.scale.set(red ? 1 : 1.1, 1, red ? 1 : 1.1);
-        bind(h.inner, 'glove', glove).scale.y = k.palm;
+        bind(h.inner, 'glove', K.glove).scale.y = k.palm;
       }
       return kit;
     }
@@ -27984,6 +28881,12 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         pole.applyQuaternion(B.pelvis.quaternion);
         this.orient(thigh, pole);
         this.orient(shin, pole);
+      }
+      if (a.neck) {
+        // (the skull's base, in the chest's frame)
+        const base = this.x.set(0, -0.046, 0.021).applyQuaternion(B.head.quaternion).add(B.head.position).sub(B.chest.position).applyQuaternion(this.q.copy(B.chest.quaternion).invert());
+        a.neck.scale.y = (base.length() * 1000) / PA.EmberKit.NECK;
+        a.neck.quaternion.setFromUnitVectors(this.y.set(0, 1, 0), base.normalize());
       }
       const t = time + (a.red ? 1.4 : 0);
       const blink = Math.min(Math.abs((t % 4.73) - 2.2), Math.abs((t % 7.33) - 5.7));
@@ -33607,7 +34510,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-73a6b51ca2.bin","seed":1013}};
       const el = this.posterEl;
       if (!el) return;
       this.posterEl = null;
-      if (this.R.covered) this.R.covered = false;
+      if (this.R && this.R.covered) this.R.covered = false;
       if (now) { el.remove(); return; }
       // (when the live title took over: loadmarks.js, tools/loadtitle.js)
       if (root.performance && root.performance.mark) root.performance.mark('onsight:live');
