@@ -32,6 +32,17 @@ fs.writeFileSync(page_, '<!doctype html><html><body style="margin:0"><script src
   const want = process.argv.slice(2).length ? process.argv.slice(2) : all;
   const climbers = (process.env.CLIMBERS || 'classic,ember,rook').split(',');
   console.log('page open in', ((Date.now() - t0) / 1000).toFixed(1), 's');
+  // FILM=1: the named motions (walk, jog, all) as film, to <name>_<climber>.mp4
+  if (process.env.FILM) {
+    for (const n of process.argv.slice(2)) for (const c of climbers) {
+      const dir = path.join(OUT, '.film'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
+      const fr = await page.evaluate(([n, c]) => window.POSES.film(n, c), [n, c]);
+      fr.forEach((u, i) => fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.jpg'), Buffer.from(u.split(',')[1], 'base64')));
+      require('child_process').execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', '30', '-i', path.join(dir, '%04d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', path.join(OUT, n + '_' + c + '.mp4')]);
+      console.log(path.join(OUT, n + '_' + c + '.mp4'), fr.length, 'frames');
+    }
+    await browser.close(); return;
+  }
   for (const n of want) for (const c of climbers) {
     const t1 = Date.now();
     let shots;

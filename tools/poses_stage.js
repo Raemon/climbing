@@ -422,7 +422,24 @@
     S.strip('wallrun', 1.4, 8, (t, w) => { w.run = true; w.mz = 1; w.jump = false; }, ['back', 'side'], { follow: true });
   };
 
+  // a motion as film: every frame of it at 30 a second, from the side and from before, side by side (tools/poses.js FILM=1)
+  const FILM = {
+    walk: [4, (t, w) => { w.mz = 1; }], jog: [4, (t, w) => { w.mz = 1; w.run = true; }],
+    all: [9, (t, w) => { w.mz = t > 0.8 && t < 7.6 ? 1 : 0; w.run = t > 2.4; w.crouch = t > 4 && t < 4.08; w.jump = t > 6 && t < 6.2; }],
+  };
+  function film(name, climber) {
+    const [secs, ctl] = FILM[name], S = new Stage(climber), out = [];
+    S.wall([], { top: 0, boxes: [[-20, -1, -70, 20, 0, -6, { kind: 'ground' }]] }); S.spawn(0, 0.02, 18, 0);
+    for (let k = 0; k < secs * 30; k++) {
+      S.run(1 / 30, (t, w) => ctl(k / 30 + t, w));
+      S.begin(960, 540); const C = S.centre(V()); C.y = 0.95;
+      S.cell('side', 0, 0, 480, 540, 540, 1.05, C); S.cell('front34', 480, 0, 480, 540, 540, 1.05, C);
+      ink.width = 960; ink.height = 540; ctx.drawImage(canvas, 0, 0); out.push(ink.toDataURL('image/jpeg', 0.85));
+    }
+    return out;
+  }
   window.POSES = {
+    film,
     names: Object.keys(SC),
     run(name, climber) {
       const S = new Stage(climber);

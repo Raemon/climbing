@@ -69,6 +69,7 @@
       const walking = grounded && B ? smoothstep(0.15, 0.9, sp) : 0;
       this.gaitK += (walking - this.gaitK) * (1 - Math.exp(-10 * dt));
       const gk = this.gaitK;
+      this.gaitY = 0;
       if (gk > 0.001 && B) {
         const ph = B.phase, q = (ph * 2) % 1;
         // the body is lowest as a heel takes the weight and highest over the planted foot; a run has the eye drop
@@ -76,7 +77,8 @@
         const amp = (0.008 + 0.02 * run + 0.018 * up + 0.006 * dn) * gk;
         const jolt = (0.004 + 0.012 * run + 0.026 * dn) * gk;
         const give = strike(q, lerp(0.09, 0.06, dn));
-        y += -amp * Math.cos(TAU * (q - 0.18)) - jolt * give;
+        const gy = -amp * Math.cos(TAU * (q - 0.18)) - jolt * give;
+        y += gy; this.gaitY = gy * calm; // (body.js puts its own in its place, seen from outside)
         // over onto the planted foot, and back the other way
         const sway = (0.011 + 0.012 * up - 0.004 * run) * gk;
         const lat = -sway * Math.sin(TAU * ph);

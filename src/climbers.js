@@ -36,8 +36,11 @@
       pack: 0xc2863d,
     },
     ember: {
-      palm: 1.02,
-      boot: 1.03,
+      palm: 0.9,
+      boot: 0.93,
+      head: 1.07,
+      // her own build on the shared bones: narrow in the shoulder, the feet and knees under her
+      form: { shW: 0.148, hipW: 0.09, stance: 0.082, knee: 0.03, trunk: 0.82, slack: 0.014, neck: 0.016, sway: 1.3 },
       skin: 0xf6cbb1,
       blush: 0xe0876e,
       lip: 0xb8655c,
@@ -726,12 +729,15 @@
       const shell = bind(B.chest, 'shell', K.jacket);
       kit.jacket = prepared ? prepared.jacket : new Jacket(shell.geometry);
       kit.pack = bind(B.chest, 'pack', K.pack);
+      kit.packAt = K.packAt || { scale: 1, y: 0, z: 0 };
+      kit.pack.scale.setScalar(kit.packAt.scale); kit.pack.position.z = kit.packAt.z;
       kit.sway = { x: 0, v: 0 };
       kit.bounce = { x: 0, v: 0 };
       const Head = red ? PA.EmberHead : PA.ClimberHead,
         eye = Head.eye;
       kit.face = bind(B.head, 'face', Head.face);
-      kit.upper.push(bind(B.chest, 'cowl', K.collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
+      kit.hair = bind(B.head, 'hair', Head.hair);
+      kit.upper.push(bind(B.chest, 'cowl', K.collar), kit.pack, kit.face, kit.hair);
       // two eyeballs on one surface, each turned on its own centre to look
       kit.eyes = sides.map((s) => {
         const m = bind(B.head, 'eyeball', Head.eyeball);
@@ -743,6 +749,7 @@
       kit.upper.push(kit.tail);
       kit.tail.position.fromArray(Head.anchor()).multiplyScalar(0.001);
       bind(B.pelvis, 'harness', K.harness);
+      if (k.head) for (const m of [kit.face, kit.hair, kit.tail, ...kit.eyes]) { m.scale.setScalar(k.head); m.position.multiplyScalar(k.head); }
       if (red) {
         kit.neck = bind(B.chest, 'neck', K.neck);
         kit.upper.push(kit.neck);
@@ -787,6 +794,7 @@
       this.hands.mats.skin.color.set(this.active ? kits[id].skin : PA.SKIN);
       if (this.active) for (const m of this.active.meshes) m.visible = true;
       this.body.classic = !this.active;
+      this.body.form = (this.active && kits[id].form) || PA.Body.FORM;
       // Preserve the wrist-to-fingertip reach and the mirror of the left palm.
       const width = this.active ? kits[id].palm : 1;
       for (const h of this.hands.hands) h.inner.scale.set(h.side * width, 1, 1);
@@ -861,11 +869,12 @@
       PA.spring(a.bounce, 0.012 * Math.abs(gait) + 0.014 * effort + lift * 0.036, 17, 0.49, Math.min(dt, 0.04));
       a.tail.rotation.set(-a.swing.x - 0.093 * Math.sin(2.7 * t), a.sway.x + 0.13 * Math.sin(1.9 * t), 0.08 * Math.sin(3 * t));
       if (a.sash) a.sash.rotation.set(0.18 - a.swing.x - 0.18 * gait, 0.15 + a.sway.x, 0.12 + 0.079 * Math.sin(2.8 * t));
-      a.pack.position.y = a.bounce.x;
+      a.pack.position.y = a.packAt.y + a.bounce.x;
       a.pack.rotation.set(a.swing.x * 0.13, 0, -0.034 * gait - 0.021 * a.sway.x);
       a.rack.rotation.set(-a.swing.x * 0.6 + gait * 0.19, 0.27, (a.red ? 1 : -1) * (0.21 + 0.06 * Math.cos(2.3 * t)));
     }
   }
   PA.CLIMBERS = ['ember', 'rook', 'classic'];
   PA.Climbers = Climbers;
+  Climbers.forms = Object.fromEntries(Object.entries(kits).map(([id, k]) => [id, k.form]));
 })(globalThis);

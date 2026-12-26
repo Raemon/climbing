@@ -170,7 +170,7 @@
       // Rook: a boot up on the rock and his weight forward over it.
       const shiftX = red ? 0.004 + 0.04 * side : 0.03 + 0.012 * shade;
       const tilt = red ? 0.055 * side : -0.07 - 0.02 * shade;
-      const y = (red ? 0.884 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
+      const y = (red ? 0.892 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
       B.pelvis.position.set(shiftX + 0.004 * sway(6, 0.17), y, (rook ? -0.06 - 0.03 * (1 - shade) : -0.004) + 0.005 * sway(7, 0.13));
       B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.05 + 0.05 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
       B.P.copy(B.pelvis.position);
@@ -187,7 +187,7 @@
         y + 0.526 + 0.006 * breath - 0.012 * tug,
         B.P.z + (rook ? -0.13 + 0.07 * shade : -0.035) - 0.03 * check,
       );
-      B.head.position.set(0, 0.196, -0.03).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+      B.head.position.set(0, 0.196 - B.form.neck, -0.03).applyQuaternion(B.chest.quaternion).add(B.chest.position);
       // the head holds its line while the chest breathes and sways under it
       B.head.rotation.set(
         S.headP.x - S.chestP.x - (lean + 0.03 * breath) * 0.75 + 0.01 * sway(11, 0.4),
@@ -199,13 +199,13 @@
         const g = B.legs[i],
           s = g.s;
         g.hip
-          .set(s * D.hipW, -D.hipDrop, 0)
+          .set(s * B.form.hipW, -D.hipDrop, 0)
           .applyQuaternion(B.pelvis.quaternion)
           .add(B.P);
         if (rook) g.pos.set(s < 0 ? -0.212 : 0.2, D.ankle + (s < 0 ? STEP : 0), s < 0 ? -0.262 : 0.118);
-        else if (red) g.pos.set(s < 0 ? -0.13 : 0.1, D.ankle, s < 0 ? -0.075 : 0.045);
+        else if (red) g.pos.set(s < 0 ? -0.1 : 0.075, D.ankle, s < 0 ? -0.07 : 0.04);
         else g.pos.set(s * 0.191, D.ankle, s * 0.078);
-        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.2 : 0.5), 0, -1), g.knee);
+        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.05 : 0.5), 0, -1), g.knee);
         PA.Joints.legFit(g.hip, g.knee, g.pos, B.pelvis0, s, D.thigh, D.shin);
         aim(g.thigh, g.hip, g.knee);
         aim(g.shin, g.knee, g.pos);
@@ -214,14 +214,14 @@
 
         const hd = H.hands[i],
           Sh = B.sh[i]
-            .set(s * (D.shW - (red ? 0.013 : 0.006)), -D.shDrop - (red ? 0.03 : 0.008) + 0.004 * breath, red ? 0.004 : -0.012)
+            .set(s * (B.form.shW - (red ? 0.006 : 0.006)), -D.shDrop - (red ? B.form.slack : 0.008) + 0.004 * breath, red ? 0.004 : -0.012)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
         let curl = 0.3 + 0.06 * breath + 0.05 * sway(13 + i, 0.5);
         if (s > 0 && red) {
           // Her right arm hangs too, a little further forward than the left, the elbow soft.
-          hd.pos.set(0.236 - 0.008 * side, -0.575 + 0.006 * breath, -0.06 + 0.012 * sway(15, 0.2)).applyQuaternion(B.chest.quaternion).add(B.chest.position);
-          hd.pole.set(0.3, -0.4, 1.1);
+          hd.pos.set(0.174 - 0.008 * side, -0.575 + 0.006 * breath, -0.06 + 0.012 * sway(15, 0.2)).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+          hd.pole.set(0.12, -0.4, 1.1);
           this.hanging(H, s, 0.3, hd.quat);
           curl = 0.5 + 0.05 * breath;
         } else if (!red && s > 0) {
@@ -244,10 +244,10 @@
             hd.pos.z += 0.04 * arc;
           } else {
             // The free arm hangs by the thigh, elbow soft; to check the glove it comes up and the palm turns over.
-            hd.pos.set(-0.236 + 0.008 * side - 0.03 * arc + 0.09 * gesture, -0.575 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
+            hd.pos.set(-0.174 + 0.008 * side - 0.03 * arc + 0.09 * gesture, -0.575 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
             hd.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
           }
-          hd.pole.set(-0.35 - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
+          hd.pole.set((red ? -0.14 : -0.35) - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
           if (red) this.hanging(H, s, 0.2, hd.quat); else hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
           if (rook) {
             this.turn.setFromEuler(this.euler.set(0.05, -1.42, -0.28, 'YXZ')).premultiply(B.head.quaternion);

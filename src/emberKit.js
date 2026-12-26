@@ -127,41 +127,50 @@
     });
   }
 
-  const TORSO = form([
-    [26, 60, 50, 62], [8, 102, 66, 84], [-14, 148, 80, 96], [-46, 170, 95, 105], [-100, 160, 113, 108], [-155, 151, 124, 103], [-205, 137, 115, 97],
-    [-262, 119, 97, 90], [-318, 113, 93, 88], [-368, 121, 98, 95], [-412, 134, 106, 107], [-440, 134, 107, 109],
-  ], 0.86);
+  // a jacket cut for her: sloped narrow shoulders, the bust, drawn in at the waist and out again over the hips
+  const CUT = form([
+    [24, 50, 44, 54], [12, 70, 56, 70], [-4, 96, 68, 82], [-24, 124, 79, 91], [-52, 139, 90, 96], [-92, 138, 100, 100], [-140, 134, 108, 98], [-190, 122, 101, 92],
+    [-245, 106, 88, 84], [-295, 99, 82, 80], [-340, 108, 88, 87], [-385, 126, 97, 102], [-425, 136, 102, 111],
+  ], 0.92);
+  const TORSO = {
+    ...CUT,
+    at(a, y, off = 0) {
+      const p = CUT.at(a, y, off);
+      if (p.z < 0) p.z -= 21 * Math.exp(-(((Math.abs(p.x) - 58) / 46) ** 2) - ((y + 152) / (y > -152 ? 58 : 38)) ** 2);
+      return p;
+    },
+  };
 
   function jacket(b, k) {
     // deepest folds where the arms pull at it and where it blouses over the belt
-    sew(b, C.jacket, TORSO, 46, 56, (a, y) => 8 + 11 * sstep(-230, -400, y) + 7 * sstep(-190, -90, y) * Math.abs(Math.cos(a)), 74, 36, 2);
+    sew(b, C.jacket, TORSO, 46, 56, (a, y) => 6 + 8 * sstep(-260, -390, y) + 5 * sstep(-190, -90, y) * Math.abs(Math.cos(a)), 74, 36, 2);
     // the flap down the front, a little off the middle, and the seam it is sewn along
     const run = (a, from, to, off) => [0, 1, 2, 3, 4, 5].map((i) => [a, from + ((to - from) * i) / 5, off]);
-    strap(b, C.jacket, TORSO, run(-PI / 2 + 0.05, 2, -436, 6), 21, 3);
-    strap(b, C.lining, TORSO, run(-PI / 2 - 0.12, 2, -436, 5), 3, 2.5);
+    strap(b, C.jacket, TORSO, run(-PI / 2 + 0.05, 2, -421, 6), 21, 3);
+    strap(b, C.lining, TORSO, run(-PI / 2 - 0.12, 2, -421, 5), 3, 2.5);
     for (let i = 0; i < 5; i++) {
-      const p = TORSO.at(-PI / 2 + 0.05, -60 - 84 * i, 11);
+      const p = TORSO.at(-PI / 2 + 0.05, -56 - 80 * i, 11);
       b.oval(C.clip, p.x, p.y, p.z, 5.5, 5.5, 3, 1, 10);
     }
     for (const s of sides) {
       const A = (a) => (s > 0 ? a : PI - a);
       // the pack's strap: over the shoulder, down the chest and back under the arm
-      const over = [[1.05, -78, 7], [0.85, -20, 8], [0.3, 8, 8], [-0.45, 4, 8], [-0.85, -34, 8], [-1.0, -100, 8], [-0.98, -170, 8], [-0.75, -236, 8], [-0.25, -286, 8], [0.45, -316, 8], [1.0, -330, 8]].map(([a, y, o]) => [A(a), y, o]);
-      strap(b, C.strapDark, TORSO, over, 26, 4);
-      strap(b, C.strap, TORSO, over.map(([a, y, o]) => [a, y, o + 4]).slice(0, 8), 19, 4);
-      const p = TORSO.at(A(-0.98), -190, 19);
-      buckle(b, p.x, p.y, p.z, 0.1, -s * 0.35, s * 0.05, 23, 14);
+      const over = [[1.05, -78, 7], [0.85, -20, 8], [0.3, 8, 8], [-0.45, 4, 8], [-0.85, -34, 8], [-1.02, -90, 7], [-0.86, -165, 7], [-0.6, -225, 7], [-0.15, -268, 7], [0.45, -296, 7], [1.0, -310, 7]].map(([a, y, o]) => [A(a), y, o]);
+      strap(b, C.strapDark, TORSO, over, 20, 3.5);
+      strap(b, C.strap, TORSO, over.map(([a, y, o]) => [a, y, o + 3.5]).slice(0, 8), 14, 3.5);
+      const p = TORSO.at(A(-0.78), -186, 16);
+      buckle(b, p.x, p.y, p.z, 0.1, -s * 0.55, s * 0.1, 18, 11);
       // slanted pockets
-      strap(b, C.lining, TORSO, [[A(-0.55), -300, 5], [A(-0.85), -335, 5], [A(-1.1), -372, 5]], 5, 3);
+      strap(b, C.lining, TORSO, [[A(-0.5), -318, 5], [A(-0.8), -345, 5], [A(-1.05), -376, 5]], 5, 3);
     }
     // the broad strap across the chest, under the arms to the pack
-    const belt = [1.1, 0.6, 0.1, -0.4, -0.85, -1.2, -PI / 2, -PI + 1.2, -PI + 0.85, -PI + 0.4, -PI - 0.1, -PI - 0.6, -PI - 1.1].map((a) => [a, -176 - 26 * Math.cos(a) ** 2, 12]);
-    strap(b, C.strapDark, TORSO, belt, 19, 4);
-    strap(b, C.strap, TORSO, belt.map(([a, y, o]) => [a, y, o + 3]), 13, 3.5);
-    const q = TORSO.at(-PI / 2, -176, 22);
-    buckle(b, q.x + 4, q.y, q.z, 0.05, 0, 0, 25, 17);
+    const belt = [1.1, 0.6, 0.1, -0.4, -0.85, -1.2, -PI / 2, -PI + 1.2, -PI + 0.85, -PI + 0.4, -PI - 0.1, -PI - 0.6, -PI - 1.1].map((a) => [a, -104 - 40 * Math.cos(a) ** 2, 10]);
+    strap(b, C.strapDark, TORSO, belt, 13, 3.5);
+    strap(b, C.strap, TORSO, belt.map(([a, y, o]) => [a, y, o + 3]), 9, 3);
+    const q = TORSO.at(-PI / 2, -104, 18);
+    buckle(b, q.x + 4, q.y, q.z, 0.05, 0, 0, 19, 13);
     // the bound hem
-    strap(b, C.lining, TORSO, [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, -434, 1]), 8, 4, 2);
+    strap(b, C.lining, TORSO, [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, -418, 1]), 8, 4, 2);
   }
 
   // a thick roll of cloth round the neck along a ring of points [x, y, z, across, high]
@@ -195,7 +204,7 @@
   // the neck, standing on the chest's origin: climbers.js turns and stretches it to end in the skull's base
   const NECK = 150;
   function neck(b, k) {
-    b.cut(k.skin, [[NECK + 18, 26, 28], [NECK + 8, 36, 38], [105, 39, 41], [55, 42, 44], [-10, 50, 50]], 1, 32);
+    b.cut(k.skin, [[NECK + 18, 26, 27], [NECK + 8, 33, 35], [105, 34, 36], [55, 37, 39], [-10, 48, 46]], 1, 32);
   }
   function collar(b) {
     // the scarf: two loose turns, low under the chin, and a fold hanging in front
@@ -208,16 +217,17 @@
       out.reverse().closed = true;
       return out;
     };
-    roll(b, C.scarfDark, ring(62, 16, 61, 2, 17, 24), 19, 3);
-    roll(b, C.scarf, ring(34, 20, 76, -2, 23, 24), 24, 7);
-    roll(b, C.scarf, ring(4, 26, 84, -14, 22, 26), 24, 11);
+    roll(b, C.scarfDark, ring(50, 14, 52, 0, 14, 19), 15, 3);
+    roll(b, C.scarf, ring(27, 17, 62, -4, 18, 20), 19, 7);
+    roll(b, C.scarf, ring(3, 22, 68, -14, 17, 21), 19, 11);
     // the hood, thrown back: its rim round the shoulders open at the throat, its bag hanging behind
-    const rim = [[-50, -28, -98, 9, 12], [-86, 6, -62, 17, 22], [-106, 34, -8, 23, 32], [-92, 62, 54, 26, 40], [-48, 76, 96, 28, 42], [0, 80, 108, 29, 42], [48, 76, 96, 28, 42], [92, 62, 54, 26, 40], [106, 34, -8, 23, 32], [86, 6, -62, 17, 22], [50, -28, -98, 9, 12]];
-    roll(b, C.jacket, rim, 24, 5, 30);
-    const F = form([[78, 62, 40, 30, 0, 96], [40, 98, 60, 52, 0, 92], [-6, 104, 66, 56, 0, 88], [-46, 84, 50, 44, 0, 86], [-78, 40, 24, 22, 0, 86]], 0.95);
+    const rim = [[-44, -30, -86, 7, 9], [-72, 2, -52, 12, 16], [-86, 22, -4, 16, 21], [-73, 42, 44, 18, 26], [-38, 52, 74, 19, 27], [0, 55, 84, 20, 27], [38, 52, 74, 19, 27], [73, 42, 44, 18, 26], [86, 22, -4, 16, 21], [72, 2, -52, 12, 16], [44, -30, -86, 7, 9]];
+    roll(b, C.jacket, rim, 17, 5, 22);
+    const F = form([[52, 48, 30, 22, 0, 76], [24, 74, 44, 38, 0, 74], [-12, 80, 48, 42, 0, 74], [-48, 64, 38, 34, 0, 76], [-74, 30, 18, 16, 0, 78]], 0.95);
     sew(b, C.jacket, F, 18, 40, 11, 52, 40, 9);
   }
 
+  // (made on a broader back than hers, and set on it smaller: climbers.js packAt)
   function pack(b) {
     const z = 170;
     bag(b, C.strapDark, 0, -214, 120, 104, 138, 34, 2);
@@ -254,11 +264,11 @@
     b.stroke(C.wrapDark, [[70, -300, z + 60, 10, 5], [92, -336, z + 62, 15, 5], [84, -372, z + 64, 11, 4], [90, -398, z + 60, 2, 2]], 9, 5);
   }
 
-  const HIPS = form([[92, 122, 96, 98], [60, 134, 104, 108], [10, 147, 111, 120], [-40, 149, 110, 122], [-90, 134, 100, 108], [-126, 90, 70, 80]], 0.88);
+  const HIPS = form([[96, 104, 84, 86], [62, 122, 92, 104], [20, 144, 98, 122], [-24, 160, 100, 134], [-66, 162, 96, 130], [-104, 142, 82, 106], [-132, 84, 56, 68]], 0.94);
   function harness(b) {
     sew(b, C.trousers, HIPS, 18, 48, 6, 70, 34, 4);
     // the sash wound under the jacket's hem, over it the belt
-    for (const [y, h, s] of [[92, 21, 3], [68, 19, 8]]) {
+    for (const [y, h, s] of [[84, 19, 3]]) {
       const ring = [...Array(12)].map((_, i) => {
         const p = HIPS.at((i * PI) / 6, y + 6 * Math.sin((i * PI) / 6 + s), 3);
         return [p.x, p.y, p.z, 13, h];
@@ -267,19 +277,19 @@
       roll(b, C.sash, ring, 11, s, 20);
     }
     const round = (y, o) => [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, y, o]);
-    strap(b, C.strapDark, HIPS, round(34, 9), 19, 5, 2);
-    strap(b, C.webbing, HIPS, round(34, 13), 9, 3.5, 2);
-    const q = HIPS.at(-PI / 2, 34, 20);
-    buckle(b, q.x, q.y, q.z, 0, 0, 0, 27, 20);
+    strap(b, C.strapDark, HIPS, round(48, 5), 15, 4, 2);
+    strap(b, C.webbing, HIPS, round(48, 8), 7, 3, 2);
+    const q = HIPS.at(-PI / 2, 48, 14);
+    buckle(b, q.x, q.y, q.z, 0, 0, 0, 21, 15);
     for (const s of sides) {
       const A = (a) => (s > 0 ? a : PI - a);
       // the belt's leg loops, from the buckle down round the thigh
-      strap(b, C.strapDark, HIPS, [[A(-1.35), 28, 8], [A(-1.1), -10, 9], [A(-0.6), -52, 9], [A(0), -74, 10], [A(0.6), -84, 10], [A(1.2), -88, 10]], 15, 4);
-      const g = HIPS.at(A(-0.75), 32, 18);
+      strap(b, C.strapDark, HIPS, [[A(-1.35), 38, 5], [A(-1.1), 0, 6], [A(-0.6), -50, 6], [A(0), -78, 7], [A(0.6), -88, 7], [A(1.2), -92, 7]], 11, 3.5);
+      const g = HIPS.at(A(-0.75), 46, 13);
       b.at(g.x, g.y - 14, g.z, 0, -s * 0.8, 0, () => b.stroke(C.lace, [[-20, 8, 0], [-14, -16, -5], [0, -24, -7], [14, -16, -5], [20, 8, 0]], 3.5));
     }
     // the pouch behind the right hip, with a flap, two straps and a loop of hose under it
-    const [px, pz] = [138, 92];
+    const [px, pz] = [132, 98];
     b.at(px, -22, pz, 0, 0.75, -0.05, () => {
       b.at(0, 0, 0, 0, PI, 0, () => {
         bag(b, C.pouch, 0, -8, 0, 54, 62, 34, 6, 0.5, 4);
@@ -318,23 +328,23 @@
   }
 
   function leg(b, k, s) {
-    const F = form([[60, 62, 58, 66], [30, 80, 84, 88], [-30, 84, 91, 94], [-110, 80, 88, 90], [-200, 74, 81, 82], [-290, 69, 76, 74], [-350, 66, 73, 70], [-392, 60, 64, 62]], 0.92);
-    sew(b, C.trousers, F, 34, 40, (a, y) => 10 + 9 * sstep(-230, -330, y) + 7 * sstep(-60, 20, y), 58, 40, 6 + s);
+    const F = form([[56, 50, 52, 64], [26, 72, 78, 88], [-30, 79, 88, 92], [-100, 74, 85, 82], [-190, 65, 76, 69], [-280, 57, 67, 60], [-350, 53, 63, 57], [-392, 50, 56, 52]], 0.96);
+    sew(b, C.trousers, F, 34, 40, (a, y) => 7 + 7 * sstep(-240, -340, y) + 4 * sstep(-60, 20, y), 58, 40, 6 + s);
     // a dark patch down the inside, a pocket on the outside
-    b.at(s * 74, -176, 6, 0, (-s * PI) / 2, 0, () => {
-      bag(b, C.trousers, 0, 0, 0, 52, 62, 17, 4, 0.5, 7);
-      bag(b, C.trousers, 0, 42, -4, 55, 21, 18, 3, 0.5, 3);
-      b.box(C.strapDark, 0, 24, -22, 9, 17, 3);
-      b.box(C.clip, 0, 18, -26, 8, 5, 2);
+    b.at(s * 66, -150, 4, 0, (-s * PI) / 2, s * 0.06, () => {
+      bag(b, C.trousers, 0, 0, 0, 44, 52, 12, 4, 0.5, 7);
+      bag(b, C.trousers, 0, 36, -3, 46, 17, 13, 3, 0.5, 3);
+      b.box(C.strapDark, 0, 20, -16, 7, 14, 3);
+      b.box(C.clip, 0, 14, -19, 6, 4, 2);
     });
     // the knee guard's upper strap
-    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -318, 3]), 9, 2.5);
+    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -322, 3]), 7, 2.5);
   }
 
   function calf(b) {
-    const F = form([[40, 58, 60, 58], [0, 65, 69, 66], [-60, 63, 65, 70], [-120, 60, 62, 72], [-180, 62, 66, 72], [-222, 63, 68, 70], [-250, 50, 54, 54]], 0.92);
-    sew(b, C.trousers, F, 30, 40, (a, y) => 9 + 13 * sstep(-90, -210, y), 56, 27, 12);
-    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -62, 3]), 9, 2.5);
+    const F = form([[38, 46, 50, 46], [0, 52, 59, 54], [-60, 50, 55, 62], [-120, 50, 53, 66], [-180, 50, 54, 63], [-226, 51, 56, 58], [-252, 41, 46, 47]], 0.96);
+    sew(b, C.trousers, F, 30, 40, (a, y) => 6 + 11 * sstep(-100, -215, y), 56, 27, 12);
+    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -58, 3]), 7, 2.5);
     strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -222, 5]), 4, 2.5);
     // The guard: a domed plate of scuffed metal bent round the knee, with a rolled lip and a second plate under it.
     const plate = (color, y0, w, h, rise, z0, lipped) => {
@@ -344,19 +354,19 @@
           x = -w * s * pw(Math.cos(a), 0.78) * (1 - 0.16 * Math.sin(a) * (a > PI ? 1 : 0.2)),
           y = h * s * pw(Math.sin(a), 0.8);
         const dent = 2.2 * (noise(x / 17 + 5, y / 17, y0) - 0.5) * (1 - s);
-        b.vertex(V(x, y0 + y, z0 - d - dent + x * x * 0.0085 + y * y * 0.0024), col, j < 2 ? 0.5 : j === 5 ? 0.62 : 0.86 + 0.3 * noise(x / 11, y / 11, 2));
+        b.vertex(V(x, y0 + y, z0 - d - dent + x * x * 0.0105 + y * y * 0.0024), col, j < 2 ? 0.5 : j === 5 ? 0.62 : 0.86 + 0.3 * noise(x / 11, y / 11, 2));
       }, color);
       if (lipped) for (const s of sides) for (const y of [0.5, -0.45]) {
         const x = s * w * 0.8;
-        b.oval(C.buckle, x, y0 + y * h, z0 - 4 + x * x * 0.0085 + (y * h) ** 2 * 0.0024, 4.5, 4.5, 3.5, 1, 10);
+        b.oval(C.buckle, x, y0 + y * h, z0 - 4 + x * x * 0.0105 + (y * h) ** 2 * 0.0024, 4.5, 4.5, 3.5, 1, 10);
       }
     };
-    plate(C.buckle, -2, 63, 76, 20, -66, false);
-    plate(C.plateDark, -58, 43, 36, 12, -73, false);
-    plate(C.plate, 6, 60, 62, 33, -74, true);
+    plate(C.buckle, -1, 51, 62, 15, -56, false);
+    plate(C.plateDark, -48, 35, 29, 9, -62, false);
+    plate(C.plate, 5, 49, 51, 25, -62, true);
     // the sock over the boot, and a turn of the orange wrap
-    b.cut(C.sock, [[-236, 44, 46], [-262, 49, 51], [-280, 44, 46], [-296, 48, 50], [-314, 43, 45], [-380, 42, 45]], 1, 24, 0.05);
-    windings(b, C.wrapDark, -268, -300, 47, 46, 2, 10, 3);
+    b.cut(C.sock, [[-236, 37, 40], [-262, 42, 45], [-280, 38, 41], [-296, 41, 44], [-314, 37, 40], [-380, 38, 42]], 1, 24, 0.05);
+    windings(b, C.wrapDark, -268, -300, 41, 40, 2, 9, 3);
   }
 
   function boot(b, k) {
@@ -388,8 +398,8 @@
   }
 
   function sleeve(b) {
-    const F = form([[14, 8, 8, 10], [11, 19, 20, 22], [3, 31, 32, 35], [-14, 42, 43, 47], [-56, 51, 53, 56], [-130, 51, 51, 53], [-210, 50, 51, 52], [-280, 53, 54, 53], [-322, 46, 47, 46]], 0.96);
-    sew(b, C.jacket, F, 30, 36, (a, y) => 10 + 9 * sstep(-170, -270, y) + 4 * sstep(-60, 0, y), 52, 30, 15);
+    const F = form([[20, 7, 8, 9], [17, 15, 18, 20], [9, 26, 30, 32], [-10, 37, 41, 43], [-54, 45, 48, 49], [-130, 42, 43, 45], [-210, 40, 41, 43], [-280, 43, 44, 43], [-322, 38, 39, 38]], 0.96);
+    sew(b, C.jacket, F, 30, 36, (a, y) => 7 + 8 * sstep(-180, -275, y) + 3 * sstep(-60, 0, y), 52, 30, 15);
   }
   // strips wound round a limb from y0 down to y1, each turn a little askew and frayed at its edge
   function windings(b, color, y0, y1, r0, r1, turns, half, seed) {
@@ -408,29 +418,29 @@
   }
   function bracer(b, k) {
     // the jacket's cuff, pushed up and turned back
-    const F = form([[44, 40, 40, 40], [20, 51, 51, 51], [-20, 52, 53, 52], [-52, 53, 54, 53], [-74, 54, 55, 54], [-86, 46, 47, 46]], 0.96);
+    const F = form([[38, 33, 33, 33], [18, 42, 42, 42], [-20, 43, 44, 43], [-52, 44, 45, 44], [-74, 45, 46, 45], [-86, 38, 39, 38]], 0.96);
     sew(b, C.jacket, F, 18, 36, 10, 50, 24, 21);
-    b.cut(k.skin, [[-74, 41, 41], [-141, 38, 38], [-207, 32, 30], [-285, 27, 22]], 1, 24);
-    windings(b, C.wrapDark, -78, -208, 45, 36, 7, 14, 2);
-    windings(b, C.wrap, -72, -212, 47, 37, 8, 11, 9);
+    b.cut(k.skin, [[-74, 35, 35], [-141, 32, 32], [-207, 27, 25], [-285, 25, 20]], 1, 24);
+    windings(b, C.wrapDark, -78, -208, 38, 30, 7, 13, 2);
+    windings(b, C.wrap, -72, -212, 39.5, 31, 8, 10, 9);
     // ends that have worked loose
     for (const [a, y, l, w] of [[0.5, -128, 62, 7], [0.95, -168, 48, 5], [2.4, -108, 44, 6], [-0.4, -190, 34, 4]]) {
-      const c = Math.cos(a), s = Math.sin(a), r = 47;
+      const c = Math.cos(a), s = Math.sin(a), r = 39;
       b.lock(C.wrap, [[r * c, y, r * s, w, 2], [(r + 9) * c, y - 0.2 * l, (r + 9) * s, w, 2], [(r + 13) * c + 4, y - 0.6 * l, (r + 11) * s, w * 0.8, 1.6], [(r + 10) * c, y - l, (r + 16) * s, 1, 1]], w, 2);
     }
     // a splint of plate along the back of the arm, held by the wraps
-    b.at(0, -146, -45, 0.09, 0, 0, () => {
-      b.box(C.plateDark, 0, 0, 0, 17, 58, 6, 0.4);
-      b.box(C.plate, 0, 3, -5, 11, 46, 4, 0.5);
+    b.at(0, -146, -37, 0.09, 0, 0, () => {
+      b.box(C.plateDark, 0, 0, 0, 14, 52, 5, 0.4);
+      b.box(C.plate, 0, 3, -4, 9, 41, 3.5, 0.5);
       for (const y of [46, -48]) b.oval(C.buckle, 0, y, -7, 4, 4, 3, 1, 10);
     });
-    windings(b, C.wrap, -112, -118, 55, 55, 1, 9, 4);
-    windings(b, C.wrapDark, -178, -184, 48, 48, 1, 8, 5);
+    windings(b, C.wrap, -112, -118, 46, 46, 1, 8, 4);
+    windings(b, C.wrapDark, -178, -184, 40, 40, 1, 7, 5);
     // the glove's cuff
-    b.cut(C.gloveDark, [[-226, 32, 29], [-230, 37, 33], [-282, 35, 30], [-298, 32, 25]], 0.82, 24);
-    b.cut(C.glove, [[-238, 38, 34], [-241, 40, 36], [-262, 39, 35], [-265, 37, 33]], 0.82, 24);
-    b.box(C.plateDark, 0, -251, -36, 20, 15, 4);
-    b.box(C.buckle, 0, -251, -40, 13, 9, 3);
+    b.cut(C.gloveDark, [[-226, 27, 25], [-230, 32, 28], [-282, 31, 27], [-298, 29, 23]], 0.82, 24);
+    b.cut(C.glove, [[-238, 33, 29], [-241, 35, 31], [-262, 34, 30], [-265, 32, 28]], 0.82, 24);
+    b.box(C.plateDark, 0, -251, -31, 17, 13, 4);
+    b.box(C.buckle, 0, -251, -35, 11, 8, 3);
   }
   function glove(b) {
     b.box(C.gloveDark, 0, 0, -49, 44, 17, 42, 0.65);
@@ -443,5 +453,5 @@
     for (const s of sides) b.oval(C.clip, s * 28, 24, -30, 3, 2, 3, 1, 8);
   }
 
-  PA.EmberKit = { finishes, NECK, jacket, neck, collar, pack, harness, sash, rack, leg, calf, boot, sleeve, bracer, glove };
+  PA.EmberKit = { finishes, NECK, packAt: { scale: 0.86, y: -0.012, z: -0.006 }, jacket, neck, collar, pack, harness, sash, rack, leg, calf, boot, sleeve, bracer, glove };
 })(globalThis);

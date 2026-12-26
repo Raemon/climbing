@@ -19,6 +19,11 @@ Status: done, partly, not yet, or later (asked for, but not now). Last brought u
   fail to do the action (dangle an arm, fail to reach, dangle a leg, etc, in a way that feels natural ...)."** Built:
   `src/joints.js`, held to in every frame by `test/t_joints.js`. A foot with no place its leg goes to hangs; a hand sent
   past its reach stretches, comes short and drops; a hold the arm cannot be on is lost, if the other hand holds.
+- **"Her proportions seem a bit off, should look more feminine, and animations should feel more natural."** Built, not yet
+  judged by the owner: her own build on the shared bones (`form` in `src/climbers.js`: narrower shoulders, the feet and
+  knees under her), clothes cut to it (bust, waist, hips), a larger head; the stride made for legs her length (at the
+  walking speed, 2.8 m/s, a light jog, as a person's is), the hips' rise and fall 6 cm where it was 13, and swaying over
+  the foot that has the weight. `FILM=1 node tools/poses.js all` films her going from one move to the next.
 - **"Don't feel constrained by the existing animation / skeleton, they look far enough off we should be making pretty major
   changes."** Followed.
 

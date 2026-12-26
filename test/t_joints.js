@@ -4,6 +4,9 @@
 // REPORT=1 prints the worst of each situation.
 'use strict';
 const { Rig, wallWorld, PA, THREE } = require('./rig');
+// (on Ember's build: t_leg.js and t_arm.js go over the plain one)
+for (const f of ['climberPaint', 'ledge', 'climberHead', 'emberHead', 'emberKit', 'climbers']) require('../src/' + f + '.js');
+PA.Body.FORM = PA.Climbers.forms.ember;
 const D = PA.BODY, deg = (r) => (r * 180) / Math.PI;
 let fails = 0;
 const by = {};

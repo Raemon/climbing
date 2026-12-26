@@ -348,6 +348,8 @@
   const CHEST = 0.14, OFF_HOLDS = 0.07;
   // how long a hand strains after what is past its reach before it drops
   const LIMP = 0.55;
+  // how much of a full run a speed is, for the arms' swing
+  const runPart = (sp) => smoothstep(2.8, 6, sp);
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
   // how far a shoulder joint moves on the chest: up, down, forward, back, out, in
   const GIRDLE = { up: 0.105, dn: 0.03, fw: 0.09, bk: 0.04, out: 0.04, in: 0.03 };
@@ -554,7 +556,7 @@
             const px = q ? (E.x + W.x) / 2 : E.x, py = q ? (E.y + W.y) / 2 : E.y, pz = q ? (E.z + W.z) / 2 : E.z;
             P.copy(B.N).sub(B.P); const l2 = P.lengthSq() || 1e-6, t = clamp(((px - B.P.x) * P.x + (py - B.P.y) * P.y + (pz - B.P.z) * P.z) / l2, -0.12, 1);
             const qx = px - B.P.x - P.x * t, qy = py - B.P.y - P.y * t, qz = pz - B.P.z - P.z * t;
-            const x = (qx * R.x + qy * R.y + qz * R.z) / (q ? 0.19 : 0.205), z = (qx * K.x + qy * K.y + qz * K.z) / (q ? 0.13 : 0.145), m = x * x + z * z;
+            const x = (qx * R.x + qy * R.y + qz * R.z) / ((q ? 0.19 : 0.205) * B.form.trunk), z = (qx * K.x + qy * K.y + qz * K.z) / ((q ? 0.13 : 0.145) * B.form.trunk), m = x * x + z * z;
             if (m < 1) k += 7 * (1 - Math.sqrt(m));
           }
         }
@@ -652,7 +654,7 @@
       // (running, the forearms come up and in, the hands loose by the lower chest, swinging a little ahead and back)
       // (running, the elbows are bent square and driven back past the ribs, one and then the other; the hand comes up
       // before the breast, a little in, and goes back beside the hip)
-      let F = lerp(0.05 + (sw > 0 ? 0.24 : 0.17) * sw * walkK, 0.13 + 0.2 * sw, run);
+      let F = lerp(0.05 + (sw > 0 ? 0.2 : 0.17) * sw * walkK, 0.12 + lerp(0.15, 0.2, runPart(sp)) * sw, run);
       let Dn = lerp(-0.578 + (sw > 0 ? 0.09 : 0.035) * Math.abs(sw) * walkK, -0.3 + 0.12 * sw, run);
       let Lt = lerp(0.03 - 0.03 * Math.max(0, sw) * walkK, 0.005 - 0.075 * sw, run), a = lerp(0.2 + 0.5 * sw * walkK, 1.55 + 0.5 * sw, run);
       // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
@@ -1146,7 +1148,7 @@
             om = 16; ext = WRIST.press;
           } else {
             // the arms hang at the sides, below the eye, and swing with the stride
-            const run = B ? B.runK : clamp(sp / PA.TUNE.runSpeed, 0, 1);
+            const run = B ? Math.max(B.runK, Math.min(1, 1.9 * B.jogK)) : clamp(sp / PA.TUNE.runSpeed, 0, 1);
             this.lowered(S, bf, br, s, sp, run, gait, pl.crouched, brace, tp, tq);
             tp.y += Math.sin(this.breath * 1.3 + s) * 0.004;
             H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 8 + brace * 10;
