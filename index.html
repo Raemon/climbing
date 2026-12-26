@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
 <script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-73a6b51ca2.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
-<link rel="preload" as="image" href="poster-e297af525f.webp" fetchpriority="high">
+<link rel="preload" as="image" href="poster-8698e747e2.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- (the fonts' sheet does not hold the first paint: taken up when it comes; the stand-ins in --disp and --sans till then) -->
@@ -177,7 +177,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Onsight, a first-person climbing game"></canvas>
-<img id="poster" src="poster-e297af525f.webp" alt="" fetchpriority="high" elementtiming="poster">
+<img id="poster" src="poster-8698e747e2.webp" alt="" fetchpriority="high" elementtiming="poster">
 
 <div id="hud" class="layer" aria-hidden="true">
   <svg id="reticle" viewBox="-66 -66 132 132">
@@ -805,7 +805,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // over tallTop above the ground it jumped from (taller than the climber, kicked up to or not), is a slow pull-up
     vaultTop: 1.25, catchTop: 2.1, tallTop: 1.6,
     vaultSpeed: 3.65, vaultCarry: 0.94, catchCarry: 0.74, impactGrace: 0.105,
-    hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
+    hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32, rollTap: 0.24,
+    armStrain: 0.16, // (radians past what a shoulder and an elbow do, together, at which a hand loses a hold)
     slideMin: 4.4, slideDecel: 3.2,
     // wallrun
     // a run along a wall starts from a run of at least wrMinSpeed, with the wall up to wrReach off the body's side; a
@@ -1233,7 +1234,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const sp = Math.hypot(v.x, v.z);
 
       if (inp.crouch) { if (!this.crouched) this.setCrouch(true, sp); }
-      else if (this.crouched && this.canStand()) this.setCrouch(false);
+      else if (this.crouched && this.canStand()) {
+        // (Ctrl tapped at a run, or as the feet come down running, is a roll over the shoulder; held, it is a slide)
+        const tap = this.sliding && this.onGround && this.time - this.lastCrouchPress < T.rollTap;
+        this.setCrouch(false);
+        if (tap) this.roll();
+      }
 
       if (this.onGround) {
         this.coyote = T.coyote; this.kickAvail = true; this.lastWall = null; this.airTime = 0; this.fallPeak = p.y; this.baseY = p.y;
@@ -1369,10 +1375,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           this.stamina = Math.max(0, this.stamina - (0.1 + 0.3 * k));
           this.emit('land', { v: impact, hard: true, k });
         }
+      } else if (rolled && !this.crouched && impact > 3 && Math.hypot(v.x, v.z) > 2.5) {
+        // (off any jump: Ctrl tapped and let go before the ground is a roll over the shoulder; still held, it is a slide)
+        this.emit('land', { v: impact }); this.roll();
       } else if (!(impact < 5 && this.time - (this.slabT || -9) < 0.3)) this.emit('land', { v: impact }); // (not every step slid down a slab)
       if (this.crouched && !this.sliding && Math.hypot(v.x, v.z) > T.slideMin) { this.sliding = true; this.slideT = 0; this.emit('slideStart'); }
       this.stride = 0;
     }
+
+    roll() { this.rollT = 0.5; this.emit('roll'); }
 
     die(cause, impact) {
       if (this.mode === 'dead') return;
@@ -2388,6 +2399,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (h.state !== 'free') h.pre = null;
         if (h.state === 'grip') {
           h.gripT += dt;
+          // A hold the arm cannot be on (across the body and low, or behind it: hands.js says how far past the shoulder
+          // and the elbow it would be, h.strain, where a body is drawn): the hand comes off it, and the arm drops. Only
+          // with the other hand holding on
+          h.strainT = h.strain > T.armStrain && this.mode === 'hang' && this.hands[h.side > 0 ? 0 : 1].state === 'grip' ? (h.strainT || 0) + dt : 0;
+          if (h.strainT > 0.22) {
+            const o = h.hold;
+            this.ignore.push({ x: o.x, y: o.y, z: o.z, r: 0.15, until: this.time + 0.8 });
+            this.releaseHand(h); h.armed = false; h.latched = false; h.cool = 0.25; h.strain = h.strainT = 0; h.missT = this.time;
+            this.emit('slip', { hand: h.side, reach: true });
+            continue;
+          }
           this.shoulder(h, S);
           if (Math.hypot(S.x - h.hold.x, S.y - h.hold.y, S.z - h.hold.z) > T.armLen + 0.55) { this.releaseHand(h); h.cool = 0.25; this.emit('slip', { hand: h.side }); }
           continue;
@@ -24911,6 +24933,137 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
   PA.EmberHead = { face, eyeball, hair, tail, anchor, meshes, prime, eye: EYE };
 })(globalThis);
 
+// joints.js — what the climber's hips, knees, shoulders and elbows will do, and nothing else will be drawn. Every pose,
+// however it is come by, goes through legFit and armFit last: a limb asked to go where a body's does not is brought to
+// the nearest place it does go, and how far that was from what was asked is given back, so that whoever asked can give
+// the reach up (a foot comes off its place and hangs, a hand lets the hold go) rather than have it drawn broken.
+//
+// A limb is worked out in the frame of what it hangs from (the pelvis, the chest), its own side out along +x, up +y,
+// back +z. The upper bone has a direction, held inside a region; about it the lower bone turns only so far (the hip's
+// and the shoulder's rotation); and the hinge folds one way, only so far.
+(function (root) {
+  'use strict';
+  const PA = root.PA || (root.PA = {});
+  const D2R = Math.PI / 180;
+  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+  // degrees. A thigh: forward (flex) and behind (back), out and across; the shin's turn about it, in and out (out, as a
+  // climber's frogged leg, the further the more the thigh is raised); the knee's fold.
+  const LEG = { flex: 128, back: 24, out: 42, outUp: 72, across: 24, turnIn: 38, turnOut: 52, turnOutUp: 74, fold: 142 };
+  // An upper arm: behind the back it goes back so far when it hangs, less raised level, less again overhead; across the
+  // chest so far; the forearm's turn about it to either side of its middle; the elbow's fold.
+  const ARM = { back: [0.8, 0.36, 0.24], across: [0.34, 0.68, 0.42], turn: 98, fold: 146 };
+
+  const q = { x: 0, y: 0, z: 0, w: 1 }; // the parent's turn, undone
+  // v (world) into the parent's frame, mirrored for the left
+  function into(o, vx, vy, vz, s) {
+    const x = -q.x, y = -q.y, z = -q.z, w = q.w;
+    const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
+    o[0] = (vx + w * tx + (y * tz - z * ty)) * s; o[1] = vy + w * ty + (z * tx - x * tz); o[2] = vz + w * tz + (x * ty - y * tx);
+  }
+  // and back out to the world, onto `at`
+  function outOf(P, at, v, l, s) {
+    const x = q.x, y = q.y, z = q.z, w = q.w, vx = v[0] * s, vy = v[1], vz = v[2];
+    const tx = 2 * (y * vz - z * vy), ty = 2 * (z * vx - x * vz), tz = 2 * (x * vy - y * vx);
+    P.set(at.x + l * (vx + w * tx + (y * tz - z * ty)), at.y + l * (vy + w * ty + (z * tx - x * tz)), at.z + l * (vz + w * tz + (x * ty - y * tx)));
+  }
+  const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (o, a, b) => { const x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0]; o[0] = x; o[1] = y; o[2] = z; return o; };
+  const t = [0, 0, 0], u = [0, 0, 0], b0 = [0, 0, 0], e = [0, 0, 0], b = [0, 0, 0];
+  const out = { off: 0, over: 0, flex: 0, side: 0, turn: 0, fold: 0 };
+
+  // the lower bone laid from the upper one's direction t, the turn (from b0 toward e) and the fold
+  function lay(turn, fold) {
+    const c = Math.cos(turn), s = Math.sin(turn), cf = Math.cos(fold), sf = Math.sin(fold);
+    for (let i = 0; i < 3; i++) u[i] = t[i] * cf + (b0[i] * c + e[i] * s) * sf;
+  }
+  // turn and fold of the lower bone u as it is
+  function read() {
+    const c = clamp(dot(t, u), -1, 1), x = dot(u, b0), y = dot(u, e);
+    out.fold = Math.acos(c); out.turn = Math.hypot(x, y) < 1e-4 ? 0 : Math.atan2(y, x);
+  }
+  // (a limb almost straight has no turn worth the name)
+  const straight = (fold) => clamp((fold - 0.05) / 0.25, 0, 1);
+
+  // The leg from hip H by knee K to ankle A, on the pelvis turned by Q (a quaternion), s: +1 right, -1 left. K and A
+  // are moved to what a leg does. Returns out: off (how far the ankle was moved, metres), over (how far past its limits
+  // it had been asked, radians), and the angles it has.
+  function legFit(H, K, A, Q, s, thigh, shin, keep) {
+    q.x = Q.x; q.y = Q.y; q.z = Q.z; q.w = Q.w;
+    into(t, K.x - H.x, K.y - H.y, K.z - H.z, s); into(u, A.x - K.x, A.y - K.y, A.z - K.z, s); norm(t); norm(u);
+    let over = 0;
+    let side = Math.asin(clamp(t[0], -1, 1)), flex = Math.atan2(-t[2], -t[1]);
+    if (flex < -Math.PI * 0.6) flex += 2 * Math.PI; // (up behind the head is a thigh raised too far, not one drawn back)
+    const cs = Math.cos(side), f1 = clamp(flex, -LEG.back * D2R, LEG.flex * D2R), up = clamp(f1 / (70 * D2R), 0, 1);
+    const s1 = clamp(side, -LEG.across * D2R, (LEG.out + (LEG.outUp - LEG.out) * up) * D2R);
+    over += Math.abs(f1 - flex) * cs + Math.abs(s1 - side);
+    const cf = Math.cos(f1), sf = Math.sin(f1), c1 = Math.cos(s1);
+    // (the lower bone goes with the upper as that is brought in)
+    const moved = f1 !== flex || s1 !== side;
+    b0[0] = 0;
+    if (moved) { const c0 = Math.cos(flex), s0 = Math.sin(flex); b0[1] = -s0; b0[2] = c0; cross(e, t, b0); read(); }
+    t[0] = Math.sin(s1); t[1] = -c1 * cf; t[2] = -c1 * sf;
+    b0[1] = -sf; b0[2] = cf; cross(e, t, b0); norm(e);
+    if (!moved) read();
+    // e points in toward the other leg for a thigh that hangs: a shin turned toward it is the hip turned out
+    const inward = e[0] < 0 ? 1 : -1, tw = out.turn * inward, k = straight(out.fold);
+    const most = (LEG.turnOut + (LEG.turnOutUp - LEG.turnOut) * Math.max(up, clamp(s1 / (50 * D2R), 0, 1))) * D2R;
+    const tw1 = clamp(tw, -LEG.turnIn * D2R, most), fo = clamp(out.fold, 0, LEG.fold * D2R);
+    over += Math.abs(tw1 - tw) * k + Math.abs(fo - out.fold);
+    out.flex = f1; out.side = s1; out.over = over;
+    if (over < 1e-4) { out.off = 0; return out; }
+    out.turn = tw1 * inward; out.fold = fo; lay(out.turn, fo);
+    if (keep) return out;
+    const ax = A.x, ay = A.y, az = A.z;
+    outOf(K, H, t, thigh, s); outOf(A, K, u, shin, s);
+    out.off = Math.hypot(A.x - ax, A.y - ay, A.z - az);
+    return out;
+  }
+
+  // The arm from shoulder S by elbow E to wrist W on the chest turned by Q, as legFit. The upper arm's middle, and the
+  // way the forearm folds from it, is an arm held a little out before the chest with the hand up and in.
+  const A0 = norm([0.42, -0.42, -0.8]), F0 = norm([-0.55, 0.62, -0.62]);
+  { const d = dot(F0, A0); for (let i = 0; i < 3; i++) F0[i] -= d * A0[i]; norm(F0); }
+  function armBack(y) { const L = ARM.back; return y < -0.55 ? L[0] : y < 0 ? L[0] + (L[1] - L[0]) * ((y + 0.55) / 0.55) : L[1] + (L[2] - L[1]) * y; }
+  function armAcross(y) { const L = ARM.across; return y < 0 ? L[1] + (L[0] - L[1]) * Math.min(1, -y) : L[1] + (L[2] - L[1]) * y; }
+  function armFrame() {
+    // F0 carried by the least turn that takes A0 to t
+    const c = dot(A0, t), k = 1 / Math.max(1 + c, 0.05);
+    cross(e, A0, t);
+    const d = dot(e, F0), x = e[1] * F0[2] - e[2] * F0[1], y = e[2] * F0[0] - e[0] * F0[2], z = e[0] * F0[1] - e[1] * F0[0];
+    b0[0] = F0[0] * c + x + e[0] * d * k; b0[1] = F0[1] * c + y + e[1] * d * k; b0[2] = F0[2] * c + z + e[2] * d * k;
+    norm(b0); cross(e, t, b0); norm(e);
+  }
+  function armFit(S, E, W, Q, s, upper, fore, keep) {
+    q.x = Q.x; q.y = Q.y; q.z = Q.z; q.w = Q.w;
+    into(t, E.x - S.x, E.y - S.y, E.z - S.z, s); into(u, W.x - E.x, W.y - E.y, W.z - E.z, s); norm(t); norm(u);
+    let over = 0;
+    armFrame(); read();
+    b[0] = t[0]; b[1] = t[1]; b[2] = t[2];
+    for (let i = 0; i < 3; i++) {
+      const zm = armBack(t[1]), xm = -armAcross(t[1]) * (t[2] > 0 ? Math.max(0.3, 1 - 2.5 * t[2]) : 1);
+      if (t[2] <= zm && t[0] >= xm) break;
+      if (t[2] > zm) t[2] = zm;
+      if (t[0] < xm) t[0] = xm;
+      norm(t);
+    }
+    const d = Math.acos(clamp(dot(t, b), -1, 1));
+    if (d > 1e-5) { over += d; armFrame(); }
+    const lim = ARM.turn * D2R, tu = clamp(out.turn, -lim, lim), fo = clamp(out.fold, 0, ARM.fold * D2R);
+    over += Math.abs(tu - out.turn) * straight(out.fold) + Math.abs(fo - out.fold);
+    out.over = over; out.off = 0;
+    if (over < 1e-4) return out;
+    out.turn = tu; out.fold = fo;
+    if (keep) return out;
+    lay(tu, fo);
+    const wx = W.x, wy = W.y, wz = W.z;
+    outOf(E, S, t, upper, s); outOf(W, E, u, fore, s);
+    out.off = Math.hypot(W.x - wx, W.y - wy, W.z - wz);
+    return out;
+  }
+  PA.Joints = { LEG, ARM, legFit, armFit };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
 
 /*GEN_END*/
 globalThis.PA.GEN = globalThis.document && document.currentScript ? document.currentScript.textContent.split('/*GEN' + '_END*/')[0] : null;
@@ -25130,7 +25283,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // the arm: the elbow, which way the forearm lies and folds, how far the elbow is swung round, and how the hand
       // sits on an edge
       this.E = new THREE.Vector3(); this.fd = new THREE.Vector3(0, 1, 0); this.cd = new THREE.Vector3(0, 0, 1); this.pole = new THREE.Vector3(0, -1, 0);
-      this.fdOK = false; this.armInit = false; this.elbowA = 0; this.a0 = 0; this.hgt = 0; this.over = 0; this.turn = 0;
+      this.fdOK = false; this.armInit = false; this.tryT = 9; this.wasArmed = false; this.missT = undefined; this.strain = 0; this.elbowA = 0; this.a0 = 0; this.hgt = 0; this.over = 0; this.turn = 0;
       this.lean = 0; this.roll = 0; this.gp = new Float32Array(POSES.relaxed); this.mt = null; this.mtOff = false; this.want = new THREE.Vector3();
     }
 
@@ -25262,6 +25415,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // an empty hand by the wall is never further out from it than CHEST short of the shoulder, nor nearer it than
   // OFF_HOLDS out from the holds' plane
   const CHEST = 0.14, OFF_HOLDS = 0.07;
+  // how long a hand strains after what is past its reach before it drops
+  const LIMP = 0.55;
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
   // how far a shoulder joint moves on the chest: up, down, forward, back, out, in
   const GIRDLE = { up: 0.105, dn: 0.03, fw: 0.09, bk: 0.04, out: 0.04, in: 0.03 };
@@ -25341,7 +25496,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // right (tx, tz) and the plane the holds stand in along the normal (null when not on a wall)
       this.view = { cam: null, eye: null, fwd: null };
       this.wallF = { nx: 0, nz: 0, tx: 0, tz: 0, plane: -1e9 }; this.face = null;
-      this._room = { v: 0, need: 0, out: 0 }; this._pk = V(); this._pv = V(); this._pq = V(); this._pc = V(); this._pd = V(); this._pm = V(); this._av = V(); this._asb = V(); this._ae = V(); this._af = V(); this._ac = V(); this._apl = V(); this._apo = V(); this._abs = [];
+      this._room = { v: 0, need: 0, out: 0 }; this._pk = V(); this._pv = V(); this._pq = V(); this._pc = V(); this._pd = V(); this._pm = V(); this._av = V(); this._asb = V(); this._ae = V(); this._af = V(); this._ac = V(); this._apl = V(); this._apo = V(); this._abs = []; this._aw = V();
       this.U = U;
       this.mats = {
         skin: skinMaterial(U, 1),
@@ -25358,7 +25513,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       for (const h of this.hands) this.root.add(h.group);
       scene.add(this.root);
       this.wall = { x: 0, y: 0, z: 0, nx: 0, nz: 1, cls: 2, two: false, roomy: false };
-      this.armO = { w: null, dt: 0, ext: 0, elbowBack: 0, body: null };
+      this.armO = { w: null, dt: 0, ext: 0, elbowBack: 0, body: null, held: false };
       this.eLast = V(); this.eD = V(); this.eV = V(); this.eA = V(); this.eInit = false;
       this.runPhase = 0; this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
       this.bf = V(); this.br = V(); this.S = [V(), V()]; this.zAxis = V(0, 0, 1);
@@ -25451,7 +25606,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const E = this._ae, f = this._af, c = this._ac, P = this._apl;
       const cost = (a) => {
         this.elbow(H, S, W, dir, a, E, f, c);
-        let k = 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
+        let k = B ? 45 * Math.pow(PA.Joints.armFit(S, E, W, B.chest0, s, UPPER, FORE, true).over, 1.5) : 0;
+        k += 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
         // (an elbow does not ride up above the shoulder, out to the side, unless the hand goes up overhead)
         k += ELBOW_UP * Math.max(0, E.y - S.y + 0.04) * (1 - smoothstep(0.25, 0.6, W.y - S.y));
         // (with the hand up, the elbow goes forward to the rock and down rather than out to the side and up, where the
@@ -25479,6 +25635,21 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       H.elbowA += (best - H.elbowA) * (H.armInit ? 1 - Math.exp(-16 * o.dt) : 1);
       H.armInit = true;
       this.elbow(H, S, W, dir, H.elbowA, E, f, c);
+      // what the shoulder and the elbow will not do is not done: an empty hand stops where they stop. (One that holds
+      // stays on its hold, the elbow where it is least against them; H.strain says how far past them that is)
+      H.strain = 0;
+      if (B) {
+        const e1 = P.copy(E), w1 = this._aw.copy(W), o1 = PA.Joints.armFit(S, e1, w1, B.chest0, s, UPPER, FORE, o.held);
+        H.strain = o1.over;
+        if (!o.held && o1.off > 1e-4) {
+          W.copy(w1); d = v.copy(W).sub(S).length(); dir.multiplyScalar(1 / Math.max(d, 1e-5));
+          H.pole.copy(e1).sub(S).addScaledVector(dir, -_a.copy(e1).sub(S).dot(dir));
+          if (H.pole.lengthSq() < 1e-8) H.pole.copy(P0); else H.pole.normalize();
+          H.pole.applyAxisAngle(dir, -H.elbowA);
+          H.a0 = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d); H.hgt = Math.sqrt(Math.max(0, UPPER * UPPER - H.a0 * H.a0));
+          this.elbow(H, S, W, dir, H.elbowA, E, f, c);
+        }
+      }
       H.over = wristClamp(H.quat, f, c, s, ext, H.turn, H.quat);
       H.turn = WA.sup;
       this.bones(H, i, S);
@@ -25548,9 +25719,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // (standing, the arm hangs close by the side, the hand by the thigh a little ahead of the hip, the elbow a
       // little bent and back; walking, it swings a little either way of that)
       // (running, the forearms come up and in, the hands loose by the lower chest, swinging a little ahead and back)
-      let F = lerp(0.045 + 0.18 * sw * walkK, 0.12 + 0.16 * sw, run);
-      let Dn = lerp(-0.583 + 0.025 * Math.abs(sw) * walkK, -0.25 + 0.07 * Math.max(0, sw), run);
-      let Lt = lerp(0.028, -0.04, run), a = lerp(0.18 + 0.42 * sw * walkK, 1.15 + 0.35 * sw, run);
+      // (running, the elbows are bent square and driven back past the ribs, one and then the other; the hand comes up
+      // before the breast, a little in, and goes back beside the hip)
+      let F = lerp(0.05 + (sw > 0 ? 0.24 : 0.17) * sw * walkK, 0.13 + 0.2 * sw, run);
+      let Dn = lerp(-0.578 + (sw > 0 ? 0.09 : 0.035) * Math.abs(sw) * walkK, -0.3 + 0.12 * sw, run);
+      let Lt = lerp(0.03 - 0.03 * Math.max(0, sw) * walkK, 0.005 - 0.075 * sw, run), a = lerp(0.2 + 0.5 * sw * walkK, 1.55 + 0.5 * sw, run);
       // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
       const up = this.slUp || 0, dn = this.slDn || 0;
       F += up * (0.06 + 0.07 * sw * walkK) + dn * 0.07; Dn += up * 0.07 + dn * 0.08; Lt += dn * 0.09; a += up * (0.35 + 0.25 * sw * walkK) + dn * 0.35;
@@ -25560,7 +25733,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       if (run > 0.01 && !crouch) {
         // a running hand is not held on edge: the palm turns down and in toward the chest, the fingers loose across it
         const ix = f.x * 0.55 - r.x * s * 0.8, iz = f.z * 0.55 - r.z * s * 0.8, il = Math.hypot(ix, iz);
-        tq.slerp(this.palmQuat(ix / il, iz / il, -0.3, -s * 0.5, _q2), run);
+        tq.slerp(this.palmQuat(ix / il, iz / il, -0.3, -s * 0.5, _q2), run * 0.3);
       }
       if (brace > 0.01) {
         // a landing brings the hands up in front, palms down, to steady it
@@ -25668,6 +25841,33 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.clearHead(B, S, s, tp);
       this.palmQuat(f.x, f.z, 1.0, -s * 0.7, tq);
       H.aim(POSES.ready, POSES.relaxed, 0.55 + 0.1 * sway);
+    }
+    // An empty hand sent for something out of its reach goes for it all the same: out along the look as far as the arm
+    // is long, the fingers spread; is held there, straining, a moment; and comes up short, and the arm drops and swings
+    // from the shoulder before it is brought back up, ready. Returns false once that is over (H.tryT: how long since it
+    // was sent, or, over LIMP, since it lost a hold it could not keep)
+    tryFor(H, B, S, s, dt, time, tp, tq) {
+      const t = (H.tryT += dt), look = this.view.fwd, f = this.bf, r = this.br;
+      if (t > LIMP + 1.15 || !B) return false;
+      if (t < LIMP) {
+        const k = smoothstep(0, 0.26, t);
+        // (toward what is looked at, but in front of the body and on its own side)
+        _f.copy(look); const d = _f.x * f.x + _f.z * f.z, l = s * (_f.x * r.x + _f.z * r.z);
+        if (d < 0.25) _f.addScaledVector(f, 0.25 - d);
+        if (l < -0.15) _f.addScaledVector(r, s * (-0.15 - l));
+        _f.normalize();
+        const shake = smoothstep(0.24, LIMP, t) * 0.012;
+        tp.copy(S).addScaledVector(_f, lerp(0.42, REACH + 0.05, k));
+        tp.x += shake * PA.noise1(time * 23); tp.y += 0.03 * k + shake * PA.noise1(time * 27 + 4); tp.z += shake * PA.noise1(time * 21 + 9);
+        const h = Math.hypot(_f.x, _f.z) || 1;
+        this.palmQuat(_f.x / h, _f.z / h, Math.atan2(_f.y, h) + 0.25, -s * 0.15, tq);
+        H.aim(POSES.reach, POSES.open, 0.4 * k);
+      } else {
+        tp.copy(S).addScaledVector(r, s * 0.05).addScaledVector(f, 0.03); tp.y -= 0.572;
+        this.hangQuat(f, r, s, 0.12, tq);
+        H.aim(POSES.loose, POSES.relaxed, 0.5);
+      }
+      return true;
     }
     // an empty hand at rest on the wall (this.face): by the rock a little below and out from its shoulder, the fingers
     // toward it, ready to go; and every few seconds down behind the hip into the chalk bag on the belt, and back
@@ -25827,8 +26027,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       for (let i = 0; i < 2; i++) {
         const H = this.hands[i], h = pl.hands[i], s = H.side;
         // shoulder in world: the body's (as it stood, if it has fallen: the whole arm is tipped over with it below)
-        const S = B ? _e.copy(B.deadK > 0 ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
-        let lip = null;
+        const S = B ? _e.copy(B.tipped ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
+        let lip = null, rolling = false;
         let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0, clear = 1, ext = WRIST.ext, held = null, come = 0;
         const tp = H.tpos, tq = H.tquat;
         const view = (x, y, z) => { // offset in the yaw frame of the camera: +x right, +y up, -z ahead
@@ -25836,6 +26036,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         };
         const baseQuat = (rollA, pitch, yawOff) => { tq.setFromEuler(_eu.set(pitch, c.yaw + yawOff, rollA, 'YXZ')); };
         if (H.lastState === 'grip' && h.state !== 'grip') H.stagger(0.014, true);
+        if (h.missT !== undefined && h.missT !== H.missT) { H.missT = h.missT; H.tryT = LIMP; } // (a hold lost that the arm could not be on)
+        if (h.state !== 'free') H.tryT = 9; else if (h.armed && !H.wasArmed) H.tryT = 0;
+        H.wasArmed = h.armed && h.state === 'free';
         // (how long it has rested counts from when it was last let go, and where it was kept in sight is forgotten)
         if (h.state !== 'free') { H.restT = 0; if (H.peek) H.peek.on = false; }
         if (!scr && H.plant) H.plant.ok = false;
@@ -25954,7 +26157,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           // across bare rock does not drop a staged hand
           const oh = pl.hands[1 - i], reading = !!h.pre;
           H.stageK = (H.stageK || 0) + ((reading ? 1 : 0) - (H.stageK || 0)) * (1 - Math.exp(-(reading ? 6 : 4) * dt));
-          if (!h.armed) {
+          if (!h.armed && H.tryT < LIMP + 1.15 && this.tryFor(H, B, S, s, dt, time, tp, tq)) { const out = H.tryT < LIMP; om = out ? 17 : 7; qRate = out ? 14 : 7; carry = out ? 1 : 0.6; elbowBack = out ? 0 : 1; }
+          else if (!h.armed) {
             this.rest(H, B, S, s, time, dt, tp, tq);
             om = 12; qRate = 10; carry = 1; elbowBack = H.chalk;
           } else {
@@ -25963,8 +26167,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             // (looking past the rock, or far off: held ready, not out where you look; the way in is nearer than the way
             // out, so it does not flick between the two at the edge)
             H.far = !(t <= 1) || Math.hypot(W.x - S.x, W.y - S.y, W.z - S.z) > (H.far ? 1.3 : 1.5);
-            if (H.far) { this.ready(H, B, S, s, tp, tq); om = 16; carry = 1; }
+            const trying = H.far && this.tryFor(H, B, S, s, dt, time, tp, tq);
+            if (trying) { om = H.tryT < LIMP ? 17 : 7; qRate = H.tryT < LIMP ? 14 : 7; carry = H.tryT < LIMP ? 1 : 0.6; elbowBack = H.tryT < LIMP ? 0 : 1; }
+            else if (H.far) { this.ready(H, B, S, s, tp, tq); om = 16; carry = 1; }
             else {
+              H.tryT = 9;
               this.offFace(S, W.x * wnx + W.z * wnz + 0.055, W);
               // the wrist a hand's length short of the spot, so the fingers come to it, patting the rock for a hold
               this.wristShort(H, S, -0.12, tp, tq);
@@ -25979,15 +26186,25 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             }
             const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.18;
             if (side < 0) { tp.x -= wtx * s * side; tp.z -= wtz * s * side; }
-            this.clearHead(B, S, s, tp);
-            if (H.far) this.inSight(H, B, S, s, tp, tq);
+            if (!trying) this.clearHead(B, S, s, tp);
+            if (H.far && !trying) this.inSight(H, B, S, s, tp, tq);
           }
         } else if (h.armed && pl.mode !== 'dead') {
           // asked to take something with nothing there: held ready
           life = 0.6;
-          this.ready(H, B, S, s, tp, tq); this.inSight(H, B, S, s, tp, tq); om = 16;
+          if (this.tryFor(H, B, S, s, dt, time, tp, tq)) { om = H.tryT < LIMP ? 17 : 7; qRate = H.tryT < LIMP ? 14 : 7; elbowBack = H.tryT < LIMP ? 0 : 1; }
+          else { this.ready(H, B, S, s, tp, tq); this.inSight(H, B, S, s, tp, tq); om = 16; }
         } else if (pl.mode === 'wallrun') {
           view(s * 0.42, -0.28, -0.3); baseQuat(-s * 0.9, 0.5, s * 0.3); H.aim(POSES.open); om = 16;
+        } else if (B && B.rollU < 1 && pl.mode === 'loco') {
+          // rolling: down to the ground before the body, then folded in over the shins, and out to the sides coming up
+          const u = B.rollU, k = B.tuck, dn = smoothstep(0.02, 0.14, u) * (1 - smoothstep(0.2, 0.36, u)), Y = B.up, cf = _d.set(0, 0, -1).applyQuaternion(B.chest0);
+          tp.copy(S).addScaledVector(cf, lerp(0.16, 0.36, k) + 0.1 * dn).addScaledVector(Y, lerp(-0.4, -0.2, k)).addScaledVector(br, s * lerp(0.08, -0.02, k)).addScaledVector(bf, 0.12 * dn);
+          this.palmQuat(bf.x, bf.z, lerp(0.5, -0.5, dn), -s * 0.6, tq);
+          // (with the shoulder, which goes down faster than a hand is eased)
+          if (H.rollS) H.pos.add(_a.copy(S).sub(H.rollS).sub(eD)); else H.rollS = V();
+          H.rollS.copy(S); rolling = true;
+          H.aim(POSES.loose, POSES.spread, dn); om = 30; pom = 30; qRate = 24; clear = 0; ext = WRIST.press;
         } else if (grounded) {
           life = 1;
           if (roll > 0) {
@@ -26030,14 +26247,26 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           life = 0.5;
           const rise = clamp(vy / 7, 0, 1), fall = smoothstep(-2, -11, vy);
           const wob = PA.noise1(time * 3.3 + s * 5) * 0.06 * fall, wob2 = PA.noise1(time * 2.7 + s * 9 + 3) * 0.07 * fall;
-          view(s * (0.14 + 0.26 * fall) + wob, -0.44 + 0.24 * fall + wob2 + 0.08 * rise * (0.4 + 0.6 * this.hop), -0.27 - 0.17 * fall);
-          const pump = smoothstep(2.8, 5.5, sp) * (1 - fall) * (pl.lead === s ? -1 : 1);
-          tp.addScaledVector(bf, 0.16 * pump); tp.y += 0.095 * pump;
-          baseQuat(-s * (0.35 - 0.15 * fall), -0.2 + 0.45 * fall, s * (0.55 - 0.2 * fall));
+          if (c.first || !B) {
+            view(s * (0.14 + 0.26 * fall) + wob, -0.44 + 0.24 * fall + wob2 + 0.08 * rise * (0.4 + 0.6 * this.hop), -0.27 - 0.17 * fall);
+            const pump = smoothstep(2.8, 5.5, sp) * (1 - fall) * (pl.lead === s ? -1 : 1);
+            tp.addScaledVector(bf, 0.16 * pump); tp.y += 0.095 * pump;
+            baseQuat(-s * (0.35 - 0.15 * fall), -0.2 + 0.45 * fall, s * (0.55 - 0.2 * fall));
+          } else {
+            // (seen from outside: from the shoulders. A jump swings the arm across from the knee that is driven up; a
+            // fall has them out to the sides, the elbows bent, treading the air to keep the body upright)
+            const run = smoothstep(2.4, 5, sp) * (1 - fall), sw = (pl.lead === s ? -1 : 1) * run, tread = Math.sin(time * 6.5 + (s > 0 ? 0 : 2.4)) * fall;
+            tp.copy(S).addScaledVector(bf, 0.12 + 0.06 * rise + 0.2 * sw + 0.08 * tread).addScaledVector(br, s * (0.09 + 0.34 * fall + 0.05 * run) + wob);
+            tp.y += lerp(-0.44 + 0.16 * rise * (0.5 + 0.5 * this.hop) + 0.12 * run + 0.08 * sw, 0.03 + 0.09 * tread, fall) + wob2;
+            this.hangQuat(bf, br, s, 0.9 + 0.5 * run + 0.4 * sw, tq);
+            if (fall > 0.01) { _f.copy(br).multiplyScalar(s * 0.8).addScaledVector(bf, 0.6).normalize(); tq.slerp(this.palmQuat(_f.x, _f.z, 0.35 + 0.3 * tread, 0, _q2), fall); }
+          }
           H.aim(POSES.relaxed, POSES.spread, smoothstep(0.3, 0.8, fall)); om = 15;
         }
+        if (!rolling) H.rollS = null;
         if (!held || held.held) H.anchor = null;
         H.lastState = h.state;
+        if (h.state !== 'grip') h.strain = 0;
 
         if (!H.init) { H.pos.copy(tp); H.quat.copy(tq); H.last.copy(tp); H.init = true; }
         if (!pinned) {
@@ -26072,7 +26301,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         }
 
         // the arm that carries it: the hand stays where a shoulder, an elbow and a wrist can have it
-        this.armO.w = pl.world; this.armO.dt = dt; this.armO.ext = ext; this.armO.elbowBack = elbowBack; this.armO.body = B && B.deadK <= 0 ? B : null;
+        this.armO.w = pl.world; this.armO.dt = dt; this.armO.ext = ext; this.armO.elbowBack = elbowBack; this.armO.body = B || null; this.armO.held = !!held || !!lip;
         this.arm(H, i, S, pinned ? tq : H.quat, this.armO);
         this.armO.elbowAt = null; this.armO.elbowK = 0;
         if (held && (H.over > 0 || held.held)) {
@@ -26087,13 +26316,14 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           H.want.copy(H.pos);
           this.bones(H, i, S);
         } else if (loose) for (let it = 0; it < 3 && this.keepOut(pl.world, H, clear) > 1e-4; it++) this.bones(H, i, S);
-        if (B) { B.grabT[i] = come; if (come > 0) B.grab[i].copy(H.want); }
+        if (held && B) h.strain = h.elbow || pl.lift > 0.25 ? 0 : H.strain; // (what the sim lets a hold go for: player.js)
+        if (B) { B.strain[i] = held ? H.strain : 0; B.grabT[i] = come; if (come > 0) B.grab[i].copy(H.want); }
       }
       if (B) {
         B.scrTw = scrTw;
         B.shoulderCaps(this.S[0], this.S[1]);
         // a body that has fallen takes its arms with it
-        if (B.deadK > 0) { this.root.quaternion.copy(B.tipQ); this.root.position.copy(B.tipP).applyQuaternion(B.tipQ).negate().add(B.tipP); this.root.position.y += B.tipY; }
+        if (B.tipped) { this.root.quaternion.copy(B.tipQ); this.root.position.copy(B.tipP).applyQuaternion(B.tipQ).negate().add(B.tipP); this.root.position.y += B.tipY; }
         else { this.root.quaternion.identity(); this.root.position.set(0, 0, 0); }
       }
     }
@@ -26134,10 +26364,48 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // ahead toward the side, radians) as far as it must to keep off the rock; the ankle bends the toes up toward the shin
   // and points them away from it only so far (sines of the angles); and the boot bears on the rock by the front of its
   // sole, `front` ahead of the ankle and `sole` below it, turned out by `turn` on the wall
-  const LEG = D.thigh + D.shin, FOLD = 0.24, KNEE = [0.8, 1.05, 1.3, 1.55, 1.8], ANKLE = { up: 0.5, dn: 0.82 };
+  const LEG = D.thigh + D.shin, FOLD = 0.24, KNEE = [0.5, 0.8, 1.05, 1.3, 1.55, 1.8], ANKLE = { up: 0.5, dn: 0.82 };
   const FOOT = { front: 0.15, sole: 0.08, turn: 0.45 };
   // where else a smear is looked for, the nearest to the best place first: [toward the body's middle (-) or out, up]
   const SMEAR = [[0, 0], [0, 0.06], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
+
+  // ---- how a person goes on two legs. A stride is two steps; for so much of it (duty) a foot is on the ground, going
+  // back under the body, and for the rest it swings through. By speed (m/s): the seconds a stride takes, and the duty.
+  // (A person walks at up to about 2 m/s, and goes over to a run with both feet off the ground between steps by 3.)
+  const STRIDE = [[0.3, 1.3, 0.66], [1.4, 1.02, 0.61], [2.1, 0.84, 0.54], [2.8, 0.74, 0.46], [4.2, 0.69, 0.36], [6.2, 0.63, 0.29]];
+  function strideAt(sp, k) {
+    const T = STRIDE;
+    if (sp <= T[0][0]) return T[0][k];
+    for (let i = 1; i < T.length; i++) if (sp <= T[i][0]) return lerp(T[i - 1][k], T[i][k], (sp - T[i - 1][0]) / (T[i][0] - T[i - 1][0]));
+    return T[T.length - 1][k];
+  }
+  // The swing of a foot, at a walk and at a run, at even times from toe-off to landing: how far along (-1 where it left
+  // the ground, 1 where it comes down), how high its ankle is over a foot flat on the ground, and how far the toe is
+  // tipped up (+) or down. The heel rises first and trails, high behind at a run; the knee brings it through; it comes
+  // down reaching, the toe a little up.
+  const SWING = {
+    walk: { o: [-1, -0.86, -0.3, 0.42, 0.93, 1], y: [0.092, 0.135, 0.11, 0.06, 0.035, 0.008], p: [-0.78, -0.85, -0.42, 0, 0.22, 0.24] },
+    run: { o: [-1, -1.04, -0.42, 0.5, 1.06, 1], y: [0.11, 0.33, 0.42, 0.27, 0.1, 0.004], p: [-0.95, -1.35, -1.05, -0.35, 0.08, 0.06] },
+  };
+  function along(a, t) {
+    const n = a.length - 1, x = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, p1 = a[i], p2 = a[i + 1], p0 = i ? a[i - 1] : 2 * p1 - p2, p3 = i + 2 <= n ? a[i + 2] : 2 * p2 - p1;
+    return p1 + 0.5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
+  }
+  // where a foot is at u of its stride: o along, y the ankle's rise, p the toe's tip; k: 0 a walk, 1 a run
+  const GAIT = { o: 0, y: 0, p: 0 };
+  function gait(u, duty, k) {
+    if (u < duty) {
+      // heel down, foot flat, and the heel up off the ball of the foot as the body goes on over it
+      const t = u / duty, off = smoothstep(lerp(0.56, 0.42, k), 1, t), p = lerp(0.24, 0.06, k) * (1 - smoothstep(0, 0.16, t)) - lerp(0.78, 0.95, k) * off;
+      GAIT.o = 1 - 2 * t; GAIT.p = p; GAIT.y = p < 0 ? 0.131 * Math.sin(-p) : 0.035 * p;
+    } else {
+      const t = (u - duty) / (1 - duty);
+      GAIT.o = lerp(along(SWING.walk.o, t), along(SWING.run.o, t), k); GAIT.y = lerp(along(SWING.walk.y, t), along(SWING.run.y, t), k); GAIT.p = lerp(along(SWING.walk.p, t), along(SWING.run.p, t), k);
+    }
+    return GAIT;
+  }
+  // a roll over the shoulder: how long it takes to come up out of, and how the tuck, and the turn over, go through it
+  const ROLL = { time: 0.82, tuck: (u) => smoothstep(0, 0.17, u) * (1 - smoothstep(0.7, 0.98, u)), turn: (u) => 2 * Math.PI * smoothstep(0.05, 0.84, u) };
 
   // how far above its place a foot's ankle is: on a smear the heel is low, and the ankle about level with the toes
   const ankleUp = (a) => (a.kind === 'smear' ? 0 : D.ankle);
@@ -26179,6 +26447,27 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     const k = Math.sqrt(1 - cc * cc) / pl;
     T.set(px * k + cc * ux, py * k + cc * uy, pz * k + cc * uz);
     return true;
+  }
+
+  // and no further round than the ankle and the shin together turn it from the way the knee points (F: that way, used
+  // where the leg is too straight to say)
+  const FOOT_TURN = 0.62;
+  function footTurn(T, H, K, A, F) {
+    const sx = A.x - K.x, sy = A.y - K.y, sz = A.z - K.z, sl = Math.hypot(sx, sy, sz) || 1, ux = sx / sl, uy = sy / sl, uz = sz / sl;
+    let kx = K.x - (H.x + A.x) / 2, ky = K.y - (H.y + A.y) / 2, kz = K.z - (H.z + A.z) / 2;
+    const w = smoothstep(0.03, 0.12, Math.hypot(kx, ky, kz)), kl = Math.hypot(kx, ky, kz) || 1;
+    kx = (kx / kl) * w + F.x * (1 - w); ky = (ky / kl) * w + F.y * (1 - w); kz = (kz / kl) * w + F.z * (1 - w);
+    let d = kx * ux + ky * uy + kz * uz; kx -= d * ux; ky -= d * uy; kz -= d * uz;
+    const k2 = Math.hypot(kx, ky, kz);
+    d = T.x * ux + T.y * uy + T.z * uz;
+    const px = T.x - d * ux, py = T.y - d * uy, pz = T.z - d * uz, pl = Math.hypot(px, py, pz);
+    if (k2 < 1e-4 || pl < 1e-4) return 0;
+    kx /= k2; ky /= k2; kz /= k2;
+    // (n: the shin's side, so that the turn has a sign)
+    const nx = uy * kz - uz * ky, ny = uz * kx - ux * kz, nz = ux * ky - uy * kx;
+    const a = Math.atan2(px * nx + py * ny + pz * nz, px * kx + py * ky + pz * kz), b = clamp(a, -FOOT_TURN, FOOT_TURN);
+    if (a !== b) { const c = Math.cos(b) * pl, q = Math.sin(b) * pl; T.set(kx * c + nx * q + d * ux, ky * c + ny * q + d * uy, kz * c + nz * q + d * uz); }
+    return Math.abs(a - b);
   }
 
   function plain(U, color, o) {
@@ -26345,7 +26634,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
         add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
         add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
-        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, flag: 0, flagT: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
+        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, flag: 0, flagT: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, want_: V(), deep: 0, about: V(), was: V(), carry: V(), carryT: 0, kdir: V(), mark: null, slack: 0, off: 0, offT: 0, strain: 0, wait: 0, kphi: KNEE[1] });
       }
 
       // ---- scarf tails, streaming behind
@@ -26370,9 +26659,13 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.nextS = 1; this.held = [false, false]; this.shiftS = 0; this.shiftT = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      // the pelvis and the chest as they are held, before a fall or a roll turns the whole body over (tipped)
+      this._lq = new THREE.Quaternion(); this._la = V(); this._lp = V(); this._ch = V(); this._ca = V(); this._ck = V();
+      this.pelvis0 = new THREE.Quaternion(); this.chest0 = new THREE.Quaternion(); this.tipped = false;
+      this.rollU = 1; this.rollWas = 0; this.rollS = 1; this.tuck = 0; this.wS = 0; this.turnLean = { x: 0, v: 0 }; this.hipLead = { x: 0, v: 0 }; this.sq = { x: 0, v: 0 }; this.lastV = V(); this.rel = [V(), V()];
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
-      this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
+      this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.strain = [0, 0]; this.cross = 0; this.room = 0; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
     }
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
@@ -26447,7 +26740,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
       if (hang) {
         // (standing on the feet the hips are in against the rock, the weight over the toes)
-        lean = -0.3 * smoothstep(0, 1, this.feetOn) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
+        lean = -0.3 * smoothstep(0, 1, this.feetOn) + 0.3 * (this.elbK || 0) + this.room; roll = -0.07 * this.stepSide;
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
         // a pull up: the hips sink back out from the wall as the body gathers, then drive in to it on the heave
@@ -26463,17 +26756,36 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
-        if (pl.sliding) lean = -0.5;
-        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.75 * this.scramble + (pl.rollT > 0 ? 0.9 : 0)
+        if (pl.sliding) lean = -0.62;
+        else lean = 0.015 + 0.07 * smoothstep(0.3, 2.8, sp) + 0.17 * this.runK + (pl.crouched ? 1.12 : 0) + 0.75 * this.scramble + (pl.rollT > 0 && c.first ? 0.9 : 0)
           // (into a hill, the chest out over it; down one, sat back on the heels)
           + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
-      } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
+      } else if (!dead) lean = 0.08 + 0.1 * this.runK - 0.1 * rise + 0.14 * fall;
+      // on the ground: the body leans into a turn; goes with its hips toward where it is going, when that is not where
+      // it looks; and standing, rests on one leg and then on the other
+      {
+        const cc = Math.exp(-6 * dt), ax = (v.x - this.lastV.x) / Math.max(dt, 1e-3), az = (v.z - this.lastV.z) / Math.max(dt, 1e-3);
+        this.lastV.copy(v);
+        const lat = grounded && sp > 1 ? clamp((ax * r.x + az * r.z) * 0.022, -0.2, 0.2) * smoothstep(1, 4, sp) : 0;
+        PA.spring(this.turnLean, lat, 6, 1, dt);
+        roll -= this.turnLean.x;
+        let ang = 0;
+        if (grounded && sp > 0.5 && !pl.sliding) { ang = Math.atan2(-(v.x * r.x + v.z * r.z), v.x * f.x + v.z * f.z); if (Math.abs(ang) > 1.75) ang -= Math.sign(ang) * Math.PI; }
+        PA.spring(this.hipLead, clamp(ang * 0.62, -0.75, 0.75), 9, 1, dt);
+        const st = grounded && sp < 0.15 && !pl.crouched && !pl.sliding ? 1 : 0;
+        const w0 = Math.sin(time * 0.55) + 0.35 * Math.sin(time * 0.23 + 1);
+        this.wS = this.wS * cc + (st * clamp(1.6 * w0, -1, 1)) * (1 - cc);
+        roll += 0.06 * this.wS;
+      }
       // On the wall the body turns to what the hands do. A hand reaching out to its own side, or up, brings that hip
       // and that shoulder in to the rock, side-on, which is what lets an arm reach further; and the hips swing out the
       // other way to balance. Hanging off one hand, the body turns open from it: the free side swings out from the
       // rock and the hips come under the hand. The chest goes first and the hips after it, each a little past where
       // it is going and back (this.turnC, this.turnH)
       let turnT = 0;
+      // (where the knees have no room before the rock the hips come back out from it, and go in again when they have)
+      { let tight = 0; if (hang) for (const g of this.legs) if (g.at) tight = Math.max(tight, g.deep); this.room = hang ? clamp(this.room + (tight > 0.012 ? Math.min(2.6, 60 * tight) : -0.12) * dt, 0, 0.42) : 0; }
+      if (!hang) this.cross = 0;
       if (hang) {
         const tx = pl.hn.z, tz = -pl.hn.x;
         let ng = 0, gs = 0, busy = false;
@@ -26485,6 +26797,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           const k = Math.max(lat, 0.55 * hi);
           turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
         }
+        // (a hand on a hold across the body, or further round than its shoulder goes: the chest turns after it)
+        const cr = clamp(this.strain[1] * 2.6, 0, 0.6) - clamp(this.strain[0] * 2.6, 0, 0.6);
+        this.cross += (cr + 0.94 * this.cross - this.cross) * (1 - Math.exp(-9 * dt)); this.cross = clamp(this.cross, -0.7, 0.7);
+        turnT += this.cross;
         // (a hand let go, the weight goes at once to the one that stays: the hips swing over toward it, and ease back
         // over half a second; the sim gives nothing before the hand goes, so this is the move's first beat. Seen from
         // outside: through the eye it would move the arms the view shows)
@@ -26508,12 +26824,21 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const bank = mt && mt.bank ? mt.bank * smoothstep(0, 0.18, mt.t / mt.dur) * (1 - smoothstep(0.3, 0.66, over)) : 0;
       // Keep both shoulders square to a split lip until the low hand lets go.
       const turn = mt && mt.bank ? open * smoothstep(0.31, 0.56, over) : open;
-      const L = this.lean.x + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x + (fast ? 0.39 : 0.19) * turn + bank;
-      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x;
+      // a roll over the shoulder, from the moment of landing: the body folds up small, and all of it is turned over
+      // together at the end (tumble). (Through the eye it is a deep stoop, as it was: the view does not go head over heels)
+      if (pl.rollT > this.rollWas + 0.1 && !c.first) { this.rollU = 0; this.rollS = pl.lead > 0 ? 1 : -1; }
+      this.rollWas = Math.max(0, pl.rollT);
+      if (this.rollU < 1) this.rollU = mode !== 'loco' || c.first || (!grounded && v.y < -4) ? 1 : Math.min(1, this.rollU + dt / ROLL.time);
+      const tk = (this.tuck = this.rollU < 1 ? ROLL.tuck(this.rollU) : 0);
+      const L = lerp(this.lean.x, 1.05, tk) + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x * (1 - tk) + (fast ? 0.39 : 0.19) * turn + bank;
+      // the hips turn with the leg that goes forward and the shoulders against them; the hip of the swinging leg drops
+      const wk = grounded && !pl.sliding ? smoothstep(0.3, 2, sp) * (1 - tk) : 0, gc = Math.cos(this.phase * Math.PI * 2) * wk;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x + this.hipLead.x * (1 - tk) - lerp(0.1, 0.17, this.runK) * gc;
+      this.list = 0.055 * Math.sin(this.phase * Math.PI * 2 - 0.5) * wk - 0.055 * this.wS;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
       this.lookTw += (tw - this.lookTw) * (1 - Math.exp(-8 * dt));
-      this.twist = clamp(this.lookTw + this.turnC.x, -0.95, 0.95);
+      this.twist = clamp(this.lookTw + this.turnC.x + 0.4 * this.hipLead.x * (1 - tk) + lerp(0.07, 0.2, this.runK) * gc, -0.95, 0.95);
 
       // looking down from inside the head, the body leans back out from under the eye, as you would to see your own
       // feet: the chest, belt and legs come into view below rather than the collar filling it
@@ -26530,6 +26855,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.elbK = (this.elbK || 0) + (nEl / 2 - (this.elbK || 0)) * (1 - Math.exp(-6 * dt));
       if (this.elbK > 1e-3) { const k = smoothstep(0, 1, this.elbK); pull.addScaledVector(f, 0.21 * k); pull.y += 0.09 * k; }
       N.add(pull);
+      if (tk) N.y -= 0.62 * tk;
       { const ax = sdx * D.spine - pull.x * HIP_STAY, ay = sdy * D.spine, az = sdz * D.spine - pull.z * HIP_STAY, l = 1 / Math.hypot(ax, ay, az); sdx = ax * l; sdy = ay * l; sdz = az * l; }
       // Flex into the lead foot as it takes weight, then straighten
       // gradually on the way back to a full stride.
@@ -26538,14 +26864,16 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         N.y -= Math.max(0, N.y + sdy * D.spine - (mt.ey - PA.TUNE.eyeStand + 0.79)) * plant;
       }
       const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);
+      // the pelvis leans less than the chest
+      this.pelvis0.setFromEuler(_eu.set(-L * 0.55 + (mt ? 0.6 * tuck : 0), by + this.hipTurn, R * 0.5 + this.list, 'YXZ'));
 
       // ---- feet: where each one is wanted (ankle position) and which way its toe points
       this.footTargets(dt, c, pl, P0, f, r, grounded, hang, rise, fall);
 
       // the pelvis drops when a foot cannot otherwise reach its ground
       let need = 0;
-      for (const g of this.legs) { this.hipAt(g, P0, f, r, L, R); const d = g.hip.distanceTo(g.tgt) - (D.thigh + D.shin) * 0.985; if (d > need) need = d; }
-      const dropT = grounded || hang ? clamp(need, 0, grounded ? 0.05 : 0.08) : 0;
+      for (const g of this.legs) { this.hipAt(g, P0); const d = g.hip.distanceTo(g.tgt) - (D.thigh + D.shin) * (hang ? 0.985 : 0.994); if (d > need) need = d; }
+      const dropT = grounded || hang ? clamp(need, 0, 0.08) : 0;
       const sinkT = grounded && !pl.sliding ? clamp(this.sink + need - 0.04, 0, 0.1) : 0;
       this.sink += (sinkT - this.sink) * (1 - Math.exp(-(sinkT > this.sink ? 22 : 10) * dt));
       this.drop += (dropT - this.drop) * (1 - Math.exp(-(dropT > this.drop ? 30 : 8) * dt));
@@ -26565,11 +26893,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const br = c.feel && !dead ? c.feel.breath : 0;
       if (br) this.chest.quaternion.premultiply(_q.setFromAxisAngle(X, -0.05 * br));
       this.chest.position.copy(N);
-      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
-      // the pelvis leans less than the chest, and swings a little with the stride
-      const pl_ = L * 0.55, gaitTw = grounded && !pl.sliding ? Math.sin(this.phase * Math.PI * 2) * 0.12 * smoothstep(0.3, 2.5, sp) : 0;
-      _eu.set(-pl_, by + gaitTw + this.hipTurn, R * 0.5, 'YXZ');
-      this.pelvis.quaternion.setFromEuler(_eu);
+      // (with nothing to pull on, the shoulders sit down and back)
+      const ease = (this.easeK = (this.easeK || 0) + ((hang || mode === 'mantle' ? 0 : 1) - (this.easeK || 0)) * (1 - Math.exp(-9 * dt)));
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * (D.shW - 0.012 * ease), -D.shDrop - 0.026 * ease, 0.006 * ease).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
+      this.pelvis.quaternion.copy(this.pelvis0);
       this.pelvis.position.copy(P);
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
 
@@ -26590,33 +26917,49 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // about the base of the skull, as a head does, not about its own eye)
       _eu.set(hp0, hy0, 0, 'YXZ'); _q.setFromEuler(_eu);
       _b.copy(e).add(_a.set(0, -0.05, 0.08).applyQuaternion(_q));
-      _eu.set(this.headP.x, by + this.headY.x, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      _eu.set(this.headP.x - 1.15 * tk, by + this.headY.x * (1 - tk), 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
       _a.set(0, 0.062, -0.002).applyQuaternion(this.head.quaternion);
       this.head.position.copy(_b).add(_a).add(pull);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
-      if (mt) this.head.position.y = N.y + D.neck + _a.y;
+      if (!c.first) {
+        // Seen from outside the head sits on the neck, not on the eye: it nods and turns about the base of the skull,
+        // which goes some of the way with the chest
+        _q2.setFromEuler(_eu.set(0, by, 0)).slerp(this.chest.quaternion, 0.5);
+        _b.set(0, 0.112, 0.02).applyQuaternion(_q2).add(N);
+        this.head.position.set(0, 0.09, -0.025).applyQuaternion(this.head.quaternion).add(_b);
+      } else if (mt) this.head.position.y = N.y + D.neck + _a.y;
+      // (folded for a roll the head goes with the chest, the chin on it)
+      if (tk) this.head.position.lerp(_a.set(0, 0.2, -0.075).applyQuaternion(this.chest.quaternion).add(N), tk);
 
       // ---- legs
       for (const g of this.legs) {
-        this.hipAt(g, P, f, r, L, R);
+        this.hipAt(g, P);
         const H = g.hip, A = g.pos;
         // knees go forward and a little out; on the wall, out like a frog's, as far as clears the rock
         let K;
         if (hang) K = this.kneeOut(dt, g, H, A, f, r);
         else {
-          _b.copy(f).addScaledVector(r, g.s * 0.18);
+          // (with the hips, where they lead off to one side, and out a little)
+          _b.set(0, 0, -1).applyQuaternion(this.pelvis0); _b.y = 0; _b.normalize().addScaledVector(r, g.s * 0.12);
           if (mt) {
             const kick = g.s === mt.lead ? tuck : smoothstep(0.4, 0.7, over) * (1 - smoothstep(0.7, 1, over));
-            _b.addScaledVector(r, g.s * kick * (fast ? 1.15 : 0.62)).addScaledVector(up, kick * 0.72);
+            _b.addScaledVector(r, g.s * kick * (fast ? 0.5 : 0.5)).addScaledVector(up, kick * 1.2);
             // Against the face the knee must open out before it can come forward.
             const out = (H.x - mt.px) * mt.nx + (H.z - mt.pz) * mt.nz;
             const wall = (1 - smoothstep(0.2, 0.53, out)) * (1 - smoothstep(mt.py - 0.1, mt.py + 0.36, H.y));
             _b.addScaledVector(f, -1.12 * wall).addScaledVector(r, g.s * wall);
           }
-          K = this.ik(H, A, _b, g.knee);
+          // (tucked for a roll, the knees come up to the chest)
+          if (tk) _b.addScaledVector(up, 1.6 * tk);
+          g.want_.copy(A); this.leg(g, _b, g.knee); K = g.knee;
         }
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
-        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
+        const turned = footTurn(g.toe, H, K, A, _a.set(0, 0, -1).applyQuaternion(this.pelvis0)) > 0.02;
+        // (a foot the leg cannot keep on its place, for a hip or a knee that does not go that way, comes off it and hangs)
+        g.offT = hang && g.at && g.step <= 0 && (Math.max(g.off, g.slack) > 0.026 || g.deep > 0.045) ? g.offT + dt * (1 + 60 * Math.max(0, g.deep - 0.045)) : 0;
+        if (g.offT > 0.1) { g.at = null; g.best = null; g.offT = 0; g.drop = true; }
+        if (this.init && (ankleLimit(g.toe, K, A) || turned) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
+        if (hang && g.at && g.step <= 0) g.slack = this.footOn(g.at, g.toe, _c).distanceTo(A); else g.slack = 0;
         aim(g.thigh, H, K); aim(g.shin, K, A);
         g.foot.position.copy(A);
         // the foot: toe where it points (its -z), sole as level as that allows
@@ -26626,9 +26969,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         frame(g.foot, _a.crossVectors(ty2, tz), ty2, tz);
       }
 
+      this.chest0.copy(this.chest.quaternion);
       if (this.classic !== false) this.drape();
 
-      if (this.deadK > 0) this.fallOver(pl, f, r);
+      this.tipped = this.deadK > 0 || this.rollU < 1;
+      if (this.deadK > 0) this.fallOver(pl, f, r); else if (this.rollU < 1) this.tumble(pl, f, r);
       if (this.classic !== false) this.scarf(dt, c, pl, f, r, time);
       this.init = true;
     }
@@ -26710,7 +27055,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     // after hands.js has shrugged the shoulders: put the sleeve caps on them
     shoulderCaps(S0, S1) {
       this.caps[0].position.copy(S0); this.caps[1].position.copy(S1); this.caps[0].scale.x = -1;
-      for (const o of this.caps) { o.quaternion.copy(this.chest.quaternion); if (this.deadK > 0) this.tip(o, false); }
+      for (const o of this.caps) { o.quaternion.copy(this.chest.quaternion); if (this.tipped) this.tip(o, false); }
     }
     // turn an object over with the fallen body (its quaternion too, unless it already was)
     tip(o, turned) {
@@ -26718,12 +27063,28 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       if (turned !== true) o.quaternion.premultiply(this.tipQ);
     }
 
-    hipAt(g, P, f, r, L, R) {
-      // pelvis frame from lean and roll (the same numbers as the pelvis group, worked out without a matrix)
-      const pl = L * 0.55;
-      const yx = f.x * Math.sin(pl) - r.x * Math.sin(R * 0.5), yy = Math.cos(pl) * Math.cos(R * 0.5), yz = f.z * Math.sin(pl) - r.z * Math.sin(R * 0.5);
-      const side = Math.cos(this.hipTurn) * g.s * D.hipW, front = Math.sin(this.hipTurn) * g.s * D.hipW;
-      g.hip.set(P.x + r.x * side + f.x * front - yx * D.hipDrop, P.y - yy * D.hipDrop, P.z + r.z * side + f.z * front - yz * D.hipDrop);
+    hipAt(g, P) { g.hip.set(g.s * D.hipW, -D.hipDrop, 0).applyQuaternion(this.pelvis0).add(P); }
+
+    // the leg laid from its hip to its ankle, the knee toward pole, and brought to what a leg does (joints.js): where
+    // that is not where the ankle was asked to be, the ankle goes with it. Returns how far that was
+    leg(g, pole, K) {
+      const H = g.hip, A = g.pos, Q = this.pelvis0, tight = smoothstep(0.52, 0.3, H.distanceTo(A));
+      // (folded tight, a knee stays on the side it is on: it does not flick over as the foot goes by the hip)
+      if (this.init && tight > 0 && g.kdir.lengthSq() > 0.5) pole.normalize().lerp(this._lp.copy(g.kdir).applyQuaternion(Q), 0.8 * tight);
+      this.ik(H, A, pole, K);
+      let o = PA.Joints.legFit(H, K, A, Q, g.s, D.thigh, D.shin), off = 0;
+      // (moved off its place, it is laid toward it again from the knee it can have, which mostly finds a way)
+      for (let it = 0; it < 3 && o.off > 0.004; it++) {
+        const w = this._lw || (this._lw = new THREE.Vector3());
+        if (it === 0) w.copy(this._la.copy(g.want_)); else w.copy(this._la);
+        A.copy(w);
+        const pk = this._lp.copy(K).sub(H).addScaledVector(_a.copy(A).sub(H), -0.5);
+        this.ik(H, A, pk, K);
+        o = PA.Joints.legFit(H, K, A, Q, g.s, D.thigh, D.shin);
+        off = A.distanceTo(w);
+      }
+      g.kdir.copy(K).sub(H).addScaledVector(_a.copy(A).sub(H), -0.5).applyQuaternion(this._lq.copy(Q).invert()).normalize();
+      return off;
     }
 
     // two-bone leg: knee from hip and ankle, bending toward pole; the ankle is pulled in if out of reach
@@ -26746,6 +27107,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const w = pl.world, v = pl.vel, sp = Math.hypot(v.x, v.z), mode = pl.mode, time = c.time;
       const up = _d.set(0, 1, 0);
       let om = 30, onWall = 0;
+      const wasAir = this.airT > 0;
       if (!grounded && mode !== 'wallrun') this.groundT = 0;
       if (this.mtFrom && mode !== 'mantle') {
         // Resume mid-stance on the foot we just planted. No phantom heel
@@ -26755,30 +27117,42 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         for (const g of this.legs) { g.u0 = undefined; g.gy = pl.pos.y; g.step = 0; g.vel.set(0, 0, 0); }
       }
       if (grounded || mode === 'wallrun') {
-        // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
         const wr = mode === 'wallrun' && pl.wr;
-        // (shorter steps up a hill or down one)
-        const A = sp > 0.15 ? clamp(0.14 + 0.1 * sp, 0.14, 0.6) * (pl.crouched ? 0.7 : 1) * (1 - 0.15 * this.up_ - 0.12 * this.dn_) : 0;
-        const duty = lerp(0.62, 0.36, smoothstep(3.2, 5.6, sp));
-        if (A > 0 && !pl.sliding) this.phase = (this.phase + (sp * dt) / ((2 * A) / duty)) % 1;
+        // (across or backward the steps are shorter and quicker, and so up a hill or down one, and crouched)
+        const fwdK = sp > 0.1 ? (v.x * f.x + v.z * f.z) / sp : 1, tk = this.tuck;
+        const T = strideAt(sp, 1) * (1 - 0.2 * (1 - Math.max(0, fwdK))) * (pl.crouched ? 0.72 : 1) * (1 - 0.13 * this.up_ - 0.1 * this.dn_), duty = strideAt(sp, 2);
+        const A = sp > 0.15 ? (sp * T * duty) / 2 : 0, gk = smoothstep(2.2, 5.4, sp) * (pl.crouched ? 0 : 1);
+        if (A > 0 && !pl.sliding) this.phase = (this.phase + dt / T) % 1;
         const mx = sp > 0.05 ? v.x / sp : f.x, mz = sp > 0.05 ? v.z / sp : f.z, walking = smoothstep(0.15, 0.8, sp);
         for (const g of this.legs) {
-          const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1;
-          let o, lift = 0, pitch = 0;
-          // (the back foot rolls up onto its toes before it leaves the ground)
-          if (u < duty) { o = A - 2 * A * (u / duty); const tl = smoothstep(0.62, 1, u / duty) * walking; lift = 0.07 * tl; pitch = -0.6 * tl; }
-          else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp + 0.07 * this.up_) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * (0.35 + 0.25 * this.up_) * walking; }
+          const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1, G = gait(u, duty, gk), low = pl.crouched ? 0.55 : 1;
+          let o = A * G.o, lift = (G.y * low + (u >= duty ? 0.06 * this.up_ * Math.sin((Math.PI * (u - duty)) / (1 - duty)) : 0)) * walking, pitch = G.p * walking * low;
           // a heel coming down: what the ear hears and the eye feels (game.js)
-          if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
+          if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.rollU >= 1 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
           g.u0 = u;
-          // under the hip (ahead of it when crouched or sliding), a little wider when standing still
-          const wide = (0.115 + 0.045 * (1 - smoothstep(0, 1, sp))) * g.s, ahead = pl.sliding ? 0.55 : pl.crouched ? 0.16 : 0.02 + (A === 0 && g.s > 0 ? 0.06 : 0);
-          let x = P0.x + r.x * wide + f.x * ahead + mx * o, z = P0.z + r.z * wide + f.z * ahead + mz * o, y;
+          // under the hip, or nearly on one line at a run; a foot comes down a little ahead of the body and leaves the
+          // ground well behind it, the more so the faster it goes
+          let wide = lerp(0.1, 0.045, gk) * g.s, ahead = 0.045 - A * lerp(0.1, 0.3, gk), x, z, y;
+          if (pl.crouched) { wide = 0.13 * g.s; ahead = 0.1; }
+          if (pl.sliding) { const ld = g.s === pl.lead; wide = (ld ? 0.07 : 0.13) * g.s; ahead = ld ? 0.7 : 0.36; pitch = ld ? 0.6 : -0.1; lift = ld ? 0.04 : 0; o = 0; }
+          x = P0.x + r.x * wide + f.x * ahead + mx * o; z = P0.z + r.z * wide + f.z * ahead + mz * o;
+          let tx = f.x, tz = f.z;
+          if (sp >= 0.15 || pl.crouched || pl.sliding || wr || tk) { g.mark = null; if (!wr) { const h = this.hipLead.x, ch = Math.cos(h), sh = Math.sin(h); tx = f.x * ch - r.x * sh; tz = f.z * ch - r.z * sh; } }
+          else {
+            // Standing, a foot stays where it is put, turned a little out, one a little ahead of the other; it is moved, by
+            // a step, only when the body has turned or gone too far from over it, and one foot at a time.
+            const e = pl.eye, ix = e.x + r.x * g.s * 0.105 + f.x * (g.s > 0 ? 0 : -0.085), iz = e.z + r.z * g.s * 0.105 + f.z * (g.s > 0 ? 0 : -0.085), ax = f.x * 0.97 + r.x * g.s * 0.24, az = f.z * 0.97 + r.z * g.s * 0.24, M = g.mark, other = this.legs[g.s < 0 ? 1 : 0];
+            if (!M || (other.step <= 0 && g.step <= 0 && (Math.hypot(M.x - ix, M.z - iz) > 0.13 || M.tx * ax + M.tz * az < 0.8))) {
+              if (M) { g.step = 1; g.stepFrom.copy(g.pos); }
+              g.mark = { x: ix, z: iz, tx: ax, tz: az };
+            }
+            x = g.mark.x; z = g.mark.z; tx = g.mark.tx; tz = g.mark.tz;
+          }
           if (wr) {
             // running on the wall: the planted foot is on its face, at the height the body passes
             const gap = pl.wr.nx !== 0 ? (x - pl.wr.plane) * pl.wr.nx : (z - pl.wr.plane) * pl.wr.nz;
             x -= pl.wr.nx * (gap - 0.1); z -= pl.wr.nz * (gap - 0.1);
-            y = P0.y - 0.72 + lift;
+            y = Math.max(pl.pos.y, P0.y - 0.78) + 0.05 + lift;
           } else {
             let gy = this.ground(w, x, pl.pos.y, z, 0.55, 0.9);
             // a foot over a drop comes back onto what the body stands on (a step up ahead it takes as it comes)
@@ -26792,7 +27166,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             if (g.gy === null || g.gy === undefined || !this.init) g.gy = gy === null ? pl.pos.y : gy;
             else g.gy += ((gy === null ? pl.pos.y : gy) - g.gy) * (1 - Math.exp(-28 * dt));
             y = g.gy + D.ankle + lift;
-            if (u >= duty && walking > 0.01) {
+            if (u >= duty && walking > 0.01 && !tk) {
               // a foot going up onto a rock rises to it before it goes over the edge, the knee high
               const t = (u - duty) / (1 - duty), gL = this.ground(w, P0.x + r.x * wide + f.x * ahead + mx * A, pl.pos.y, P0.z + r.z * wide + f.z * ahead + mz * A, 0.55, 0.9);
               if (gL !== null && gL > g.gy + 0.05) y = Math.max(y, lerp(g.gy, gL, smoothstep(0, 0.45, t)) + D.ankle + (0.04 + 0.05 * Math.min(1, (gL - g.gy) * 3)) * Math.sin(Math.PI * t));
@@ -26808,35 +27182,61 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             const k = 1 - g.step, kh = k * k * (3 - 2 * k), kv = 1 - (1 - k) * (1 - k), arc = Math.sin(Math.PI * k) * (0.05 + 0.4 * Math.max(0, y - g.stepFrom.y));
             g.tgt.set(lerp(g.stepFrom.x, x, kh), lerp(g.stepFrom.y, y, kv) + arc, lerp(g.stepFrom.z, z, kh));
           } else g.tgt.set(x, y, z);
-          g.toeT.set(f.x, pitch, f.z);
+          { const cp = Math.cos(pitch); g.toeT.set(tx * cp, Math.sin(pitch), tz * cp); }
+          if (tk) {
+            // folded up for a roll: the feet drawn in under the body, one before the other
+            const b = g.s === this.rollS ? 0.2 : 0.09;
+            g.tgt.lerp(_a.copy(P0).addScaledVector(r, g.s * 0.09).addScaledVector(f, b).setY(P0.y - 0.4), tk);
+          }
         }
         // a planted foot stays where it was put: on steady ground the feet go straight to their marks
         this.groundT = grounded || mode === 'wallrun' ? (this.groundT || 0) + dt : 0;
-        om = this.groundT > 0.18 ? 0 : 22;
+        om = 0;
       } else if (hang) {
         onWall = this.wallFeet(dt, pl, P0, f, r);
       } else if (mode === 'mantle' && pl.mt) {
         this.overFeet(pl, P0);
         om = 0; // the trajectory already starts at the previous pose
       } else {
-        // in the air: drawn up on a jump, hanging and paddling in a fall; dead, splayed
-        for (const g of this.legs) {
-          const hx = P0.x + r.x * g.s * (0.1 + 0.08 * fall), hz = P0.z + r.z * g.s * (0.1 + 0.08 * fall);
-          const pad = fall * 0.1 * Math.sin(time * 9 + g.s * 1.7);
-          const run = smoothstep(2.8, 5, sp) * (1 - fall), front = g.s === pl.lead;
-          const fwdK = (front ? 0.22 : -0.04) * rise + 0.08 + pad + (front ? 0.23 : -0.24) * run;
-          g.tgt.set(hx + f.x * fwdK, P0.y - 0.74 + 0.22 * rise - 0.04 * fall + (front ? 0.14 : 0.07) * run, hz + f.z * fwdK);
-          g.toeT.set(f.x, -0.5 - 0.4 * fall, f.z);
-        }
-        om = 14 + 16 * smoothstep(2.8, 5, sp);
+        // In the air the legs go with the body, and are eased about it. A running jump goes out as a stride: one knee
+        // driven up before, the other leg trailing. Falling, they hang a little bent and apart, treading for balance,
+        // and are held out ready under the body for the ground.
+        const run = smoothstep(2.4, 5, sp) * (1 - 0.75 * fall), oo = 13;
+        this.legs.forEach((g, i) => {
+          const front = g.s === pl.lead, R = this.rel[i], T = _a, pad = 0.13 * fall * Math.sin(time * 6.5 + (front ? 0 : Math.PI));
+          T.set(g.s * (0.1 + 0.07 * fall), -0.72 + 0.13 * rise + 0.07 * fall, (front ? 0.07 : -0.05) + 0.06 * fall + pad);
+          if (front) { T.y += 0.17 * run; T.z += 0.3 * run; } else { T.y += 0.16 * run; T.z -= 0.36 * run; }
+          if (!this.airT) { R.copy(g.pos).sub(P0); const d = g.vel; d.set(0, 0, 0); const x = R.x * r.x + R.z * r.z, z = R.x * f.x + R.z * f.z; R.set(x, R.y, z); }
+          if (this.init) { const k = 1 / (1 + 2 * dt * oo + dt * dt * oo * oo); T.sub(R).multiplyScalar(dt * oo * oo); g.vel.addScaledVector(T, 1).multiplyScalar(k); R.addScaledVector(g.vel, dt); } else R.copy(T);
+          g.tgt.set(P0.x + r.x * R.x + f.x * R.z, P0.y + R.y, P0.z + r.z * R.x + f.z * R.z);
+          g.toeT.set(f.x, front ? -0.25 - 0.2 * fall : -0.75 + 0.3 * fall, f.z);
+        });
+        this.airT = (this.airT || 0) + dt;
+        om = -1;
       }
+      if (om !== -1) this.airT = 0;
       this.feetOn += ((onWall >= 1 ? 1 : 0) - this.feetOn) * (1 - Math.exp(-6 * dt));
       this.wasGround = grounded;
       if (hang) { this.wasHang = true; return; } // (wallFeet has put them where they go)
       if (this.wasHang) { this.wasHang = false; this.stepSide = 0; for (const g of this.legs) { g.at = g.best = null; g.step = 0; } }
-      // ease each ankle to its target
+      // Each ankle goes with its target; and where that changes at once to another (landing, setting off, ducking into a
+      // slide, stopping), from where the foot was, over a fifth of a second, about the body
+      const key = (grounded ? 1 : 0) + (pl.sliding ? 2 : 0) + (pl.crouched ? 4 : 0) + (sp > 0.15 ? 8 : 0) + (mode === 'wallrun' ? 16 : 0) + (mode === 'mantle' ? 32 : 0);
+      const swap = this.init && key !== this.legKey; this.legKey = key;
       for (const g of this.legs) {
+        const X = _b.copy(g.tgt).sub(P0), Y = g.about;
+        if (this.init && mode !== 'mantle' && (swap || X.distanceTo(g.was) > 0.16 + sp * dt * 2)) { g.carry.copy(Y).sub(X); g.carryT = 1; }
+        g.was.copy(X);
+        if (g.carryT > 0) {
+          g.carryT = Math.max(0, g.carryT - dt / 0.2);
+          const k = g.carryT * g.carryT * (3 - 2 * g.carryT);
+          X.addScaledVector(g.carry, k); g.tgt.copy(P0).add(X);
+          // (never through the ground on the way)
+          if (grounded) g.tgt.y = Math.max(g.tgt.y, pl.pos.y + D.ankle - 0.02);
+        }
+        Y.copy(g.tgt).sub(P0);
         if (this.init) ankleLimit(g.toeT, g.knee, g.pos);
+        if (om === -1) { if (!wasAir) g.step = 0; g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-14 * dt) : 1); continue; }
         if (!this.init || om === 0) {
           if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
           g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-20 * dt) : 1); continue;
@@ -26873,7 +27273,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const load = m.deep ? smoothstep(0, 0.17, m.t / m.dur) : 0;
         const braceY = Math.min(m.py - 0.24, P.y - 0.64 + (lead ? 0.17 : 0));
         const y0 = lead ? lerp(from.y, braceY, load) : lerp(from.y, Math.min(m.py - 0.14, P.y - 0.62), Math.max(load, smoothstep(0, 0.5, u)));
-        const lat = g.s * (0.13 + swing * (fast && lead ? 0.33 : 0.12));
+        const lat = g.s * (0.13 + swing * (fast && lead ? 0.62 : 0.12));
         // Land under the hips, not at the eye's end point. Fold the
         // moving leg at the knee instead of sending a straight leg ahead.
         const depth = (m.px - m.ex) * m.nx + (m.pz - m.ez) * m.nz;
@@ -27106,7 +27506,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         if (y > hyL - hi || y < hyL - 0.73 - toes || y > hy - Math.min(hi, 0.24) || Math.abs(lat - hlL - s * 0.1) > 0.32) return false;
         if (lo !== null && (lat - lo) * s < 0.2) return false;
         const d = Math.hypot(px + nx * 0.1 - hx - tx * W.gl, y - hyL, pz + nz * 0.1 - hz - tz * W.gl);
-        return d > (sim ? 0.25 : 0.33) && d < 0.73 + toes;
+        // (and only where the hip and the knee will go: a place that would twist the leg is no foothold)
+        return d > (sim ? 0.27 : 0.33) && d < 0.73 + toes && this.canStand(g, hx + tx * W.gl, hyL, hz + tz * W.gl, px + nx * 0.1, y, pz + nz * 0.1);
       };
       let best = null, bc = 1e9;
       // the ground, where it is under the body: wider apart the lower the hips come to it, so the knees have room to fold
@@ -27203,7 +27604,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const K = this.ik(H, A, _b, g.knee);
         // (a turn it already has it keeps a little longer than it would take it up)
         const slack = ph <= g.kphi + 0.02 ? 0.012 : 0;
-        const dp = Math.max(PA.depthIn(bs, K.x, K.y, K.z, 0.082), PA.depthIn(bs, (K.x + A.x) / 2, (K.y + A.y) / 2, (K.z + A.z) / 2, 0.062));
+        // (as far as the hip turns, too: what it would be past that counts as so much rock)
+        const dp = Math.max(PA.depthIn(bs, K.x, K.y, K.z, 0.082), PA.depthIn(bs, (K.x + A.x) / 2, (K.y + A.y) / 2, (K.z + A.z) / 2, 0.062)) + 0.1 * PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over;
         if (dp <= slack) { pick = ph; break; }
         if (dp < least - 0.004) { least = dp; pick = ph; }
       }
@@ -27221,19 +27623,53 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const P = (this._dkp || (this._dkp = new THREE.Vector3())).set(-r.x * g.s * 0.55 + f.x * 0.3, -0.78, -r.z * g.s * 0.55 + f.z * 0.3).normalize();
         P.lerp(_b, 1 - g.dk);
         const K = this.ik(H, A, P, g.knee);
-        if (PA.depthIn(this.near, K.x, K.y, K.z, 0.07) < 0.01) return K;
+        if (PA.depthIn(this.near, K.x, K.y, K.z, 0.07) < 0.01 && PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over < 0.02) { g.off = 0; return K; }
         g.dk = Math.max(0, g.dk - 6 * dt);
       }
-      return this.ik(H, A, _b, g.knee);
+      g.want_.copy(A); g.off = this.leg(g, _b, g.knee);
+      g.deep = PA.depthIn(bs, g.knee.x, g.knee.y, g.knee.z, 0.075);
+      return g.knee;
+    }
+    // whether a leg from the hip at (hx, hy, hz) can have its ankle at (x, y, z), with its knee anywhere it goes
+    canStand(g, hx, hy, hz, x, y, z) {
+      const H = this._ch.set(hx, hy, hz), A = this._ca, K = this._ck, f = this.fwd, r = this._r;
+      for (const ph of KNEE) {
+        A.set(x, y, z);
+        this.ik(H, A, _b.copy(f).multiplyScalar(Math.cos(ph)).addScaledVector(r, g.s * Math.sin(ph)), K);
+        if (PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over < 0.09) return true;
+      }
+      return false;
+    }
+
+    // The whole folded body turned over forward, once, about an axis slanted across it, so that it goes down over one
+    // shoulder and comes up off the other hip; whatever of it is lowest is on the ground.
+    tumble(pl, f, r) {
+      const u = this.rollU, a = ROLL.turn(u), s = this.rollS, C = this.tipP.copy(this.N).lerp(this.P, 0.5), Q = this.tipQ;
+      _a.copy(r).addScaledVector(f, 0.42 * s).normalize();
+      Q.setFromAxisAngle(_a, -a);
+      // (and leant over onto that shoulder as it goes down)
+      Q.premultiply(_q.setFromAxisAngle(f, 0.42 * s * Math.sin(Math.min(Math.PI, a)) * this.tuck));
+      let low = 1e9;
+      const at = (p, rad) => { _b.copy(p).sub(C).applyQuaternion(Q); low = Math.min(low, _b.y + C.y - rad); };
+      at(this.head.position, 0.12);
+      for (const x of this.sh) at(x, 0.075);
+      at(_c.set(0, -0.2, 0.17).applyQuaternion(this.chest0).add(this.N), 0.06); // (the pack)
+      at(this.P, 0.12);
+      for (const g of this.legs) { at(g.knee, 0.07); at(g.pos, D.ankle); }
+      this.tipY = (pl.pos.y + pl.stepOff - low) * smoothstep(0, 0.12, u) * (1 - smoothstep(0.86, 1, u));
+      this.tipAll();
+    }
+    tipAll() {
+      for (const o of [this.chest, this.pelvis, this.head]) this.tip(o);
+      for (const g of this.legs) { this.tip(g.thigh); this.tip(g.shin); this.tip(g.foot); }
+      for (let i = 0; i < 2; i++) { this.shRaw[i].copy(this.sh[i]); this.sh[i].sub(this.tipP).applyQuaternion(this.tipQ).add(this.tipP).y += this.tipY; }
     }
 
     // a fall that killed: tip the whole figure forward about its feet, onto the ground
     fallOver(pl, f, r) {
       const k = PA.easeOutCubic(this.deadK);
       this.tipQ.setFromAxisAngle(r, -1.45 * k); this.tipP.copy(pl.pos); this.tipY = 0.12 * k;
-      for (const o of [this.chest, this.pelvis, this.head]) this.tip(o);
-      for (const g of this.legs) { this.tip(g.thigh); this.tip(g.shin); this.tip(g.foot); }
-      for (let i = 0; i < 2; i++) { this.shRaw[i].copy(this.sh[i]); this.sh[i].sub(this.tipP).applyQuaternion(this.tipQ).add(this.tipP).y += this.tipY; }
+      this.tipAll();
     }
 
     // two tails of scarf: chains of points under gravity, dragged by the air the climber moves through
@@ -28868,7 +29304,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // The pads face the way the knee actually goes (out from the line of hip to ankle, so a dropped knee or a high
       // step turns them with it); near straight, where that way is lost, the way the rig turns the knee out.
       // (The pole is the knee's way turned a quarter round the pelvis's up: knee forward is pole +x.)
-      const toPelvis = (this.qInv || (this.qInv = new T.Quaternion())).copy(B.pelvis.quaternion).invert();
+      const toPelvis = (this.qInv || (this.qInv = new T.Quaternion())).copy(B.pelvis0).invert(); // (as the legs were laid, before a roll turned them over)
       for (const { g, thigh, shin } of a.legs) {
         const angle = g.s * (B.wasHang ? g.kphi : 0.18);
         const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle));
@@ -29089,21 +29525,22 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
 
       // The stance. Ember: weight on her right leg, the hip out over it and the shoulders tipped against it.
       // Rook: a boot up on the rock and his weight forward over it.
-      const shiftX = red ? 0.01 + 0.085 * side : 0.03 + 0.012 * shade;
-      const tilt = red ? 0.13 * side : -0.07 - 0.02 * shade;
-      const y = (red ? 0.872 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
+      const shiftX = red ? 0.004 + 0.04 * side : 0.03 + 0.012 * shade;
+      const tilt = red ? 0.055 * side : -0.07 - 0.02 * shade;
+      const y = (red ? 0.884 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
       B.pelvis.position.set(shiftX + 0.004 * sway(6, 0.17), y, (rook ? -0.06 - 0.03 * (1 - shade) : -0.004) + 0.005 * sway(7, 0.13));
-      B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.2 + 0.06 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
+      B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.05 + 0.05 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
       B.P.copy(B.pelvis.position);
+      B.pelvis0.copy(B.pelvis.quaternion);
       const lean = rook ? -0.3 + 0.22 * shade : -0.045;
       B.chest.rotation.set(
         lean + 0.03 * breath + S.chestP.x - 0.1 * check + 0.01 * sway(8, 0.22),
-        (red ? -0.2 : 0.02) + S.chestY.x + (red ? 0.12 : -0.06) * check,
-        -tilt * 0.62 - 0.05 * tug + 0.01 * sway(9, 0.19),
+        (red ? -0.04 : 0.02) + S.chestY.x + (red ? 0.12 : -0.06) * check,
+        -tilt * (red ? 0.8 : 0.62) - 0.05 * tug + 0.01 * sway(9, 0.19),
         'YXZ',
       );
       B.chest.position.set(
-        shiftX * 0.45 + 0.01 * sway(10, 0.15),
+        shiftX * (red ? 0.55 : 0.45) + 0.01 * sway(10, 0.15),
         y + 0.526 + 0.006 * breath - 0.012 * tug,
         B.P.z + (rook ? -0.13 + 0.07 * shade : -0.035) - 0.03 * check,
       );
@@ -29123,26 +29560,27 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           .applyQuaternion(B.pelvis.quaternion)
           .add(B.P);
         if (rook) g.pos.set(s < 0 ? -0.212 : 0.2, D.ankle + (s < 0 ? STEP : 0), s < 0 ? -0.262 : 0.118);
-        else if (red) g.pos.set(s < 0 ? -0.168 : 0.14, D.ankle, s < 0 ? -0.13 : 0.07);
+        else if (red) g.pos.set(s < 0 ? -0.13 : 0.1, D.ankle, s < 0 ? -0.075 : 0.045);
         else g.pos.set(s * 0.191, D.ankle, s * 0.078);
-        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.24 : 0.5), 0, -1), g.knee);
+        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.2 : 0.5), 0, -1), g.knee);
+        PA.Joints.legFit(g.hip, g.knee, g.pos, B.pelvis0, s, D.thigh, D.shin);
         aim(g.thigh, g.hip, g.knee);
         aim(g.shin, g.knee, g.pos);
         g.foot.position.copy(g.pos);
-        g.foot.rotation.y = -s * (s < 0 ? 0.14 : red ? 0.41 : 0.55);
+        g.foot.rotation.y = -s * (s < 0 ? 0.14 : red ? 0.3 : 0.55);
 
         const hd = H.hands[i],
           Sh = B.sh[i]
-            .set(s * (D.shW - 0.006), -D.shDrop - 0.008 + 0.004 * breath - (red && s < 0 ? 0.008 * (1 - gesture) : 0), -0.012)
+            .set(s * (D.shW - (red ? 0.013 : 0.006)), -D.shDrop - (red ? 0.03 : 0.008) + 0.004 * breath, red ? 0.004 : -0.012)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
         let curl = 0.3 + 0.06 * breath + 0.05 * sway(13 + i, 0.5);
         if (s > 0 && red) {
-          // Plant the heel of the glove on the belt as the hip shifts underneath it.
-          hd.pos.set(0.181, 0.137, -0.129).applyQuaternion(B.pelvis.quaternion).add(B.P);
-          hd.pole.set(1, 0, 0.92);
-          hd.quat.setFromEuler(this.euler.set(-1.16, 0.93, -0.82, 'YXZ'));
-          curl = 0.05 + 0.04 * Math.max(0, sway(15, 0.6));
+          // Her right arm hangs too, a little further forward than the left, the elbow soft.
+          hd.pos.set(0.236 - 0.008 * side, -0.575 + 0.006 * breath, -0.06 + 0.012 * sway(15, 0.2)).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+          hd.pole.set(0.3, -0.4, 1.1);
+          this.hanging(H, s, 0.3, hd.quat);
+          curl = 0.5 + 0.05 * breath;
         } else if (!red && s > 0) {
           // A loaded pack strap. The elbow comes in after the fingers close.
           hd.pos
@@ -29163,11 +29601,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             hd.pos.z += 0.04 * arc;
           } else {
             // The free arm hangs by the thigh, elbow soft; to check the glove it comes up and the palm turns over.
-            hd.pos.set(-0.232 + 0.01 * side - 0.03 * arc + 0.09 * gesture, -0.56 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
+            hd.pos.set(-0.236 + 0.008 * side - 0.03 * arc + 0.09 * gesture, -0.575 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
             hd.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
           }
           hd.pole.set(-0.35 - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
-          hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
+          if (red) this.hanging(H, s, 0.2, hd.quat); else hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
           if (rook) {
             this.turn.setFromEuler(this.euler.set(0.05, -1.42, -0.28, 'YXZ')).premultiply(B.head.quaternion);
           } else this.turn.setFromEuler(this.euler.set(0.86 + 0.19 * tug, -0.35, 2.21 - 0.85 * tug, 'YXZ'));
@@ -29209,6 +29647,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.gaze.pitch = S.eyeP.x;
       this.gaze.blink = blink;
       this.models.update(dt, t, 0.12 * breath, tug * 0.4, PA.clamp(Math.abs(S.eyeY.x) * 2, 0, 1) * 0.5, check, this.gaze);
+    }
+    // the hand of an arm that hangs: the fingers down and a ahead, the palm to the thigh
+    hanging(H, s, a, out) {
+      const y = this.body.chest.rotation.y, f = V(-Math.sin(y), 0, -Math.cos(y)), r = V(Math.cos(y), 0, -Math.sin(y));
+      return H.hangQuat(f, r, s, a, out);
     }
     // which of the sights an act's number picks, by their weights
     sightOf(v) {
@@ -34711,6 +35154,7 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-73a6b51ca2.bin","seed":1013}};
           if (e.roll) { fx.pit.v -= 3.2; this.learn('roll'); }
           if (e.hard) { fx.shake = 0.6; fx.ab = 0.8; fx.pulse = 1; }
           break; }
+        case 'roll': fx.dip.v -= 1.6; fx.pit.v -= 2.4; this.learn('roll'); break;
         case 'kick': fx.dip.v += 0.55; fx.pit.v += 0.6; this.learn('kick'); break;
         case 'wallrunStart': this.learn('wallrunStart'); break;
         case 'wallJump': fx.fov.v += 26; fx.dip.v -= 1.1; break;
@@ -35088,6 +35532,8 @@ globalThis.PA.BAKE = {"fells":{"url":"open-fells-73a6b51ca2.bin","seed":1013}};
         // the body carries the knees' give and the feel of its effort; the camera only a little of the feel
         this.eyeDip = dip * (this.set.calm ? 0.5 : 1);
         this.camEye.set(ex + F.x * 0.2, ey + this.eyeDip + F.y * 0.2, ez + F.z * 0.2);
+        // (and goes down after a roll, so that the climber stays in view)
+        if (R.body && R.body.tuck > 0) this.camEye.y -= 0.62 * R.body.tuck;
         this.eye.set(ex + F.x, ey + this.eyeDip + F.y, ez + F.z);
         this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll + F.roll * 0.6);
         cam.rotation.x += shP; cam.rotation.y += shY;
