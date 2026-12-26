@@ -99,7 +99,9 @@ Play it at https://raemon.github.io/climbing/
 | Left hand / right hand | Left / right mouse button (or Q / E). Click a free hand to take the hold you look at. Click a holding hand to let go with it; it then follows your eye along the rock until you click it again to place it. Clicking the only hand that holds on, off the ground, is taken for the wrong button: the free hand catches the hold you look at, or else the nearest one, instead (click again at once to let go after all). |
 | Let go with both hands | Esc, or Ctrl (or C), on the wall. Where the mouse is held, Esc also frees it; the climb goes on, and a click takes it back |
 | Jump | Space (in the sea, a lunge for a hold just out of reach) |
-| Crouch, slide, roll | Ctrl (or C) |
+| Crouch | Ctrl (or C), held |
+| Slide | Ctrl (or C) held at a run |
+| Roll over the shoulder | Ctrl (or C) tapped at a run, or as you land running; just before a hard landing it also takes the sting out of it |
 | Through the eyes / from behind | V, or the mouse wheel: rolled back it leaves the eyes and stands further and further behind; rolled forward it comes back into them |
 | Map | Tab |
 | Pause | P (and P again to carry on) |
@@ -146,6 +148,7 @@ GitHub Pages serves the `gh-pages` branch, which holds what the build writes: `i
 
 ## Layout
 
+- `src/joints.js`: what the climber's hips, knees, shoulders and elbows do. Every pose goes through it last (`legFit`, `armFit`); `body.js` and `hands.js` give up a foothold or a hold the limb cannot be on. `test/t_joints.js` holds every frame of every kind of movement to it (`REPORT=1` for the numbers); `node tools/poses.js stand walk jog roll miss` draws them.
 - `src/core.js`, `noise.js`, `world.js`, `player.js`, `places.js`, `ruins.js`, `terrain.js`, `region.js`: the simulation. Runs in Node with no browser. `terrain.js` is the mountain: heightfield, erosion, bands and faces, and one tile of voxels at a time (collision boxes and the mesh). `ruins.js` decides what is built on each site and rasterises it into the voxels. `terrain_c.js` is the Fells: the mountain's machinery on a lower, smoother island on the same footprint, with every band ending in a riser, a cliff at the edge of every stretch and the ground rolling over the bands, and the Terraces' columns and the Vents' fissures and crossings laid over it. A tile works out the crossings its ground and its sites' ruins could touch before anything else, one at a time, so that none holds up a frame. `fell_land.js` is the land of the Fells' stretches: the Causeway's basalt columns, and the skerries, tors, clints, slabs and blockfield, which only the Fells lay. `terrain_d.js` is the Haar: the Fells' island with slab risers and a layer of cloud. `harbour.js` lays out its shoals, town and scree ramps. `courses.js` lays the Fells' courses into the ruins' sites. `region.js` picks one of the two by the world chosen. `region.js` keeps the tiles around the climber standing and recomputes the ledges along their seams.
 - `src/rock.js`: the stone shader (and box-to-rock meshing for the few built things).
 - `src/life.js`: trees, grass, birds, flags, bridges, waterfalls, fires, smoke and other travellers.

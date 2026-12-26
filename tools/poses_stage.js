@@ -145,6 +145,7 @@
       else if (kind === 'back34') { dx = nx * 0.75 + tx * 0.62; dz = nz * 0.75 + tz * 0.62; dy = 0.32; } // three-quarter behind, high
       else if (kind === 'back') { dx = nx; dz = nz; dy = 0.18; } // square behind, as the game's camera
       else if (kind === 'below') { dx = nx * 0.8 - tx * 0.45; dz = nz * 0.8 - tz * 0.45; dy = -0.55; } // under and behind, to the left
+      else if (kind === 'front34') { dx = -nx * 0.8 + tx * 0.6; dz = -nz * 0.8 + tz * 0.6; dy = 0.12; }
       else { dx = nx; dz = nz; dy = 0; }
       const l = Math.hypot(dx, dy, dz);
       v.position.set(C.x + (dx / l) * D, C.y + (dy / l) * D, C.z + (dz / l) * D);
@@ -217,6 +218,30 @@
 
   // ---- the situations
   const SC = {};
+  // on flat ground, away from any wall: at rest; at a walk; at a run; and off a high ledge at a run, Ctrl at the
+  // landing, over the shoulder and up. (`Cam` is where the cameras look: with the body as it goes)
+  SC.stand = (S) => {
+    S.wall([], { top: 0 }); S.spawn(0, 0.02, 8, 0.3);
+    S.run(2);
+    S.pose('stand', ['side', 'front34', 'front', 'back34', 'left']);
+  };
+  SC.walk = (S) => {
+    S.wall([], { top: 0 }); S.spawn(0, 0.02, 18, 0);
+    S.run(1.2, (t, w) => { w.mz = 1; });
+    S.strip('walk', 0.9, 10, (t, w) => { w.mz = 1; }, ['side', 'front34'], { follow: true });
+  };
+  SC.jog = (S) => {
+    S.wall([], { top: 0 }); S.spawn(0, 0.02, 18, 0);
+    S.run(1.5, (t, w) => { w.mz = 1; w.run = true; });
+    S.strip('run', 0.66, 10, (t, w) => { w.mz = 1; w.run = true; }, ['side', 'front34'], { follow: true });
+  };
+  SC.roll = (S) => {
+    S.wall([], { top: 0, boxes: [[-3, 0, 6, 3, 5.5, 20, { kind: 'wall' }]] }); S.spawn(0, 5.52, 11, 0);
+    const pl = S.pl;
+    const ctl = (t, w) => { w.mz = 1; w.run = true; w.crouch = !pl.onGround && pl.vel.y < -11.5; };
+    S.run(4, (t, w) => { ctl(t, w); return pl.vel.y < -11.5 ? 'stop' : undefined; });
+    S.strip('roll', 1.3, 14, ctl, ['side', 'front34'], { follow: true });
+  };
   // a wall of edges for hands and feet, in a lattice
   const lattice = (rows, cols, dx, dy, y0, d, w) => { const a = []; for (let r = 0; r < rows; r++) for (let c = -cols; c <= cols; c++) a.push({ x: c * dx + (r % 2) * dx / 2, y: y0 + r * dy, w: w || 0.22, d: typeof d === 'function' ? d(r, c) : d }); return a; };
 
@@ -271,6 +296,18 @@
     S.click(0); S.run(0.5, () => S.lookAt(-0.85, 2.52, 0.06));
     S.strip('reach_wide', 1.2, 8, (t, w) => { S.lookAt(-0.85, 2.52, 0.06); w.grab[0] = t < 0.04; }, ['side', 'back34', 'back']);
     S.pose('reach_wide_end');
+  };
+  // sent for something far past its reach: out to it, short of it, and down; and onto a hold low across the body, that
+  // the arm cannot keep
+  SC.miss = (S) => {
+    const holds = [{ x: -0.2, y: 2.3, w: 0.24, d: 0.12 }, { x: 1.3, y: 3.3, w: 0.2, d: 0.12 }, { x: -0.62, y: 1.72, w: 0.16, d: 0.12 }];
+    for (const [x, y] of [[-0.3, 0.75], [0.25, 0.6], [-0.2, 1.05], [0.32, 1.1]]) holds.push({ x, y, w: 0.18, d: 0.07 });
+    S.wall(holds);
+    S.hangAt(0, 2.2, 0.43, [-0.2, 2.3], null);
+    S.run(1.2, () => S.lookAt(1.3, 3.3, 0.06));
+    S.strip('miss_far', 1.8, 9, (t, w) => { S.lookAt(1.3, 3.3, 0.06); w.grab[1] = t < 0.04; }, ['back', 'side']);
+    S.want.grab[1] = false; S.run(0.1); S.click(1); S.run(0.9, () => S.lookAt(-0.62, 1.74, 0.06));
+    S.strip('miss_across', 1.8, 9, (t, w) => { S.lookAt(-0.62, 1.74, 0.06); w.grab[1] = t < 0.04; }, ['back', 'side']);
   };
   // across a rail: D held
   SC.traverse = (S) => {

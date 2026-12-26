@@ -651,6 +651,7 @@
           if (e.roll) { fx.pit.v -= 3.2; this.learn('roll'); }
           if (e.hard) { fx.shake = 0.6; fx.ab = 0.8; fx.pulse = 1; }
           break; }
+        case 'roll': fx.dip.v -= 1.6; fx.pit.v -= 2.4; this.learn('roll'); break;
         case 'kick': fx.dip.v += 0.55; fx.pit.v += 0.6; this.learn('kick'); break;
         case 'wallrunStart': this.learn('wallrunStart'); break;
         case 'wallJump': fx.fov.v += 26; fx.dip.v -= 1.1; break;
@@ -1028,6 +1029,8 @@
         // the body carries the knees' give and the feel of its effort; the camera only a little of the feel
         this.eyeDip = dip * (this.set.calm ? 0.5 : 1);
         this.camEye.set(ex + F.x * 0.2, ey + this.eyeDip + F.y * 0.2, ez + F.z * 0.2);
+        // (and goes down after a roll, so that the climber stays in view)
+        if (R.body && R.body.tuck > 0) this.camEye.y -= 0.62 * R.body.tuck;
         this.eye.set(ex + F.x, ey + this.eyeDip + F.y, ez + F.z);
         this.thirdPerson(dt, yaw, pitch + fx.pit.x * 0.04, roll + F.roll * 0.6);
         cam.rotation.x += shP; cam.rotation.y += shY;

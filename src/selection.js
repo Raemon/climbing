@@ -168,21 +168,22 @@
 
       // The stance. Ember: weight on her right leg, the hip out over it and the shoulders tipped against it.
       // Rook: a boot up on the rock and his weight forward over it.
-      const shiftX = red ? 0.01 + 0.085 * side : 0.03 + 0.012 * shade;
-      const tilt = red ? 0.13 * side : -0.07 - 0.02 * shade;
-      const y = (red ? 0.872 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
+      const shiftX = red ? 0.004 + 0.04 * side : 0.03 + 0.012 * shade;
+      const tilt = red ? 0.055 * side : -0.07 - 0.02 * shade;
+      const y = (red ? 0.884 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
       B.pelvis.position.set(shiftX + 0.004 * sway(6, 0.17), y, (rook ? -0.06 - 0.03 * (1 - shade) : -0.004) + 0.005 * sway(7, 0.13));
-      B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.2 + 0.06 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
+      B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.05 + 0.05 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
       B.P.copy(B.pelvis.position);
+      B.pelvis0.copy(B.pelvis.quaternion);
       const lean = rook ? -0.3 + 0.22 * shade : -0.045;
       B.chest.rotation.set(
         lean + 0.03 * breath + S.chestP.x - 0.1 * check + 0.01 * sway(8, 0.22),
-        (red ? -0.2 : 0.02) + S.chestY.x + (red ? 0.12 : -0.06) * check,
-        -tilt * 0.62 - 0.05 * tug + 0.01 * sway(9, 0.19),
+        (red ? -0.04 : 0.02) + S.chestY.x + (red ? 0.12 : -0.06) * check,
+        -tilt * (red ? 0.8 : 0.62) - 0.05 * tug + 0.01 * sway(9, 0.19),
         'YXZ',
       );
       B.chest.position.set(
-        shiftX * 0.45 + 0.01 * sway(10, 0.15),
+        shiftX * (red ? 0.55 : 0.45) + 0.01 * sway(10, 0.15),
         y + 0.526 + 0.006 * breath - 0.012 * tug,
         B.P.z + (rook ? -0.13 + 0.07 * shade : -0.035) - 0.03 * check,
       );
@@ -202,26 +203,27 @@
           .applyQuaternion(B.pelvis.quaternion)
           .add(B.P);
         if (rook) g.pos.set(s < 0 ? -0.212 : 0.2, D.ankle + (s < 0 ? STEP : 0), s < 0 ? -0.262 : 0.118);
-        else if (red) g.pos.set(s < 0 ? -0.168 : 0.14, D.ankle, s < 0 ? -0.13 : 0.07);
+        else if (red) g.pos.set(s < 0 ? -0.13 : 0.1, D.ankle, s < 0 ? -0.075 : 0.045);
         else g.pos.set(s * 0.191, D.ankle, s * 0.078);
-        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.24 : 0.5), 0, -1), g.knee);
+        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.2 : 0.5), 0, -1), g.knee);
+        PA.Joints.legFit(g.hip, g.knee, g.pos, B.pelvis0, s, D.thigh, D.shin);
         aim(g.thigh, g.hip, g.knee);
         aim(g.shin, g.knee, g.pos);
         g.foot.position.copy(g.pos);
-        g.foot.rotation.y = -s * (s < 0 ? 0.14 : red ? 0.41 : 0.55);
+        g.foot.rotation.y = -s * (s < 0 ? 0.14 : red ? 0.3 : 0.55);
 
         const hd = H.hands[i],
           Sh = B.sh[i]
-            .set(s * (D.shW - 0.006), -D.shDrop - 0.008 + 0.004 * breath - (red && s < 0 ? 0.008 * (1 - gesture) : 0), -0.012)
+            .set(s * (D.shW - (red ? 0.013 : 0.006)), -D.shDrop - (red ? 0.03 : 0.008) + 0.004 * breath, red ? 0.004 : -0.012)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
         let curl = 0.3 + 0.06 * breath + 0.05 * sway(13 + i, 0.5);
         if (s > 0 && red) {
-          // Plant the heel of the glove on the belt as the hip shifts underneath it.
-          hd.pos.set(0.181, 0.137, -0.129).applyQuaternion(B.pelvis.quaternion).add(B.P);
-          hd.pole.set(1, 0, 0.92);
-          hd.quat.setFromEuler(this.euler.set(-1.16, 0.93, -0.82, 'YXZ'));
-          curl = 0.05 + 0.04 * Math.max(0, sway(15, 0.6));
+          // Her right arm hangs too, a little further forward than the left, the elbow soft.
+          hd.pos.set(0.236 - 0.008 * side, -0.575 + 0.006 * breath, -0.06 + 0.012 * sway(15, 0.2)).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+          hd.pole.set(0.3, -0.4, 1.1);
+          this.hanging(H, s, 0.3, hd.quat);
+          curl = 0.5 + 0.05 * breath;
         } else if (!red && s > 0) {
           // A loaded pack strap. The elbow comes in after the fingers close.
           hd.pos
@@ -242,11 +244,11 @@
             hd.pos.z += 0.04 * arc;
           } else {
             // The free arm hangs by the thigh, elbow soft; to check the glove it comes up and the palm turns over.
-            hd.pos.set(-0.232 + 0.01 * side - 0.03 * arc + 0.09 * gesture, -0.56 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
+            hd.pos.set(-0.236 + 0.008 * side - 0.03 * arc + 0.09 * gesture, -0.575 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
             hd.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
           }
           hd.pole.set(-0.35 - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
-          hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
+          if (red) this.hanging(H, s, 0.2, hd.quat); else hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
           if (rook) {
             this.turn.setFromEuler(this.euler.set(0.05, -1.42, -0.28, 'YXZ')).premultiply(B.head.quaternion);
           } else this.turn.setFromEuler(this.euler.set(0.86 + 0.19 * tug, -0.35, 2.21 - 0.85 * tug, 'YXZ'));
@@ -288,6 +290,11 @@
       this.gaze.pitch = S.eyeP.x;
       this.gaze.blink = blink;
       this.models.update(dt, t, 0.12 * breath, tug * 0.4, PA.clamp(Math.abs(S.eyeY.x) * 2, 0, 1) * 0.5, check, this.gaze);
+    }
+    // the hand of an arm that hangs: the fingers down and a ahead, the palm to the thigh
+    hanging(H, s, a, out) {
+      const y = this.body.chest.rotation.y, f = V(-Math.sin(y), 0, -Math.cos(y)), r = V(Math.cos(y), 0, -Math.sin(y));
+      return H.hangQuat(f, r, s, a, out);
     }
     // which of the sights an act's number picks, by their weights
     sightOf(v) {

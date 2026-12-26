@@ -819,7 +819,7 @@
       // The pads face the way the knee actually goes (out from the line of hip to ankle, so a dropped knee or a high
       // step turns them with it); near straight, where that way is lost, the way the rig turns the knee out.
       // (The pole is the knee's way turned a quarter round the pelvis's up: knee forward is pole +x.)
-      const toPelvis = (this.qInv || (this.qInv = new T.Quaternion())).copy(B.pelvis.quaternion).invert();
+      const toPelvis = (this.qInv || (this.qInv = new T.Quaternion())).copy(B.pelvis0).invert(); // (as the legs were laid, before a roll turned them over)
       for (const { g, thigh, shin } of a.legs) {
         const angle = g.s * (B.wasHang ? g.kphi : 0.18);
         const pole = (this.pole || (this.pole = v())).set(Math.cos(angle), 0, Math.sin(angle));

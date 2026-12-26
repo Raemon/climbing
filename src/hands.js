@@ -214,7 +214,7 @@
       // the arm: the elbow, which way the forearm lies and folds, how far the elbow is swung round, and how the hand
       // sits on an edge
       this.E = new THREE.Vector3(); this.fd = new THREE.Vector3(0, 1, 0); this.cd = new THREE.Vector3(0, 0, 1); this.pole = new THREE.Vector3(0, -1, 0);
-      this.fdOK = false; this.armInit = false; this.elbowA = 0; this.a0 = 0; this.hgt = 0; this.over = 0; this.turn = 0;
+      this.fdOK = false; this.armInit = false; this.tryT = 9; this.wasArmed = false; this.missT = undefined; this.strain = 0; this.elbowA = 0; this.a0 = 0; this.hgt = 0; this.over = 0; this.turn = 0;
       this.lean = 0; this.roll = 0; this.gp = new Float32Array(POSES.relaxed); this.mt = null; this.mtOff = false; this.want = new THREE.Vector3();
     }
 
@@ -346,6 +346,8 @@
   // an empty hand by the wall is never further out from it than CHEST short of the shoulder, nor nearer it than
   // OFF_HOLDS out from the holds' plane
   const CHEST = 0.14, OFF_HOLDS = 0.07;
+  // how long a hand strains after what is past its reach before it drops
+  const LIMP = 0.55;
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
   // how far a shoulder joint moves on the chest: up, down, forward, back, out, in
   const GIRDLE = { up: 0.105, dn: 0.03, fw: 0.09, bk: 0.04, out: 0.04, in: 0.03 };
@@ -425,7 +427,7 @@
       // right (tx, tz) and the plane the holds stand in along the normal (null when not on a wall)
       this.view = { cam: null, eye: null, fwd: null };
       this.wallF = { nx: 0, nz: 0, tx: 0, tz: 0, plane: -1e9 }; this.face = null;
-      this._room = { v: 0, need: 0, out: 0 }; this._pk = V(); this._pv = V(); this._pq = V(); this._pc = V(); this._pd = V(); this._pm = V(); this._av = V(); this._asb = V(); this._ae = V(); this._af = V(); this._ac = V(); this._apl = V(); this._apo = V(); this._abs = [];
+      this._room = { v: 0, need: 0, out: 0 }; this._pk = V(); this._pv = V(); this._pq = V(); this._pc = V(); this._pd = V(); this._pm = V(); this._av = V(); this._asb = V(); this._ae = V(); this._af = V(); this._ac = V(); this._apl = V(); this._apo = V(); this._abs = []; this._aw = V();
       this.U = U;
       this.mats = {
         skin: skinMaterial(U, 1),
@@ -442,7 +444,7 @@
       for (const h of this.hands) this.root.add(h.group);
       scene.add(this.root);
       this.wall = { x: 0, y: 0, z: 0, nx: 0, nz: 1, cls: 2, two: false, roomy: false };
-      this.armO = { w: null, dt: 0, ext: 0, elbowBack: 0, body: null };
+      this.armO = { w: null, dt: 0, ext: 0, elbowBack: 0, body: null, held: false };
       this.eLast = V(); this.eD = V(); this.eV = V(); this.eA = V(); this.eInit = false;
       this.runPhase = 0; this.breath = 0; this.wasGround = true; this.lastVy = 0; this.brace = 0; this.hop = 0;
       this.bf = V(); this.br = V(); this.S = [V(), V()]; this.zAxis = V(0, 0, 1);
@@ -535,7 +537,8 @@
       const E = this._ae, f = this._af, c = this._ac, P = this._apl;
       const cost = (a) => {
         this.elbow(H, S, W, dir, a, E, f, c);
-        let k = 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
+        let k = B ? 45 * Math.pow(PA.Joints.armFit(S, E, W, B.chest0, s, UPPER, FORE, true).over, 1.5) : 0;
+        k += 5 * wristStrain(Qt, f, c, s, ext, 0.72) + 0.06 * a * a + 0.22 * (a - H.elbowA) * (a - H.elbowA);
         // (an elbow does not ride up above the shoulder, out to the side, unless the hand goes up overhead)
         k += ELBOW_UP * Math.max(0, E.y - S.y + 0.04) * (1 - smoothstep(0.25, 0.6, W.y - S.y));
         // (with the hand up, the elbow goes forward to the rock and down rather than out to the side and up, where the
@@ -563,6 +566,21 @@
       H.elbowA += (best - H.elbowA) * (H.armInit ? 1 - Math.exp(-16 * o.dt) : 1);
       H.armInit = true;
       this.elbow(H, S, W, dir, H.elbowA, E, f, c);
+      // what the shoulder and the elbow will not do is not done: an empty hand stops where they stop. (One that holds
+      // stays on its hold, the elbow where it is least against them; H.strain says how far past them that is)
+      H.strain = 0;
+      if (B) {
+        const e1 = P.copy(E), w1 = this._aw.copy(W), o1 = PA.Joints.armFit(S, e1, w1, B.chest0, s, UPPER, FORE, o.held);
+        H.strain = o1.over;
+        if (!o.held && o1.off > 1e-4) {
+          W.copy(w1); d = v.copy(W).sub(S).length(); dir.multiplyScalar(1 / Math.max(d, 1e-5));
+          H.pole.copy(e1).sub(S).addScaledVector(dir, -_a.copy(e1).sub(S).dot(dir));
+          if (H.pole.lengthSq() < 1e-8) H.pole.copy(P0); else H.pole.normalize();
+          H.pole.applyAxisAngle(dir, -H.elbowA);
+          H.a0 = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d); H.hgt = Math.sqrt(Math.max(0, UPPER * UPPER - H.a0 * H.a0));
+          this.elbow(H, S, W, dir, H.elbowA, E, f, c);
+        }
+      }
       H.over = wristClamp(H.quat, f, c, s, ext, H.turn, H.quat);
       H.turn = WA.sup;
       this.bones(H, i, S);
@@ -632,9 +650,11 @@
       // (standing, the arm hangs close by the side, the hand by the thigh a little ahead of the hip, the elbow a
       // little bent and back; walking, it swings a little either way of that)
       // (running, the forearms come up and in, the hands loose by the lower chest, swinging a little ahead and back)
-      let F = lerp(0.045 + 0.18 * sw * walkK, 0.12 + 0.16 * sw, run);
-      let Dn = lerp(-0.583 + 0.025 * Math.abs(sw) * walkK, -0.25 + 0.07 * Math.max(0, sw), run);
-      let Lt = lerp(0.028, -0.04, run), a = lerp(0.18 + 0.42 * sw * walkK, 1.15 + 0.35 * sw, run);
+      // (running, the elbows are bent square and driven back past the ribs, one and then the other; the hand comes up
+      // before the breast, a little in, and goes back beside the hip)
+      let F = lerp(0.05 + (sw > 0 ? 0.24 : 0.17) * sw * walkK, 0.13 + 0.2 * sw, run);
+      let Dn = lerp(-0.578 + (sw > 0 ? 0.09 : 0.035) * Math.abs(sw) * walkK, -0.3 + 0.12 * sw, run);
+      let Lt = lerp(0.03 - 0.03 * Math.max(0, sw) * walkK, 0.005 - 0.075 * sw, run), a = lerp(0.2 + 0.5 * sw * walkK, 1.55 + 0.5 * sw, run);
       // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
       const up = this.slUp || 0, dn = this.slDn || 0;
       F += up * (0.06 + 0.07 * sw * walkK) + dn * 0.07; Dn += up * 0.07 + dn * 0.08; Lt += dn * 0.09; a += up * (0.35 + 0.25 * sw * walkK) + dn * 0.35;
@@ -644,7 +664,7 @@
       if (run > 0.01 && !crouch) {
         // a running hand is not held on edge: the palm turns down and in toward the chest, the fingers loose across it
         const ix = f.x * 0.55 - r.x * s * 0.8, iz = f.z * 0.55 - r.z * s * 0.8, il = Math.hypot(ix, iz);
-        tq.slerp(this.palmQuat(ix / il, iz / il, -0.3, -s * 0.5, _q2), run);
+        tq.slerp(this.palmQuat(ix / il, iz / il, -0.3, -s * 0.5, _q2), run * 0.3);
       }
       if (brace > 0.01) {
         // a landing brings the hands up in front, palms down, to steady it
@@ -752,6 +772,33 @@
       this.clearHead(B, S, s, tp);
       this.palmQuat(f.x, f.z, 1.0, -s * 0.7, tq);
       H.aim(POSES.ready, POSES.relaxed, 0.55 + 0.1 * sway);
+    }
+    // An empty hand sent for something out of its reach goes for it all the same: out along the look as far as the arm
+    // is long, the fingers spread; is held there, straining, a moment; and comes up short, and the arm drops and swings
+    // from the shoulder before it is brought back up, ready. Returns false once that is over (H.tryT: how long since it
+    // was sent, or, over LIMP, since it lost a hold it could not keep)
+    tryFor(H, B, S, s, dt, time, tp, tq) {
+      const t = (H.tryT += dt), look = this.view.fwd, f = this.bf, r = this.br;
+      if (t > LIMP + 1.15 || !B) return false;
+      if (t < LIMP) {
+        const k = smoothstep(0, 0.26, t);
+        // (toward what is looked at, but in front of the body and on its own side)
+        _f.copy(look); const d = _f.x * f.x + _f.z * f.z, l = s * (_f.x * r.x + _f.z * r.z);
+        if (d < 0.25) _f.addScaledVector(f, 0.25 - d);
+        if (l < -0.15) _f.addScaledVector(r, s * (-0.15 - l));
+        _f.normalize();
+        const shake = smoothstep(0.24, LIMP, t) * 0.012;
+        tp.copy(S).addScaledVector(_f, lerp(0.42, REACH + 0.05, k));
+        tp.x += shake * PA.noise1(time * 23); tp.y += 0.03 * k + shake * PA.noise1(time * 27 + 4); tp.z += shake * PA.noise1(time * 21 + 9);
+        const h = Math.hypot(_f.x, _f.z) || 1;
+        this.palmQuat(_f.x / h, _f.z / h, Math.atan2(_f.y, h) + 0.25, -s * 0.15, tq);
+        H.aim(POSES.reach, POSES.open, 0.4 * k);
+      } else {
+        tp.copy(S).addScaledVector(r, s * 0.05).addScaledVector(f, 0.03); tp.y -= 0.572;
+        this.hangQuat(f, r, s, 0.12, tq);
+        H.aim(POSES.loose, POSES.relaxed, 0.5);
+      }
+      return true;
     }
     // an empty hand at rest on the wall (this.face): by the rock a little below and out from its shoulder, the fingers
     // toward it, ready to go; and every few seconds down behind the hip into the chalk bag on the belt, and back
@@ -911,8 +958,8 @@
       for (let i = 0; i < 2; i++) {
         const H = this.hands[i], h = pl.hands[i], s = H.side;
         // shoulder in world: the body's (as it stood, if it has fallen: the whole arm is tipped over with it below)
-        const S = B ? _e.copy(B.deadK > 0 ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
-        let lip = null;
+        const S = B ? _e.copy(B.tipped ? B.shRaw[i] : B.sh[i]) : _e.set(c.eye.x + cy * s * 0.26 + sy * 0.13, c.eye.y - 0.36, c.eye.z - sy * s * 0.26 + cy * 0.13);
+        let lip = null, rolling = false;
         let om = 18, pom = 26, qRate = 14, pinned = false, life = 0, carry = 1, elbowBack = 0, clear = 1, ext = WRIST.ext, held = null, come = 0;
         const tp = H.tpos, tq = H.tquat;
         const view = (x, y, z) => { // offset in the yaw frame of the camera: +x right, +y up, -z ahead
@@ -920,6 +967,9 @@
         };
         const baseQuat = (rollA, pitch, yawOff) => { tq.setFromEuler(_eu.set(pitch, c.yaw + yawOff, rollA, 'YXZ')); };
         if (H.lastState === 'grip' && h.state !== 'grip') H.stagger(0.014, true);
+        if (h.missT !== undefined && h.missT !== H.missT) { H.missT = h.missT; H.tryT = LIMP; } // (a hold lost that the arm could not be on)
+        if (h.state !== 'free') H.tryT = 9; else if (h.armed && !H.wasArmed) H.tryT = 0;
+        H.wasArmed = h.armed && h.state === 'free';
         // (how long it has rested counts from when it was last let go, and where it was kept in sight is forgotten)
         if (h.state !== 'free') { H.restT = 0; if (H.peek) H.peek.on = false; }
         if (!scr && H.plant) H.plant.ok = false;
@@ -1038,7 +1088,8 @@
           // across bare rock does not drop a staged hand
           const oh = pl.hands[1 - i], reading = !!h.pre;
           H.stageK = (H.stageK || 0) + ((reading ? 1 : 0) - (H.stageK || 0)) * (1 - Math.exp(-(reading ? 6 : 4) * dt));
-          if (!h.armed) {
+          if (!h.armed && H.tryT < LIMP + 1.15 && this.tryFor(H, B, S, s, dt, time, tp, tq)) { const out = H.tryT < LIMP; om = out ? 17 : 7; qRate = out ? 14 : 7; carry = out ? 1 : 0.6; elbowBack = out ? 0 : 1; }
+          else if (!h.armed) {
             this.rest(H, B, S, s, time, dt, tp, tq);
             om = 12; qRate = 10; carry = 1; elbowBack = H.chalk;
           } else {
@@ -1047,8 +1098,11 @@
             // (looking past the rock, or far off: held ready, not out where you look; the way in is nearer than the way
             // out, so it does not flick between the two at the edge)
             H.far = !(t <= 1) || Math.hypot(W.x - S.x, W.y - S.y, W.z - S.z) > (H.far ? 1.3 : 1.5);
-            if (H.far) { this.ready(H, B, S, s, tp, tq); om = 16; carry = 1; }
+            const trying = H.far && this.tryFor(H, B, S, s, dt, time, tp, tq);
+            if (trying) { om = H.tryT < LIMP ? 17 : 7; qRate = H.tryT < LIMP ? 14 : 7; carry = H.tryT < LIMP ? 1 : 0.6; elbowBack = H.tryT < LIMP ? 0 : 1; }
+            else if (H.far) { this.ready(H, B, S, s, tp, tq); om = 16; carry = 1; }
             else {
+              H.tryT = 9;
               this.offFace(S, W.x * wnx + W.z * wnz + 0.055, W);
               // the wrist a hand's length short of the spot, so the fingers come to it, patting the rock for a hold
               this.wristShort(H, S, -0.12, tp, tq);
@@ -1063,15 +1117,25 @@
             }
             const side = s * ((tp.x - S.x) * wtx + (tp.z - S.z) * wtz) + 0.18;
             if (side < 0) { tp.x -= wtx * s * side; tp.z -= wtz * s * side; }
-            this.clearHead(B, S, s, tp);
-            if (H.far) this.inSight(H, B, S, s, tp, tq);
+            if (!trying) this.clearHead(B, S, s, tp);
+            if (H.far && !trying) this.inSight(H, B, S, s, tp, tq);
           }
         } else if (h.armed && pl.mode !== 'dead') {
           // asked to take something with nothing there: held ready
           life = 0.6;
-          this.ready(H, B, S, s, tp, tq); this.inSight(H, B, S, s, tp, tq); om = 16;
+          if (this.tryFor(H, B, S, s, dt, time, tp, tq)) { om = H.tryT < LIMP ? 17 : 7; qRate = H.tryT < LIMP ? 14 : 7; elbowBack = H.tryT < LIMP ? 0 : 1; }
+          else { this.ready(H, B, S, s, tp, tq); this.inSight(H, B, S, s, tp, tq); om = 16; }
         } else if (pl.mode === 'wallrun') {
           view(s * 0.42, -0.28, -0.3); baseQuat(-s * 0.9, 0.5, s * 0.3); H.aim(POSES.open); om = 16;
+        } else if (B && B.rollU < 1 && pl.mode === 'loco') {
+          // rolling: down to the ground before the body, then folded in over the shins, and out to the sides coming up
+          const u = B.rollU, k = B.tuck, dn = smoothstep(0.02, 0.14, u) * (1 - smoothstep(0.2, 0.36, u)), Y = B.up, cf = _d.set(0, 0, -1).applyQuaternion(B.chest0);
+          tp.copy(S).addScaledVector(cf, lerp(0.16, 0.36, k) + 0.1 * dn).addScaledVector(Y, lerp(-0.4, -0.2, k)).addScaledVector(br, s * lerp(0.08, -0.02, k)).addScaledVector(bf, 0.12 * dn);
+          this.palmQuat(bf.x, bf.z, lerp(0.5, -0.5, dn), -s * 0.6, tq);
+          // (with the shoulder, which goes down faster than a hand is eased)
+          if (H.rollS) H.pos.add(_a.copy(S).sub(H.rollS).sub(eD)); else H.rollS = V();
+          H.rollS.copy(S); rolling = true;
+          H.aim(POSES.loose, POSES.spread, dn); om = 30; pom = 30; qRate = 24; clear = 0; ext = WRIST.press;
         } else if (grounded) {
           life = 1;
           if (roll > 0) {
@@ -1114,14 +1178,26 @@
           life = 0.5;
           const rise = clamp(vy / 7, 0, 1), fall = smoothstep(-2, -11, vy);
           const wob = PA.noise1(time * 3.3 + s * 5) * 0.06 * fall, wob2 = PA.noise1(time * 2.7 + s * 9 + 3) * 0.07 * fall;
-          view(s * (0.14 + 0.26 * fall) + wob, -0.44 + 0.24 * fall + wob2 + 0.08 * rise * (0.4 + 0.6 * this.hop), -0.27 - 0.17 * fall);
-          const pump = smoothstep(2.8, 5.5, sp) * (1 - fall) * (pl.lead === s ? -1 : 1);
-          tp.addScaledVector(bf, 0.16 * pump); tp.y += 0.095 * pump;
-          baseQuat(-s * (0.35 - 0.15 * fall), -0.2 + 0.45 * fall, s * (0.55 - 0.2 * fall));
+          if (c.first || !B) {
+            view(s * (0.14 + 0.26 * fall) + wob, -0.44 + 0.24 * fall + wob2 + 0.08 * rise * (0.4 + 0.6 * this.hop), -0.27 - 0.17 * fall);
+            const pump = smoothstep(2.8, 5.5, sp) * (1 - fall) * (pl.lead === s ? -1 : 1);
+            tp.addScaledVector(bf, 0.16 * pump); tp.y += 0.095 * pump;
+            baseQuat(-s * (0.35 - 0.15 * fall), -0.2 + 0.45 * fall, s * (0.55 - 0.2 * fall));
+          } else {
+            // (seen from outside: from the shoulders. A jump swings the arm across from the knee that is driven up; a
+            // fall has them out to the sides, the elbows bent, treading the air to keep the body upright)
+            const run = smoothstep(2.4, 5, sp) * (1 - fall), sw = (pl.lead === s ? -1 : 1) * run, tread = Math.sin(time * 6.5 + (s > 0 ? 0 : 2.4)) * fall;
+            tp.copy(S).addScaledVector(bf, 0.12 + 0.06 * rise + 0.2 * sw + 0.08 * tread).addScaledVector(br, s * (0.09 + 0.34 * fall + 0.05 * run) + wob);
+            tp.y += lerp(-0.44 + 0.16 * rise * (0.5 + 0.5 * this.hop) + 0.12 * run + 0.08 * sw, 0.03 + 0.09 * tread, fall) + wob2;
+            this.hangQuat(bf, br, s, 0.9 + 0.5 * run + 0.4 * sw, tq);
+            if (fall > 0.01) { _f.copy(br).multiplyScalar(s * 0.8).addScaledVector(bf, 0.6).normalize(); tq.slerp(this.palmQuat(_f.x, _f.z, 0.35 + 0.3 * tread, 0, _q2), fall); }
+          }
           H.aim(POSES.relaxed, POSES.spread, smoothstep(0.3, 0.8, fall)); om = 15;
         }
+        if (!rolling) H.rollS = null;
         if (!held || held.held) H.anchor = null;
         H.lastState = h.state;
+        if (h.state !== 'grip') h.strain = 0;
 
         if (!H.init) { H.pos.copy(tp); H.quat.copy(tq); H.last.copy(tp); H.init = true; }
         if (!pinned) {
@@ -1156,7 +1232,7 @@
         }
 
         // the arm that carries it: the hand stays where a shoulder, an elbow and a wrist can have it
-        this.armO.w = pl.world; this.armO.dt = dt; this.armO.ext = ext; this.armO.elbowBack = elbowBack; this.armO.body = B && B.deadK <= 0 ? B : null;
+        this.armO.w = pl.world; this.armO.dt = dt; this.armO.ext = ext; this.armO.elbowBack = elbowBack; this.armO.body = B || null; this.armO.held = !!held || !!lip;
         this.arm(H, i, S, pinned ? tq : H.quat, this.armO);
         this.armO.elbowAt = null; this.armO.elbowK = 0;
         if (held && (H.over > 0 || held.held)) {
@@ -1171,13 +1247,14 @@
           H.want.copy(H.pos);
           this.bones(H, i, S);
         } else if (loose) for (let it = 0; it < 3 && this.keepOut(pl.world, H, clear) > 1e-4; it++) this.bones(H, i, S);
-        if (B) { B.grabT[i] = come; if (come > 0) B.grab[i].copy(H.want); }
+        if (held && B) h.strain = h.elbow || pl.lift > 0.25 ? 0 : H.strain; // (what the sim lets a hold go for: player.js)
+        if (B) { B.strain[i] = held ? H.strain : 0; B.grabT[i] = come; if (come > 0) B.grab[i].copy(H.want); }
       }
       if (B) {
         B.scrTw = scrTw;
         B.shoulderCaps(this.S[0], this.S[1]);
         // a body that has fallen takes its arms with it
-        if (B.deadK > 0) { this.root.quaternion.copy(B.tipQ); this.root.position.copy(B.tipP).applyQuaternion(B.tipQ).negate().add(B.tipP); this.root.position.y += B.tipY; }
+        if (B.tipped) { this.root.quaternion.copy(B.tipQ); this.root.position.copy(B.tipP).applyQuaternion(B.tipQ).negate().add(B.tipP); this.root.position.y += B.tipY; }
         else { this.root.quaternion.identity(); this.root.position.set(0, 0, 0); }
       }
     }

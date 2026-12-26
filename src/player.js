@@ -18,7 +18,8 @@
     // over tallTop above the ground it jumped from (taller than the climber, kicked up to or not), is a slow pull-up
     vaultTop: 1.25, catchTop: 2.1, tallTop: 1.6,
     vaultSpeed: 3.65, vaultCarry: 0.94, catchCarry: 0.74, impactGrace: 0.105,
-    hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32,
+    hardV: 12.5, deathV: 20.5, deathVRoll: 24.5, rollWindow: 0.32, rollTap: 0.24,
+    armStrain: 0.16, // (radians past what a shoulder and an elbow do, together, at which a hand loses a hold)
     slideMin: 4.4, slideDecel: 3.2,
     // wallrun
     // a run along a wall starts from a run of at least wrMinSpeed, with the wall up to wrReach off the body's side; a
@@ -446,7 +447,12 @@
       const sp = Math.hypot(v.x, v.z);
 
       if (inp.crouch) { if (!this.crouched) this.setCrouch(true, sp); }
-      else if (this.crouched && this.canStand()) this.setCrouch(false);
+      else if (this.crouched && this.canStand()) {
+        // (Ctrl tapped at a run, or as the feet come down running, is a roll over the shoulder; held, it is a slide)
+        const tap = this.sliding && this.onGround && this.time - this.lastCrouchPress < T.rollTap;
+        this.setCrouch(false);
+        if (tap) this.roll();
+      }
 
       if (this.onGround) {
         this.coyote = T.coyote; this.kickAvail = true; this.lastWall = null; this.airTime = 0; this.fallPeak = p.y; this.baseY = p.y;
@@ -582,10 +588,15 @@
           this.stamina = Math.max(0, this.stamina - (0.1 + 0.3 * k));
           this.emit('land', { v: impact, hard: true, k });
         }
+      } else if (rolled && !this.crouched && impact > 3 && Math.hypot(v.x, v.z) > 2.5) {
+        // (off any jump: Ctrl tapped and let go before the ground is a roll over the shoulder; still held, it is a slide)
+        this.emit('land', { v: impact }); this.roll();
       } else if (!(impact < 5 && this.time - (this.slabT || -9) < 0.3)) this.emit('land', { v: impact }); // (not every step slid down a slab)
       if (this.crouched && !this.sliding && Math.hypot(v.x, v.z) > T.slideMin) { this.sliding = true; this.slideT = 0; this.emit('slideStart'); }
       this.stride = 0;
     }
+
+    roll() { this.rollT = 0.5; this.emit('roll'); }
 
     die(cause, impact) {
       if (this.mode === 'dead') return;
@@ -1601,6 +1612,17 @@
         if (h.state !== 'free') h.pre = null;
         if (h.state === 'grip') {
           h.gripT += dt;
+          // A hold the arm cannot be on (across the body and low, or behind it: hands.js says how far past the shoulder
+          // and the elbow it would be, h.strain, where a body is drawn): the hand comes off it, and the arm drops. Only
+          // with the other hand holding on
+          h.strainT = h.strain > T.armStrain && this.mode === 'hang' && this.hands[h.side > 0 ? 0 : 1].state === 'grip' ? (h.strainT || 0) + dt : 0;
+          if (h.strainT > 0.22) {
+            const o = h.hold;
+            this.ignore.push({ x: o.x, y: o.y, z: o.z, r: 0.15, until: this.time + 0.8 });
+            this.releaseHand(h); h.armed = false; h.latched = false; h.cool = 0.25; h.strain = h.strainT = 0; h.missT = this.time;
+            this.emit('slip', { hand: h.side, reach: true });
+            continue;
+          }
           this.shoulder(h, S);
           if (Math.hypot(S.x - h.hold.x, S.y - h.hold.y, S.z - h.hold.z) > T.armLen + 0.55) { this.releaseHand(h); h.cool = 0.25; this.emit('slip', { hand: h.side }); }
           continue;

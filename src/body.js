@@ -23,10 +23,48 @@
   // ahead toward the side, radians) as far as it must to keep off the rock; the ankle bends the toes up toward the shin
   // and points them away from it only so far (sines of the angles); and the boot bears on the rock by the front of its
   // sole, `front` ahead of the ankle and `sole` below it, turned out by `turn` on the wall
-  const LEG = D.thigh + D.shin, FOLD = 0.24, KNEE = [0.8, 1.05, 1.3, 1.55, 1.8], ANKLE = { up: 0.5, dn: 0.82 };
+  const LEG = D.thigh + D.shin, FOLD = 0.24, KNEE = [0.5, 0.8, 1.05, 1.3, 1.55, 1.8], ANKLE = { up: 0.5, dn: 0.82 };
   const FOOT = { front: 0.15, sole: 0.08, turn: 0.45 };
   // where else a smear is looked for, the nearest to the best place first: [toward the body's middle (-) or out, up]
   const SMEAR = [[0, 0], [0, 0.06], [0, 0.12], [-0.12, 0], [0.12, 0], [0, -0.12], [0, 0.24], [-0.12, 0.12], [0.12, 0.12], [-0.24, 0], [0, 0.36], [-0.12, 0.24], [-0.24, 0.12], [-0.24, 0.24]];
+
+  // ---- how a person goes on two legs. A stride is two steps; for so much of it (duty) a foot is on the ground, going
+  // back under the body, and for the rest it swings through. By speed (m/s): the seconds a stride takes, and the duty.
+  // (A person walks at up to about 2 m/s, and goes over to a run with both feet off the ground between steps by 3.)
+  const STRIDE = [[0.3, 1.3, 0.66], [1.4, 1.02, 0.61], [2.1, 0.84, 0.54], [2.8, 0.74, 0.46], [4.2, 0.69, 0.36], [6.2, 0.63, 0.29]];
+  function strideAt(sp, k) {
+    const T = STRIDE;
+    if (sp <= T[0][0]) return T[0][k];
+    for (let i = 1; i < T.length; i++) if (sp <= T[i][0]) return lerp(T[i - 1][k], T[i][k], (sp - T[i - 1][0]) / (T[i][0] - T[i - 1][0]));
+    return T[T.length - 1][k];
+  }
+  // The swing of a foot, at a walk and at a run, at even times from toe-off to landing: how far along (-1 where it left
+  // the ground, 1 where it comes down), how high its ankle is over a foot flat on the ground, and how far the toe is
+  // tipped up (+) or down. The heel rises first and trails, high behind at a run; the knee brings it through; it comes
+  // down reaching, the toe a little up.
+  const SWING = {
+    walk: { o: [-1, -0.86, -0.3, 0.42, 0.93, 1], y: [0.092, 0.135, 0.11, 0.06, 0.035, 0.008], p: [-0.78, -0.85, -0.42, 0, 0.22, 0.24] },
+    run: { o: [-1, -1.04, -0.42, 0.5, 1.06, 1], y: [0.11, 0.33, 0.42, 0.27, 0.1, 0.004], p: [-0.95, -1.35, -1.05, -0.35, 0.08, 0.06] },
+  };
+  function along(a, t) {
+    const n = a.length - 1, x = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, p1 = a[i], p2 = a[i + 1], p0 = i ? a[i - 1] : 2 * p1 - p2, p3 = i + 2 <= n ? a[i + 2] : 2 * p2 - p1;
+    return p1 + 0.5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
+  }
+  // where a foot is at u of its stride: o along, y the ankle's rise, p the toe's tip; k: 0 a walk, 1 a run
+  const GAIT = { o: 0, y: 0, p: 0 };
+  function gait(u, duty, k) {
+    if (u < duty) {
+      // heel down, foot flat, and the heel up off the ball of the foot as the body goes on over it
+      const t = u / duty, off = smoothstep(lerp(0.56, 0.42, k), 1, t), p = lerp(0.24, 0.06, k) * (1 - smoothstep(0, 0.16, t)) - lerp(0.78, 0.95, k) * off;
+      GAIT.o = 1 - 2 * t; GAIT.p = p; GAIT.y = p < 0 ? 0.131 * Math.sin(-p) : 0.035 * p;
+    } else {
+      const t = (u - duty) / (1 - duty);
+      GAIT.o = lerp(along(SWING.walk.o, t), along(SWING.run.o, t), k); GAIT.y = lerp(along(SWING.walk.y, t), along(SWING.run.y, t), k); GAIT.p = lerp(along(SWING.walk.p, t), along(SWING.run.p, t), k);
+    }
+    return GAIT;
+  }
+  // a roll over the shoulder: how long it takes to come up out of, and how the tuck, and the turn over, go through it
+  const ROLL = { time: 0.82, tuck: (u) => smoothstep(0, 0.17, u) * (1 - smoothstep(0.7, 0.98, u)), turn: (u) => 2 * Math.PI * smoothstep(0.05, 0.84, u) };
 
   // how far above its place a foot's ankle is: on a smear the heel is low, and the ankle about level with the toes
   const ankleUp = (a) => (a.kind === 'smear' ? 0 : D.ankle);
@@ -68,6 +106,27 @@
     const k = Math.sqrt(1 - cc * cc) / pl;
     T.set(px * k + cc * ux, py * k + cc * uy, pz * k + cc * uz);
     return true;
+  }
+
+  // and no further round than the ankle and the shin together turn it from the way the knee points (F: that way, used
+  // where the leg is too straight to say)
+  const FOOT_TURN = 0.62;
+  function footTurn(T, H, K, A, F) {
+    const sx = A.x - K.x, sy = A.y - K.y, sz = A.z - K.z, sl = Math.hypot(sx, sy, sz) || 1, ux = sx / sl, uy = sy / sl, uz = sz / sl;
+    let kx = K.x - (H.x + A.x) / 2, ky = K.y - (H.y + A.y) / 2, kz = K.z - (H.z + A.z) / 2;
+    const w = smoothstep(0.03, 0.12, Math.hypot(kx, ky, kz)), kl = Math.hypot(kx, ky, kz) || 1;
+    kx = (kx / kl) * w + F.x * (1 - w); ky = (ky / kl) * w + F.y * (1 - w); kz = (kz / kl) * w + F.z * (1 - w);
+    let d = kx * ux + ky * uy + kz * uz; kx -= d * ux; ky -= d * uy; kz -= d * uz;
+    const k2 = Math.hypot(kx, ky, kz);
+    d = T.x * ux + T.y * uy + T.z * uz;
+    const px = T.x - d * ux, py = T.y - d * uy, pz = T.z - d * uz, pl = Math.hypot(px, py, pz);
+    if (k2 < 1e-4 || pl < 1e-4) return 0;
+    kx /= k2; ky /= k2; kz /= k2;
+    // (n: the shin's side, so that the turn has a sign)
+    const nx = uy * kz - uz * ky, ny = uz * kx - ux * kz, nz = ux * ky - uy * kx;
+    const a = Math.atan2(px * nx + py * ny + pz * nz, px * kx + py * ky + pz * kz), b = clamp(a, -FOOT_TURN, FOOT_TURN);
+    if (a !== b) { const c = Math.cos(b) * pl, q = Math.sin(b) * pl; T.set(kx * c + nx * q + d * ux, ky * c + ny * q + d * uy, kz * c + nz * q + d * uz); }
+    return Math.abs(a - b);
   }
 
   function plain(U, color, o) {
@@ -234,7 +293,7 @@
         const boot = G.pillow(0.05, 0.044, 0.114, 18); add(foot, boot, M.boot, 0, -0.034, -0.05);
         add(foot, G.pillow(0.053, 0.012, 0.12, 14), M.sole, 0, -0.072, -0.05);
         add(foot, sphere(0.056, 14, 10), M.boot, 0, 0, 0.004);
-        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, flag: 0, flagT: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, strain: 0, wait: 0, kphi: KNEE[0] });
+        this.legs.push({ s, thigh, shin, foot, pos: V(), tgt: V(), vel: V(), toe: V(0, 0, -1), toeT: V(0, 0, -1), holdAt: V(), step: 0, stepFrom: V(), stepDur: 0.24, gy: 0, dk: 0, flag: 0, flagT: 0, scanT: s > 0 ? 0.06 : 0, knee: V(), hip: V(), at: null, best: null, want_: V(), deep: 0, about: V(), was: V(), carry: V(), carryT: 0, kdir: V(), mark: null, slack: 0, off: 0, offT: 0, strain: 0, wait: 0, kphi: KNEE[1] });
       }
 
       // ---- scarf tails, streaming behind
@@ -259,9 +318,13 @@
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.nextS = 1; this.held = [false, false]; this.shiftS = 0; this.shiftT = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      // the pelvis and the chest as they are held, before a fall or a roll turns the whole body over (tipped)
+      this._lq = new THREE.Quaternion(); this._la = V(); this._lp = V(); this._ch = V(); this._ca = V(); this._ck = V();
+      this.pelvis0 = new THREE.Quaternion(); this.chest0 = new THREE.Quaternion(); this.tipped = false;
+      this.rollU = 1; this.rollWas = 0; this.rollS = 1; this.tuck = 0; this.wS = 0; this.turnLean = { x: 0, v: 0 }; this.hipLead = { x: 0, v: 0 }; this.sq = { x: 0, v: 0 }; this.lastV = V(); this.rel = [V(), V()];
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
-      this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
+      this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.strain = [0, 0]; this.cross = 0; this.room = 0; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
     }
 
     fog(fn) { for (const k in this.mats) fn(this.mats[k]); }
@@ -336,7 +399,7 @@
       // on the wall the hips come in over the feet, and go across over the one that stays on while the other steps
       if (hang) {
         // (standing on the feet the hips are in against the rock, the weight over the toes)
-        lean = -0.3 * smoothstep(0, 1, this.feetOn) + 0.3 * (this.elbK || 0); roll = -0.07 * this.stepSide;
+        lean = -0.3 * smoothstep(0, 1, this.feetOn) + 0.3 * (this.elbK || 0) + this.room; roll = -0.07 * this.stepSide;
         // hanging off one arm the hips swing out from under it (feel.js swings the eye the other way)
         if (c.feel) roll -= c.feel.bd.x * 1.2;
         // a pull up: the hips sink back out from the wall as the body gathers, then drive in to it on the heave
@@ -352,17 +415,36 @@
       }
       else if (mode === 'wallrun' && pl.wr) { lean = 0.12; roll = pl.wr.side * 0.3; }
       else if (grounded) {
-        if (pl.sliding) lean = -0.5;
-        else lean = 0.04 + 0.16 * this.runK + (pl.crouched ? 0.72 : 0) + 0.75 * this.scramble + (pl.rollT > 0 ? 0.9 : 0)
+        if (pl.sliding) lean = -0.62;
+        else lean = 0.015 + 0.07 * smoothstep(0.3, 2.8, sp) + 0.17 * this.runK + (pl.crouched ? 1.12 : 0) + 0.75 * this.scramble + (pl.rollT > 0 && c.first ? 0.9 : 0)
           // (into a hill, the chest out over it; down one, sat back on the heels)
           + (0.34 * this.up_ - 0.14 * this.dn_) * (1 - this.scramble);
-      } else if (!dead) lean = 0.08 - 0.12 * rise + 0.18 * fall;
+      } else if (!dead) lean = 0.08 + 0.1 * this.runK - 0.1 * rise + 0.14 * fall;
+      // on the ground: the body leans into a turn; goes with its hips toward where it is going, when that is not where
+      // it looks; and standing, rests on one leg and then on the other
+      {
+        const cc = Math.exp(-6 * dt), ax = (v.x - this.lastV.x) / Math.max(dt, 1e-3), az = (v.z - this.lastV.z) / Math.max(dt, 1e-3);
+        this.lastV.copy(v);
+        const lat = grounded && sp > 1 ? clamp((ax * r.x + az * r.z) * 0.022, -0.2, 0.2) * smoothstep(1, 4, sp) : 0;
+        PA.spring(this.turnLean, lat, 6, 1, dt);
+        roll -= this.turnLean.x;
+        let ang = 0;
+        if (grounded && sp > 0.5 && !pl.sliding) { ang = Math.atan2(-(v.x * r.x + v.z * r.z), v.x * f.x + v.z * f.z); if (Math.abs(ang) > 1.75) ang -= Math.sign(ang) * Math.PI; }
+        PA.spring(this.hipLead, clamp(ang * 0.62, -0.75, 0.75), 9, 1, dt);
+        const st = grounded && sp < 0.15 && !pl.crouched && !pl.sliding ? 1 : 0;
+        const w0 = Math.sin(time * 0.55) + 0.35 * Math.sin(time * 0.23 + 1);
+        this.wS = this.wS * cc + (st * clamp(1.6 * w0, -1, 1)) * (1 - cc);
+        roll += 0.06 * this.wS;
+      }
       // On the wall the body turns to what the hands do. A hand reaching out to its own side, or up, brings that hip
       // and that shoulder in to the rock, side-on, which is what lets an arm reach further; and the hips swing out the
       // other way to balance. Hanging off one hand, the body turns open from it: the free side swings out from the
       // rock and the hips come under the hand. The chest goes first and the hips after it, each a little past where
       // it is going and back (this.turnC, this.turnH)
       let turnT = 0;
+      // (where the knees have no room before the rock the hips come back out from it, and go in again when they have)
+      { let tight = 0; if (hang) for (const g of this.legs) if (g.at) tight = Math.max(tight, g.deep); this.room = hang ? clamp(this.room + (tight > 0.012 ? Math.min(2.6, 60 * tight) : -0.12) * dt, 0, 0.42) : 0; }
+      if (!hang) this.cross = 0;
       if (hang) {
         const tx = pl.hn.z, tz = -pl.hn.x;
         let ng = 0, gs = 0, busy = false;
@@ -374,6 +456,10 @@
           const k = Math.max(lat, 0.55 * hi);
           turnT += s * 0.42 * k; roll -= s * 0.13 * k * lat;
         }
+        // (a hand on a hold across the body, or further round than its shoulder goes: the chest turns after it)
+        const cr = clamp(this.strain[1] * 2.6, 0, 0.6) - clamp(this.strain[0] * 2.6, 0, 0.6);
+        this.cross += (cr + 0.94 * this.cross - this.cross) * (1 - Math.exp(-9 * dt)); this.cross = clamp(this.cross, -0.7, 0.7);
+        turnT += this.cross;
         // (a hand let go, the weight goes at once to the one that stays: the hips swing over toward it, and ease back
         // over half a second; the sim gives nothing before the hand goes, so this is the move's first beat. Seen from
         // outside: through the eye it would move the arms the view shows)
@@ -397,12 +483,21 @@
       const bank = mt && mt.bank ? mt.bank * smoothstep(0, 0.18, mt.t / mt.dur) * (1 - smoothstep(0.3, 0.66, over)) : 0;
       // Keep both shoulders square to a split lip until the low hand lets go.
       const turn = mt && mt.bank ? open * smoothstep(0.31, 0.56, over) : open;
-      const L = this.lean.x + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x + (fast ? 0.39 : 0.19) * turn + bank;
-      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x;
+      // a roll over the shoulder, from the moment of landing: the body folds up small, and all of it is turned over
+      // together at the end (tumble). (Through the eye it is a deep stoop, as it was: the view does not go head over heels)
+      if (pl.rollT > this.rollWas + 0.1 && !c.first) { this.rollU = 0; this.rollS = pl.lead > 0 ? 1 : -1; }
+      this.rollWas = Math.max(0, pl.rollT);
+      if (this.rollU < 1) this.rollU = mode !== 'loco' || c.first || (!grounded && v.y < -4) ? 1 : Math.min(1, this.rollU + dt / ROLL.time);
+      const tk = (this.tuck = this.rollU < 1 ? ROLL.tuck(this.rollU) : 0);
+      const L = lerp(this.lean.x, 1.05, tk) + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x * (1 - tk) + (fast ? 0.39 : 0.19) * turn + bank;
+      // the hips turn with the leg that goes forward and the shoulders against them; the hip of the swinging leg drops
+      const wk = grounded && !pl.sliding ? smoothstep(0.3, 2, sp) * (1 - tk) : 0, gc = Math.cos(this.phase * Math.PI * 2) * wk;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x + this.hipLead.x * (1 - tk) - lerp(0.1, 0.17, this.runK) * gc;
+      this.list = 0.055 * Math.sin(this.phase * Math.PI * 2 - 0.5) * wk - 0.055 * this.wS;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
       this.lookTw += (tw - this.lookTw) * (1 - Math.exp(-8 * dt));
-      this.twist = clamp(this.lookTw + this.turnC.x, -0.95, 0.95);
+      this.twist = clamp(this.lookTw + this.turnC.x + 0.4 * this.hipLead.x * (1 - tk) + lerp(0.07, 0.2, this.runK) * gc, -0.95, 0.95);
 
       // looking down from inside the head, the body leans back out from under the eye, as you would to see your own
       // feet: the chest, belt and legs come into view below rather than the collar filling it
@@ -419,6 +514,7 @@
       this.elbK = (this.elbK || 0) + (nEl / 2 - (this.elbK || 0)) * (1 - Math.exp(-6 * dt));
       if (this.elbK > 1e-3) { const k = smoothstep(0, 1, this.elbK); pull.addScaledVector(f, 0.21 * k); pull.y += 0.09 * k; }
       N.add(pull);
+      if (tk) N.y -= 0.62 * tk;
       { const ax = sdx * D.spine - pull.x * HIP_STAY, ay = sdy * D.spine, az = sdz * D.spine - pull.z * HIP_STAY, l = 1 / Math.hypot(ax, ay, az); sdx = ax * l; sdy = ay * l; sdz = az * l; }
       // Flex into the lead foot as it takes weight, then straighten
       // gradually on the way back to a full stride.
@@ -427,14 +523,16 @@
         N.y -= Math.max(0, N.y + sdy * D.spine - (mt.ey - PA.TUNE.eyeStand + 0.79)) * plant;
       }
       const P0 = this.P0.set(N.x + sdx * D.spine, N.y + sdy * D.spine, N.z + sdz * D.spine);
+      // the pelvis leans less than the chest
+      this.pelvis0.setFromEuler(_eu.set(-L * 0.55 + (mt ? 0.6 * tuck : 0), by + this.hipTurn, R * 0.5 + this.list, 'YXZ'));
 
       // ---- feet: where each one is wanted (ankle position) and which way its toe points
       this.footTargets(dt, c, pl, P0, f, r, grounded, hang, rise, fall);
 
       // the pelvis drops when a foot cannot otherwise reach its ground
       let need = 0;
-      for (const g of this.legs) { this.hipAt(g, P0, f, r, L, R); const d = g.hip.distanceTo(g.tgt) - (D.thigh + D.shin) * 0.985; if (d > need) need = d; }
-      const dropT = grounded || hang ? clamp(need, 0, grounded ? 0.05 : 0.08) : 0;
+      for (const g of this.legs) { this.hipAt(g, P0); const d = g.hip.distanceTo(g.tgt) - (D.thigh + D.shin) * (hang ? 0.985 : 0.994); if (d > need) need = d; }
+      const dropT = grounded || hang ? clamp(need, 0, 0.08) : 0;
       const sinkT = grounded && !pl.sliding ? clamp(this.sink + need - 0.04, 0, 0.1) : 0;
       this.sink += (sinkT - this.sink) * (1 - Math.exp(-(sinkT > this.sink ? 22 : 10) * dt));
       this.drop += (dropT - this.drop) * (1 - Math.exp(-(dropT > this.drop ? 30 : 8) * dt));
@@ -454,11 +552,10 @@
       const br = c.feel && !dead ? c.feel.breath : 0;
       if (br) this.chest.quaternion.premultiply(_q.setFromAxisAngle(X, -0.05 * br));
       this.chest.position.copy(N);
-      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * D.shW, -D.shDrop, 0).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
-      // the pelvis leans less than the chest, and swings a little with the stride
-      const pl_ = L * 0.55, gaitTw = grounded && !pl.sliding ? Math.sin(this.phase * Math.PI * 2) * 0.12 * smoothstep(0.3, 2.5, sp) : 0;
-      _eu.set(-pl_, by + gaitTw + this.hipTurn, R * 0.5, 'YXZ');
-      this.pelvis.quaternion.setFromEuler(_eu);
+      // (with nothing to pull on, the shoulders sit down and back)
+      const ease = (this.easeK = (this.easeK || 0) + ((hang || mode === 'mantle' ? 0 : 1) - (this.easeK || 0)) * (1 - Math.exp(-9 * dt)));
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * (D.shW - 0.012 * ease), -D.shDrop - 0.026 * ease, 0.006 * ease).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
+      this.pelvis.quaternion.copy(this.pelvis0);
       this.pelvis.position.copy(P);
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
 
@@ -479,33 +576,49 @@
       // about the base of the skull, as a head does, not about its own eye)
       _eu.set(hp0, hy0, 0, 'YXZ'); _q.setFromEuler(_eu);
       _b.copy(e).add(_a.set(0, -0.05, 0.08).applyQuaternion(_q));
-      _eu.set(this.headP.x, by + this.headY.x, 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      _eu.set(this.headP.x - 1.15 * tk, by + this.headY.x * (1 - tk), 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
       _a.set(0, 0.062, -0.002).applyQuaternion(this.head.quaternion);
       this.head.position.copy(_b).add(_a).add(pull);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
-      if (mt) this.head.position.y = N.y + D.neck + _a.y;
+      if (!c.first) {
+        // Seen from outside the head sits on the neck, not on the eye: it nods and turns about the base of the skull,
+        // which goes some of the way with the chest
+        _q2.setFromEuler(_eu.set(0, by, 0)).slerp(this.chest.quaternion, 0.5);
+        _b.set(0, 0.112, 0.02).applyQuaternion(_q2).add(N);
+        this.head.position.set(0, 0.09, -0.025).applyQuaternion(this.head.quaternion).add(_b);
+      } else if (mt) this.head.position.y = N.y + D.neck + _a.y;
+      // (folded for a roll the head goes with the chest, the chin on it)
+      if (tk) this.head.position.lerp(_a.set(0, 0.2, -0.075).applyQuaternion(this.chest.quaternion).add(N), tk);
 
       // ---- legs
       for (const g of this.legs) {
-        this.hipAt(g, P, f, r, L, R);
+        this.hipAt(g, P);
         const H = g.hip, A = g.pos;
         // knees go forward and a little out; on the wall, out like a frog's, as far as clears the rock
         let K;
         if (hang) K = this.kneeOut(dt, g, H, A, f, r);
         else {
-          _b.copy(f).addScaledVector(r, g.s * 0.18);
+          // (with the hips, where they lead off to one side, and out a little)
+          _b.set(0, 0, -1).applyQuaternion(this.pelvis0); _b.y = 0; _b.normalize().addScaledVector(r, g.s * 0.12);
           if (mt) {
             const kick = g.s === mt.lead ? tuck : smoothstep(0.4, 0.7, over) * (1 - smoothstep(0.7, 1, over));
-            _b.addScaledVector(r, g.s * kick * (fast ? 1.15 : 0.62)).addScaledVector(up, kick * 0.72);
+            _b.addScaledVector(r, g.s * kick * (fast ? 0.5 : 0.5)).addScaledVector(up, kick * 1.2);
             // Against the face the knee must open out before it can come forward.
             const out = (H.x - mt.px) * mt.nx + (H.z - mt.pz) * mt.nz;
             const wall = (1 - smoothstep(0.2, 0.53, out)) * (1 - smoothstep(mt.py - 0.1, mt.py + 0.36, H.y));
             _b.addScaledVector(f, -1.12 * wall).addScaledVector(r, g.s * wall);
           }
-          K = this.ik(H, A, _b, g.knee);
+          // (tucked for a roll, the knees come up to the chest)
+          if (tk) _b.addScaledVector(up, 1.6 * tk);
+          g.want_.copy(A); this.leg(g, _b, g.knee); K = g.knee;
         }
         // the foot goes no further round than its ankle lets it; one that is on the rock stays on it as it turns
-        if (this.init && ankleLimit(g.toe, K, A) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
+        const turned = footTurn(g.toe, H, K, A, _a.set(0, 0, -1).applyQuaternion(this.pelvis0)) > 0.02;
+        // (a foot the leg cannot keep on its place, for a hip or a knee that does not go that way, comes off it and hangs)
+        g.offT = hang && g.at && g.step <= 0 && (Math.max(g.off, g.slack) > 0.026 || g.deep > 0.052) ? g.offT + dt * (g.deep > 0.07 ? 2 : 1) : 0;
+        if (g.offT > 0.1) { g.at = null; g.best = null; g.offT = 0; g.drop = true; }
+        if (this.init && (ankleLimit(g.toe, K, A) || turned) && hang && g.at && g.step <= 0) { this.footOn(g.at, g.toe, A); K = this.kneeOut(0, g, H, A, f, r); if (g.dk > 0) ankleLimit(g.toe, K, A); }
+        if (hang && g.at && g.step <= 0) g.slack = this.footOn(g.at, g.toe, _c).distanceTo(A); else g.slack = 0;
         aim(g.thigh, H, K); aim(g.shin, K, A);
         g.foot.position.copy(A);
         // the foot: toe where it points (its -z), sole as level as that allows
@@ -515,9 +628,11 @@
         frame(g.foot, _a.crossVectors(ty2, tz), ty2, tz);
       }
 
+      this.chest0.copy(this.chest.quaternion);
       if (this.classic !== false) this.drape();
 
-      if (this.deadK > 0) this.fallOver(pl, f, r);
+      this.tipped = this.deadK > 0 || this.rollU < 1;
+      if (this.deadK > 0) this.fallOver(pl, f, r); else if (this.rollU < 1) this.tumble(pl, f, r);
       if (this.classic !== false) this.scarf(dt, c, pl, f, r, time);
       this.init = true;
     }
@@ -599,7 +714,7 @@
     // after hands.js has shrugged the shoulders: put the sleeve caps on them
     shoulderCaps(S0, S1) {
       this.caps[0].position.copy(S0); this.caps[1].position.copy(S1); this.caps[0].scale.x = -1;
-      for (const o of this.caps) { o.quaternion.copy(this.chest.quaternion); if (this.deadK > 0) this.tip(o, false); }
+      for (const o of this.caps) { o.quaternion.copy(this.chest.quaternion); if (this.tipped) this.tip(o, false); }
     }
     // turn an object over with the fallen body (its quaternion too, unless it already was)
     tip(o, turned) {
@@ -607,12 +722,28 @@
       if (turned !== true) o.quaternion.premultiply(this.tipQ);
     }
 
-    hipAt(g, P, f, r, L, R) {
-      // pelvis frame from lean and roll (the same numbers as the pelvis group, worked out without a matrix)
-      const pl = L * 0.55;
-      const yx = f.x * Math.sin(pl) - r.x * Math.sin(R * 0.5), yy = Math.cos(pl) * Math.cos(R * 0.5), yz = f.z * Math.sin(pl) - r.z * Math.sin(R * 0.5);
-      const side = Math.cos(this.hipTurn) * g.s * D.hipW, front = Math.sin(this.hipTurn) * g.s * D.hipW;
-      g.hip.set(P.x + r.x * side + f.x * front - yx * D.hipDrop, P.y - yy * D.hipDrop, P.z + r.z * side + f.z * front - yz * D.hipDrop);
+    hipAt(g, P) { g.hip.set(g.s * D.hipW, -D.hipDrop, 0).applyQuaternion(this.pelvis0).add(P); }
+
+    // the leg laid from its hip to its ankle, the knee toward pole, and brought to what a leg does (joints.js): where
+    // that is not where the ankle was asked to be, the ankle goes with it. Returns how far that was
+    leg(g, pole, K) {
+      const H = g.hip, A = g.pos, Q = this.pelvis0, tight = smoothstep(0.52, 0.3, H.distanceTo(A));
+      // (folded tight, a knee stays on the side it is on: it does not flick over as the foot goes by the hip)
+      if (this.init && tight > 0 && g.kdir.lengthSq() > 0.5) pole.normalize().lerp(this._lp.copy(g.kdir).applyQuaternion(Q), 0.8 * tight);
+      this.ik(H, A, pole, K);
+      let o = PA.Joints.legFit(H, K, A, Q, g.s, D.thigh, D.shin), off = 0;
+      // (moved off its place, it is laid toward it again from the knee it can have, which mostly finds a way)
+      for (let it = 0; it < 3 && o.off > 0.004; it++) {
+        const w = this._lw || (this._lw = new THREE.Vector3());
+        if (it === 0) w.copy(this._la.copy(g.want_)); else w.copy(this._la);
+        A.copy(w);
+        const pk = this._lp.copy(K).sub(H).addScaledVector(_a.copy(A).sub(H), -0.5);
+        this.ik(H, A, pk, K);
+        o = PA.Joints.legFit(H, K, A, Q, g.s, D.thigh, D.shin);
+        off = A.distanceTo(w);
+      }
+      g.kdir.copy(K).sub(H).addScaledVector(_a.copy(A).sub(H), -0.5).applyQuaternion(this._lq.copy(Q).invert()).normalize();
+      return off;
     }
 
     // two-bone leg: knee from hip and ankle, bending toward pole; the ankle is pulled in if out of reach
@@ -635,6 +766,7 @@
       const w = pl.world, v = pl.vel, sp = Math.hypot(v.x, v.z), mode = pl.mode, time = c.time;
       const up = _d.set(0, 1, 0);
       let om = 30, onWall = 0;
+      const wasAir = this.airT > 0;
       if (!grounded && mode !== 'wallrun') this.groundT = 0;
       if (this.mtFrom && mode !== 'mantle') {
         // Resume mid-stance on the foot we just planted. No phantom heel
@@ -644,30 +776,42 @@
         for (const g of this.legs) { g.u0 = undefined; g.gy = pl.pos.y; g.step = 0; g.vel.set(0, 0, 0); }
       }
       if (grounded || mode === 'wallrun') {
-        // a stride: each foot spends `duty` of the cycle on the ground travelling back under the body, the rest in the air
         const wr = mode === 'wallrun' && pl.wr;
-        // (shorter steps up a hill or down one)
-        const A = sp > 0.15 ? clamp(0.14 + 0.1 * sp, 0.14, 0.6) * (pl.crouched ? 0.7 : 1) * (1 - 0.15 * this.up_ - 0.12 * this.dn_) : 0;
-        const duty = lerp(0.62, 0.36, smoothstep(3.2, 5.6, sp));
-        if (A > 0 && !pl.sliding) this.phase = (this.phase + (sp * dt) / ((2 * A) / duty)) % 1;
+        // (across or backward the steps are shorter and quicker, and so up a hill or down one, and crouched)
+        const fwdK = sp > 0.1 ? (v.x * f.x + v.z * f.z) / sp : 1, tk = this.tuck;
+        const T = strideAt(sp, 1) * (1 - 0.2 * (1 - Math.max(0, fwdK))) * (pl.crouched ? 0.72 : 1) * (1 - 0.13 * this.up_ - 0.1 * this.dn_), duty = strideAt(sp, 2);
+        const A = sp > 0.15 ? (sp * T * duty) / 2 : 0, gk = smoothstep(2.2, 5.4, sp) * (pl.crouched ? 0 : 1);
+        if (A > 0 && !pl.sliding) this.phase = (this.phase + dt / T) % 1;
         const mx = sp > 0.05 ? v.x / sp : f.x, mz = sp > 0.05 ? v.z / sp : f.z, walking = smoothstep(0.15, 0.8, sp);
         for (const g of this.legs) {
-          const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1;
-          let o, lift = 0, pitch = 0;
-          // (the back foot rolls up onto its toes before it leaves the ground)
-          if (u < duty) { o = A - 2 * A * (u / duty); const tl = smoothstep(0.62, 1, u / duty) * walking; lift = 0.07 * tl; pitch = -0.6 * tl; }
-          else { const t = (u - duty) / (1 - duty); o = -A + 2 * A * t * t * (3 - 2 * t); lift = Math.sin(Math.PI * t) * (0.05 + 0.035 * sp + 0.07 * this.up_) * (pl.crouched ? 0.6 : 1) * walking; pitch = Math.sin(Math.PI * 2 * t) * (0.35 + 0.25 * this.up_) * walking; }
+          const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1, G = gait(u, duty, gk), low = pl.crouched ? 0.55 : 1;
+          let o = A * G.o, lift = (G.y * low + (u >= duty ? 0.06 * this.up_ * Math.sin((Math.PI * (u - duty)) / (1 - duty)) : 0)) * walking, pitch = G.p * walking * low;
           // a heel coming down: what the ear hears and the eye feels (game.js)
-          if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
+          if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.rollU >= 1 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
           g.u0 = u;
-          // under the hip (ahead of it when crouched or sliding), a little wider when standing still
-          const wide = (0.115 + 0.045 * (1 - smoothstep(0, 1, sp))) * g.s, ahead = pl.sliding ? 0.55 : pl.crouched ? 0.16 : 0.02 + (A === 0 && g.s > 0 ? 0.06 : 0);
-          let x = P0.x + r.x * wide + f.x * ahead + mx * o, z = P0.z + r.z * wide + f.z * ahead + mz * o, y;
+          // under the hip, or nearly on one line at a run; a foot comes down a little ahead of the body and leaves the
+          // ground well behind it, the more so the faster it goes
+          let wide = lerp(0.1, 0.045, gk) * g.s, ahead = 0.045 - A * lerp(0.1, 0.3, gk), x, z, y;
+          if (pl.crouched) { wide = 0.13 * g.s; ahead = 0.1; }
+          if (pl.sliding) { const ld = g.s === pl.lead; wide = (ld ? 0.07 : 0.13) * g.s; ahead = ld ? 0.7 : 0.36; pitch = ld ? 0.6 : -0.1; lift = ld ? 0.04 : 0; o = 0; }
+          x = P0.x + r.x * wide + f.x * ahead + mx * o; z = P0.z + r.z * wide + f.z * ahead + mz * o;
+          let tx = f.x, tz = f.z;
+          if (sp >= 0.15 || pl.crouched || pl.sliding || wr || tk) { g.mark = null; if (!wr) { const h = this.hipLead.x, ch = Math.cos(h), sh = Math.sin(h); tx = f.x * ch - r.x * sh; tz = f.z * ch - r.z * sh; } }
+          else {
+            // Standing, a foot stays where it is put, turned a little out, one a little ahead of the other; it is moved, by
+            // a step, only when the body has turned or gone too far from over it, and one foot at a time.
+            const e = pl.eye, ix = e.x + r.x * g.s * 0.105 + f.x * (g.s > 0 ? 0 : -0.085), iz = e.z + r.z * g.s * 0.105 + f.z * (g.s > 0 ? 0 : -0.085), ax = f.x * 0.97 + r.x * g.s * 0.24, az = f.z * 0.97 + r.z * g.s * 0.24, M = g.mark, other = this.legs[g.s < 0 ? 1 : 0];
+            if (!M || (other.step <= 0 && g.step <= 0 && (Math.hypot(M.x - ix, M.z - iz) > 0.13 || M.tx * ax + M.tz * az < 0.8))) {
+              if (M) { g.step = 1; g.stepFrom.copy(g.pos); }
+              g.mark = { x: ix, z: iz, tx: ax, tz: az };
+            }
+            x = g.mark.x; z = g.mark.z; tx = g.mark.tx; tz = g.mark.tz;
+          }
           if (wr) {
             // running on the wall: the planted foot is on its face, at the height the body passes
             const gap = pl.wr.nx !== 0 ? (x - pl.wr.plane) * pl.wr.nx : (z - pl.wr.plane) * pl.wr.nz;
             x -= pl.wr.nx * (gap - 0.1); z -= pl.wr.nz * (gap - 0.1);
-            y = P0.y - 0.72 + lift;
+            y = Math.max(pl.pos.y, P0.y - 0.78) + 0.05 + lift;
           } else {
             let gy = this.ground(w, x, pl.pos.y, z, 0.55, 0.9);
             // a foot over a drop comes back onto what the body stands on (a step up ahead it takes as it comes)
@@ -681,7 +825,7 @@
             if (g.gy === null || g.gy === undefined || !this.init) g.gy = gy === null ? pl.pos.y : gy;
             else g.gy += ((gy === null ? pl.pos.y : gy) - g.gy) * (1 - Math.exp(-28 * dt));
             y = g.gy + D.ankle + lift;
-            if (u >= duty && walking > 0.01) {
+            if (u >= duty && walking > 0.01 && !tk) {
               // a foot going up onto a rock rises to it before it goes over the edge, the knee high
               const t = (u - duty) / (1 - duty), gL = this.ground(w, P0.x + r.x * wide + f.x * ahead + mx * A, pl.pos.y, P0.z + r.z * wide + f.z * ahead + mz * A, 0.55, 0.9);
               if (gL !== null && gL > g.gy + 0.05) y = Math.max(y, lerp(g.gy, gL, smoothstep(0, 0.45, t)) + D.ankle + (0.04 + 0.05 * Math.min(1, (gL - g.gy) * 3)) * Math.sin(Math.PI * t));
@@ -697,35 +841,61 @@
             const k = 1 - g.step, kh = k * k * (3 - 2 * k), kv = 1 - (1 - k) * (1 - k), arc = Math.sin(Math.PI * k) * (0.05 + 0.4 * Math.max(0, y - g.stepFrom.y));
             g.tgt.set(lerp(g.stepFrom.x, x, kh), lerp(g.stepFrom.y, y, kv) + arc, lerp(g.stepFrom.z, z, kh));
           } else g.tgt.set(x, y, z);
-          g.toeT.set(f.x, pitch, f.z);
+          { const cp = Math.cos(pitch); g.toeT.set(tx * cp, Math.sin(pitch), tz * cp); }
+          if (tk) {
+            // folded up for a roll: the feet drawn in under the body, one before the other
+            const b = g.s === this.rollS ? 0.2 : 0.09;
+            g.tgt.lerp(_a.copy(P0).addScaledVector(r, g.s * 0.09).addScaledVector(f, b).setY(P0.y - 0.4), tk);
+          }
         }
         // a planted foot stays where it was put: on steady ground the feet go straight to their marks
         this.groundT = grounded || mode === 'wallrun' ? (this.groundT || 0) + dt : 0;
-        om = this.groundT > 0.18 ? 0 : 22;
+        om = 0;
       } else if (hang) {
         onWall = this.wallFeet(dt, pl, P0, f, r);
       } else if (mode === 'mantle' && pl.mt) {
         this.overFeet(pl, P0);
         om = 0; // the trajectory already starts at the previous pose
       } else {
-        // in the air: drawn up on a jump, hanging and paddling in a fall; dead, splayed
-        for (const g of this.legs) {
-          const hx = P0.x + r.x * g.s * (0.1 + 0.08 * fall), hz = P0.z + r.z * g.s * (0.1 + 0.08 * fall);
-          const pad = fall * 0.1 * Math.sin(time * 9 + g.s * 1.7);
-          const run = smoothstep(2.8, 5, sp) * (1 - fall), front = g.s === pl.lead;
-          const fwdK = (front ? 0.22 : -0.04) * rise + 0.08 + pad + (front ? 0.23 : -0.24) * run;
-          g.tgt.set(hx + f.x * fwdK, P0.y - 0.74 + 0.22 * rise - 0.04 * fall + (front ? 0.14 : 0.07) * run, hz + f.z * fwdK);
-          g.toeT.set(f.x, -0.5 - 0.4 * fall, f.z);
-        }
-        om = 14 + 16 * smoothstep(2.8, 5, sp);
+        // In the air the legs go with the body, and are eased about it. A running jump goes out as a stride: one knee
+        // driven up before, the other leg trailing. Falling, they hang a little bent and apart, treading for balance,
+        // and are held out ready under the body for the ground.
+        const run = smoothstep(2.4, 5, sp) * (1 - 0.75 * fall), oo = 13;
+        this.legs.forEach((g, i) => {
+          const front = g.s === pl.lead, R = this.rel[i], T = _a, pad = 0.13 * fall * Math.sin(time * 6.5 + (front ? 0 : Math.PI));
+          T.set(g.s * (0.1 + 0.07 * fall), -0.72 + 0.13 * rise + 0.07 * fall, (front ? 0.07 : -0.05) + 0.06 * fall + pad);
+          if (front) { T.y += 0.17 * run; T.z += 0.3 * run; } else { T.y += 0.16 * run; T.z -= 0.36 * run; }
+          if (!this.airT) { R.copy(g.pos).sub(P0); const d = g.vel; d.set(0, 0, 0); const x = R.x * r.x + R.z * r.z, z = R.x * f.x + R.z * f.z; R.set(x, R.y, z); }
+          if (this.init) { const k = 1 / (1 + 2 * dt * oo + dt * dt * oo * oo); T.sub(R).multiplyScalar(dt * oo * oo); g.vel.addScaledVector(T, 1).multiplyScalar(k); R.addScaledVector(g.vel, dt); } else R.copy(T);
+          g.tgt.set(P0.x + r.x * R.x + f.x * R.z, P0.y + R.y, P0.z + r.z * R.x + f.z * R.z);
+          g.toeT.set(f.x, front ? -0.25 - 0.2 * fall : -0.75 + 0.3 * fall, f.z);
+        });
+        this.airT = (this.airT || 0) + dt;
+        om = -1;
       }
+      if (om !== -1) this.airT = 0;
       this.feetOn += ((onWall >= 1 ? 1 : 0) - this.feetOn) * (1 - Math.exp(-6 * dt));
       this.wasGround = grounded;
       if (hang) { this.wasHang = true; return; } // (wallFeet has put them where they go)
       if (this.wasHang) { this.wasHang = false; this.stepSide = 0; for (const g of this.legs) { g.at = g.best = null; g.step = 0; } }
-      // ease each ankle to its target
+      // Each ankle goes with its target; and where that changes at once to another (landing, setting off, ducking into a
+      // slide, stopping), from where the foot was, over a fifth of a second, about the body
+      const key = (grounded ? 1 : 0) + (pl.sliding ? 2 : 0) + (pl.crouched ? 4 : 0) + (sp > 0.15 ? 8 : 0) + (mode === 'wallrun' ? 16 : 0) + (mode === 'mantle' ? 32 : 0);
+      const swap = this.init && key !== this.legKey; this.legKey = key;
       for (const g of this.legs) {
+        const X = _b.copy(g.tgt).sub(P0), Y = g.about;
+        if (this.init && mode !== 'mantle' && (swap || X.distanceTo(g.was) > 0.16 + sp * dt * 2)) { g.carry.copy(Y).sub(X); g.carryT = 1; }
+        g.was.copy(X);
+        if (g.carryT > 0) {
+          g.carryT = Math.max(0, g.carryT - dt / 0.2);
+          const k = g.carryT * g.carryT * (3 - 2 * g.carryT);
+          X.addScaledVector(g.carry, k); g.tgt.copy(P0).add(X);
+          // (never through the ground on the way)
+          if (grounded) g.tgt.y = Math.max(g.tgt.y, pl.pos.y + D.ankle - 0.02);
+        }
+        Y.copy(g.tgt).sub(P0);
         if (this.init) ankleLimit(g.toeT, g.knee, g.pos);
+        if (om === -1) { if (!wasAir) g.step = 0; g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-14 * dt) : 1); continue; }
         if (!this.init || om === 0) {
           if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
           g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-20 * dt) : 1); continue;
@@ -762,7 +932,7 @@
         const load = m.deep ? smoothstep(0, 0.17, m.t / m.dur) : 0;
         const braceY = Math.min(m.py - 0.24, P.y - 0.64 + (lead ? 0.17 : 0));
         const y0 = lead ? lerp(from.y, braceY, load) : lerp(from.y, Math.min(m.py - 0.14, P.y - 0.62), Math.max(load, smoothstep(0, 0.5, u)));
-        const lat = g.s * (0.13 + swing * (fast && lead ? 0.33 : 0.12));
+        const lat = g.s * (0.13 + swing * (fast && lead ? 0.62 : 0.12));
         // Land under the hips, not at the eye's end point. Fold the
         // moving leg at the knee instead of sending a straight leg ahead.
         const depth = (m.px - m.ex) * m.nx + (m.pz - m.ez) * m.nz;
@@ -995,7 +1165,8 @@
         if (y > hyL - hi || y < hyL - 0.73 - toes || y > hy - Math.min(hi, 0.24) || Math.abs(lat - hlL - s * 0.1) > 0.32) return false;
         if (lo !== null && (lat - lo) * s < 0.2) return false;
         const d = Math.hypot(px + nx * 0.1 - hx - tx * W.gl, y - hyL, pz + nz * 0.1 - hz - tz * W.gl);
-        return d > (sim ? 0.25 : 0.33) && d < 0.73 + toes;
+        // (and only where the hip and the knee will go: a place that would twist the leg is no foothold)
+        return d > (sim ? 0.27 : 0.33) && d < 0.73 + toes && this.canStand(g, hx + tx * W.gl, hyL, hz + tz * W.gl, px + nx * 0.1, y, pz + nz * 0.1);
       };
       let best = null, bc = 1e9;
       // the ground, where it is under the body: wider apart the lower the hips come to it, so the knees have room to fold
@@ -1092,7 +1263,8 @@
         const K = this.ik(H, A, _b, g.knee);
         // (a turn it already has it keeps a little longer than it would take it up)
         const slack = ph <= g.kphi + 0.02 ? 0.012 : 0;
-        const dp = Math.max(PA.depthIn(bs, K.x, K.y, K.z, 0.082), PA.depthIn(bs, (K.x + A.x) / 2, (K.y + A.y) / 2, (K.z + A.z) / 2, 0.062));
+        // (as far as the hip turns, too: what it would be past that counts as so much rock)
+        const dp = Math.max(PA.depthIn(bs, K.x, K.y, K.z, 0.082), PA.depthIn(bs, (K.x + A.x) / 2, (K.y + A.y) / 2, (K.z + A.z) / 2, 0.062)) + 0.2 * PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over;
         if (dp <= slack) { pick = ph; break; }
         if (dp < least - 0.004) { least = dp; pick = ph; }
       }
@@ -1110,19 +1282,53 @@
         const P = (this._dkp || (this._dkp = new THREE.Vector3())).set(-r.x * g.s * 0.55 + f.x * 0.3, -0.78, -r.z * g.s * 0.55 + f.z * 0.3).normalize();
         P.lerp(_b, 1 - g.dk);
         const K = this.ik(H, A, P, g.knee);
-        if (PA.depthIn(this.near, K.x, K.y, K.z, 0.07) < 0.01) return K;
+        if (PA.depthIn(this.near, K.x, K.y, K.z, 0.07) < 0.01 && PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over < 0.02) { g.off = 0; return K; }
         g.dk = Math.max(0, g.dk - 6 * dt);
       }
-      return this.ik(H, A, _b, g.knee);
+      g.want_.copy(A); g.off = this.leg(g, _b, g.knee);
+      g.deep = PA.depthIn(bs, g.knee.x, g.knee.y, g.knee.z, 0.075);
+      return g.knee;
+    }
+    // whether a leg from the hip at (hx, hy, hz) can have its ankle at (x, y, z), with its knee anywhere it goes
+    canStand(g, hx, hy, hz, x, y, z) {
+      const H = this._ch.set(hx, hy, hz), A = this._ca, K = this._ck, f = this.fwd, r = this._r;
+      for (const ph of KNEE) {
+        A.set(x, y, z);
+        this.ik(H, A, _b.copy(f).multiplyScalar(Math.cos(ph)).addScaledVector(r, g.s * Math.sin(ph)), K);
+        if (PA.Joints.legFit(H, K, A, this.pelvis0, g.s, D.thigh, D.shin, true).over < 0.09) return true;
+      }
+      return false;
+    }
+
+    // The whole folded body turned over forward, once, about an axis slanted across it, so that it goes down over one
+    // shoulder and comes up off the other hip; whatever of it is lowest is on the ground.
+    tumble(pl, f, r) {
+      const u = this.rollU, a = ROLL.turn(u), s = this.rollS, C = this.tipP.copy(this.N).lerp(this.P, 0.5), Q = this.tipQ;
+      _a.copy(r).addScaledVector(f, 0.42 * s).normalize();
+      Q.setFromAxisAngle(_a, -a);
+      // (and leant over onto that shoulder as it goes down)
+      Q.premultiply(_q.setFromAxisAngle(f, 0.42 * s * Math.sin(Math.min(Math.PI, a)) * this.tuck));
+      let low = 1e9;
+      const at = (p, rad) => { _b.copy(p).sub(C).applyQuaternion(Q); low = Math.min(low, _b.y + C.y - rad); };
+      at(this.head.position, 0.12);
+      for (const x of this.sh) at(x, 0.075);
+      at(_c.set(0, -0.2, 0.17).applyQuaternion(this.chest0).add(this.N), 0.06); // (the pack)
+      at(this.P, 0.12);
+      for (const g of this.legs) { at(g.knee, 0.07); at(g.pos, D.ankle); }
+      this.tipY = (pl.pos.y + pl.stepOff - low) * smoothstep(0, 0.12, u) * (1 - smoothstep(0.86, 1, u));
+      this.tipAll();
+    }
+    tipAll() {
+      for (const o of [this.chest, this.pelvis, this.head]) this.tip(o);
+      for (const g of this.legs) { this.tip(g.thigh); this.tip(g.shin); this.tip(g.foot); }
+      for (let i = 0; i < 2; i++) { this.shRaw[i].copy(this.sh[i]); this.sh[i].sub(this.tipP).applyQuaternion(this.tipQ).add(this.tipP).y += this.tipY; }
     }
 
     // a fall that killed: tip the whole figure forward about its feet, onto the ground
     fallOver(pl, f, r) {
       const k = PA.easeOutCubic(this.deadK);
       this.tipQ.setFromAxisAngle(r, -1.45 * k); this.tipP.copy(pl.pos); this.tipY = 0.12 * k;
-      for (const o of [this.chest, this.pelvis, this.head]) this.tip(o);
-      for (const g of this.legs) { this.tip(g.thigh); this.tip(g.shin); this.tip(g.foot); }
-      for (let i = 0; i < 2; i++) { this.shRaw[i].copy(this.sh[i]); this.sh[i].sub(this.tipP).applyQuaternion(this.tipQ).add(this.tipP).y += this.tipY; }
+      this.tipAll();
     }
 
     // two tails of scarf: chains of points under gravity, dragged by the air the climber moves through

@@ -6,6 +6,22 @@ bodies) are in CLAUDE.md: they are ways of checking, not requirements.
 
 Status: done, partly, not yet, or later (asked for, but not now). Last brought up to date 20 Dec, 03:45, from the board over seeds 1013, 7, 1, 2, 3 (the zone measure: a move is "required" in a zone on a seed when the fastest-way search finds no way through that zone without it).
 
+## The climber (26 Dec)
+
+- **"The female character looks weird and gross, try to make her look exactly like this"** (a painting of a red-haired
+  climber). Done, on main: her own head, hair and kit (`src/emberHead.js`, `src/emberKit.js`). Not judged by the owner.
+- **"She can do shoulder rolls."** Built: Ctrl tapped at a run or on landing (held, it is still a slide). (The tap is the
+  lead's choice of key, not asked for.) Seen from outside; through the eye it is the deep stoop it was.
+- **"Her idle pose doesn't look so distorted."** Built, on the title and in the game.
+- **"She walks and runs more naturally."** Built: strides at a person's rate (about 160 to 190 steps a minute; it was
+  about 250), arms that drive, hips and shoulders that turn against each other.
+- **"Her legs and elbows can't bend in unnatural ways, if you would need to position them unnaturally instead she should
+  fail to do the action (dangle an arm, fail to reach, dangle a leg, etc, in a way that feels natural ...)."** Built:
+  `src/joints.js`, held to in every frame by `test/t_joints.js`. A foot with no place its leg goes to hangs; a hand sent
+  past its reach stretches, comes short and drops; a hold the arm cannot be on is lost, if the other hand holds.
+- **"Don't feel constrained by the existing animation / skeleton, they look far enough off we should be making pretty major
+  changes."** Followed.
+
 ## The night of 20-21 Dec: what the 3D engine's changes broke, and what the owner asked after playing
 
 Brought up to date 21 Dec, 06:45, after an audit of every ask against main and a measure of every cliff. Each is with a worker; main has what is marked on main.
