@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Onsight</title>
 <script>try { if (!localStorage.getItem('onsight/1') && !localStorage.getItem('onsight/run') && !/[?&]world=/.test(location.search) && window.fetch && window.DecompressionStream) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = "open-fells-73a6b51ca2.bin"; document.head.appendChild(l); } } catch (e) { /* no storage: as without */ }</script>
-<link rel="preload" as="image" href="poster-8698e747e2.webp" fetchpriority="high">
+<link rel="preload" as="image" href="poster-e512241d6d.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- (the fonts' sheet does not hold the first paint: taken up when it comes; the stand-ins in --disp and --sans till then) -->
@@ -177,7 +177,7 @@ input[type=range]:focus-visible { outline: 1px solid var(--gold); outline-offset
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Onsight, a first-person climbing game"></canvas>
-<img id="poster" src="poster-8698e747e2.webp" alt="" fetchpriority="high" elementtiming="poster">
+<img id="poster" src="poster-e512241d6d.webp" alt="" fetchpriority="high" elementtiming="poster">
 
 <div id="hud" class="layer" aria-hidden="true">
   <svg id="reticle" viewBox="-66 -66 132 132">
@@ -24536,7 +24536,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         e = smin(e, ell(u, y, w, 1, -11, -8.5, 2.6, 4.6, 2.8), 3);
         add(e, 6);
       }
-      add(cone(x, y, z, 0, -34, 20, 0, -60, 17, 38, 34), 14);
+      add(cone(x, y, z, 0, -34, 19, 0, -60, 16, 34, 31), 14);
       return d;
     };
   }
@@ -25417,6 +25417,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   const CHEST = 0.14, OFF_HOLDS = 0.07;
   // how long a hand strains after what is past its reach before it drops
   const LIMP = 0.55;
+  // how much of a full run a speed is, for the arms' swing
+  const runPart = (sp) => smoothstep(2.8, 6, sp);
   const SWING = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0]; // where the elbow is tried, round from where it hangs
   // how far a shoulder joint moves on the chest: up, down, forward, back, out, in
   const GIRDLE = { up: 0.105, dn: 0.03, fw: 0.09, bk: 0.04, out: 0.04, in: 0.03 };
@@ -25623,7 +25625,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             const px = q ? (E.x + W.x) / 2 : E.x, py = q ? (E.y + W.y) / 2 : E.y, pz = q ? (E.z + W.z) / 2 : E.z;
             P.copy(B.N).sub(B.P); const l2 = P.lengthSq() || 1e-6, t = clamp(((px - B.P.x) * P.x + (py - B.P.y) * P.y + (pz - B.P.z) * P.z) / l2, -0.12, 1);
             const qx = px - B.P.x - P.x * t, qy = py - B.P.y - P.y * t, qz = pz - B.P.z - P.z * t;
-            const x = (qx * R.x + qy * R.y + qz * R.z) / (q ? 0.19 : 0.205), z = (qx * K.x + qy * K.y + qz * K.z) / (q ? 0.13 : 0.145), m = x * x + z * z;
+            const x = (qx * R.x + qy * R.y + qz * R.z) / ((q ? 0.19 : 0.205) * B.form.trunk), z = (qx * K.x + qy * K.y + qz * K.z) / ((q ? 0.13 : 0.145) * B.form.trunk), m = x * x + z * z;
             if (m < 1) k += 7 * (1 - Math.sqrt(m));
           }
         }
@@ -25721,7 +25723,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // (running, the forearms come up and in, the hands loose by the lower chest, swinging a little ahead and back)
       // (running, the elbows are bent square and driven back past the ribs, one and then the other; the hand comes up
       // before the breast, a little in, and goes back beside the hip)
-      let F = lerp(0.05 + (sw > 0 ? 0.24 : 0.17) * sw * walkK, 0.13 + 0.2 * sw, run);
+      let F = lerp(0.05 + (sw > 0 ? 0.2 : 0.17) * sw * walkK, 0.12 + lerp(0.15, 0.2, runPart(sp)) * sw, run);
       let Dn = lerp(-0.578 + (sw > 0 ? 0.09 : 0.035) * Math.abs(sw) * walkK, -0.3 + 0.12 * sw, run);
       let Lt = lerp(0.03 - 0.03 * Math.max(0, sw) * walkK, 0.005 - 0.075 * sw, run), a = lerp(0.2 + 0.5 * sw * walkK, 1.55 + 0.5 * sw, run);
       // up a hill the arms pump, bent, driving the stride; down one they come out from the sides to keep the balance
@@ -26215,7 +26217,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             om = 16; ext = WRIST.press;
           } else {
             // the arms hang at the sides, below the eye, and swing with the stride
-            const run = B ? B.runK : clamp(sp / PA.TUNE.runSpeed, 0, 1);
+            const run = B ? Math.max(B.runK, Math.min(1, 1.9 * B.jogK)) : clamp(sp / PA.TUNE.runSpeed, 0, 1);
             this.lowered(S, bf, br, s, sp, run, gait, pl.crouched, brace, tp, tq);
             tp.y += Math.sin(this.breath * 1.3 + s) * 0.004;
             H.aim(run > 0.5 ? POSES.loose : POSES.relaxed, POSES.spread, smoothstep(0.15, 0.7, brace)); om = 16 + run * 8 + brace * 10;
@@ -26372,7 +26374,9 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // ---- how a person goes on two legs. A stride is two steps; for so much of it (duty) a foot is on the ground, going
   // back under the body, and for the rest it swings through. By speed (m/s): the seconds a stride takes, and the duty.
   // (A person walks at up to about 2 m/s, and goes over to a run with both feet off the ground between steps by 3.)
-  const STRIDE = [[0.3, 1.3, 0.66], [1.4, 1.02, 0.61], [2.1, 0.84, 0.54], [2.8, 0.74, 0.46], [4.2, 0.69, 0.36], [6.2, 0.63, 0.29]];
+  // The walk the game gives (2.8 m/s) is past where a walk turns into a jog, so it is one, light and low. (The third: how
+  // far behind the hips the middle of a foot's time on the ground is, metres: it lands a little ahead, leaves well behind)
+  const STRIDE = [[0.3, 1.3, 0.64, 0], [1.4, 1.0, 0.59, -0.05], [1.9, 0.88, 0.52, -0.075], [2.8, 0.71, 0.365, -0.115], [4.2, 0.67, 0.28, -0.14], [6.2, 0.61, 0.215, -0.15]];
   function strideAt(sp, k) {
     const T = STRIDE;
     if (sp <= T[0][0]) return T[0][k];
@@ -26384,22 +26388,28 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // tipped up (+) or down. The heel rises first and trails, high behind at a run; the knee brings it through; it comes
   // down reaching, the toe a little up.
   const SWING = {
-    walk: { o: [-1, -0.86, -0.3, 0.42, 0.93, 1], y: [0.092, 0.135, 0.11, 0.06, 0.035, 0.008], p: [-0.78, -0.85, -0.42, 0, 0.22, 0.24] },
-    run: { o: [-1, -1.04, -0.42, 0.5, 1.06, 1], y: [0.11, 0.33, 0.42, 0.27, 0.1, 0.004], p: [-0.95, -1.35, -1.05, -0.35, 0.08, 0.06] },
+    walk: { o: [-1, -0.8, -0.2, 0.46, 0.94, 1], y: [0.051, 0.1, 0.09, 0.05, 0.03, 0.013], p: [-0.72, -0.85, -0.42, 0, 0.26, 0.3] },
+    run: { o: [-1, -1.02, -0.3, 0.72, 1.24, 1], y: [0.055, 0.25, 0.38, 0.25, 0.09, 0.003], p: [-0.92, -1.35, -1.05, -0.35, 0.1, 0.05] },
   };
   function along(a, t) {
     const n = a.length - 1, x = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, p1 = a[i], p2 = a[i + 1], p0 = i ? a[i - 1] : 2 * p1 - p2, p3 = i + 2 <= n ? a[i + 2] : 2 * p2 - p1;
     return p1 + 0.5 * f * (p2 - p0 + f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0)));
   }
   // where a foot is at u of its stride: o along, y the ankle's rise, p the toe's tip; k: 0 a walk, 1 a run
-  const GAIT = { o: 0, y: 0, p: 0 };
+  // (x: metres more along, as the foot turns up over its ball, or down off its heel, which stay where they are)
+  const GAIT = { o: 0, y: 0, p: 0, x: 0 }, BALL = 0.1, HEEL = 0.055, HIGH = 0.063, PUSH = BALL - BALL * Math.cos(0.92) + HIGH * Math.sin(0.92);
+  function pivot(p) {
+    const c = Math.cos(p), n = Math.sin(p);
+    if (p < 0) { GAIT.x = BALL - BALL * c - HIGH * n; GAIT.y = -BALL * n + HIGH * (c - 1); } else { GAIT.x = HEEL * c - HEEL - HIGH * n; GAIT.y = HEEL * n + HIGH * (c - 1); }
+  }
   function gait(u, duty, k) {
     if (u < duty) {
       // heel down, foot flat, and the heel up off the ball of the foot as the body goes on over it
-      const t = u / duty, off = smoothstep(lerp(0.56, 0.42, k), 1, t), p = lerp(0.24, 0.06, k) * (1 - smoothstep(0, 0.16, t)) - lerp(0.78, 0.95, k) * off;
-      GAIT.o = 1 - 2 * t; GAIT.p = p; GAIT.y = p < 0 ? 0.131 * Math.sin(-p) : 0.035 * p;
+      const t = u / duty, off = smoothstep(lerp(0.5, 0.4, k), 1, t), p = lerp(0.3, 0.05, k) * (1 - smoothstep(0, 0.2, t)) - lerp(0.72, 0.92, k) * off * off * (1.6 - 0.6 * off);
+      GAIT.o = 1 - 2 * t; GAIT.p = p; pivot(p);
     } else {
       const t = (u - duty) / (1 - duty);
+      GAIT.x = PUSH * (1 - smoothstep(0, 0.3, t)) * lerp(0.66, 1, k);
       GAIT.o = lerp(along(SWING.walk.o, t), along(SWING.run.o, t), k); GAIT.y = lerp(along(SWING.walk.y, t), along(SWING.run.y, t), k); GAIT.p = lerp(along(SWING.walk.p, t), along(SWING.run.p, t), k);
     }
     return GAIT;
@@ -26659,10 +26669,13 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.phase = 0; this.speed = 0; this.runK = 0; this.first = null; this.init = false; this.deadK = 0;
       this.grade = 0; this.sink = 0; this.up_ = 0; this.dn_ = 0; this.falls = []; this.elvis = 0;
       this.feetOn = 0; this.nextS = 1; this.held = [false, false]; this.shiftS = 0; this.shiftT = 0; this.mtFrom = null; this._l = []; this.look = 0; this.scrTw = 0;
+      // the build of who is drawn (climbers.js): how far out from the middle the shoulder and hip joints are, how far apart
+      // the feet stand, and how thick the trunk is that the arms keep clear of
+      this.form = Body.FORM;
       // the pelvis and the chest as they are held, before a fall or a roll turns the whole body over (tipped)
       this._lq = new THREE.Quaternion(); this._la = V(); this._lp = V(); this._ch = V(); this._ca = V(); this._ck = V();
       this.pelvis0 = new THREE.Quaternion(); this.chest0 = new THREE.Quaternion(); this.tipped = false;
-      this.rollU = 1; this.rollWas = 0; this.rollS = 1; this.tuck = 0; this.wS = 0; this.turnLean = { x: 0, v: 0 }; this.hipLead = { x: 0, v: 0 }; this.sq = { x: 0, v: 0 }; this.lastV = V(); this.rel = [V(), V()];
+      this.strideK = 0; this.jogK = 0; this.rollU = 1; this.rollWas = 0; this.rollS = 1; this.tuck = 0; this.wS = 0; this.turnLean = { x: 0, v: 0 }; this.hipLead = { x: 0, v: 0 }; this.sq = { x: 0, v: 0 }; this.lastV = V(); this.rel = [V(), V()];
       this.wasHang = false; this.hangT = 0; this.footCool = 0; this.stepSide = 0; this.near = []; this.wf = {}; this._ri = {};
       // what the hands hold (where the wrist is wanted, and how much it counts), and how far the body has gone to them
       this.grab = [V(), V()]; this.grabT = [0, 0]; this.grabK = [0, 0]; this.strain = [0, 0]; this.cross = 0; this.room = 0; this.pull = V(); this._pw = V(); this._ps = [V(), V()]; this._pf = [0, 0];
@@ -26701,7 +26714,14 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const fo = c.feel ? c.feel.own : null;
       // (and a long stride takes the whole body down between the feet: sink, from the last frame's legs)
       const sk = this.sink;
-      const e = this.deadEye || (fo || sk > 1e-4 ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - (fo ? fo.x : 0), c.eye.y - (fo ? fo.y : 0) - sk, c.eye.z - (fo ? fo.z : 0)) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
+      // (the body's own rise and fall with the stride, in place of the eye's: at a walk it is highest over the planted
+      // foot, at a run lowest)
+      let bob = 0;
+      if (!c.first && !dead) {
+        const wb = this.strideK || 0, q = this.phase * 2, d = strideAt(this.speed, 2), k = this.jogK || 0;
+        bob = wb * (lerp(0.017 * Math.cos(2 * Math.PI * (q - 0.62)), -lerp(0.024, 0.034, k) * Math.cos(2 * Math.PI * (q - d)), smoothstep(0.1, 0.5, k)) - (c.feel ? c.feel.gaitY : 0));
+      }
+      const e = this.deadEye || (fo || bob || sk > 1e-4 ? (this._e || (this._e = new THREE.Vector3())).set(c.eye.x - (fo ? fo.x : 0), c.eye.y - (fo ? fo.y : 0) - sk + bob, c.eye.z - (fo ? fo.z : 0)) : c.eye), v = dead && !abyss ? _b.set(0, 0, 0) : pl.vel, sp = Math.hypot(v.x, v.z);
       const grounded = pl.onGround && mode === 'loco', hang = mode === 'hang';
       this.onEarth = mode === 'loco';
       const mt = mode === 'mantle' && pl.mt, fast = mt && mt.kind === 'vault';
@@ -26709,7 +26729,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const tuck = smoothstep(0, 0.41, over) * (1 - smoothstep(0.49, 1, over));
       const by = c.bodyYaw, sb = Math.sin(by), cb = Math.cos(by);
       const f = this.fwd.set(-sb, 0, -cb), r = this._r.set(cb, 0, -sb), up = _d.set(0, 1, 0);
-      this.speed = sp; this.runK = clamp((sp - PA.TUNE.walkSpeed) / (PA.TUNE.runSpeed - PA.TUNE.walkSpeed), 0, 1);
+      this.speed = sp; this.jogK = smoothstep(1.5, 4.3, sp); this.runK = clamp((sp - PA.TUNE.walkSpeed) / (PA.TUNE.runSpeed - PA.TUNE.walkSpeed), 0, 1);
       // rock ahead too steep to walk upright: the body bends over it, and the hands go down to it (hands.js)
       let scrT = 0;
       if (grounded && !pl.sliding && !pl.crouched && pl.rollT <= 0) {
@@ -26830,11 +26850,14 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.rollWas = Math.max(0, pl.rollT);
       if (this.rollU < 1) this.rollU = mode !== 'loco' || c.first || (!grounded && v.y < -4) ? 1 : Math.min(1, this.rollU + dt / ROLL.time);
       const tk = (this.tuck = this.rollU < 1 ? ROLL.tuck(this.rollU) : 0);
-      const L = lerp(this.lean.x, 1.05, tk) + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x * (1 - tk) + (fast ? 0.39 : 0.19) * turn + bank;
+      // (how much of a stride there is, eased; and the hips go over the foot that has the weight)
+      this.strideK += ((grounded && !pl.sliding ? smoothstep(0.3, 1.8, sp) : 0) - this.strideK) * (1 - Math.exp(-10 * dt));
+      const over1 = -0.045 * this.form.sway * lerp(1, 0.45, this.jogK) * Math.sin(this.phase * Math.PI * 2) * this.strideK * (1 - tk);
+      const L = lerp(this.lean.x, 1.05, tk) + (fast ? 0.58 : 0.7) * tuck, R = this.roll.x * (1 - tk) + over1 + (fast ? 0.39 : 0.19) * turn + bank;
       // the hips turn with the leg that goes forward and the shoulders against them; the hip of the swinging leg drops
-      const wk = grounded && !pl.sliding ? smoothstep(0.3, 2, sp) * (1 - tk) : 0, gc = Math.cos(this.phase * Math.PI * 2) * wk;
-      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x + this.hipLead.x * (1 - tk) - lerp(0.1, 0.17, this.runK) * gc;
-      this.list = 0.055 * Math.sin(this.phase * Math.PI * 2 - 0.5) * wk - 0.055 * this.wS;
+      const wk = this.strideK * (1 - tk), gs = Math.sin(this.phase * Math.PI * 2) * wk, sway = this.form.sway, gc = Math.cos(this.phase * Math.PI * 2) * wk;
+      this.hipTurn = (fast ? 0.5 : 0.27) * open + 0.8 * this.turnH.x + this.hipLead.x * (1 - tk) - lerp(0.11, 0.17, this.runK) * sway * gc;
+      this.list = (0.05 * this.wS - lerp(0.065, 0.05, this.jogK) * gs) * sway;
       // a twist of the chest toward where the eye looks, when the hips cannot follow it
       const tw = hang ? clamp(angDiff(by, c.yaw), -0.9, 0.9) * 0.35 : this.scrTw * this.scramble;
       this.lookTw += (tw - this.lookTw) * (1 - Math.exp(-8 * dt));
@@ -26873,9 +26896,12 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // the pelvis drops when a foot cannot otherwise reach its ground
       let need = 0;
       for (const g of this.legs) { this.hipAt(g, P0); const d = g.hip.distanceTo(g.tgt) - (D.thigh + D.shin) * (hang ? 0.985 : 0.994); if (d > need) need = d; }
-      const dropT = grounded || hang ? clamp(need, 0, 0.08) : 0;
-      const sinkT = grounded && !pl.sliding ? clamp(this.sink + need - 0.04, 0, 0.1) : 0;
-      this.sink += (sinkT - this.sink) * (1 - Math.exp(-(sinkT > this.sink ? 22 : 10) * dt));
+      // (going along, they are carried at the height the longest reach of the stride needs, and let up slowly: they do not
+      // duck for every step)
+      const going = grounded && !pl.sliding ? this.strideK : 0;
+      const dropT = hang ? clamp(need, 0, 0.08) : grounded ? clamp(need, 0, 0.08) * (1 - going) : 0;
+      const sinkT = grounded && !pl.sliding ? clamp(this.sink + (need - 0.012) * (need > 0.012 ? 1 : 0.35), 0, 0.12) * going : 0;
+      this.sink += (sinkT - this.sink) * (1 - Math.exp(-(sinkT > this.sink ? 12 : 1.6) * dt));
       this.drop += (dropT - this.drop) * (1 - Math.exp(-(dropT > this.drop ? 30 : 8) * dt));
       const P = this.P.copy(P0); P.y -= this.drop;
 
@@ -26889,13 +26915,15 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       frame(this.chest, X, Y, Z);
       const twist = this.twist - (fast ? 0.52 : 0.24) * turn;
       if (twist) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Y, twist));
+      // (the shoulders tip the other way from the hips, which keeps the head over the feet)
+      { const tip = hang || mt ? 0 : -(1.1 * R + 0.7 * this.list) * (1 - tk); if (tip) this.chest.quaternion.premultiply(_q.setFromAxisAngle(Z, tip)); }
       // a breath lifts and opens the chest (and off the wall, the shoulders with it)
       const br = c.feel && !dead ? c.feel.breath : 0;
       if (br) this.chest.quaternion.premultiply(_q.setFromAxisAngle(X, -0.05 * br));
       this.chest.position.copy(N);
       // (with nothing to pull on, the shoulders sit down and back)
       const ease = (this.easeK = (this.easeK || 0) + ((hang || mode === 'mantle' ? 0 : 1) - (this.easeK || 0)) * (1 - Math.exp(-9 * dt)));
-      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * (D.shW - 0.012 * ease), -D.shDrop - 0.026 * ease, 0.006 * ease).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; _a.set(s * (this.form.shW - 0.012 * ease), -D.shDrop - this.form.slack * ease, 0.006 * ease).applyQuaternion(this.chest.quaternion); this.sh[i].copy(N).add(_a); if (!hang && mode !== 'mantle') this.sh[i].y += 0.012 * br; }
       this.pelvis.quaternion.copy(this.pelvis0);
       this.pelvis.position.copy(P);
       this.right.set(1, 0, 0).applyQuaternion(this.chest.quaternion); // hands use the chest's right
@@ -26917,7 +26945,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // about the base of the skull, as a head does, not about its own eye)
       _eu.set(hp0, hy0, 0, 'YXZ'); _q.setFromEuler(_eu);
       _b.copy(e).add(_a.set(0, -0.05, 0.08).applyQuaternion(_q));
-      _eu.set(this.headP.x - 1.15 * tk, by + this.headY.x * (1 - tk), 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
+      _eu.set(this.headP.x - 1.75 * tk, by + this.headY.x * (1 - tk), 0, 'YXZ'); this.head.quaternion.setFromEuler(_eu);
       _a.set(0, 0.062, -0.002).applyQuaternion(this.head.quaternion);
       this.head.position.copy(_b).add(_a).add(pull);
       _a.set(0, 0.012, 0.078).applyQuaternion(this.head.quaternion);
@@ -26925,11 +26953,13 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         // Seen from outside the head sits on the neck, not on the eye: it nods and turns about the base of the skull,
         // which goes some of the way with the chest
         _q2.setFromEuler(_eu.set(0, by, 0)).slerp(this.chest.quaternion, 0.5);
-        _b.set(0, 0.112, 0.02).applyQuaternion(_q2).add(N);
+        _b.set(0, 0.112 - this.form.neck, 0.02).applyQuaternion(_q2).add(N);
         this.head.position.set(0, 0.09, -0.025).applyQuaternion(this.head.quaternion).add(_b);
       } else if (mt) this.head.position.y = N.y + D.neck + _a.y;
       // (folded for a roll the head goes with the chest, the chin on it)
-      if (tk) this.head.position.lerp(_a.set(0, 0.2, -0.075).applyQuaternion(this.chest.quaternion).add(N), tk);
+      // (and turned away from the shoulder it goes over)
+      if (tk) this.head.quaternion.multiply(_q.setFromAxisAngle(_a.set(0, 0, 1), 0.45 * this.rollS * tk));
+      if (tk) this.head.position.lerp(_a.set(-0.065 * this.rollS, 0.085, -0.155).applyQuaternion(this.chest.quaternion).add(N), tk);
 
       // ---- legs
       for (const g of this.legs) {
@@ -26940,7 +26970,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         if (hang) K = this.kneeOut(dt, g, H, A, f, r);
         else {
           // (with the hips, where they lead off to one side, and out a little)
-          _b.set(0, 0, -1).applyQuaternion(this.pelvis0); _b.y = 0; _b.normalize().addScaledVector(r, g.s * 0.12);
+          _b.set(0, 0, -1).applyQuaternion(this.pelvis0); _b.y = 0; _b.normalize().addScaledVector(r, g.s * this.form.knee);
           if (mt) {
             const kick = g.s === mt.lead ? tuck : smoothstep(0.4, 0.7, over) * (1 - smoothstep(0.7, 1, over));
             _b.addScaledVector(r, g.s * kick * (fast ? 0.5 : 0.5)).addScaledVector(up, kick * 1.2);
@@ -27030,7 +27060,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       Z.addScaledVector(Y, -Z.dot(Y)).normalize();
       const X = _c.crossVectors(Y, Z), ct = Math.cos(this.twist), st = Math.sin(this.twist);
       X.multiplyScalar(ct).addScaledVector(Z, -st);
-      for (let i = 0; i < 2; i++) out[i].copy(N).add(p).addScaledVector(X, (i ? 1 : -1) * D.shW).addScaledVector(Y, -D.shDrop);
+      for (let i = 0; i < 2; i++) out[i].copy(N).add(p).addScaledVector(X, (i ? 1 : -1) * this.form.shW).addScaledVector(Y, -D.shDrop);
     }
 
     // the skirt hangs from the belt, and the thighs push it out of their way
@@ -27063,7 +27093,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       if (turned !== true) o.quaternion.premultiply(this.tipQ);
     }
 
-    hipAt(g, P) { g.hip.set(g.s * D.hipW, -D.hipDrop, 0).applyQuaternion(this.pelvis0).add(P); }
+    hipAt(g, P) { g.hip.set(g.s * this.form.hipW, -D.hipDrop, 0).applyQuaternion(this.pelvis0).add(P); }
 
     // the leg laid from its hip to its ankle, the knee toward pole, and brought to what a leg does (joints.js): where
     // that is not where the ankle was asked to be, the ankle goes with it. Returns how far that was
@@ -27121,18 +27151,18 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         // (across or backward the steps are shorter and quicker, and so up a hill or down one, and crouched)
         const fwdK = sp > 0.1 ? (v.x * f.x + v.z * f.z) / sp : 1, tk = this.tuck;
         const T = strideAt(sp, 1) * (1 - 0.2 * (1 - Math.max(0, fwdK))) * (pl.crouched ? 0.72 : 1) * (1 - 0.13 * this.up_ - 0.1 * this.dn_), duty = strideAt(sp, 2);
-        const A = sp > 0.15 ? (sp * T * duty) / 2 : 0, gk = smoothstep(2.2, 5.4, sp) * (pl.crouched ? 0 : 1);
+        const A = sp > 0.15 ? (sp * T * duty) / 2 : 0, gk = this.jogK * (pl.crouched ? 0 : 1);
         if (A > 0 && !pl.sliding) this.phase = (this.phase + dt / T) % 1;
         const mx = sp > 0.05 ? v.x / sp : f.x, mz = sp > 0.05 ? v.z / sp : f.z, walking = smoothstep(0.15, 0.8, sp);
         for (const g of this.legs) {
           const u = (this.phase + (g.s > 0 ? 0.5 : 0)) % 1, G = gait(u, duty, gk), low = pl.crouched ? 0.55 : 1;
-          let o = A * G.o, lift = (G.y * low + (u >= duty ? 0.06 * this.up_ * Math.sin((Math.PI * (u - duty)) / (1 - duty)) : 0)) * walking, pitch = G.p * walking * low;
+          let o = A * G.o + G.x * walking * low, lift = (G.y * low + (u >= duty ? 0.06 * this.up_ * Math.sin((Math.PI * (u - duty)) / (1 - duty)) : 0)) * walking, pitch = G.p * walking * low;
           // a heel coming down: what the ear hears and the eye feels (game.js)
           if (!wr && this.init && g.u0 !== undefined && u < g.u0 - 0.5 && walking > 0.3 && this.rollU >= 1 && this.falls.length < 4) this.falls.push({ s: g.s, sp, up: this.up_, dn: this.dn_ });
           g.u0 = u;
           // under the hip, or nearly on one line at a run; a foot comes down a little ahead of the body and leaves the
           // ground well behind it, the more so the faster it goes
-          let wide = lerp(0.1, 0.045, gk) * g.s, ahead = 0.045 - A * lerp(0.1, 0.3, gk), x, z, y;
+          let wide = lerp(this.form.stance - 0.02, 0.035, gk) * g.s, ahead = 0.03 + strideAt(sp, 3) * walking * Math.max(0, fwdK), x, z, y;
           if (pl.crouched) { wide = 0.13 * g.s; ahead = 0.1; }
           if (pl.sliding) { const ld = g.s === pl.lead; wide = (ld ? 0.07 : 0.13) * g.s; ahead = ld ? 0.7 : 0.36; pitch = ld ? 0.6 : -0.1; lift = ld ? 0.04 : 0; o = 0; }
           x = P0.x + r.x * wide + f.x * ahead + mx * o; z = P0.z + r.z * wide + f.z * ahead + mz * o;
@@ -27141,7 +27171,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           else {
             // Standing, a foot stays where it is put, turned a little out, one a little ahead of the other; it is moved, by
             // a step, only when the body has turned or gone too far from over it, and one foot at a time.
-            const e = pl.eye, ix = e.x + r.x * g.s * 0.105 + f.x * (g.s > 0 ? 0 : -0.085), iz = e.z + r.z * g.s * 0.105 + f.z * (g.s > 0 ? 0 : -0.085), ax = f.x * 0.97 + r.x * g.s * 0.24, az = f.z * 0.97 + r.z * g.s * 0.24, M = g.mark, other = this.legs[g.s < 0 ? 1 : 0];
+            const e = pl.eye, ix = e.x + r.x * g.s * this.form.stance + f.x * (g.s > 0 ? 0 : -0.085), iz = e.z + r.z * g.s * this.form.stance + f.z * (g.s > 0 ? 0 : -0.085), ax = f.x * 0.97 + r.x * g.s * 0.24, az = f.z * 0.97 + r.z * g.s * 0.24, M = g.mark, other = this.legs[g.s < 0 ? 1 : 0];
             if (!M || (other.step <= 0 && g.step <= 0 && (Math.hypot(M.x - ix, M.z - iz) > 0.13 || M.tx * ax + M.tz * az < 0.8))) {
               if (M) { g.step = 1; g.stepFrom.copy(g.pos); }
               g.mark = { x: ix, z: iz, tx: ax, tz: az };
@@ -27239,7 +27269,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         if (om === -1) { if (!wasAir) g.step = 0; g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-14 * dt) : 1); continue; }
         if (!this.init || om === 0) {
           if (this.init && dt > 1e-5) g.vel.copy(g.tgt).sub(g.pos).multiplyScalar(1 / dt); else g.vel.set(0, 0, 0);
-          g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-20 * dt) : 1); continue;
+          g.pos.copy(g.tgt); g.toe.lerp(g.toeT, this.init ? 1 - Math.exp(-(grounded && g.carryT <= 0 ? 70 : 20) * dt) : 1); continue;
         }
         const ff = 1 + 2 * dt * om, oo = om * om, hoo = dt * oo, hhoo = dt * hoo, di = 1 / (ff + hhoo);
         _a.copy(g.pos).multiplyScalar(ff).addScaledVector(g.vel, dt).addScaledVector(g.tgt, hhoo).multiplyScalar(di);
@@ -27352,7 +27382,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.footCool = Math.max(0, this.footCool - dt);
       for (const g of legs) {
         if (none) { g.at = g.best = null; g.step = 0; continue; }
-        const o = legs[g.s < 0 ? 1 : 0], hx = P0.x + r.x * g.s * D.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * D.hipW;
+        const o = legs[g.s < 0 ? 1 : 0], hx = P0.x + r.x * g.s * this.form.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * this.form.hipW;
         // a flag: a hand going a long way out to the other side, the other foot on something, and this leg comes off
         // its place and swings out straight to its own side against the reach, for the balance; it stays out a moment
         // after the hand has landed, and then comes back to the rock
@@ -27400,7 +27430,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.t_ = (this.t_ || 0) + dt;
       { const eT = smoothstep(0.4, 0.08, pl.stamina) * (pl.feet === 'smear' ? 1 : 0.8); this.elvis += (eT - this.elvis) * (1 - Math.exp(-3 * dt)); }
       for (const g of legs) {
-        const hx = P0.x + r.x * g.s * D.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * D.hipW, a = g.at, T = g.toeT;
+        const hx = P0.x + r.x * g.s * this.form.hipW, hy = P0.y - D.hipDrop, hz = P0.z + r.z * g.s * this.form.hipW, a = g.at, T = g.toeT;
         if (a) {
           on++;
           // toes to the rock and turned out, as the knee is; on a smear the heel is low and the sole on the face; on
@@ -27645,10 +27675,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     // shoulder and comes up off the other hip; whatever of it is lowest is on the ground.
     tumble(pl, f, r) {
       const u = this.rollU, a = ROLL.turn(u), s = this.rollS, C = this.tipP.copy(this.N).lerp(this.P, 0.5), Q = this.tipQ;
-      _a.copy(r).addScaledVector(f, 0.42 * s).normalize();
+      _a.copy(r).addScaledVector(f, 0.62 * s).normalize();
       Q.setFromAxisAngle(_a, -a);
       // (and leant over onto that shoulder as it goes down)
-      Q.premultiply(_q.setFromAxisAngle(f, 0.42 * s * Math.sin(Math.min(Math.PI, a)) * this.tuck));
+      Q.premultiply(_q.setFromAxisAngle(f, 0.7 * s * Math.sin(Math.min(Math.PI, a)) * this.tuck));
       let low = 1e9;
       const at = (p, rad) => { _b.copy(p).sub(C).applyQuaternion(Q); low = Math.min(low, _b.y + C.y - rad); };
       at(this.head.position, 0.12);
@@ -27728,6 +27758,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     }
   }
 
+  Body.FORM = { shW: D.shW, hipW: D.hipW, stance: 0.105, knee: 0.12, trunk: 1, slack: 0.026, neck: 0, sway: 0.8 };
   Body.aim = aim;
   Body.toeReach = FOOT.front;
   PA.Body = Body;
@@ -28164,41 +28195,50 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     });
   }
 
-  const TORSO = form([
-    [26, 60, 50, 62], [8, 102, 66, 84], [-14, 148, 80, 96], [-46, 170, 95, 105], [-100, 160, 113, 108], [-155, 151, 124, 103], [-205, 137, 115, 97],
-    [-262, 119, 97, 90], [-318, 113, 93, 88], [-368, 121, 98, 95], [-412, 134, 106, 107], [-440, 134, 107, 109],
-  ], 0.86);
+  // a jacket cut for her: sloped narrow shoulders, the bust, drawn in at the waist and out again over the hips
+  const CUT = form([
+    [24, 50, 44, 54], [12, 70, 56, 70], [-4, 96, 68, 82], [-24, 124, 79, 91], [-52, 139, 90, 96], [-92, 138, 100, 100], [-140, 134, 108, 98], [-190, 122, 101, 92],
+    [-245, 106, 88, 84], [-295, 99, 82, 80], [-340, 108, 88, 87], [-385, 126, 97, 102], [-425, 136, 102, 111],
+  ], 0.92);
+  const TORSO = {
+    ...CUT,
+    at(a, y, off = 0) {
+      const p = CUT.at(a, y, off);
+      if (p.z < 0) p.z -= 21 * Math.exp(-(((Math.abs(p.x) - 58) / 46) ** 2) - ((y + 152) / (y > -152 ? 58 : 38)) ** 2);
+      return p;
+    },
+  };
 
   function jacket(b, k) {
     // deepest folds where the arms pull at it and where it blouses over the belt
-    sew(b, C.jacket, TORSO, 46, 56, (a, y) => 8 + 11 * sstep(-230, -400, y) + 7 * sstep(-190, -90, y) * Math.abs(Math.cos(a)), 74, 36, 2);
+    sew(b, C.jacket, TORSO, 46, 56, (a, y) => 6 + 8 * sstep(-260, -390, y) + 5 * sstep(-190, -90, y) * Math.abs(Math.cos(a)), 74, 36, 2);
     // the flap down the front, a little off the middle, and the seam it is sewn along
     const run = (a, from, to, off) => [0, 1, 2, 3, 4, 5].map((i) => [a, from + ((to - from) * i) / 5, off]);
-    strap(b, C.jacket, TORSO, run(-PI / 2 + 0.05, 2, -436, 6), 21, 3);
-    strap(b, C.lining, TORSO, run(-PI / 2 - 0.12, 2, -436, 5), 3, 2.5);
+    strap(b, C.jacket, TORSO, run(-PI / 2 + 0.05, 2, -421, 6), 21, 3);
+    strap(b, C.lining, TORSO, run(-PI / 2 - 0.12, 2, -421, 5), 3, 2.5);
     for (let i = 0; i < 5; i++) {
-      const p = TORSO.at(-PI / 2 + 0.05, -60 - 84 * i, 11);
+      const p = TORSO.at(-PI / 2 + 0.05, -56 - 80 * i, 11);
       b.oval(C.clip, p.x, p.y, p.z, 5.5, 5.5, 3, 1, 10);
     }
     for (const s of sides) {
       const A = (a) => (s > 0 ? a : PI - a);
       // the pack's strap: over the shoulder, down the chest and back under the arm
-      const over = [[1.05, -78, 7], [0.85, -20, 8], [0.3, 8, 8], [-0.45, 4, 8], [-0.85, -34, 8], [-1.0, -100, 8], [-0.98, -170, 8], [-0.75, -236, 8], [-0.25, -286, 8], [0.45, -316, 8], [1.0, -330, 8]].map(([a, y, o]) => [A(a), y, o]);
-      strap(b, C.strapDark, TORSO, over, 26, 4);
-      strap(b, C.strap, TORSO, over.map(([a, y, o]) => [a, y, o + 4]).slice(0, 8), 19, 4);
-      const p = TORSO.at(A(-0.98), -190, 19);
-      buckle(b, p.x, p.y, p.z, 0.1, -s * 0.35, s * 0.05, 23, 14);
+      const over = [[1.05, -78, 7], [0.85, -20, 8], [0.3, 8, 8], [-0.45, 4, 8], [-0.85, -34, 8], [-1.02, -90, 7], [-0.86, -165, 7], [-0.6, -225, 7], [-0.15, -268, 7], [0.45, -296, 7], [1.0, -310, 7]].map(([a, y, o]) => [A(a), y, o]);
+      strap(b, C.strapDark, TORSO, over, 20, 3.5);
+      strap(b, C.strap, TORSO, over.map(([a, y, o]) => [a, y, o + 3.5]).slice(0, 8), 14, 3.5);
+      const p = TORSO.at(A(-0.78), -186, 16);
+      buckle(b, p.x, p.y, p.z, 0.1, -s * 0.55, s * 0.1, 18, 11);
       // slanted pockets
-      strap(b, C.lining, TORSO, [[A(-0.55), -300, 5], [A(-0.85), -335, 5], [A(-1.1), -372, 5]], 5, 3);
+      strap(b, C.lining, TORSO, [[A(-0.5), -318, 5], [A(-0.8), -345, 5], [A(-1.05), -376, 5]], 5, 3);
     }
     // the broad strap across the chest, under the arms to the pack
-    const belt = [1.1, 0.6, 0.1, -0.4, -0.85, -1.2, -PI / 2, -PI + 1.2, -PI + 0.85, -PI + 0.4, -PI - 0.1, -PI - 0.6, -PI - 1.1].map((a) => [a, -176 - 26 * Math.cos(a) ** 2, 12]);
-    strap(b, C.strapDark, TORSO, belt, 19, 4);
-    strap(b, C.strap, TORSO, belt.map(([a, y, o]) => [a, y, o + 3]), 13, 3.5);
-    const q = TORSO.at(-PI / 2, -176, 22);
-    buckle(b, q.x + 4, q.y, q.z, 0.05, 0, 0, 25, 17);
+    const belt = [1.1, 0.6, 0.1, -0.4, -0.85, -1.2, -PI / 2, -PI + 1.2, -PI + 0.85, -PI + 0.4, -PI - 0.1, -PI - 0.6, -PI - 1.1].map((a) => [a, -104 - 40 * Math.cos(a) ** 2, 10]);
+    strap(b, C.strapDark, TORSO, belt, 13, 3.5);
+    strap(b, C.strap, TORSO, belt.map(([a, y, o]) => [a, y, o + 3]), 9, 3);
+    const q = TORSO.at(-PI / 2, -104, 18);
+    buckle(b, q.x + 4, q.y, q.z, 0.05, 0, 0, 19, 13);
     // the bound hem
-    strap(b, C.lining, TORSO, [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, -434, 1]), 8, 4, 2);
+    strap(b, C.lining, TORSO, [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, -418, 1]), 8, 4, 2);
   }
 
   // a thick roll of cloth round the neck along a ring of points [x, y, z, across, high]
@@ -28232,7 +28272,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   // the neck, standing on the chest's origin: climbers.js turns and stretches it to end in the skull's base
   const NECK = 150;
   function neck(b, k) {
-    b.cut(k.skin, [[NECK + 18, 26, 28], [NECK + 8, 36, 38], [105, 39, 41], [55, 42, 44], [-10, 50, 50]], 1, 32);
+    b.cut(k.skin, [[NECK + 18, 26, 27], [NECK + 8, 33, 35], [105, 34, 36], [55, 37, 39], [-10, 48, 46]], 1, 32);
   }
   function collar(b) {
     // the scarf: two loose turns, low under the chin, and a fold hanging in front
@@ -28245,16 +28285,17 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       out.reverse().closed = true;
       return out;
     };
-    roll(b, C.scarfDark, ring(62, 16, 61, 2, 17, 24), 19, 3);
-    roll(b, C.scarf, ring(34, 20, 76, -2, 23, 24), 24, 7);
-    roll(b, C.scarf, ring(4, 26, 84, -14, 22, 26), 24, 11);
+    roll(b, C.scarfDark, ring(50, 14, 52, 0, 14, 19), 15, 3);
+    roll(b, C.scarf, ring(27, 17, 62, -4, 18, 20), 19, 7);
+    roll(b, C.scarf, ring(3, 22, 68, -14, 17, 21), 19, 11);
     // the hood, thrown back: its rim round the shoulders open at the throat, its bag hanging behind
-    const rim = [[-50, -28, -98, 9, 12], [-86, 6, -62, 17, 22], [-106, 34, -8, 23, 32], [-92, 62, 54, 26, 40], [-48, 76, 96, 28, 42], [0, 80, 108, 29, 42], [48, 76, 96, 28, 42], [92, 62, 54, 26, 40], [106, 34, -8, 23, 32], [86, 6, -62, 17, 22], [50, -28, -98, 9, 12]];
-    roll(b, C.jacket, rim, 24, 5, 30);
-    const F = form([[78, 62, 40, 30, 0, 96], [40, 98, 60, 52, 0, 92], [-6, 104, 66, 56, 0, 88], [-46, 84, 50, 44, 0, 86], [-78, 40, 24, 22, 0, 86]], 0.95);
+    const rim = [[-44, -30, -86, 7, 9], [-72, 2, -52, 12, 16], [-86, 22, -4, 16, 21], [-73, 42, 44, 18, 26], [-38, 52, 74, 19, 27], [0, 55, 84, 20, 27], [38, 52, 74, 19, 27], [73, 42, 44, 18, 26], [86, 22, -4, 16, 21], [72, 2, -52, 12, 16], [44, -30, -86, 7, 9]];
+    roll(b, C.jacket, rim, 17, 5, 22);
+    const F = form([[52, 48, 30, 22, 0, 76], [24, 74, 44, 38, 0, 74], [-12, 80, 48, 42, 0, 74], [-48, 64, 38, 34, 0, 76], [-74, 30, 18, 16, 0, 78]], 0.95);
     sew(b, C.jacket, F, 18, 40, 11, 52, 40, 9);
   }
 
+  // (made on a broader back than hers, and set on it smaller: climbers.js packAt)
   function pack(b) {
     const z = 170;
     bag(b, C.strapDark, 0, -214, 120, 104, 138, 34, 2);
@@ -28291,11 +28332,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     b.stroke(C.wrapDark, [[70, -300, z + 60, 10, 5], [92, -336, z + 62, 15, 5], [84, -372, z + 64, 11, 4], [90, -398, z + 60, 2, 2]], 9, 5);
   }
 
-  const HIPS = form([[92, 122, 96, 98], [60, 134, 104, 108], [10, 147, 111, 120], [-40, 149, 110, 122], [-90, 134, 100, 108], [-126, 90, 70, 80]], 0.88);
+  const HIPS = form([[96, 104, 84, 86], [62, 122, 92, 104], [20, 144, 98, 122], [-24, 160, 100, 134], [-66, 162, 96, 130], [-104, 142, 82, 106], [-132, 84, 56, 68]], 0.94);
   function harness(b) {
     sew(b, C.trousers, HIPS, 18, 48, 6, 70, 34, 4);
     // the sash wound under the jacket's hem, over it the belt
-    for (const [y, h, s] of [[92, 21, 3], [68, 19, 8]]) {
+    for (const [y, h, s] of [[84, 19, 3]]) {
       const ring = [...Array(12)].map((_, i) => {
         const p = HIPS.at((i * PI) / 6, y + 6 * Math.sin((i * PI) / 6 + s), 3);
         return [p.x, p.y, p.z, 13, h];
@@ -28304,19 +28345,19 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       roll(b, C.sash, ring, 11, s, 20);
     }
     const round = (y, o) => [...Array(17)].map((_, i) => [-PI / 2 + (i * PI) / 8, y, o]);
-    strap(b, C.strapDark, HIPS, round(34, 9), 19, 5, 2);
-    strap(b, C.webbing, HIPS, round(34, 13), 9, 3.5, 2);
-    const q = HIPS.at(-PI / 2, 34, 20);
-    buckle(b, q.x, q.y, q.z, 0, 0, 0, 27, 20);
+    strap(b, C.strapDark, HIPS, round(48, 5), 15, 4, 2);
+    strap(b, C.webbing, HIPS, round(48, 8), 7, 3, 2);
+    const q = HIPS.at(-PI / 2, 48, 14);
+    buckle(b, q.x, q.y, q.z, 0, 0, 0, 21, 15);
     for (const s of sides) {
       const A = (a) => (s > 0 ? a : PI - a);
       // the belt's leg loops, from the buckle down round the thigh
-      strap(b, C.strapDark, HIPS, [[A(-1.35), 28, 8], [A(-1.1), -10, 9], [A(-0.6), -52, 9], [A(0), -74, 10], [A(0.6), -84, 10], [A(1.2), -88, 10]], 15, 4);
-      const g = HIPS.at(A(-0.75), 32, 18);
+      strap(b, C.strapDark, HIPS, [[A(-1.35), 38, 5], [A(-1.1), 0, 6], [A(-0.6), -50, 6], [A(0), -78, 7], [A(0.6), -88, 7], [A(1.2), -92, 7]], 11, 3.5);
+      const g = HIPS.at(A(-0.75), 46, 13);
       b.at(g.x, g.y - 14, g.z, 0, -s * 0.8, 0, () => b.stroke(C.lace, [[-20, 8, 0], [-14, -16, -5], [0, -24, -7], [14, -16, -5], [20, 8, 0]], 3.5));
     }
     // the pouch behind the right hip, with a flap, two straps and a loop of hose under it
-    const [px, pz] = [138, 92];
+    const [px, pz] = [132, 98];
     b.at(px, -22, pz, 0, 0.75, -0.05, () => {
       b.at(0, 0, 0, 0, PI, 0, () => {
         bag(b, C.pouch, 0, -8, 0, 54, 62, 34, 6, 0.5, 4);
@@ -28355,23 +28396,23 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   }
 
   function leg(b, k, s) {
-    const F = form([[60, 62, 58, 66], [30, 80, 84, 88], [-30, 84, 91, 94], [-110, 80, 88, 90], [-200, 74, 81, 82], [-290, 69, 76, 74], [-350, 66, 73, 70], [-392, 60, 64, 62]], 0.92);
-    sew(b, C.trousers, F, 34, 40, (a, y) => 10 + 9 * sstep(-230, -330, y) + 7 * sstep(-60, 20, y), 58, 40, 6 + s);
+    const F = form([[56, 50, 52, 64], [26, 72, 78, 88], [-30, 79, 88, 92], [-100, 74, 85, 82], [-190, 65, 76, 69], [-280, 57, 67, 60], [-350, 53, 63, 57], [-392, 50, 56, 52]], 0.96);
+    sew(b, C.trousers, F, 34, 40, (a, y) => 7 + 7 * sstep(-240, -340, y) + 4 * sstep(-60, 20, y), 58, 40, 6 + s);
     // a dark patch down the inside, a pocket on the outside
-    b.at(s * 74, -176, 6, 0, (-s * PI) / 2, 0, () => {
-      bag(b, C.trousers, 0, 0, 0, 52, 62, 17, 4, 0.5, 7);
-      bag(b, C.trousers, 0, 42, -4, 55, 21, 18, 3, 0.5, 3);
-      b.box(C.strapDark, 0, 24, -22, 9, 17, 3);
-      b.box(C.clip, 0, 18, -26, 8, 5, 2);
+    b.at(s * 66, -150, 4, 0, (-s * PI) / 2, s * 0.06, () => {
+      bag(b, C.trousers, 0, 0, 0, 44, 52, 12, 4, 0.5, 7);
+      bag(b, C.trousers, 0, 36, -3, 46, 17, 13, 3, 0.5, 3);
+      b.box(C.strapDark, 0, 20, -16, 7, 14, 3);
+      b.box(C.clip, 0, 14, -19, 6, 4, 2);
     });
     // the knee guard's upper strap
-    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -318, 3]), 9, 2.5);
+    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -322, 3]), 7, 2.5);
   }
 
   function calf(b) {
-    const F = form([[40, 58, 60, 58], [0, 65, 69, 66], [-60, 63, 65, 70], [-120, 60, 62, 72], [-180, 62, 66, 72], [-222, 63, 68, 70], [-250, 50, 54, 54]], 0.92);
-    sew(b, C.trousers, F, 30, 40, (a, y) => 9 + 13 * sstep(-90, -210, y), 56, 27, 12);
-    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -62, 3]), 9, 2.5);
+    const F = form([[38, 46, 50, 46], [0, 52, 59, 54], [-60, 50, 55, 62], [-120, 50, 53, 66], [-180, 50, 54, 63], [-226, 51, 56, 58], [-252, 41, 46, 47]], 0.96);
+    sew(b, C.trousers, F, 30, 40, (a, y) => 6 + 11 * sstep(-100, -215, y), 56, 27, 12);
+    strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -58, 3]), 7, 2.5);
     strap(b, C.strapDark, F, [...Array(9)].map((_, i) => [-PI / 2 + (i * PI) / 4, -222, 5]), 4, 2.5);
     // The guard: a domed plate of scuffed metal bent round the knee, with a rolled lip and a second plate under it.
     const plate = (color, y0, w, h, rise, z0, lipped) => {
@@ -28381,19 +28422,19 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
           x = -w * s * pw(Math.cos(a), 0.78) * (1 - 0.16 * Math.sin(a) * (a > PI ? 1 : 0.2)),
           y = h * s * pw(Math.sin(a), 0.8);
         const dent = 2.2 * (noise(x / 17 + 5, y / 17, y0) - 0.5) * (1 - s);
-        b.vertex(V(x, y0 + y, z0 - d - dent + x * x * 0.0085 + y * y * 0.0024), col, j < 2 ? 0.5 : j === 5 ? 0.62 : 0.86 + 0.3 * noise(x / 11, y / 11, 2));
+        b.vertex(V(x, y0 + y, z0 - d - dent + x * x * 0.0105 + y * y * 0.0024), col, j < 2 ? 0.5 : j === 5 ? 0.62 : 0.86 + 0.3 * noise(x / 11, y / 11, 2));
       }, color);
       if (lipped) for (const s of sides) for (const y of [0.5, -0.45]) {
         const x = s * w * 0.8;
-        b.oval(C.buckle, x, y0 + y * h, z0 - 4 + x * x * 0.0085 + (y * h) ** 2 * 0.0024, 4.5, 4.5, 3.5, 1, 10);
+        b.oval(C.buckle, x, y0 + y * h, z0 - 4 + x * x * 0.0105 + (y * h) ** 2 * 0.0024, 4.5, 4.5, 3.5, 1, 10);
       }
     };
-    plate(C.buckle, -2, 63, 76, 20, -66, false);
-    plate(C.plateDark, -58, 43, 36, 12, -73, false);
-    plate(C.plate, 6, 60, 62, 33, -74, true);
+    plate(C.buckle, -1, 51, 62, 15, -56, false);
+    plate(C.plateDark, -48, 35, 29, 9, -62, false);
+    plate(C.plate, 5, 49, 51, 25, -62, true);
     // the sock over the boot, and a turn of the orange wrap
-    b.cut(C.sock, [[-236, 44, 46], [-262, 49, 51], [-280, 44, 46], [-296, 48, 50], [-314, 43, 45], [-380, 42, 45]], 1, 24, 0.05);
-    windings(b, C.wrapDark, -268, -300, 47, 46, 2, 10, 3);
+    b.cut(C.sock, [[-236, 37, 40], [-262, 42, 45], [-280, 38, 41], [-296, 41, 44], [-314, 37, 40], [-380, 38, 42]], 1, 24, 0.05);
+    windings(b, C.wrapDark, -268, -300, 41, 40, 2, 9, 3);
   }
 
   function boot(b, k) {
@@ -28425,8 +28466,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   }
 
   function sleeve(b) {
-    const F = form([[14, 8, 8, 10], [11, 19, 20, 22], [3, 31, 32, 35], [-14, 42, 43, 47], [-56, 51, 53, 56], [-130, 51, 51, 53], [-210, 50, 51, 52], [-280, 53, 54, 53], [-322, 46, 47, 46]], 0.96);
-    sew(b, C.jacket, F, 30, 36, (a, y) => 10 + 9 * sstep(-170, -270, y) + 4 * sstep(-60, 0, y), 52, 30, 15);
+    const F = form([[20, 7, 8, 9], [17, 15, 18, 20], [9, 26, 30, 32], [-10, 37, 41, 43], [-54, 45, 48, 49], [-130, 42, 43, 45], [-210, 40, 41, 43], [-280, 43, 44, 43], [-322, 38, 39, 38]], 0.96);
+    sew(b, C.jacket, F, 30, 36, (a, y) => 7 + 8 * sstep(-180, -275, y) + 3 * sstep(-60, 0, y), 52, 30, 15);
   }
   // strips wound round a limb from y0 down to y1, each turn a little askew and frayed at its edge
   function windings(b, color, y0, y1, r0, r1, turns, half, seed) {
@@ -28445,29 +28486,29 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
   }
   function bracer(b, k) {
     // the jacket's cuff, pushed up and turned back
-    const F = form([[44, 40, 40, 40], [20, 51, 51, 51], [-20, 52, 53, 52], [-52, 53, 54, 53], [-74, 54, 55, 54], [-86, 46, 47, 46]], 0.96);
+    const F = form([[38, 33, 33, 33], [18, 42, 42, 42], [-20, 43, 44, 43], [-52, 44, 45, 44], [-74, 45, 46, 45], [-86, 38, 39, 38]], 0.96);
     sew(b, C.jacket, F, 18, 36, 10, 50, 24, 21);
-    b.cut(k.skin, [[-74, 41, 41], [-141, 38, 38], [-207, 32, 30], [-285, 27, 22]], 1, 24);
-    windings(b, C.wrapDark, -78, -208, 45, 36, 7, 14, 2);
-    windings(b, C.wrap, -72, -212, 47, 37, 8, 11, 9);
+    b.cut(k.skin, [[-74, 35, 35], [-141, 32, 32], [-207, 27, 25], [-285, 25, 20]], 1, 24);
+    windings(b, C.wrapDark, -78, -208, 38, 30, 7, 13, 2);
+    windings(b, C.wrap, -72, -212, 39.5, 31, 8, 10, 9);
     // ends that have worked loose
     for (const [a, y, l, w] of [[0.5, -128, 62, 7], [0.95, -168, 48, 5], [2.4, -108, 44, 6], [-0.4, -190, 34, 4]]) {
-      const c = Math.cos(a), s = Math.sin(a), r = 47;
+      const c = Math.cos(a), s = Math.sin(a), r = 39;
       b.lock(C.wrap, [[r * c, y, r * s, w, 2], [(r + 9) * c, y - 0.2 * l, (r + 9) * s, w, 2], [(r + 13) * c + 4, y - 0.6 * l, (r + 11) * s, w * 0.8, 1.6], [(r + 10) * c, y - l, (r + 16) * s, 1, 1]], w, 2);
     }
     // a splint of plate along the back of the arm, held by the wraps
-    b.at(0, -146, -45, 0.09, 0, 0, () => {
-      b.box(C.plateDark, 0, 0, 0, 17, 58, 6, 0.4);
-      b.box(C.plate, 0, 3, -5, 11, 46, 4, 0.5);
+    b.at(0, -146, -37, 0.09, 0, 0, () => {
+      b.box(C.plateDark, 0, 0, 0, 14, 52, 5, 0.4);
+      b.box(C.plate, 0, 3, -4, 9, 41, 3.5, 0.5);
       for (const y of [46, -48]) b.oval(C.buckle, 0, y, -7, 4, 4, 3, 1, 10);
     });
-    windings(b, C.wrap, -112, -118, 55, 55, 1, 9, 4);
-    windings(b, C.wrapDark, -178, -184, 48, 48, 1, 8, 5);
+    windings(b, C.wrap, -112, -118, 46, 46, 1, 8, 4);
+    windings(b, C.wrapDark, -178, -184, 40, 40, 1, 7, 5);
     // the glove's cuff
-    b.cut(C.gloveDark, [[-226, 32, 29], [-230, 37, 33], [-282, 35, 30], [-298, 32, 25]], 0.82, 24);
-    b.cut(C.glove, [[-238, 38, 34], [-241, 40, 36], [-262, 39, 35], [-265, 37, 33]], 0.82, 24);
-    b.box(C.plateDark, 0, -251, -36, 20, 15, 4);
-    b.box(C.buckle, 0, -251, -40, 13, 9, 3);
+    b.cut(C.gloveDark, [[-226, 27, 25], [-230, 32, 28], [-282, 31, 27], [-298, 29, 23]], 0.82, 24);
+    b.cut(C.glove, [[-238, 33, 29], [-241, 35, 31], [-262, 34, 30], [-265, 32, 28]], 0.82, 24);
+    b.box(C.plateDark, 0, -251, -31, 17, 13, 4);
+    b.box(C.buckle, 0, -251, -35, 11, 8, 3);
   }
   function glove(b) {
     b.box(C.gloveDark, 0, 0, -49, 44, 17, 42, 0.65);
@@ -28480,7 +28521,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
     for (const s of sides) b.oval(C.clip, s * 28, 24, -30, 3, 2, 3, 1, 8);
   }
 
-  PA.EmberKit = { finishes, NECK, jacket, neck, collar, pack, harness, sash, rack, leg, calf, boot, sleeve, bracer, glove };
+  PA.EmberKit = { finishes, NECK, packAt: { scale: 0.86, y: -0.012, z: -0.006 }, jacket, neck, collar, pack, harness, sash, rack, leg, calf, boot, sleeve, bracer, glove };
 })(globalThis);
 
 // Two climbing kits for the existing Body and Hands. The contact geometry (including every
@@ -28521,8 +28562,11 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       pack: 0xc2863d,
     },
     ember: {
-      palm: 1.02,
-      boot: 1.03,
+      palm: 0.9,
+      boot: 0.93,
+      head: 1.07,
+      // her own build on the shared bones: narrow in the shoulder, the feet and knees under her
+      form: { shW: 0.148, hipW: 0.09, stance: 0.082, knee: 0.03, trunk: 0.82, slack: 0.014, neck: 0.016, sway: 1.3 },
       skin: 0xf6cbb1,
       blush: 0xe0876e,
       lip: 0xb8655c,
@@ -29211,12 +29255,15 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const shell = bind(B.chest, 'shell', K.jacket);
       kit.jacket = prepared ? prepared.jacket : new Jacket(shell.geometry);
       kit.pack = bind(B.chest, 'pack', K.pack);
+      kit.packAt = K.packAt || { scale: 1, y: 0, z: 0 };
+      kit.pack.scale.setScalar(kit.packAt.scale); kit.pack.position.z = kit.packAt.z;
       kit.sway = { x: 0, v: 0 };
       kit.bounce = { x: 0, v: 0 };
       const Head = red ? PA.EmberHead : PA.ClimberHead,
         eye = Head.eye;
       kit.face = bind(B.head, 'face', Head.face);
-      kit.upper.push(bind(B.chest, 'cowl', K.collar), kit.pack, kit.face, bind(B.head, 'hair', Head.hair));
+      kit.hair = bind(B.head, 'hair', Head.hair);
+      kit.upper.push(bind(B.chest, 'cowl', K.collar), kit.pack, kit.face, kit.hair);
       // two eyeballs on one surface, each turned on its own centre to look
       kit.eyes = sides.map((s) => {
         const m = bind(B.head, 'eyeball', Head.eyeball);
@@ -29228,6 +29275,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       kit.upper.push(kit.tail);
       kit.tail.position.fromArray(Head.anchor()).multiplyScalar(0.001);
       bind(B.pelvis, 'harness', K.harness);
+      if (k.head) for (const m of [kit.face, kit.hair, kit.tail, ...kit.eyes]) { m.scale.setScalar(k.head); m.position.multiplyScalar(k.head); }
       if (red) {
         kit.neck = bind(B.chest, 'neck', K.neck);
         kit.upper.push(kit.neck);
@@ -29272,6 +29320,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       this.hands.mats.skin.color.set(this.active ? kits[id].skin : PA.SKIN);
       if (this.active) for (const m of this.active.meshes) m.visible = true;
       this.body.classic = !this.active;
+      this.body.form = (this.active && kits[id].form) || PA.Body.FORM;
       // Preserve the wrist-to-fingertip reach and the mirror of the left palm.
       const width = this.active ? kits[id].palm : 1;
       for (const h of this.hands.hands) h.inner.scale.set(h.side * width, 1, 1);
@@ -29346,13 +29395,14 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       PA.spring(a.bounce, 0.012 * Math.abs(gait) + 0.014 * effort + lift * 0.036, 17, 0.49, Math.min(dt, 0.04));
       a.tail.rotation.set(-a.swing.x - 0.093 * Math.sin(2.7 * t), a.sway.x + 0.13 * Math.sin(1.9 * t), 0.08 * Math.sin(3 * t));
       if (a.sash) a.sash.rotation.set(0.18 - a.swing.x - 0.18 * gait, 0.15 + a.sway.x, 0.12 + 0.079 * Math.sin(2.8 * t));
-      a.pack.position.y = a.bounce.x;
+      a.pack.position.y = a.packAt.y + a.bounce.x;
       a.pack.rotation.set(a.swing.x * 0.13, 0, -0.034 * gait - 0.021 * a.sway.x);
       a.rack.rotation.set(-a.swing.x * 0.6 + gait * 0.19, 0.27, (a.red ? 1 : -1) * (0.21 + 0.06 * Math.cos(2.3 * t)));
     }
   }
   PA.CLIMBERS = ['ember', 'rook', 'classic'];
   PA.Climbers = Climbers;
+  Climbers.forms = Object.fromEntries(Object.entries(kits).map(([id, k]) => [id, k.form]));
 })(globalThis);
 
 // The title portrait uses the same meshes and two-bone solvers as the climb, but a separate
@@ -29527,7 +29577,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       // Rook: a boot up on the rock and his weight forward over it.
       const shiftX = red ? 0.004 + 0.04 * side : 0.03 + 0.012 * shade;
       const tilt = red ? 0.055 * side : -0.07 - 0.02 * shade;
-      const y = (red ? 0.884 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
+      const y = (red ? 0.892 : 0.866) - 0.018 * S.dip.x + 0.003 * breath - (red ? 0.006 * (1 - Math.abs(side)) : 0.01 * (1 - shade)) + 0.003 * sway(5, 0.2);
       B.pelvis.position.set(shiftX + 0.004 * sway(6, 0.17), y, (rook ? -0.06 - 0.03 * (1 - shade) : -0.004) + 0.005 * sway(7, 0.13));
       B.pelvis.rotation.set(rook ? 0.06 * (1 - shade) : -0.04, (red ? 0.05 + 0.05 * side : 0.16 + 0.04 * shade) + 0.25 * S.chestY.x * 0.3, tilt, 'YXZ');
       B.P.copy(B.pelvis.position);
@@ -29544,7 +29594,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         y + 0.526 + 0.006 * breath - 0.012 * tug,
         B.P.z + (rook ? -0.13 + 0.07 * shade : -0.035) - 0.03 * check,
       );
-      B.head.position.set(0, 0.196, -0.03).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+      B.head.position.set(0, 0.196 - B.form.neck, -0.03).applyQuaternion(B.chest.quaternion).add(B.chest.position);
       // the head holds its line while the chest breathes and sways under it
       B.head.rotation.set(
         S.headP.x - S.chestP.x - (lean + 0.03 * breath) * 0.75 + 0.01 * sway(11, 0.4),
@@ -29556,13 +29606,13 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const g = B.legs[i],
           s = g.s;
         g.hip
-          .set(s * D.hipW, -D.hipDrop, 0)
+          .set(s * B.form.hipW, -D.hipDrop, 0)
           .applyQuaternion(B.pelvis.quaternion)
           .add(B.P);
         if (rook) g.pos.set(s < 0 ? -0.212 : 0.2, D.ankle + (s < 0 ? STEP : 0), s < 0 ? -0.262 : 0.118);
-        else if (red) g.pos.set(s < 0 ? -0.13 : 0.1, D.ankle, s < 0 ? -0.075 : 0.045);
+        else if (red) g.pos.set(s < 0 ? -0.1 : 0.075, D.ankle, s < 0 ? -0.07 : 0.04);
         else g.pos.set(s * 0.191, D.ankle, s * 0.078);
-        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.2 : 0.5), 0, -1), g.knee);
+        B.ik(g.hip, g.pos, this.pole.set(s * (red ? 0.05 : 0.5), 0, -1), g.knee);
         PA.Joints.legFit(g.hip, g.knee, g.pos, B.pelvis0, s, D.thigh, D.shin);
         aim(g.thigh, g.hip, g.knee);
         aim(g.shin, g.knee, g.pos);
@@ -29571,14 +29621,14 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
 
         const hd = H.hands[i],
           Sh = B.sh[i]
-            .set(s * (D.shW - (red ? 0.013 : 0.006)), -D.shDrop - (red ? 0.03 : 0.008) + 0.004 * breath, red ? 0.004 : -0.012)
+            .set(s * (B.form.shW - (red ? 0.006 : 0.006)), -D.shDrop - (red ? B.form.slack : 0.008) + 0.004 * breath, red ? 0.004 : -0.012)
             .applyQuaternion(B.chest.quaternion)
             .add(B.chest.position);
         let curl = 0.3 + 0.06 * breath + 0.05 * sway(13 + i, 0.5);
         if (s > 0 && red) {
           // Her right arm hangs too, a little further forward than the left, the elbow soft.
-          hd.pos.set(0.236 - 0.008 * side, -0.575 + 0.006 * breath, -0.06 + 0.012 * sway(15, 0.2)).applyQuaternion(B.chest.quaternion).add(B.chest.position);
-          hd.pole.set(0.3, -0.4, 1.1);
+          hd.pos.set(0.174 - 0.008 * side, -0.575 + 0.006 * breath, -0.06 + 0.012 * sway(15, 0.2)).applyQuaternion(B.chest.quaternion).add(B.chest.position);
+          hd.pole.set(0.12, -0.4, 1.1);
           this.hanging(H, s, 0.3, hd.quat);
           curl = 0.5 + 0.05 * breath;
         } else if (!red && s > 0) {
@@ -29601,10 +29651,10 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
             hd.pos.z += 0.04 * arc;
           } else {
             // The free arm hangs by the thigh, elbow soft; to check the glove it comes up and the palm turns over.
-            hd.pos.set(-0.236 + 0.008 * side - 0.03 * arc + 0.09 * gesture, -0.575 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
+            hd.pos.set(-0.174 + 0.008 * side - 0.03 * arc + 0.09 * gesture, -0.575 + 0.35 * gesture + 0.006 * breath, -0.035 - 0.2 * arc - 0.2 * gesture);
             hd.pos.applyQuaternion(B.chest.quaternion).add(B.chest.position);
           }
-          hd.pole.set(-0.35 - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
+          hd.pole.set((red ? -0.14 : -0.35) - 1.45 * gesture, -0.45 - 1 * gesture, 1.1 - 0.85 * gesture);
           if (red) this.hanging(H, s, 0.2, hd.quat); else hd.quat.setFromEuler(this.euler.set(rook ? -0.97 : -1.38, rook ? -0.15 : -0.05, rook ? 1.48 : 2.4, 'YXZ'));
           if (rook) {
             this.turn.setFromEuler(this.euler.set(0.05, -1.42, -0.28, 'YXZ')).premultiply(B.head.quaternion);
@@ -30073,6 +30123,7 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
       const walking = grounded && B ? smoothstep(0.15, 0.9, sp) : 0;
       this.gaitK += (walking - this.gaitK) * (1 - Math.exp(-10 * dt));
       const gk = this.gaitK;
+      this.gaitY = 0;
       if (gk > 0.001 && B) {
         const ph = B.phase, q = (ph * 2) % 1;
         // the body is lowest as a heel takes the weight and highest over the planted foot; a run has the eye drop
@@ -30080,7 +30131,8 @@ globalThis.PA.GEN = globalThis.document && document.currentScript ? document.cur
         const amp = (0.008 + 0.02 * run + 0.018 * up + 0.006 * dn) * gk;
         const jolt = (0.004 + 0.012 * run + 0.026 * dn) * gk;
         const give = strike(q, lerp(0.09, 0.06, dn));
-        y += -amp * Math.cos(TAU * (q - 0.18)) - jolt * give;
+        const gy = -amp * Math.cos(TAU * (q - 0.18)) - jolt * give;
+        y += gy; this.gaitY = gy * calm; // (body.js puts its own in its place, seen from outside)
         // over onto the planted foot, and back the other way
         const sway = (0.011 + 0.012 * up - 0.004 * run) * gk;
         const lat = -sway * Math.sin(TAU * ph);
